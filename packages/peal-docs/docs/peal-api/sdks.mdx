@@ -109,7 +109,7 @@ A page is read only once the items before it are used, so a `break` stops the re
 
 ## Idempotency keys and retries [#idempotency]
 
-The SDK adds a random `Idempotency-Key` to every `POST`, `PUT`, `PATCH` and `DELETE` you send without one, except `peal.posts.bulkImport`, whose body's `importKey` is its key. A key you pass yourself is sent unchanged. Pass a call's `headers` as a plain object: a call that sends a body keeps nothing of a `Headers` instance. Each keyed request makes the server read its body and keep a record of the key for 30 days.
+The SDK adds a random `Idempotency-Key` to every `POST` you send without one, except `peal.posts.bulkImport`, whose body's `importKey` is its key. A key you pass yourself is sent unchanged. Pass a call's `headers` as a plain object: a call that sends a body keeps nothing of a `Headers` instance. Each keyed request makes the server read its body and keep a record of the key for 30 days.
 
 The SDK does not retry. To retry a call safely, send it again under the same key: pass your own, or read the one the SDK sent from the result's `request`. With `throwOnError: true` the error thrown does not carry the request, so pass your own key to any such call you mean to retry. Retry `429 rate_limited` after `retryAfterSeconds` (`Retry-After`), and `500` or `503` with backoff.
 

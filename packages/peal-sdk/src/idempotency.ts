@@ -1,7 +1,5 @@
-// The idempotency key `createPeal`'s client adds to a changing request
-// sent without one.
-
-const changing = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// The idempotency key `createPeal`'s client adds to a POST sent without
+// one. A PUT or a DELETE needs none to be sent again, and a PATCH gets none.
 
 /**
  * A bulk import gets no key: its body's `importKey` stays the only key the
@@ -32,7 +30,7 @@ const builtKey = (): string => {
  * (a secure context, Node.js 19 and later), else one built from
  * `crypto.getRandomValues`, else `undefined` where there is no `crypto`.
  */
-const randomKey = (): string | undefined => {
+export const randomKey = (): string | undefined => {
   try {
     return crypto.randomUUID();
   } catch {
@@ -45,9 +43,9 @@ const randomKey = (): string | undefined => {
 };
 
 /**
- * Adds a random `idempotency-key` to a POST, PUT, PATCH or DELETE request
- * that has none, except a bulk import. A key the caller set is kept as it
- * is, however its header's name is spelt. Where the runtime cannot draw a
+ * Adds a random `idempotency-key` to a POST that has none, except a bulk
+ * import. A key the caller set is kept as it is, however its header's name
+ * is spelt. Where the runtime cannot draw a
  * random key, the request goes out without one.
  */
 export const addIdempotencyKey = (
@@ -55,7 +53,7 @@ export const addIdempotencyKey = (
   target: RequestTarget
 ): Request => {
   if (
-    changing.has(request.method) &&
+    request.method === "POST" &&
     target.url !== bulkImport &&
     !request.headers.has("idempotency-key")
   ) {

@@ -26,7 +26,7 @@ A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential 
 
 ## Idempotency keys
 
-The client adds a random `idempotency-key` to every POST, PUT, PATCH and DELETE you send without one. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
+The client adds a random `idempotency-key` to every POST you send without one. A PUT or a DELETE can be sent again without one, and a PATCH gets none. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
 
 The client never retries. To retry a call safely, send it again under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true` the error thrown does not carry the request, so pass your own key to any such call you mean to retry.
 

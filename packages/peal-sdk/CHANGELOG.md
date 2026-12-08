@@ -27,8 +27,8 @@ updated before it compiles.
   returns the event, with `WebhookEventName` for the event types and
   `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
   does.
-- A request that changes something and has no `idempotency-key` gets a
-  random one. A bulk import does not: its `importKey` stays its only key.
+- A POST sent without an `idempotency-key` gets a random one. A bulk
+  import does not: its `importKey` stays its only key.
 - `createPeal` takes default `headers`.
 - A list that needs one item at least, such as a webhook's `eventTypes`, is
   typed as an array. It was typed as exactly two items.

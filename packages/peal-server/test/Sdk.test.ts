@@ -736,8 +736,8 @@ describe("the TypeScript SDK", () => {
         assert.strictEqual(inboxAnalyticsRes.response?.status, 200);
         assert.strictEqual(inboxAnalyticsRes.data?.totals.total, 0);
 
-        // A changing call sent without a key gets one from the SDK, read back
-        // from the request: sent again under it, the call answers the first post.
+        // A POST sent without a key gets one from the SDK, read back from the
+        // request: sent again under it, the call answers the first post.
         const unkeyedBody = {
           content: { parts: [{ text: "Written through the SDK, keyed by it" }] },
           targets: [{ socialAccountId: "synthetic-account" }],

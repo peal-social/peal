@@ -18,12 +18,12 @@ export interface PealOptions {
  * back as `error`, in the API's envelope (`_tag`, `code`, `message`,
  * `requestId`), unless the call sets `throwOnError`.
  *
- * A POST, PUT, PATCH or DELETE sent without an `idempotency-key` gets a
- * random one (a bulk import excepted, whose `importKey` is its key). Pass
- * your own to retry a call safely, or read the one sent back from the
- * result's `request`; a call made with `throwOnError` throws the error
- * alone, so pass your own key to any such call you mean to retry. The
- * client never retries on its own.
+ * A POST sent without an `idempotency-key` gets a random one (a bulk
+ * import excepted, whose `importKey` is its key). Pass your own to retry a
+ * call safely, or read the one sent back from the result's `request`; a
+ * call made with `throwOnError` throws the error alone, so pass your own
+ * key to any such call you mean to retry. The client never retries on its
+ * own.
  *
  * Give a call's own `headers` as a plain object: a call that sends a body
  * keeps nothing of a `Headers` instance or of an array of pairs.
