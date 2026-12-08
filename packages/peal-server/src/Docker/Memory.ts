@@ -28,24 +28,18 @@ import { type AppSettings, Settings } from "./Settings.ts";
  * their share is room kept for them.
  */
 export const memoryShares = {
-  reserve: 28,
+  reserve: 37,
   postgres: 18,
   api: 11,
   /** Each runner; the pool runs `runnerReplicas`. */
   runner: 9,
-  /** The web app's Next server. */
+  /** The web app's server. */
   web: 7,
   collector: 4,
-  /** The docs server (the assistant), where a stage serves its docs so. */
-  docsServer: 4,
-  /** The blog's Astro server. */
-  blog: 4,
   tunnel: 2,
   mailCatcher: 1.5,
   /** The backups' scheduler (`Backups.ts`): a shell loop, and pgBackRest while a backup runs. */
   backups: 1,
-  /** nginx serving the site and the docs as files. */
-  site: 1,
   door: 0.5,
 } as const;
 
@@ -64,12 +58,9 @@ export const memoryFloors: Readonly<Record<keyof typeof memoryShares, number>> =
   runner: 256,
   web: 192,
   collector: 128,
-  docsServer: 128,
-  blog: 128,
   tunnel: 64,
   mailCatcher: 64,
   backups: 32,
-  site: 32,
   door: 32,
 };
 
@@ -99,12 +90,6 @@ export const runs = (settings: AppSettings, name: Budgeted): boolean => {
       return settings.operatorDoor;
     case "web":
       return settings.web;
-    case "site":
-      return settings.site || settings.docs === "static";
-    case "docsServer":
-      return settings.docs === "server";
-    case "blog":
-      return settings.blog;
     default:
       return true;
   }
@@ -206,7 +191,7 @@ export const goMemoryLimit = (
 });
 
 /** The processes that run on Node. */
-export type NodeProcess = "api" | "runner" | "web" | "docsServer" | "blog";
+export type NodeProcess = "api" | "runner" | "web";
 
 /** Node's heap, about two thirds of its budget: the rest is its code, buffers and native modules (sharp). */
 export const nodeHeapMiB = (budget: Budget, service: NodeProcess): number =>

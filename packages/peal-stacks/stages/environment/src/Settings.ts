@@ -23,15 +23,12 @@ export const hostnameKeys = ["app", "site", "docs", "ssh"] as const satisfies Re
 
 /**
  * Where the tunnel's connector reaches each service: an App stack's edge
- * network (`edge` below).
+ * network (`edge` below). Site, docs, and blog run on Cloudflare Workers
+ * (`packages/peal-stacks/stages/sites/`).
  */
 export interface Origins {
   readonly server: string;
   readonly web: string;
-  readonly site: string;
-  readonly docs: string;
-  readonly docsServer: string;
-  readonly blog: string;
   readonly ssh: string;
 }
 
@@ -63,12 +60,6 @@ export interface EnvironmentSettings {
   readonly behindAccess: boolean;
   /** The Zero Trust team (<team>.cloudflareaccess.com). */
   readonly accessTeam: string;
-  /** The blog runs on the site's host name (packages/peal-blog). */
-  readonly blog: boolean;
-  /** The site, the docs and the blog send their measurement to the web app's relay. */
-  readonly siteMeasurement: boolean;
-  /** The docs are served by the docs server (the assistant), not the static image. */
-  readonly docsServer: boolean;
   /**
    * The docs assistant's Turnstile widget, by its name at Cloudflare, on the
    * docs' host name. Unset, the environment has none.
@@ -115,10 +106,6 @@ export const hostSsh = "ssh://127.0.0.1:22";
 const edge: Origins = {
   server: "http://api:3000",
   web: "http://web:3001",
-  site: "http://site:8080",
-  docs: "http://site:8081",
-  docsServer: "http://docs:4323",
-  blog: "http://blog:4324",
   ssh: "http_status:404",
 };
 
@@ -137,9 +124,6 @@ export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentS
     shortLinkHost: environments.sandbox.hosts.shortLinks,
     behindAccess: environments.sandbox.behindAccess,
     accessTeam: domains.accessTeam,
-    blog: true,
-    siteMeasurement: false,
-    docsServer: false,
     docsWidget: undefined,
     // The way production reaches its server, tried here first
     // (2026-12-01), and the sandbox's only SSH: port 22 is closed at
@@ -162,9 +146,6 @@ export const environmentSettings: Readonly<Record<EnvironmentStage, EnvironmentS
     shortLinkHost: environments.production.hosts.shortLinks,
     behindAccess: environments.production.behindAccess,
     accessTeam: domains.accessTeam,
-    blog: true,
-    siteMeasurement: true,
-    docsServer: true,
     docsWidget: "Peal docs assistant",
     // SSH's own tunnel carries the SSH name since 2026-12-01
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").

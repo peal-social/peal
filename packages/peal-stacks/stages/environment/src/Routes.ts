@@ -150,8 +150,6 @@ export const ingressRules = (
   const { hostnames, origins } = settings;
   const host = (label: string) => hostOf(settings, label);
   const app = host(hostnames.app);
-  const site = host(hostnames.site);
-  const docs = host(hostnames.docs);
 
   const guarded = (aud: Input<string> | undefined): Pick<IngressRule, "originRequest"> =>
     aud === undefined
@@ -207,30 +205,6 @@ export const ingressRules = (
       origins.server,
     ),
     all(app, origins.web),
-    // What the site, the docs and the blog measure, through the web app's
-    // relay. Nothing else of these host names reaches the web app.
-    ...(settings.siteMeasurement
-      ? [route(site, "^/+pulse/+site/", origins.web), route(docs, "^/+pulse/+site/", origins.web)]
-      : []),
-    // The blog, on the site's host name: its pages under /blog, and
-    // EmDash's admin and API at /_emdash. Never /blog/_emdash: EmDash would
-    // take a call there for a public page, and skip its CSRF check.
-    ...(settings.blog
-      ? [
-          route(site, "(?i)^/+blog/+_emdash", "http_status:404", {}),
-          route(site, "^/+_emdash/+api/+media/+file/", origins.blog),
-          route(
-            site,
-            "(?i)^/+_emdash(/|$)",
-            origins.blog,
-            settings.behindAccess ? everything : guarded(audiences.blog),
-          ),
-          route(site, "^/+blog(/|$)", origins.blog),
-        ]
-      : []),
-    // The site and the docs.
-    all(site, origins.site),
-    all(docs, settings.docsServer ? origins.docsServer : origins.docs),
     // Short links: the edge rewrites /<code> to /api/l/<code> (the Account
     // stack's LinkZone.ts). The server gets that path alone, and the host
     // answers 404 to anything else.

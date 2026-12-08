@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type { Input } from "alchemy/Input";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
@@ -73,6 +74,10 @@ export default {
  * one): a Worker on its custom domain, which Cloudflare gives its DNS
  * record and certificate, and no workers.dev address. The Workers free
  * plan covers it (100,000 requests a day).
+ *
+ * Marked `RemovalPolicy.retain()` as Step 1 of migrating ownership from
+ * `Environment` to `Sites` without deleting `peal-production-cli` or dropping
+ * `cli.peal.social` during the handoff.
  */
 export const cliHost = (settings: EnvironmentSettings, label: string, zoneId: Input<string>) =>
   Cloudflare.Worker("CliHost", {
@@ -81,4 +86,4 @@ export const cliHost = (settings: EnvironmentSettings, label: string, zoneId: In
     compatibility: { date: "2026-11-01" },
     workersDev: false,
     domain: { name: hostOf(settings, label), zoneId },
-  }).pipe(Effect.as(hostOf(settings, label)));
+  }).pipe(RemovalPolicy.retain(), Effect.as(hostOf(settings, label)));

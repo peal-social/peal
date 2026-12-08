@@ -42,13 +42,8 @@ const dockerfilePath = (file: string): string => {
 };
 const readDockerfile = (file: string): string => readFileSync(dockerfilePath(file), "utf-8");
 
-// The images built from the repository's sources, the fronts.
-const repositoryImages = [
-  "web.Dockerfile",
-  "static.Dockerfile",
-  "docs.Dockerfile",
-  "blog.Dockerfile",
-];
+// The image built from the repository's sources (`peal-web`).
+const repositoryImages = ["web.Dockerfile"];
 
 // An image whose Dockerfile was text in TypeScript before it moved here
 // keeps those bytes, which its tag hashes: a line added would roll its
@@ -162,26 +157,5 @@ describe("web.Dockerfile", () => {
     const viteConfig = readFromRoot("packages", "peal-web", "vite.config.ts");
 
     expect(viteConfig).toContain('sourcemap: "hidden"');
-  });
-});
-
-describe("blog.Dockerfile and static.Dockerfile", () => {
-  it("runs blog.Dockerfile through server/serve.ts and never bakes DB or S3 settings", () => {
-    const blogDockerfile = readDockerfile("blog.Dockerfile");
-
-    expect(instructionsOf(blogDockerfile)("CMD")).toStrictEqual([
-      '["node", "packages/peal-blog/server/serve.ts"]',
-    ]);
-    expect(blogDockerfile).not.toMatch(/^(?:ARG|ENV)\s+(?:PG[A-Z_]*|S3_[A-Z_]*)\b/mu);
-  });
-});
-
-describe("docs.Dockerfile", () => {
-  // The rate limit counts readers by the address serve.ts puts in
-  // X-Forwarded-For, from the header the edge sets.
-  it("loads serve.ts, which sets the reader's address, before the docs", () => {
-    expect(instructionsOf(readDockerfile("docs.Dockerfile"))("CMD")).toStrictEqual([
-      '["node", "--import", "./packages/peal-docs/serve.ts", "packages/peal-docs/dist/server/entry.mjs"]',
-    ]);
   });
 });

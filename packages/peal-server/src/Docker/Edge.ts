@@ -4,20 +4,14 @@ import { Swarm } from "./Engine.ts";
 import { Settings } from "./Settings.ts";
 
 /**
- * The origins the tunnel's connector reaches, each on an overlay network of
- * its own that the connector and that origin alone join, as the compose
- * file's `app`, `site`, `docs` and `blog` networks did: the site
- * reaches nothing, the blog nothing but its database, and so on. The
- * connector reaches each by its alias, and nothing publishes a port on a
- * server.
+ * The origins the tunnel's connector reaches on the server's overlay edge
+ * network (`ApiEdge`): `api` and `web` alone (site, docs, and blog run on
+ * Cloudflare Workers). The connector reaches each by its alias, and nothing
+ * publishes a port on a server.
  */
 export const edgeOrigins = {
   api: { network: "ApiEdge", alias: "api", port: 3000 },
   web: { network: "ApiEdge", alias: "web", port: 3001 },
-  site: { network: "SiteEdge", alias: "site", port: 8080 },
-  docs: { network: "SiteEdge", alias: "site", port: 8081 },
-  docsServer: { network: "DocsEdge", alias: "docs", port: 4323 },
-  blog: { network: "BlogEdge", alias: "blog", port: 4324 },
 } as const;
 
 export type EdgeNetworkId = (typeof edgeOrigins)[keyof typeof edgeOrigins]["network"];

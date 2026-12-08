@@ -38,7 +38,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import * as Schema from "effect/Schema";
 import { stageSecrets } from "peal-server/Docker/StageSecrets";
-import { emdashKeyOf } from "../src/Blog.ts";
 
 interface Kept {
   /** The setting, the field's name. */
@@ -53,8 +52,6 @@ const kept: ReadonlyArray<Kept> = [
   ...stageSecrets,
   // pgBackRest's passphrase (`peal-server/Docker/Postgres`, `BackupSettings`).
   { name: "PEAL_BACKUP_CIPHER_PASS", random: "BackupCipherPass", format: (hex) => hex },
-  // EmDash's key, where the stage runs the blog (`src/Blog.ts`).
-  { name: "PEAL_BLOG_ENCRYPTION_KEY", random: "BlogEncryptionKey", format: emdashKeyOf },
 ];
 
 const folders = { sandbox: "Sandbox", production: "Production" } as const;
