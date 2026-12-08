@@ -5,8 +5,6 @@ import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
   Calendar,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Download,
   ExternalLink,
@@ -63,7 +61,6 @@ import {
   uiListFrame,
   uiSelectionBar,
   uiSkeleton,
-  uiStatusDot,
   uiTable,
   uiTableBody,
   uiTableCell,
@@ -83,7 +80,10 @@ import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-er
 import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { mayCancel, mayUnschedule } from "#posts/bulk.ts";
+import { addDays, dateKey, parseDate, renderPostsCalendar } from "#pages/posts/calendar.ts";
+import { allOf, keptTo, mayCancel, mayUnschedule } from "#posts/bulk.ts";
+import { listFilterOf, noFilter } from "#posts/calendar-filter.ts";
+import { CalendarViewSchema } from "#posts/calendar-query.ts";
 import { duplicateFailureOf, mayDuplicate } from "#posts/duplicate.ts";
 import { maxImportLength, readImportFile } from "#posts/import-file.ts";
 import { NewImportKey } from "#posts/import-key.ts";
@@ -99,10 +99,18 @@ import {
   liveStateOf,
 } from "#posts/live-post.ts";
 import { isWebAddress } from "#posts/permalink.ts";
+import {
+  filtersOf as postListFiltersOf,
+  listInputOf as postListInputOf,
+  queryOf as postListQueryOf,
+} from "#posts/post-list-filter.ts";
+import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
 import { postOf } from "#posts/shapes.ts";
 import type { PostStatus } from "#posts/shapes.ts";
+import { listPageKey } from "#publishing/listing.ts";
+import { statusOf as standingStatusOf } from "#publishing/standing.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 const isSafeExternalUrl = (url: string | null | undefined): url is string =>
@@ -134,27 +142,27 @@ const toBulkPostStatus = (status: string): PostStatus => {
   switch (status) {
     case "pendingApproval":
     case "awaitingApproval": {
-      return "awaitingApproval";
+      return standingStatusOf("PendingApproval");
     }
 
     case "scheduled": {
-      return "scheduled";
+      return standingStatusOf("Scheduled");
     }
 
     case "publishing": {
-      return "publishing";
+      return standingStatusOf("Publishing");
     }
 
     case "finished": {
-      return "finished";
+      return standingStatusOf("Finished");
     }
 
     case "cancelled": {
-      return "cancelled";
+      return standingStatusOf("Cancelled");
     }
 
     default: {
-      return "draft";
+      return standingStatusOf("Draft");
     }
   }
 };
@@ -187,12 +195,20 @@ const BulkConfirmSchema = Schema.Struct({
   kind: Schema.Literals(["cancel", "delete"]),
 });
 
+const CalendarFilterSchema = Schema.Struct({
+  channelIds: Schema.Array(Schema.String),
+  queueIds: Schema.Array(Schema.String),
+  tagIds: Schema.Array(Schema.String),
+});
+
 const PostsListMsg = UiSchema.TaggedEnum({
   BulkItemSettled: {
     kind: BulkActionKind,
     ok: Schema.Boolean,
   },
+  ChangedCalendarFilter: { filter: CalendarFilterSchema },
   ChangedCalendarMonth: { delta: Schema.Int },
+  ChangedCalendarView: { view: CalendarViewSchema },
   ChangedLayout: { layout: Schema.Literals(["calendar", "list"]) },
   ChangedSearch: { value: Schema.String },
   ChangedTab: { tab: Schema.String },
@@ -201,6 +217,7 @@ const PostsListMsg = UiSchema.TaggedEnum({
   ClearedSelection: {},
   ClearedStatusFilter: {},
   ClickedBulkUnschedule: { ids: Schema.Array(Schema.String) },
+  ClickedCalendarToday: {},
   ClickedConfirmBulk: {},
   ClickedMore: {},
   ClickedRetryLoad: {},
@@ -224,6 +241,7 @@ const PostsListMsg = UiSchema.TaggedEnum({
   },
   MovedPointer: { x: Schema.Number, y: Schema.Number },
   OpenedActivePost: { keys: Schema.Array(Schema.String) },
+  OpenedCalendarDay: { dateKey: Schema.String },
   OpenedContextMenu: { postId: Schema.String },
   PressedPointer: {},
   RequestedBulkConfirm: {
@@ -231,6 +249,7 @@ const PostsListMsg = UiSchema.TaggedEnum({
     kind: Schema.Literals(["cancel", "delete"]),
   },
   SelectedAllPosts: { keys: Schema.Array(Schema.String) },
+  ShiftedCalendarDays: { delta: Schema.Int },
   ToggledActiveRowSelected: { keys: Schema.Array(Schema.String) },
   ToggledPostSelected: { keys: Schema.Array(Schema.String), postId: Schema.String },
 });
@@ -313,15 +332,6 @@ const formatPostTime = (at: DateTime.Utc, locale: "en" | "fr"): string =>
     minute: "2-digit",
     month: "short",
   }).format(DateTime.toDateUtc(at));
-
-const calendarDaysForMonth = (year: number, month: number): readonly DateTime.Utc[] => {
-  const first = DateTime.makeUnsafe({ day: 1, month: month + 1, year });
-  // Monday-first grid (0 = Monday .. 6 = Sunday)
-  const leading = (DateTime.getPartUtc(first, "weekDay") + 6) % 7;
-  const start = DateTime.subtract(first, { days: leading });
-
-  return Array.from({ length: 42 }, (_, idx) => DateTime.add(start, { days: idx }));
-};
 
 const decodeListedStatus = Schema.decodeUnknownOption(Listed);
 const decodeOutcomeResult = Schema.decodeUnknownOption(PostResultSchema);
@@ -434,7 +444,10 @@ export const PostsPage = Html.component({
     bulkDone: Schema.Int,
     bulkFailed: Schema.Int,
     bulkPending: Schema.Int,
+    calendarDateKey: Schema.NullOr(Schema.String),
+    calendarFilter: CalendarFilterSchema,
     calendarMonth: Schema.NullOr(Schema.Int),
+    calendarView: CalendarViewSchema,
     calendarYear: Schema.NullOr(Schema.Int),
     contextMenuPostId: Schema.NullOr(Schema.String),
     inspectedPostId: Schema.NullOr(Schema.String),
@@ -459,6 +472,31 @@ export const PostsPage = Html.component({
   queries: {
     posts: {
       args: ({ model }) => {
+        if (model.layout === "calendar") {
+          return { input: listFilterOf(model.calendarFilter) };
+        }
+
+        const rawStatus =
+          model.statusFilter !== ""
+            ? model.statusFilter === "pendingApproval"
+              ? "awaitingApproval"
+              : model.statusFilter
+            : model.tab === "drafts"
+              ? "draft"
+              : model.tab === "approvals"
+                ? "awaitingApproval"
+                : "";
+        const params = new URLSearchParams();
+
+        if (rawStatus !== "") {
+          params.set("status", rawStatus);
+        }
+
+        if (model.outcomeFilter !== "") {
+          params.set("outcome", model.outcomeFilter);
+        }
+
+        const parsedFilters = postListFiltersOf(params);
         const parsedStatus =
           model.statusFilter !== ""
             ? decodeListedStatus(model.statusFilter)
@@ -472,6 +510,7 @@ export const PostsPage = Html.component({
 
         return {
           input: {
+            ...postListInputOf(parsedFilters),
             ...(Option.isSome(parsedStatus) ? { status: parsedStatus.value } : {}),
             ...(Option.isSome(parsedOutcome) ? { result: parsedOutcome.value } : {}),
           },
@@ -519,7 +558,10 @@ export const PostsPage = Html.component({
       bulkDone: 0,
       bulkFailed: 0,
       bulkPending: 0,
+      calendarDateKey: null,
+      calendarFilter: noFilter,
       calendarMonth: null,
+      calendarView: "month" as const,
       calendarYear: null,
       contextMenuPostId: null,
       inspectedPostId: null,
@@ -664,6 +706,11 @@ export const PostsPage = Html.component({
             message: PostsListMsg.OpenedActivePost({ keys }),
             shift: false,
           },
+          {
+            key: "a",
+            message: PostsListMsg.SelectedAllPosts({ keys }),
+            mod: true,
+          },
           ...(hasDismissibleState
             ? [{ key: "Escape", message: PostsListMsg.ClearedSelection() }]
             : []),
@@ -713,6 +760,7 @@ export const PostsPage = Html.component({
         }).pipe(Command.asNoop),
       );
     },
+    ChangedCalendarFilter: ($, { filter }) => $.evolve({ calendarFilter: filter }),
     ChangedCalendarMonth: ($, { delta }) => {
       const fallback = $.queries.today.pipe(
         AsyncResult.value,
@@ -725,13 +773,24 @@ export const PostsPage = Html.component({
         DateTime.makeUnsafe({ day: 1, month: baseMonth + 1, year: baseYear }),
         { months: delta },
       );
+      const nextYear = DateTime.getPartUtc(next, "year");
+      const nextMonth = DateTime.getPartUtc(next, "month") - 1;
 
       return $.evolve({
-        calendarMonth: DateTime.getPartUtc(next, "month") - 1,
-        calendarYear: DateTime.getPartUtc(next, "year"),
+        calendarDateKey: dateKey({ day: 1, month: nextMonth + 1, year: nextYear }),
+        calendarMonth: nextMonth,
+        calendarYear: nextYear,
       });
     },
-    ChangedLayout: ($, { layout }) => $.evolve({ layout }),
+    ChangedCalendarView: ($, { view }) => $.evolve({ calendarView: view }),
+    ChangedLayout: ($, { layout }) => {
+      const nextQuery = layoutQuery(new URLSearchParams(), layout);
+
+      return $.evolve({
+        calendarDateKey: nextQuery === "" ? $.model.calendarDateKey : $.model.calendarDateKey,
+        layout,
+      });
+    },
     ChangedSearch: ($, { value }) => $.evolve({ search: value, selection: initialListSelection }),
     ChangedTab: ($, { tab }) =>
       $.evolve({
@@ -768,6 +827,19 @@ export const PostsPage = Html.component({
             bulkFailed: 0,
             bulkPending: ids.length,
           }).run(...ids.map((id) => runBulkPostItem("unschedule", id))),
+    ClickedCalendarToday: ($) => {
+      const todayStr = $.queries.today.pipe(
+        AsyncResult.value,
+        Option.getOrElse(() => "2026-01-01"),
+      );
+      const parts = calendarMonthPartsOf(todayStr);
+
+      return $.evolve({
+        calendarDateKey: todayStr,
+        calendarMonth: parts.month,
+        calendarYear: parts.year,
+      });
+    },
     ClickedConfirmBulk: ($) => {
       const confirm = $.model.bulkConfirm;
 
@@ -888,6 +960,16 @@ export const PostsPage = Html.component({
         ).pipe(Command.asNoop),
       );
     },
+    OpenedCalendarDay: ($, { dateKey: key }) => {
+      const parts = calendarMonthPartsOf(key);
+
+      return $.evolve({
+        calendarDateKey: key,
+        calendarMonth: parts.month,
+        calendarYear: parts.year,
+        calendarView: "day" as const,
+      });
+    },
     OpenedContextMenu: ($, { postId }) =>
       $.evolve({
         contextMenuPostId: postId,
@@ -896,7 +978,29 @@ export const PostsPage = Html.component({
     PressedPointer: ($) => $.evolve({ modality: () => onPointerPress() }),
     RequestedBulkConfirm: ($, { ids, kind }) =>
       ids.length === 0 ? $.model : $.evolve({ bulkConfirm: { ids, kind } }),
-    SelectedAllPosts: ($, { keys }) => $.evolve({ selection: (sel) => selectAll(sel, keys) }),
+    SelectedAllPosts: ($, { keys }) => {
+      const bulkAll = allOf(keys);
+
+      return $.evolve({ selection: (sel) => selectAll(sel, [...bulkAll.ids]) });
+    },
+    ShiftedCalendarDays: ($, { delta }) => {
+      const todayStr = $.queries.today.pipe(
+        AsyncResult.value,
+        Option.getOrElse(() => "2026-01-01"),
+      );
+      const base = Option.getOrElse(parseDate($.model.calendarDateKey ?? todayStr), () => ({
+        day: 1,
+        month: 1,
+        year: 2026,
+      }));
+      const next = addDays(base, delta);
+
+      return $.evolve({
+        calendarDateKey: dateKey(next),
+        calendarMonth: next.month - 1,
+        calendarYear: next.year,
+      });
+    },
     ToggledActiveRowSelected: ($, { keys }) => {
       const targetId =
         $.model.selection.activeKey !== null && keys.includes($.model.selection.activeKey)
@@ -1097,134 +1201,43 @@ export const PostsPage = Html.component({
             const fallbackParts = calendarMonthPartsOf(todayKey);
             const activeCalendarYear = model.calendarYear ?? fallbackParts.year;
             const activeCalendarMonth = model.calendarMonth ?? fallbackParts.month;
-            const monthDate = DateTime.makeUnsafe({
+            const todayDate = Option.getOrElse(parseDate(todayKey), () => ({
               day: 1,
-              month: activeCalendarMonth + 1,
-              year: activeCalendarYear,
-            });
-            const monthTitle = new Intl.DateTimeFormat(
-              h.props.locale === "fr" ? "fr-FR" : "en-US",
-              {
-                month: "long",
-                timeZone: "UTC",
-                year: "numeric",
-              },
-            ).format(DateTime.toDateUtc(monthDate));
-
-            const days = calendarDaysForMonth(activeCalendarYear, activeCalendarMonth);
-            const weekdayLabels = days.slice(0, 7).map((d) =>
-              new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
-                timeZone: "UTC",
-                weekday: "short",
-              }).format(DateTime.toDateUtc(d)),
+              month: 1,
+              year: 2026,
+            }));
+            const anchorDate = Option.getOrElse(
+              parseDate(
+                model.calendarDateKey ??
+                  dateKey({ day: 1, month: activeCalendarMonth + 1, year: activeCalendarYear }),
+              ),
+              () => todayDate,
             );
+            const calendarChannels = [...accountsById.entries()].map(([id, acc]) => ({
+              id,
+              label: channelTitle(acc),
+            }));
 
-            const postsByDay = new Map<string, (typeof items)[number][]>();
-
-            for (const post of items) {
-              const targetAt = post.scheduledAt ?? post.createdAt;
-              const dayKey = DateTime.formatIsoDateUtc(targetAt);
-              const existing = postsByDay.get(dayKey);
-
-              if (existing !== undefined) {
-                existing.push(post);
-              } else {
-                postsByDay.set(dayKey, [post]);
-              }
-            }
-
-            return h.div
-              .attr("data-slot", "posts-calendar")
-              .class("flex flex-1 flex-col gap-3 p-3")
-              .children(
-                h.div.class("flex items-center justify-between gap-2").children(
-                  h.h2
-                    .class("text-sm font-semibold capitalize text-foreground")
-                    .children(monthTitle),
-                  h.div.class("flex items-center gap-1").children(
-                    uiButton(h, {
-                      ariaLabel: tr.t("Posts.Calendar.previousMonth"),
-                      onPress: PostsListMsg.ChangedCalendarMonth({ delta: -1 }),
-                      size: "icon-xs",
-                      variant: "outline",
-                    }).children(icon(h, ChevronLeft, "size-3.5")),
-                    uiButton(h, {
-                      ariaLabel: tr.t("Posts.Calendar.nextMonth"),
-                      onPress: PostsListMsg.ChangedCalendarMonth({ delta: 1 }),
-                      size: "icon-xs",
-                      variant: "outline",
-                    }).children(icon(h, ChevronRight, "size-3.5")),
-                  ),
-                ),
-                h.div
-                  .class(
-                    "hairline grid flex-1 grid-cols-7 gap-px overflow-hidden rounded-card bg-hairline-tertiary",
-                  )
-                  .children(
-                    ...weekdayLabels.map((label) =>
-                      h.div
-                        .key(`wd-${label}`)
-                        .class(
-                          "bg-surface-2/60 px-2.5 py-1.5 text-ui-xs font-medium text-ink-tertiary",
-                        )
-                        .children(label),
-                    ),
-                    ...days.map((day) => {
-                      const key = DateTime.formatIsoDateUtc(day);
-                      const inMonth = DateTime.getPartUtc(day, "month") - 1 === activeCalendarMonth;
-                      const dayPosts = postsByDay.get(key) ?? [];
-                      const isToday = key === todayKey;
-
-                      return h.div
-                        .key(key)
-                        .class(
-                          inMonth
-                            ? "group/day flex min-h-28 flex-col gap-1 bg-surface-1 p-1.5"
-                            : "group/day flex min-h-28 flex-col gap-1 bg-canvas/80 p-1.5 opacity-60",
-                        )
-                        .children(
-                          h.div.class("flex items-center justify-between gap-1").children(
-                            h.span
-                              .class(
-                                isToday
-                                  ? "inline-flex size-5 items-center justify-center rounded-full bg-brand font-mono text-xs font-semibold tabular-nums text-white"
-                                  : "px-0.5 font-mono text-xs tabular-nums text-ink-tertiary",
-                              )
-                              .children(String(DateTime.getPartUtc(day, "day"))),
-                            h.a
-                              .attr(
-                                "href",
-                                localizePath(`/${ws}/posts/new?date=${key}`, h.props.locale),
-                              )
-                              .attr("aria-label", `${tr.t("Posts.List.newPost")} (${key})`)
-                              .class(
-                                "inline-grid size-5 place-items-center rounded-md text-ink-tertiary opacity-0 transition-opacity group-hover/day:opacity-100 focus-visible:opacity-100 hover:bg-surface-3 hover:text-foreground",
-                              )
-                              .children(icon(h, Plus, "size-3")),
-                          ),
-                          ...dayPosts.slice(0, 3).map((post) =>
-                            h.a
-                              .key(post.postId)
-                              .attr(
-                                "href",
-                                localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
-                              )
-                              .class(
-                                "hairline flex items-center gap-1.5 truncate rounded-md bg-surface-2/80 px-1.5 py-0.5 text-ui-xs text-foreground transition-colors hover:bg-surface-3",
-                              )
-                              .children(
-                                uiStatusDot(h, postStatusTone(post.status, post.result)),
-                                h.span.class("truncate").children(postDisplayTitle(post)),
-                              ),
-                          ),
-                          dayPosts.length > 3 &&
-                            h.span
-                              .class("px-1 font-mono text-xs tabular-nums text-ink-tertiary")
-                              .children(`+${dayPosts.length - 3}`),
-                        );
-                    }),
-                  ),
-              );
+            return renderPostsCalendar(h, {
+              anchorDate,
+              calendarView: model.calendarView,
+              channels: calendarChannels,
+              filter: model.calendarFilter,
+              locale: h.props.locale,
+              onChangeFilter: (filter) => PostsListMsg.ChangedCalendarFilter({ filter }),
+              onChangeView: (view) => PostsListMsg.ChangedCalendarView({ view }),
+              onOpenDay: (key) => PostsListMsg.OpenedCalendarDay({ dateKey: key }),
+              onShiftDate: (delta) => PostsListMsg.ShiftedCalendarDays({ delta }),
+              onShiftMonth: (delta) => PostsListMsg.ChangedCalendarMonth({ delta }),
+              onToday: PostsListMsg.ClickedCalendarToday(),
+              postDisplayTitle,
+              postStatusTone,
+              posts: value.items,
+              timeZone: browserTimeZone(),
+              today: todayDate,
+              tr,
+              workspaceId: ws,
+            });
           }
 
           if (items.length === 0) {
@@ -1253,9 +1266,16 @@ export const PostsPage = Html.component({
             );
           }
 
-          const selectedPosts = items.filter((p) =>
-            model.selection.selectedKeys.includes(p.postId),
+          const keptBulk = keptTo(
+            { anchor: model.selection.anchorKey, ids: new Set(model.selection.selectedKeys) },
+            visibleKeys,
           );
+          const listKey = listPageKey(
+            ws,
+            postListFiltersOf(new URLSearchParams(postListQueryOf({}))),
+            null,
+          );
+          const selectedPosts = items.filter((p) => keptBulk.ids.has(p.postId));
           const selectedCount = selectedPosts.length;
           const unschedulableIds = selectedPosts
             .filter((p) => mayUnschedule({ status: toBulkPostStatus(p.status) }))
@@ -1306,286 +1326,289 @@ export const PostsPage = Html.component({
 
           const groups = rawGroups.filter((g) => g.rows.length > 0);
 
-          return h.div.class("flex min-h-0 flex-1").children(
-            h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
-              uiDataList(h, {
-                ariaLabel: tr.t("Posts.List.title"),
-                modality: model.modality.modality,
-                onPointerDown: PostsListMsg.PressedPointer(),
-                onPointerMove: (x, y) => PostsListMsg.MovedPointer({ x, y }),
-                children: groups.flatMap((group) => [
-                  uiDataGroupHeader(h, {
-                    count: group.rows.length,
-                    title: group.title,
-                    tone: group.tone,
-                  }),
-                  ...group.rows.map((post) => {
-                    const platforms = [
-                      ...new Set(
-                        post.socialAccountIds
-                          .map((id) => accountsById.get(id)?.platform)
-                          .filter((p): p is string => p !== undefined),
-                      ),
-                    ];
-                    const timeLabel = formatPostTime(
-                      post.scheduledAt ?? post.createdAt,
-                      h.props.locale,
-                    );
-                    const bulkStatus = toBulkPostStatus(post.status);
-                    const rowMenuItems: MenuEntry[] = [
-                      { label: tr.t("Posts.Import.openPost"), value: "open" },
-                      { label: tr.t("Posts.Selection.toggleKey"), value: "select" },
-                      ...(mayUnschedule({ status: bulkStatus })
-                        ? [
-                            {
-                              label: tr.t("Posts.Composer.unschedule"),
-                              separatorBefore: true,
-                              value: "unschedule",
-                            },
-                          ]
-                        : []),
-                      ...(mayCancel({ status: bulkStatus })
-                        ? [
-                            {
-                              destructive: true,
-                              label: tr.t("Posts.Composer.cancelPost"),
-                              separatorBefore: !mayUnschedule({ status: bulkStatus }),
-                              value: "cancel",
-                            },
-                          ]
-                        : []),
-                      ...(post.status === "draft" || post.status === "cancelled"
-                        ? [
-                            {
-                              destructive: true,
-                              label: tr.t("Posts.Composer.discard"),
-                              value: "delete",
-                            },
-                          ]
-                        : []),
-                    ];
+          return h.div
+            .attr("data-list-key", listKey)
+            .class("flex min-h-0 flex-1")
+            .children(
+              h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
+                uiDataList(h, {
+                  ariaLabel: tr.t("Posts.List.title"),
+                  modality: model.modality.modality,
+                  onPointerDown: PostsListMsg.PressedPointer(),
+                  onPointerMove: (x, y) => PostsListMsg.MovedPointer({ x, y }),
+                  children: groups.flatMap((group) => [
+                    uiDataGroupHeader(h, {
+                      count: group.rows.length,
+                      title: group.title,
+                      tone: group.tone,
+                    }),
+                    ...group.rows.map((post) => {
+                      const platforms = [
+                        ...new Set(
+                          post.socialAccountIds
+                            .map((id) => accountsById.get(id)?.platform)
+                            .filter((p): p is string => p !== undefined),
+                        ),
+                      ];
+                      const timeLabel = formatPostTime(
+                        post.scheduledAt ?? post.createdAt,
+                        h.props.locale,
+                      );
+                      const bulkStatus = toBulkPostStatus(post.status);
+                      const rowMenuItems: MenuEntry[] = [
+                        { label: tr.t("Posts.Import.openPost"), value: "open" },
+                        { label: tr.t("Posts.Selection.toggleKey"), value: "select" },
+                        ...(mayUnschedule({ status: bulkStatus })
+                          ? [
+                              {
+                                label: tr.t("Posts.Composer.unschedule"),
+                                separatorBefore: true,
+                                value: "unschedule",
+                              },
+                            ]
+                          : []),
+                        ...(mayCancel({ status: bulkStatus })
+                          ? [
+                              {
+                                destructive: true,
+                                label: tr.t("Posts.Composer.cancelPost"),
+                                separatorBefore: !mayUnschedule({ status: bulkStatus }),
+                                value: "cancel",
+                              },
+                            ]
+                          : []),
+                        ...(post.status === "draft" || post.status === "cancelled"
+                          ? [
+                              {
+                                destructive: true,
+                                label: tr.t("Posts.Composer.discard"),
+                                value: "delete",
+                              },
+                            ]
+                          : []),
+                      ];
 
-                    return uiContextMenu(h, {
-                      items: rowMenuItems,
-                      key: `post-ctx-${post.postId}`,
-                      onClose: () => PostsListMsg.ClosedContextMenu(),
-                      onOpen: () => PostsListMsg.OpenedContextMenu({ postId: post.postId }),
-                      onSelect: (action) =>
-                        PostsListMsg.ContextAction({
-                          action,
-                          keys: visibleKeys,
-                          postId: post.postId,
+                      return uiContextMenu(h, {
+                        items: rowMenuItems,
+                        key: `post-ctx-${post.postId}`,
+                        onClose: () => PostsListMsg.ClosedContextMenu(),
+                        onOpen: () => PostsListMsg.OpenedContextMenu({ postId: post.postId }),
+                        onSelect: (action) =>
+                          PostsListMsg.ContextAction({
+                            action,
+                            keys: visibleKeys,
+                            postId: post.postId,
+                          }),
+                        open: model.contextMenuPostId === post.postId,
+                        target: uiDataRow(h, {
+                          active: model.selection.activeKey === post.postId,
+                          identifier: shortPostCode(post.postId),
+                          leading:
+                            platforms.length > 0
+                              ? h.span
+                                  .class("inline-flex shrink-0 items-center gap-1")
+                                  .children(
+                                    ...platforms
+                                      .slice(0, 3)
+                                      .map((platform) =>
+                                        platformMark(h, platform, "size-3.5 shrink-0"),
+                                      ),
+                                  )
+                              : undefined,
+                          onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
+                          onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
+                          onToggleSelect: PostsListMsg.ToggledPostSelected({
+                            keys: visibleKeys,
+                            postId: post.postId,
+                          }),
+                          rowKey: post.postId,
+                          selectable: true,
+                          selected: model.selection.selectedKeys.includes(post.postId),
+                          timestamp: timeLabel,
+                          title: postDisplayTitle(post),
+                          tone: postStatusTone(post.status, post.result),
+                          trailing: [
+                            post.tagIds.length > 0 &&
+                              uiBadge(h, String(post.tagIds.length), "outline"),
+                            post.result !== null &&
+                              post.result !== "published" &&
+                              uiBadge(
+                                h,
+                                localizedPostStatus(tr, post.status, post.result),
+                                post.result === "failed"
+                                  ? "destructive"
+                                  : post.result === "unconfirmed"
+                                    ? "unconfirmed"
+                                    : "warning",
+                              ),
+                            h.a
+                              .attr(
+                                "href",
+                                localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
+                              )
+                              .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
+                              .class(
+                                "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
+                              )
+                              .children(icon(h, ExternalLink, "size-3")),
+                          ],
                         }),
-                      open: model.contextMenuPostId === post.postId,
-                      target: uiDataRow(h, {
-                        active: model.selection.activeKey === post.postId,
-                        identifier: shortPostCode(post.postId),
-                        leading:
-                          platforms.length > 0
-                            ? h.span
-                                .class("inline-flex shrink-0 items-center gap-1")
-                                .children(
-                                  ...platforms
-                                    .slice(0, 3)
-                                    .map((platform) =>
-                                      platformMark(h, platform, "size-3.5 shrink-0"),
-                                    ),
-                                )
-                            : undefined,
-                        onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
-                        onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
-                        onToggleSelect: PostsListMsg.ToggledPostSelected({
-                          keys: visibleKeys,
-                          postId: post.postId,
-                        }),
-                        rowKey: post.postId,
-                        selectable: true,
-                        selected: model.selection.selectedKeys.includes(post.postId),
-                        timestamp: timeLabel,
-                        title: postDisplayTitle(post),
-                        tone: postStatusTone(post.status, post.result),
-                        trailing: [
-                          post.tagIds.length > 0 &&
-                            uiBadge(h, String(post.tagIds.length), "outline"),
-                          post.result !== null &&
-                            post.result !== "published" &&
-                            uiBadge(
-                              h,
-                              localizedPostStatus(tr, post.status, post.result),
-                              post.result === "failed"
-                                ? "destructive"
-                                : post.result === "unconfirmed"
-                                  ? "unconfirmed"
-                                  : "warning",
-                            ),
-                          h.a
-                            .attr(
-                              "href",
-                              localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
-                            )
-                            .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
-                            .class(
-                              "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
-                            )
-                            .children(icon(h, ExternalLink, "size-3")),
-                        ],
-                      }),
-                    });
+                      });
+                    }),
+                  ]),
+                  multiselectable: true,
+                }),
+                value.more._tag === "Available" &&
+                  h.div.class("flex justify-center p-3").children(
+                    uiButton(h, {
+                      className: "rounded-full",
+                      disabled: h.queries.posts.waiting,
+                      onPress: PostsListMsg.ClickedMore(),
+                      size: "xs",
+                      variant: "outline",
+                    }).children(tr.t("Posts.List.loadMore")),
+                  ),
+                selectedCount > 0 &&
+                  uiSelectionBar(h, {
+                    actions: h.div.class("flex flex-wrap items-center gap-1.5").children(
+                      selectedCount < visibleKeys.length &&
+                        uiButton(h, {
+                          className: "rounded-full",
+                          disabled: model.bulkBusy,
+                          onPress: PostsListMsg.SelectedAllPosts({ keys: visibleKeys }),
+                          size: "xs",
+                          variant: "ghost",
+                        }).children(tr.t("Posts.Selection.allKey")),
+                      unschedulableIds.length > 0 &&
+                        uiButton(h, {
+                          className: "rounded-full",
+                          disabled: model.bulkBusy,
+                          onPress: PostsListMsg.ClickedBulkUnschedule({ ids: unschedulableIds }),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(
+                          icon(h, Undo2, "size-3"),
+                          tr.t("Posts.Selection.backToDraft", {
+                            count: unschedulableIds.length,
+                            partial: unschedulableIds.length < selectedCount ? "yes" : "no",
+                            total: selectedCount,
+                          }),
+                        ),
+                      cancellableIds.length > 0 &&
+                        uiButton(h, {
+                          className: "rounded-full",
+                          disabled: model.bulkBusy,
+                          onPress: PostsListMsg.RequestedBulkConfirm({
+                            ids: cancellableIds,
+                            kind: "cancel",
+                          }),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(
+                          tr.t("Posts.Selection.cancel", {
+                            count: cancellableIds.length,
+                            partial: cancellableIds.length < selectedCount ? "yes" : "no",
+                            total: selectedCount,
+                          }),
+                        ),
+                      deletableIds.length > 0 &&
+                        uiButton(h, {
+                          className: "rounded-full",
+                          disabled: model.bulkBusy,
+                          onPress: PostsListMsg.RequestedBulkConfirm({
+                            ids: deletableIds,
+                            kind: "delete",
+                          }),
+                          size: "xs",
+                          variant: "destructive",
+                        }).children(icon(h, Trash2, "size-3"), tr.t("Posts.Composer.discard")),
+                    ),
+                    clearLabel: tr.t("Lists.clear"),
+                    count: selectedCount,
+                    countLabel: tr.t("Posts.Selection.count", { count: selectedCount }),
+                    onClear: PostsListMsg.ClearedSelection(),
                   }),
-                ]),
-                multiselectable: true,
-              }),
-              value.more._tag === "Available" &&
-                h.div.class("flex justify-center p-3").children(
-                  uiButton(h, {
-                    className: "rounded-full",
-                    disabled: h.queries.posts.waiting,
-                    onPress: PostsListMsg.ClickedMore(),
-                    size: "xs",
-                    variant: "outline",
-                  }).children(tr.t("Posts.List.loadMore")),
-                ),
-              selectedCount > 0 &&
-                uiSelectionBar(h, {
-                  actions: h.div.class("flex flex-wrap items-center gap-1.5").children(
-                    selectedCount < visibleKeys.length &&
+              ),
+              inspected !== null &&
+                uiInspectorPane(h, {
+                  actions: [
+                    uiLinkButton(h, {
+                      className: "rounded-full",
+                      href: localizePath(`/${ws}/posts/${inspected.postId}`, h.props.locale),
+                      size: "xs",
+                      variant: "brand",
+                    }).children(tr.t("Posts.Import.openPost")),
+                    mayUnschedule({ status: toBulkPostStatus(inspected.status) }) &&
                       uiButton(h, {
                         className: "rounded-full",
                         disabled: model.bulkBusy,
-                        onPress: PostsListMsg.SelectedAllPosts({ keys: visibleKeys }),
-                        size: "xs",
-                        variant: "ghost",
-                      }).children(tr.t("Posts.Selection.allKey")),
-                    unschedulableIds.length > 0 &&
-                      uiButton(h, {
-                        className: "rounded-full",
-                        disabled: model.bulkBusy,
-                        onPress: PostsListMsg.ClickedBulkUnschedule({ ids: unschedulableIds }),
+                        onPress: PostsListMsg.ClickedBulkUnschedule({ ids: [inspected.postId] }),
                         size: "xs",
                         variant: "outline",
-                      }).children(
-                        icon(h, Undo2, "size-3"),
-                        tr.t("Posts.Selection.backToDraft", {
-                          count: unschedulableIds.length,
-                          partial: unschedulableIds.length < selectedCount ? "yes" : "no",
-                          total: selectedCount,
-                        }),
-                      ),
-                    cancellableIds.length > 0 &&
+                      }).children(tr.t("Posts.Composer.unschedule")),
+                    (inspected.status === "draft" || inspected.status === "cancelled") &&
                       uiButton(h, {
                         className: "rounded-full",
                         disabled: model.bulkBusy,
                         onPress: PostsListMsg.RequestedBulkConfirm({
-                          ids: cancellableIds,
-                          kind: "cancel",
-                        }),
-                        size: "xs",
-                        variant: "outline",
-                      }).children(
-                        tr.t("Posts.Selection.cancel", {
-                          count: cancellableIds.length,
-                          partial: cancellableIds.length < selectedCount ? "yes" : "no",
-                          total: selectedCount,
-                        }),
-                      ),
-                    deletableIds.length > 0 &&
-                      uiButton(h, {
-                        className: "rounded-full",
-                        disabled: model.bulkBusy,
-                        onPress: PostsListMsg.RequestedBulkConfirm({
-                          ids: deletableIds,
+                          ids: [inspected.postId],
                           kind: "delete",
                         }),
                         size: "xs",
-                        variant: "destructive",
+                        variant: "ghost",
                       }).children(icon(h, Trash2, "size-3"), tr.t("Posts.Composer.discard")),
-                  ),
-                  clearLabel: tr.t("Lists.clear"),
-                  count: selectedCount,
-                  countLabel: tr.t("Posts.Selection.count", { count: selectedCount }),
-                  onClear: PostsListMsg.ClearedSelection(),
-                }),
-            ),
-            inspected !== null &&
-              uiInspectorPane(h, {
-                actions: [
-                  uiLinkButton(h, {
-                    className: "rounded-full",
-                    href: localizePath(`/${ws}/posts/${inspected.postId}`, h.props.locale),
-                    size: "xs",
-                    variant: "brand",
-                  }).children(tr.t("Posts.Import.openPost")),
-                  mayUnschedule({ status: toBulkPostStatus(inspected.status) }) &&
-                    uiButton(h, {
-                      className: "rounded-full",
-                      disabled: model.bulkBusy,
-                      onPress: PostsListMsg.ClickedBulkUnschedule({ ids: [inspected.postId] }),
-                      size: "xs",
-                      variant: "outline",
-                    }).children(tr.t("Posts.Composer.unschedule")),
-                  (inspected.status === "draft" || inspected.status === "cancelled") &&
-                    uiButton(h, {
-                      className: "rounded-full",
-                      disabled: model.bulkBusy,
-                      onPress: PostsListMsg.RequestedBulkConfirm({
-                        ids: [inspected.postId],
-                        kind: "delete",
-                      }),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(icon(h, Trash2, "size-3"), tr.t("Posts.Composer.discard")),
-                ],
-                body: [
-                  uiKeyValueRow(h, {
-                    children: uiBadge(
-                      h,
-                      localizedPostStatus(tr, inspected.status, null),
-                      "secondary",
-                    ),
-                    label: tr.t("Posts.List.status"),
-                  }),
-                  inspected.result !== null &&
+                  ],
+                  body: [
                     uiKeyValueRow(h, {
                       children: uiBadge(
                         h,
-                        tr.t("Posts.outcome", { outcome: inspected.result }),
-                        "outline",
+                        localizedPostStatus(tr, inspected.status, null),
+                        "secondary",
                       ),
-                      label: tr.t("Posts.List.outcome"),
+                      label: tr.t("Posts.List.status"),
                     }),
-                  uiKeyValueRow(h, {
-                    children: h.span
-                      .class("font-mono text-xs tabular-nums")
-                      .children(
-                        inspected.scheduledAt !== null
-                          ? formatPostTime(inspected.scheduledAt, h.props.locale)
-                          : tr.t("Posts.List.noTime"),
-                      ),
-                    label: tr.t("Posts.List.orderScheduled"),
-                  }),
-                  uiKeyValueRow(h, {
-                    children: h.span
-                      .class("font-mono text-xs tabular-nums")
-                      .children(formatPostTime(inspected.createdAt, h.props.locale)),
-                    label: tr.t("Posts.List.orderCreated"),
-                  }),
-                  uiKeyValueRow(h, {
-                    children: h.span
-                      .class("truncate text-xs")
-                      .children(
-                        inspected.socialAccountIds.length > 0
-                          ? postDisplayTitle(inspected)
-                          : tr.t("Posts.List.noChannel"),
-                      ),
-                    label: tr.t("Posts.List.channels"),
-                  }),
-                ],
-                closeLabel: tr.t("Shortcuts.close"),
-                onClose: PostsListMsg.ClosedInspector(),
-                subtitle: shortPostCode(inspected.postId),
-                title: postDisplayTitle(inspected),
-              }),
-          );
+                    inspected.result !== null &&
+                      uiKeyValueRow(h, {
+                        children: uiBadge(
+                          h,
+                          tr.t("Posts.outcome", { outcome: inspected.result }),
+                          "outline",
+                        ),
+                        label: tr.t("Posts.List.outcome"),
+                      }),
+                    uiKeyValueRow(h, {
+                      children: h.span
+                        .class("font-mono text-xs tabular-nums")
+                        .children(
+                          inspected.scheduledAt !== null
+                            ? formatPostTime(inspected.scheduledAt, h.props.locale)
+                            : tr.t("Posts.List.noTime"),
+                        ),
+                      label: tr.t("Posts.List.orderScheduled"),
+                    }),
+                    uiKeyValueRow(h, {
+                      children: h.span
+                        .class("font-mono text-xs tabular-nums")
+                        .children(formatPostTime(inspected.createdAt, h.props.locale)),
+                      label: tr.t("Posts.List.orderCreated"),
+                    }),
+                    uiKeyValueRow(h, {
+                      children: h.span
+                        .class("truncate text-xs")
+                        .children(
+                          inspected.socialAccountIds.length > 0
+                            ? postDisplayTitle(inspected)
+                            : tr.t("Posts.List.noChannel"),
+                        ),
+                      label: tr.t("Posts.List.channels"),
+                    }),
+                  ],
+                  closeLabel: tr.t("Shortcuts.close"),
+                  onClose: PostsListMsg.ClosedInspector(),
+                  subtitle: shortPostCode(inspected.postId),
+                  title: postDisplayTitle(inspected),
+                }),
+            );
         },
       }),
       uiAlertDialog(h, {
