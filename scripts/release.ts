@@ -44,7 +44,7 @@ export interface Releasable {
 export const releasables: readonly Releasable[] = [
   {
     directory: "packages/peal-sdk",
-    mirrorSources: ["src/version.ts"],
+    mirrorSources: ["src/version.ts", "types/version.d.ts"],
     name: "peal-sdk",
   },
   { directory: "packages/peal-cli", name: "peal-cli" },
