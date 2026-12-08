@@ -52471,8 +52471,9 @@
             }
           }
         },
-        "description": "Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.",
-        "summary": "Accept a message request"
+        "description": "Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: where the platform takes part, it may have accepted the request before the failure, and sending it again asks it a second time. Read what is there before you send it again.",
+        "summary": "Accept a message request",
+        "x-peal-resend": "never"
       }
     },
     "/api/v1/inbox/conversations/{conversationId}/typing": {
@@ -52845,7 +52846,7 @@
             }
           }
         },
-        "description": "Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.",
+        "description": "Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: Meta may have passed or taken the thread before the failure, and sending it again asks it a second time. Read what is there before you send it again.",
         "summary": "Pass or take Meta thread control",
         "requestBody": {
           "content": {
@@ -52856,7 +52857,8 @@
             }
           },
           "required": true
-        }
+        },
+        "x-peal-resend": "never"
       }
     },
     "/api/v1/inbox/conversations/{conversationId}/messages": {
@@ -53964,7 +53966,7 @@
             }
           }
         },
-        "description": "Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.",
+        "description": "Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: the platform may have added the reaction before the failure, and sending it again asks it a second time. Read what is there before you send it again.",
         "summary": "Add a reaction to a message",
         "requestBody": {
           "content": {
@@ -53975,7 +53977,8 @@
             }
           },
           "required": true
-        }
+        },
+        "x-peal-resend": "never"
       },
       "delete": {
         "tags": [
@@ -54348,7 +54351,7 @@
             }
           }
         },
-        "description": "Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.",
+        "description": "Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: the platform may have edited the message before the failure, and sending it again asks it to edit it a second time. Read what is there before you send it again.",
         "summary": "Edit a direct message",
         "requestBody": {
           "content": {
@@ -54359,7 +54362,8 @@
             }
           },
           "required": true
-        }
+        },
+        "x-peal-resend": "never"
       },
       "delete": {
         "tags": [
@@ -56275,7 +56279,7 @@
             }
           }
         },
-        "description": "Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.",
+        "description": "Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: Facebook may have created the label before the failure, and sending it again could create a second one. Read what is there before you send it again.",
         "summary": "Create a Messenger Page label",
         "requestBody": {
           "content": {
@@ -56286,7 +56290,8 @@
             }
           },
           "required": true
-        }
+        },
+        "x-peal-resend": "never"
       }
     },
     "/api/v1/inbox/labels/{labelId}": {

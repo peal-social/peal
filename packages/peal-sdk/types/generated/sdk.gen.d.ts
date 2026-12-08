@@ -1855,7 +1855,7 @@ export declare class Messages extends HeyApiClient {
     /**
      * Accept a message request
      *
-     * Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.
+     * Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: where the platform takes part, it may have accepted the request before the failure, and sending it again asks it a second time. Read what is there before you send it again.
      */
     accept<ThrowOnError extends boolean = false>(options: Options<MessagesAcceptData, ThrowOnError>): RequestResult<MessagesAcceptResponses, MessagesAcceptErrors, ThrowOnError>;
     /**
@@ -1867,7 +1867,7 @@ export declare class Messages extends HeyApiClient {
     /**
      * Pass or take Meta thread control
      *
-     * Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.
+     * Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: Meta may have passed or taken the thread before the failure, and sending it again asks it a second time. Read what is there before you send it again.
      */
     threadControl<ThrowOnError extends boolean = false>(options: Options<MessagesThreadControlData, ThrowOnError>): RequestResult<MessagesThreadControlResponses, MessagesThreadControlErrors, ThrowOnError>;
     /**
@@ -1909,7 +1909,7 @@ export declare class Messages extends HeyApiClient {
     /**
      * Add a reaction to a message
      *
-     * Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.
+     * Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: the platform may have added the reaction before the failure, and sending it again asks it a second time. Read what is there before you send it again.
      */
     addReaction<ThrowOnError extends boolean = false>(options: Options<MessagesAddReactionData, ThrowOnError>): RequestResult<MessagesAddReactionResponses, MessagesAddReactionErrors, ThrowOnError>;
     /**
@@ -1921,7 +1921,7 @@ export declare class Messages extends HeyApiClient {
     /**
      * Edit a direct message
      *
-     * Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.
+     * Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: the platform may have edited the message before the failure, and sending it again asks it to edit it a second time. Read what is there before you send it again.
      */
     editMessage<ThrowOnError extends boolean = false>(options: Options<MessagesEditMessageData, ThrowOnError>): RequestResult<MessagesEditMessageResponses, MessagesEditMessageErrors, ThrowOnError>;
 }
@@ -1987,7 +1987,7 @@ export declare class Labels extends HeyApiClient {
     /**
      * Create a Messenger Page label
      *
-     * Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.
+     * Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`. The SDK does not send this request again by itself after a timeout or a `5xx`: Facebook may have created the label before the failure, and sending it again could create a second one. Read what is there before you send it again.
      */
     create<ThrowOnError extends boolean = false>(options: Options<LabelsCreateData, ThrowOnError>): RequestResult<LabelsCreateResponses, LabelsCreateErrors, ThrowOnError>;
     /**

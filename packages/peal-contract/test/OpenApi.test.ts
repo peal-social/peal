@@ -258,6 +258,11 @@ describe("the document's writes a client does not send again", () => {
     expect(others.toSorted()).toStrictEqual(
       [
         "POST /api/v1/inbox/mentions/reply",
+        "POST /api/v1/inbox/labels",
+        "POST /api/v1/inbox/conversations/{conversationId}/accept",
+        "POST /api/v1/inbox/conversations/{conversationId}/thread-control",
+        "POST /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions",
+        "PATCH /api/v1/inbox/conversations/{conversationId}/messages/{messageId}",
         "POST /api/v1/social-accounts/{socialAccountId}/youtube-playlists",
         "POST /api/v1/social-accounts/{socialAccountId}/pinterest-boards",
         "POST /api/v1/workflows/{workflowId}/trigger",

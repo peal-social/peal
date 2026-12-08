@@ -62,6 +62,8 @@ updated before it compiles.
   that may have acted outside Peal before failing are sent once: every ads
   write but those of ad rules and ad comments, the tracking tag writes,
   `peal.conversionEvents.sendConversionEvents`, `peal.mentions.reply`,
+  `peal.labels.create`, `peal.messages.accept`, `peal.messages.addReaction`,
+  `peal.messages.editMessage`, `peal.messages.threadControl`,
   `peal.workflows.trigger`, `peal.lookups.createYouTubePlaylist` and
   `peal.lookups.createPinterestBoard`. A write cut off before its answer
   keeps its key in use for up to a minute, since the server may already

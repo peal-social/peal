@@ -14,6 +14,7 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import { notResent } from "./Replay.ts";
 
 // Facebook Messenger Page custom labels (`/api/v1/inbox/labels` and
 // `/api/v1/inbox/conversations/:conversationId/labels`). Strictly returns
@@ -133,13 +134,19 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
         LabelUnavailable,
         ...workspaceErrors,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a Messenger Page label",
-        description:
-          "Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a Messenger Page label",
+          description:
+            "Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "Facebook may have created the label before the failure, and sending it again could create a second one.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.delete("delete", "/api/v1/inbox/labels/:labelId", {
