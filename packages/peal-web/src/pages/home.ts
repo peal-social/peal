@@ -2,15 +2,19 @@ import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bot, PenSquare, Plus, Radio, Sparkles } from "lucide";
+import { Bot, PenSquare, Plus, Radio, Search, Sparkles } from "lucide";
+import { countedPlatforms } from "peal-domain-analytics/Platform";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
   uiBadge,
+  uiButton,
   uiCard,
   uiCopyButton,
   uiEmptyState,
+  uiInput,
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
@@ -18,26 +22,42 @@ import {
 } from "peal-ui/effect/primitives";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import { agents, endpointOf, genericSetupOf, setupOf } from "#home/agents.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { platformRowsOf, rowMatches } from "#platforms/rows.ts";
 import { localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Workspace Home Page
 // ---------------------------------------------------------------------------
 
+const AgentSchema = Schema.Literals([
+  "claude",
+  "claudeCode",
+  "chatgpt",
+  "cursor",
+  "vsCode",
+  "geminiCli",
+  "windsurf",
+]);
+
+const promptKeys = ["schedule", "results", "comments"] as const;
+
 const HomeMsg = UiSchema.TaggedEnum({
-  ClickedCopyMcp: { url: Schema.String },
+  ClickedCopy: { key: Schema.String, text: Schema.String },
   ClickedRetry: {},
-  CopiedMcp: {},
+  Copied: { key: Schema.String },
+  SelectedAgent: { agent: AgentSchema },
+  ToggledOtherConfig: {},
 });
 
-const copyMcpUrlCmd = Command.make(
-  "Home/CopyMcpUrl",
-  { args: Schema.Struct({ url: Schema.String }) },
-  ({ url }) =>
-    Effect.tryPromise(() => navigator.clipboard.writeText(url)).pipe(
-      Effect.as(HomeMsg.CopiedMcp()),
-      Effect.orElseSucceed(() => HomeMsg.CopiedMcp()),
+const copyTextCmd = Command.make(
+  "Home/CopyText",
+  { args: Schema.Struct({ key: Schema.String, text: Schema.String }) },
+  ({ key, text }) =>
+    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+      Effect.as(HomeMsg.Copied({ key })),
+      Effect.orElseSucceed(() => HomeMsg.Copied({ key })),
     ),
 );
 
@@ -50,7 +70,9 @@ const retryHomeRosterCmd = Command.make(
 export const WorkspaceHomePage = Html.component({
   message: HomeMsg,
   model: Schema.Struct({
-    copiedMcp: Schema.Boolean,
+    copiedKey: Schema.NullOr(Schema.String),
+    selectedAgent: AgentSchema,
+    showOtherConfig: Schema.Boolean,
   }),
   name: "WorkspaceHomePage",
   props: Schema.Struct({
@@ -65,12 +87,14 @@ export const WorkspaceHomePage = Html.component({
     },
   },
 }).make({
-  init: () => ({ copiedMcp: false }),
+  init: () => ({ copiedKey: null, selectedAgent: "claude" as const, showOtherConfig: false }),
   update: {
-    ClickedCopyMcp: ($, { url }) => $.run(copyMcpUrlCmd.make({ url })),
+    ClickedCopy: ($, { key, text }) => $.run(copyTextCmd.make({ key, text })),
     ClickedRetry: ($) =>
       $.run(retryHomeRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    CopiedMcp: ($) => $.evolve({ copiedMcp: true }),
+    Copied: ($, { key }) => $.evolve({ copiedKey: key }),
+    SelectedAgent: ($, { agent }) => $.evolve({ copiedKey: null, selectedAgent: agent }),
+    ToggledOtherConfig: ($) => $.evolve({ showOtherConfig: !$.model.showOtherConfig }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -85,7 +109,12 @@ export const WorkspaceHomePage = Html.component({
       }),
     );
 
-    const mcpUrl = `${(h.props.origin ?? "https://app.peal.social").replace(/\/+$/u, "")}/api/mcp`;
+    const mcpUrl = endpointOf(h.props.origin ?? "https://app.peal.social");
+    const agentSetup = setupOf(model.selectedAgent, mcpUrl);
+    const agentName = tr.t(`WorkspaceHome.agents.list.${model.selectedAgent}.name`);
+    const agentHow = tr.t(`WorkspaceHome.agents.list.${model.selectedAgent}.how`);
+    const genericConfig = genericSetupOf(mcpUrl);
+    const agentCopyKey = `agent:${model.selectedAgent}`;
 
     return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 px-6 py-8").children(
       AsyncResult.isFailure(h.queries.roster) &&
@@ -176,31 +205,114 @@ export const WorkspaceHomePage = Html.component({
           ),
         ),
       ),
-      // MCP endpoint setup card
-      uiCard(h, "min-w-0 gap-3").children(
+      // MCP assistant setup card
+      uiCard(h, "min-w-0 gap-4").children(
         h.div
           .class("flex items-center justify-between gap-2")
           .children(
             h.div
               .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
-              .children(icon(h, Sparkles, "size-3.5 shrink-0 text-brand"), "MCP"),
-            uiBadge(h, "OAuth", "secondary"),
+              .children(
+                icon(h, Sparkles, "size-3.5 shrink-0 text-brand"),
+                tr.t("WorkspaceHome.quickstart.agent.connect"),
+              ),
+            uiBadge(h, "MCP · OAuth", "secondary"),
           ),
         h.p
           .class("text-xs leading-relaxed text-ink-tertiary")
           .children(tr.t("WorkspaceHome.agents.description")),
-        h.div.class("flex min-w-0 items-center justify-between gap-2").children(
-          h.pre
-            .class(
-              "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
-            )
-            .children(mcpUrl),
-          uiCopyButton(h, {
-            copied: model.copiedMcp,
-            copiedLabel: tr.t("WorkspaceHome.copied"),
-            label: tr.t("WorkspaceHome.copy"),
-            onCopy: HomeMsg.ClickedCopyMcp({ url: mcpUrl }),
-          }),
+        // Assistant selector pills
+        h.div
+          .class("flex flex-wrap gap-1.5")
+          .attrs({ "aria-label": tr.t("WorkspaceHome.quickstart.agent.which"), role: "group" })
+          .children(
+            ...agents.map((agent) =>
+              uiButton(h, {
+                onPress: HomeMsg.SelectedAgent({ agent }),
+                size: "xs",
+                variant: model.selectedAgent === agent ? "brand" : "outline",
+              })
+                .key(agent)
+                .children(tr.t(`WorkspaceHome.agents.list.${agent}.name`)),
+            ),
+          ),
+        // Selected assistant instruction & copyable snippet
+        h.div.class("flex flex-col gap-2").children(
+          h.p.class("text-xs text-ink-secondary").children(agentHow),
+          h.div.class("flex min-w-0 items-center justify-between gap-2").children(
+            h.pre
+              .class(
+                "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
+              )
+              .children(agentSetup.text),
+            uiCopyButton(h, {
+              copied: model.copiedKey === agentCopyKey,
+              copiedLabel: tr.t("WorkspaceHome.copied"),
+              label: tr.t("WorkspaceHome.agents.copy", { agent: agentName }),
+              onCopy: HomeMsg.ClickedCopy({ key: agentCopyKey, text: agentSetup.text }),
+            }),
+          ),
+          h.p
+            .class("text-xs text-ink-tertiary")
+            .children(tr.t("WorkspaceHome.quickstart.agent.signIn")),
+        ),
+        // Other MCP clients expandable generic configuration
+        h.div.class("border-t border-border/60 pt-3").children(
+          uiButton(h, {
+            onPress: HomeMsg.ToggledOtherConfig(),
+            size: "xs",
+            variant: "ghost",
+          }).children(tr.t("WorkspaceHome.quickstart.agent.other")),
+          model.showOtherConfig &&
+            h.div.class("mt-2 flex min-w-0 items-start justify-between gap-2").children(
+              h.pre
+                .class(
+                  "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-2 font-mono text-xs text-code-foreground",
+                )
+                .children(genericConfig),
+              uiCopyButton(h, {
+                copied: model.copiedKey === "generic",
+                copiedLabel: tr.t("WorkspaceHome.copied"),
+                label: tr.t("WorkspaceHome.copy"),
+                onCopy: HomeMsg.ClickedCopy({ key: "generic", text: genericConfig }),
+              }),
+            ),
+        ),
+        // Try-it sample prompts
+        h.div.class("flex flex-col gap-2 border-t border-border/60 pt-3").children(
+          h.span
+            .class("text-xs font-medium text-ink-secondary")
+            .children(tr.t("WorkspaceHome.quickstart.agent.try")),
+          h.div.class("grid gap-2 sm:grid-cols-3").children(
+            ...promptKeys.map((promptKey) => {
+              const promptText = tr.t(`WorkspaceHome.quickstart.agent.prompts.${promptKey}.text`);
+              const copyKey = `prompt:${promptKey}`;
+
+              return h.div
+                .key(promptKey)
+                .class("hairline flex flex-col justify-between gap-2 rounded-lg bg-surface-1 p-2.5")
+                .children(
+                  h.div
+                    .class("flex flex-col gap-1")
+                    .children(
+                      h.span
+                        .class("text-xs font-medium text-foreground")
+                        .children(
+                          tr.t(`WorkspaceHome.quickstart.agent.prompts.${promptKey}.label`),
+                        ),
+                      h.p.class("text-xs leading-relaxed text-ink-tertiary").children(promptText),
+                    ),
+                  h.div.class("flex justify-end").children(
+                    uiCopyButton(h, {
+                      copied: model.copiedKey === copyKey,
+                      copiedLabel: tr.t("WorkspaceHome.copied"),
+                      label: tr.t("WorkspaceHome.copy"),
+                      onCopy: HomeMsg.ClickedCopy({ key: copyKey, text: promptText }),
+                    }),
+                  ),
+                );
+            }),
+          ),
         ),
       ),
     );
@@ -211,13 +323,18 @@ export const WorkspaceHomePage = Html.component({
 // PealAPI Platforms Page
 // ---------------------------------------------------------------------------
 
+const countedPlatformSet: ReadonlySet<string> = new Set(countedPlatforms);
+
 const PlatformsMsg = UiSchema.TaggedEnum({
+  ChangedSearch: { query: Schema.String },
   ClickedRetry: {},
 });
 
 export const PlatformsPage = Html.component({
   message: PlatformsMsg,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    search: Schema.String,
+  }),
   name: "PlatformsPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -230,12 +347,13 @@ export const PlatformsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => ({ search: "" }),
   update: {
+    ChangedSearch: ($, { query }) => $.evolve({ search: query }),
     ClickedRetry: ($) =>
       $.run(retryHomeRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
   },
-  view: (h) => {
+  view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
     const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
@@ -251,6 +369,19 @@ export const PlatformsPage = Html.component({
           size: "xs",
           variant: "brand",
         }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
+      ),
+      h.div.class("relative flex items-center").children(
+        icon(h, Search, "pointer-events-none absolute left-3 size-3.5 text-ink-tertiary"),
+        uiInput(h, {
+          ariaLabel: tr.t("Platforms.search"),
+          className: "pl-8",
+          id: "platforms-search",
+          name: "search",
+          onUpdate: (query) => PlatformsMsg.ChangedSearch({ query }),
+          placeholder: tr.t("Platforms.searchPlaceholder"),
+          type: "search",
+          value: model.search,
+        }),
       ),
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
@@ -271,11 +402,25 @@ export const PlatformsPage = Html.component({
             onSome: (s) => Object.values(s.accounts),
           });
 
-          const byPlatform = new Map<string, number>();
+          const rows = platformRowsOf(SocialPlatform.literals, list, countedPlatformSet);
+          const filtered = rows.filter((row) => {
+            const name = tr.t("ChannelsPage.platform", { platform: row.platform });
+            const capabilities: string[] = [];
 
-          for (const acc of list) {
-            byPlatform.set(acc.platform, (byPlatform.get(acc.platform) ?? 0) + 1);
-          }
+            if (row.followUps !== null) {
+              capabilities.push(tr.t(`Platforms.followUps.${row.followUps}`));
+            }
+
+            if (row.analytics) {
+              capabilities.push(tr.t("Platforms.analytics"));
+            }
+
+            if (row.unpublish === true) {
+              capabilities.push(tr.t("Platforms.unpublish"));
+            }
+
+            return rowMatches(row, model.search, { capabilities, name });
+          });
 
           return h.div.class("flex min-w-0 flex-col gap-3").children(
             AsyncResult.isFailure(h.queries.roster) &&
@@ -286,42 +431,73 @@ export const PlatformsPage = Html.component({
                 tr,
                 workspaceId: ws,
               }),
-            list.length === 0
+            filtered.length === 0
               ? uiEmptyState(h, {
-                  action: uiLinkButton(h, {
-                    href: href("/channels/new"),
-                    size: "sm",
-                    variant: "brand",
-                  }).children(tr.t("WorkspaceHome.channels.connect")),
-                  description: tr.t("Platforms.description"),
-                  title: tr.t("ChannelsPage.empty"),
+                  description: tr.t("Platforms.noMatch", { query: model.search }),
+                  title: tr.t("Platforms.title"),
                 })
               : uiListFrame(
                   h,
-                  ...[...byPlatform.entries()].map(([platform, count]) => {
-                    const platformLabel = tr.t("ChannelsPage.platform", { platform });
+                  ...filtered.map((row) => {
+                    const platformLabel = tr.t("ChannelsPage.platform", {
+                      platform: row.platform,
+                    });
+                    const textLimitLabel =
+                      row.textLimit === null
+                        ? tr.t("Platforms.noLimit")
+                        : tr.t("Platforms.textLimit", {
+                            maximum: row.textLimit.maximum,
+                            unit: row.textLimit.unit,
+                          });
+                    const mediaLabel = tr.t("Platforms.media", { count: row.maxMedia });
 
                     return h.div
-                      .key(platform)
+                      .key(row.platform)
                       .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui")
                       .children(
-                        h.span
-                          .class(
-                            "inline-flex min-w-0 items-center gap-2 font-medium text-foreground",
-                          )
+                        h.div
+                          .class("flex min-w-0 flex-col gap-1")
                           .children(
-                            uiStatusDot(h, "success", { className: "size-1.5" }),
-                            platformMark(h, platform, "size-4 shrink-0"),
-                            h.span.class("truncate").children(platformLabel),
+                            h.span
+                              .class(
+                                "inline-flex min-w-0 items-center gap-2 font-medium text-foreground",
+                              )
+                              .children(
+                                row.channels > 0 &&
+                                  uiStatusDot(h, "success", { className: "size-1.5" }),
+                                platformMark(h, row.platform, "size-4 shrink-0"),
+                                h.span.class("truncate").children(platformLabel),
+                                h.code
+                                  .class(
+                                    "rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-tertiary",
+                                  )
+                                  .children(row.platform),
+                              ),
+                            h.div
+                              .class(
+                                "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-tertiary",
+                              )
+                              .children(
+                                h.span.children(
+                                  `${tr.t("Platforms.columns.text")}: ${textLimitLabel}`,
+                                ),
+                                h.span.children(
+                                  `${tr.t("Platforms.columns.media")}: ${mediaLabel}`,
+                                ),
+                              ),
                           ),
-                        h.div.class("flex shrink-0 items-center gap-2").children(
-                          uiBadge(
-                            h,
-                            tr.t("ChannelsPage.catalogue.connected", { count }),
-                            "secondary",
-                          ),
+                        h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(
+                          row.followUps !== null &&
+                            uiBadge(h, tr.t(`Platforms.followUps.${row.followUps}`), "outline"),
+                          row.analytics && uiBadge(h, tr.t("Platforms.analytics"), "outline"),
+                          row.channels > 0 &&
+                            uiBadge(
+                              h,
+                              tr.t("ChannelsPage.catalogue.connected", { count: row.channels }),
+                              "secondary",
+                            ),
                           uiLinkButton(h, {
-                            href: href(`/channels/new/${platform}`),
+                            href: href(`/channels/new/${row.platform}`),
                             size: "xs",
                             variant: "outline",
                           }).children(
