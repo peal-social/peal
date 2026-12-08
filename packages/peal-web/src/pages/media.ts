@@ -1,6 +1,6 @@
-import { DateTime, Option, Schema } from "effect";
+import { DateTime, Duration, Effect, Option, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
   ExternalLink,
@@ -10,15 +10,25 @@ import {
   LayoutGrid,
   List,
   Music,
+  RefreshCw,
   Trash2,
   Upload,
 } from "lucide";
+import { AssetRow } from "peal-domain-media/Asset/AssetIndex";
+import {
+  contentTypeOf,
+  Kind as MediaKindSchema,
+  kindOf,
+  maxByteSize,
+} from "peal-domain-media/Asset/Format";
+import type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
   labelClasses,
+  uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
@@ -37,44 +47,82 @@ import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
-import { MediaUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
+import { MediaUI, UploadMediaAssetCommand } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
+import { carriedOver, emptyDraft, hasChange, savedAs, saveFailed } from "#media/alt-text-draft.ts";
+import type { AltTextDraft } from "#media/alt-text-draft.ts";
+import { readableSize } from "#media/byte-size.ts";
+import { declaredTypeOf, pickerAccept } from "#media/content-type.ts";
+import {
+  everything,
+  isNarrowed,
+  maxMediaQueryLength,
+  queryOf,
+  searchDelayMs,
+} from "#media/library-search.ts";
+import type { LibrarySearch } from "#media/library-search.ts";
+import { mediaOfRow, readAgainIn, readsAddress, withDetails } from "#media/media.ts";
+import { UploadFailureReasonSchema } from "#media/upload-failed.ts";
+import type { UploadFailureReason } from "#media/upload-failed.ts";
 
-const MediaKindFilter = Schema.Literals(["", "image", "video"]);
 const MediaLayoutMode = Schema.Literals(["grid", "list"]);
+
+const AltTextSavingSchema = Schema.Literals(["idle", "saving", "saved", "failed"]);
+
+const AltTextDraftSchema = Schema.Struct({
+  saved: Schema.String,
+  saving: AltTextSavingSchema,
+  text: Schema.String,
+});
+
+const decodeMediaKind = Schema.decodeUnknownOption(MediaKindSchema);
+
+const mediaAcceptList = pickerAccept.split(",");
+
+const MEBIBYTE = 1024 * 1024;
 
 const isSafePreviewUrl = (url: string | null | undefined): url is string =>
   typeof url === "string" &&
   (url.startsWith("https://") || url.startsWith("http://") || url.startsWith("/"));
 
-const formatBytes = (bytes: number): string => {
-  if (bytes >= 1_048_576) {
-    return `${(bytes / 1_048_576).toFixed(1)} MB`;
-  }
+const formatBytes = (bytes: number, tr: Translator): string => {
+  const { unit, value } = readableSize(bytes);
 
-  if (bytes >= 1_024) {
-    return `${Math.round(bytes / 1_024)} KB`;
-  }
-
-  return `${bytes} B`;
+  return tr.number(value, {
+    maximumFractionDigits: unit === "byte" ? 0 : 1,
+    style: "unit",
+    unit,
+    unitDisplay: "short",
+  });
 };
 
-const assetKindOf = (contentType: string): "audio" | "document" | "image" | "video" => {
-  if (contentType.startsWith("image/")) {
-    return "image";
+const formatUploadError = (
+  tr: Translator,
+  reason: UploadFailureReason,
+  limit: number | null,
+): string => {
+  if (reason === "tooLarge" || reason === "storageFull") {
+    return tr.t(`Media.uploader.errors.${reason}`, {
+      limit: limit === null ? 0 : Math.round(limit / MEBIBYTE),
+    });
   }
 
-  if (contentType.startsWith("video/")) {
-    return "video";
+  if (reason === "altTextTooLong") {
+    return tr.t(`Media.uploader.errors.${reason}`, {
+      limit: limit ?? 0,
+    });
   }
 
-  if (contentType.startsWith("audio/")) {
-    return "audio";
-  }
-
-  return "document";
+  return tr.t(`Media.uploader.errors.${reason}`);
 };
+
+const canRetryUpload = (reason: UploadFailureReason | null): boolean =>
+  reason !== null &&
+  reason !== "unsupportedType" &&
+  reason !== "tooLarge" &&
+  reason !== "rejectedType";
 
 const assetStatusTone = (status: string): StatusTone => {
   if (status === "ready") {
@@ -88,7 +136,7 @@ const assetStatusTone = (status: string): StatusTone => {
   return "brand";
 };
 
-const kindIconOf = (kind: "audio" | "document" | "image" | "video") => {
+const kindIconOf = (kind: MediaKind) => {
   switch (kind) {
     case "image": {
       return Image;
@@ -109,37 +157,79 @@ const kindIconOf = (kind: "audio" | "document" | "image" | "video") => {
 };
 
 // ---------------------------------------------------------------------------
-// Media Asset Preview (signed MediaUI.Download thumbnail / player)
+// Media Asset Preview (signed MediaUI.Download thumbnail / player + refresh)
 // ---------------------------------------------------------------------------
 
-const MediaPreviewMsg = UiSchema.TaggedEnum({});
+const MediaPreviewMsg = UiSchema.TaggedEnum({
+  RefreshExpiredUrl: {},
+});
+
+const refreshDownloadCmd = Command.make(
+  "MediaAssetPreview/RefreshDownload",
+  { args: Schema.Struct({ assetId: MediaAssetId }) },
+  ({ assetId }) => MediaUI.Download.invalidate({ input: { assetId } }),
+);
 
 const MediaAssetPreview = Html.component({
   message: MediaPreviewMsg,
   model: Schema.Struct({}),
   name: "MediaAssetPreview",
   props: Schema.Struct({
-    assetId: Schema.String,
-    contentType: Schema.String,
     locale: Schema.Literals(["en", "fr"]),
     mode: Schema.Literals(["card", "inspector", "row"]),
-    ready: Schema.Boolean,
+    row: AssetRow,
   }),
   queries: {
     download: {
-      args: ({ props }) =>
-        props.ready ? { input: { assetId: MediaAssetId.make(props.assetId) } } : undefined,
+      args: ({ props }) => {
+        const media = mediaOfRow(props.row);
+        const needsDownload =
+          props.mode === "inspector" ? media.status === "ready" : readsAddress(media);
+
+        return needsDownload ? { input: { assetId: props.row.assetId } } : undefined;
+      },
       query: MediaUI.Download,
     },
   },
 }).make({
   init: () => ({}),
-  update: {},
+  subscriptions: ({ props, queries }) => {
+    const expiresAt = Option.map(
+      AsyncResult.value(queries.download),
+      ({ download }) => download.expiresAt,
+    );
+
+    return [
+      Option.isSome(expiresAt) &&
+        Subscription.make(
+          "media-download-refresh",
+          [props.row.assetId, DateTime.toEpochMillis(expiresAt.value)],
+          () =>
+            Stream.fromEffect(
+              Effect.gen(function* waitForUrlRefresh() {
+                const now = yield* DateTime.now;
+                const waitMs = readAgainIn(expiresAt.value, now);
+
+                yield* Effect.sleep(Duration.millis(waitMs));
+
+                return MediaPreviewMsg.RefreshExpiredUrl();
+              }),
+            ),
+        ),
+    ];
+  },
+  update: {
+    RefreshExpiredUrl: ($) =>
+      $.run(refreshDownloadCmd.make({ assetId: $.props.row.assetId }).pipe(Command.asNoop)),
+  },
   view: (h) => {
     const tr = createTranslator(h.props.locale);
-    const kind = assetKindOf(h.props.contentType);
+    const media = mediaOfRow(h.props.row);
+    const kind = media.kind;
     const KindIcon = kindIconOf(kind);
     const kindLabel = tr.t("Media.library.kind", { kind });
+    const needsDownload =
+      h.props.mode === "inspector" ? media.status === "ready" : readsAddress(media);
 
     const containerClass =
       h.props.mode === "row"
@@ -155,7 +245,7 @@ const MediaAssetPreview = Html.component({
           ? "size-8 text-ink-tertiary"
           : "size-6 text-ink-tertiary";
 
-    if (!h.props.ready) {
+    if (!needsDownload) {
       return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
     }
 
@@ -259,14 +349,14 @@ const MediaDetailsMsg = UiSchema.TaggedEnum({
   ChangedAltText: { value: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedSaveAltText: {},
-  SavedAltText: {},
+  SavedAltText: { sent: Schema.String },
   SavedAiFlag: {},
   CommandFailed: { action: InspectorAction, failure: InspectorFailure },
   ToggledAiGenerated: { aiGenerated: Schema.Boolean },
 });
 
 const runDescribeAsset = (
-  assetId: string,
+  assetId: MediaAssetId,
   workspaceId: string,
   altText: string,
   commandId?: string,
@@ -275,19 +365,19 @@ const runDescribeAsset = (
     commandId,
     input: {
       altText,
-      assetId: MediaAssetId.make(assetId),
+      assetId,
       workspaceId: WorkspaceId.make(workspaceId),
     },
   }).pipe(
     Command.match({
       onFailure: (failure) =>
         MediaDetailsMsg.CommandFailed({ action: { _tag: "Describe", altText }, failure }),
-      onSuccess: () => MediaDetailsMsg.SavedAltText(),
+      onSuccess: () => MediaDetailsMsg.SavedAltText({ sent: altText }),
     }),
   );
 
 const runMarkAiGenerated = (
-  assetId: string,
+  assetId: MediaAssetId,
   workspaceId: string,
   aiGenerated: boolean,
   commandId?: string,
@@ -296,7 +386,7 @@ const runMarkAiGenerated = (
     commandId,
     input: {
       aiGenerated,
-      assetId: MediaAssetId.make(assetId),
+      assetId,
       workspaceId: WorkspaceId.make(workspaceId),
     },
   }).pipe(
@@ -310,26 +400,20 @@ const runMarkAiGenerated = (
 const MediaInspectorDetails = Html.component({
   message: MediaDetailsMsg,
   model: Schema.Struct({
-    altDraft: Schema.NullOr(Schema.String),
+    altDraft: Schema.NullOr(AltTextDraftSchema),
     failedAction: Schema.NullOr(InspectorAction),
     failure: Schema.NullOr(InspectorFailure),
-    savedNotice: Schema.Boolean,
-    saving: Schema.Boolean,
+    savingAi: Schema.Boolean,
   }),
   name: "MediaInspectorDetails",
   props: Schema.Struct({
-    assetId: Schema.String,
-    byteSize: Schema.Int,
-    contentType: Schema.String,
-    createdAtLabel: Schema.String,
-    initialAiGenerated: Schema.Boolean,
     locale: Schema.Literals(["en", "fr"]),
-    status: Schema.String,
+    row: AssetRow,
     workspaceId: Schema.String,
   }),
   queries: {
     details: {
-      args: ({ props }) => ({ key: MediaAssetId.make(props.assetId) }),
+      args: ({ props }) => ({ key: props.row.assetId }),
       query: MediaUI.Details,
     },
   },
@@ -338,72 +422,117 @@ const MediaInspectorDetails = Html.component({
     altDraft: null,
     failedAction: null,
     failure: null,
-    savedNotice: false,
-    saving: false,
+    savingAi: false,
   }),
   update: {
-    ChangedAltText: ($, { value }) => $.evolve({ altDraft: value, savedNotice: false }),
+    ChangedAltText: ($, { value }) => {
+      const serverAltText = Option.match(
+        Option.flatMap(AsyncResult.value($.queries.details), ({ state }) => state),
+        {
+          onNone: () => "",
+          onSome: (d) => d.altText ?? "",
+        },
+      );
+      const base: AltTextDraft = $.model.altDraft ?? {
+        ...emptyDraft,
+        saved: serverAltText,
+        text: serverAltText,
+      };
+
+      return $.evolve({
+        altDraft: {
+          ...base,
+          saving: base.saving === "saving" ? "saving" : "idle",
+          text: value,
+        },
+      });
+    },
     ClickedRetryCommand: ($, { commandId }) => {
-      if ($.model.failedAction === null || $.model.saving) {
+      if ($.model.failedAction === null) {
         return $.model;
       }
 
       const action = $.model.failedAction;
 
       if (action._tag === "Describe") {
-        return $.evolve({ failedAction: null, failure: null, saving: true }).run(
-          runDescribeAsset($.props.assetId, $.props.workspaceId, action.altText, commandId),
+        const base: AltTextDraft = $.model.altDraft ?? {
+          ...emptyDraft,
+          text: action.altText,
+        };
+
+        if (base.saving === "saving") {
+          return $.model;
+        }
+
+        return $.evolve({
+          altDraft: { ...base, saving: "saving" as const },
+          failedAction: null,
+          failure: null,
+        }).run(
+          runDescribeAsset($.props.row.assetId, $.props.workspaceId, action.altText, commandId),
         );
       }
 
-      return $.evolve({ failedAction: null, failure: null, saving: true }).run(
-        runMarkAiGenerated($.props.assetId, $.props.workspaceId, action.aiGenerated, commandId),
-      );
-    },
-    ClickedSaveAltText: ($) => {
-      if ($.model.saving || $.model.altDraft === null) {
+      if ($.model.savingAi) {
         return $.model;
       }
 
-      return $.evolve({ failedAction: null, failure: null, savedNotice: false, saving: true }).run(
-        runDescribeAsset($.props.assetId, $.props.workspaceId, $.model.altDraft),
+      return $.evolve({ failedAction: null, failure: null, savingAi: true }).run(
+        runMarkAiGenerated($.props.row.assetId, $.props.workspaceId, action.aiGenerated, commandId),
       );
     },
-    CommandFailed: ($, { action, failure }) =>
-      $.evolve({ failedAction: action, failure, saving: false }),
-    SavedAiFlag: ($) => $.evolve({ failedAction: null, failure: null, saving: false }),
-    SavedAltText: ($) =>
-      $.evolve({ failedAction: null, failure: null, savedNotice: true, saving: false }),
+    ClickedSaveAltText: ($) => {
+      const draft = $.model.altDraft;
+
+      if (draft === null || draft.saving === "saving" || !hasChange(draft)) {
+        return $.model;
+      }
+
+      const sent = draft.text.trim();
+
+      return $.evolve({
+        altDraft: { ...draft, saving: "saving" as const },
+        failedAction: null,
+        failure: null,
+      }).run(runDescribeAsset($.props.row.assetId, $.props.workspaceId, sent));
+    },
+    CommandFailed: ($, { action, failure }) => {
+      if (action._tag === "Describe") {
+        const base: AltTextDraft = $.model.altDraft ?? {
+          ...emptyDraft,
+          text: action.altText,
+        };
+
+        return $.evolve({
+          altDraft: saveFailed(base),
+          failedAction: action,
+          failure,
+        });
+      }
+
+      return $.evolve({ failedAction: action, failure, savingAi: false });
+    },
+    SavedAiFlag: ($) => $.evolve({ failedAction: null, failure: null, savingAi: false }),
+    SavedAltText: ($, { sent }) =>
+      $.evolve({
+        altDraft: savedAs($.model.altDraft ?? emptyDraft, sent),
+        failedAction: null,
+        failure: null,
+      }),
     ToggledAiGenerated: ($, { aiGenerated }) =>
-      $.model.saving
+      $.model.savingAi
         ? $.model
-        : $.evolve({ failedAction: null, failure: null, saving: true }).run(
-            runMarkAiGenerated($.props.assetId, $.props.workspaceId, aiGenerated),
+        : $.evolve({ failedAction: null, failure: null, savingAi: true }).run(
+            runMarkAiGenerated($.props.row.assetId, $.props.workspaceId, aiGenerated),
           ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-
+    const baseMedia = mediaOfRow(h.props.row);
     const liveDetails = Option.flatMap(AsyncResult.value(h.queries.details), ({ state }) => state);
-
-    const fileName = Option.match(liveDetails, {
-      onNone: () => null,
-      onSome: (d) => d.fileName,
-    });
-
-    const serverAltText = Option.match(liveDetails, {
-      onNone: () => "",
-      onSome: (d) => d.altText ?? "",
-    });
-
-    const aiGenerated = Option.match(liveDetails, {
-      onNone: () => h.props.initialAiGenerated,
-      onSome: (d) => d.aiGenerated,
-    });
-
-    const metadata = Option.match(liveDetails, {
-      onNone: () => null,
-      onSome: (d) => d.metadata,
+    const media = Option.match(liveDetails, {
+      onNone: () => baseMedia,
+      onSome: (details) => withDetails(baseMedia, details),
     });
 
     const holdersCount = Option.match(liveDetails, {
@@ -411,18 +540,59 @@ const MediaInspectorDetails = Html.component({
       onSome: (d) => d.holders.length,
     });
 
-    const altValue = model.altDraft ?? serverAltText;
-    const altDirty = model.altDraft !== null && model.altDraft !== serverAltText;
+    const probeState = Option.match(liveDetails, {
+      onNone: () => null,
+      onSome: (d) => d.probe,
+    });
+
+    const rejectionReason = Option.match(liveDetails, {
+      onNone: () => null,
+      onSome: (d) => d.rejection,
+    });
+
+    const serverAltText = media.altText ?? "";
+    const draft: AltTextDraft = model.altDraft ?? {
+      ...emptyDraft,
+      saved: serverAltText,
+      text: serverAltText,
+    };
+    const altDirty = hasChange(draft);
+    const altSaving = draft.saving === "saving";
+
+    const metadataBadges = [
+      media.dimensions !== null &&
+        uiBadge(
+          h,
+          tr.t("Media.library.dimensions", {
+            height: media.dimensions.height,
+            width: media.dimensions.width,
+          }),
+          "outline",
+        ),
+      media.durationMs !== null &&
+        uiBadge(
+          h,
+          tr.t("Media.library.duration", { seconds: Math.round(media.durationMs / 1000) }),
+          "outline",
+        ),
+      media.pageCount !== null &&
+        uiBadge(h, tr.t("Media.library.pages", { count: media.pageCount }), "outline"),
+    ].filter(Boolean);
+
+    const altStatusNotice =
+      draft.saving === "saved"
+        ? tr.t("Media.uploader.altTextSaved")
+        : draft.saving === "failed"
+          ? tr.t("Media.uploader.altTextFailed")
+          : "";
 
     return h.div.class("flex flex-col gap-3").children(
       MediaAssetPreview(h, {
-        key: `preview-inspector-${h.props.assetId}`,
+        key: `preview-inspector-${h.props.row.assetId}`,
         props: {
-          assetId: h.props.assetId,
-          contentType: h.props.contentType,
           locale: h.props.locale,
           mode: "inspector",
-          ready: h.props.status === "ready",
+          row: h.props.row,
         },
       }),
       model.failure !== null &&
@@ -432,94 +602,83 @@ const MediaInspectorDetails = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      fileName !== null &&
-        h.p.class("truncate text-ui-xs font-medium text-foreground").children(fileName),
+      media.fileName !== null &&
+        h.p.class("truncate text-ui-xs font-medium text-foreground").children(media.fileName),
       uiKeyValueRow(h, {
-        children: h.span.class("font-mono text-xs").children(h.props.contentType),
+        children: h.span.class("font-mono text-xs").children(media.contentType),
         label: tr.t("Media.library.kindFilter"),
       }),
       uiKeyValueRow(h, {
         children: h.span
           .class("font-mono text-xs tabular-nums")
-          .children(formatBytes(h.props.byteSize)),
+          .children(formatBytes(media.byteSize, tr)),
         label: tr.t("Media.library.title"),
       }),
-      metadata !== null &&
-        metadata.width !== null &&
-        metadata.height !== null &&
-        uiKeyValueRow(h, {
-          children: h.span
-            .class("font-mono text-xs tabular-nums")
-            .children(`${String(metadata.width)} × ${String(metadata.height)}`),
-          label: tr.t("Media.library.dimensions"),
-        }),
-      metadata !== null &&
-        metadata.durationMs !== null &&
-        uiKeyValueRow(h, {
-          children: h.span
-            .class("font-mono text-xs tabular-nums")
-            .children(`${String(Math.round(metadata.durationMs / 1000))}s`),
-          label: tr.t("Media.library.duration"),
-        }),
-      metadata !== null &&
-        metadata.pages !== null &&
-        uiKeyValueRow(h, {
-          children: h.span.class("font-mono text-xs tabular-nums").children(String(metadata.pages)),
-          label: tr.t("Media.library.pages"),
-        }),
       uiKeyValueRow(h, {
-        children: uiBadge(h, tr.t(`Media.status.${h.props.status}`), "secondary"),
+        children: uiBadge(h, tr.t(`Media.status.${media.status}`), "secondary"),
         label: tr.t("Posts.List.status"),
       }),
-      uiKeyValueRow(h, {
-        children: h.span.class("font-mono text-xs tabular-nums").children(h.props.createdAtLabel),
-        label: tr.t("Posts.List.orderCreated"),
-      }),
+      metadataBadges.length > 0 &&
+        h.div.class("flex flex-wrap items-center gap-1.5").children(...metadataBadges),
+      h.p
+        .class("font-mono text-ui-xs tabular-nums text-ink-tertiary")
+        .children(tr.t("Media.library.added", { date: DateTime.toDateUtc(media.createdAt) })),
+      media.status === "uploaded" &&
+        probeState !== null &&
+        h.p.class("text-ui-xs text-ink-secondary").children(tr.t(`Media.probe.${probeState}`)),
+      media.status === "rejected" &&
+        rejectionReason !== null &&
+        h.p
+          .class("text-ui-xs text-destructive")
+          .children(tr.t(`Media.rejected.${rejectionReason}`)),
       holdersCount > 0 &&
-        uiKeyValueRow(h, {
-          children: uiBadge(h, String(holdersCount), "outline"),
-          label: tr.t("Media.library.inUse"),
-        }),
+        h.p
+          .class("text-ui-xs text-ink-secondary")
+          .children(tr.t("Media.library.inUse", { count: holdersCount })),
       // AI-generated toggle (MediaUI.MarkAiGenerated)
       h.div.class("hairline-t flex items-center justify-between gap-2 pt-3").children(
         h.label
-          .attr("for", `media-ai-${h.props.assetId}`)
+          .attr("for", `media-ai-${h.props.row.assetId}`)
           .class("text-ui-xs font-medium text-foreground")
           .children(tr.t("Media.library.aiGenerated")),
         uiSwitch(h, {
           ariaLabel: tr.t("Media.library.aiGenerated"),
-          checked: aiGenerated,
-          disabled: model.saving,
-          id: `media-ai-${h.props.assetId}`,
+          checked: media.aiGenerated,
+          disabled: model.savingAi,
+          id: `media-ai-${h.props.row.assetId}`,
           onToggle: (checked) => MediaDetailsMsg.ToggledAiGenerated({ aiGenerated: checked }),
         }),
       ),
       // Alt-text editor (MediaUI.DescribeAsset)
       h.div.class("hairline-t flex flex-col gap-1.5 pt-3").children(
         h.label
-          .attr("for", `media-alt-${h.props.assetId}`)
+          .attr("for", `media-alt-${h.props.row.assetId}`)
           .class(labelClasses)
           .children(tr.t("Media.uploader.altText")),
         uiTextarea(h, {
-          disabled: model.saving,
-          id: `media-alt-${h.props.assetId}`,
+          id: `media-alt-${h.props.row.assetId}`,
+          invalid: draft.saving === "failed",
           onUpdate: (value) => MediaDetailsMsg.ChangedAltText({ value }),
           placeholder: tr.t("Media.uploader.altTextHint"),
           rows: 3,
-          value: altValue,
+          value: draft.text,
         }),
         h.div.class("flex items-center justify-between gap-2").children(
           h.span
-            .class("text-ui-xs text-ink-tertiary")
-            .children(model.savedNotice ? tr.t("Media.uploader.altTextSaved") : ""),
+            .class(
+              draft.saving === "failed"
+                ? "text-ui-xs text-destructive"
+                : "text-ui-xs text-ink-tertiary",
+            )
+            .children(altStatusNotice),
           uiButton(h, {
             className: "rounded-full",
-            disabled: model.saving || !altDirty,
+            disabled: altSaving || !altDirty,
             onPress: MediaDetailsMsg.ClickedSaveAltText(),
             size: "xs",
             variant: "secondary",
           }).children(
-            model.saving ? tr.t("Media.uploader.altTextSaving") : tr.t("Articles.editor.save"),
+            altSaving ? tr.t("Media.uploader.altTextSaving") : tr.t("Articles.editor.save"),
           ),
         ),
       ),
@@ -532,14 +691,19 @@ const MediaInspectorDetails = Html.component({
 // ---------------------------------------------------------------------------
 
 const UploadItemSchema = Schema.Struct({
-  error: Schema.NullOr(Schema.String),
+  altText: AltTextDraftSchema,
+  attempts: Schema.Int,
+  byteSize: Schema.Int,
+  errorLimit: Schema.NullOr(Schema.Int),
+  errorReason: Schema.NullOr(UploadFailureReasonSchema),
+  file: Schema.NullOr(Schema.instanceOf(File)),
   fileName: Schema.String,
   localId: Schema.String,
   status: Schema.Literals(["done", "failed", "uploading"]),
 });
 
 const MediaMsg = UiSchema.TaggedEnum({
-  ChangedKind: { kind: MediaKindFilter },
+  ChangedKind: { kind: Schema.NullOr(MediaKindSchema) },
   ChangedLayout: { layout: MediaLayoutMode },
   ChangedSearch: { value: Schema.String },
   ChoseFiles: { files: Schema.Array(Schema.instanceOf(File)) },
@@ -548,19 +712,43 @@ const MediaMsg = UiSchema.TaggedEnum({
   ClickedMore: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClickedRetryUpload: { localId: Schema.String },
   ClosedDeleteDialog: {},
   ClosedInspector: {},
+  DismissedDropReject: {},
   DismissedUpload: { localId: Schema.String },
   Done: {},
   Failed: { assetId: Schema.String, failure: MediaUI.DeleteAsset.error },
   InspectedAsset: { assetId: Schema.String },
+  RejectedDrop: { reason: UploadFailureReasonSchema },
   RequestedDelete: { assetId: Schema.String },
   ToggledDropzone: {},
   UploadCompleted: { localId: Schema.String },
-  UploadFailed: { localId: Schema.String, message: Schema.String },
+  UploadFailed: {
+    limit: Schema.NullOr(Schema.Int),
+    localId: Schema.String,
+    reason: UploadFailureReasonSchema,
+  },
 });
 
 const retryMediaListCmd = Command.make("MediaPage/RetryList", {}, () => MediaUI.List.invalidate());
+
+const runUploadMedia = (localId: string, file: File, workspaceId: string, altText: string) =>
+  UploadMediaAssetCommand.make({
+    altText,
+    file,
+    workspaceId,
+  }).pipe(
+    Command.match({
+      onFailure: (failure) =>
+        MediaMsg.UploadFailed({
+          limit: failure.limit ?? null,
+          localId,
+          reason: failure.reason,
+        }),
+      onSuccess: () => MediaMsg.UploadCompleted({ localId }),
+    }),
+  );
 
 const runDeleteAsset = (assetId: string, workspaceId: string, commandId?: string) =>
   MediaUI.DeleteAsset.make({
@@ -576,28 +764,16 @@ const runDeleteAsset = (assetId: string, workspaceId: string, commandId?: string
     }),
   );
 
-const mediaAcceptList = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "video/mp4",
-  "video/quicktime",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/wav",
-  "application/pdf",
-] as const;
-
 export const MediaPage = Html.component({
   message: MediaMsg,
   model: Schema.Struct({
     confirmDeleteAssetId: Schema.NullOr(Schema.String),
+    dropRejectReason: Schema.NullOr(UploadFailureReasonSchema),
     dropzoneOpen: Schema.Boolean,
     failedAssetId: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(MediaUI.DeleteAsset.error),
     inspectedAssetId: Schema.NullOr(Schema.String),
-    kind: MediaKindFilter,
+    kind: Schema.NullOr(MediaKindSchema),
     layout: MediaLayoutMode,
     nextUploadSeq: Schema.Int,
     search: Schema.String,
@@ -611,30 +787,30 @@ export const MediaPage = Html.component({
   queries: {
     assets: {
       args: ({ model }) => ({
-        input: {
-          ...(model.kind === "" ? {} : { kind: model.kind }),
-          ...(model.search.trim() === "" ? {} : { name: model.search.trim() }),
-        },
+        input: queryOf({ kind: model.kind, text: model.search }),
       }),
+      debounce: Duration.millis(searchDelayMs),
       query: MediaUI.List,
     },
   },
   restore: (model) => ({
     ...model,
     confirmDeleteAssetId: null,
+    dropRejectReason: null,
     uploads: [],
   }),
 }).make({
   init: () => ({
     confirmDeleteAssetId: null,
+    dropRejectReason: null,
     dropzoneOpen: false,
     failedAssetId: null,
     failure: null,
     inspectedAssetId: null,
-    kind: "",
+    kind: everything.kind,
     layout: "grid",
     nextUploadSeq: 1,
-    search: "",
+    search: everything.text,
     uploads: [],
   }),
   update: {
@@ -647,35 +823,83 @@ export const MediaPage = Html.component({
       }
 
       const baseSeq = $.model.nextUploadSeq;
-      const entries = files.map((file, idx) => ({
-        file,
-        item: {
-          error: null,
-          fileName: file.name,
-          localId: `up_${String(baseSeq + idx)}`,
-          status: "uploading" as const,
-        },
-      }));
+      const entries = files.map((file, idx) => {
+        const localId = `up_${String(baseSeq + idx)}`;
+        const acceptedType = contentTypeOf(declaredTypeOf(file.type));
 
-      return $.evolve({
+        if (acceptedType === undefined) {
+          return {
+            item: {
+              altText: emptyDraft,
+              attempts: 0,
+              byteSize: file.size,
+              errorLimit: null,
+              errorReason: "unsupportedType" as const,
+              file: null,
+              fileName: file.name,
+              localId,
+              status: "failed" as const,
+            },
+            runnable: null,
+          };
+        }
+
+        const kindLimit = maxByteSize[kindOf(acceptedType)];
+
+        if (file.size > kindLimit) {
+          return {
+            item: {
+              altText: emptyDraft,
+              attempts: 0,
+              byteSize: file.size,
+              errorLimit: kindLimit,
+              errorReason: "tooLarge" as const,
+              file: null,
+              fileName: file.name,
+              localId,
+              status: "failed" as const,
+            },
+            runnable: null,
+          };
+        }
+
+        return {
+          item: {
+            altText: emptyDraft,
+            attempts: 1,
+            byteSize: file.size,
+            errorLimit: null,
+            errorReason: null,
+            file,
+            fileName: file.name,
+            localId,
+            status: "uploading" as const,
+          },
+          runnable: { altText: emptyDraft.text, file, localId },
+        };
+      });
+
+      const runnable = entries.flatMap((entry) =>
+        entry.runnable === null ? [] : [entry.runnable],
+      );
+
+      const next = $.evolve({
+        dropRejectReason: null,
         nextUploadSeq: baseSeq + files.length,
         uploads: (prev) => [...entries.map((entry) => entry.item), ...prev],
-      }).run(
-        ...entries.map((entry) =>
-          UploadMediaFileCommand.make({
-            file: entry.file,
-            workspaceId: $.props.workspaceId,
-          }).pipe(
-            Command.match({
-              onFailure: (message) =>
-                MediaMsg.UploadFailed({ localId: entry.item.localId, message }),
-              onSuccess: () => MediaMsg.UploadCompleted({ localId: entry.item.localId }),
-            }),
-          ),
+      });
+
+      if (runnable.length === 0) {
+        return next;
+      }
+
+      return next.run(
+        ...runnable.map((entry) =>
+          runUploadMedia(entry.localId, entry.file, $.props.workspaceId, entry.altText),
         ),
       );
     },
-    ClearedSearch: ($) => $.evolve({ kind: "", search: "" }),
+    ClearedSearch: ($) => $.evolve({ kind: everything.kind, search: everything.text }),
     ClickedConfirmDelete: ($) => {
       const targetId = $.model.confirmDeleteAssetId;
 
@@ -698,8 +922,39 @@ export const MediaPage = Html.component({
             runDeleteAsset($.model.failedAssetId, $.props.workspaceId, commandId),
           ),
     ClickedRetryRead: ($) => $.run(retryMediaListCmd.make().pipe(Command.asNoop)),
+    ClickedRetryUpload: ($, { localId }) => {
+      const target = $.model.uploads.find((item) => item.localId === localId);
+
+      if (
+        target === undefined ||
+        target.status !== "failed" ||
+        target.file === null ||
+        !canRetryUpload(target.errorReason)
+      ) {
+        return $.model;
+      }
+
+      const nextAltText = carriedOver(target.altText);
+
+      return $.evolve({
+        uploads: (prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? {
+                  ...item,
+                  altText: nextAltText,
+                  attempts: item.attempts + 1,
+                  errorLimit: null,
+                  errorReason: null,
+                  status: "uploading" as const,
+                }
+              : item,
+          ),
+      }).run(runUploadMedia(localId, target.file, $.props.workspaceId, nextAltText.text));
+    },
     ClosedDeleteDialog: ($) => $.evolve({ confirmDeleteAssetId: null }),
     ClosedInspector: ($) => $.evolve({ inspectedAssetId: null }),
+    DismissedDropReject: ($) => $.evolve({ dropRejectReason: null }),
     DismissedUpload: ($, { localId }) =>
       $.evolve({ uploads: (prev) => prev.filter((item) => item.localId !== localId) }),
     Done: ($) => $.evolve({ failedAssetId: null, failure: null }),
@@ -709,33 +964,47 @@ export const MediaPage = Html.component({
         : $.evolve({ failedAssetId: assetId, failure }),
     InspectedAsset: ($, { assetId }) =>
       $.evolve({ inspectedAssetId: $.model.inspectedAssetId === assetId ? null : assetId }),
+    RejectedDrop: ($, { reason }) => $.evolve({ dropRejectReason: reason }),
     RequestedDelete: ($, { assetId }) => $.evolve({ confirmDeleteAssetId: assetId }),
     ToggledDropzone: ($) => $.evolve({ dropzoneOpen: !$.model.dropzoneOpen }),
     UploadCompleted: ($, { localId }) =>
       $.evolve({
         uploads: (prev) =>
           prev.map((item) =>
-            item.localId === localId ? { ...item, error: null, status: "done" as const } : item,
+            item.localId === localId
+              ? {
+                  ...item,
+                  errorLimit: null,
+                  errorReason: null,
+                  file: null,
+                  status: "done" as const,
+                }
+              : item,
           ),
       }).run(retryMediaListCmd.make().pipe(Command.asNoop)),
-    UploadFailed: ($, { localId, message }) =>
+    UploadFailed: ($, { limit, localId, reason }) =>
       $.evolve({
         uploads: (prev) =>
           prev.map((item) =>
             item.localId === localId
-              ? { ...item, error: message, status: "failed" as const }
+              ? {
+                  ...item,
+                  errorLimit: limit,
+                  errorReason: reason,
+                  file: canRetryUpload(reason) ? item.file : null,
+                  status: "failed" as const,
+                }
               : item,
           ),
       }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const hasFilter = model.search.trim() !== "" || model.kind !== "";
+    const searchState: LibrarySearch = { kind: model.kind, text: model.search };
+    const hasFilter = isNarrowed(searchState);
 
     const formatDate = (at: DateTime.Utc): string =>
-      new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
-        dateStyle: "medium",
-      }).format(DateTime.toDateUtc(at));
+      tr.dateTime(DateTime.toDateUtc(at), { dateStyle: "medium" });
 
     const assetsList = Option.match(AsyncResult.value(h.queries.assets), {
       onNone: () => [],
@@ -755,20 +1024,27 @@ export const MediaPage = Html.component({
       label: tr.t("Media.uploader.choose"),
       multiple: true,
       onPick: (files) => MediaMsg.ChoseFiles({ files: [...files] }),
+      onReject: (reason) =>
+        MediaMsg.RejectedDrop({
+          reason: reason === "file-too-large" ? "tooLarge" : "unsupportedType",
+        }),
     });
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          uiInput(h, {
-            ariaLabel: tr.t("Media.library.search"),
-            className: "h-7 w-48 shrink-0 rounded-full",
-            onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
-            placeholder: tr.t("Media.library.searchPlaceholder"),
-            size: "search",
-            type: "search",
-            value: model.search,
-          }),
+          h.div.class("w-48 shrink-0").children(
+            uiInput(h, {
+              ariaLabel: tr.t("Media.library.search"),
+              className: "h-7 rounded-full",
+              maxLength: maxMediaQueryLength,
+              onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
+              placeholder: tr.t("Media.library.searchPlaceholder"),
+              size: "search",
+              type: "search",
+              value: model.search,
+            }),
+          ),
           uiToggleGroup(h, {
             ariaLabel: tr.t("Media.library.kindFilter"),
             items: [
@@ -783,15 +1059,21 @@ export const MediaPage = Html.component({
                 label: tr.t("Media.library.kind", { kind: "video" }),
                 value: "video",
               },
+              {
+                icon: Music,
+                label: tr.t("Media.library.kind", { kind: "audio" }),
+                value: "audio",
+              },
+              {
+                icon: FileText,
+                label: tr.t("Media.library.kind", { kind: "document" }),
+                value: "document",
+              },
             ],
             key: "media-kind-filter",
-            onChange: (values) => {
-              const next = values[0];
-              const kind = next === "image" || next === "video" ? next : "";
-
-              return MediaMsg.ChangedKind({ kind });
-            },
-            value: [model.kind],
+            onChange: (values) =>
+              MediaMsg.ChangedKind({ kind: Option.getOrNull(decodeMediaKind(values[0])) }),
+            value: [model.kind ?? ""],
             variant: "pill",
           }),
           hasFilter &&
@@ -824,7 +1106,7 @@ export const MediaPage = Html.component({
               icon(h, Upload, "size-3.5"),
               tr.t("Media.library.upload"),
               uiFileInput(h, {
-                accept: "image/*,video/*,audio/*,application/pdf",
+                accept: pickerAccept,
                 multiple: true,
               }).on("change", ({ files }) => MediaMsg.ChoseFiles({ files: [...files] })),
             ),
@@ -839,36 +1121,77 @@ export const MediaPage = Html.component({
             workspaceId: h.props.workspaceId,
           }),
         ),
+      model.dropRejectReason !== null &&
+        h.div.class("flex items-center justify-between gap-2 px-4 pt-3").children(
+          uiAlert(h, {
+            description: formatUploadError(tr, model.dropRejectReason, null),
+            variant: "destructive",
+          }),
+          uiButton(h, {
+            onPress: MediaMsg.DismissedDropReject(),
+            size: "xs",
+            variant: "ghost",
+          }).children(tr.t("Media.library.previewClose")),
+        ),
       model.dropzoneOpen && h.div.class("px-4 pt-3").children(dropzone),
       model.uploads.length > 0 &&
         h.div.class("hairline-b flex flex-col gap-1.5 bg-surface-2/60 px-4 py-2").children(
-          ...model.uploads.map((upload) =>
-            h.div
+          ...model.uploads.map((upload) => {
+            const retryable =
+              upload.status === "failed" &&
+              upload.file !== null &&
+              canRetryUpload(upload.errorReason);
+
+            return h.div
               .key(upload.localId)
-              .class("flex items-center justify-between gap-2 text-ui-xs")
+              .class("flex flex-col gap-1 text-ui-xs")
               .children(
-                h.span.class("truncate font-medium text-foreground").children(upload.fileName),
-                h.div.class("flex shrink-0 items-center gap-2").children(
-                  uiBadge(
-                    h,
-                    tr.t(
-                      `Media.uploader.phase.${upload.status === "uploading" ? "sending" : upload.status}`,
+                h.div.class("flex items-center justify-between gap-2").children(
+                  h.div
+                    .class("flex min-w-0 items-center gap-2")
+                    .children(
+                      h.span
+                        .class("truncate font-medium text-foreground")
+                        .children(upload.fileName),
+                      h.span
+                        .class("shrink-0 font-mono text-ui-xs tabular-nums text-ink-tertiary")
+                        .children(formatBytes(upload.byteSize, tr)),
                     ),
-                    upload.status === "failed"
-                      ? "destructive"
-                      : upload.status === "done"
-                        ? "outline"
-                        : "secondary",
+                  h.div.class("flex shrink-0 items-center gap-2").children(
+                    uiBadge(
+                      h,
+                      tr.t(
+                        `Media.uploader.phase.${upload.status === "uploading" ? "sending" : upload.status}`,
+                      ),
+                      upload.status === "failed"
+                        ? "destructive"
+                        : upload.status === "done"
+                          ? "outline"
+                          : "secondary",
+                    ),
+                    retryable &&
+                      uiButton(h, {
+                        ariaLabel: tr.t("Media.uploader.retryLabel", { name: upload.fileName }),
+                        onPress: MediaMsg.ClickedRetryUpload({ localId: upload.localId }),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(icon(h, RefreshCw, "size-3"), tr.t("Media.uploader.retry")),
+                    upload.status !== "uploading" &&
+                      uiButton(h, {
+                        ariaLabel: tr.t("Media.uploader.removeLabel", { name: upload.fileName }),
+                        onPress: MediaMsg.DismissedUpload({ localId: upload.localId }),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(tr.t("Media.uploader.remove")),
                   ),
-                  upload.status !== "uploading" &&
-                    uiButton(h, {
-                      onPress: MediaMsg.DismissedUpload({ localId: upload.localId }),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(tr.t("Media.uploader.remove")),
                 ),
-              ),
-          ),
+                upload.status === "failed" &&
+                  upload.errorReason !== null &&
+                  h.p
+                    .class("text-ui-xs text-destructive")
+                    .children(formatUploadError(tr, upload.errorReason, upload.errorLimit)),
+              );
+          }),
         ),
       AsyncResult.isFailure(h.queries.assets) &&
         h.div.class("p-4").children(
@@ -943,9 +1266,9 @@ export const MediaPage = Html.component({
               model.layout === "grid"
                 ? h.div.class("grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3").children(
                     ...items.map((item) => {
-                      const kind = assetKindOf(item.contentType);
+                      const media = mediaOfRow(item);
                       const isActive = model.inspectedAssetId === item.assetId;
-                      const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? kind;
+                      const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
 
                       return h.div
                         .key(item.assetId)
@@ -959,11 +1282,9 @@ export const MediaPage = Html.component({
                           MediaAssetPreview(h, {
                             key: `preview-card-${item.assetId}`,
                             props: {
-                              assetId: item.assetId,
-                              contentType: item.contentType,
                               locale: h.props.locale,
                               mode: "card",
-                              ready: item.status === "ready",
+                              row: item,
                             },
                           }),
                           h.div
@@ -975,11 +1296,11 @@ export const MediaPage = Html.component({
                                 )
                                 .children(
                                   uiStatusDot(h, assetStatusTone(item.status)),
-                                  `${tr.t("Media.library.kind", { kind })} · ${subtype}`,
+                                  `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
                                 ),
                               h.span
                                 .class("font-mono text-ui-xs tabular-nums text-ink-tertiary")
-                                .children(formatBytes(item.byteSize)),
+                                .children(formatBytes(media.byteSize, tr)),
                             ),
                           h.div
                             .class("flex items-center justify-between gap-2 px-0.5")
@@ -996,33 +1317,31 @@ export const MediaPage = Html.component({
                 : uiDataList(h, {
                     ariaLabel: tr.t("Media.library.title"),
                     children: items.map((item) => {
-                      const kind = assetKindOf(item.contentType);
-                      const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? kind;
+                      const media = mediaOfRow(item);
+                      const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
 
                       return uiDataRow(h, {
                         active: model.inspectedAssetId === item.assetId,
-                        identifier: formatBytes(item.byteSize),
+                        identifier: formatBytes(media.byteSize, tr),
                         leading: MediaAssetPreview(h, {
                           key: `preview-row-${item.assetId}`,
                           props: {
-                            assetId: item.assetId,
-                            contentType: item.contentType,
                             locale: h.props.locale,
                             mode: "row",
-                            ready: item.status === "ready",
+                            row: item,
                           },
                         }),
                         onOpen: MediaMsg.InspectedAsset({ assetId: item.assetId }),
                         rowKey: item.assetId,
                         timestamp: formatDate(item.createdAt),
-                        title: `${tr.t("Media.library.kind", { kind })} · ${subtype}`,
+                        title: `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
                         tone: assetStatusTone(item.status),
                         trailing: [
                           item.aiGenerated &&
                             uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
                           uiBadge(h, tr.t(`Media.status.${item.status}`), "secondary"),
                           uiButton(h, {
-                            ariaLabel: tr.t("Media.library.deleteLabel", { kind }),
+                            ariaLabel: tr.t("Media.library.deleteLabel", { kind: media.kind }),
                             onPress: MediaMsg.RequestedDelete({ assetId: item.assetId }),
                             size: "icon-xs",
                             variant: "ghost",
@@ -1053,20 +1372,15 @@ export const MediaPage = Html.component({
                 body: MediaInspectorDetails(h, {
                   key: `details-${inspected.assetId}`,
                   props: {
-                    assetId: inspected.assetId,
-                    byteSize: inspected.byteSize,
-                    contentType: inspected.contentType,
-                    createdAtLabel: formatDate(inspected.createdAt),
-                    initialAiGenerated: inspected.aiGenerated,
                     locale: h.props.locale,
-                    status: inspected.status,
+                    row: inspected,
                     workspaceId: h.props.workspaceId,
                   },
                 }),
                 closeLabel: tr.t("Media.library.previewClose"),
                 onClose: MediaMsg.ClosedInspector(),
-                subtitle: formatBytes(inspected.byteSize),
-                title: tr.t("Media.library.kind", { kind: assetKindOf(inspected.contentType) }),
+                subtitle: formatBytes(inspected.byteSize, tr),
+                title: tr.t("Media.library.kind", { kind: mediaOfRow(inspected).kind }),
               }),
           );
         },
@@ -1081,7 +1395,7 @@ export const MediaPage = Html.component({
         onConfirm: () => MediaMsg.ClickedConfirmDelete(),
         open: model.confirmDeleteAssetId !== null,
         title: tr.t("Media.library.deleteTitle", {
-          kind: deleteTarget !== null ? assetKindOf(deleteTarget.contentType) : "image",
+          kind: deleteTarget !== null ? mediaOfRow(deleteTarget).kind : "image",
         }),
       }),
     );
