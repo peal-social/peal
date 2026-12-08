@@ -339,7 +339,7 @@ const technicalGuideEn: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Pass a stable Idempotency-Key header on POST /api/v1/posts and other mutations. Retrying with the same key and payload safely replays the original result instead of double-posting, while reusing a key with a different payload returns 409 IdempotencyKeyReused.",
+        "Pass a stable Idempotency-Key header on POST /api/v1/posts and other mutations. A post created again with the same key and payload is created once, so a retry does not double-post. Reusing a key with a different payload returns 409 IdempotencyKeyReused.",
       question:
         "How do I prevent duplicate social posts when a network retry occurs?",
     },

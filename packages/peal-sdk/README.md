@@ -4,7 +4,7 @@
 npm install @peal-social/sdk
 ```
 
-Peal's TypeScript SDK: a typed client of the public HTTP API, with the types of what each operation sends and answers. The client has one method per operation, grouped as in the API: the operation `posts.create` is `peal.posts.create`, and `socialAccounts.list` is `peal.socialAccounts.list`.
+Peal's TypeScript SDK: a typed client of the public HTTP API, with the types of what each operation sends and answers. The client has one method per operation, grouped as in the API: the operation `posts.create` is `peal.posts.create`, and `socialAccounts.list` is `peal.socialAccounts.list`. It runs on Node.js 20.3 or later, Bun, Deno and current browsers.
 
 ```ts
 import { createPeal } from "@peal-social/sdk";
@@ -20,7 +20,7 @@ const { data, error } = await peal.posts.create({
 });
 ```
 
-`createPeal()` reads the key from `PEAL_API_KEY` when the client is created. Pass `apiKey` to use another one. It can also be a function, such as one that returns an OAuth access token that rotates: the client calls it before each call. With no key, or an empty one, the client is still created and each call fails before anything is sent. An empty `apiKey` does not fall back to `PEAL_API_KEY`. The key replaces any `authorization` header a call sets, so to act with another key, create another client.
+`createPeal()` reads the key from `PEAL_API_KEY` when the client is created. Pass `apiKey` to use another one. It can also be a function, such as one that returns an OAuth access token that rotates: the client calls it before each call. With no key, or an empty one, the client is still created and each call fails before anything is sent, with a plain `Error` that has no `code`. An empty `apiKey` does not fall back to `PEAL_API_KEY`. The key replaces any `authorization` header a call sets, so to act with another key, create another client. A call's own `auth` option does replace the key for that call.
 
 A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential that is not bound to one workspace passes `workspace`. These options are also available:
 
@@ -34,11 +34,11 @@ A call's own `headers` must be a plain object: a call that sends a body keeps no
 
 Every call sends `Peal-Version`, the API version the SDK was generated for, and `Peal-Sdk: typescript/<version>`. A `headers` value of the same name replaces either one.
 
-A path value that is empty, `.` or `..` would send the call to another endpoint, so the client refuses it with a `TypeError` before anything is sent.
+A path value that is empty, `.` or `..`, or that is not text, would send the call to another endpoint, so the client refuses it with a `TypeError` before anything is sent. A call that passes its own `requestValidator` loses this check.
 
 ## Errors
 
-An error answer comes back as `error`, a `PealApiError`. It carries each field of the API's envelope (`_tag`, `code`, `message`, `requestId` and the operation's own fields) and the answer's `httpStatus`. Pass `throwOnError: true` to a call to have the error thrown instead. When no answer came, the error is a `PealConnectionError`. When an attempt ran past its time limit, it is a `PealTimeoutError`. All three extend `PealError`, which extends `Error`.
+An error answer comes back as `error`, a `PealApiError`. It carries each field of the API's envelope (`_tag`, `code`, `message`, `requestId` and the operation's own fields) and the answer's `httpStatus`. Pass `throwOnError: true` to a call to have the error thrown instead. When no answer came, the error is a `PealConnectionError`. When an attempt ran past its time limit, it is a `PealTimeoutError`. All three extend `PealError`, which extends `Error`. A call that fails before anything is sent (no key, a refused path value), your own abort and an error a hook throws come back as they are, not as a `PealError`.
 
 Each operation's error type lists the codes it declares. An answer of a status it does not declare carries `_tag: "HttpError"` and `code: "http_<status>"`, and a 503 with no body gets `code: "service_unavailable"`, so a `switch` on `code` needs a default branch. An envelope field called `name` is read from `error.body.name`, since `error.name` is the class's name.
 
@@ -64,23 +64,23 @@ try {
 }
 ```
 
-The error's `request` holds your key, so it is left out when you log the error with `console.log`.
+The error's `request` holds your key, so logging the error does not print it, with `console.log`, `util.inspect` or Node.js's `%o`.
 
 ## Idempotency keys
 
-The client adds a random `idempotency-key` to every POST you send without one. A PUT or a DELETE can be sent again without one, and a PATCH gets none. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
+The client adds a random `idempotency-key` to every POST you send without one. A PUT, a PATCH and a DELETE get none. A bulk import (`peal.posts.bulkImport`) gets none: its body's `importKey` stays its only key, the one you retry under, and the server keeps no idempotency record for it. A key you set yourself is sent unchanged, however the header's name is spelt.
 
-To send a call again yourself after the client gave up, send it under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true`, read it from the error's `request` the same way.
+To send a call again yourself after the client gave up, send it under the same key: pass your own, or read the one it sent from the result, `result.request.headers.get("idempotency-key")`. With `throwOnError: true`, read it from the error's `request` the same way. The server does not give back the first answer for a repeated key: it runs the operation again, and only operations that read the key, such as creating a post, then apply the change once. See [Idempotency & reliability](https://docs.peal.social/peal-api/conventions/idempotency). Never send an ads create or update again after a time limit or a `503`, under its key or not: list the ad account's campaigns first.
 
 This has a cost on the server: for each keyed request it reads the body and writes a record of the key, kept 30 days per workspace and operation. Sending `peal.webhooks.create` again under a key that already made an endpoint answers `409 webhook_already_created` by design, since the endpoint's secret is shown only once.
 
 ## Retries and time limits
 
-Each attempt of a call may take 60 seconds, answer included. The client sends a call again by itself in these cases only:
+Each attempt of a call may take 60 seconds, the answer's body included. The client sends a call again by itself in these cases only:
 
 - After a `429` whose `Retry-After` is 60 seconds or less, it waits that long and sends the call again, whatever its method. The rate limiter answers before anything runs.
-- A GET, HEAD, OPTIONS, PUT or DELETE is also sent again after a dropped connection, the client's own time limit, or a `408`, `500`, `502`, `503` or `504` answer, after a short wait.
-- A POST or a PATCH is never sent again after those, since the server may have acted on it. You get the error. An idempotency key on the call does not change this.
+- A GET, HEAD, OPTIONS or DELETE is also sent again after a dropped connection or the client's own time limit, while the answer's body comes in too, or after a `408`, `500`, `502`, `503` or `504` answer, after a short wait.
+- A PUT, a POST or a PATCH is never sent again after those, since the server may have acted on it, and some of Peal's PUTs act again when repeated. You get the error. An idempotency key on the call does not change this.
 
 A call is tried three times at most, and every attempt sends the same body and the same idempotency key. A `429` with no `Retry-After`, or one past a minute, comes back at once.
 
@@ -98,7 +98,7 @@ const { data } = await peal.posts.list({
 console.log(data?.items.length);
 ```
 
-With the defaults, a call can take about five minutes at worst: three attempts of 60 seconds each, and up to a minute of waiting before each of the two retries. Some calls do their work while you wait for the answer. `peal.broadcasts.send` sends the broadcast to every recipient before it answers, so give it a longer limit:
+With the defaults, a call can take about five minutes at worst: three attempts of 60 seconds each, and up to a minute of waiting before each of the two retries. Some calls do their work while you wait for the answer, and can take longer than a minute. `peal.broadcasts.send` sends the broadcast to every recipient before it answers. `peal.posts.create` and `peal.posts.edit` with media URLs fetch each file in turn, and so does `peal.media.import`; upload the files first with `uploadMedia` to avoid that. An ads create or update waits for its ad account's turn on the network. Give these calls a longer limit:
 
 ```ts
 import { createPeal } from "@peal-social/sdk";
@@ -113,15 +113,15 @@ const { data: broadcast } = await peal.broadcasts.send({
 console.log(broadcast?.status);
 ```
 
-`meta: { idempotent: true }` lets the client send a POST or a PATCH again after a dropped connection, a time limit or a `408` or `5xx` answer. Set it only for an operation you know gives the same result when repeated under the same idempotency key. A DELETE sent again after its first answer was lost can answer `404`, because the first attempt deleted the thing. A `PealTimeoutError` means the server may still be working on the request. A signal of your own that fires ends the call with its own reason.
+`meta: { idempotent: true }` lets the client send a PUT, a POST or a PATCH again after a dropped connection, a time limit or a `408`, `500`, `502`, `503` or `504` answer. Set it only for an operation you know is harmless to run twice. `meta: { idempotent: false }` stops those retries for a GET, HEAD, OPTIONS or DELETE; a `429` that says when to come back is still waited out. After a call the client sent again, a `404` or a `409` can mean the first attempt went through, such as a DELETE that already deleted the thing: read the resource before acting on the error, and use `debug` to see the earlier attempts. A `PealTimeoutError` means the server may still be working on the request. A signal of your own that fires ends the call with its own reason when it is an `Error`, and otherwise with an `AbortError` whose `cause` is the reason.
 
-A call given its own `client` skips all of this: retries, the time limit, the hooks, `debug`, the version headers and the path check. A call given its own `fetch` is sent once, with no time limit and no `debug` log, and still runs the hooks.
+A call given its own `client` skips all of this: retries, the time limit, the hooks, `debug`, the version headers, the path check, the API key, the automatic idempotency key and the error classes. The call is the other client's in every respect. A call given its own `fetch` is sent once, with no time limit and no `debug` log, and a dropped connection reaches you as the error your fetch threw, not a `PealConnectionError`. It still runs the hooks, the key, the version headers and the path check.
 
 ## Hooks and debugging
 
 `onRequest`, `onResponse` and `onError` run once per call, whatever its retries:
 
-- `onRequest(request)` runs after the idempotency key is set and before the first attempt. A header it sets goes with every attempt.
+- `onRequest(request)` runs after the idempotency key is set and before the first attempt. A header it sets goes with every attempt. To read the body, read `request.clone()`, since reading `request` itself breaks the call.
 - `onResponse(response, request)` runs with the last attempt's answer, before the client reads its body. Read `response.clone()`, since reading `response` itself breaks the call.
 - `onError(error, request)` runs with the error the call gives back. `request` is undefined when the call failed before a request was built, such as without a key.
 
@@ -162,7 +162,7 @@ for await (const post of paginate((page) =>
 
 A page is read only once the items before it are used, so a `break` stops the reads.
 
-`paginatePages` gives you each page instead: its `items`, its `nextCursor`, the whole page as `data`, and the `response` it came in. Save `nextCursor` and pass it back as `cursor` to start from that page later. `collectAll` gathers a list into an array and stops reading once it has `max` values, so a result of exactly `max` may mean the list has more.
+`paginatePages` gives you each page instead: its `items`, its `nextCursor`, the whole page as `data`, and the `response` it came in. Save `nextCursor` and pass it back as `cursor` to start from that page later; a saved `null` reads nothing. A page that answers the cursor it was read with rejects the loop. `collectAll` gathers a list into an array and stops reading once it has `max` values, so a result of exactly `max` may mean the list has more. `max` counts values, so empty pages do not count toward it.
 
 ```ts
 import {
@@ -210,7 +210,9 @@ const media = await uploadMedia({
 console.log(media.id, media.status);
 ```
 
-It declares the file, sends its bytes straight to the bucket with the signed requests the API answers, completes it and waits until it is ready. The requests to the bucket go through a plain fetch that never carries your key. Four parts go at a time, and a part that fails or is about to expire is sent again and signed again as needed. Each request to the bucket may take 10 minutes. If sending fails, or you abort through `signal` before completion was sent, the media is deleted; after that it is kept, since the completion may have gone through. `onProgress` is called after each request to the bucket, so a file of 16 MiB or less reports once. It throws an `UploadMediaError` whose `code` says what failed.
+It declares the file, sends its bytes straight to the bucket with the signed requests the API answers, completes it and waits until it is ready. The requests to the bucket go through a plain fetch that never carries your key. Four parts go at a time. A part is tried four times at most after a dropped connection or a `408`, `429` or `5xx` answer, and signed again when it is about to expire or the bucket answers `403`. Each request to the bucket may take 10 minutes, so a file over 16 MiB needs about 0.5 Mbit/s of upload speed, and a smaller one about 0.25 Mbit/s. If sending fails, or you abort through `signal` before completion was sent, the SDK asks the API once to delete the media. A pending file it could not delete expires at the end of its upload window (7 hours) and counts against storage until then. After completion was sent the media is kept, since the completion may have gone through. `onProgress` is called after each request to the bucket, so a file of 16 MiB or less reports once. It throws an `UploadMediaError` whose `code` says what failed. An abort rejects with the signal's reason when it is an `Error`, and otherwise with an `AbortError` whose `cause` is the reason.
+
+The key needs `media:upload` and `media:read`. The cleanup also needs `media:delete`; without it, a failed upload leaves its pending file until the window ends.
 
 `uploadMedia` is made for servers. A browser page on another origin than the Peal app cannot send to Peal Cloud's bucket, and an API key does not belong in a browser anyway. A stream is not taken: write it to disk first, or read it with `await new Response(stream).blob()`.
 

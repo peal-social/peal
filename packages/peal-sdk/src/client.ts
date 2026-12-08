@@ -75,7 +75,8 @@ export interface PealOptions {
   readonly timeoutMs?: number;
   /**
    * Runs once per call, after the idempotency key is set and before the
-   * first attempt. A header it sets goes with every attempt.
+   * first attempt. A header it sets goes with every attempt. To read the
+   * body, read `request.clone()`: reading `request` itself breaks the call.
    */
   readonly onRequest?: (request: Request) => Promise<void> | void;
   /**

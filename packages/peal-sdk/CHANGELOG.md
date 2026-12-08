@@ -25,11 +25,14 @@ updated before it compiles.
 - New `paginate`, which reads any list page after page and takes the
   method's result with or without `throwOnError`. New `paginatePages`
   gives each page with its cursor and its response. Both can start from a
-  saved `cursor`. New `collectAll` gathers a list into an array, up to a
+  saved `cursor`, and stop with an error when a page answers the cursor it
+  was read with. New `collectAll` gathers a list into an array, up to a
   cap you set.
 - New `uploadMedia`, which uploads a Blob, a File, a Uint8Array or an
   ArrayBuffer in one call and returns the file once it is ready. It throws
-  `UploadMediaError`.
+  `UploadMediaError`. If sending fails or you abort before completion, it
+  asks the API once to delete the pending media.
+- Runs on Node.js 20.3 or later, which the package's `engines` states.
 - New `verifyWebhook`, which checks a delivery's signature and timestamp and
   returns the event. It runs wherever the Web Crypto API does. The event is
   a `WebhookEvent`, the union of every event's body, which a `switch` on
@@ -42,17 +45,26 @@ updated before it compiles.
   every field of its envelope and the answer's `httpStatus`,
   `PealConnectionError` when no answer came, and `PealTimeoutError` when it
   came too late. All three extend `PealError` and carry the `request` they
-  were sent as, which `console.log` leaves out. An envelope field called
-  `name` is read from `error.body.name`.
+  were sent as, which logging the error does not print. An envelope field
+  called `name` is read from `error.body.name`. A call that fails before
+  anything is sent, your own abort and an error a hook throws come back as
+  they are.
 - The client sends a call again, up to twice, after a `429` whose
   `Retry-After` is 60 seconds or less, whatever its method. It also sends a
-  `GET`, `HEAD`, `OPTIONS`, `PUT` or `DELETE` again after a dropped
-  connection, its own time limit, or a `408`, `500`, `502`, `503` or `504`
-  answer. A `POST` or a `PATCH` is sent again after those only when the
-  call sets `meta: { idempotent: true }`; an idempotency key alone does not
-  make it so. Each attempt has 60 seconds, so a call takes about five
-  minutes at worst. Change this with `maxRetries` and `timeoutMs`, or per
-  call with `meta`. A call given its own `client` or `fetch` is sent once.
+  `GET`, `HEAD`, `OPTIONS` or `DELETE` again after a dropped connection or
+  its own time limit, while the answer's body comes in too, or after a
+  `408`, `500`, `502`, `503` or `504` answer. A `PUT`, a `POST` or a
+  `PATCH` is sent again after those only when the call sets
+  `meta: { idempotent: true }`; an idempotency key alone does not make it
+  so. Each attempt has 60 seconds, body included, so a call takes about
+  five minutes at worst. Change this with `maxRetries` and `timeoutMs`, or
+  per call with `meta`. A signal of your own that fires ends the call with
+  its reason when it is an `Error`, and otherwise with an `AbortError`
+  whose `cause` is the reason.
+- A call given its own `fetch` is sent once, with no time limit, and a
+  dropped connection comes back as the error that fetch threw. A call given
+  its own `client` is that client's in every respect: no retries, hooks,
+  key, idempotency key, version headers, path check or error classes.
 - A POST sent without an `idempotency-key` gets a random one. A bulk
   import does not: its `importKey` stays its only key.
 - `createPeal()` reads the key from `PEAL_API_KEY` when you pass no
@@ -62,8 +74,8 @@ updated before it compiles.
 - Every call sends `Peal-Version` and `Peal-Sdk: typescript/<version>`.
 - New `onRequest`, `onResponse` and `onError` hooks, which run once per
   call, and `debug`, which logs each attempt.
-- A path value that is empty, `.` or `..` is refused before anything is
-  sent, since it would reach another endpoint.
+- A path value that is empty, `.` or `..`, or that is not text, is refused
+  before anything is sent, since it would reach another endpoint.
 - A list that needs one item at least, such as a webhook's `eventTypes`, is
   typed as an array. It was typed as exactly two items.
 - Covers every operation added to the API since 1.0.1: webhooks, ads,
