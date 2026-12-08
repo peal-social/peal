@@ -44,6 +44,14 @@ describe("the OpenAPI document", () => {
     }
   });
 
+  it("names every operation <group>.<endpoint>", () => {
+    for (const { path, method, operation } of operations) {
+      expect(operation.operationId, `${method.toUpperCase()} ${path}`).toMatch(
+        /^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/u,
+      );
+    }
+  });
+
   it("resolves every reference to a schema it holds", () => {
     const text = JSON.stringify(document);
     const references = [...text.matchAll(/"\$ref":"#\/components\/schemas\/([^"]+)"/gu)].map(

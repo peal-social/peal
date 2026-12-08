@@ -240,7 +240,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [InvalidCursor, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsList",
         summary: "List broadcasts",
         description:
           "Lists messaging broadcasts in the workspace with per-status recipient counts. Reading broadcasts never meters outbound messages. Needs `messages:read`.",
@@ -255,7 +254,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [SocialAccountNotFound, PlatformNotSupported, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsCreate",
         summary: "Create a broadcast",
         description:
           "Creates a new draft messaging broadcast bound to one connected messaging social account. Needs `messages:send`.",
@@ -270,7 +268,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsGet",
         summary: "Get a broadcast",
         description:
           "Returns one broadcast campaign and its current recipient counts. Needs `messages:read`.",
@@ -286,7 +283,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, BroadcastNotEditable, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsUpdate",
         summary: "Update a broadcast",
         description:
           "Updates a draft or scheduled broadcast's name, text, template, or tags. Needs `messages:send`.",
@@ -301,7 +297,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, BroadcastNotEditable, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsDelete",
         summary: "Delete a broadcast",
         description:
           "Deletes a broadcast and its recipient records (cannot delete while actively sending). Needs `messages:send`.",
@@ -317,7 +312,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, BroadcastNotEditable, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsAddRecipients",
         summary: "Add broadcast recipients",
         description:
           "Adds contacts (by `contactIds` and/or `tags`) as deduplicated pending recipients. Automatically excludes contacts with `isSubscribed: false` or without a channel on the broadcast's platform. Needs `messages:send`.",
@@ -333,7 +327,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, InvalidCursor, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsListRecipients",
         summary: "List broadcast recipients",
         description:
           "Lists a broadcast's recipients and per-recipient delivery statuses (`pending`, `sending`, `sent`, `failed`, `skipped`). Never meters outbound messages. Needs `messages:read`.",
@@ -348,7 +341,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, BroadcastNotSendable, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsSend",
         summary: "Send a broadcast now",
         description:
           "Executes idempotent, rate-limited fanout delivery across pending recipients. Re-verifies `isSubscribed`, enforces platform compliance rules (WhatsApp templates outside 24h, Meta 24h window), and meters 1 `outboundMessages` unit per sent recipient. Re-calling never double-messages already claimed or delivered contacts. Needs `messages:send`.",
@@ -364,7 +356,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, BroadcastNotSendable, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsSchedule",
         summary: "Schedule a broadcast",
         description:
           "Schedules a draft broadcast for automated delivery at `scheduledAt`. Needs `messages:send`.",
@@ -379,7 +370,6 @@ export class BroadcastsGroup extends HttpApiGroup.make("broadcasts")
       error: [BroadcastNotFound, BroadcastNotCancellable, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "broadcastsCancel",
         summary: "Cancel a broadcast",
         description:
           "Cancels a draft or scheduled broadcast so it will not send. Needs `messages:send`.",

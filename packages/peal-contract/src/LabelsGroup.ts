@@ -115,7 +115,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       error: [SocialAccountNotFound, PlatformNotSupported, LabelUnavailable, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "labelsList",
         summary: "List Messenger Page labels",
         description:
           "Lists all custom Messenger labels configured on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:read`.",
@@ -136,7 +135,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       ],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "labelsCreate",
         summary: "Create a Messenger Page label",
         description:
           "Creates a new custom label on a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.",
@@ -152,7 +150,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       error: [SocialAccountNotFound, PlatformNotSupported, LabelUnavailable, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "labelsDelete",
         summary: "Delete a Messenger Page label",
         description:
           "Deletes a custom label from a connected Facebook Page. Returns `400 PlatformNotSupported` (`platformNotSupported`) on all other platforms. Needs `messages:send`.",
@@ -171,7 +168,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       },
     ).annotateMerge(
       OpenApi.annotations({
-        identifier: "labelsListForConversation",
         summary: "List labels on a Messenger conversation",
         description:
           "Returns all Messenger custom labels attached to a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:read`.",
@@ -191,7 +187,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       },
     ).annotateMerge(
       OpenApi.annotations({
-        identifier: "labelsAssignToConversation",
         summary: "Assign a label to a Messenger conversation",
         description:
           "Attaches a Facebook Page custom label to a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.",
@@ -210,7 +205,6 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
       },
     ).annotateMerge(
       OpenApi.annotations({
-        identifier: "labelsRemoveFromConversation",
         summary: "Remove a label from a Messenger conversation",
         description:
           "Detaches a Facebook Page custom label from a Facebook Messenger conversation's participant. Returns `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook conversations. Needs `messages:send`.",

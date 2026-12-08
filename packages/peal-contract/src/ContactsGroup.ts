@@ -325,7 +325,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [InvalidCursor, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsList",
         summary: "List contacts",
         description:
           "Lists workspace contacts with cross-channel identities, tags, consent state (`isSubscribed`), custom fields, and search/tag/platform filtering. Needs `inbox:read`.",
@@ -340,7 +339,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [InvalidRequest, CustomFieldNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsCreate",
         summary: "Create a contact",
         description:
           "Creates a new CRM contact with optional tags, opt-in state, linked channel identities, and custom field values. Needs `inbox:reply`.",
@@ -355,7 +353,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsAutocomplete",
         summary: "Autocomplete contacts",
         description:
           "Fast typeahead search over workspace contacts by display name, email, phone, tags, or channel handles. Needs `inbox:read`.",
@@ -370,7 +367,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsBulk",
         summary: "Bulk update or delete contacts",
         description:
           "Applies a bulk operation (`addTags`, `removeTags`, `setSubscribed`, or `delete`) to up to 200 workspace contacts at once. Needs `inbox:reply`.",
@@ -385,7 +381,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [ContactNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsGet",
         summary: "Get a contact",
         description:
           "Returns one workspace contact with its cross-channel identities, tags, consent state, and custom field values. Needs `inbox:read`.",
@@ -401,7 +396,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [ContactNotFound, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsUpdate",
         summary: "Update a contact",
         description:
           "Updates a contact's profile fields, tags, notes, or `isSubscribed` consent state. Needs `inbox:reply`.",
@@ -416,7 +410,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [ContactNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsDelete",
         summary: "Delete a contact",
         description:
           "Deletes a contact, its linked channel references, and its custom field values from the workspace. Needs `inbox:reply`.",
@@ -431,7 +424,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [ContactNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsChannels",
         summary: "List a contact's linked channels",
         description:
           "Returns all cross-channel platform identities linked to this contact. Needs `inbox:read`.",
@@ -447,7 +439,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [ContactNotFound, CustomFieldNotFound, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsSetField",
         summary: "Set a contact custom field value",
         description:
           "Sets a typed custom field value on a contact, validating against the workspace's field definition. Needs `inbox:reply`.",
@@ -462,7 +453,6 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
       error: [ContactNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "contactsDeleteField",
         summary: "Delete a contact custom field value",
         description: "Removes a custom field value from a contact. Needs `inbox:reply`.",
       }),
@@ -488,7 +478,6 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
       error: [...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "customFieldsList",
         summary: "List custom field definitions",
         description:
           "Lists all CRM custom field definitions configured in the workspace. Needs `inbox:read`.",
@@ -503,7 +492,6 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
       error: [CustomFieldSlugExists, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "customFieldsCreate",
         summary: "Create a custom field definition",
         description:
           "Creates a workspace custom field definition (`text`, `number`, `boolean`, `date`, or `select`). Slugs must be unique per workspace. Needs `inbox:reply`.",
@@ -519,7 +507,6 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
       error: [CustomFieldNotFound, InvalidRequest, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "customFieldsUpdate",
         summary: "Update a custom field definition",
         description:
           "Updates a workspace custom field definition's label, description, or select options. Needs `inbox:reply`.",
@@ -534,7 +521,6 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
       error: [CustomFieldNotFound, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "customFieldsDelete",
         summary: "Delete a custom field definition",
         description:
           "Deletes a custom field definition and clears all stored values for that field across the workspace's contacts. Needs `inbox:reply`.",

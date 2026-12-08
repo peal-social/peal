@@ -46540,7 +46540,7 @@
         "tags": [
           "Mentions"
         ],
-        "operationId": "mentionsList",
+        "operationId": "mentions.list",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -46741,7 +46741,7 @@
         "tags": [
           "Mentions"
         ],
-        "operationId": "mentionsReply",
+        "operationId": "mentions.reply",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -46897,7 +46897,7 @@
         "tags": [
           "Labels"
         ],
-        "operationId": "labelsList",
+        "operationId": "labels.list",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -47019,7 +47019,7 @@
         "tags": [
           "Labels"
         ],
-        "operationId": "labelsCreate",
+        "operationId": "labels.create",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -47155,7 +47155,7 @@
         "tags": [
           "Labels"
         ],
-        "operationId": "labelsDelete",
+        "operationId": "labels.delete",
         "parameters": [
           {
             "name": "labelId",
@@ -47292,7 +47292,7 @@
         "tags": [
           "Labels"
         ],
-        "operationId": "labelsListForConversation",
+        "operationId": "labels.listForConversation",
         "parameters": [
           {
             "name": "conversationId",
@@ -47414,7 +47414,7 @@
         "tags": [
           "Labels"
         ],
-        "operationId": "labelsAssignToConversation",
+        "operationId": "labels.assignToConversation",
         "parameters": [
           {
             "name": "conversationId",
@@ -47559,7 +47559,7 @@
         "tags": [
           "Labels"
         ],
-        "operationId": "labelsRemoveFromConversation",
+        "operationId": "labels.removeFromConversation",
         "parameters": [
           {
             "name": "conversationId",
@@ -47696,7 +47696,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsList",
+        "operationId": "contacts.list",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -47872,7 +47872,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsCreate",
+        "operationId": "contacts.create",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -47995,7 +47995,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsAutocomplete",
+        "operationId": "contacts.autocomplete",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -48109,7 +48109,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsBulk",
+        "operationId": "contacts.bulk",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -48225,7 +48225,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsGet",
+        "operationId": "contacts.get",
         "parameters": [
           {
             "name": "contactId",
@@ -48334,7 +48334,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsUpdate",
+        "operationId": "contacts.update",
         "parameters": [
           {
             "name": "contactId",
@@ -48464,7 +48464,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsDelete",
+        "operationId": "contacts.delete",
         "parameters": [
           {
             "name": "contactId",
@@ -48579,7 +48579,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsChannels",
+        "operationId": "contacts.channels",
         "parameters": [
           {
             "name": "contactId",
@@ -48690,7 +48690,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsSetField",
+        "operationId": "contacts.setField",
         "parameters": [
           {
             "name": "contactId",
@@ -48832,7 +48832,7 @@
         "tags": [
           "Contacts"
         ],
-        "operationId": "contactsDeleteField",
+        "operationId": "contacts.deleteField",
         "parameters": [
           {
             "name": "contactId",
@@ -48963,7 +48963,7 @@
         "tags": [
           "Custom Fields"
         ],
-        "operationId": "customFieldsList",
+        "operationId": "customFields.list",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -49056,7 +49056,7 @@
         "tags": [
           "Custom Fields"
         ],
-        "operationId": "customFieldsCreate",
+        "operationId": "customFields.create",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -49182,7 +49182,7 @@
         "tags": [
           "Custom Fields"
         ],
-        "operationId": "customFieldsUpdate",
+        "operationId": "customFields.update",
         "parameters": [
           {
             "name": "fieldId",
@@ -49312,7 +49312,7 @@
         "tags": [
           "Custom Fields"
         ],
-        "operationId": "customFieldsDelete",
+        "operationId": "customFields.delete",
         "parameters": [
           {
             "name": "fieldId",
@@ -49427,7 +49427,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsList",
+        "operationId": "broadcasts.list",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -49582,7 +49582,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsCreate",
+        "operationId": "broadcasts.create",
         "parameters": [
           {
             "name": "peal-workspace",
@@ -49708,7 +49708,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsGet",
+        "operationId": "broadcasts.get",
         "parameters": [
           {
             "name": "broadcastId",
@@ -49817,7 +49817,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsUpdate",
+        "operationId": "broadcasts.update",
         "parameters": [
           {
             "name": "broadcastId",
@@ -49957,7 +49957,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsDelete",
+        "operationId": "broadcasts.delete",
         "parameters": [
           {
             "name": "broadcastId",
@@ -50082,7 +50082,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsAddRecipients",
+        "operationId": "broadcasts.addRecipients",
         "parameters": [
           {
             "name": "broadcastId",
@@ -50222,7 +50222,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsListRecipients",
+        "operationId": "broadcasts.listRecipients",
         "parameters": [
           {
             "name": "broadcastId",
@@ -50372,7 +50372,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsSend",
+        "operationId": "broadcasts.send",
         "parameters": [
           {
             "name": "broadcastId",
@@ -50504,7 +50504,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsSchedule",
+        "operationId": "broadcasts.schedule",
         "parameters": [
           {
             "name": "broadcastId",
@@ -50646,7 +50646,7 @@
         "tags": [
           "Broadcasts"
         ],
-        "operationId": "broadcastsCancel",
+        "operationId": "broadcasts.cancel",
         "parameters": [
           {
             "name": "broadcastId",

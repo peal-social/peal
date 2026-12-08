@@ -180,7 +180,6 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
       error: [InvalidCursor, SocialAccountNotFound, PlatformNotSupported, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "mentionsList",
         summary: "List inbox mentions",
         description:
           "Returns a cursor-paginated list of public brand mentions and tags across connected Instagram, Facebook Page, and LinkedIn Organization Page accounts. Pass `refresh=true` to pull fresh mentions from the platforms first. Reading mentions never meters outbound messages.",
@@ -204,7 +203,6 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
       ],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "mentionsReply",
         summary: "Reply to an inbox mention",
         description:
           "Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.",
