@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import type { PostsCreateError } from "../src/index.ts";
+
 // The SDK is generated from the contract's document and committed: this
 // fails while the document changed and the SDK was not generated again
 // (`bun nx run peal-sdk:generate`). The document is read as a file, so the
@@ -10,6 +12,16 @@ import { describe, expect, it } from "vitest";
 
 const read = (relative: string) =>
   readFileSync(new URL(relative, import.meta.url));
+
+// The document requires the envelope the server always fills, so a client
+// reads `requestId` as a string and `code` as one of the operation's codes;
+// `peal-sdk:typecheck` holds this file to it.
+const envelopeOf = (error: PostsCreateError) => {
+  const requestId: string = error.requestId;
+  const code: PostsCreateError["code"] = error.code;
+
+  return { code, message: error.message, requestId };
+};
 
 describe("the generated SDK", () => {
   it("was generated from the contract's current document (bun nx run peal-sdk:generate)", () => {
@@ -38,5 +50,20 @@ describe("the generated SDK", () => {
 
     expect(operations).toBeGreaterThan(50);
     expect(functions).toBe(operations);
+  });
+
+  it("types every error with its code, message and request id", () => {
+    expect(
+      envelopeOf({
+        _tag: "DuplicatePost",
+        code: "duplicate_post",
+        message: "A synthetic duplicate",
+        requestId: "synthetic-request-1",
+      })
+    ).toStrictEqual({
+      code: "duplicate_post",
+      message: "A synthetic duplicate",
+      requestId: "synthetic-request-1",
+    });
   });
 });

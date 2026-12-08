@@ -14,7 +14,9 @@ import * as Schema from "effect/Schema";
  *
  * The server fills all three on every error it answers (`ErrorCatalogue.ts`
  * says what each code means); they are optional here so that a handler
- * builds an error with its own fields only.
+ * builds an error with its own fields only. Since clients always receive
+ * them, the OpenAPI document requires all three and gives `code` as its
+ * literal (`ErrorDocument.ts`).
  */
 export const errorEnvelope = {
   code: Schema.optionalKey(Schema.String),

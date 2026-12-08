@@ -16,6 +16,7 @@ import { ConnectGroup } from "./ConnectGroup.ts";
 import { ContactsGroup, CustomFieldsGroup } from "./ContactsGroup.ts";
 import { ConversionEventsGroup } from "./ConversionEventsGroup.ts";
 import { docsLink } from "./docs-link.ts";
+import { applyErrorEnvelope } from "./ErrorDocument.ts";
 import { FeedsGroup } from "./FeedsGroup.ts";
 import { InboxAnalyticsGroup } from "./InboxAnalyticsGroup.ts";
 import { LabelsGroup } from "./LabelsGroup.ts";
@@ -113,6 +114,8 @@ const PublicApiBase = HttpApi.make("PealPublic")
     }),
   );
 
+// An API holds one OpenAPI transform: each step of the document is composed
+// into this one function, innermost first, the error envelope last.
 export class PublicApi extends PublicApiBase.annotate(OpenApi.Transform, (spec) =>
-  applyNumericLimitSchemas(PublicApiBase, spec),
+  applyErrorEnvelope(applyNumericLimitSchemas(PublicApiBase, spec)),
 ) {}

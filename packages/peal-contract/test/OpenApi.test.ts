@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { errorCatalogue } from "../src/ErrorCatalogue.ts";
-import { errorCodeOf } from "../src/ErrorCodes.ts";
+import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
+import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
 
@@ -105,6 +105,86 @@ describe("the OpenAPI document", () => {
         typeof bounded.maximum === "number" && bounded.maximum >= (bounded.minimum as number),
         where,
       ).toBe(true);
+    }
+  });
+});
+
+/** A schema of the document, read as plain JSON. */
+type Json = Readonly<Record<string, unknown>>;
+const isJson = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const schemas: Readonly<Record<string, Json>> = Object.fromEntries(
+  Object.entries(document.components.schemas).flatMap(([name, schema]) =>
+    isJson(schema) ? [[name, schema]] : [],
+  ),
+);
+const propertyOf = (schema: Json | undefined, name: string): Json | undefined => {
+  const properties = schema?.["properties"];
+  const property = isJson(properties) ? properties[name] : undefined;
+  return isJson(property) ? property : undefined;
+};
+/** The tag of an error schema: its `_tag`'s single value. */
+const tagOf = (schema: Json): string | undefined => {
+  const values = propertyOf(schema, "_tag")?.["enum"];
+  return Array.isArray(values) && values.length === 1 && typeof values[0] === "string"
+    ? values[0]
+    : undefined;
+};
+/** The schemas an answer of a status may carry, by name. */
+const answeredWith = (operation: Operation, status: string): ReadonlyArray<string> => {
+  const response: unknown = (operation.responses as Record<string, unknown>)[status];
+  const content = isJson(response) ? response["content"] : undefined;
+  const json = isJson(content) ? content["application/json"] : undefined;
+  const schema = isJson(json) ? json["schema"] : undefined;
+  const members: ReadonlyArray<unknown> =
+    isJson(schema) && Array.isArray(schema["anyOf"]) ? schema["anyOf"] : [schema];
+  return members.flatMap((member) =>
+    isJson(member) && typeof member["$ref"] === "string"
+      ? [member["$ref"].replace("#/components/schemas/", "")]
+      : [],
+  );
+};
+/** The general errors the document states every operation may answer. */
+const serverErrors = generalErrors.filter(({ status }) => status >= 500);
+
+describe("the document's errors", () => {
+  it("names every error after its tag and requires the envelope the server fills", () => {
+    const errors = Object.entries(schemas).flatMap(([name, schema]) => {
+      const tag = tagOf(schema);
+      return tag === undefined ? [] : [{ name, schema, tag }];
+    });
+    expect(errors.length).toBeGreaterThan(100);
+    for (const { name, schema, tag } of errors) {
+      expect(name).toBe(tag);
+      expect(schema["required"], tag).toEqual(
+        expect.arrayContaining(["_tag", "code", "message", "requestId"]),
+      );
+      expect(propertyOf(schema, "code"), tag).toStrictEqual({
+        type: "string",
+        enum: [errorCodeOf(tag)],
+      });
+    }
+    const unstated = new Set<string>(
+      generalErrors.filter(({ status }) => status < 500).map(({ tag }) => tag),
+    );
+    for (const entry of errorCatalogue()) {
+      if (unstated.has(entry.tag)) continue;
+      expect(propertyOf(schemas[entry.tag], "code")?.["enum"], entry.tag).toStrictEqual([
+        entry.code,
+      ]);
+    }
+  });
+
+  it("documents the general server errors on every operation", () => {
+    for (const { path, method, operation } of operations) {
+      for (const { status, tag } of serverErrors) {
+        expect(answeredWith(operation, String(status)), `${method} ${path}`).toContain(tag);
+      }
+    }
+    for (const { status, tag } of serverErrors) {
+      expect(propertyOf(schemas[tag], "code")?.["enum"]).toStrictEqual([
+        generalErrorOf(status).code,
+      ]);
     }
   });
 });
