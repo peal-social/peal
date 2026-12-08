@@ -276,7 +276,7 @@ bun run test
 bun run build
 ```
 
-See [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) for architecture conventions, database migrations, end-to-end flows, and pull request rules.
+See [`.github/DEVELOPMENT.md`](.github/DEVELOPMENT.md) for the architecture, database migrations, and end-to-end flows, and [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) for pull request rules.
 
 </details>
 
@@ -322,4 +322,4 @@ Everything else is the other domain models, the server, the web app, the CLI, th
 - **Developer & agent hubs:** [Social Media API](https://peal.social/social-media-api/) • [Scheduling API](https://peal.social/scheduling-api/) • [Unified Inbox API](https://peal.social/unified-inbox-api/) • [AI Agents & MCP](https://peal.social/agents/) • [n8n Nodes](https://peal.social/n8n/)
 - **Machine-readable endpoints:** [`llms.txt`](https://peal.social/llms.txt) • [`openapi.json`](https://peal.social/openapi.json) • [API Catalog (`/.well-known/api-catalog`)](https://peal.social/.well-known/api-catalog)
 - **Community & support:** [Discord](https://discord.gg/VBZ5pPT9ss) • [Feedback & feature requests](https://github.com/peal-social/peal/discussions/categories/feedback) • [Q&A](https://github.com/peal-social/peal/discussions/categories/q-a) • [Roadmap](https://github.com/orgs/peal-social/projects/1) • [Issues](https://github.com/peal-social/peal/issues) • [Status](https://status.peal.social)
-- **Project policies:** [Contributing guide](.github/CONTRIBUTING.md) • [Code of conduct](CODE_OF_CONDUCT.md) • [Security policy](SECURITY.md) • [Releases](https://github.com/peal-social/peal/releases)
+- **Project policies:** [Contributing guide](.github/CONTRIBUTING.md) • [Development guide](.github/DEVELOPMENT.md) • [Code of conduct](CODE_OF_CONDUCT.md) • [Security policy](SECURITY.md) • [Releases](https://github.com/peal-social/peal/releases)
