@@ -3,6 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import { TargetOptionsSchema } from "peal-domain-shared/TargetOptions";
 import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AltTextTooLong,
@@ -116,11 +117,6 @@ export const ContentSchema = Schema.Struct({
   /** A poll the first part asks, on the platforms that take one. */
   poll: Schema.optionalKey(PollSchema),
 }).annotate({ identifier: "PostContent" });
-
-/** What only one platform knows: a video's title, a board, a privacy. Each platform's rules check it. */
-export const TargetOptionsSchema = Schema.Record(Schema.String, Schema.Unknown).annotate({
-  identifier: "TargetOptions",
-});
 
 const timeZone = Schema.String.annotate({
   description: "An IANA time zone, such as `Europe/Paris`.",

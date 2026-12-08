@@ -1,6 +1,6 @@
 # peal-contract
 
-The public HTTP API over the domain models, `PublicApi` (`src/PublicApi.ts`): hand-shaped, one group per resource outside developers use, under `/api/v1`. Its OpenAPI document, `out/openapi.json`, is what the TypeScript SDK (`packages/peal-sdk`) is generated from and what the docs' reference renders. It depends on `peal-domain-shared` and `effect` only.
+The public HTTP API over the domain models, `PublicApi` (`src/PublicApi.ts`): hand-shaped, one group per resource outside developers use, under `/api/v1`. Its OpenAPI document, `out/openapi.json`, is what the TypeScript SDK (`packages/peal-sdk`) is generated from and what the docs' reference renders. It depends on `peal-domain-shared` and `effect` only. A target's options are the publishing model's own schemas, which live in `peal-domain-shared/TargetOptions` so that the contract can take and answer them.
 
 | Group | Path | File |
 | --- | --- | --- |

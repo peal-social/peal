@@ -3,6 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import { TargetOptionsSchema } from "peal-domain-shared/TargetOptions";
 import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
@@ -23,7 +24,6 @@ import {
   SocialAccountCannotPost,
 } from "./LookupsGroup.ts";
 import { pageOf, pageQuery } from "./Page.ts";
-import { TargetOptionsSchema } from "./PostsGroup.ts";
 
 // The social accounts a workspace connected, `/api/v1/social-accounts`, and
 // its connect links, `/api/v1/connect-links`. Connecting through a sign-in

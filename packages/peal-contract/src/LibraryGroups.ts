@@ -3,6 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import { TargetOptionsSchema } from "peal-domain-shared/TargetOptions";
 import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
@@ -19,7 +20,6 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
-import { TargetOptionsSchema } from "./PostsGroup.ts";
 
 // What a workspace saves to write and file its posts: queues, tags,
 // signatures and social account sets. Each is listed, read, created,
