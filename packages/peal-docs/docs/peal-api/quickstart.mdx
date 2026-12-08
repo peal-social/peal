@@ -1,6 +1,6 @@
 ---
 title: API quickstart
-description: Authenticate with an API key, upload an image with waitForMedia, schedule a post on a wall clock, and read its status back.
+description: Authenticate with an API key, upload an image with uploadMedia, schedule a post on a wall clock, and read its status back.
 sidebar:
   icon: terminal
   order: 2
@@ -21,9 +21,8 @@ Schedule a post with an image and read back its per-account status in four reque
   Integrate Peal using @peal-social/sdk and PEAL_API_KEY from the environment
   (never hardcode or commit it). Call GET /api/v1/workspace to verify the key,
   list active accounts with GET /api/v1/social-accounts, upload media with
-  peal.media.create + signed PUT + peal.media.complete + waitForMedia, and
-  confirm with me before calling POST /api/v1/posts with an Idempotency-Key
-  header.
+  uploadMedia, and confirm with me before calling POST /api/v1/posts with an
+  Idempotency-Key header.
 </Prompt>
 
 ## 1. Verify credentials [#credential]
@@ -112,44 +111,23 @@ curl "https://app.peal.social/api/v1/social-accounts?limit=20" \
 
 ## 3. Upload media and wait until ready [#media]
 
-Declare the upload, `PUT` bytes to the signed URL (never log it before `expiresAt`), complete it, and await `waitForMedia`. For public HTTPS files, call [`POST /api/v1/media/import`](/reference/media/media-import).
+Declare the upload, `PUT` bytes to the signed URL (never log it before `expiresAt`), and complete it. The TypeScript SDK's `uploadMedia` does all of it and waits until the file is ready. For public HTTPS files, call [`POST /api/v1/media/import`](/reference/media/media-import).
 
 <Tabs syncKey="api-client">
 <Tab title="TypeScript SDK">
 
 ```ts
-import { readFile } from "node:fs/promises";
-import { createPeal, waitForMedia } from "@peal-social/sdk";
+import { openAsBlob } from "node:fs";
+import { createPeal, uploadMedia } from "@peal-social/sdk";
 
 const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
-const bytes = await readFile("spring.png");
 
-const { data: created, error } = await peal.media.create({
-  body: {
-    contentType: "image/png",
-    byteSize: bytes.byteLength,
-    fileName: "spring.png",
-    altText: "Three ceramic vases on a shelf",
-  },
+const readyMedia = await uploadMedia({
+  peal,
+  file: await openAsBlob("spring.png", { type: "image/png" }),
+  altText: "Three ceramic vases on a shelf",
 });
 
-if (error !== undefined) {
-  throw new Error(`${error.code}: ${error.message}`);
-}
-
-let offset = 0;
-
-for (const { byteSize, request } of created.upload.requests) {
-  await fetch(request.url, {
-    method: request.method,
-    headers: request.headers,
-    body: bytes.subarray(offset, offset + byteSize),
-  });
-  offset += byteSize;
-}
-
-await peal.media.complete({ path: { mediaId: created.media.id } });
-const readyMedia = await waitForMedia({ peal, mediaId: created.media.id });
 console.log(readyMedia.id, readyMedia.status);
 ```
 

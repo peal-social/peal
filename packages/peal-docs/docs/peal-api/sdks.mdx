@@ -1,6 +1,6 @@
 ---
 title: TypeScript SDK
-description: Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with waitForMedia, paginate with numeric limit, retry safely, and handle typed errors.
+description: Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with uploadMedia, paginate with numeric limit, retry safely, and handle typed errors.
 sidebar:
   icon: package
 ---
@@ -47,12 +47,13 @@ console.log(workspace.name);
 
 A call can pass `meta` to change `maxRetries` and `timeoutMs` for that call alone. Every call sends `Peal-Version`, the API version the SDK was generated for, and `Peal-Sdk: typescript/<version>`. A path value that is empty, `.` or `..` would reach another endpoint, so the SDK refuses it with a `TypeError` before anything is sent.
 
-## Upload media with `waitForMedia` [#media]
+## Upload media with `uploadMedia` [#media]
 
-`waitForMedia` polls `GET /api/v1/media/{mediaId}` until `status === "ready"` and throws a `MediaWaitError` (`media_rejected`, `probe_failed`, `timeout` or `api_error`) when the file does not get there. Aborting its `signal` rejects with the signal's reason, or with `api_error` when the abort lands during a request.
+`uploadMedia` uploads a file in one call and returns it once it is ready to post. On Node.js, `openAsBlob` from `node:fs` reads the file from disk part by part. A `File`, a `Blob`, a `Uint8Array` (so a Node.js `Buffer`) or an `ArrayBuffer` works too; pass `contentType` when the file has no type.
 
 ```ts
-import { createPeal, waitForMedia } from "@peal-social/sdk";
+import { openAsBlob } from "node:fs";
+import { createPeal, uploadMedia } from "@peal-social/sdk";
 
 const peal = createPeal();
 
@@ -66,6 +67,47 @@ if (account === undefined) {
   throw new Error("Connect an active social account first.");
 }
 
+const media = await uploadMedia({
+  peal,
+  file: await openAsBlob("spring.png", { type: "image/png" }),
+  altText: "Three ceramic vases on a shelf",
+});
+
+const { data: post } = await peal.posts.create({
+  throwOnError: true,
+  body: {
+    content: {
+      parts: [{ text: "Spring catalogue is live.", media: [media.id] }],
+    },
+    targets: [{ socialAccountId: account.id }],
+    schedule: { type: "now" },
+  },
+});
+
+console.log(post.id, post.status);
+```
+
+It calls `peal.media.create`, sends the bytes straight to the bucket with the signed requests, calls `peal.media.complete`, then waits until the file is `ready`. The requests to the bucket go through a plain fetch, or the `fetch` you pass, and never carry your key. Four parts go at a time. A part is sent again after a dropped connection, a `408`, `429` or `5xx` answer, four times at most, and signed again when it is about to expire or the bucket answers `403`. Each request to the bucket may take 10 minutes. `onProgress` is called after each request to the bucket succeeds, so a file of 16 MiB or less reports once. `readyTimeoutMs` (default `120000`) and `pollIntervalMs` (default `1000`) set the wait.
+
+It throws an `UploadMediaError` whose `code` is one of these:
+
+- `api_error`: a call to the API was refused or failed. `apiCode`, `httpStatus` and `requestId` say which.
+- `transfer_failed`: a request to the bucket still failed after its attempts. `partNumber` names the part, and `httpStatus` is null when no answer came.
+- `media_rejected`: the file does not match its declared size or type. `rejection` says which.
+- `probe_failed`: Peal could not read the file.
+- `timeout`: the file was not ready within `readyTimeoutMs`.
+
+`mediaId` is set once the media was created. Aborting its `signal` rejects with the signal's reason. If sending fails, or you abort before completion was sent, the media is deleted; after that it is kept, since the completion may have gone through.
+
+`uploadMedia` is made for servers. A browser page on another origin than the Peal app cannot send to Peal Cloud's bucket, and an API key does not belong in a browser anyway. A stream is not taken: write it to disk first, or read it with `await new Response(stream).blob()`.
+
+`waitForMedia` polls `GET /api/v1/media/{mediaId}` until `status === "ready"`, for a file imported with `peal.media.import` or an upload you completed yourself. It throws a `MediaWaitError` (`media_rejected`, `probe_failed`, `timeout` or `api_error`) when the file does not get there. Aborting its `signal` rejects with the signal's reason.
+
+```ts
+import { createPeal, waitForMedia } from "@peal-social/sdk";
+
+const peal = createPeal();
+
 const { data: imported } = await peal.media.import({
   throwOnError: true,
   body: {
@@ -74,25 +116,9 @@ const { data: imported } = await peal.media.import({
   },
 });
 
-const ready = await waitForMedia({
-  peal,
-  mediaId: imported.id,
-  intervalMs: 1000,
-  timeoutMs: 60_000,
-});
+const ready = await waitForMedia({ peal, mediaId: imported.id });
 
-const { data: post } = await peal.posts.create({
-  throwOnError: true,
-  body: {
-    content: {
-      parts: [{ text: "Spring catalogue is live.", media: [ready.id] }],
-    },
-    targets: [{ socialAccountId: account.id }],
-    schedule: { type: "now" },
-  },
-});
-
-console.log(post.id, post.status);
+console.log(ready.id, ready.status);
 ```
 
 ## Error handling and pagination [#errors]

@@ -55,7 +55,7 @@ curl -X POST https://app.peal.social/api/v1/validate/post \
 
 ## Create, attach media, and schedule [#create]
 
-Upload media via `POST /api/v1/media`, upload bytes to the signed URLs, call `POST /api/v1/media/{mediaId}/complete`, and await `waitForMedia({ peal, mediaId })` (or import a public HTTPS URL with `POST /api/v1/media/import`). Attach ready media IDs (up to 20 per part) in `content.parts[].media`.
+Upload media with the TypeScript SDK's `uploadMedia({ peal, file })`. Over HTTP, create it with `POST /api/v1/media`, upload the bytes to the signed URLs, call `POST /api/v1/media/{mediaId}/complete`, and read it until it is ready (or import a public HTTPS URL with `POST /api/v1/media/import`). Attach ready media IDs (up to 20 per part) in `content.parts[].media`.
 
 Pass `schedule` on `POST /api/v1/posts` (or later on `POST /api/v1/posts/{postId}/schedule`):
 

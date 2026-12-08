@@ -42,6 +42,19 @@ export {
 } from "./media-wait-error.ts";
 
 export {
+  uploadMedia,
+  type UploadMediaOptions,
+  type UploadMediaSource,
+  type UploadProgress,
+} from "./upload.ts";
+
+export {
+  UploadMediaError,
+  type UploadMediaErrorCode,
+  type UploadMediaErrorDetails,
+} from "./upload-media-error.ts";
+
+export {
   collectAll,
   type CollectAllOptions,
   type ListPage,

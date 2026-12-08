@@ -31,7 +31,7 @@ try {
     path.join(project, "smoke.js"),
     [
       'import { createHmac, randomBytes } from "node:crypto";',
-      'import { MediaWaitError, PealApiError, WebhookVerificationError, apiVersion, collectAll, createPeal, defaultBaseUrl, paginate, paginatePages, sdkVersion, signWebhook, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
+      'import { MediaWaitError, PealApiError, WebhookVerificationError, UploadMediaError, apiVersion, collectAll, createPeal, defaultBaseUrl, paginate, paginatePages, sdkVersion, signWebhook, uploadMedia, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
       "const sent = [];",
       "const fetch = async (request) => { sent.push(request); return Response.json({}); };",
       'const peal = createPeal({ apiKey: "peal_synthetic_smoke", fetch, workspace: "synthetic-workspace" });',
@@ -64,6 +64,8 @@ try {
       'if (typeof paginatePages !== "function") throw new Error("paginatePages is missing");',
       'if (typeof collectAll !== "function") throw new Error("collectAll is missing");',
       'if (typeof signWebhook !== "function") throw new Error("signWebhook is missing");',
+      'if (typeof uploadMedia !== "function") throw new Error("uploadMedia is missing");',
+      'if (typeof UploadMediaError !== "function") throw new Error("UploadMediaError is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',
       // A delivery signed with node:crypto, verified with Node.js's Web Crypto.

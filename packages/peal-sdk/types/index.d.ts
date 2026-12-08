@@ -12,6 +12,8 @@ export { PealConnectionError } from "./peal-connection-error.ts";
 export { PealTimeoutError } from "./peal-timeout-error.ts";
 export { waitForMedia, type WaitForMediaOptions } from "./media.ts";
 export { MediaWaitError, type MediaWaitErrorCode, type MediaWaitErrorDetails, } from "./media-wait-error.ts";
+export { uploadMedia, type UploadMediaOptions, type UploadMediaSource, type UploadProgress, } from "./upload.ts";
+export { UploadMediaError, type UploadMediaErrorCode, type UploadMediaErrorDetails, } from "./upload-media-error.ts";
 export { collectAll, type CollectAllOptions, type ListPage, type PageAnswer, type PageDataOf, type PageItemOf, type PageOf, type PageQuery, paginate, paginatePages, type PaginateOptions, } from "./paginate.ts";
 export { defaultWebhookTolerance, type HeadersReadByName, type JsonValue, type SignedWebhookHeaders, signWebhook, type SignWebhookOptions, type VerifyWebhookOptions, verifyWebhook, type WebhookEvent, type WebhookHeaders, } from "./webhooks.ts";
 export { WebhookVerificationError, type WebhookVerificationErrorCode, } from "./webhook-verification-error.ts";

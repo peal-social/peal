@@ -190,9 +190,33 @@ const drafts = await collectAll(
 console.log(drafts.length);
 ```
 
+## Upload a file
+
+`uploadMedia` uploads a file in one call and returns it once it is ready to post. On Node.js, `openAsBlob` from `node:fs` reads the file from disk part by part. A `File`, a `Blob`, a `Uint8Array` (so a Node.js `Buffer`) or an `ArrayBuffer` works too; pass `contentType` when the file has no type.
+
+```ts
+import { openAsBlob } from "node:fs";
+
+import { createPeal, uploadMedia } from "@peal-social/sdk";
+
+const peal = createPeal();
+
+const media = await uploadMedia({
+  peal,
+  file: await openAsBlob("spring.png", { type: "image/png" }),
+  altText: "Three ceramic vases on a shelf",
+});
+
+console.log(media.id, media.status);
+```
+
+It declares the file, sends its bytes straight to the bucket with the signed requests the API answers, completes it and waits until it is ready. The requests to the bucket go through a plain fetch that never carries your key. Four parts go at a time, and a part that fails or is about to expire is sent again and signed again as needed. Each request to the bucket may take 10 minutes. If sending fails, or you abort through `signal` before completion was sent, the media is deleted; after that it is kept, since the completion may have gone through. `onProgress` is called after each request to the bucket, so a file of 16 MiB or less reports once. It throws an `UploadMediaError` whose `code` says what failed.
+
+`uploadMedia` is made for servers. A browser page on another origin than the Peal app cannot send to Peal Cloud's bucket, and an API key does not belong in a browser anyway. A stream is not taken: write it to disk first, or read it with `await new Response(stream).blob()`.
+
 ## Wait for an upload
 
-`waitForMedia({ peal, mediaId })` polls a media file until it is ready to post. It throws a `MediaWaitError` if the file is rejected, fails its checks or is not ready within `timeoutMs`.
+`waitForMedia({ peal, mediaId })` polls a media file until it is ready to post, for a file imported with `peal.media.import` or an upload you completed yourself. It throws a `MediaWaitError` if the file is rejected, fails its checks or is not ready within `timeoutMs`.
 
 ## Verify a webhook delivery
 

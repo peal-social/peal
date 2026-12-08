@@ -27,6 +27,9 @@ updated before it compiles.
   gives each page with its cursor and its response. Both can start from a
   saved `cursor`. New `collectAll` gathers a list into an array, up to a
   cap you set.
+- New `uploadMedia`, which uploads a Blob, a File, a Uint8Array or an
+  ArrayBuffer in one call and returns the file once it is ready. It throws
+  `UploadMediaError`.
 - New `verifyWebhook`, which checks a delivery's signature and timestamp and
   returns the event, with `WebhookEventName` for the event types and
   `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
