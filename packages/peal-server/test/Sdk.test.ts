@@ -48,6 +48,7 @@ import {
   postsCopy,
   postsCreate,
   postsEdit,
+  postsGet,
   postsList,
   postsPinTarget,
   postsRetry,
@@ -178,6 +179,35 @@ describe("the TypeScript SDK", () => {
         );
         assert.strictEqual(draft.response?.status, 200, JSON.stringify(draft.error));
         assert.deepInclude(draft.data, { status: "draft" });
+
+        // A target's options are typed per platform: a draft keeps them
+        // unfinished (YouTube needs `madeForKids` to schedule), and a read
+        // narrows them on `platform`.
+        const withOptions = yield* Effect.promise(() =>
+          postsCreate({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-draft-options" },
+            body: {
+              content: { parts: [{ text: "Written through the SDK, with options" }] },
+              targets: [
+                {
+                  socialAccountId: "synthetic-account",
+                  options: { platform: "youtube", title: "Synthetic title", privacy: "unlisted" },
+                },
+              ],
+            },
+          }),
+        );
+        assert.strictEqual(withOptions.response?.status, 200, JSON.stringify(withOptions.error));
+        const post = yield* Effect.promise(() =>
+          postsGet({ client, path: { postId: withOptions.data!.id } }),
+        );
+        assert.strictEqual(post.response?.status, 200, JSON.stringify(post.error));
+        const options = post.data?.targets[0]?.options;
+        assert.strictEqual(
+          options?.platform === "youtube" ? options.title : undefined,
+          "Synthetic title",
+        );
 
         const networks = yield* Effect.promise(() => adsListNetworks({ client }));
         assert.strictEqual(networks.response?.status, 200, JSON.stringify(networks.error));
