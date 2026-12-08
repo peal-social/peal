@@ -12,6 +12,7 @@
   "type": "module",
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.107",
+    "@astrojs/cloudflare": "14.4.10",
     "blume": "2.2.7",
     "peal-contract": "workspace:*",
     "peal-domain-publishing": "workspace:*",

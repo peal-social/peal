@@ -7,7 +7,7 @@ Infrastructure-as-code stacks built with Alchemy (`@alchemy.run/*`) and Effect 4
 Every package under `packages/peal-stacks/` lives at a uniform 2-level depth grouped by lifecycle and state backend:
 
 - `global/` — singleton org stacks (`--stage peal`, `Cloudflare.state()`): `account`, `github`, `uptime`, `workspace`.
-- `stages/` — per-environment cloud stacks (`--stage sandbox|production`, `Cloudflare.state()`): `servers`, `environment`, `telemetry`, `app`.
+- `stages/` — per-environment cloud stacks (`--stage sandbox|production`, `Cloudflare.state()`): `servers`, `environment`, `telemetry`, `sites`, `app`.
 - `tooling/` — non-cloud Docker stacks (`.alchemy/` local state): `dev`, `app-images`, `cli-image`.
 - `lib/` — shared libraries (no `alchemy.run.ts`): `providers`, `topology`.
 
