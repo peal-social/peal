@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { LinkId } from "peal-domain-publishing/Review/Link.id";
 import { ThreadId } from "peal-domain-publishing/Review/Thread.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
   labelClasses,
@@ -15,6 +16,7 @@ import {
   uiCard,
   uiEmptyState,
   uiInput,
+  uiLinkButton,
   uiListFrame,
   uiSkeleton,
   uiTextarea,
@@ -31,9 +33,15 @@ import {
 } from "#auth/commands.ts";
 import { mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import { RememberConnectLinkCommand } from "#browser/storage-commands.ts";
+import { frameOf } from "#connect-link/frame.ts";
+import { returnAddressOf } from "#connect-link/return-address.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
+import { visitedPreviewOf } from "#review/previewed.ts";
+import { stillSays } from "#review/threads.ts";
+import type { ShownThread } from "#review/threads.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import { createRefusalOf, suggestedSlugOf } from "#workspaces/new-workspace.ts";
 import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
@@ -1457,6 +1465,7 @@ const HostedConnectSchema = Schema.Struct({
     signIn: Schema.optionalKey(Schema.String),
   }).pipe(Schema.Array, Schema.optionalKey),
   platforms: OptionalStringArray,
+  returnUrl: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   status: Schema.optionalKey(Schema.String),
   waiting: OptionalStringArray,
   workspaceName: Schema.optionalKey(Schema.String),
@@ -1488,6 +1497,7 @@ const ConnectLinkMsg = UiSchema.TaggedEnum({
   Loaded: {
     input: Schema.Literals(["instance", "none", "secret"]),
     platform: Schema.String,
+    returnUrl: Schema.NullOr(Schema.String),
     status: Schema.Literals(["completed", "expired", "open", "revoked"]),
     workspaceName: Schema.String,
   },
@@ -1540,6 +1550,7 @@ const readConnectLinkCmd = Command.make(
       }
 
       const data = decoded.value;
+      const safeReturnUrl = returnAddressOf(data.returnUrl ?? null);
 
       if (data.status === "revoked" || data.status === "expired" || data.status === "completed") {
         const closedStatus: "completed" | "expired" | "revoked" = data.status;
@@ -1547,6 +1558,7 @@ const readConnectLinkCmd = Command.make(
         return ConnectLinkMsg.Loaded({
           input: "none",
           platform: "bluesky",
+          returnUrl: safeReturnUrl,
           status: closedStatus,
           workspaceName: data.workspaceName ?? "",
         });
@@ -1560,10 +1572,12 @@ const readConnectLinkCmd = Command.make(
       return ConnectLinkMsg.Loaded({
         input,
         platform: firstPlatform,
+        returnUrl: safeReturnUrl,
         status: "open",
         workspaceName: data.workspaceName ?? "",
       });
     }).pipe(
+      Effect.scoped,
       Effect.provide(FetchHttpClient.layer),
       Effect.orElseSucceed(() => ConnectLinkMsg.Failed({ errorKey: "notFound" })),
     ),
@@ -1719,6 +1733,7 @@ export const ConnectLinkPage = Html.component({
     input: Schema.Literals(["instance", "none", "secret"]),
     loading: Schema.Boolean,
     platform: Schema.String,
+    returnUrl: Schema.NullOr(Schema.String),
     secret: Schema.Redacted(Schema.String),
     server: Schema.String,
     status: Schema.Literals(["completed", "expired", "open", "revoked"]),
@@ -1740,6 +1755,7 @@ export const ConnectLinkPage = Html.component({
       input: "none" as const,
       loading: true,
       platform: "bluesky",
+      returnUrl: null,
       secret: Redacted.make(""),
       server: "",
       status: "open" as const,
@@ -1776,6 +1792,7 @@ export const ConnectLinkPage = Html.component({
         errorKey: null,
         handle: "",
         loading: true,
+        returnUrl: null,
         secret: Redacted.make(""),
         server: "",
         status: "open",
@@ -1785,7 +1802,7 @@ export const ConnectLinkPage = Html.component({
           Command.map((hash) => ConnectLinkMsg.ResolvedHash({ hash: Redacted.make(hash) })),
         ),
       ),
-    Loaded: ($, { input, platform, status, workspaceName }) =>
+    Loaded: ($, { input, platform, returnUrl, status, workspaceName }) =>
       $.evolve({
         errorKey:
           status === "revoked"
@@ -1798,10 +1815,23 @@ export const ConnectLinkPage = Html.component({
         input,
         loading: false,
         platform,
+        returnUrl,
         status,
         workspaceName,
       }),
-    Redirecting: ($, { url }) => $.run(redirectConnectLinkCmd.make({ url }).pipe(Command.asNoop)),
+    Redirecting: ($, { url }) => {
+      const effectiveToken = $.props.token ?? $.model.hashToken;
+
+      return effectiveToken === null
+        ? $.run(redirectConnectLinkCmd.make({ url }).pipe(Command.asNoop))
+        : $.run(
+            RememberConnectLinkCommand.make({
+              platform: $.model.platform,
+              token: effectiveToken,
+            }).pipe(Command.asNoop),
+            redirectConnectLinkCmd.make({ url }).pipe(Command.asNoop),
+          );
+    },
     ResolvedHash: ($, { hash }) => {
       const hashToken = hash.pipe(Redacted.value, extractHashToken);
 
@@ -1846,6 +1876,16 @@ export const ConnectLinkPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const safeReturnUrl = returnAddressOf(model.returnUrl);
+    const isHosted = frameOf("/connect/link", true) === "hosted";
+    const returnButton =
+      safeReturnUrl !== null
+        ? uiLinkButton(h, { href: safeReturnUrl, variant: "outline" }).children(
+            model.workspaceName !== ""
+              ? tr.t("ConnectLink.backTo", { host: model.workspaceName })
+              : tr.t("ConnectLink.continueBack"),
+          )
+        : null;
 
     if (model.loading) {
       return plainFrame(
@@ -1871,7 +1911,8 @@ export const ConnectLinkPage = Html.component({
               handles,
             }),
           ),
-          h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.mayClose")),
+          returnButton ??
+            h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.mayClose")),
         ),
       );
     }
@@ -1880,9 +1921,9 @@ export const ConnectLinkPage = Html.component({
       return plainFrame(
         h,
         { locale: h.props.locale, title: tr.t("ConnectLink.title") },
-        uiAlert(h, {
-          description: tr.t("ConnectLink.over.completed"),
-        }),
+        h.div
+          .class("flex flex-col gap-3")
+          .children(uiAlert(h, { description: tr.t("ConnectLink.over.completed") }), returnButton),
       );
     }
 
@@ -1890,10 +1931,13 @@ export const ConnectLinkPage = Html.component({
       return plainFrame(
         h,
         { locale: h.props.locale, title: tr.t("ConnectLink.title") },
-        uiAlert(h, {
-          description: tr.t(`ConnectLink.errors.${model.errorKey}`),
-          variant: "destructive",
-        }),
+        h.div.class("flex flex-col gap-3").children(
+          uiAlert(h, {
+            description: tr.t(`ConnectLink.errors.${model.errorKey}`),
+            variant: "destructive",
+          }),
+          returnButton,
+        ),
       );
     }
 
@@ -1923,6 +1967,7 @@ export const ConnectLinkPage = Html.component({
         title: tr.t("ConnectLink.heading", { platform: model.platform }),
       },
       h.form
+        .attr("data-hosted-frame", isHosted ? "true" : "false")
         .on("submit", () => ConnectLinkMsg.Submitted(), { preventDefault: true })
         .class("flex flex-col gap-4")
         .children(
@@ -1936,7 +1981,7 @@ export const ConnectLinkPage = Html.component({
               h.label
                 .attr("for", "connect-server")
                 .class(labelClasses)
-                .children(tr.t("ConnectLink.input.handle.label")),
+                .children(tr.t("ConnectLink.input.instance.label")),
               uiInput(h, {
                 id: "connect-server",
                 name: "server",
@@ -1946,6 +1991,9 @@ export const ConnectLinkPage = Html.component({
                 type: "url",
                 value: model.server,
               }),
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children(tr.t("ConnectLink.input.instance.hint")),
             ),
           model.input === "secret" &&
             h.div.class("flex flex-col gap-1.5").children(
@@ -1962,6 +2010,9 @@ export const ConnectLinkPage = Html.component({
                 type: "text",
                 value: model.handle,
               }),
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children(tr.t("ConnectLink.input.handle.hint")),
             ),
           model.input === "secret" &&
             h.div.class("flex flex-col gap-1.5").children(
@@ -1977,6 +2028,9 @@ export const ConnectLinkPage = Html.component({
                 type: "password",
                 value: Redacted.value(model.secret),
               }),
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children(tr.t("ConnectLink.input.secret.hint")),
             ),
           uiButton(h, {
             className: "w-full",
@@ -1991,6 +2045,7 @@ export const ConnectLinkPage = Html.component({
               ? tr.t("ConnectLink.opening")
               : tr.t("ConnectLink.continue", { platform: model.platform }),
           ),
+          returnButton,
         ),
     );
   },
@@ -2009,6 +2064,10 @@ const ReviewVisitMsg = UiSchema.TaggedEnum({
   ChangedComment: { value: Schema.String },
   ChangedVisitorName: { value: Schema.String },
   ClickedApprove: {},
+  ClickedCancelReply: {},
+  ClickedClearAnchor: {},
+  ClickedCommentOnChannel: { channelId: Schema.String },
+  ClickedReplyThread: { threadId: Schema.String },
   ClickedRequestChanges: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryVisit: {},
@@ -2024,10 +2083,12 @@ const retryReviewVisitCmd = Command.make(
 const ReviewVisitView = Html.component({
   message: ReviewVisitMsg,
   model: Schema.Struct({
+    anchorChannelId: Schema.NullOr(Schema.String),
     commentText: Schema.String,
     failure: Schema.NullOr(ReviewActionError),
     lastAction: Schema.NullOr(Schema.Literals(["comment", "approve", "changes"])),
     pendingThreadId: Schema.NullOr(Schema.String),
+    replyThreadId: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
     validationError: Schema.NullOr(Schema.String),
     visitorName: Schema.String,
@@ -2045,10 +2106,12 @@ const ReviewVisitView = Html.component({
   },
 }).make({
   init: () => ({
+    anchorChannelId: null,
     commentText: "",
     failure: null,
     lastAction: null,
     pendingThreadId: null,
+    replyThreadId: null,
     submitting: false,
     validationError: null,
     visitorName: "",
@@ -2057,10 +2120,12 @@ const ReviewVisitView = Html.component({
     ActionFailed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
     ActionSucceeded: ($) =>
       $.evolve({
+        anchorChannelId: null,
         commentText: "",
         failure: null,
         lastAction: null,
         pendingThreadId: null,
+        replyThreadId: null,
         submitting: false,
         validationError: null,
       }).run(retryReviewVisitCmd.make({ linkId: $.props.linkId }).pipe(Command.asNoop)),
@@ -2106,6 +2171,14 @@ const ReviewVisitView = Html.component({
         return $.evolve({ submitting: false });
       }
 
+      const anchor =
+        $.model.anchorChannelId === null
+          ? null
+          : {
+              selection: null,
+              socialAccountId: SocialAccountId.make($.model.anchorChannelId),
+            };
+
       return $.evolve({
         lastAction: "comment",
         pendingThreadId: threadId,
@@ -2114,7 +2187,7 @@ const ReviewVisitView = Html.component({
         ReviewVisitorUI.AddVisitorComment.make({
           input: {
             addressDigest: visited.addressDigest,
-            anchor: null,
+            anchor,
             linkId: $.props.linkId,
             name: $.model.visitorName.trim(),
             postId: visited.postId,
@@ -2163,6 +2236,12 @@ const ReviewVisitView = Html.component({
         ),
       );
     },
+    ClickedCancelReply: ($) => $.evolve({ replyThreadId: null }),
+    ClickedClearAnchor: ($) => $.evolve({ anchorChannelId: null }),
+    ClickedCommentOnChannel: ($, { channelId }) =>
+      $.evolve({ anchorChannelId: channelId, replyThreadId: null, validationError: null }),
+    ClickedReplyThread: ($, { threadId }) =>
+      $.evolve({ anchorChannelId: null, replyThreadId: threadId, validationError: null }),
     ClickedRequestChanges: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -2186,12 +2265,20 @@ const ReviewVisitView = Html.component({
       }
 
       if ($.model.lastAction === "comment" && $.model.pendingThreadId !== null) {
+        const anchor =
+          $.model.replyThreadId !== null || $.model.anchorChannelId === null
+            ? null
+            : {
+                selection: null,
+                socialAccountId: SocialAccountId.make($.model.anchorChannelId),
+              };
+
         return $.evolve({ failure: null, submitting: true }).run(
           ReviewVisitorUI.AddVisitorComment.make({
             commandId,
             input: {
               addressDigest: visited.addressDigest,
-              anchor: null,
+              anchor,
               linkId: $.props.linkId,
               name: $.model.visitorName.trim(),
               postId: visited.postId,
@@ -2253,6 +2340,42 @@ const ReviewVisitView = Html.component({
         return $.evolve({ validationError: "Enter your name and a comment." });
       }
 
+      if ($.model.replyThreadId !== null) {
+        const visited = $.queries.visit.pipe(AsyncResult.value, Option.getOrUndefined);
+
+        if (visited === undefined) {
+          return $.model;
+        }
+
+        const threadId = $.model.replyThreadId;
+
+        return $.evolve({
+          failure: null,
+          lastAction: "comment",
+          pendingThreadId: threadId,
+          submitting: true,
+          validationError: null,
+        }).run(
+          ReviewVisitorUI.AddVisitorComment.make({
+            input: {
+              addressDigest: visited.addressDigest,
+              anchor: null,
+              linkId: $.props.linkId,
+              name: $.model.visitorName.trim(),
+              postId: visited.postId,
+              text: $.model.commentText.trim(),
+              threadId: ThreadId.make(threadId),
+              window: visited.window,
+            },
+          }).pipe(
+            Command.match({
+              onFailure: (error) => ReviewVisitMsg.ActionFailed({ error }),
+              onSuccess: () => ReviewVisitMsg.ActionSucceeded(),
+            }),
+          ),
+        );
+      }
+
       return $.evolve({ failure: null, submitting: true, validationError: null }).run(
         AllocateIdCommand.make({ prefix: "thr" }).pipe(
           Command.map((threadId) => ReviewVisitMsg.AllocatedThreadForComment({ threadId })),
@@ -2285,52 +2408,230 @@ const ReviewVisitView = Html.component({
         onSome: (visited) => {
           const canComment = visited.access === "comment" || visited.access === "approve";
           const canApprove = visited.access === "approve" && visited.approval !== null;
+          const preview = visitedPreviewOf(visited.content, visited.accounts, (position) =>
+            tr.t("Review.preview.channelNumber", { position }),
+          );
+          const channelById = new Map(
+            preview.channels.map((channel) => [channel.channelId, channel] as const),
+          );
+          const channelNameOf = (channelId: string): string =>
+            channelById.get(channelId)?.handle ?? tr.t("Review.thread.aChannel");
+          const channelTextOf = (channelId: string): string | undefined =>
+            channelById.get(channelId)?.text;
+          const shownThreads: readonly ShownThread[] = visited.threads.map((thread) => ({
+            anchor: thread.anchor,
+            comments: thread.comments.map((comment) => ({
+              at: comment.at,
+              author:
+                comment.author._tag === "Visitor"
+                  ? { _tag: "Visitor" as const, name: comment.author.name }
+                  : { _tag: "Member" as const },
+              text: comment.text,
+            })),
+            id: thread.threadId,
+            resolved: thread.resolved,
+          }));
+          const activeAnchorName =
+            model.anchorChannelId === null ? null : channelNameOf(model.anchorChannelId);
 
           return h.div.class("flex flex-col gap-4").children(
-            uiCard(h).children(
-              h.div
-                .class("flex flex-wrap items-center justify-between gap-2")
-                .children(
-                  uiBadge(h, visited.status, "secondary"),
-                  visited.schedule !== null &&
-                    h.span
-                      .class("font-mono text-xs text-muted-foreground")
-                      .children(DateTime.formatIso(visited.schedule.at)),
-                ),
-              h.div.class("mt-3 flex flex-col gap-2").children(
-                ...visited.content.parts.map((part, idx) =>
-                  h.p
-                    .key(`part-${String(idx)}`)
-                    .class("whitespace-pre-wrap text-sm text-foreground")
-                    .children(part.text),
-                ),
-              ),
-              visited.accounts.length > 0 &&
+            h.div
+              .class("flex flex-wrap items-center justify-between gap-2")
+              .children(
                 h.div
-                  .class("mt-3 flex flex-wrap gap-1.5")
+                  .class("flex items-center gap-2")
                   .children(
-                    ...visited.accounts.map((acc) =>
-                      uiBadge(h, acc.name ?? acc.platform ?? acc.socialAccountId, "secondary"),
+                    uiBadge(h, visited.status, "secondary"),
+                    h.span
+                      .class("text-xs text-muted-foreground")
+                      .children(tr.t("Review.preview.hint")),
+                  ),
+                visited.schedule !== null &&
+                  h.span
+                    .class("font-mono text-xs text-muted-foreground")
+                    .children(DateTime.formatIso(visited.schedule.at)),
+              ),
+            preview.channels.length === 0
+              ? uiCard(h).children(
+                  h.div.class("flex flex-col gap-2").children(
+                    ...visited.content.parts.map((part, idx) =>
+                      h.p
+                        .key(`part-${String(idx)}`)
+                        .class("whitespace-pre-wrap text-sm text-foreground")
+                        .children(part.text || tr.t("Review.preview.noText")),
                     ),
                   ),
-            ),
-            visited.threads.length > 0 &&
-              uiListFrame(
-                h,
-                ...visited.threads.map((thread) =>
-                  h.div
-                    .key(thread.threadId)
-                    .class("flex flex-col gap-1 px-4 py-3 text-xs")
-                    .children(
-                      ...thread.comments.map((c, idx) =>
+                )
+              : h.div.class("flex flex-col gap-3").children(
+                  ...preview.channels.map((channel) => {
+                    const media = channel.media ?? preview.media;
+                    const channelLabel = channel.handle ?? tr.t("Review.preview.disconnected");
+
+                    return uiCard(h)
+                      .key(channel.channelId)
+                      .children(
+                        h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                          h.div
+                            .class("flex items-center gap-2")
+                            .children(
+                              h.span
+                                .class("text-sm font-medium text-foreground")
+                                .children(channelLabel),
+                              channel.platform !== null &&
+                                uiBadge(
+                                  h,
+                                  tr.t("Review.preview.platform", { platform: channel.platform }),
+                                  "secondary",
+                                ),
+                            ),
+                          canComment &&
+                            uiButton(h, {
+                              onPress: ReviewVisitMsg.ClickedCommentOnChannel({
+                                channelId: channel.channelId,
+                              }),
+                              size: "xs",
+                              variant:
+                                model.anchorChannelId === channel.channelId
+                                  ? "secondary"
+                                  : "outline",
+                            }).children(tr.t("Review.form.comment")),
+                        ),
                         h.p
-                          .key(`c-${String(idx)}`)
-                          .class("text-foreground")
+                          .class(
+                            channel.text === ""
+                              ? "mt-2 text-xs italic text-muted-foreground"
+                              : "mt-2 whitespace-pre-wrap text-sm text-foreground",
+                          )
                           .children(
-                            `${c.author._tag === "Visitor" ? c.author.name : "Team"}: ${c.text}`,
+                            channel.text === "" ? tr.t("Review.preview.noText") : channel.text,
                           ),
-                      ),
-                    ),
+                        media.length > 0 &&
+                          h.div.class("mt-2 flex flex-col gap-1").children(
+                            ...media.map((item) =>
+                              h.div
+                                .key(item.mediaId)
+                                .class(
+                                  "hairline rounded-md bg-surface-2/40 px-2.5 py-1.5 text-xs text-muted-foreground",
+                                )
+                                .children(
+                                  item.altText !== ""
+                                    ? tr.t("Review.preview.altText", { text: item.altText })
+                                    : tr.t("Review.preview.noAltText"),
+                                ),
+                            ),
+                          ),
+                        channel.followUps.length > 0 &&
+                          h.div
+                            .class("mt-3 flex flex-col gap-2 border-l-2 border-border pl-3")
+                            .children(
+                              h.span
+                                .class("text-xs font-medium text-muted-foreground")
+                                .children(tr.t("Review.preview.partsLabel")),
+                              ...channel.followUps.map((part, partIndex) =>
+                                h.div
+                                  .key(`followup-${String(partIndex)}`)
+                                  .class("flex flex-col gap-1")
+                                  .children(
+                                    h.div
+                                      .class(
+                                        "flex items-center gap-2 text-xs text-muted-foreground",
+                                      )
+                                      .children(
+                                        h.span.children(
+                                          tr.t("Review.preview.part", { position: partIndex + 2 }),
+                                        ),
+                                        part.delaySeconds > 0 &&
+                                          h.span.children(
+                                            tr.t("Review.preview.partDelay", {
+                                              seconds: part.delaySeconds,
+                                            }),
+                                          ),
+                                      ),
+                                    h.p
+                                      .class("whitespace-pre-wrap text-sm text-foreground")
+                                      .children(part.text || tr.t("Review.preview.noText")),
+                                  ),
+                              ),
+                            ),
+                      );
+                  }),
+                ),
+            preview.poll !== undefined &&
+              uiCard(h).children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  ...preview.poll.choices.map((choice, idx) =>
+                    h.div
+                      .key(`poll-${String(idx)}`)
+                      .class("hairline rounded-md px-3 py-1.5 text-xs text-foreground")
+                      .children(choice),
+                  ),
+                ),
+              ),
+            shownThreads.length > 0 &&
+              h.div.class("flex flex-col gap-2").children(
+                h.h2
+                  .class("text-sm font-medium text-foreground")
+                  .children(tr.t("Review.thread.title")),
+                uiListFrame(
+                  h,
+                  ...shownThreads.map((thread) => {
+                    const anchor = thread.anchor;
+                    const quoteStillMatches = anchor !== null && stillSays(anchor, channelTextOf);
+
+                    return h.div
+                      .key(thread.id)
+                      .class("flex flex-col gap-1.5 px-4 py-3 text-xs")
+                      .children(
+                        h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                          h.div.class("flex flex-wrap items-center gap-1.5").children(
+                            anchor !== null &&
+                              h.span.class("text-muted-foreground").children(
+                                anchor.selection === null
+                                  ? tr.t("Review.thread.aboutChannel", {
+                                      channel: channelNameOf(anchor.socialAccountId),
+                                    })
+                                  : quoteStillMatches
+                                    ? tr.t("Review.thread.aboutWords", {
+                                        channel: channelNameOf(anchor.socialAccountId),
+                                      })
+                                    : tr.t("Review.thread.aboutWordsGone", {
+                                        channel: channelNameOf(anchor.socialAccountId),
+                                      }),
+                              ),
+                            thread.resolved &&
+                              uiBadge(h, tr.t("Review.thread.resolved"), "outline"),
+                          ),
+                          canComment &&
+                            uiButton(h, {
+                              onPress: ReviewVisitMsg.ClickedReplyThread({ threadId: thread.id }),
+                              size: "xs",
+                              variant: model.replyThreadId === thread.id ? "secondary" : "ghost",
+                            }).children(tr.t("Review.thread.answer")),
+                        ),
+                        anchor?.selection !== null &&
+                          anchor?.selection !== undefined &&
+                          h.blockquote
+                            .class("border-l-2 border-border pl-2 italic text-muted-foreground")
+                            .children(anchor.selection.quote),
+                        ...thread.comments.map((c, idx) =>
+                          h.div
+                            .key(`c-${String(idx)}`)
+                            .class("flex flex-wrap items-baseline gap-1.5 text-foreground")
+                            .children(
+                              h.span
+                                .class("font-medium")
+                                .children(
+                                  c.author._tag === "Visitor"
+                                    ? c.author.name
+                                    : tr.t("Review.reviewer.visitor"),
+                                ),
+                              c.author._tag === "Visitor" &&
+                                uiBadge(h, tr.t("Review.reviewer.visitorBadge"), "secondary"),
+                              h.span.children(c.text),
+                            ),
+                        ),
+                      );
+                  }),
                 ),
               ),
             canComment &&
@@ -2339,6 +2640,34 @@ const ReviewVisitView = Html.component({
                   .on("submit", () => ReviewVisitMsg.SubmittedComment(), { preventDefault: true })
                   .class("flex flex-col gap-3")
                   .children(
+                    model.replyThreadId !== null &&
+                      h.div
+                        .class(
+                          "flex items-center justify-between gap-2 text-xs text-muted-foreground",
+                        )
+                        .children(
+                          h.span.children(tr.t("Review.form.answerLabel")),
+                          uiButton(h, {
+                            onPress: ReviewVisitMsg.ClickedCancelReply(),
+                            size: "xs",
+                            variant: "ghost",
+                          }).children(tr.t("Review.close")),
+                        ),
+                    activeAnchorName !== null &&
+                      h.div
+                        .class(
+                          "flex items-center justify-between gap-2 text-xs text-muted-foreground",
+                        )
+                        .children(
+                          h.span.children(
+                            tr.t("Review.thread.aboutChannel", { channel: activeAnchorName }),
+                          ),
+                          uiButton(h, {
+                            onPress: ReviewVisitMsg.ClickedClearAnchor(),
+                            size: "xs",
+                            variant: "ghost",
+                          }).children(tr.t("Review.form.wholePost")),
+                        ),
                     h.div.class("flex flex-col gap-1").children(
                       h.label
                         .attr("for", "review-visitor-name")
@@ -2356,7 +2685,11 @@ const ReviewVisitView = Html.component({
                       h.label
                         .attr("for", "review-comment-text")
                         .class(labelClasses)
-                        .children("Comment"),
+                        .children(
+                          model.replyThreadId !== null
+                            ? tr.t("Review.form.answerLabel")
+                            : tr.t("Review.form.commentLabel"),
+                        ),
                       uiTextarea(h, {
                         id: "review-comment-text",
                         onUpdate: (value) => ReviewVisitMsg.ChangedComment({ value }),
@@ -2369,21 +2702,27 @@ const ReviewVisitView = Html.component({
                         disabled: model.submitting,
                         size: "sm",
                         type: "submit",
-                      }).children("Add comment"),
+                      }).children(
+                        model.submitting
+                          ? tr.t("Review.form.sending")
+                          : model.replyThreadId !== null
+                            ? tr.t("Review.form.answer")
+                            : tr.t("Review.form.comment"),
+                      ),
                       canApprove &&
                         uiButton(h, {
                           disabled: model.submitting,
                           onPress: ReviewVisitMsg.ClickedApprove(),
                           size: "sm",
                           variant: "outline",
-                        }).children("Approve"),
+                        }).children(tr.t("Review.decide.approve")),
                       canApprove &&
                         uiButton(h, {
                           disabled: model.submitting,
                           onPress: ReviewVisitMsg.ClickedRequestChanges(),
                           size: "sm",
                           variant: "destructive",
-                        }).children("Request changes"),
+                        }).children(tr.t("Review.decide.requestChanges")),
                     ),
                   ),
               ),

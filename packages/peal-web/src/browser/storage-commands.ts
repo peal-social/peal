@@ -1,6 +1,7 @@
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Redacted, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Command } from "effect/ui";
-import { ChannelPlatformSchema } from "peal-contract/platform";
+import { ChannelPlatformSchema, PlatformSchema } from "peal-contract/platform";
 import { Network } from "peal-domain-ads/Network";
 import { Login } from "peal-domain-social-accounts/Platform";
 import {
@@ -29,6 +30,11 @@ import {
   pendingWorkspaceEffect,
   rememberConnectionEffect,
 } from "#channels/pending-connection.ts";
+import {
+  forgetLinkEffect,
+  pendingLinkEffect,
+  rememberLinkEffect,
+} from "#connect-link/pending-link.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
   clearDraftEffect,
@@ -41,7 +47,20 @@ import {
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 const decodeNetwork = Schema.decodeUnknownOption(Network);
 const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
+const decodeLinkPlatform = Schema.decodeUnknownOption(PlatformSchema);
 const decodeLogin = Schema.decodeUnknownOption(Login);
+
+const LinkCallbackChooseSchema = Schema.Struct({
+  options: Schema.Array(ConnectOptionSchema),
+  selection: Schema.String,
+});
+const LinkCallbackTagSchema = Schema.Struct({
+  _tag: Schema.optionalKey(Schema.String),
+  kind: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(Schema.String),
+});
+const decodeLinkChoose = Schema.decodeUnknownOption(LinkCallbackChooseSchema);
+const decodeLinkTag = Schema.decodeUnknownOption(LinkCallbackTagSchema);
 
 const normalizeRoutePlatform = (raw: string) =>
   decodePlatform(raw === "wordpress-com" ? "wordpressCom" : raw);
@@ -267,6 +286,37 @@ export class StartChannelConnectCommand extends Command.Service<StartChannelConn
   );
 }
 
+/** Remembers a hosted connect link's platform & token before redirecting to the platform OAuth screen. */
+export class RememberConnectLinkCommand extends Command.Service<RememberConnectLinkCommand>()(
+  "peal/ConnectLink/RememberPending",
+  {
+    args: Schema.Struct({
+      platform: Schema.String,
+      token: Schema.Redacted(Schema.String),
+    }),
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ platform, token }) => {
+        const parsed = decodeLinkPlatform(platform === "wordpress-com" ? "wordpressCom" : platform);
+
+        if (Option.isNone(parsed)) {
+          return Effect.void;
+        }
+
+        return rememberLinkEffect({
+          platform: parsed.value,
+          token: Redacted.value(token),
+        }).pipe(Effect.provideService(BrowserStorage, storage));
+      };
+    }),
+  );
+}
+
 export const PlatformCallbackOutcomeSchema = Schema.Union([
   Schema.TaggedStruct("Connected", { workspaceId: Schema.String }),
   Schema.TaggedStruct("ChoiceLoaded", {
@@ -274,13 +324,22 @@ export const PlatformCallbackOutcomeSchema = Schema.Union([
     selection: Schema.String,
     workspaceId: Schema.String,
   }),
+  Schema.TaggedStruct("LinkConnected", {
+    linkToken: Schema.Redacted(Schema.String),
+  }),
+  Schema.TaggedStruct("LinkChoiceLoaded", {
+    linkToken: Schema.Redacted(Schema.String),
+    options: Schema.Array(ConnectOptionSchema),
+    selection: Schema.String,
+  }),
   Schema.TaggedStruct("Failed", {
+    hosted: Schema.optionalKey(Schema.Boolean),
     message: Schema.String,
     workspaceId: Schema.NullOr(Schema.String),
   }),
 ]);
 
-/** Completes a social platform OAuth callback using `BrowserStorage` to find the pending workspace. */
+/** Completes a social platform OAuth callback using `BrowserStorage` to find the pending connect link or workspace. */
 export class CompletePlatformCallbackCommand extends Command.Service<CompletePlatformCallbackCommand>()(
   "peal/ConnectCallback/CompletePlatform",
   {
@@ -309,6 +368,84 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
               _tag: "Failed" as const,
               message: tr.t("ChannelsPage.errors.platformNotSupported"),
               workspaceId: null,
+            };
+          }
+
+          const linkPlatform = decodeLinkPlatform(parsedPlatform.value);
+          const linkToken = Option.isSome(linkPlatform)
+            ? yield* pendingLinkEffect(linkPlatform.value)
+            : null;
+
+          if (linkToken !== null && Option.isSome(linkPlatform)) {
+            if (state === null || state === "") {
+              yield* forgetLinkEffect;
+
+              return {
+                _tag: "Failed" as const,
+                hosted: true,
+                message: tr.t("ConnectLink.errors.invalidState"),
+                workspaceId: null,
+              };
+            }
+
+            const linkOutcome = yield* Effect.gen(function* finishLink() {
+              const client = yield* HttpClient.HttpClient;
+              const req = HttpClientRequest.post("/api/connect-links/complete").pipe(
+                HttpClientRequest.setHeader("x-connect-link-token", linkToken),
+                HttpClientRequest.bodyJsonUnsafe({
+                  ...(code === null ? {} : { code }),
+                  ...(error === null ? {} : { error }),
+                  ...(iss === null ? {} : { iss }),
+                  platform: linkPlatform.value,
+                  state,
+                }),
+              );
+              const res = yield* client.execute(req);
+              const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+              return { raw, status: res.status };
+            }).pipe(
+              Effect.scoped,
+              Effect.provide(FetchHttpClient.layer),
+              Effect.orElseSucceed(() => ({ raw: null as unknown, status: 500 })),
+            );
+
+            if (linkOutcome.status < 200 || linkOutcome.status >= 300) {
+              yield* forgetLinkEffect;
+              const tag = Option.getOrUndefined(decodeLinkTag(linkOutcome.raw));
+              const key =
+                tag?._tag === "LinkUnusable"
+                  ? "linkCompleted"
+                  : tag?.kind !== undefined
+                    ? channelErrorOf(tag.kind, tag.reason)
+                    : "authorizationFailed";
+
+              return {
+                _tag: "Failed" as const,
+                hosted: true,
+                message: tr.has(`ConnectLink.errors.${key}`)
+                  ? tr.t(`ConnectLink.errors.${key}`)
+                  : tr.t("ConnectLink.errors.authorizationFailed"),
+                workspaceId: null,
+              };
+            }
+
+            const choose = decodeLinkChoose(linkOutcome.raw);
+
+            if (Option.isSome(choose)) {
+              return {
+                _tag: "LinkChoiceLoaded" as const,
+                linkToken: Redacted.make(linkToken),
+                options: choose.value.options,
+                selection: choose.value.selection,
+              };
+            }
+
+            yield* forgetLinkEffect;
+
+            return {
+              _tag: "LinkConnected" as const,
+              linkToken: Redacted.make(linkToken),
             };
           }
 
@@ -370,11 +507,12 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
   );
 }
 
-/** Submits the member's picked social accounts and clears the pending connection in `BrowserStorage`. */
+/** Submits the picked social accounts for either a workspace connection or a hosted connect link. */
 export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformChoiceCommand>()(
   "peal/ConnectCallback/SubmitPlatformChoice",
   {
     args: Schema.Struct({
+      linkToken: Schema.String.pipe(Schema.Redacted, Schema.NullOr, Schema.optionalKey),
       locale: LocaleSchema,
       picked: Schema.Array(Schema.String),
       platform: Schema.String,
@@ -383,7 +521,9 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
     }),
     success: Schema.Union([
       Schema.TaggedStruct("Connected", { workspaceId: Schema.String }),
+      Schema.TaggedStruct("LinkConnected", { linkToken: Schema.Redacted(Schema.String) }),
       Schema.TaggedStruct("Failed", {
+        hosted: Schema.optionalKey(Schema.Boolean),
         message: Schema.String,
         workspaceId: Schema.String,
       }),
@@ -394,7 +534,7 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
     Effect.gen(function* layer() {
       const storage = yield* BrowserStorage;
 
-      return ({ locale, picked, platform, selection, workspaceId }) =>
+      return ({ linkToken, locale, picked, platform, selection, workspaceId }) =>
         Effect.gen(function* run() {
           const tr = createTranslator(locale);
           const parsedPlatform = normalizeRoutePlatform(platform);
@@ -405,6 +545,62 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
               message: tr.t("ChannelsPage.errors.platformNotSupported"),
               workspaceId,
             };
+          }
+
+          if (linkToken !== undefined && linkToken !== null) {
+            const linkPlatform = decodeLinkPlatform(parsedPlatform.value);
+
+            if (Option.isNone(linkPlatform)) {
+              return {
+                _tag: "Failed" as const,
+                hosted: true,
+                message: tr.t("ConnectLink.errors.platformNotSupported"),
+                workspaceId,
+              };
+            }
+
+            const linkOutcome = yield* Effect.gen(function* submitLinkChoice() {
+              const client = yield* HttpClient.HttpClient;
+              const req = HttpClientRequest.post("/api/connect-links/accounts").pipe(
+                HttpClientRequest.setHeader("x-connect-link-token", Redacted.value(linkToken)),
+                HttpClientRequest.bodyJsonUnsafe({
+                  picked,
+                  platform: linkPlatform.value,
+                  selection,
+                }),
+              );
+              const res = yield* client.execute(req);
+              const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+              return { raw, status: res.status };
+            }).pipe(
+              Effect.scoped,
+              Effect.provide(FetchHttpClient.layer),
+              Effect.orElseSucceed(() => ({ raw: null as unknown, status: 500 })),
+            );
+
+            yield* forgetLinkEffect;
+
+            if (linkOutcome.status < 200 || linkOutcome.status >= 300) {
+              const tag = Option.getOrUndefined(decodeLinkTag(linkOutcome.raw));
+              const key =
+                tag?._tag === "LinkUnusable"
+                  ? "linkCompleted"
+                  : tag?.kind !== undefined
+                    ? channelErrorOf(tag.kind, tag.reason)
+                    : "authorizationFailed";
+
+              return {
+                _tag: "Failed" as const,
+                hosted: true,
+                message: tr.has(`ConnectLink.errors.${key}`)
+                  ? tr.t(`ConnectLink.errors.${key}`)
+                  : tr.t("ConnectLink.errors.authorizationFailed"),
+                workspaceId,
+              };
+            }
+
+            return { _tag: "LinkConnected" as const, linkToken };
           }
 
           const outcome = yield* chooseAccounts({
@@ -685,6 +881,7 @@ export const BrowserStorageCommandsLayer = Layer.mergeAll(
   RemoveAdSignInCommand.layer,
   StartChannelConnectCommand.layer,
   CompletePlatformCallbackCommand.layer,
+  RememberConnectLinkCommand.layer,
   SubmitPlatformChoiceCommand.layer,
   CompleteAdsCallbackCommand.layer,
   SubmitAdsChoiceCommand.layer,
