@@ -52,9 +52,14 @@ export const lastSignInCookie = "peal.last-sign-in";
  * provider; a password, an emailed confirmation and a second step all
  * complete a sign-in by password. Any other path sets nothing.
  */
-export const signInMethodOf = (path: string): string | null => {
-  if (path.startsWith("/oauth2/callback/"))
-    return path.slice("/oauth2/callback/".length).split("/")[0] || null;
+export const signInMethodOf = (path: string, providerId?: string): string | null => {
+  for (const prefix of ["/callback/", "/oauth2/callback/"]) {
+    if (path.startsWith(prefix)) {
+      if (providerId !== undefined && providerId !== "") return providerId;
+      const segment = path.slice(prefix.length).split("/")[0];
+      return segment && !segment.startsWith(":") ? segment : null;
+    }
+  }
   if (path === "/sign-in/email" || path === "/sign-up/email" || path === "/verify-email")
     return "email";
   if (path.startsWith("/two-factor/verify-")) return "email";
@@ -588,7 +593,11 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       // The way this browser last signed in, set beside the session cookie.
       lastLoginMethod({
         cookieName: lastSignInCookie,
-        customResolveMethod: (ctx) => signInMethodOf(ctx.path ?? ""),
+        customResolveMethod: (ctx) =>
+          signInMethodOf(
+            ctx.path ?? "",
+            typeof ctx.params?.["id"] === "string" ? ctx.params["id"] : undefined,
+          ),
       }),
       ...(providers.length === 0 ? [] : [genericOAuth({ config: [...providers] })]),
       oauthServer(settings, hooks),

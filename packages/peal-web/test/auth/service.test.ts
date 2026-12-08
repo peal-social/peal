@@ -367,6 +367,7 @@ describe("AuthService & Effect UI auth/router commands", () => {
     Effect.gen(function* () {
       interface RecordedCall {
         readonly body: unknown;
+        readonly headers: Record<string, string>;
         readonly method: string;
         readonly path: string;
       }
@@ -392,6 +393,16 @@ describe("AuthService & Effect UI auth/router commands", () => {
               redirect: true,
               url: "/oauth/workspace?sig=s1",
               user: { id: "user_1" },
+            },
+            status: 200,
+          },
+        ],
+        [
+          "POST /api/auth/sign-in/social",
+          {
+            body: {
+              redirect: false,
+              url: "https://accounts.google.com/o/oauth2/v2/auth?state=s_google",
             },
             status: 200,
           },
@@ -450,6 +461,7 @@ describe("AuthService & Effect UI auth/router commands", () => {
 
           calls.push({
             body: readRequestBody(request),
+            headers: { ...request.headers },
             method: request.method,
             path: url.pathname,
           });
@@ -485,6 +497,19 @@ describe("AuthService & Effect UI auth/router commands", () => {
           _tag: "SignedIn",
           redirectUrl: "/oauth/workspace?sig=s1",
           userId: "user_1",
+        });
+
+        const providerStart = yield* auth.signInWithProvider({
+          callbackURL: "/invitations/inv_123",
+          errorCallbackURL: "/signup?invitation=inv_123&from=provider",
+          invitationId: "inv_123",
+          newUserCallbackURL: "/invitations/inv_123",
+          providerId: "google",
+          requestSignUp: true,
+        });
+
+        assert.deepStrictEqual(providerStart, {
+          redirectUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s_google",
         });
 
         const totp = yield* auth.verifyTotp({
@@ -560,6 +585,7 @@ describe("AuthService & Effect UI auth/router commands", () => {
 
       const expectedOAuthQuery = buildSignedOAuthQuery(signedSearch);
       const signInCall = calls.find((c) => c.path === "/api/auth/sign-in/email");
+      const providerCall = calls.find((c) => c.path === "/api/auth/sign-in/social");
       const consentCall = calls.find((c) => c.path === "/api/auth/oauth2/consent");
       const deviceCall = calls.find((c) => c.path === "/api/auth/device/approve");
 
@@ -568,6 +594,17 @@ describe("AuthService & Effect UI auth/router commands", () => {
         oauth_query: expectedOAuthQuery,
         password: "synthetic-pass-1234",
       });
+      assert.deepStrictEqual(providerCall?.body, {
+        additionalData: { invitationId: "inv_123" },
+        callbackURL: "/invitations/inv_123",
+        disableRedirect: true,
+        errorCallbackURL: "/signup?invitation=inv_123&from=provider",
+        newUserCallbackURL: "/invitations/inv_123",
+        oauth_query: expectedOAuthQuery,
+        provider: "google",
+        requestSignUp: true,
+      });
+      assert.isUndefined(providerCall?.headers["peal-invitation"]);
       assert.deepStrictEqual(consentCall?.body, {
         accept: true,
         oauth_query: expectedOAuthQuery,

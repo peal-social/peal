@@ -58,8 +58,21 @@ export const isSafeRedirectUrl = (value: string): boolean => {
   }
 };
 
+const ProviderRedirectSchema = Schema.Struct({
+  url: Schema.String,
+});
+
+const decodeProviderRedirect = Schema.decodeUnknownOption(ProviderRedirectSchema);
+
 const extractRedirectUrl = (raw: unknown): string | undefined =>
   isOAuthRedirect(raw) && isSafeRedirectUrl(raw.url) ? raw.url : undefined;
+
+const extractProviderRedirectUrl = (raw: unknown): string | undefined =>
+  decodeProviderRedirect(raw).pipe(
+    Option.map(({ url }) => url),
+    Option.filter(isSafeRedirectUrl),
+    Option.getOrUndefined,
+  );
 
 /** Typed failure returned by `AuthService` operations. */
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
@@ -622,22 +635,20 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
             requestSignUp,
           }) =>
             postAuth(
-              "/sign-in/oauth2",
+              "/sign-in/social",
               {
+                ...(invitationId !== undefined && invitationId !== null
+                  ? { additionalData: { invitationId } }
+                  : {}),
                 callbackURL,
                 disableRedirect: true,
                 errorCallbackURL,
                 ...(newUserCallbackURL === undefined ? {} : { newUserCallbackURL }),
-                providerId,
+                provider: providerId,
                 ...(requestSignUp === undefined ? {} : { requestSignUp }),
               },
               "PROVIDER_FAILED",
-              {
-                ...(invitationId !== undefined && invitationId !== null
-                  ? { headers: { [signUpInvitationHeader]: invitationId } }
-                  : {}),
-                withOAuthQuery: true,
-              },
+              { withOAuthQuery: true },
             ).pipe(
               Effect.flatMap((res) => {
                 if (!res.ok) {
@@ -646,7 +657,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
                   );
                 }
 
-                const redirectUrl = extractRedirectUrl(res.body);
+                const redirectUrl = extractProviderRedirectUrl(res.body);
 
                 return redirectUrl === undefined
                   ? Effect.fail(

@@ -35,8 +35,11 @@ import {
   ShowToastCommand,
   SignOutCommand,
 } from "#app-context.ts";
+import type { SessionUser } from "#app-context.ts";
 import { SetActiveWorkspaceCommand } from "#auth/commands.ts";
+import { landingOf, nextPathOf } from "#auth/next-path.ts";
 import { browserTabSide, mountOtherTabsSync, reconcileTabSession } from "#auth/other-tabs.ts";
+import { cameFromProvider } from "#auth/provider-return.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { takeSignIn } from "#auth/sign-in-arrival.ts";
 import { tabStorage } from "#auth/signed-out-notice.ts";
@@ -117,6 +120,7 @@ import {
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
+import type { AppRouteValue, Locale } from "#routes.ts";
 import {
   workspaceCommandItems,
   workspaceKeymapBindings,
@@ -1660,6 +1664,37 @@ const syncTabPersonStream = (userId: string | null, sessionKnown: boolean) =>
     }),
   );
 
+export const providerReturnTargetOf = (
+  route: AppRouteValue,
+  urlLocale: Locale,
+  user: SessionUser | null,
+): AppRouteValue | null => {
+  if (
+    route._tag !== "Login" ||
+    user === null ||
+    !cameFromProvider(route.search.from) ||
+    route.search.error !== undefined
+  ) {
+    return null;
+  }
+
+  const safeNext = Option.getOrElse(nextPathOf(route.search.next), () => "/");
+  const { href, locale: targetLocale } = landingOf(safeNext, user.language);
+  const resolved = AppRoute.resolve(href);
+  const parsedRoute = Option.isSome(resolved) ? resolved.value.route : AppRoute.Home();
+  const baseRoute =
+    parsedRoute._tag === "Login" || parsedRoute._tag === "Signup" ? AppRoute.Home() : parsedRoute;
+  const targetRoute =
+    baseRoute._tag === "Home" && user.activeWorkspaceId !== null
+      ? AppRoute.WorkspaceHome({ params: { workspaceId: user.activeWorkspaceId } })
+      : baseRoute;
+
+  return localizedRouteOf(
+    targetRoute,
+    Option.getOrElse(targetLocale, () => urlLocale),
+  );
+};
+
 export const workspaceIdOf = (route: typeof AppRoute.Type): string | null =>
   "params" in route &&
   typeof route.params === "object" &&
@@ -1716,15 +1751,17 @@ export const App = Html.component({
     const locale = effectiveLocale(urlLocale, user);
     const wsId = workspaceIdOf(route);
 
+    const providerReturnTarget = providerReturnTargetOf(route, urlLocale, user);
     const canonicalTarget =
-      route._tag === "Home" && user !== null && user.activeWorkspaceId !== null
+      providerReturnTarget ??
+      (route._tag === "Home" && user !== null && user.activeWorkspaceId !== null
         ? localizedRouteOf(
             AppRoute.WorkspaceHome({ params: { workspaceId: user.activeWorkspaceId } }),
             locale,
           )
         : user !== null && wsId !== null && urlLocale !== locale
           ? localizedRouteOf(route, locale)
-          : null;
+          : null);
 
     return [
       Router.subscription(AppRoute, model.route, (next) => AppMsg.Navigated({ route: next })),
