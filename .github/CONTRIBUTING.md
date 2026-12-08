@@ -32,6 +32,11 @@ change, the rules every change follows, and how to run Peal from source.
   bugs to [issues](https://github.com/peal-social/peal/issues), and a chat to
   [Discord](https://discord.gg/VBZ5pPT9ss).
 
+Everyone who takes part, in the repository, the discussions, Discord or
+anywhere else Peal's community meets, follows the
+[code of conduct](../CODE_OF_CONDUCT.md), the Contributor Covenant 3.0.
+Report a problem to [hello@peal.social](mailto:hello@peal.social).
+
 ## Before you start
 
 - **Help and questions** go to
