@@ -1,4 +1,5 @@
 import { rawPathRefused } from "../server/raw-path.ts";
+import { refused } from "./guard.ts";
 
 export interface BlogWorkerEnv {
   readonly CF_ACCESS_REQUIRED?: string;
@@ -87,6 +88,15 @@ export const wrapBlogFetch =
     }
 
     const { pathname } = new URL(request.url);
+
+    if (refused(pathname, "/blog")) {
+      return stampSecurityHeaders(
+        new Response("Not found", {
+          headers: { "content-type": "text/plain; charset=utf-8" },
+          status: 404,
+        })
+      );
+    }
 
     if (
       env.CF_ACCESS_REQUIRED === "true" &&

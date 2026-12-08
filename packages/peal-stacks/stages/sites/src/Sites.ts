@@ -52,27 +52,20 @@ export const routeSpecsOf = (
   readonly pattern: string;
   readonly target: "sitePulse" | "blog" | "site" | "docs" | "optOut";
 }> => {
-  const blogRoutes = settings.blogOnWorkers
-    ? ([
-        { id: "BlogRootRoute", pattern: `${settings.siteHost}/blog`, target: "blog" },
-        { id: "BlogPathsRoute", pattern: `${settings.siteHost}/blog/*`, target: "blog" },
-        { id: "BlogAdminRootRoute", pattern: `${settings.siteHost}/_emdash`, target: "blog" },
-        { id: "BlogAdminPathsRoute", pattern: `${settings.siteHost}/_emdash/*`, target: "blog" },
-      ] as const)
-    : ([
-        { id: "BlogRootOptOutRoute", pattern: `${settings.siteHost}/blog`, target: "optOut" },
-        { id: "BlogPathsOptOutRoute", pattern: `${settings.siteHost}/blog/*`, target: "optOut" },
-        {
-          id: "BlogAdminRootOptOutRoute",
-          pattern: `${settings.siteHost}/_emdash`,
-          target: "optOut",
-        },
-        {
-          id: "BlogAdminPathsOptOutRoute",
-          pattern: `${settings.siteHost}/_emdash/*`,
-          target: "optOut",
-        },
-      ] as const);
+  // Keep the same logical IDs across `blogOnWorkers: false -> true` so Alchemy
+  // updates the four Cloudflare Workers Routes in place (zero-downtime cutover
+  // without duplicate-pattern creation conflicts).
+  const blogTarget = settings.blogOnWorkers ? ("blog" as const) : ("optOut" as const);
+  const blogRoutes = [
+    { id: "BlogRootOptOutRoute", pattern: `${settings.siteHost}/blog`, target: blogTarget },
+    { id: "BlogPathsOptOutRoute", pattern: `${settings.siteHost}/blog/*`, target: blogTarget },
+    { id: "BlogAdminRootOptOutRoute", pattern: `${settings.siteHost}/_emdash`, target: blogTarget },
+    {
+      id: "BlogAdminPathsOptOutRoute",
+      pattern: `${settings.siteHost}/_emdash/*`,
+      target: blogTarget,
+    },
+  ] as const;
 
   return [
     {

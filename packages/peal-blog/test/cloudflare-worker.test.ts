@@ -67,6 +67,14 @@ describe("cloudflare blog worker wrapper", () => {
       expect(response.status).toBe(404);
     }
 
+    const baseEmDash = await handler(
+      new Request("https://peal.social/blog/_emdash"),
+      { CF_ACCESS_REQUIRED: "true" },
+      {}
+    );
+
+    expect(baseEmDash.status).toBe(404);
+
     expect(called).toBe(false);
   });
 

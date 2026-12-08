@@ -8,10 +8,10 @@ describe("the Sites stack settings and routes", () => {
     expect(prodRoutes).toStrictEqual([
       { id: "SitePulseSiteRoute", pattern: "peal.social/pulse/site/*", target: "sitePulse" },
       { id: "SitePulseDocsRoute", pattern: "docs.peal.social/pulse/site/*", target: "sitePulse" },
-      { id: "BlogRootRoute", pattern: "peal.social/blog", target: "blog" },
-      { id: "BlogPathsRoute", pattern: "peal.social/blog/*", target: "blog" },
-      { id: "BlogAdminRootRoute", pattern: "peal.social/_emdash", target: "blog" },
-      { id: "BlogAdminPathsRoute", pattern: "peal.social/_emdash/*", target: "blog" },
+      { id: "BlogRootOptOutRoute", pattern: "peal.social/blog", target: "blog" },
+      { id: "BlogPathsOptOutRoute", pattern: "peal.social/blog/*", target: "blog" },
+      { id: "BlogAdminRootOptOutRoute", pattern: "peal.social/_emdash", target: "blog" },
+      { id: "BlogAdminPathsOptOutRoute", pattern: "peal.social/_emdash/*", target: "blog" },
       { id: "SiteRoute", pattern: "peal.social/*", target: "site" },
       { id: "DocsRoute", pattern: "docs.peal.social/*", target: "docs" },
     ]);
