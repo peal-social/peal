@@ -18,6 +18,7 @@ export interface SiteStageSettings {
   readonly siteUrl: string;
   readonly docsHost: string;
   readonly docsUrl: string;
+  readonly mailFrom: string;
   readonly behindAccess: boolean;
   /** Whether the docs Worker runs the SSR assistant (Anthropic + Turnstile + rate limit). */
   readonly docsAssistant: boolean;
@@ -37,7 +38,7 @@ const buildStageSettings = (
   environment: SiteStage,
   flags: Pick<
     SiteStageSettings,
-    "docsAssistant" | "siteMeasurement" | "blogOnWorkers" | "docsRateLimitNamespaceId"
+    "mailFrom" | "docsAssistant" | "siteMeasurement" | "blogOnWorkers" | "docsRateLimitNamespaceId"
   >,
 ): SiteStageSettings => {
   const topology = environments[environment];
@@ -56,15 +57,17 @@ const buildStageSettings = (
 
 export const siteSettings: Readonly<Record<SiteStage, SiteStageSettings>> = {
   sandbox: buildStageSettings("sandbox", {
+    mailFrom: "Peal Sandbox <notifications@peal.social>",
     docsAssistant: false,
     siteMeasurement: false,
-    blogOnWorkers: false,
+    blogOnWorkers: true,
     docsRateLimitNamespaceId: 1002,
   }),
   production: buildStageSettings("production", {
+    mailFrom: "Peal <notifications@peal.social>",
     docsAssistant: true,
     siteMeasurement: true,
-    blogOnWorkers: false,
+    blogOnWorkers: true,
     docsRateLimitNamespaceId: 1001,
   }),
 };

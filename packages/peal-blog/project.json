@@ -36,6 +36,9 @@
           "env": "BLOG_BASE"
         },
         {
+          "env": "BLOG_DEPLOY_TARGET"
+        },
+        {
           "env": "BLOG_SITE_URL"
         }
       ],
