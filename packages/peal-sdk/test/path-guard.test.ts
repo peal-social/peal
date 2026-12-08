@@ -62,6 +62,35 @@ describe("a path value", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it("is refused when it is not text or a number, as plain JavaScript can pass", async () => {
+    const { fetch, requests } = recording();
+    const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
+
+    const untyped: readonly unknown[] = [
+      [".."],
+      ["."],
+      [""],
+      [],
+      null,
+      undefined,
+    ];
+
+    const results = await Promise.all(
+      untyped.map(
+        async (tagId) =>
+          // @ts-expect-error a path value is text; plain JavaScript can pass anything.
+          await peal.tags.remove({ path: { tagId } })
+      )
+    );
+
+    for (const { error } of results) {
+      expect(error).toBeInstanceOf(TypeError);
+      expect(error?.message).toContain("tagId");
+    }
+
+    expect(requests).toHaveLength(0);
+  });
+
   it("is sent when it only holds dots among other text", async () => {
     const { fetch, requests } = recording();
     const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });

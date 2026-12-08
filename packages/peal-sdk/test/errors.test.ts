@@ -1,4 +1,4 @@
-import { inspect } from "node:util";
+import { format, inspect } from "node:util";
 
 import { describe, expect, it } from "vitest";
 
@@ -83,7 +83,36 @@ describe("an error answer", () => {
     const { error } = await peal.posts.get({ path: { postId: "p_1" } });
 
     expect(inspect(error)).not.toContain(apiKey);
+    expect(inspect(error, { showHidden: true })).not.toContain(apiKey);
+    expect(format("%o", error)).not.toContain(apiKey);
     expect(JSON.stringify(error)).not.toContain(apiKey);
+    expect(
+      error instanceof PealApiError &&
+        error.request?.headers.get("authorization")
+    ).toBe(`Bearer ${apiKey}`);
+  });
+
+  it("keeps a body key named after an inherited method out of the error's own fields", async () => {
+    const body =
+      '{"_tag":"Odd","code":"odd","message":"Odd","toString":"ts","valueOf":"v","hasOwnProperty":"h"}';
+
+    const peal = pealAnswering(
+      () =>
+        new Response(body, {
+          headers: { "content-type": "application/json" },
+          status: 502,
+        })
+    );
+
+    const { error } = await peal.tags.create({ body: tag });
+
+    if (!(error instanceof PealApiError)) {
+      throw new TypeError("expected a PealApiError");
+    }
+
+    expect(String(error)).toBe("PealApiError: Odd");
+    expect(Object.hasOwn(error, "toString")).toBe(false);
+    expect(JSON.stringify(error.body)).toContain('"toString":"ts"');
   });
 
   it("is thrown as the same kind of object with throwOnError, with the request and its key", async () => {

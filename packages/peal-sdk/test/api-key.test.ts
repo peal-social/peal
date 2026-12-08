@@ -168,6 +168,56 @@ describe("the API key", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it("fails the call before sending when the function gives no text", async () => {
+    const { fetch, requests } = recording();
+
+    const results = await Promise.all(
+      [undefined, null, 0].map(
+        async (given) =>
+          await createPeal({
+            // @ts-expect-error plain JavaScript can give a key that is not text.
+            apiKey: () => given,
+            fetch,
+          }).posts.create({ body: { content: { parts: [] }, targets: [] } })
+      )
+    );
+
+    for (const { error } of results) {
+      expect(error).toBeInstanceOf(Error);
+    }
+
+    expect(requests).toHaveLength(0);
+  });
+
+  it("fails the call before sending when a call's own auth option is undefined", async () => {
+    const { fetch, requests } = recording();
+
+    const { error } = await createPeal({
+      apiKey: "peal_synthetic_key",
+      fetch,
+    }).workspace.get({ auth: undefined });
+
+    expect(error?.message).toContain("No API key");
+    expect(requests).toHaveLength(0);
+  });
+
+  it("refuses a key holding a line break without repeating it", async () => {
+    const { fetch, requests } = recording();
+    const key = "peal_synthetic_first\npeal_synthetic_second";
+
+    const results = await Promise.all([
+      createPeal({ apiKey: key, fetch }).workspace.get(),
+      createPeal({ apiKey: () => key, fetch }).workspace.get(),
+    ]);
+
+    for (const { error } of results) {
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).not.toContain("peal_synthetic");
+    }
+
+    expect(requests).toHaveLength(0);
+  });
+
   it("fails the call with the function's own error when it throws", async () => {
     const { fetch, requests } = recording();
     const refused = new Error("The synthetic token could not be refreshed.");

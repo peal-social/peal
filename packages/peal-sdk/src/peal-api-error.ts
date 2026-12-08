@@ -120,7 +120,9 @@ export class PealApiError extends PealError {
     }
 
     for (const [key, value] of Object.entries(envelope ?? {})) {
-      if (!reserved.has(key)) {
+      // A name `Error` or `Object` already gives the error, such as
+      // `toString`, stays in `body` only, so the error still prints.
+      if (!reserved.has(key) && !(key in Error.prototype)) {
         Object.defineProperty(this, key, {
           configurable: true,
           enumerable: true,

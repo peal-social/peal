@@ -1,7 +1,7 @@
 // `createPeal`: the generated `Peal` class, set up with an API key, a base
 // URL, the workspace to act in, and the fetch, retries and time limit each
 // call is sent with.
-import { keyCallback } from "./api-key.ts";
+import { hasHeaders, keyCallback, refuseMissingKey } from "./api-key.ts";
 import type { ApiKey } from "./api-key.ts";
 import { consoleReport } from "./debug.ts";
 import type { PealDebugEntry } from "./debug.ts";
@@ -250,8 +250,11 @@ export const createPeal = (options: PealOptions = {}): Peal => {
   }
 
   client.setConfig({
-    // A path value that is empty, `.` or `..` is refused before sending.
+    // A call with no key, or with a path value that is empty, `.` or `..`,
+    // is refused before sending.
     requestValidator: async (resolved) => {
+      refuseMissingKey(hasHeaders(resolved) ? resolved.headers : undefined);
+
       if (hasPathValues(resolved)) {
         refuseDotSegments(resolved.path);
       }
