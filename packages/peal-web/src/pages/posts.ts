@@ -22,6 +22,7 @@ import { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { ImportId } from "peal-domain-publishing/Import/Import.id";
 import { maxImportRows } from "peal-domain-publishing/Import/Rows";
 import { Listed, Result as PostResultSchema } from "peal-domain-publishing/Post/PostIndex";
+import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -83,6 +84,7 @@ import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { mayCancel, mayUnschedule } from "#posts/bulk.ts";
+import { duplicateFailureOf, mayDuplicate } from "#posts/duplicate.ts";
 import { maxImportLength, readImportFile } from "#posts/import-file.ts";
 import { NewImportKey } from "#posts/import-key.ts";
 import { cellWords, importRefusalWords, unreadableWords } from "#posts/import-refusal.ts";
@@ -90,11 +92,23 @@ import type { ImportRefusalWords } from "#posts/import-refusal.ts";
 import { checkResultOf, importResultOf } from "#posts/import-result.ts";
 import type { ImportRowResult } from "#posts/import-result.ts";
 import { sampleCsv } from "#posts/import-sample.ts";
+import {
+  changesOf,
+  deletionWindowPassed,
+  isRemovedEverywhere,
+  liveStateOf,
+} from "#posts/live-post.ts";
+import { isWebAddress } from "#posts/permalink.ts";
+import { isDue } from "#posts/publish-now.ts";
+import { queuedSlotFormat } from "#posts/queued-slot.ts";
+import { postOf } from "#posts/shapes.ts";
 import type { PostStatus } from "#posts/shapes.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 const isSafeExternalUrl = (url: string | null | undefined): url is string =>
-  typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"));
+  typeof url === "string" && isWebAddress(url);
+
+const isDetailPlatform = Schema.is(PlatformName);
 
 const browserTimeZone = (): string => {
   try {
@@ -2297,39 +2311,63 @@ export const PostDetailPage = Html.component({
                 const isPublishing = post.status._tag === "Publishing";
                 const isCancelled = post.status._tag === "Cancelled";
                 const approvalInfo = isPendingApproval ? post.status : null;
+                const shapedPost = postOf(h.props.postId, post);
+                const removedAll = isRemovedEverywhere(shapedPost);
+                const dueNow = isDue(shapedPost, DateTime.nowUnsafe());
+                const canCopy = mayDuplicate(["post:read", "post:create"]);
+                const copyFailureWord =
+                  model.failure !== null && model.failure._tag === "Rejected"
+                    ? duplicateFailureOf(model.failure.rejection._tag)
+                    : null;
+                const queuedSlotLabel =
+                  shapedPost.schedule !== null && shapedPost.queueId !== null
+                    ? new Intl.DateTimeFormat(
+                        h.props.locale,
+                        queuedSlotFormat(shapedPost.schedule.timeZone),
+                      ).format(DateTime.toDateUtc(shapedPost.schedule.at))
+                    : null;
 
                 return h.div.class("flex flex-col gap-5").children(
                   h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                    h.div
-                      .class("flex items-center gap-2")
-                      .children(
-                        h.h2
-                          .class(
-                            "font-mono text-[15px] font-semibold tracking-tight text-foreground",
-                          )
-                          .children(shortPostCode(h.props.postId)),
+                    h.div.class("flex items-center gap-2").children(
+                      h.h2
+                        .class("font-mono text-[15px] font-semibold tracking-tight text-foreground")
+                        .children(shortPostCode(h.props.postId)),
+                      uiBadge(
+                        h,
+                        localizedPostStatus(
+                          tr,
+                          post.status._tag,
+                          post.status._tag === "Finished" ? post.status.result : null,
+                        ),
+                        post.status._tag === "Finished" && post.status.result === "failed"
+                          ? "destructive"
+                          : "secondary",
+                      ),
+                      removedAll &&
                         uiBadge(
                           h,
-                          localizedPostStatus(
-                            tr,
-                            post.status._tag,
-                            post.status._tag === "Finished" ? post.status.result : null,
-                          ),
-                          post.status._tag === "Finished" && post.status.result === "failed"
-                            ? "destructive"
-                            : "secondary",
+                          tr.t("Posts.Live.removed", {
+                            at: new Date(),
+                            platform: "",
+                          }),
+                          "outline",
                         ),
-                        h.queries.details.waiting &&
-                          uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline"),
-                      ),
+                      queuedSlotLabel !== null && uiBadge(h, queuedSlotLabel, "outline"),
+                      dueNow && uiBadge(h, tr.t("PostDetail.going"), "secondary"),
+                      copyFailureWord !== null && h.span.class("sr-only").children(copyFailureWord),
+                      h.queries.details.waiting &&
+                        uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline"),
+                    ),
                     h.div.class("flex flex-wrap items-center gap-1.5").children(
-                      uiButton(h, {
-                        className: "rounded-full",
-                        disabled: model.submitting,
-                        onPress: PostDetailMsg.ClickedCopy(),
-                        size: "xs",
-                        variant: "outline",
-                      }).children(icon(h, Copy, "size-3"), tr.t("Posts.Duplicate.open")),
+                      canCopy &&
+                        uiButton(h, {
+                          className: "rounded-full",
+                          disabled: model.submitting,
+                          onPress: PostDetailMsg.ClickedCopy(),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(icon(h, Copy, "size-3"), tr.t("Posts.Duplicate.open")),
                       isDraft &&
                         !model.editing &&
                         uiButton(h, {
@@ -2526,6 +2564,18 @@ export const PostDetailPage = Html.component({
                           const platformName = tr.t("ChannelsPage.platform", { platform });
                           const name =
                             acc !== undefined ? channelTitle(acc) : target.socialAccountId;
+                          const shapedTarget = shapedPost.targets.find(
+                            (t) => t.id === target.targetId,
+                          );
+                          const liveChanges = changesOf(target);
+                          const windowPassed =
+                            shapedTarget !== undefined && isDetailPlatform(platform)
+                              ? deletionWindowPassed(shapedTarget, platform, new Date())
+                              : false;
+                          const liveState =
+                            shapedTarget !== undefined
+                              ? liveStateOf(shapedTarget, liveChanges, Option.none(), windowPassed)
+                              : ({ _tag: "none" } as const);
 
                           return h.div
                             .key(target.targetId)
@@ -2581,6 +2631,14 @@ export const PostDetailPage = Html.component({
                                           tr.t("PostDetail.viewPost", { platform: platformName }),
                                           icon(h, ExternalLink, "size-3"),
                                         ),
+                                    liveState._tag === "removing" &&
+                                      uiBadge(h, tr.t("Posts.Live.removing"), "secondary"),
+                                    liveState._tag === "failed" &&
+                                      h.span.class("text-destructive").children(
+                                        tr.t("Posts.Live.failed", {
+                                          code: liveState.code ?? "error",
+                                        }),
+                                      ),
                                   ),
                               target.status._tag === "Failed" &&
                                 h.div

@@ -11,6 +11,7 @@ import {
   ListChecks,
   Plus,
   Send,
+  Sparkles,
   Trash2,
   X,
 } from "lucide";
@@ -38,7 +39,18 @@ import { PublishingUI, SocialAccountsUI, UploadMediaFileCommand } from "#api/dom
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import {
+  AssistantToneSchema,
+  SuggestionSchema,
+  TranslationLanguageSchema,
+} from "#assistant/suggestion.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import {
+  acceptedText,
+  AssistantModeSchema,
+  renderAssistantPanel,
+  RequestAssistantSuggestionCmd,
+} from "#pages/posts/composer-assistant.ts";
 import {
   initialValues,
   renderAiLabelsBanner,
@@ -70,6 +82,7 @@ import {
 } from "#posts/channel-media.ts";
 import { everyChannel } from "#posts/channel-selection.ts";
 import { capabilitiesOf } from "#posts/composer-capabilities.ts";
+import { readPhrase } from "#posts/date-phrase.ts";
 import { suspiciousLinks } from "#posts/link-check.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
 import { copiedOptions } from "#posts/option-rows.ts";
@@ -100,6 +113,7 @@ import {
 } from "#posts/poll.ts";
 import type { PollDraft } from "#posts/poll.ts";
 import { previewAnswerOf } from "#posts/post-preview.ts";
+import { publishNowOf, whereItGoes } from "#posts/publish-now.ts";
 import { contentOfPost } from "#posts/shapes.ts";
 import type {
   MediaAttachment,
@@ -108,7 +122,9 @@ import type {
   SocialChannel,
   TextOverride,
 } from "#posts/shapes.ts";
+import { isAhead, startAtOf, startChoiceOf, startTimeOn } from "#posts/start-time.ts";
 import { channelOptionsOf, mediaKindsOf, withValue } from "#posts/target-options.ts";
+import { instantOf, wallClockOf } from "#posts/zoned-time.ts";
 import {
   countsOf,
   nowIn,
@@ -122,6 +138,7 @@ import { withWrites, writtenOf } from "#publishing/written.ts";
 import type { Write } from "#publishing/written.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 import { shortenedCount } from "#short-links/count.ts";
+import { withSignatureUnderLastPart } from "#signatures/insert.ts";
 
 // ---------------------------------------------------------------------------
 // Schemas & Pure Helpers
@@ -188,6 +205,7 @@ const PendingSubmit = Schema.Struct({
   channelMedia: Schema.Record(Schema.String, Schema.Array(AttachmentSchema)),
   channelOverrides: Schema.Record(Schema.String, Schema.String),
   commandId: Schema.NullOr(Schema.String),
+  defaultSignatures: Schema.Boolean,
   mainMedia: Schema.Array(AttachmentSchema),
   optionValues: Schema.Record(Schema.String, Schema.Record(Schema.String, OptionValueSchema)),
   parts: Schema.Array(PartDraftSchema),
@@ -284,7 +302,13 @@ const normalizeInitialDate = (raw: string | null | undefined): string => {
   }
 
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u.test(trimmed)) {
-    return trimmed.slice(0, 16);
+    const choice = startChoiceOf(trimmed.slice(0, 16), browserTimeZone(), DateTime.nowUnsafe());
+
+    return Option.match(choice, {
+      onNone: () => trimmed.slice(0, 16),
+      onSome: ({ date, time }) =>
+        `${String(date.year).padStart(4, "0")}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}T${time}`,
+    });
   }
 
   return "";
@@ -393,6 +417,7 @@ const isUnknownComposerFailure = (failure: typeof ComposerFailure.Type | null): 
 // ---------------------------------------------------------------------------
 
 const ComposerMsg = UiSchema.TaggedEnum({
+  AcceptedAssistantSuggestion: {},
   AddedPart: {},
   AddedPoll: {},
   AddedPollChoice: {},
@@ -401,6 +426,15 @@ const ComposerMsg = UiSchema.TaggedEnum({
     postId: Schema.String,
     targets: Schema.Array(PendingTarget),
   },
+  AppliedDatePhrase: { value: Schema.String },
+  AppliedSignatureText: { signature: Schema.String },
+  AssistantFailed: { reason: Schema.String },
+  AssistantSuggested: { suggestion: SuggestionSchema },
+  ChangedAssistantLanguage: { language: TranslationLanguageSchema },
+  ChangedAssistantMode: { mode: AssistantModeSchema },
+  ChangedAssistantPlatform: { platform: Schema.NullOr(PlatformName) },
+  ChangedAssistantSubject: { subject: Schema.String },
+  ChangedAssistantTone: { tone: AssistantToneSchema },
   ChangedAttachmentAlt: {
     channelId: Schema.NullOr(Schema.String),
     mediaId: Schema.String,
@@ -409,6 +443,7 @@ const ComposerMsg = UiSchema.TaggedEnum({
   },
   ChangedChannelOverride: { channelId: Schema.String, value: Schema.String },
   ChangedChannelSearch: { value: Schema.String },
+  ChangedDatePhrase: { value: Schema.String },
   ChangedOptionValue: {
     channelId: Schema.String,
     name: Schema.String,
@@ -437,6 +472,7 @@ const ComposerMsg = UiSchema.TaggedEnum({
     partKey: Schema.NullOr(Schema.String),
   },
   ClickedRetry: { commandId: Schema.String },
+  ClickedRunAssistant: {},
   ClickedSaveDraft: {},
   ClickedSchedule: {},
   CopiedOptionsToSiblings: {
@@ -444,6 +480,7 @@ const ComposerMsg = UiSchema.TaggedEnum({
     platform: PlatformName,
     targetIds: Schema.Array(Schema.String),
   },
+  DiscardedAssistantSuggestion: {},
   DroppedPartOverride: { channelId: Schema.String, key: Schema.String },
   Failed: { failure: ComposerFailure },
   MediaUploaded: { assetId: Schema.String, localId: Schema.String },
@@ -461,8 +498,10 @@ const ComposerMsg = UiSchema.TaggedEnum({
   ResetChannelOverride: { channelId: Schema.String },
   Saved: { postId: Schema.String, writes: Schema.Array(WriteSchema) },
   SelectedAllChannels: { ids: Schema.Array(Schema.String) },
+  ToggledAssistant: {},
   ToggledChannel: { accountId: Schema.String, checked: Schema.Boolean },
   ToggledChannelOwnMedia: { channelId: Schema.String, enabled: Schema.Boolean },
+  ToggledDefaultSignatures: { enabled: Schema.Boolean },
   ToggledPlatformGroup: { ids: Schema.Array(Schema.String) },
   ToggledPollMultiple: { multipleChoice: Schema.Boolean },
   ToggledPreviews: {},
@@ -545,6 +584,7 @@ const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: 
       commandId,
       input: {
         content,
+        defaultSignatures: snapshot.defaultSignatures,
         postId: typedPostId,
         shortenLinks: snapshot.shortenLinks,
         targets: typedTargets,
@@ -573,6 +613,7 @@ const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: 
     input: {
       allowDuplicate: false,
       content,
+      defaultSignatures: snapshot.defaultSignatures,
       postId: typedPostId,
       queueId: null,
       shortenLinks: snapshot.shortenLinks,
@@ -635,9 +676,20 @@ export const PostComposerPage = Html.component({
   model: Schema.Struct({
     aiLabelPresetBy: Schema.Array(Schema.String),
     aiLabelSettled: Schema.Array(Schema.String),
+    assistantBusy: Schema.Boolean,
+    assistantError: Schema.NullOr(Schema.String),
+    assistantLanguage: TranslationLanguageSchema,
+    assistantMode: AssistantModeSchema,
+    assistantOpen: Schema.Boolean,
+    assistantPlatform: Schema.NullOr(PlatformName),
+    assistantSubject: Schema.String,
+    assistantSuggestion: Schema.NullOr(SuggestionSchema),
+    assistantTone: AssistantToneSchema,
     channelMedia: Schema.Record(Schema.String, Schema.Array(AttachmentSchema)),
     channelOverrides: Schema.Record(Schema.String, Schema.String),
     channelSearch: Schema.String,
+    datePhrase: Schema.String,
+    defaultSignatures: Schema.Boolean,
     failure: Schema.NullOr(ComposerFailure),
     mainMedia: Schema.Array(AttachmentSchema),
     nextLocalSeq: Schema.Int,
@@ -684,9 +736,20 @@ export const PostComposerPage = Html.component({
     return {
       aiLabelPresetBy: [],
       aiLabelSettled: [],
+      assistantBusy: false,
+      assistantError: null,
+      assistantLanguage: $.props.locale === "fr" ? ("en" as const) : ("fr" as const),
+      assistantMode: "rewrite" as const,
+      assistantOpen: false,
+      assistantPlatform: null,
+      assistantSubject: "",
+      assistantSuggestion: null,
+      assistantTone: "professional" as const,
       channelMedia: {},
       channelOverrides: {},
       channelSearch: "",
+      datePhrase: "",
+      defaultSignatures: true,
       failure: null,
       mainMedia: initMedia !== "" ? [{ altText: "", mediaId: initMedia }] : [],
       nextLocalSeq: 1,
@@ -720,6 +783,26 @@ export const PostComposerPage = Html.component({
     };
   },
   update: {
+    AcceptedAssistantSuggestion: ($) => {
+      if ($.model.assistantSuggestion === null) {
+        return $.model;
+      }
+
+      const nextText = acceptedText($.model.text, $.model.assistantSuggestion);
+      const tr = createTranslator($.props.locale);
+
+      return $.evolve({
+        assistantSuggestion: null,
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        text: nextText,
+      }).run(
+        ShowToastCommand.make({
+          id: "assistant-suggestion-accepted",
+          title: tr.t("Assistant.accepted"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      );
+    },
     AddedPart: ($) => {
       if (roomForParts($.model.parts) === 0) {
         return $.model;
@@ -754,6 +837,7 @@ export const PostComposerPage = Html.component({
         channelMedia: $.model.channelMedia,
         channelOverrides: $.model.channelOverrides,
         commandId: null,
+        defaultSignatures: $.model.defaultSignatures,
         mainMedia: $.model.mainMedia,
         optionValues: $.model.optionValues,
         parts: $.model.parts,
@@ -770,6 +854,39 @@ export const PostComposerPage = Html.component({
         issueComposerCommand(pendingSubmit, $.props.workspaceId),
       );
     },
+    AppliedDatePhrase: ($, { value }) =>
+      $.evolve({
+        datePhrase: "",
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        scheduledAt: value,
+      }),
+    AppliedSignatureText: ($, { signature }) => {
+      const signed = withSignatureUnderLastPart(
+        {
+          overrides: $.model.channelOverrides,
+          parts: $.model.parts,
+          text: $.model.text,
+        },
+        undefined,
+        signature,
+      );
+
+      return $.evolve({
+        channelOverrides: { ...signed.overrides },
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+        parts: [...signed.parts],
+        text: signed.text,
+      });
+    },
+    AssistantFailed: ($, { reason }) => $.evolve({ assistantBusy: false, assistantError: reason }),
+    AssistantSuggested: ($, { suggestion }) =>
+      $.evolve({ assistantBusy: false, assistantError: null, assistantSuggestion: suggestion }),
+    ChangedAssistantLanguage: ($, { language }) => $.evolve({ assistantLanguage: language }),
+    ChangedAssistantMode: ($, { mode }) =>
+      $.evolve({ assistantError: null, assistantMode: mode, assistantSuggestion: null }),
+    ChangedAssistantPlatform: ($, { platform }) => $.evolve({ assistantPlatform: platform }),
+    ChangedAssistantSubject: ($, { subject }) => $.evolve({ assistantSubject: subject }),
+    ChangedAssistantTone: ($, { tone }) => $.evolve({ assistantTone: tone }),
     ChangedAttachmentAlt: ($, { channelId, mediaId, partKey, value }) => {
       const clearFailure = isUnknownComposerFailure($.model.failure) ? $.model.failure : null;
 
@@ -815,6 +932,7 @@ export const PostComposerPage = Html.component({
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
       }),
     ChangedChannelSearch: ($, { value }) => $.evolve({ channelSearch: value }),
+    ChangedDatePhrase: ($, { value }) => $.evolve({ datePhrase: value }),
     ChangedOptionValue: ($, { channelId, name, platform, value }) => {
       const current = $.model.optionValues[channelId] ?? initialValues(platform);
       const nextValues = withValue(platform, current, name, value ?? undefined);
@@ -1061,6 +1179,35 @@ export const PostComposerPage = Html.component({
         issueComposerCommand(retrySubmit, $.props.workspaceId),
       );
     },
+    ClickedRunAssistant: ($) => {
+      if ($.model.assistantBusy) {
+        return $.model;
+      }
+
+      const inputText = $.model.assistantMode === "write" ? $.model.assistantSubject : $.model.text;
+
+      return $.evolve({
+        assistantBusy: true,
+        assistantError: null,
+        assistantSuggestion: null,
+      }).run(
+        RequestAssistantSuggestionCmd.make({
+          language: $.model.assistantLanguage,
+          mode: $.model.assistantMode,
+          platform: $.model.assistantPlatform,
+          showsMedia: $.model.mainMedia.length > 0,
+          text: inputText,
+          tone: $.model.assistantTone,
+          workspaceId: $.props.workspaceId,
+        }).pipe(
+          Command.map((res) =>
+            res._tag === "Suggested"
+              ? ComposerMsg.AssistantSuggested({ suggestion: res.suggestion })
+              : ComposerMsg.AssistantFailed({ reason: res.reason }),
+          ),
+        ),
+      );
+    },
     ClickedSaveDraft: ($) => {
       if ($.model.submitting || $.model.uploads.some((att) => att.status === "uploading")) {
         return $.model;
@@ -1180,6 +1327,7 @@ export const PostComposerPage = Html.component({
         }).pipe(Command.asNoop),
       );
     },
+    DiscardedAssistantSuggestion: ($) => $.evolve({ assistantSuggestion: null }),
     DroppedPartOverride: ($, { channelId, key }) => {
       const part = $.model.parts.find((p) => p.key === key);
 
@@ -1371,6 +1519,7 @@ export const PostComposerPage = Html.component({
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         selectedChannels: [...ids],
       }),
+    ToggledAssistant: ($) => $.evolve({ assistantOpen: !$.model.assistantOpen }),
     ToggledChannel: ($, { accountId, checked }) =>
       $.evolve({
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
@@ -1381,6 +1530,11 @@ export const PostComposerPage = Html.component({
     ToggledChannelOwnMedia: ($, { channelId, enabled }) =>
       $.evolve({
         channelMedia: withChannelMedia($.model.channelMedia, channelId, enabled ? [] : undefined),
+        failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
+      }),
+    ToggledDefaultSignatures: ($, { enabled }) =>
+      $.evolve({
+        defaultSignatures: enabled,
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
       }),
     ToggledPlatformGroup: ($, { ids }) =>
@@ -2445,16 +2599,54 @@ export const PostComposerPage = Html.component({
                 ),
             );
           })(),
-          // Short links toggle & count summary
-          h.div.class("hairline-t flex flex-col gap-1 px-5 py-2.5 text-ui-xs").children(
-            h.label.class("inline-flex cursor-pointer items-center gap-2 text-ink-muted").children(
-              uiCheckbox(h, {
-                checked: model.shortenLinks,
-                id: "composer-shorten-links",
-                onToggle: (enabled) => ComposerMsg.ToggledShortenLinks({ enabled }),
-              }),
-              icon(h, Link2, "size-3.5"),
-              h.span(tr.t("ShortLinks.composer.label")),
+          // Writing assistant panel (explicit accept required — never auto-applies)
+          model.assistantOpen &&
+            renderAssistantPanel(h, {
+              busy: model.assistantBusy,
+              error: model.assistantError,
+              language: model.assistantLanguage,
+              locale: h.props.locale,
+              mode: model.assistantMode,
+              onAccept: ComposerMsg.AcceptedAssistantSuggestion(),
+              onChangeLanguage: (language) => ComposerMsg.ChangedAssistantLanguage({ language }),
+              onChangeMode: (mode) => ComposerMsg.ChangedAssistantMode({ mode }),
+              onChangePlatform: (platform) => ComposerMsg.ChangedAssistantPlatform({ platform }),
+              onChangeSubject: (subject) => ComposerMsg.ChangedAssistantSubject({ subject }),
+              onChangeTone: (tone) => ComposerMsg.ChangedAssistantTone({ tone }),
+              onDiscard: ComposerMsg.DiscardedAssistantSuggestion(),
+              onRun: ComposerMsg.ClickedRunAssistant(),
+              platform: model.assistantPlatform,
+              selectedPlatforms: platformChannels.map((ch) => ch.platform),
+              subject: model.assistantSubject,
+              suggestion: model.assistantSuggestion,
+              text: model.text,
+              tone: model.assistantTone,
+              tr,
+            }),
+          // Short links & default signatures + natural-language date phrase bar
+          h.div.class("hairline-t flex flex-col gap-2 px-5 py-2.5 text-ui-xs").children(
+            h.div.class("flex flex-wrap items-center gap-4").children(
+              h.label
+                .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
+                .children(
+                  uiCheckbox(h, {
+                    checked: model.shortenLinks,
+                    id: "composer-shorten-links",
+                    onToggle: (enabled) => ComposerMsg.ToggledShortenLinks({ enabled }),
+                  }),
+                  icon(h, Link2, "size-3.5"),
+                  h.span(tr.t("ShortLinks.composer.label")),
+                ),
+              h.label
+                .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
+                .children(
+                  uiCheckbox(h, {
+                    checked: model.defaultSignatures,
+                    id: "composer-default-signatures",
+                    onToggle: (enabled) => ComposerMsg.ToggledDefaultSignatures({ enabled }),
+                  }),
+                  h.span(tr.t("Signatures.addDefault")),
+                ),
             ),
             h.p
               .class("pl-6 text-ink-tertiary")
@@ -2468,6 +2660,104 @@ export const PostComposerPage = Html.component({
               h.p
                 .class("pl-6 text-ink-tertiary")
                 .children(tr.t("ShortLinks.composer.keptAsWritten")),
+            // Natural-language scheduling phrase input ("tomorrow 9am", "vendredi prochain 10h30")
+            (() => {
+              const tz = browserTimeZone();
+              const nowUtc = DateTime.nowUnsafe();
+              const nowClock = Option.getOrElse(wallClockOf(nowUtc, tz), () => ({
+                date: { day: 1, month: 1, year: 2026 },
+                time: { hour: 9, minute: 0 },
+              }));
+              const trimmedPhrase = model.datePhrase.trim();
+              const parsedPhrase =
+                trimmedPhrase === ""
+                  ? Option.none()
+                  : readPhrase(
+                      trimmedPhrase,
+                      nowClock,
+                      h.props.locale === "fr" ? "dayFirst" : "monthFirst",
+                    );
+              const resolvedPhrase = Option.flatMap(parsedPhrase, ({ date, time }) => {
+                const chosenTime = Option.orElse(time, () => startTimeOn(date, tz, nowUtc));
+
+                return Option.map(chosenTime, (t) => ({
+                  ahead: isAhead(date, t, tz, nowUtc),
+                  instant: instantOf({ date, time: t }, tz),
+                  startAt: startAtOf(date, t),
+                }));
+              });
+              const where = whereItGoes(
+                socialChannels.filter((ch) => model.selectedChannels.includes(ch.id)),
+              );
+              const publishNowStatus = publishNowOf({
+                canReschedule: capabilities.canReschedule,
+                canSchedule: capabilities.canSchedule,
+                channels: where.publishing.length,
+                policyKnown: true,
+                publishable:
+                  !hasOptionProblems &&
+                  waitingForTextChannels.length === 0 &&
+                  pollOk &&
+                  partsOk &&
+                  overCountAccounts.size === 0,
+                running: model.submitting,
+                status: capabilities.status,
+                willWait: capabilities.willWait,
+              });
+
+              return h.div.class("flex flex-col gap-1.5 pt-1").children(
+                h.div.class("flex flex-wrap items-center gap-2").children(
+                  h.label
+                    .attr("for", "composer-date-phrase")
+                    .class("text-ink-tertiary")
+                    .children(tr.t("Posts.Composer.phraseLabel")),
+                  uiInput(h, {
+                    ariaLabel: tr.t("Posts.Composer.phraseLabel"),
+                    className: "h-7 w-60 text-ui-xs",
+                    id: "composer-date-phrase",
+                    onUpdate: (value) => ComposerMsg.ChangedDatePhrase({ value }),
+                    placeholder: tr.t("Posts.Composer.phrasePlaceholder"),
+                    type: "text",
+                    value: model.datePhrase,
+                  }),
+                  Option.match(resolvedPhrase, {
+                    onNone: () => false,
+                    onSome: (res) =>
+                      res.ahead &&
+                      uiButton(h, {
+                        onPress: ComposerMsg.AppliedDatePhrase({ value: res.startAt }),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(res.startAt.replace("T", " ")),
+                  }),
+                ),
+                trimmedPhrase !== "" &&
+                  Option.match(resolvedPhrase, {
+                    onNone: () =>
+                      h.p.class("text-ink-tertiary").children(tr.t("Posts.Composer.phraseUnread")),
+                    onSome: (res) =>
+                      res.ahead
+                        ? h.p.class("text-ink-tertiary").children(
+                            tr.t("Posts.Composer.phraseRead", {
+                              at: res.startAt.replace("T", " "),
+                              distance: tz,
+                            }),
+                          )
+                        : h.p.class("text-destructive").children(
+                            tr.t("Posts.Composer.phrasePast", {
+                              at: res.startAt.replace("T", " "),
+                            }),
+                          ),
+                  }),
+                where.skipped.length > 0 &&
+                  publishNowStatus._tag === "offered" &&
+                  h.p.class("text-ink-tertiary").children(
+                    tr.t("Posts.Composer.publishNowSkipped", {
+                      channels: where.skipped.join(", "),
+                    }),
+                  ),
+              );
+            })(),
           ),
           // Single-line sculpted footer toolbar
           h.div
@@ -2509,6 +2799,12 @@ export const PostComposerPage = Html.component({
                     size: "xs",
                     variant: "ghost",
                   }).children(icon(h, ListChecks, "size-3.5"), tr.t("Posts.Poll.add")),
+                uiButton(h, {
+                  className: "h-7 shrink-0 rounded-full px-2.5",
+                  onPress: ComposerMsg.ToggledAssistant(),
+                  size: "xs",
+                  variant: model.assistantOpen ? "secondary" : "ghost",
+                }).children(icon(h, Sparkles, "size-3.5"), tr.t("Assistant.trigger")),
                 uiButton(h, {
                   className: "h-7 shrink-0 rounded-full px-2.5",
                   onPress: ComposerMsg.ToggledPreviews(),
