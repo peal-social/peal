@@ -9,6 +9,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import { apiVersion } from "peal-contract/Version";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
@@ -190,7 +191,7 @@ describe("the public API", () => {
           slug: slugOf(`public-answers`),
           twoStepRequired: false,
         });
-        assert.strictEqual(workspace.headers["peal-version"], "2026-12-01");
+        assert.strictEqual(workspace.headers["peal-version"], apiVersion);
         assert.strictEqual(workspace.headers["cache-control"], "private, no-store");
         const openApi = yield* call("GET", "/api/v1/openapi.json", {});
         assert.strictEqual(openApi.status, 200);
