@@ -1033,16 +1033,18 @@ export const MediaPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          uiInput(h, {
-            ariaLabel: tr.t("Media.library.search"),
-            className: "h-7 w-48 shrink-0 rounded-full",
-            maxLength: maxMediaQueryLength,
-            onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
-            placeholder: tr.t("Media.library.searchPlaceholder"),
-            size: "search",
-            type: "search",
-            value: model.search,
-          }),
+          h.div.class("w-48 shrink-0").children(
+            uiInput(h, {
+              ariaLabel: tr.t("Media.library.search"),
+              className: "h-7 rounded-full",
+              maxLength: maxMediaQueryLength,
+              onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
+              placeholder: tr.t("Media.library.searchPlaceholder"),
+              size: "search",
+              type: "search",
+              value: model.search,
+            }),
+          ),
           uiToggleGroup(h, {
             ariaLabel: tr.t("Media.library.kindFilter"),
             items: [
