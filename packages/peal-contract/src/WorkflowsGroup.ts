@@ -17,6 +17,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { notResent } from "./Replay.ts";
 
 // Chat Workflows graph engine API (`/api/v1/workflows`), also surfaced in `/api/v1/automations?kind=workflow`.
 
@@ -413,13 +414,19 @@ export class WorkflowsGroup extends HttpApiGroup.make("workflows")
       payload: WorkflowRunInputSchema,
       success: WorkflowExecutionSummarySchema.pipe(HttpApiSchema.status(201)),
       error: [...workspaceErrors, WorkflowNotFound],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Trigger a workflow via API",
-        description:
-          "Starts a live execution of a chat workflow (intended for `api_call` workflows), metering under `automationRuns` and emitting `workflow.run.*` webhooks. Needs automations:manage.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Trigger a workflow via API",
+          description:
+            "Starts a live execution of a chat workflow (intended for `api_call` workflows), metering under `automationRuns` and emitting `workflow.run.*` webhooks. Needs automations:manage.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "the run may have started and sent messages or called webhooks before the failure, and sending it again could start a second run.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("listExecutions", "/:workflowId/executions", {

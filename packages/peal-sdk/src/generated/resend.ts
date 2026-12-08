@@ -8,6 +8,8 @@
  * after work done outside Peal, such as on an ad network.
  */
 export const notResent: ReadonlySet<string> = new Set([
+  "POST /api/v1/social-accounts/{socialAccountId}/youtube-playlists",
+  "POST /api/v1/social-accounts/{socialAccountId}/pinterest-boards",
   "POST /api/v1/connect/{platform}",
   "POST /api/v1/connect/{platform}/callback",
   "POST /api/v1/connect/{platform}/accounts",
@@ -56,6 +58,11 @@ export const notResent: ReadonlySet<string> = new Set([
   "POST /api/v1/ads/messaging",
   "POST /api/v1/ads/call",
   "PATCH /api/v1/ads/{adId}/tracking-tags",
+  "POST /api/v1/social-accounts/{socialAccountId}/tracking-tags",
+  "PATCH /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}",
+  "POST /api/v1/events",
+  "POST /api/v1/inbox/mentions/reply",
+  "POST /api/v1/workflows/{workflowId}/trigger",
   "POST /api/v1/webhooks",
   "POST /api/v1/webhooks/{webhookId}/rotate-secret",
 ]);

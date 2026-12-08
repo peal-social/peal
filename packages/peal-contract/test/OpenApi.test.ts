@@ -232,18 +232,59 @@ describe("the document's idempotent replays", () => {
 });
 
 describe("the document's writes a client does not send again", () => {
-  const adNetworkTags = new Set(["ads", "adsCreatives", "adsLeads", "adsTargeting"]);
+  const writes = operations.filter(
+    ({ method }) => method === "post" || method === "put" || method === "patch",
+  );
+  const where = (method: string, path: string) => `${method.toUpperCase()} ${path}`;
 
-  it("marks every POST, PUT and PATCH that reaches an ad network, and nothing else", () => {
+  it("marks every write that may answer AdNetworkUnavailable", () => {
+    for (const { path, method, operation } of writes) {
+      if (!JSON.stringify(operation.responses).includes("/AdNetworkUnavailable")) continue;
+      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+    }
+  });
+
+  it("marks, beside those and the ads groups, the writes that publish or start something outside Peal, and nothing else", () => {
+    // The ads groups are marked whole, so a write of theirs that answers no
+    // AdNetworkUnavailable (a boost, a staged change) is marked too.
+    const adsGroups = new Set(["ads", "adsCreatives", "adsLeads", "adsTargeting"]);
+    const others = writes.flatMap(({ path, method, operation }) =>
+      Reflect.get(operation, resendExtension) === "never" &&
+      !JSON.stringify(operation.responses).includes("/AdNetworkUnavailable") &&
+      !(operation.tags ?? []).some((tag) => adsGroups.has(tag))
+        ? [where(method, path)]
+        : [],
+    );
+    expect(others.toSorted()).toStrictEqual(
+      [
+        "POST /api/v1/inbox/mentions/reply",
+        "POST /api/v1/social-accounts/{socialAccountId}/youtube-playlists",
+        "POST /api/v1/social-accounts/{socialAccountId}/pinterest-boards",
+        "POST /api/v1/workflows/{workflowId}/trigger",
+      ].toSorted(),
+    );
+  });
+
+  it("says in each marked description that the SDK does not send it again by itself", () => {
     for (const { path, method, operation } of operations) {
-      const where = `${method.toUpperCase()} ${path}`;
-      const writes = method === "post" || method === "put" || method === "patch";
-      const onAdNetwork = (operation.tags ?? []).some((tag) => adNetworkTags.has(tag));
       const mark = Reflect.get(operation, resendExtension);
-      expect(mark, where).toBe(writes && onAdNetwork ? "never" : undefined);
-      if (mark !== undefined) {
-        expect(operation.description, where).toContain("before sending it again");
-      }
+      expect(mark === undefined || mark === "never", where(method, path)).toBe(true);
+      if (mark === undefined) continue;
+      expect(operation.description, where(method, path)).toContain(
+        "The SDK does not send this request again by itself",
+      );
+    }
+  });
+});
+
+describe("the document's 409 for a key in use", () => {
+  const inUse = (operation: Operation) =>
+    answeredWith(operation, "409").includes("IdempotencyKeyInUse");
+
+  it("is declared on each write that holds the key, and on no read or write that keeps nothing for it", () => {
+    for (const { path, method, operation } of operations) {
+      const holdsKey = method !== "get" && Reflect.get(operation, replayExtension) !== "unguarded";
+      expect(inUse(operation), `${method.toUpperCase()} ${path}`).toBe(holdsKey);
     }
   });
 });

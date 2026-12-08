@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as HttpApi from "effect/http-api/HttpApi";
 import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import { idempotencyKeyInUseDescription } from "./Errors.ts";
 
 /**
  * How the server answers a request that changes something, sent again
@@ -174,8 +175,60 @@ export const applyReplayExceptions = <
     operation[resendExtension] = "never";
     describe(
       operation,
-      `After a timeout or a \`5xx\`, read what is there before sending it again: ${entry.reason}`,
+      `The SDK does not send this request again by itself after a timeout or a \`5xx\`: ${entry.reason} Read what is there before you send it again.`,
     );
   }
+  for (const operation of keyless(api, paths)) withoutKeyInUse(operation);
   return spec;
+};
+
+/**
+ * The operations that hold no key while they run: the reads, and the
+ * writes that keep nothing for it. The middleware's `IdempotencyKeyInUse`
+ * never answers them.
+ */
+const keyless = <Id extends string, Groups extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<Id, Groups>,
+  paths: Record<string, unknown>,
+): ReadonlyArray<Record<string, unknown>> => {
+  const found: Array<Record<string, unknown>> = [];
+  HttpApi.reflect(api, {
+    onGroup: () => {},
+    onEndpoint: ({ endpoint, mergedAnnotations }) => {
+      const exception = Context.getOption(mergedAnnotations, Replay);
+      const unguarded = exception._tag === "Some" && exception.value.rule === "unguarded";
+      if (endpoint.method !== "GET" && endpoint.method !== "HEAD" && !unguarded) return;
+      found.push(operationAt(paths, endpoint.method, openApiPathOf(endpoint.path)));
+    },
+  });
+  return found;
+};
+
+/** A reference to `IdempotencyKeyInUse`'s schema, before or after the error envelope renames it. */
+const inUseReference = /^#\/components\/schemas\/IdempotencyKeyInUse(?:Encoded)?$/u;
+const isInUse = (schema: unknown): boolean =>
+  isRecord(schema) && typeof schema["$ref"] === "string" && inUseReference.test(schema["$ref"]);
+
+/** Takes `IdempotencyKeyInUse` out of an operation's 409, and the 409 out when nothing else is left. */
+const withoutKeyInUse = (operation: Record<string, unknown>): void => {
+  const responses = operation["responses"];
+  const conflict = isRecord(responses) ? responses["409"] : undefined;
+  const content = isRecord(conflict) ? conflict["content"] : undefined;
+  const json = isRecord(content) ? content["application/json"] : undefined;
+  if (!isRecord(responses) || !isRecord(conflict) || !isRecord(json)) return;
+  const schema = json["schema"];
+  if (isInUse(schema)) {
+    delete responses["409"];
+    return;
+  }
+  const members = isRecord(schema) ? schema["anyOf"] : undefined;
+  if (!isRecord(schema) || !Array.isArray(members) || !members.some(isInUse)) return;
+  const kept = members.filter((member) => !isInUse(member));
+  json["schema"] = kept.length === 1 ? kept[0] : { ...schema, anyOf: kept };
+  if (typeof conflict["description"] === "string") {
+    conflict["description"] = conflict["description"]
+      .split(" | ")
+      .filter((part) => part !== idempotencyKeyInUseDescription)
+      .join(" | ");
+  }
 };
