@@ -15,5 +15,5 @@ export { MediaWaitError, type MediaWaitErrorCode, type MediaWaitErrorDetails, } 
 export { uploadMedia, type UploadMediaOptions, type UploadMediaSource, type UploadProgress, } from "./upload.ts";
 export { UploadMediaError, type UploadMediaErrorCode, type UploadMediaErrorDetails, } from "./upload-media-error.ts";
 export { collectAll, type CollectAllOptions, type ListPage, type PageAnswer, type PageDataOf, type PageItemOf, type PageOf, type PageQuery, paginate, paginatePages, type PaginateOptions, } from "./paginate.ts";
-export { defaultWebhookTolerance, type HeadersReadByName, type JsonValue, type SignedWebhookHeaders, signWebhook, type SignWebhookOptions, type VerifyWebhookOptions, verifyWebhook, type WebhookEvent, type WebhookHeaders, } from "./webhooks.ts";
+export { type AnyWebhookEvent, defaultWebhookTolerance, type HeadersReadByName, type JsonValue, type SignedWebhookHeaders, signWebhook, type SignWebhookOptions, type VerifyWebhookOptions, verifyWebhook, type WebhookEventOf, type WebhookHeaders, } from "./webhooks.ts";
 export { WebhookVerificationError, type WebhookVerificationErrorCode, } from "./webhook-verification-error.ts";

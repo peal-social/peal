@@ -1,7 +1,7 @@
 // `verifyWebhook`: checks a delivery's Standard Webhooks signature with the
 // Web Crypto API and reads the event it carries. `signWebhook` signs a
 // made-up delivery the same way, to test a receiver.
-import type { WebhookEventName } from "./generated/types.gen.ts";
+import type { WebhookEvent } from "./generated/types.gen.ts";
 import { randomKey } from "./idempotency.ts";
 import { WebhookVerificationError } from "./webhook-verification-error.ts";
 
@@ -15,8 +15,11 @@ export type JsonValue =
   | { readonly [key: string]: JsonValue };
 
 /**
- * The body of a delivery: what the Standard Webhooks specification has a
- * payload hold, with Peal's own fields beside it.
+ * The body of any delivery, whatever its type: what the Standard Webhooks
+ * specification has a payload hold, with Peal's own fields beside it.
+ * `verifyWebhook` returns a `WebhookEvent`, typed by its `type`; read an
+ * event through this type in a `default:` branch. It fits every event,
+ * including a type a newer server sends that this SDK does not list.
  *
  * - `id` is the event's id, also sent as `webhook-id`. Deliveries can
  *   arrive more than once: deduplicate by it.
@@ -32,18 +35,24 @@ export type JsonValue =
  * - `data` holds the workspace's id and the event's own fields, listed in
  *   the docs' webhook events catalogue.
  */
-export interface WebhookEvent {
+export interface AnyWebhookEvent {
   readonly id: string;
-  readonly type: WebhookEventName | "webhook.test";
+  readonly type: string;
   readonly timestamp: string;
   readonly version: number;
   readonly workspaceExternalId: string | null;
   readonly sample?: true;
   readonly data: {
     readonly workspaceId: string;
-    readonly [field: string]: JsonValue;
+    readonly [field: string]: JsonValue | undefined;
   };
 }
+
+/** The event of one type, or of a few: `WebhookEventOf<"post.published">`. */
+export type WebhookEventOf<T extends WebhookEvent["type"]> = Extract<
+  WebhookEvent,
+  { type: T }
+>;
 
 /** Headers read by name: a `Headers` of any implementation, a fetch polyfill's among them. */
 export interface HeadersReadByName {
@@ -241,6 +250,9 @@ const isRecord = (
 ): value is Readonly<Record<string, JsonValue>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+// The guard checks the envelope only, never each type's fields: the server
+// writes every body through the schema `WebhookEvent` is generated from, and
+// an event of a type this version does not list still passes.
 const isWebhookEvent = (value: unknown): value is WebhookEvent =>
   isRecord(value) &&
   typeof value.id === "string" &&
@@ -286,6 +298,14 @@ const eventOf = (body: string | Uint8Array): WebhookEvent => {
  * under the secret. After a secret is rotated, deliveries carry one
  * signature per secret still signing, so the old and the new secret both
  * verify while both sign.
+ *
+ * The event comes back typed by its `type`, so a `switch` on it narrows
+ * `data` to that type's fields. Only the signature and the envelope (`id`,
+ * `type`, `timestamp`, `version`, `workspaceExternalId`, `sample` and
+ * `data.workspaceId`) are checked, never each type's fields: the type is
+ * what Peal's server writes, not a check of the body. An event of a type
+ * this version does not list still verifies, and reaches a `default:`
+ * branch, where you read it as an `AnyWebhookEvent`.
  *
  * Uses only the Web Crypto API, so it runs on Node.js, Bun, Deno, workers
  * and browsers. Throws a `WebhookVerificationError` whose `code` says why a

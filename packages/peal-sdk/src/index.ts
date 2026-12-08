@@ -69,6 +69,7 @@ export {
 } from "./paginate.ts";
 
 export {
+  type AnyWebhookEvent,
   defaultWebhookTolerance,
   type HeadersReadByName,
   type JsonValue,
@@ -77,7 +78,7 @@ export {
   type SignWebhookOptions,
   type VerifyWebhookOptions,
   verifyWebhook,
-  type WebhookEvent,
+  type WebhookEventOf,
   type WebhookHeaders,
 } from "./webhooks.ts";
 

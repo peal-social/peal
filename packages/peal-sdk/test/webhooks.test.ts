@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import type { JsonValue, WebhookEvent } from "../src/index.ts";
+import type { AnyWebhookEvent, JsonValue, WebhookEvent } from "../src/index.ts";
 import {
   signWebhook,
   verifyWebhook,
@@ -84,6 +84,29 @@ describe("verifyWebhook", () => {
     ).resolves.toStrictEqual(event);
   });
 
+  it("verifies an event of a type this SDK does not list, and returns it as sent", async () => {
+    const secret = secretOf();
+
+    const later = {
+      ...event,
+      data: { extra: 1, workspaceId: "ws_synthetic" },
+      type: "post.synthetic_future",
+    };
+
+    const { body, headers } = signed([secret], jsonBody(later));
+
+    const verified: AnyWebhookEvent = await verifyWebhook({
+      body,
+      headers,
+      now,
+      secret,
+    });
+
+    expect(verified).toStrictEqual(later);
+    expect(verified.type).toBe("post.synthetic_future");
+    expect(verified.data.extra).toBe(1);
+  });
+
   it("verifies the body as the bytes received, byte for byte", async () => {
     const secret = secretOf();
 
@@ -94,7 +117,7 @@ describe("verifyWebhook", () => {
 
     const { headers } = signed([secret], body);
 
-    const verified = await verifyWebhook({
+    const verified: AnyWebhookEvent = await verifyWebhook({
       body: new Uint8Array(body),
       headers,
       now,
