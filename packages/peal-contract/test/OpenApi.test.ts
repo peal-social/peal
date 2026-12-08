@@ -7,6 +7,7 @@ import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
 import { foldAnnotationMembers } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
+import { webhookEventTypes } from "../src/WebhooksGroup.ts";
 
 // The document the SDK is generated from and the docs render, and the rules
 // it is held to: a lint of the document as the contract writes it.
@@ -241,6 +242,15 @@ describe("the document's schemas", () => {
     });
     expect(platforms.length).toBeGreaterThan(10);
     expect(new Set(platforms).size).toBe(platforms.length);
+  });
+
+  it("names every webhook event type in WebhookEventName, which types the catalogue's entries", () => {
+    expect(schemas["WebhookEventName"]?.["enum"]).toStrictEqual(
+      webhookEventTypes.map(({ type }) => type),
+    );
+    expect(propertyOf(schemas["WebhookEventType"], "type")?.["$ref"]).toBe(
+      "#/components/schemas/WebhookEventName",
+    );
   });
 });
 

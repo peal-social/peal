@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
+import { verifyWebhook } from "@peal-social/sdk";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -285,6 +286,12 @@ const signedWith = (exchange: Exchange, secret: string): boolean => {
   return (headerOf(exchange, "webhook-signature") ?? "").split(" ").includes(`v1,${expected}`);
 };
 
+/** The event the SDK's `verifyWebhook` reads from the exchange under `secret`, as a receiver would. */
+const verifiedWith = (exchange: Exchange, secret: string) =>
+  Effect.promise(() =>
+    verifyWebhook({ secret, headers: exchange.headers, body: exchange.body ?? new Uint8Array() }),
+  );
+
 describe("the webhooks model, hosted", () => {
   it.live(
     "an endpoint is created with a secret shown once, and each delivery is signed and sent to the address checked",
@@ -324,6 +331,10 @@ describe("the webhooks model, hosted", () => {
           assert.strictEqual(headerOf(exchange, "content-type"), "application/json");
           assert.strictEqual(headerOf(exchange, "user-agent"), "Peal-Webhooks");
           assert.isTrue(signedWith(exchange, Redacted.value(secret)));
+          const verified = yield* verifiedWith(exchange, Redacted.value(secret));
+          assert.strictEqual(verified.id, eventId);
+          assert.strictEqual(verified.type, "post.published");
+          assert.strictEqual(verified.data.workspaceId, ws);
           assert.strictEqual(exchange.maxBytes, 1_048_576);
 
           const log = yield* eventually(
@@ -455,7 +466,7 @@ describe("the webhooks model, hosted", () => {
           Effect.provide(asMember(manager)),
         );
         assert.notStrictEqual(Redacted.value(rotated.secret), Redacted.value(created.secret));
-        yield* publish(5);
+        const eventId = yield* publish(5);
         yield* eventually(
           Effect.sync(() => receiver.sent.length),
           (n) => n === 1,
@@ -465,6 +476,15 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual((headerOf(exchange, "webhook-signature") ?? "").split(" ").length, 2);
         assert.isTrue(signedWith(exchange, Redacted.value(rotated.secret)));
         assert.isTrue(signedWith(exchange, Redacted.value(created.secret)));
+        // The SDK's verifier accepts the delivery under either secret.
+        const verified = yield* Effect.all([
+          verifiedWith(exchange, Redacted.value(rotated.secret)),
+          verifiedWith(exchange, Redacted.value(created.secret)),
+        ]);
+        assert.deepStrictEqual(
+          verified.map(({ id }) => id),
+          [eventId, eventId],
+        );
         // A reader cannot rotate it, and nothing it drew is kept.
         const refused = yield* Effect.exit(
           rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(

@@ -20,3 +20,17 @@ export {
 } from "./media-wait-error.ts";
 
 export { paginate, type PageOf, type PageQuery } from "./paginate.ts";
+
+export {
+  defaultWebhookTolerance,
+  type JsonValue,
+  type VerifyWebhookOptions,
+  verifyWebhook,
+  type WebhookEvent,
+  type WebhookHeaders,
+} from "./webhooks.ts";
+
+export {
+  WebhookVerificationError,
+  type WebhookVerificationErrorCode,
+} from "./webhook-verification-error.ts";

@@ -99,48 +99,71 @@ Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec: `we
   from your clock.
 </Callout>
 
-```ts
-import { createHmac, timingSafeEqual } from "node:crypto";
+The TypeScript SDK checks a delivery with `verifyWebhook`. It reads the three headers, refuses a timestamp more than 5 minutes from your clock, accepts any matching `v1` signature, and returns the parsed event. It uses only the Web Crypto API, so it runs on Node.js, Bun, Deno and edge workers. Pass the body exactly as received, as text or as bytes.
 
-const toleranceSeconds = 5 * 60;
+<CodeGroup>
 
-export const verifyWebhook = (
-  secret: string,
-  headers: Record<string, string | undefined>,
-  rawBody: string | Buffer
-): boolean => {
-  const id = headers["webhook-id"];
-  const timestamp = headers["webhook-timestamp"];
-  const signatures = headers["webhook-signature"];
+```ts Fetch handler
+import { verifyWebhook, WebhookVerificationError } from "@peal-social/sdk";
 
-  if (!id || !timestamp || !signatures) {
-    return false;
+export const handleDelivery = async (request: Request): Promise<Response> => {
+  try {
+    const event = await verifyWebhook({
+      secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+      headers: request.headers,
+      body: await request.text(),
+    });
+
+    if (event.sample !== true) {
+      console.log(event.id, event.type, event.data.workspaceId);
+    }
+
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      return new Response(error.code, { status: 400 });
+    }
+
+    throw error;
   }
-
-  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > toleranceSeconds) {
-    return false;
-  }
-
-  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-  const expected = createHmac("sha256", key)
-    .update(`${id}.${timestamp}.`)
-    .update(rawBody)
-    .digest();
-
-  return signatures.split(" ").some((entry) => {
-    const [version, mac = ""] = entry.split(",");
-    const given = Buffer.from(mac, "base64");
-
-    return (
-      version === "v1" &&
-      given.length === expected.length &&
-      timingSafeEqual(given, expected)
-    );
-  });
 };
 ```
 
-You can also use the `standardwebhooks` npm package (`new Webhook(secret).verify(rawBody, headers)`).
+```ts Express
+import { verifyWebhook, WebhookVerificationError } from "@peal-social/sdk";
+import express from "express";
+
+const app = express();
+
+// express.raw keeps the body as the bytes received, a Buffer.
+app.post(
+  "/peal",
+  express.raw({ type: "application/json" }),
+  async (request, response) => {
+    try {
+      const event = await verifyWebhook({
+        secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+        headers: request.headers,
+        body: request.body,
+      });
+
+      console.log(event.id, event.type);
+      response.sendStatus(204);
+    } catch (error) {
+      if (error instanceof WebhookVerificationError) {
+        response.status(400).send(error.code);
+        return;
+      }
+
+      throw error;
+    }
+  }
+);
+```
+
+</CodeGroup>
+
+`verifyWebhook` throws a `WebhookVerificationError` whose `code` is `missing_header`, `invalid_timestamp`, `timestamp_out_of_range`, `invalid_secret`, `invalid_signature` or `invalid_payload`. In another language, any Standard Webhooks library verifies Peal's deliveries.
 
 ### Secret rotation [#secret]
 

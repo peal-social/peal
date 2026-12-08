@@ -30,7 +30,8 @@ try {
   writeFileSync(
     path.join(project, "smoke.js"),
     [
-      'import { MediaWaitError, createPeal, defaultBaseUrl, paginate, waitForMedia } from "@peal-social/sdk";',
+      'import { createHmac, randomBytes } from "node:crypto";',
+      'import { MediaWaitError, WebhookVerificationError, createPeal, defaultBaseUrl, paginate, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
       "const sent = [];",
       "const fetch = async (request) => { sent.push(request); return Response.json({}); };",
       'const peal = createPeal({ apiKey: "peal_synthetic_smoke", fetch, workspace: "synthetic-workspace" });',
@@ -43,6 +44,16 @@ try {
       'if (typeof paginate !== "function") throw new Error("paginate is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',
+      // A delivery signed with node:crypto, verified with Node.js's Web Crypto.
+      'const secret = "whsec_" + randomBytes(32).toString("base64");',
+      'const body = JSON.stringify({ id: "evt_smoke", type: "webhook.test", timestamp: new Date().toISOString(), version: 1, workspaceExternalId: null, data: { workspaceId: "ws_smoke", endpointId: "ep_smoke" } });',
+      "const timestamp = Math.floor(Date.now() / 1000).toString();",
+      'const mac = createHmac("sha256", Buffer.from(secret.slice("whsec_".length), "base64")).update("evt_smoke." + timestamp + "." + body).digest("base64");',
+      'const headers = { "webhook-id": "evt_smoke", "webhook-timestamp": timestamp, "webhook-signature": "v1," + mac };',
+      "const event = await verifyWebhook({ secret, body: new TextEncoder().encode(body), headers });",
+      'if (event.id !== "evt_smoke" || event.data.workspaceId !== "ws_smoke") throw new Error("verifyWebhook did not read the event");',
+      'const refused = await verifyWebhook({ secret, body: body + " ", headers }).then(() => "accepted", (error) => error instanceof WebhookVerificationError ? error.code : "other");',
+      'if (refused !== "invalid_signature") throw new Error("verifyWebhook accepted a changed body: " + refused);',
       'console.log("@peal-social/sdk imports under Node.js", process.version);',
       "",
     ].join("\n")

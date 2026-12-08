@@ -45,6 +45,22 @@ A page is read only once the items before it are used, so a `break` stops the re
 
 `waitForMedia({ peal, mediaId })` polls a media file until it is ready to post. It throws a `MediaWaitError` if the file is rejected, fails its checks or is not ready within `timeoutMs`.
 
+## Verify a webhook delivery
+
+`verifyWebhook` checks a delivery's signature against your endpoint's secret and returns its event. Pass the body exactly as received, as text or as bytes. It refuses a timestamp more than five minutes from your clock, accepts the delivery when any of its `v1` signatures matches (after a rotation, the old and the new secret both match for a day), and throws a `WebhookVerificationError` with a `code` otherwise. It uses only the Web Crypto API.
+
+```ts
+import { verifyWebhook } from "@peal-social/sdk";
+
+const event = await verifyWebhook({
+  secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+  headers: request.headers,
+  body: await request.text(),
+});
+
+console.log(event.id, event.type, event.data.workspaceId);
+```
+
 ## Bundle size
 
 The client is one class that holds every operation, so a bundler keeps all of them, including the ones you never call. This does not matter on a server. Code shipped to a browser carries the whole client.

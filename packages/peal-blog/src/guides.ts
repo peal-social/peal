@@ -379,8 +379,7 @@ const technicalGuideEn: EditorialGuide = Schema.decodeUnknownSync(
   ],
   slug: "social-media-scheduling-api-rate-limits-and-webhooks-2026",
   snippet: {
-    code: `import { createHmac, timingSafeEqual } from "node:crypto";
-import { createPeal } from "@peal-social/sdk";
+    code: `import { createPeal, verifyWebhook } from "@peal-social/sdk";
 
 const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
@@ -402,12 +401,17 @@ await peal.posts.create({
   },
 });
 
-// 2. Verify signed webhook payloads (post.published / post.failed / post.unconfirmed)
-export const verifyWebhook = (rawBody: string, signatureHex: string, secret: string): boolean => {
-  const expected = createHmac("sha256", secret).update(rawBody).digest();
-  const actual = Buffer.from(signatureHex, "hex");
+// 2. Verify signed webhook deliveries (post.published / post.failed / post.unconfirmed)
+export const handleDelivery = async (request: Request): Promise<Response> => {
+  const event = await verifyWebhook({
+    secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+    headers: request.headers,
+    body: await request.text(),
+  });
 
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
+  console.log(event.type, event.data.workspaceId);
+
+  return new Response(null, { status: 204 });
 };`,
     language: "typescript",
     title: "Idempotent Scheduling & HMAC-SHA256 Webhook Verification",

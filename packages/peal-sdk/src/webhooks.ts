@@ -1,0 +1,293 @@
+// `verifyWebhook`: checks a delivery's Standard Webhooks signature with the
+// Web Crypto API and reads the event it carries.
+import type { WebhookEventName } from "./generated/types.gen.ts";
+import { WebhookVerificationError } from "./webhook-verification-error.ts";
+
+/** A value JSON can hold. */
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue };
+
+/**
+ * The body of a delivery: what the Standard Webhooks specification has a
+ * payload hold, with Peal's own fields beside it.
+ *
+ * - `id` is the event's id, also sent as `webhook-id`. Deliveries can
+ *   arrive more than once: deduplicate by it.
+ * - `type` is one of the event types an endpoint subscribes to, or
+ *   `webhook.test` for the test event sent without a type. Types are added
+ *   over time, so a newer server can send one this version does not list.
+ * - `timestamp` is when the event happened, in ISO 8601.
+ * - `version` is the version of `data`'s shape.
+ * - `workspaceExternalId` is null for now.
+ * - `sample` is `true` on a made-up event of a type sent by a test with
+ *   that type (and its resends), and absent on every other event,
+ *   `webhook.test` included. Never act on a sample.
+ * - `data` holds the workspace's id and the event's own fields, listed in
+ *   the docs' webhook events catalogue.
+ */
+export interface WebhookEvent {
+  readonly id: string;
+  readonly type: WebhookEventName | "webhook.test";
+  readonly timestamp: string;
+  readonly version: number;
+  readonly workspaceExternalId: string | null;
+  readonly sample?: true;
+  readonly data: {
+    readonly workspaceId: string;
+    readonly [field: string]: JsonValue;
+  };
+}
+
+/** A request's headers: a `Headers`, or a record such as Node's `IncomingHttpHeaders`. */
+export type WebhookHeaders =
+  | Headers
+  | Readonly<Record<string, string | readonly string[] | undefined>>;
+
+export interface VerifyWebhookOptions {
+  /** The endpoint's signing secret, `whsec_` and the base64 of its key. The prefix may be left out. */
+  readonly secret: string;
+  /** The request's headers, where `webhook-id`, `webhook-timestamp` and `webhook-signature` are read. */
+  readonly headers: WebhookHeaders;
+  /** The body exactly as it was received, as text or as bytes: never JSON parsed and written again. */
+  readonly body: string | Uint8Array;
+  /** How far `webhook-timestamp` may be from now, before or after, in seconds (default: `300`). */
+  readonly toleranceSeconds?: number;
+  /** The time to check the timestamp against (default: the current time). */
+  readonly now?: Date;
+}
+
+/** How far a delivery's timestamp may be from now by default, in seconds. */
+export const defaultWebhookTolerance = 300;
+
+const secretPrefix = "whsec_";
+
+const encoder = new TextEncoder();
+
+const isText = (
+  value: string | readonly string[] | undefined
+): value is string => typeof value === "string";
+
+const headerOf = (headers: WebhookHeaders, name: string): string => {
+  const found =
+    headers instanceof Headers
+      ? (headers.get(name) ?? undefined)
+      : Object.entries(headers).find(
+          ([key]) => key.toLowerCase() === name
+        )?.[1];
+
+  const value = isText(found) ? found : found?.[0];
+
+  if (value === undefined || value.length === 0) {
+    throw new WebhookVerificationError(
+      "missing_header",
+      `The delivery has no ${name} header.`
+    );
+  }
+
+  return value;
+};
+
+// `undefined` for text that is not base64.
+const bytesOf = (base64: string): Uint8Array<ArrayBuffer> | undefined => {
+  try {
+    return Uint8Array.from(
+      atob(base64),
+      (character) => character.codePointAt(0) ?? 0
+    );
+  } catch {
+    return undefined;
+  }
+};
+
+const timestampOf = (
+  headers: WebhookHeaders,
+  options: VerifyWebhookOptions
+): string => {
+  const timestamp = headerOf(headers, "webhook-timestamp");
+  const seconds = Number(timestamp);
+
+  if (!/^\d+$/u.test(timestamp) || !Number.isSafeInteger(seconds)) {
+    throw new WebhookVerificationError(
+      "invalid_timestamp",
+      "The delivery's webhook-timestamp is not a whole number of seconds."
+    );
+  }
+
+  const now = (options.now ?? new Date()).getTime() / 1000;
+
+  if (
+    Math.abs(now - seconds) >
+    (options.toleranceSeconds ?? defaultWebhookTolerance)
+  ) {
+    throw new WebhookVerificationError(
+      "timestamp_out_of_range",
+      "The delivery's webhook-timestamp is too far from now: it may be a replay."
+    );
+  }
+
+  return timestamp;
+};
+
+const keyOf = (secret: string): Uint8Array<ArrayBuffer> => {
+  const key = bytesOf(
+    secret.startsWith(secretPrefix) ? secret.slice(secretPrefix.length) : secret
+  );
+
+  if (key === undefined || key.length === 0) {
+    throw new WebhookVerificationError(
+      "invalid_secret",
+      "The secret is not a Peal signing secret (whsec_ followed by base64)."
+    );
+  }
+
+  return key;
+};
+
+const hmacKey = async (raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> =>
+  await crypto.subtle.importKey(
+    "raw",
+    raw,
+    { hash: "SHA-256", name: "HMAC" },
+    false,
+    ["sign"]
+  );
+
+const macOf = async (
+  key: CryptoKey,
+  data: Uint8Array<ArrayBuffer>
+): Promise<Uint8Array<ArrayBuffer>> =>
+  new Uint8Array(await crypto.subtle.sign("HMAC", key, data));
+
+const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
+  left.length === right.length &&
+  left.every((byte, index) => byte === right[index]);
+
+// The bytes signed: `<id>.<timestamp>.` and the body byte for byte.
+const signedBytes = (
+  id: string,
+  timestamp: string,
+  body: string | Uint8Array
+): Uint8Array<ArrayBuffer> => {
+  const prefix = encoder.encode(`${id}.${timestamp}.`);
+  const rest = body instanceof Uint8Array ? body : encoder.encode(body);
+  const signed = new Uint8Array(prefix.length + rest.length);
+  signed.set(prefix);
+  signed.set(rest, prefix.length);
+
+  return signed;
+};
+
+/**
+ * Whether one of the `v1,<base64>` entries is the expected MAC. Each side is
+ * MACed again under a key drawn for this call and those are compared, so the
+ * time a comparison takes depends on values nobody can predict, never on how
+ * much of a forged signature matches. This holds on every runtime, whatever
+ * its own comparisons do. Other versions are ignored, and an entry that is
+ * not base64 matches nothing.
+ */
+const anyMatches = async (
+  expected: Uint8Array<ArrayBuffer>,
+  header: string
+): Promise<boolean> => {
+  const blind = await crypto.subtle.generateKey(
+    { hash: "SHA-256", name: "HMAC" },
+    false,
+    ["sign"]
+  );
+
+  const target = await macOf(blind, expected);
+
+  const given = header
+    .split(" ")
+    .filter((entry) => entry.startsWith("v1,"))
+    .flatMap((entry) => {
+      const mac = bytesOf(entry.slice("v1,".length));
+
+      return mac === undefined ? [] : [mac];
+    });
+
+  const blinded = await Promise.all(
+    given.map(async (mac) => await macOf(blind, mac))
+  );
+
+  return blinded.some((mac) => sameBytes(mac, target));
+};
+
+const isRecord = (
+  value: unknown
+): value is Readonly<Record<string, JsonValue>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isWebhookEvent = (value: unknown): value is WebhookEvent =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.type === "string" &&
+  typeof value.timestamp === "string" &&
+  typeof value.version === "number" &&
+  (value.workspaceExternalId === null ||
+    typeof value.workspaceExternalId === "string") &&
+  (value.sample === undefined || value.sample === true) &&
+  isRecord(value.data) &&
+  typeof value.data.workspaceId === "string";
+
+const eventOf = (body: string | Uint8Array): WebhookEvent => {
+  try {
+    const text =
+      body instanceof Uint8Array
+        ? new TextDecoder("utf-8", { fatal: true }).decode(body)
+        : body;
+
+    const parsed: unknown = JSON.parse(text);
+
+    if (isWebhookEvent(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Not UTF-8 or not JSON: refused below like any other body.
+  }
+
+  throw new WebhookVerificationError(
+    "invalid_payload",
+    "The delivery's body is not a Peal event."
+  );
+};
+
+/**
+ * Checks that a delivery comes from Peal and returns its event. Pass the
+ * body exactly as received (`await request.text()`, or the bytes a raw body
+ * parser gives), since the signature covers it byte for byte.
+ *
+ * The delivery is accepted when `webhook-timestamp` is within
+ * `toleranceSeconds` of now and one of the `v1` signatures in
+ * `webhook-signature` is the HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>`
+ * under the secret. After a secret is rotated, deliveries carry one
+ * signature per secret still signing, so the old and the new secret both
+ * verify while both sign.
+ *
+ * Uses only the Web Crypto API, so it runs on Node.js, Bun, Deno, workers
+ * and browsers. Throws a `WebhookVerificationError` whose `code` says why a
+ * delivery was refused.
+ */
+export const verifyWebhook = async (
+  options: VerifyWebhookOptions
+): Promise<WebhookEvent> => {
+  const id = headerOf(options.headers, "webhook-id");
+  const signatures = headerOf(options.headers, "webhook-signature");
+  const timestamp = timestampOf(options.headers, options);
+  const key = await hmacKey(keyOf(options.secret));
+  const expected = await macOf(key, signedBytes(id, timestamp, options.body));
+
+  if (!(await anyMatches(expected, signatures))) {
+    throw new WebhookVerificationError(
+      "invalid_signature",
+      "No signature of the delivery matches the secret."
+    );
+  }
+
+  return eventOf(options.body);
+};

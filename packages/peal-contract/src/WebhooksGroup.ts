@@ -167,9 +167,17 @@ export const webhookEventTypes = [
   },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
+/** The name of an event type, built from {@link webhookEventTypes}, never written out apart. */
+export const WebhookEventNameSchema = Schema.Literals(
+  webhookEventTypes.map(({ type }) => type),
+).annotate({
+  identifier: "WebhookEventName",
+  description: "A type of event an endpoint can be sent.",
+});
+
 export const WebhookEventTypeSchema = Schema.Struct({
   /** The type, as an endpoint's `eventTypes` and a delivery's `type` name it. */
-  type: Schema.String,
+  type: WebhookEventNameSchema,
   /** When Peal sends it, in one sentence of English. */
   description: Schema.String,
 }).annotate({ identifier: "WebhookEventType" });

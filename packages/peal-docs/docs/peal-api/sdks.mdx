@@ -110,3 +110,23 @@ for await (const post of paginate((page) =>
 A page is read only once the items before it are used, so a `break` stops the reads.
 
 The SDK does not retry automatically: retry `429 rate_limited` after `retryAfterSeconds` (`Retry-After`) and `500`/`503` with backoff under the same `Idempotency-Key`.
+
+## Verify webhook deliveries [#webhooks]
+
+`verifyWebhook` checks a delivery's Standard Webhooks signature with your endpoint's secret and returns the event it carries, typed as `WebhookEvent`. Pass the raw body, as text or as bytes. It throws a `WebhookVerificationError` with a `code` when the delivery is refused. [Webhooks](/peal-api/webhooks#verify) shows a full receiver.
+
+```ts
+import { verifyWebhook } from "@peal-social/sdk";
+
+export const receive = async (request: Request): Promise<Response> => {
+  const event = await verifyWebhook({
+    secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+    headers: request.headers,
+    body: await request.text(),
+  });
+
+  console.log(event.id, event.type);
+
+  return new Response(null, { status: 204 });
+};
+```

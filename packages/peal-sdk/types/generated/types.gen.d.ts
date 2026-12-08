@@ -221,9 +221,13 @@ export type WebhookEventTypeList = {
     items: Array<WebhookEventType>;
 };
 export type WebhookEventType = {
-    type: string;
+    type: WebhookEventName;
     description: string;
 };
+/**
+ * A type of event an endpoint can be sent.
+ */
+export type WebhookEventName = 'post.scheduled' | 'post.unscheduled' | 'post.published' | 'post.failed' | 'post.unconfirmed' | 'post.cancelled' | 'post.finished' | 'post.unpublished' | 'post.unpublish_failed' | 'post.edited' | 'post.edit_failed' | 'post.approval_requested' | 'post.approved' | 'post.changes_requested' | 'social_account.connected' | 'social_account.disconnected' | 'social_account.reconnect_needed' | 'social_account.disabled' | 'social_account.enabled' | 'social_account.expiring' | 'media.ready' | 'media.failed' | 'comment.received' | 'comment.replied' | 'review.received' | 'review.replied' | 'mention.received' | 'message.received' | 'message.sent' | 'message.delivered' | 'message.read' | 'message.failed' | 'boost.started' | 'boost.paused' | 'boost.resumed' | 'boost.stopped' | 'boost.ended' | 'boost.failed' | 'boost.unconfirmed' | 'boost.budget_reached' | 'article.published' | 'article.failed' | 'analytics.synced' | 'lead.received' | 'workflow.run.started' | 'workflow.run.completed' | 'workflow.run.failed';
 export type AuditLogPage = {
     items: Array<AuditLog>;
     nextCursor: string | null;

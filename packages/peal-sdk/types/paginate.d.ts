@@ -4,7 +4,7 @@ export interface PageQuery {
 }
 /** A page of a listing, as every paged operation answers it. */
 export interface PageOf<TItem> {
-    readonly items: ReadonlyArray<TItem>;
+    readonly items: readonly TItem[];
     readonly nextCursor: string | null;
 }
 /**
