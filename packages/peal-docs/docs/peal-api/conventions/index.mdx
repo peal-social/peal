@@ -59,7 +59,6 @@ const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
 for await (const post of paginate((page) =>
   peal.posts.list({
-    throwOnError: true,
     query: { ...page, status: "scheduled", limit: 50 },
   })
 )) {

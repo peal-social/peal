@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { paginate } from "../src/index.ts";
+import {
+  collectAll,
+  createPeal,
+  paginate,
+  paginatePages,
+} from "../src/index.ts";
 import type { PageOf, PageQuery } from "../src/index.ts";
 
 // An in-memory listing: each page a cursor names, and every query read.
@@ -105,5 +110,225 @@ describe("paginate", () => {
 
     await expect(loop()).rejects.toThrow("the second page failed");
     expect(seen).toStrictEqual(["a"]);
+  });
+});
+
+// A reader that answers no page and no error.
+const answersNothing = async () => await Promise.resolve({});
+
+// A listing of `count` pages of two items each, and the number of reads.
+const pagesOfTwo = (count: number) => {
+  let reads = 0;
+
+  const readPage = async (page: PageQuery) => {
+    reads += 1;
+    const index = page.cursor === undefined ? 0 : Number(page.cursor);
+
+    return await Promise.resolve({
+      data: {
+        items: [`item ${index * 2}`, `item ${index * 2 + 1}`],
+        nextCursor: index + 1 < count ? String(index + 1) : null,
+      },
+    });
+  };
+
+  return { readPage, reads: () => reads };
+};
+
+describe("paginate with a result that does not throw", () => {
+  it("yields the first page, then rejects with the error object of the second", async () => {
+    const failure = new Error("the second page failed");
+    const seen: string[] = [];
+
+    const readPage = async (page: PageQuery) =>
+      await Promise.resolve(
+        page.cursor === undefined
+          ? {
+              data: { items: ["a"], nextCursor: "c1" },
+              error: undefined,
+            }
+          : { data: undefined, error: failure }
+      );
+
+    const loop = async () => {
+      for await (const item of paginate(readPage)) {
+        seen.push(item);
+      }
+    };
+
+    await expect(loop()).rejects.toBe(failure);
+    expect(seen).toStrictEqual(["a"]);
+  });
+
+  it("rejects with a TypeError when the reader answers neither data nor error", async () => {
+    await expect(
+      collectAll(paginate(answersNothing), { max: 5 })
+    ).rejects.toThrow(TypeError);
+  });
+
+  it("rejects with an Error whose cause is an error value that is not one", async () => {
+    const envelope = { code: "post_not_found" };
+
+    const readPage = async () =>
+      await Promise.resolve({ data: undefined, error: envelope });
+
+    const collected = collectAll(paginate(readPage), { max: 5 });
+
+    await expect(collected).rejects.toBeInstanceOf(Error);
+    await expect(collected).rejects.toHaveProperty("cause", envelope);
+  });
+});
+
+describe("paginatePages", () => {
+  it("yields each page's items, cursor, whole body and response", async () => {
+    const response = new Response(null, {
+      headers: { "ratelimit-remaining": "41" },
+    });
+
+    const answers = {
+      first: {
+        data: {
+          items: ["a", "b"],
+          nextCursor: "c1",
+          partialFailures: [{ socialAccountId: "synthetic" }],
+        },
+        response,
+      },
+      c1: { data: { items: ["c"], nextCursor: null, partialFailures: [] } },
+    };
+
+    const pages = await collectAll(
+      paginatePages(
+        async (page: PageQuery) =>
+          await Promise.resolve(
+            page.cursor === undefined ? answers.first : answers.c1
+          )
+      ),
+      { max: 10 }
+    );
+
+    expect(pages.map((page) => page.items)).toStrictEqual([["a", "b"], ["c"]]);
+    expect(pages.map((page) => page.nextCursor)).toStrictEqual(["c1", null]);
+    expect(pages[0]?.data.partialFailures).toStrictEqual([
+      { socialAccountId: "synthetic" },
+    ]);
+    expect(pages[0]?.response).toBe(response);
+    expect(pages[1]?.response).toBeUndefined();
+  });
+
+  it("starts from a saved cursor", async () => {
+    const { queries, readPage } = listing({
+      c2: { items: ["c"], nextCursor: null },
+    });
+
+    expect(await collect(paginate(readPage, { cursor: "c2" }))).toStrictEqual([
+      "c",
+    ]);
+    expect(queries).toStrictEqual([{ cursor: "c2" }]);
+
+    const pages = await collectAll(paginatePages(readPage, { cursor: "c2" }), {
+      max: 10,
+    });
+
+    expect(pages.map((page) => page.items)).toStrictEqual([["c"]]);
+  });
+
+  it("reads the next page after an empty page that has a cursor", async () => {
+    const { queries, readPage } = listing({
+      first: { items: [], nextCursor: "c1" },
+      c1: { items: ["a"], nextCursor: null },
+    });
+
+    const pages = await collectAll(paginatePages(readPage), { max: 10 });
+
+    expect(pages.map((page) => page.items)).toStrictEqual([[], ["a"]]);
+    expect(queries).toStrictEqual([{}, { cursor: "c1" }]);
+  });
+});
+
+describe("collectAll", () => {
+  it("stops at max without reading a further page", async () => {
+    const pages = pagesOfTwo(5);
+
+    expect(
+      await collectAll(paginate(pages.readPage), { max: 3 })
+    ).toStrictEqual(["item 0", "item 1", "item 2"]);
+    expect(pages.reads()).toBe(2);
+  });
+
+  it("stops at a max that ends a page without reading the next page", async () => {
+    const pages = pagesOfTwo(5);
+
+    expect(await collectAll(paginate(pages.readPage), { max: 2 })).toHaveLength(
+      2
+    );
+    expect(pages.reads()).toBe(1);
+  });
+
+  it("returns everything when the list is shorter than max", async () => {
+    const pages = pagesOfTwo(2);
+
+    expect(
+      await collectAll(paginate(pages.readPage), { max: 100 })
+    ).toStrictEqual(["item 0", "item 1", "item 2", "item 3"]);
+    expect(pages.reads()).toBe(2);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "refuses max %p before reading anything",
+    async (max) => {
+      const pages = pagesOfTwo(2);
+
+      await expect(
+        collectAll(paginate(pages.readPage), { max })
+      ).rejects.toThrow(RangeError);
+      expect(pages.reads()).toBe(0);
+    }
+  );
+
+  it("rejects with the source's error", async () => {
+    await expect(
+      collectAll(paginate(failingSecondPage), { max: 10 })
+    ).rejects.toThrow("the second page failed");
+  });
+});
+
+describe("paginate's typing over the generated client", () => {
+  it("types the items of a generated list read without throwOnError", async () => {
+    const fetch: typeof globalThis.fetch = Object.assign(
+      async () =>
+        await Promise.resolve(
+          Response.json({ items: [{ id: "synthetic-post" }], nextCursor: null })
+        ),
+      { preconnect: globalThis.fetch.preconnect }
+    );
+
+    const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
+    const ids: string[] = [];
+
+    for await (const post of paginate(
+      async (page) => await peal.posts.list({ query: { ...page, limit: 10 } })
+    )) {
+      const id: string = post.id;
+      ids.push(id);
+    }
+
+    for await (const page of paginatePages(
+      async (cursor) =>
+        await peal.posts.list({ query: { ...cursor }, throwOnError: true })
+    )) {
+      const cursor: string | null = page.nextCursor;
+      ids.push(...page.items.map((post) => post.id), String(cursor));
+    }
+
+    // A read whose answer is not a page does not compile.
+    const notAPage = () =>
+      paginate(
+        // @ts-expect-error analytics.delta answers no `items`.
+        async (page) => await peal.analytics.delta({ query: { ...page } })
+      );
+
+    expect(notAPage).toBeInstanceOf(Function);
+    expect(ids).toStrictEqual(["synthetic-post", "synthetic-post", "null"]);
   });
 });

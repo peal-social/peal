@@ -22,7 +22,11 @@ updated before it compiles.
 - A target's `options` is typed per platform. Set `platform` beside the
   options (`{ platform: "youtube", title: "..." }`) and TypeScript checks
   the rest.
-- New `paginate`, which reads any list page after page.
+- New `paginate`, which reads any list page after page and takes the
+  method's result with or without `throwOnError`. New `paginatePages`
+  gives each page with its cursor and its response. Both can start from a
+  saved `cursor`. New `collectAll` gathers a list into an array, up to a
+  cap you set.
 - New `verifyWebhook`, which checks a delivery's signature and timestamp and
   returns the event, with `WebhookEventName` for the event types and
   `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API

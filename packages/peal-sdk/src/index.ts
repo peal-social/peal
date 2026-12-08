@@ -41,7 +41,19 @@ export {
   type MediaWaitErrorDetails,
 } from "./media-wait-error.ts";
 
-export { paginate, type PageOf, type PageQuery } from "./paginate.ts";
+export {
+  collectAll,
+  type CollectAllOptions,
+  type ListPage,
+  type PageAnswer,
+  type PageDataOf,
+  type PageItemOf,
+  type PageOf,
+  type PageQuery,
+  paginate,
+  paginatePages,
+  type PaginateOptions,
+} from "./paginate.ts";
 
 export {
   defaultWebhookTolerance,

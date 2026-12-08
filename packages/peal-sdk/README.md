@@ -146,7 +146,7 @@ await peal.workspace.get();
 
 ## Read every page of a list
 
-`paginate` reads a list page after page and gives you its items. It hands your function the cursor to read next: spread it into the query, and pass `throwOnError: true`.
+`paginate` reads a list page after page and gives you its items. It hands your function the cursor to read next: spread it into the query. An error answer rejects the loop with the call's error.
 
 ```ts
 import { createPeal, paginate } from "@peal-social/sdk";
@@ -154,13 +154,41 @@ import { createPeal, paginate } from "@peal-social/sdk";
 const peal = createPeal();
 
 for await (const post of paginate((page) =>
-  peal.posts.list({ query: { ...page, limit: 100 }, throwOnError: true })
+  peal.posts.list({ query: { ...page, limit: 100 } })
 )) {
   console.log(post.id, post.status);
 }
 ```
 
 A page is read only once the items before it are used, so a `break` stops the reads.
+
+`paginatePages` gives you each page instead: its `items`, its `nextCursor`, the whole page as `data`, and the `response` it came in. Save `nextCursor` and pass it back as `cursor` to start from that page later. `collectAll` gathers a list into an array and stops reading once it has `max` values, so a result of exactly `max` may mean the list has more.
+
+```ts
+import {
+  collectAll,
+  createPeal,
+  paginate,
+  paginatePages,
+} from "@peal-social/sdk";
+
+const peal = createPeal();
+
+for await (const page of paginatePages(
+  (cursor) => peal.posts.list({ query: { ...cursor, limit: 100 } }),
+  { cursor: "<a saved nextCursor>" }
+)) {
+  console.log(page.items.length, page.nextCursor);
+  console.log(page.response?.headers.get("ratelimit-remaining"));
+}
+
+const drafts = await collectAll(
+  paginate((page) => peal.posts.list({ query: { ...page, status: "draft" } })),
+  { max: 1000 }
+);
+
+console.log(drafts.length);
+```
 
 ## Wait for an upload
 
