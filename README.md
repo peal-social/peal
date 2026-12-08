@@ -15,12 +15,12 @@ _Open-source social media scheduling platform and unified API for teams, develop
 [![@peal-social/n8n-nodes-peal on npm](https://img.shields.io/npm/v/@peal-social/n8n-nodes-peal?style=flat-square&label=n8n&color=7c84f7)](https://www.npmjs.com/package/@peal-social/n8n-nodes-peal)
 <br />
 [![OpenAPI 3.1](https://img.shields.io/badge/OpenAPI-3.1-415eee?style=flat-square)](https://docs.peal.social/reference)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE.md)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](#licensing)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865f2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/VBZ5pPT9ss)
 
 ⭐ If Peal helps your workflow, star it on GitHub to help others find it.
 
-[Overview](#overview) • [Features](#features) • [Platforms](#platforms) • [Developer tools](#developer-tools) • [Self-hosting](#self-hosting) • [Local development](#local-development) • [Pricing](#pricing) • [Resources](#resources)
+[Overview](#overview) • [Features](#features) • [Platforms](#platforms) • [Developer tools](#developer-tools) • [Self-hosting](#self-hosting) • [Local development](#local-development) • [Pricing](#pricing) • [Licensing](#licensing) • [Resources](#resources)
 
 </div>
 
@@ -261,7 +261,7 @@ Caddy serves Peal on `PUBLIC_URL` with an automatic Let's Encrypt certificate. S
 > [!IMPORTANT]
 > The first deploy generates Peal's internal signing and encryption secrets and stores them in `packages/peal-stacks/stages/app/.alchemy/`. Back up that directory and keep a separate copy of `PEAL_BACKUP_CIPHER_PASS` so connected account tokens and encrypted data remain recoverable.
 
-The optional browser video editor in [`packages/peal-web`](packages/peal-web) uses `@shotstack/schemas` and patches `@shotstack/shotstack-studio` under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0) (Required Notice: Copyright Shotstack Pty Ltd (https://shotstack.io)), rendering videos only through each workspace's own Shotstack account.
+The optional browser video editor in [`packages/peal-web`](packages/peal-web) uses `@shotstack/schemas` and patches `@shotstack/shotstack-studio` under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0) (Required Notice: Copyright Shotstack Pty Ltd (https://shotstack.io)), rendering videos only through each workspace's own Shotstack account. [Licensing](#licensing) says how that licence and Peal's fit together.
 
 ## Local development
 
@@ -314,7 +314,7 @@ See [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) for architecture conven
 
 ## Pricing
 
-Self-hosting Peal is free under the Apache License 2.0 with every feature enabled and no account limits.
+Self-hosting Peal is free under the [GNU AGPL v3](#licensing) with every feature enabled and no account limits.
 
 [Peal Cloud](https://app.peal.social) bills monthly in USD based on connected accounts per UTC day, with unlimited team members, workspaces, and scheduled posts on every band:
 
@@ -326,6 +326,28 @@ Self-hosting Peal is free under the Apache License 2.0 with every feature enable
 | Accounts 101+      | $1 / account / month               |
 
 See [peal.social/pricing](https://peal.social/pricing/) or [pricing.md](https://peal.social/pricing.md) for worked monthly examples and usage meters.
+
+## Licensing
+
+Peal is open source under the [GNU Affero General Public License, version 3](LICENSE.md) (`AGPL-3.0-only`). The packages you build your own software on are under permissive licences instead, so what you write with them stays under the licence you choose:
+
+| Package                                                                                                   | Licence         | Text                                                             |
+| --------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------- |
+| [`packages/peal-contract`](packages/peal-contract): the HTTP API contract and its OpenAPI document        | `Apache-2.0`    | [`LICENSE`](packages/peal-contract/LICENSE)                      |
+| [`packages/peal-sdk`](packages/peal-sdk): the TypeScript SDK, `@peal-social/sdk`                          | `Apache-2.0`    | [`LICENSE`](packages/peal-sdk/LICENSE)                           |
+| [`packages/peal-skills`](packages/peal-skills): the agent plugin and its skills                           | `Apache-2.0`    | [`LICENSE`](packages/peal-skills/LICENSE), and one in each skill |
+| [`packages/peal-domain/shared`](packages/peal-domain/shared): the ids and rejections the contract imports | `Apache-2.0`    | [`LICENSE`](packages/peal-domain/shared/LICENSE)                 |
+| [`packages/peal-n8n`](packages/peal-n8n): the n8n community nodes, `@peal-social/n8n-nodes-peal`          | `MIT`           | [`LICENSE.md`](packages/peal-n8n/LICENSE.md)                     |
+| Everything else                                                                                           | `AGPL-3.0-only` | [`LICENSE.md`](LICENSE.md)                                       |
+
+Everything else is the other domain models, the server, the web app, the CLI, the MCP server, the AI processes, the emails, the design system, the site, the docs, the blog, the stacks, the images and the tests. Every `package.json` names its package's licence, and the [`NOTICE`](NOTICE) says the same in full.
+
+- **Self-hosting** stays free, with every feature. If you change Peal and let other people use your version over a network, the AGPL asks you to offer them the source of your version.
+- **Commercial licence:** Peal, the copyright holder, also licenses the same code under commercial terms, for those the AGPL does not suit. Write to [hello@peal.social](mailto:hello@peal.social).
+- **Video editor:** `@shotstack/shotstack-studio` is under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0), which the AGPL alone would not let you combine with Peal. The [`NOTICE`](NOTICE) grants that permission, under section 7 of the AGPL. Shotstack's licence still applies to its own code.
+- **Other projects' code:** [`.repos/vendor`](.repos/vendor) holds the sources of projects Peal builds on, to be read, and [`patches`](patches) changes to their packages. Each stays under its own licence.
+- **Name and logos:** the name Peal and its logos belong to Peal. No licence here grants a right to use them, beyond saying where the code comes from.
+- **Earlier versions:** what was published under the Apache License 2.0 before this change stays under it.
 
 ## Resources
 

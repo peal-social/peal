@@ -85,7 +85,7 @@ export const renderServiceDockerfile = (spec: ServiceDockerfileSpec): string =>
     '      org.opencontainers.image.url="https://docs.peal.social/peal-api/self-hosting" \\',
     `      org.opencontainers.image.version=${quoteJson(spec.version)} \\`,
     `      org.opencontainers.image.revision=${quoteJson(spec.revision)} \\`,
-    '      org.opencontainers.image.licenses="Apache-2.0"',
+    '      org.opencontainers.image.licenses="AGPL-3.0-only"',
     "USER node",
     `HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["node", "-e", "fetch(\\"${spec.healthUrl}\\").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]`,
     'ENTRYPOINT ["node", "/app/boot.mjs"]',

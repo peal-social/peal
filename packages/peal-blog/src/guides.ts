@@ -63,7 +63,7 @@ const buyerGuideEn: EditorialGuide = Schema.decodeUnknownSync(
 )({
   category: "buyer-guide",
   cta: {
-    body: `Start free on Peal Cloud with your first ${String(freeAccounts)} connected accounts (no credit card required), or self-host the Apache-2.0 stack with full REST API, TypeScript SDK, CLI, and remote MCP server.`,
+    body: `Start free on Peal Cloud with your first ${String(freeAccounts)} connected accounts (no credit card required), or self-host the AGPL-3.0 stack with full REST API, TypeScript SDK, CLI, and remote MCP server.`,
     heading: "Test unified publishing and AI-agent workflows in minutes",
     primaryHref: "https://peal.social/pricing/",
     primaryLabel: "See live pricing calculator",
@@ -74,7 +74,7 @@ const buyerGuideEn: EditorialGuide = Schema.decodeUnknownSync(
   datePublished: GUIDE_DATE,
   description:
     "2026 engineering and buyer guide to choosing a social media API: direct platform integrations vs managed unified API vs open-source self-hosting, graduated pricing math at scale, and MCP/agent readiness.",
-  directAnswer: `In 2026, choose a unified social media API when you publish across three or more networks, need multi-tenant OAuth without maintaining separate app reviews, or wire AI agents via MCP. Self-host an Apache-2.0 stack when data residency is mandatory, or use usage-based cloud billing starting free for ${String(freeAccounts)} accounts with graduated rates down to $1/account/month past 100 accounts.`,
+  directAnswer: `In 2026, choose a unified social media API when you publish across three or more networks, need multi-tenant OAuth without maintaining separate app reviews, or wire AI agents via MCP. Self-host an AGPL-3.0 stack when data residency is mandatory, or use usage-based cloud billing starting free for ${String(freeAccounts)} accounts with graduated rates down to $1/account/month past 100 accounts.`,
   faqs: [
     {
       answer: `On Peal Cloud, the first ${String(freeAccounts)} connected accounts are free ($0/month), accounts 3–10 cost $4/account/month, 11–100 cost $2/account/month, and 101+ cost $1/account/month. That yields ${formatUsd(accountsMonthly(10))}/month at 10 accounts, ${formatUsd(accountsMonthly(50))}/month at 50 accounts, ${formatUsd(accountsMonthly(100))}/month at 100 accounts, and ${formatUsd(accountsMonthly(1000))}/month at 1,000 accounts (excl. VAT).`,
@@ -83,7 +83,7 @@ const buyerGuideEn: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Yes. Because Peal is licensed under Apache-2.0, you can start on Peal Cloud to skip infrastructure setup and migrate to self-hosting on your own Postgres and S3 storage whenever compliance, volume, or data residency requires it—using the exact same REST API, SDK, CLI, and MCP contracts.",
+        "Yes. Because Peal is licensed under AGPL-3.0, you can start on Peal Cloud to skip infrastructure setup and migrate to self-hosting on your own Postgres and S3 storage whenever compliance, volume, or data residency requires it—using the exact same REST API, SDK, CLI, and MCP contracts.",
       question:
         "Can a team start on a managed cloud API and move to self-hosting later?",
     },
@@ -105,7 +105,7 @@ const buyerGuideEn: EditorialGuide = Schema.decodeUnknownSync(
         "1. Direct Platform APIs vs Unified Cloud vs Open-Source Self-Hosted",
       paragraphs: [
         "Building direct integrations against individual social networks looks inexpensive on day one, but maintenance compounds quickly: each network enforces its own OAuth refresh rules, media transcoding pipeline, webhook verification format, and character counting engine (weighted URLs on X, Unicode graphemes on Bluesky, UTF-16 on Instagram and TikTok, UTF-32 on Mastodon and Facebook, escaped UTF-16 on LinkedIn).",
-        "A unified API collapses those differences into one schema and one webhook contract. Choosing an open-source Apache-2.0 unified platform adds a second architectural advantage: you eliminate vendor lock-in because the cloud service and the self-hosted deployment execute the same server and OpenAPI 3.1 contract.",
+        "A unified API collapses those differences into one schema and one webhook contract. Choosing an open-source AGPL-3.0 unified platform adds a second architectural advantage: you eliminate vendor lock-in because the cloud service and the self-hosted deployment execute the same server and OpenAPI 3.1 contract.",
       ],
     },
     {
@@ -154,7 +154,7 @@ const draft = await peal.posts.create({
         "Dimension",
         "Direct Platform APIs",
         "Managed Unified Cloud (Peal Cloud)",
-        "Self-Hosted Open Source (Peal Apache-2.0)",
+        "Self-Hosted Open Source (Peal AGPL-3.0)",
       ],
       rows: [
         [
@@ -178,7 +178,7 @@ const draft = await peal.posts.create({
         [
           "Data residency & lock-in",
           "Full control, high engineering cost",
-          "Portable to self-hosted anytime (Apache-2.0)",
+          "Portable to self-hosted anytime (AGPL-3.0)",
           "100% inside your own VPC and database",
         ],
       ],
@@ -205,7 +205,7 @@ const buyerGuideFr: EditorialGuide = Schema.decodeUnknownSync(
 )({
   category: "buyer-guide",
   cta: {
-    body: `Démarrez gratuitement sur Peal Cloud avec vos ${String(freeAccounts)} premiers comptes connectés (sans carte bancaire) ou auto-hébergez la pile Apache-2.0 avec API REST, SDK TypeScript, CLI et serveur MCP distant.`,
+    body: `Démarrez gratuitement sur Peal Cloud avec vos ${String(freeAccounts)} premiers comptes connectés (sans carte bancaire) ou auto-hébergez la pile AGPL-3.0 avec API REST, SDK TypeScript, CLI et serveur MCP distant.`,
     heading:
       "Testez la publication unifiée et les workflows agents IA en quelques minutes",
     primaryHref: "https://peal.social/fr/pricing/",
@@ -217,7 +217,7 @@ const buyerGuideFr: EditorialGuide = Schema.decodeUnknownSync(
   datePublished: GUIDE_DATE,
   description:
     "Guide 2026 pour choisir une API réseaux sociaux : intégrations directes vs API unifiée cloud vs auto-hébergement open-source, coûts à l'échelle et compatibilité agents IA / MCP.",
-  directAnswer: `En 2026, choisissez une API réseaux sociaux unifiée dès que vous publiez sur trois réseaux ou plus, gérez des comptes clients multi-locataires ou connectez des agents IA via MCP. Auto-hébergez une pile Apache-2.0 pour la résidence des données, ou utilisez une facturation cloud à l'usage gratuite jusqu'à ${String(freeAccounts)} comptes et dégressive jusqu'à 1 $/compte/mois au-delà de 100 comptes.`,
+  directAnswer: `En 2026, choisissez une API réseaux sociaux unifiée dès que vous publiez sur trois réseaux ou plus, gérez des comptes clients multi-locataires ou connectez des agents IA via MCP. Auto-hébergez une pile AGPL-3.0 pour la résidence des données, ou utilisez une facturation cloud à l'usage gratuite jusqu'à ${String(freeAccounts)} comptes et dégressive jusqu'à 1 $/compte/mois au-delà de 100 comptes.`,
   faqs: [
     {
       answer: `Sur Peal Cloud, les ${String(freeAccounts)} premiers comptes connectés sont gratuits (0 $/mois), les comptes 3–10 coûtent 4 $/compte/mois, 11–100 coûtent 2 $/compte/mois et 101+ coûtent 1 $/compte/mois. Cela donne ${formatUsd(accountsMonthly(10))}/mois pour 10 comptes, ${formatUsd(accountsMonthly(50))}/mois pour 50 comptes et ${formatUsd(accountsMonthly(1000))}/mois pour 1 000 comptes (HT).`,
@@ -226,7 +226,7 @@ const buyerGuideFr: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Oui. Grâce à la licence Apache-2.0, vous pouvez démarrer sur Peal Cloud puis migrer vers votre propre infrastructure Postgres et S3 sans modifier vos appels API, SDK, CLI ou MCP.",
+        "Oui. Grâce à la licence AGPL-3.0, vous pouvez démarrer sur Peal Cloud puis migrer vers votre propre infrastructure Postgres et S3 sans modifier vos appels API, SDK, CLI ou MCP.",
       question:
         "Peut-on commencer sur le cloud managé puis migrer vers l'auto-hébergement ?",
     },
@@ -248,7 +248,7 @@ const buyerGuideFr: EditorialGuide = Schema.decodeUnknownSync(
         "1. API directes vs API unifiée cloud vs open-source auto-hébergé",
       paragraphs: [
         "Maintenir des connecteurs directs par réseau social coûte cher en ingénierie : chaque plateforme impose ses règles OAuth, ses limites médias, ses signatures webhook et son propre moteur de comptage de caractères.",
-        "Une API unifiée open-source (Apache-2.0) regroupe tous ces canaux derrière un seul schéma OpenAPI 3.1 tout en gardant la liberté totale de déployer sur votre propre infrastructure.",
+        "Une API unifiée open-source (AGPL-3.0) regroupe tous ces canaux derrière un seul schéma OpenAPI 3.1 tout en gardant la liberté totale de déployer sur votre propre infrastructure.",
       ],
     },
     {
@@ -268,7 +268,7 @@ const buyerGuideFr: EditorialGuide = Schema.decodeUnknownSync(
         "Critère",
         "API directes",
         "Peal Cloud (managé)",
-        "Peal auto-hébergé (Apache-2.0)",
+        "Peal auto-hébergé (AGPL-3.0)",
       ],
       rows: [
         [

@@ -5,7 +5,7 @@
   "description": "Official Peal CLI for scheduling social posts, uploading media, reading analytics, and automating workspaces from terminals or AI agents.",
   "homepage": "https://peal.social/cli/",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

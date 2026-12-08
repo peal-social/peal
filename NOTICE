@@ -1,4 +1,48 @@
 Peal
 Copyright 2026 Peal
 
-This product is licensed under the Apache License, Version 2.0, in LICENSE.md.
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License, version 3 only
+(AGPL-3.0-only), as published by the Free Software Foundation. Its text is
+in LICENSE.md.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License
+for more details.
+
+Parts under other licences
+--------------------------
+
+These folders are not under the GNU Affero General Public License. Each
+carries its own licence, which applies to it instead:
+
+- packages/peal-contract, packages/peal-sdk, packages/peal-skills and
+  packages/peal-domain/shared: the Apache License, Version 2.0, in each
+  one's LICENSE, with its NOTICE. The copy of a skill that packages/peal-site
+  serves under public/.well-known/agent-skills/ is under it too.
+- packages/peal-n8n: the MIT License, in its LICENSE.md.
+- .repos/vendor: the sources of other projects, kept to be read, each under
+  its own licence.
+- patches: changes to other projects' packages, each under the licence of
+  the package it changes.
+
+Additional permission under GNU AGPL version 3 section 7
+--------------------------------------------------------
+
+If you modify this program, or any covered work, by linking or combining
+it with @shotstack/shotstack-studio (or a modified version of that
+library), containing parts covered by the terms of the PolyForm Shield
+License 1.0.0, the licensors of this program grant you additional
+permission to convey the resulting work.
+
+Other terms
+-----------
+
+Peal, the copyright holder, also offers this program under commercial
+terms, for those the GNU Affero General Public License does not suit:
+hello@peal.social.
+
+The name Peal and its logos belong to Peal. No licence above grants a
+right to use them as names, trademarks or service marks, beyond what
+describing the origin of this program requires.

@@ -315,8 +315,8 @@ const buildFaqs = (
     {
       answer: tr(
         locale,
-        `Yes. Peal Cloud starts free for your first ${String(freeAccounts)} connected accounts with full REST API, MCP server, CLI, TypeScript SDK, and pre-flight validation included—no credit card required. Or self-host the Apache-2.0 stack for $0.`,
-        `Oui. Peal Cloud est gratuit pour vos ${String(freeAccounts)} premiers comptes connectés avec l'API REST complète, le serveur MCP, la CLI, le SDK TypeScript et la validation préalable inclus, sans carte bancaire. Vous pouvez aussi auto-héberger la pile Apache-2.0 gratuitement.`
+        `Yes. Peal Cloud starts free for your first ${String(freeAccounts)} connected accounts with full REST API, MCP server, CLI, TypeScript SDK, and pre-flight validation included—no credit card required. Or self-host the AGPL-3.0 stack for $0.`,
+        `Oui. Peal Cloud est gratuit pour vos ${String(freeAccounts)} premiers comptes connectés avec l'API REST complète, le serveur MCP, la CLI, le SDK TypeScript et la validation préalable inclus, sans carte bancaire. Vous pouvez aussi auto-héberger la pile AGPL-3.0 gratuitement.`
       ),
       question: tr(
         locale,
@@ -400,7 +400,7 @@ export const platformSpecsJsonLdText = (
           },
         ],
         inLanguage: locale,
-        license: "https://www.apache.org/licenses/LICENSE-2.0",
+        license: "https://www.gnu.org/licenses/agpl-3.0.html",
         name: data.title,
         url,
       },
@@ -462,7 +462,7 @@ export const platformSpecsMarkdown = (origin: string): string => {
     "",
     `Canonical URL: ${cleanOrigin}/platform-specs/`,
     `Last verified from source code: ${data.dateModified}`,
-    `License: Apache-2.0 (https://github.com/peal-social/peal)`,
+    `License: AGPL-3.0-only (https://github.com/peal-social/peal)`,
     "",
     "## Key Summary Stats",
     "",

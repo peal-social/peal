@@ -601,7 +601,7 @@ export const platformPageData = (
           question: `Comment connecter un compte ${profile.name} dans Peal ?`,
         },
         {
-          answer: `Oui. Vos ${free} premiers comptes connectés (dont ${profile.name}) sont gratuits sans carte bancaire sur Peal Cloud, ou gratuits sans limite en auto-hébergement Apache-2.0.`,
+          answer: `Oui. Vos ${free} premiers comptes connectés (dont ${profile.name}) sont gratuits sans carte bancaire sur Peal Cloud, ou gratuits sans limite en auto-hébergement AGPL-3.0.`,
           question: `Puis-je publier sur ${profile.name} gratuitement via l’API ou MCP ?`,
         },
       ]
@@ -615,7 +615,7 @@ export const platformPageData = (
           question: `How does ${profile.name} authentication work in Peal?`,
         },
         {
-          answer: `Yes. Your first ${free} connected accounts (including ${profile.name}) are free forever on Peal Cloud with no credit card required, or unlimited when self-hosted under Apache-2.0.`,
+          answer: `Yes. Your first ${free} connected accounts (including ${profile.name}) are free forever on Peal Cloud with no credit card required, or unlimited when self-hosted under AGPL-3.0.`,
           question: `Can I schedule ${profile.name} posts for free via API or MCP?`,
         },
       ];

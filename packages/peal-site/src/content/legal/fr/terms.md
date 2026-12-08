@@ -3,7 +3,7 @@ title: Conditions d’utilisation
 description: Les conditions qui encadrent l’utilisation du service Peal hébergé.
 draft: false
 effective: 2026-11-23
-updated: 2026-11-28
+updated: 2026-12-08
 ---
 
 ## En bref
@@ -23,7 +23,7 @@ Ce résumé vous aide à lire les conditions. Il n’en fait pas partie, et ce s
 
 Ces conditions encadrent l’utilisation du service Peal hébergé à l’adresse app.peal.social, fourni par Peal (« nous »), 15 rue Paul Verlaine, 85710 La Garnache, France, immatriculée au registre du commerce et des sociétés de La Roche-sur-Yon sous le numéro 133 102 822. Vous acceptez ces conditions en créant un compte, puis de nouveau en passant commande.
 
-Elles ne couvrent pas le code source de Peal. Le code source, SDK et contrat de l’API compris, fait l’objet d’une licence distincte, la licence Apache, version 2.0, qui encadre son auto-hébergement, sa modification et sa redistribution.
+Elles ne couvrent pas le code source de Peal. Le code source fait l’objet d’une licence distincte, la licence publique générale GNU Affero, version 3, qui encadre son auto-hébergement, sa modification et sa redistribution. Le SDK et le contrat de l’API sont sous licence Apache, version 2.0, et les nœuds n8n sous licence MIT.
 
 <aside>
 

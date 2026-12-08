@@ -7,6 +7,8 @@ sidebar:
 
 Peal's server runs as the App stack, an [Alchemy](https://alchemy.run) stack that deploys it on a one-node Docker swarm with its Postgres and its telemetry. You bring an S3-compatible store and a way to send email, and every other outside service stays off until you give Peal its settings.
 
+Peal's source is under the [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html), and a self-hosted server has every feature. If you change the code and let other people use your version over a network, the licence asks you to offer them its source. The repository's [Licensing](https://github.com/peal-social/peal#licensing) section lists each package's licence.
+
 ## Pick the services [#services]
 
 The stack brings Postgres and an OpenTelemetry collector itself. You need an object store and email, and the rest is optional:

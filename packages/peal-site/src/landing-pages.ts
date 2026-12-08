@@ -591,8 +591,8 @@ const builders = (
         },
         {
           answer: tr(
-            "Oui, l’analytique est incluse sur tous les paliers (y compris les comptes gratuits et la version auto-hébergée Apache-2.0) sans surcoût.",
-            "Yes. Analytics is included on every tier, including the free tier and Apache-2.0 self-hosted deployments, with zero feature gating."
+            "Oui, l’analytique est incluse sur tous les paliers (y compris les comptes gratuits et la version auto-hébergée AGPL-3.0) sans surcoût.",
+            "Yes. Analytics is included on every tier, including the free tier and AGPL-3.0 self-hosted deployments, with zero feature gating."
           ),
           question: tr(
             "L’API Analytics nécessite-t-elle un forfait supérieur ?",
@@ -1358,8 +1358,8 @@ const builders = (
 
     "social-media-api": (): LandingPageData => ({
       answer: tr(
-        `Peal est une API réseaux sociaux open source (Apache-2.0) unifiée exposant ${ops} opérations OpenAPI 3.1 pour publier sur ${channels} canaux (réseaux sociaux, messageries, blogs), lire l’analytique, gérer la boîte de réception et piloter ${adNets} régies publicitaires.`,
-        `Peal is an open-source (Apache-2.0) unified social media API exposing ${ops} OpenAPI 3.1 operations to publish across ${channels} social, chat, and blog channels, sync analytics, answer inbox items, and manage ${adNets} ad networks.`
+        `Peal est une API réseaux sociaux open source (AGPL-3.0) unifiée exposant ${ops} opérations OpenAPI 3.1 pour publier sur ${channels} canaux (réseaux sociaux, messageries, blogs), lire l’analytique, gérer la boîte de réception et piloter ${adNets} régies publicitaires.`,
+        `Peal is an open-source (AGPL-3.0) unified social media API exposing ${ops} OpenAPI 3.1 operations to publish across ${channels} social, chat, and blog channels, sync analytics, answer inbox items, and manage ${adNets} ad networks.`
       ),
       code: {
         body: sdkPublishSnippet,
@@ -1388,8 +1388,8 @@ const builders = (
         },
         {
           answer: tr(
-            `Les ${free} premiers comptes connectés sont gratuits sans carte bancaire. Pour 10 comptes connectés tout le mois, la facture est de ${tenCost} HT. L’auto-hébergement (Apache-2.0) est gratuit.`,
-            `Your first ${free} connected accounts are free forever with no credit card required. Ten connected accounts cost ${tenCost}/month excl. VAT. Self-hosting under Apache-2.0 is free with no account limits.`
+            `Les ${free} premiers comptes connectés sont gratuits sans carte bancaire. Pour 10 comptes connectés tout le mois, la facture est de ${tenCost} HT. L’auto-hébergement (AGPL-3.0) est gratuit.`,
+            `Your first ${free} connected accounts are free forever with no credit card required. Ten connected accounts cost ${tenCost}/month excl. VAT. Self-hosting under AGPL-3.0 is free with no account limits.`
           ),
           question: tr(
             "Combien coûte l’API réseaux sociaux Peal ?",
@@ -1430,12 +1430,12 @@ const builders = (
         },
         {
           body: tr(
-            "Démarrez sur Peal Cloud en quelques minutes et gardez la liberté d’auto-héberger le même code Apache-2.0 sur Postgres + S3.",
-            "Start on Peal Cloud in minutes and keep the option to self-host the exact same Apache-2.0 codebase on Postgres + S3."
+            "Démarrez sur Peal Cloud en quelques minutes et gardez la liberté d’auto-héberger le même code AGPL-3.0 sur Postgres + S3.",
+            "Start on Peal Cloud in minutes and keep the option to self-host the exact same AGPL-3.0 codebase on Postgres + S3."
           ),
           title: tr(
-            "Open source Apache-2.0, sans verrouillage",
-            "Apache-2.0 open source, zero lock-in"
+            "Open source AGPL-3.0, sans verrouillage",
+            "AGPL-3.0 open source, zero lock-in"
           ),
         },
       ],
@@ -1469,7 +1469,7 @@ const builders = (
             `10 comptes = ${tenCost}/mois HT`,
             `10 accounts = ${tenCost}/mo excl. VAT`
           ),
-          value: `Apache-2.0 · First ${free} accounts free`,
+          value: `AGPL-3.0 · First ${free} accounts free`,
         },
       ],
       specsTitle: tr("Spécifications de l’API Peal", "Peal API specifications"),
@@ -1489,6 +1489,15 @@ export const landingPageData = (
 export const landingSlugOf = (
   value: string | undefined
 ): LandingSlug | undefined => landingSlugs.find((slug) => slug === value);
+
+// The licence of what each page presents: the SDK and the n8n nodes carry
+// their own, everything else is under the repository's (README, Licensing).
+const agplLicense = "https://www.gnu.org/licenses/agpl-3.0.html";
+
+const landingLicenses: Readonly<Partial<Record<LandingSlug, string>>> = {
+  n8n: "https://opensource.org/license/mit",
+  sdk: "https://www.apache.org/licenses/LICENSE-2.0",
+};
 
 /** Schema.org SoftwareApplication + BreadcrumbList + FAQPage JSON-LD for landing pages. */
 export const landingJsonLd = (
@@ -1513,7 +1522,7 @@ export const landingJsonLd = (
         "@type": "SoftwareApplication",
         applicationCategory: "DeveloperApplication",
         description: data.description,
-        license: "https://www.apache.org/licenses/LICENSE-2.0",
+        license: landingLicenses[data.slug] ?? agplLicense,
         name: `Peal — ${data.title}`,
         operatingSystem: "Web, macOS, Linux, Windows",
         url: pageUrl,
