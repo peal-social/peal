@@ -353,8 +353,13 @@ const replayed = (answer: StoredAnswer): HttpServerResponse.HttpServerResponse =
  *   every {@link leaseRenewMs} while it runs; a renewal that fails is tried
  *   again at the next tick.
  * - Another payload under the key: `409 IdempotencyKeyReused`.
- * - A request that fails, answers other than 2xx, or is interrupted frees
- *   the key: the same request then runs as new.
+ * - A request that fails or answers other than 2xx frees the key: the same
+ *   request then runs as new.
+ * - A request interrupted before its answer (the client closed the
+ *   connection, its timer fired, the server is stopping) may already have
+ *   acted, so it keeps the key in use for {@link pendingLeaseMs} from the
+ *   interruption, then lets it lapse: the same request meanwhile gets `409
+ *   IdempotencyKeyInUse`, and runs as new after.
  * - The record's own writes never change the endpoint's answer: a store
  *   that fails to record it is logged, and the caller gets what the
  *   endpoint answered.
@@ -455,6 +460,8 @@ export const withIdempotencyGuard = <E, R>(
                 Effect.repeat(Schedule.forever),
               ),
             );
+            // `onExit` runs this even when the request is interrupted, and
+            // uninterruptibly: only the endpoint itself is restored.
             return yield* restore(httpEffect).pipe(
               Effect.onExit((exit) =>
                 Fiber.interrupt(renewing).pipe(
@@ -470,7 +477,12 @@ export const withIdempotencyGuard = <E, R>(
                               dateAt(doneMs + answerRetentionMs),
                             ),
                           )
-                        : store.release(scopeKey, claim.token),
+                        : Exit.hasInterrupts(exit)
+                          ? // Cut off mid-run, its effects unknown: the key stays held one lease, then lapses.
+                            Effect.flatMap(Clock.currentTimeMillis, (cutMs) =>
+                              store.renew(scopeKey, claim.token, dateAt(cutMs + pendingLeaseMs)),
+                            )
+                          : store.release(scopeKey, claim.token),
                     ),
                   ),
                 ),

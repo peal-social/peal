@@ -338,15 +338,58 @@ describe("public API Idempotency-Key replay", () => {
         Effect.flip,
       );
       assert.strictEqual(failed, "synthetic failure");
-      const interrupted = yield* Effect.forkChild(guarded(author, request(), Effect.never));
-      yield* Effect.yieldNow;
-      yield* Fiber.interrupt(interrupted);
 
       const succeeded = yield* guarded(author, request(), flaky(200));
       assert.strictEqual(succeeded.status, 200);
       assert.isUndefined(succeeded.headers[replayHeader]);
       assert.strictEqual(runs, 3);
     }).pipe(Effect.provide(MemoryIdempotencyKeys)),
+  );
+
+  it.effect(
+    "a request cut off before its answer holds its key for one lease, then the same one runs",
+    () =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        // The endpoint's side effect, such as a call to a platform, counted on every run.
+        let sideEffects = 0;
+        const request = () => requestOf("POST", "/api/v1/posts", { text: "cut off" });
+        const cutOff = yield* Effect.forkChild(
+          guarded(
+            author,
+            request(),
+            Effect.gen(function* () {
+              sideEffects += 1;
+              yield* Deferred.succeed(started, undefined);
+              return yield* Effect.never;
+            }),
+          ),
+        );
+        yield* Deferred.await(started);
+        // The lease was last renewed at 40 seconds, up to 100; the client gives up at 50.
+        yield* TestClock.adjust("50 seconds");
+        yield* Fiber.interrupt(cutOff);
+
+        const handler = Effect.sync(() => {
+          sideEffects += 1;
+          return HttpServerResponse.jsonUnsafe({ run: sideEffects });
+        });
+        const during = yield* guarded(author, request(), handler);
+        assert.strictEqual(during.status, 409);
+        assert.strictEqual(JSON.parse(textOf(during))._tag, "IdempotencyKeyInUse");
+
+        // Held one full lease from the interruption, past the last renewal's 100 seconds.
+        yield* TestClock.adjust("59 seconds");
+        const late = yield* guarded(author, request(), handler);
+        assert.strictEqual(late.status, 409);
+        assert.strictEqual(sideEffects, 1);
+
+        yield* TestClock.adjust("2 seconds");
+        const after = yield* guarded(author, request(), handler);
+        assert.strictEqual(after.status, 200);
+        assert.isUndefined(after.headers[replayHeader]);
+        assert.strictEqual(sideEffects, 2);
+      }).pipe(Effect.provide(MemoryIdempotencyKeys)),
   );
 
   it.effect("never gives an answer to another workspace, member, key or set of permissions", () =>
