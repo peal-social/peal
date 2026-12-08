@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AdRuleActivityNotFound,
   AdRuleActivityNotUndoable,
@@ -320,10 +320,10 @@ export class AdRulesGroup extends HttpApiGroup.make("adRules")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Automated Ad Rules",
       description:
         "Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lookback windows to pause, resume, rebudget, or alert, with full undo support and kill-switch enforcement.",
       externalDocs: docsLink("/peal-api/automations#ad-rules", "Automated ad rules reference"),
+      override: tagLabel("Ad rules"),
     }),
   )
   .prefix("/api/v1/ads/rules") {}

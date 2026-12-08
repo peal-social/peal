@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import { InvalidCursor, workspaceErrors, workspaceHeaders } from "./Errors.ts";
 
 // The workspace's audit logs, `GET /api/v1/audit-logs`: the public shape of
@@ -92,6 +92,9 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/workspace", "Audit logs") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/workspace", "Audit logs"),
+      override: tagLabel("Audit logs"),
+    }),
   )
   .prefix("/api/v1/audit-logs") {}

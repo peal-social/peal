@@ -30,7 +30,7 @@ import {
   UpdateAdSetSchema,
   UpdateCampaignSchema,
 } from "./AdsSchemas.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
@@ -766,6 +766,7 @@ const spendErrors = [
 
 const adsDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#api", "Ads"),
+  override: tagLabel("Ads"),
 });
 
 export class AdsGroup extends HttpApiGroup.make("ads")

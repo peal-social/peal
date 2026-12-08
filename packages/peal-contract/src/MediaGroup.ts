@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AltTextTooLong,
   commandHeaders,
@@ -173,7 +173,10 @@ export const PreparedMediaSchema = Schema.Struct({
 }).annotate({ identifier: "PreparedMedia" });
 
 const mediaId = { mediaId: Schema.String };
-const mediaDocs = OpenApi.annotations({ externalDocs: docsLink("/peal-creative/media", "Media") });
+const mediaDocs = OpenApi.annotations({
+  externalDocs: docsLink("/peal-creative/media", "Media"),
+  override: tagLabel("Media"),
+});
 
 export class MediaGroup extends HttpApiGroup.make("media")
   .add(

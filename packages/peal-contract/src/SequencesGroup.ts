@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   EnrollmentNotFound,
@@ -295,10 +295,10 @@ export class SequencesGroup extends HttpApiGroup.make("sequences")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Sequences",
       description:
         "Timed contact drip sequences with relative step offsets (`0m`, `1d`), reply stop conditions, 24h platform window compliance, and WhatsApp template support.",
       externalDocs: docsLink("/peal-api/automations#sequences", "Drip sequences reference"),
+      override: tagLabel("Sequences"),
     }),
   )
   .prefix("/api/v1/sequences") {}

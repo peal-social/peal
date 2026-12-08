@@ -22,7 +22,7 @@ import {
   UpdateAdAudienceSchema,
   UploadAdAudienceCompaniesSchema,
 } from "./AdsSchemasC1.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AdAccountNotFound,
   AdNetworkRefused,
@@ -58,6 +58,7 @@ const networkErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#targeting-and-audiences", "Ads Targeting & Audiences"),
+  override: tagLabel("Ad targeting"),
 });
 
 /**

@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   ConversationNotFound,
@@ -213,9 +213,9 @@ export class LabelsGroup extends HttpApiGroup.make("labels")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Labels",
       description:
         "Manage Facebook Messenger Page custom labels and attach or remove them on Messenger conversations.",
       externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Messenger Page labels API"),
+      override: tagLabel("Labels"),
     }),
   ) {}

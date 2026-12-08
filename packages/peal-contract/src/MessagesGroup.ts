@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AttachmentNotFound,
   commandHeaders,
@@ -709,6 +709,7 @@ const attachmentParams = {
 
 const messagesDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/inbox#conversations", "Direct messaging API"),
+  override: tagLabel("Messages"),
 });
 
 export class MessagesGroup extends HttpApiGroup.make("messages")

@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   errorEnvelope,
@@ -178,6 +178,7 @@ const connectErrors = [
 ];
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-creative/channels", "Programmatic connect"),
+  override: tagLabel("Connect"),
 });
 
 export class ConnectGroup extends HttpApiGroup.make("connect")

@@ -19,7 +19,7 @@ import {
   UpdateAdLeadSchema,
   UpdateAdTrackingTagsSchema,
 } from "./AdsSchemasC2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
@@ -88,6 +88,7 @@ const spendErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#targeting-and-audiences", "Ads Leads, Messaging & Calls"),
+  override: tagLabel("Ad leads"),
 });
 
 /**

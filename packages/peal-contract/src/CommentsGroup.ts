@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AttachmentNotSupported,
   commandHeaders,
@@ -879,10 +879,10 @@ export class CommentsGroup extends HttpApiGroup.make("comments")
   .prefix("/api/v1/inbox/comments")
   .annotateMerge(
     OpenApi.annotations({
-      title: "Comments",
       description:
         "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
       externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
+      override: tagLabel("Comments"),
     }),
   ) {}
 
@@ -976,10 +976,10 @@ export class AdCommentsGroup extends HttpApiGroup.make("adComments")
   .prefix("/api/v1/ads")
   .annotateMerge(
     OpenApi.annotations({
-      title: "Ad comments",
       description:
         "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
       externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
+      override: tagLabel("Ad comments"),
     }),
   ) {}
 
@@ -1029,8 +1029,8 @@ export class InboxPostsGroup extends HttpApiGroup.make("inboxPosts")
   .prefix("/api/v1/inbox/posts")
   .annotateMerge(
     OpenApi.annotations({
-      title: "Inbox posts",
       description: "React to posts (like / unlike) across connected social networks.",
       externalDocs: docsLink("/peal-api/inbox#comments", "Comments API"),
+      override: tagLabel("Inbox posts"),
     }),
   ) {}

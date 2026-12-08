@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   errorEnvelope,
@@ -78,6 +78,7 @@ export const UpdateOAuthAppSchema = Schema.Struct({
 const oauthAppId = { oauthAppId: Schema.String };
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-creative/channels", "OAuth applications"),
+  override: tagLabel("OAuth apps"),
 });
 
 export class OAuthAppsGroup extends HttpApiGroup.make("oauthApps")

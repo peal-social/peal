@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   ContactNotFound,
@@ -460,10 +460,10 @@ export class ContactsGroup extends HttpApiGroup.make("contacts")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Contacts",
       description:
         "Manage cross-channel inbox contacts, audience tags, subscription consent (`isSubscribed`), linked identities, and per-contact custom field values.",
       externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Contacts CRM API"),
+      override: tagLabel("Contacts"),
     }),
   ) {}
 
@@ -529,8 +529,8 @@ export class CustomFieldsGroup extends HttpApiGroup.make("customFields")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Custom Fields",
       description: "Define and manage typed custom fields for workspace CRM contacts.",
       externalDocs: docsLink("/peal-api/inbox#contacts-broadcasts", "Custom fields API"),
+      override: tagLabel("Custom fields"),
     }),
   ) {}

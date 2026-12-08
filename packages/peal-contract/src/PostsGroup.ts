@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AltTextTooLong,
   ApprovalChanged,
@@ -492,6 +492,7 @@ const scheduling = [
 
 const postsDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/posting", "Posting through the API"),
+  override: tagLabel("Posts"),
 });
 const doc = (summary: string, description: string, page?: string) =>
   OpenApi.annotations({
@@ -916,7 +917,10 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/posts/review", "Approvals") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/posts/review", "Approvals"),
+      override: tagLabel("Approvals"),
+    }),
   )
   .prefix("/api/v1/approval-settings") {}
 
@@ -937,6 +941,9 @@ export class PendingApprovalsGroup extends HttpApiGroup.make("pendingApprovals")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/posts/review", "Approvals") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/posts/review", "Approvals"),
+      override: tagLabel("Pending approvals"),
+    }),
   )
   .prefix("/api/v1/approvals") {}

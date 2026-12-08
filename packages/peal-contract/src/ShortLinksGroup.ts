@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   InvalidCursor,
@@ -152,6 +152,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
   .annotateMerge(
     OpenApi.annotations({
       externalDocs: docsLink("/peal-creative/posts/published", "Short links"),
+      override: tagLabel("Short links"),
     }),
   )
   .prefix("/api/v1/links") {}

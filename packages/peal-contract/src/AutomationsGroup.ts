@@ -4,7 +4,7 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { AdObjectLevelSchema, AdRuleSpecInputSchema } from "./AdRulesGroup.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AutomationApprovalAlreadyDecided,
   AutomationApprovalExpired,
@@ -1040,6 +1040,9 @@ export class AutomationsGroup extends HttpApiGroup.make("automations")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-api/automations", "Automations") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-api/automations", "Automations"),
+      override: tagLabel("Automations"),
+    }),
   )
   .prefix("/api/v1/automations") {}

@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   ConnectLinkNotFound,
@@ -183,9 +183,11 @@ export const ExternalPostsQuerySchema = Schema.Struct({
 
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
-const accountsDocs = OpenApi.annotations({
-  externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
-});
+const accountsDocs = (label: string) =>
+  OpenApi.annotations({
+    externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
+    override: tagLabel(label),
+  });
 
 export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
   .add(
@@ -378,7 +380,7 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
       }),
     ),
   )
-  .annotateMerge(accountsDocs)
+  .annotateMerge(accountsDocs("Social accounts"))
   .prefix("/api/v1/social-accounts") {}
 
 export const ConnectLinkStatusSchema = Schema.Literals([
@@ -491,5 +493,5 @@ export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
       }),
     ),
   )
-  .annotateMerge(accountsDocs)
+  .annotateMerge(accountsDocs("Connect links"))
   .prefix("/api/v1/connect-links") {}

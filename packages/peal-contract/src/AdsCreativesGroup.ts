@@ -32,7 +32,7 @@ import {
   UploadAdImageSchema,
   UploadAdVideoSchema,
 } from "./AdsSchemasB2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
@@ -114,6 +114,7 @@ const spendErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#api", "Ads Creatives, Insights & Staged Changes"),
+  override: tagLabel("Ad creatives"),
 });
 
 /**

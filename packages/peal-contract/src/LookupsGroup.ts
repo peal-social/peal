@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   errorEnvelope,
@@ -427,6 +427,9 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/channels", "Social accounts") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
+      override: tagLabel("Lookups"),
+    }),
   )
   .prefix("/api/v1/social-accounts") {}

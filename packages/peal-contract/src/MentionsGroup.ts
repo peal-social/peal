@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   InvalidCursor,
@@ -211,9 +211,9 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Mentions",
       description:
         "List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.",
       externalDocs: docsLink("/peal-api/inbox#reviews-mentions", "Mentions inbox reference"),
+      override: tagLabel("Mentions"),
     }),
   ) {}

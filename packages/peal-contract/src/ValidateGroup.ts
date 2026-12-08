@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   ImportFailed,
@@ -210,6 +210,7 @@ export const MediaValidationSchema = Schema.Struct({
 
 const validateDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/posting#validate", "Pre-flight validation"),
+  override: tagLabel("Validate"),
 });
 const doc = (summary: string, description: string) => OpenApi.annotations({ summary, description });
 

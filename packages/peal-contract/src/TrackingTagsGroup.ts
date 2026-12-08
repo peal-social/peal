@@ -11,7 +11,7 @@ import {
   TrackingTagStatsSchema,
   UpdateTrackingTagSchema,
 } from "./AdsSchemasC2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AdAccountNotFound,
   AdNetworkRefused,
@@ -51,6 +51,7 @@ const networkErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#pixels-and-conversions", "Tracking Tags & Pixels"),
+  override: tagLabel("Tracking tags"),
 });
 
 /**

@@ -11216,7 +11216,7 @@
     "/api/v1/recycling": {
       "get": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.list",
         "parameters": [
@@ -11323,7 +11323,7 @@
       },
       "post": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.create",
         "parameters": [
@@ -11486,7 +11486,7 @@
     "/api/v1/recycling/{ruleId}": {
       "get": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.get",
         "parameters": [
@@ -11594,7 +11594,7 @@
       },
       "put": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.update",
         "parameters": [
@@ -11745,7 +11745,7 @@
     "/api/v1/recycling/{ruleId}/pause": {
       "post": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.pause",
         "parameters": [
@@ -11876,7 +11876,7 @@
     "/api/v1/recycling/{ruleId}/resume": {
       "post": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.resume",
         "parameters": [
@@ -12044,7 +12044,7 @@
     "/api/v1/recycling/{ruleId}/stop": {
       "post": {
         "tags": [
-          "Recycling"
+          "recycling"
         ],
         "operationId": "recycling.stop",
         "parameters": [
@@ -12165,7 +12165,7 @@
     "/api/v1/feeds": {
       "get": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.list",
         "parameters": [
@@ -12258,7 +12258,7 @@
       },
       "post": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.create",
         "parameters": [
@@ -12415,7 +12415,7 @@
     "/api/v1/feeds/preview": {
       "post": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.preview",
         "parameters": [
@@ -12548,7 +12548,7 @@
     "/api/v1/feeds/{feedId}": {
       "get": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.get",
         "parameters": [
@@ -12656,7 +12656,7 @@
       },
       "put": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.update",
         "parameters": [
@@ -12795,7 +12795,7 @@
       },
       "delete": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.delete",
         "parameters": [
@@ -12909,7 +12909,7 @@
     "/api/v1/feeds/{feedId}/move": {
       "post": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.move",
         "parameters": [
@@ -13057,7 +13057,7 @@
     "/api/v1/feeds/{feedId}/pause": {
       "post": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.pause",
         "parameters": [
@@ -13178,7 +13178,7 @@
     "/api/v1/feeds/{feedId}/resume": {
       "post": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.resume",
         "parameters": [
@@ -13306,7 +13306,7 @@
     "/api/v1/feeds/{feedId}/items": {
       "get": {
         "tags": [
-          "Feeds"
+          "feeds"
         ],
         "operationId": "feeds.items",
         "parameters": [
@@ -20216,7 +20216,7 @@
     "/api/v1/analytics/inbox/volume": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.volume",
         "parameters": [
@@ -20360,7 +20360,7 @@
     "/api/v1/analytics/inbox/heatmap": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.heatmap",
         "parameters": [
@@ -20504,7 +20504,7 @@
     "/api/v1/analytics/inbox/source-breakdown": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.sourceBreakdown",
         "parameters": [
@@ -20639,7 +20639,7 @@
     "/api/v1/analytics/inbox/response-time": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.responseTime",
         "parameters": [
@@ -20774,7 +20774,7 @@
     "/api/v1/analytics/inbox/top-accounts": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.topAccounts",
         "parameters": [
@@ -20911,7 +20911,7 @@
     "/api/v1/analytics/inbox/conversations": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.conversations",
         "parameters": [
@@ -21078,7 +21078,7 @@
     "/api/v1/analytics/inbox/conversations/{conversationId}": {
       "get": {
         "tags": [
-          "Inbox Analytics"
+          "inboxAnalytics"
         ],
         "operationId": "inboxAnalytics.conversation",
         "parameters": [
@@ -38175,7 +38175,7 @@
     "/api/v1/inbox/comments": {
       "get": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.list",
         "parameters": [
@@ -38362,7 +38362,7 @@
     "/api/v1/inbox/comments/{postId}": {
       "get": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.get",
         "parameters": [
@@ -38513,7 +38513,7 @@
       },
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.reply",
         "parameters": [
@@ -38691,7 +38691,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/hide": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.hide",
         "parameters": [
@@ -38864,7 +38864,7 @@
       },
       "delete": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.unhide",
         "parameters": [
@@ -39039,7 +39039,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}": {
       "delete": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.remove",
         "parameters": [
@@ -39214,7 +39214,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/like": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.like",
         "parameters": [
@@ -39387,7 +39387,7 @@
       },
       "delete": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.unlike",
         "parameters": [
@@ -39562,7 +39562,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/pin": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.pin",
         "parameters": [
@@ -39735,7 +39735,7 @@
       },
       "delete": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.unpin",
         "parameters": [
@@ -39910,7 +39910,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/moderation": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.setModerationStatus",
         "parameters": [
@@ -40077,7 +40077,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/private-reply": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.privateReply",
         "parameters": [
@@ -40271,7 +40271,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/archive": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.archive",
         "parameters": [
@@ -40431,7 +40431,7 @@
       },
       "delete": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.reopen",
         "parameters": [
@@ -40593,7 +40593,7 @@
     "/api/v1/inbox/comments/{postId}/{commentId}/confirm": {
       "post": {
         "tags": [
-          "Comments"
+          "comments"
         ],
         "operationId": "comments.confirm",
         "parameters": [
@@ -40764,7 +40764,7 @@
     "/api/v1/comment-automations": {
       "get": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.list",
         "parameters": [
@@ -40897,7 +40897,7 @@
       },
       "post": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.create",
         "parameters": [
@@ -41069,7 +41069,7 @@
     "/api/v1/comment-automations/{automationId}": {
       "get": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.get",
         "parameters": [
@@ -41178,7 +41178,7 @@
       },
       "patch": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.update",
         "parameters": [
@@ -41351,7 +41351,7 @@
       },
       "delete": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.delete",
         "parameters": [
@@ -41476,7 +41476,7 @@
     "/api/v1/comment-automations/{automationId}/pause": {
       "post": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.pause",
         "parameters": [
@@ -41615,7 +41615,7 @@
     "/api/v1/comment-automations/{automationId}/resume": {
       "post": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.resume",
         "parameters": [
@@ -41754,7 +41754,7 @@
     "/api/v1/comment-automations/{automationId}/logs": {
       "get": {
         "tags": [
-          "Comment Automations"
+          "commentAutomations"
         ],
         "operationId": "commentAutomations.logs",
         "parameters": [
@@ -41892,7 +41892,7 @@
     "/api/v1/inbox/posts/{postId}/like": {
       "post": {
         "tags": [
-          "Inbox posts"
+          "inboxPosts"
         ],
         "operationId": "inboxPosts.like",
         "parameters": [
@@ -42050,7 +42050,7 @@
       },
       "delete": {
         "tags": [
-          "Inbox posts"
+          "inboxPosts"
         ],
         "operationId": "inboxPosts.unlike",
         "parameters": [
@@ -42210,7 +42210,7 @@
     "/api/v1/ads/{adId}/comments": {
       "get": {
         "tags": [
-          "Ad comments"
+          "adComments"
         ],
         "operationId": "adComments.list",
         "parameters": [
@@ -42352,7 +42352,7 @@
       },
       "post": {
         "tags": [
-          "Ad comments"
+          "adComments"
         ],
         "operationId": "adComments.reply",
         "parameters": [
@@ -42530,7 +42530,7 @@
     "/api/v1/ads/{adId}/comments/{commentId}": {
       "delete": {
         "tags": [
-          "Ad comments"
+          "adComments"
         ],
         "operationId": "adComments.delete",
         "parameters": [
@@ -45661,7 +45661,7 @@
     "/api/v1/inbox/reviews": {
       "get": {
         "tags": [
-          "Reviews"
+          "reviews"
         ],
         "operationId": "reviews.list",
         "parameters": [
@@ -45848,7 +45848,7 @@
     "/api/v1/inbox/reviews/{reviewId}": {
       "get": {
         "tags": [
-          "Reviews"
+          "reviews"
         ],
         "operationId": "reviews.get",
         "parameters": [
@@ -45959,7 +45959,7 @@
     "/api/v1/inbox/reviews/{reviewId}/reply": {
       "post": {
         "tags": [
-          "Reviews"
+          "reviews"
         ],
         "operationId": "reviews.reply",
         "parameters": [
@@ -46132,7 +46132,7 @@
       },
       "delete": {
         "tags": [
-          "Reviews"
+          "reviews"
         ],
         "operationId": "reviews.deleteReply",
         "parameters": [
@@ -46274,7 +46274,7 @@
     "/api/v1/inbox/reviews/{reviewId}/archive": {
       "post": {
         "tags": [
-          "Reviews"
+          "reviews"
         ],
         "operationId": "reviews.archive",
         "parameters": [
@@ -46406,7 +46406,7 @@
     "/api/v1/inbox/reviews/{reviewId}/reopen": {
       "post": {
         "tags": [
-          "Reviews"
+          "reviews"
         ],
         "operationId": "reviews.reopen",
         "parameters": [
@@ -46538,7 +46538,7 @@
     "/api/v1/inbox/mentions": {
       "get": {
         "tags": [
-          "Mentions"
+          "mentions"
         ],
         "operationId": "mentions.list",
         "parameters": [
@@ -46739,7 +46739,7 @@
     "/api/v1/inbox/mentions/reply": {
       "post": {
         "tags": [
-          "Mentions"
+          "mentions"
         ],
         "operationId": "mentions.reply",
         "parameters": [
@@ -46895,7 +46895,7 @@
     "/api/v1/inbox/labels": {
       "get": {
         "tags": [
-          "Labels"
+          "labels"
         ],
         "operationId": "labels.list",
         "parameters": [
@@ -47017,7 +47017,7 @@
       },
       "post": {
         "tags": [
-          "Labels"
+          "labels"
         ],
         "operationId": "labels.create",
         "parameters": [
@@ -47153,7 +47153,7 @@
     "/api/v1/inbox/labels/{labelId}": {
       "delete": {
         "tags": [
-          "Labels"
+          "labels"
         ],
         "operationId": "labels.delete",
         "parameters": [
@@ -47290,7 +47290,7 @@
     "/api/v1/inbox/conversations/{conversationId}/labels": {
       "get": {
         "tags": [
-          "Labels"
+          "labels"
         ],
         "operationId": "labels.listForConversation",
         "parameters": [
@@ -47412,7 +47412,7 @@
       },
       "post": {
         "tags": [
-          "Labels"
+          "labels"
         ],
         "operationId": "labels.assignToConversation",
         "parameters": [
@@ -47557,7 +47557,7 @@
     "/api/v1/inbox/conversations/{conversationId}/labels/{labelId}": {
       "delete": {
         "tags": [
-          "Labels"
+          "labels"
         ],
         "operationId": "labels.removeFromConversation",
         "parameters": [
@@ -47694,7 +47694,7 @@
     "/api/v1/contacts": {
       "get": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.list",
         "parameters": [
@@ -47870,7 +47870,7 @@
       },
       "post": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.create",
         "parameters": [
@@ -47993,7 +47993,7 @@
     "/api/v1/contacts/autocomplete": {
       "get": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.autocomplete",
         "parameters": [
@@ -48107,7 +48107,7 @@
     "/api/v1/contacts/bulk": {
       "post": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.bulk",
         "parameters": [
@@ -48223,7 +48223,7 @@
     "/api/v1/contacts/{contactId}": {
       "get": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.get",
         "parameters": [
@@ -48332,7 +48332,7 @@
       },
       "patch": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.update",
         "parameters": [
@@ -48462,7 +48462,7 @@
       },
       "delete": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.delete",
         "parameters": [
@@ -48577,7 +48577,7 @@
     "/api/v1/contacts/{contactId}/channels": {
       "get": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.channels",
         "parameters": [
@@ -48688,7 +48688,7 @@
     "/api/v1/contacts/{contactId}/fields/{slug}": {
       "put": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.setField",
         "parameters": [
@@ -48830,7 +48830,7 @@
       },
       "delete": {
         "tags": [
-          "Contacts"
+          "contacts"
         ],
         "operationId": "contacts.deleteField",
         "parameters": [
@@ -48961,7 +48961,7 @@
     "/api/v1/custom-fields": {
       "get": {
         "tags": [
-          "Custom Fields"
+          "customFields"
         ],
         "operationId": "customFields.list",
         "parameters": [
@@ -49054,7 +49054,7 @@
       },
       "post": {
         "tags": [
-          "Custom Fields"
+          "customFields"
         ],
         "operationId": "customFields.create",
         "parameters": [
@@ -49180,7 +49180,7 @@
     "/api/v1/custom-fields/{fieldId}": {
       "patch": {
         "tags": [
-          "Custom Fields"
+          "customFields"
         ],
         "operationId": "customFields.update",
         "parameters": [
@@ -49310,7 +49310,7 @@
       },
       "delete": {
         "tags": [
-          "Custom Fields"
+          "customFields"
         ],
         "operationId": "customFields.delete",
         "parameters": [
@@ -49425,7 +49425,7 @@
     "/api/v1/broadcasts": {
       "get": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.list",
         "parameters": [
@@ -49580,7 +49580,7 @@
       },
       "post": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.create",
         "parameters": [
@@ -49706,7 +49706,7 @@
     "/api/v1/broadcasts/{broadcastId}": {
       "get": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.get",
         "parameters": [
@@ -49815,7 +49815,7 @@
       },
       "patch": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.update",
         "parameters": [
@@ -49955,7 +49955,7 @@
       },
       "delete": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.delete",
         "parameters": [
@@ -50080,7 +50080,7 @@
     "/api/v1/broadcasts/{broadcastId}/recipients": {
       "post": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.addRecipients",
         "parameters": [
@@ -50220,7 +50220,7 @@
       },
       "get": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.listRecipients",
         "parameters": [
@@ -50370,7 +50370,7 @@
     "/api/v1/broadcasts/{broadcastId}/send": {
       "post": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.send",
         "parameters": [
@@ -50502,7 +50502,7 @@
     "/api/v1/broadcasts/{broadcastId}/schedule": {
       "post": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.schedule",
         "parameters": [
@@ -50644,7 +50644,7 @@
     "/api/v1/broadcasts/{broadcastId}/cancel": {
       "post": {
         "tags": [
-          "Broadcasts"
+          "broadcasts"
         ],
         "operationId": "broadcasts.cancel",
         "parameters": [
@@ -54707,7 +54707,7 @@
     "/api/v1/sequences": {
       "get": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.list",
         "parameters": [
@@ -54829,7 +54829,7 @@
       },
       "post": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.create",
         "parameters": [
@@ -54965,7 +54965,7 @@
     "/api/v1/sequences/{sequenceId}": {
       "get": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.get",
         "parameters": [
@@ -55073,7 +55073,7 @@
       },
       "patch": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.update",
         "parameters": [
@@ -55232,7 +55232,7 @@
       },
       "delete": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.remove",
         "parameters": [
@@ -55346,7 +55346,7 @@
     "/api/v1/sequences/{sequenceId}/activate": {
       "post": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.activate",
         "parameters": [
@@ -55467,7 +55467,7 @@
     "/api/v1/sequences/{sequenceId}/pause": {
       "post": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.pause",
         "parameters": [
@@ -55588,7 +55588,7 @@
     "/api/v1/sequences/{sequenceId}/enroll": {
       "post": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.enroll",
         "parameters": [
@@ -55729,7 +55729,7 @@
     "/api/v1/sequences/{sequenceId}/enroll/{contactId}": {
       "delete": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.unenroll",
         "parameters": [
@@ -55854,7 +55854,7 @@
     "/api/v1/sequences/{sequenceId}/enrollments": {
       "get": {
         "tags": [
-          "Sequences"
+          "sequences"
         ],
         "operationId": "sequences.listEnrollments",
         "parameters": [
@@ -55993,7 +55993,7 @@
     "/api/v1/workflows": {
       "get": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.list",
         "parameters": [
@@ -56123,7 +56123,7 @@
       },
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.create",
         "parameters": [
@@ -56259,7 +56259,7 @@
     "/api/v1/workflows/{workflowId}": {
       "get": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.get",
         "parameters": [
@@ -56367,7 +56367,7 @@
       },
       "patch": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.update",
         "parameters": [
@@ -56536,7 +56536,7 @@
       },
       "delete": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.remove",
         "parameters": [
@@ -56650,7 +56650,7 @@
     "/api/v1/workflows/{workflowId}/activate": {
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.activate",
         "parameters": [
@@ -56781,7 +56781,7 @@
     "/api/v1/workflows/{workflowId}/pause": {
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.pause",
         "parameters": [
@@ -56902,7 +56902,7 @@
     "/api/v1/workflows/{workflowId}/duplicate": {
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.duplicate",
         "parameters": [
@@ -57043,7 +57043,7 @@
     "/api/v1/workflows/{workflowId}/versions": {
       "get": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.listVersions",
         "parameters": [
@@ -57153,7 +57153,7 @@
     "/api/v1/workflows/{workflowId}/versions/{version}": {
       "get": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.getVersion",
         "parameters": [
@@ -57274,7 +57274,7 @@
     "/api/v1/workflows/{workflowId}/versions/{version}/restore": {
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.restoreVersion",
         "parameters": [
@@ -57416,7 +57416,7 @@
     "/api/v1/workflows/{workflowId}/executions": {
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.runTest",
         "parameters": [
@@ -57545,7 +57545,7 @@
       },
       "get": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.listExecutions",
         "parameters": [
@@ -57676,7 +57676,7 @@
     "/api/v1/workflows/{workflowId}/trigger": {
       "post": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.trigger",
         "parameters": [
@@ -57807,7 +57807,7 @@
     "/api/v1/workflows/{workflowId}/executions/{executionId}/events": {
       "get": {
         "tags": [
-          "Workflows"
+          "workflows"
         ],
         "operationId": "workflows.listExecutionEvents",
         "parameters": [
@@ -57928,7 +57928,7 @@
     "/api/v1/ads/rules": {
       "get": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.list",
         "parameters": [
@@ -58066,7 +58066,7 @@
       },
       "post": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.create",
         "parameters": [
@@ -58202,7 +58202,7 @@
     "/api/v1/ads/rules/activity": {
       "get": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.listActivity",
         "parameters": [
@@ -58334,7 +58334,7 @@
     "/api/v1/ads/rules/activity/{activityId}/undo": {
       "post": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.undoActivity",
         "parameters": [
@@ -58465,7 +58465,7 @@
     "/api/v1/ads/rules/{ruleId}": {
       "get": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.get",
         "parameters": [
@@ -58573,7 +58573,7 @@
       },
       "patch": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.update",
         "parameters": [
@@ -58732,7 +58732,7 @@
       },
       "delete": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.remove",
         "parameters": [
@@ -58846,7 +58846,7 @@
     "/api/v1/ads/rules/{ruleId}/activate": {
       "post": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.activate",
         "parameters": [
@@ -58967,7 +58967,7 @@
     "/api/v1/ads/rules/{ruleId}/pause": {
       "post": {
         "tags": [
-          "Automated Ad Rules"
+          "adRules"
         ],
         "operationId": "adRules.pause",
         "parameters": [
@@ -93759,324 +93759,368 @@
       "externalDocs": {
         "description": "Workspace",
         "url": "https://docs.peal.social/peal-creative/workspace"
-      }
+      },
+      "x-displayName": "Workspace"
     },
     {
       "name": "socialAccounts",
       "externalDocs": {
         "description": "Social accounts",
         "url": "https://docs.peal.social/peal-creative/channels"
-      }
+      },
+      "x-displayName": "Social accounts"
     },
     {
       "name": "lookups",
       "externalDocs": {
         "description": "Social accounts",
         "url": "https://docs.peal.social/peal-creative/channels"
-      }
+      },
+      "x-displayName": "Lookups"
     },
     {
       "name": "connect",
       "externalDocs": {
         "description": "Programmatic connect",
         "url": "https://docs.peal.social/peal-creative/channels"
-      }
+      },
+      "x-displayName": "Connect"
     },
     {
       "name": "oauthApps",
       "externalDocs": {
         "description": "OAuth applications",
         "url": "https://docs.peal.social/peal-creative/channels"
-      }
+      },
+      "x-displayName": "OAuth apps"
     },
     {
       "name": "connectLinks",
       "externalDocs": {
         "description": "Social accounts",
         "url": "https://docs.peal.social/peal-creative/channels"
-      }
+      },
+      "x-displayName": "Connect links"
     },
     {
       "name": "media",
       "externalDocs": {
         "description": "Media",
         "url": "https://docs.peal.social/peal-creative/media"
-      }
+      },
+      "x-displayName": "Media"
     },
     {
       "name": "posts",
       "externalDocs": {
         "description": "Posting through the API",
         "url": "https://docs.peal.social/peal-api/posting"
-      }
+      },
+      "x-displayName": "Posts"
     },
     {
       "name": "validate",
       "externalDocs": {
         "description": "Pre-flight validation",
         "url": "https://docs.peal.social/peal-api/posting#validate"
-      }
+      },
+      "x-displayName": "Validate"
     },
     {
       "name": "approvals",
       "externalDocs": {
         "description": "Approvals",
         "url": "https://docs.peal.social/peal-creative/posts/review"
-      }
+      },
+      "x-displayName": "Approvals"
     },
     {
       "name": "pendingApprovals",
       "externalDocs": {
         "description": "Approvals",
         "url": "https://docs.peal.social/peal-creative/posts/review"
-      }
+      },
+      "x-displayName": "Pending approvals"
     },
     {
       "name": "queues",
       "externalDocs": {
         "description": "Queues",
         "url": "https://docs.peal.social/peal-api/posting/queues"
-      }
+      },
+      "x-displayName": "Queues"
     },
     {
-      "name": "Recycling",
+      "name": "recycling",
       "description": "Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.",
       "externalDocs": {
         "description": "Evergreen recycling",
         "url": "https://docs.peal.social/peal-creative/posts"
-      }
+      },
+      "x-displayName": "Recycling"
     },
     {
-      "name": "Feeds",
+      "name": "feeds",
       "description": "Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly appearing items into drafts or queued posts.",
       "externalDocs": {
         "description": "Automated feeds",
         "url": "https://docs.peal.social/peal-creative/posts"
-      }
+      },
+      "x-displayName": "Feeds"
     },
     {
       "name": "tags",
       "externalDocs": {
         "description": "Organising posts",
         "url": "https://docs.peal.social/peal-creative/posts/organise"
-      }
+      },
+      "x-displayName": "Tags"
     },
     {
       "name": "signatures",
       "externalDocs": {
         "description": "Organising posts",
         "url": "https://docs.peal.social/peal-creative/posts/organise"
-      }
+      },
+      "x-displayName": "Signatures"
     },
     {
       "name": "socialAccountSets",
       "externalDocs": {
         "description": "Organising posts",
         "url": "https://docs.peal.social/peal-creative/posts/organise"
-      }
+      },
+      "x-displayName": "Social account sets"
     },
     {
       "name": "usage",
       "externalDocs": {
         "description": "Plans and billing",
         "url": "https://docs.peal.social/peal-creative/workspace/billing"
-      }
+      },
+      "x-displayName": "Usage"
     },
     {
       "name": "links",
       "externalDocs": {
         "description": "Short links",
         "url": "https://docs.peal.social/peal-creative/posts/published"
-      }
+      },
+      "x-displayName": "Short links"
     },
     {
       "name": "analytics",
       "externalDocs": {
         "description": "Analytics",
         "url": "https://docs.peal.social/peal-api/analytics#overview"
-      }
+      },
+      "x-displayName": "Analytics"
     },
     {
-      "name": "Inbox Analytics",
+      "name": "inboxAnalytics",
       "description": "Support-desk performance analytics over unified inbox activity (DMs, comments, reviews, mentions): daily volume, 7 × 24 activity heatmap, source breakdown, first-response and resolution SLAs, top accounts, and per-conversation metrics. Requires `inbox:read` (and `messages:read` for conversation-level details); reads never consume outbound message quota.",
       "externalDocs": {
         "description": "Inbox Analytics API",
         "url": "https://docs.peal.social/peal-api/analytics#exports"
-      }
+      },
+      "x-displayName": "Inbox analytics"
     },
     {
       "name": "ads",
       "externalDocs": {
         "description": "Ads",
         "url": "https://docs.peal.social/peal-api/ads#api"
-      }
+      },
+      "x-displayName": "Ads"
     },
     {
       "name": "adsCreatives",
       "externalDocs": {
         "description": "Ads Creatives, Insights & Staged Changes",
         "url": "https://docs.peal.social/peal-api/ads#api"
-      }
+      },
+      "x-displayName": "Ad creatives"
     },
     {
       "name": "adsTargeting",
       "externalDocs": {
         "description": "Ads Targeting & Audiences",
         "url": "https://docs.peal.social/peal-api/ads#targeting-and-audiences"
-      }
+      },
+      "x-displayName": "Ad targeting"
     },
     {
       "name": "adsLeads",
       "externalDocs": {
         "description": "Ads Leads, Messaging & Calls",
         "url": "https://docs.peal.social/peal-api/ads#targeting-and-audiences"
-      }
+      },
+      "x-displayName": "Ad leads"
     },
     {
       "name": "trackingTags",
       "externalDocs": {
         "description": "Tracking Tags & Pixels",
         "url": "https://docs.peal.social/peal-api/ads#pixels-and-conversions"
-      }
+      },
+      "x-displayName": "Tracking tags"
     },
     {
       "name": "conversionEvents",
       "externalDocs": {
         "description": "Server-Side Conversions API",
         "url": "https://docs.peal.social/peal-api/ads#conversions-api"
-      }
+      },
+      "x-displayName": "Conversion events"
     },
     {
-      "name": "Comments",
+      "name": "comments",
       "description": "Read commented posts (including posts published outside Peal and paid ads), inspect comment threads and nested replies, reply publicly or privately, moderate (hide/unhide/delete), archive, and settle unconfirmed deliveries across connected social networks.",
       "externalDocs": {
         "description": "Comments API",
         "url": "https://docs.peal.social/peal-api/inbox#comments"
-      }
+      },
+      "x-displayName": "Comments"
     },
     {
-      "name": "Comment Automations",
+      "name": "commentAutomations",
       "description": "Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.",
       "externalDocs": {
         "description": "Comments and automations API",
         "url": "https://docs.peal.social/peal-api/inbox#comments"
-      }
+      },
+      "x-displayName": "Comment automations"
     },
     {
-      "name": "Inbox posts",
+      "name": "inboxPosts",
       "description": "React to posts (like / unlike) across connected social networks.",
       "externalDocs": {
         "description": "Comments API",
         "url": "https://docs.peal.social/peal-api/inbox#comments"
-      }
+      },
+      "x-displayName": "Inbox posts"
     },
     {
-      "name": "Ad comments",
+      "name": "adComments",
       "description": "Read, reply to, and delete comments on paid ad creatives (such as Meta ads) connected to the workspace.",
       "externalDocs": {
         "description": "Comments API",
         "url": "https://docs.peal.social/peal-api/inbox#comments"
-      }
+      },
+      "x-displayName": "Ad comments"
     },
     {
       "name": "messages",
       "externalDocs": {
         "description": "Direct messaging API",
         "url": "https://docs.peal.social/peal-api/inbox#conversations"
-      }
+      },
+      "x-displayName": "Messages"
     },
     {
-      "name": "Reviews",
+      "name": "reviews",
       "description": "Read and manage customer reviews and recommendations from Google Business Profile locations and Facebook Pages.",
       "externalDocs": {
         "description": "Reviews API",
         "url": "https://docs.peal.social/peal-api/inbox#reviews-mentions"
-      }
+      },
+      "x-displayName": "Reviews"
     },
     {
-      "name": "Mentions",
+      "name": "mentions",
       "description": "List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.",
       "externalDocs": {
         "description": "Mentions inbox reference",
         "url": "https://docs.peal.social/peal-api/inbox#reviews-mentions"
-      }
+      },
+      "x-displayName": "Mentions"
     },
     {
-      "name": "Labels",
+      "name": "labels",
       "description": "Manage Facebook Messenger Page custom labels and attach or remove them on Messenger conversations.",
       "externalDocs": {
         "description": "Messenger Page labels API",
         "url": "https://docs.peal.social/peal-api/inbox#contacts-broadcasts"
-      }
+      },
+      "x-displayName": "Labels"
     },
     {
-      "name": "Contacts",
+      "name": "contacts",
       "description": "Manage cross-channel inbox contacts, audience tags, subscription consent (`isSubscribed`), linked identities, and per-contact custom field values.",
       "externalDocs": {
         "description": "Contacts CRM API",
         "url": "https://docs.peal.social/peal-api/inbox#contacts-broadcasts"
-      }
+      },
+      "x-displayName": "Contacts"
     },
     {
-      "name": "Custom Fields",
+      "name": "customFields",
       "description": "Define and manage typed custom fields for workspace CRM contacts.",
       "externalDocs": {
         "description": "Custom fields API",
         "url": "https://docs.peal.social/peal-api/inbox#contacts-broadcasts"
-      }
+      },
+      "x-displayName": "Custom fields"
     },
     {
-      "name": "Broadcasts",
+      "name": "broadcasts",
       "description": "Create, segment, schedule, cancel, and send consent-gated multi-recipient messaging broadcasts with idempotent per-recipient delivery and accurate `outboundMessages` metering.",
       "externalDocs": {
         "description": "Broadcasts API",
         "url": "https://docs.peal.social/peal-api/inbox#contacts-broadcasts"
-      }
+      },
+      "x-displayName": "Broadcasts"
     },
     {
       "name": "automations",
       "externalDocs": {
         "description": "Automations",
         "url": "https://docs.peal.social/peal-api/automations"
-      }
+      },
+      "x-displayName": "Automations"
     },
     {
-      "name": "Sequences",
+      "name": "sequences",
       "description": "Timed contact drip sequences with relative step offsets (`0m`, `1d`), reply stop conditions, 24h platform window compliance, and WhatsApp template support.",
       "externalDocs": {
         "description": "Drip sequences reference",
         "url": "https://docs.peal.social/peal-api/automations#sequences"
-      }
+      },
+      "x-displayName": "Sequences"
     },
     {
-      "name": "Workflows",
+      "name": "workflows",
       "description": "Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.",
       "externalDocs": {
         "description": "Chat workflows reference",
         "url": "https://docs.peal.social/peal-api/automations#workflows"
-      }
+      },
+      "x-displayName": "Workflows"
     },
     {
-      "name": "Automated Ad Rules",
+      "name": "adRules",
       "description": "Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lookback windows to pause, resume, rebudget, or alert, with full undo support and kill-switch enforcement.",
       "externalDocs": {
         "description": "Automated ad rules reference",
         "url": "https://docs.peal.social/peal-api/automations#ad-rules"
-      }
+      },
+      "x-displayName": "Ad rules"
     },
     {
       "name": "auditLogs",
       "externalDocs": {
         "description": "Audit logs",
         "url": "https://docs.peal.social/peal-creative/workspace"
-      }
+      },
+      "x-displayName": "Audit logs"
     },
     {
       "name": "webhooks",
       "externalDocs": {
         "description": "Webhooks",
         "url": "https://docs.peal.social/peal-api/webhooks"
-      }
+      },
+      "x-displayName": "Webhooks"
     }
   ],
   "servers": [

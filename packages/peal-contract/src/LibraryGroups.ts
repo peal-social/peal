@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   ContentRejected,
@@ -32,9 +32,11 @@ const name = (maximum: number) =>
   });
 
 const doc = (summary: string, description: string) => OpenApi.annotations({ summary, description });
-const organiseDocs = OpenApi.annotations({
-  externalDocs: docsLink("/peal-creative/posts/organise", "Organising posts"),
-});
+const organiseDocs = (label: string) =>
+  OpenApi.annotations({
+    externalDocs: docsLink("/peal-creative/posts/organise", "Organising posts"),
+    override: tagLabel(label),
+  });
 
 export const WeekdaySchema = Schema.Literals([
   "monday",
@@ -240,7 +242,10 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-api/posting/queues", "Queues") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-api/posting/queues", "Queues"),
+      override: tagLabel("Queues"),
+    }),
   )
   .prefix("/api/v1/queues") {}
 
@@ -333,7 +338,7 @@ export class TagsGroup extends HttpApiGroup.make("tags")
       ),
     ),
   )
-  .annotateMerge(organiseDocs)
+  .annotateMerge(organiseDocs("Tags"))
   .prefix("/api/v1/tags") {}
 
 export const SignatureScopeSchema = Schema.Union([
@@ -421,7 +426,7 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
       ),
     ),
   )
-  .annotateMerge(organiseDocs)
+  .annotateMerge(organiseDocs("Signatures"))
   .prefix("/api/v1/signatures") {}
 
 export const WriteSocialAccountSetSchema = Schema.Struct({
@@ -526,5 +531,5 @@ export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets
       ),
     ),
   )
-  .annotateMerge(organiseDocs)
+  .annotateMerge(organiseDocs("Social account sets"))
   .prefix("/api/v1/social-account-sets") {}

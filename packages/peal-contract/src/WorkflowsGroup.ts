@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   IdempotencyKeyReused,
@@ -452,10 +452,10 @@ export class WorkflowsGroup extends HttpApiGroup.make("workflows")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Workflows",
       description:
         "Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.",
       externalDocs: docsLink("/peal-api/automations#workflows", "Chat workflows reference"),
+      override: tagLabel("Workflows"),
     }),
   )
   .prefix("/api/v1/workflows") {}

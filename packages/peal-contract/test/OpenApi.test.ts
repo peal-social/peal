@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
+import * as Schema from "effect/Schema";
 import { errorCatalogue, errorCodeOf } from "../src/ErrorCatalogue.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
@@ -44,11 +45,24 @@ describe("the OpenAPI document", () => {
     }
   });
 
-  it("names every operation <group>.<endpoint>", () => {
+  it("names every operation <group>.<endpoint>, under its group's tag", () => {
     for (const { path, method, operation } of operations) {
-      expect(operation.operationId, `${method.toUpperCase()} ${path}`).toMatch(
-        /^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/u,
-      );
+      const where = `${method.toUpperCase()} ${path}`;
+      expect(operation.operationId, where).toMatch(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/u);
+      expect(operation.tags, where).toStrictEqual([operation.operationId.split(".")[0]]);
+    }
+  });
+
+  it("labels every tag, and declares every tag an operation uses", () => {
+    const tags = Schema.decodeUnknownSync(
+      Schema.Array(Schema.Struct({ name: Schema.String, "x-displayName": Schema.NonEmptyString })),
+    )(document.tags);
+    const declared = new Set(tags.map((tag) => tag.name));
+    expect(declared.size).toBe(tags.length);
+    for (const { path, method, operation } of operations) {
+      for (const tag of operation.tags ?? []) {
+        expect(declared.has(tag), `${method.toUpperCase()} ${path}: ${tag}`).toBe(true);
+      }
     }
   });
 
