@@ -100,10 +100,16 @@ Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec: `we
 
 The TypeScript SDK checks a delivery with `verifyWebhook`. It reads the three headers, refuses a timestamp more than 5 minutes from your clock, accepts any matching `v1` signature, and returns the parsed event. It uses only the Web Crypto API, so it runs on Node.js, Bun, Deno and edge workers. Pass the body exactly as received, as text or as bytes.
 
+The event is typed by its `type`, so a `switch` on it narrows `data` to that type's fields. A newer server can send a type the SDK does not list yet, so keep a `default:` branch, where the event reads as an `AnyWebhookEvent`.
+
 <CodeGroup>
 
 ```ts Fetch handler
-import { verifyWebhook, WebhookVerificationError } from "@peal-social/sdk";
+import {
+  type AnyWebhookEvent,
+  verifyWebhook,
+  WebhookVerificationError,
+} from "@peal-social/sdk";
 
 export const handleDelivery = async (request: Request): Promise<Response> => {
   try {
@@ -113,8 +119,21 @@ export const handleDelivery = async (request: Request): Promise<Response> => {
       body: await request.text(),
     });
 
-    if (event.sample !== true) {
-      console.log(event.id, event.type, event.data.workspaceId);
+    if (event.sample === true) {
+      return new Response(null, { status: 204 });
+    }
+
+    switch (event.type) {
+      case "post.published":
+        console.log(event.data.postId, event.data.permalink);
+        break;
+      case "post.failed":
+        console.log(event.data.postId, event.data.reason);
+        break;
+      default: {
+        const other: AnyWebhookEvent = event;
+        console.log(other.id, other.type);
+      }
     }
 
     return new Response(null, { status: 204 });

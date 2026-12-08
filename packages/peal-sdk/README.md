@@ -30,7 +30,7 @@ A self-hosted server passes its own `baseUrl` to `createPeal`, and a credential 
 - `onRequest`, `onResponse` and `onError`: see [Hooks and debugging](#hooks-and-debugging).
 - `debug`: logs each attempt.
 
-A call's own `headers` must be a plain object: a call that sends a body keeps nothing of a `Headers` instance or of an array of pairs. A call can also pass `meta` to change `maxRetries` and `timeoutMs` for that call alone.
+A call's own `headers` must be a plain object: a call that sends a body keeps nothing of a `Headers` instance or of an array of pairs. A call can also pass `meta` to change `maxRetries`, `timeoutMs` and `idempotent` for that call alone.
 
 Every call sends `Peal-Version`, the API version the SDK was generated for, and `Peal-Sdk: typescript/<version>`. A `headers` value of the same name replaces either one.
 
@@ -222,8 +222,10 @@ It declares the file, sends its bytes straight to the bucket with the signed req
 
 `verifyWebhook` checks a delivery's signature against your endpoint's secret and returns its event. Pass the body exactly as received, as text or as bytes. It refuses a timestamp more than five minutes from your clock, accepts the delivery when any of its `v1` signatures matches (after a rotation, the old and the new secret both match for a day), and throws a `WebhookVerificationError` with a `code` otherwise. It uses only the Web Crypto API.
 
+The event is typed by its `type`, so a `switch` on it narrows `data` to that type's fields. A newer server can send a type this version does not list, so keep a `default:` branch, where the event reads as an `AnyWebhookEvent`. Only the signature and the envelope are checked when it runs, never each type's fields.
+
 ```ts
-import { verifyWebhook } from "@peal-social/sdk";
+import { type AnyWebhookEvent, verifyWebhook } from "@peal-social/sdk";
 
 export const receive = async (request: Request): Promise<Response> => {
   const event = await verifyWebhook({
@@ -232,7 +234,18 @@ export const receive = async (request: Request): Promise<Response> => {
     body: await request.text(),
   });
 
-  console.log(event.id, event.type, event.data.workspaceId);
+  switch (event.type) {
+    case "post.published":
+      console.log(event.data.postId, event.data.permalink);
+      break;
+    case "post.failed":
+      console.log(event.data.postId, event.data.reason);
+      break;
+    default: {
+      const other: AnyWebhookEvent = event;
+      console.log(other.type, other.data.workspaceId);
+    }
+  }
 
   return new Response(null, { status: 204 });
 };
@@ -240,24 +253,26 @@ export const receive = async (request: Request): Promise<Response> => {
 
 ### Test your handler
 
-`signWebhook` signs a made-up delivery the way Peal signs a real one, so a test can send it to your handler. It is meant for tests only. Pass the event's `id` to sign it as Peal would, and a `timestamp` to sign at another time.
+`signWebhook` signs a made-up delivery the way Peal signs a real one, so a test can send it to your handler. It is meant for tests only. Pass the event's `id` to sign it as Peal would, and a `timestamp` to sign at another time. `WebhookEventOf` types the made-up event, so it has every field its type has.
 
 ```ts
-import { signWebhook } from "@peal-social/sdk";
+import { signWebhook, type WebhookEventOf } from "@peal-social/sdk";
 
 // A test secret, never a real one.
 const secret = `whsec_${btoa("a synthetic test key, 32 bytes!!")}`;
 
-const body = JSON.stringify({
+const event = {
   id: "evt_synthetic_1",
-  type: "post.published",
+  type: "post.unscheduled",
   timestamp: new Date().toISOString(),
   version: 1,
   workspaceExternalId: null,
   data: { workspaceId: "ws_synthetic", postId: "post_synthetic" },
-});
+} satisfies WebhookEventOf<"post.unscheduled">;
 
-const headers = await signWebhook({ secret, body, id: "evt_synthetic_1" });
+const body = JSON.stringify(event);
+
+const headers = await signWebhook({ secret, body, id: event.id });
 
 // Give this request to your handler, such as `receive` above, with the same secret.
 const request = new Request("http://localhost/webhooks/peal", {

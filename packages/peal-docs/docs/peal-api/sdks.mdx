@@ -45,7 +45,7 @@ console.log(workspace.name);
 - `onRequest`, `onResponse` and `onError`: see [hooks](#hooks).
 - `debug`: logs each attempt.
 
-A call can pass `meta` to change `maxRetries` and `timeoutMs` for that call alone. Every call sends `Peal-Version`, the API version the SDK was generated for, and `Peal-Sdk: typescript/<version>`. A path value that is empty, `.` or `..` would reach another endpoint, so the SDK refuses it with a `TypeError` before anything is sent.
+A call can pass `meta` to change `maxRetries`, `timeoutMs` and `idempotent` for that call alone. Every call sends `Peal-Version`, the API version the SDK was generated for, and `Peal-Sdk: typescript/<version>`. A path value that is empty, `.` or `..` would reach another endpoint, so the SDK refuses it with a `TypeError` before anything is sent.
 
 ## Upload media with `uploadMedia` [#media]
 
@@ -274,10 +274,12 @@ await peal.workspace.get();
 
 ## Verify webhook deliveries [#webhooks]
 
-`verifyWebhook` checks a delivery's Standard Webhooks signature with your endpoint's secret and returns the event it carries, typed as `WebhookEvent`. Pass the raw body, as text or as bytes. It throws a `WebhookVerificationError` with a `code` when the delivery is refused. [Webhooks](/peal-api/webhooks#verify) shows a full receiver.
+`verifyWebhook` checks a delivery's Standard Webhooks signature with your endpoint's secret and returns the event it carries. Pass the raw body, as text or as bytes. It throws a `WebhookVerificationError` with a `code` when the delivery is refused. [Webhooks](/peal-api/webhooks#verify) shows a full receiver.
+
+The event is a `WebhookEvent`, typed by its `type`: a `switch` on it narrows `data` to that type's fields. A newer server can send a type this version of the SDK does not list, so keep a `default:` branch, where the event reads as an `AnyWebhookEvent`. `WebhookEventOf<"post.published">` names the event of one type. Only the signature and the envelope are checked when it runs, never each type's fields.
 
 ```ts
-import { verifyWebhook } from "@peal-social/sdk";
+import { type AnyWebhookEvent, verifyWebhook } from "@peal-social/sdk";
 
 export const receive = async (request: Request): Promise<Response> => {
   const event = await verifyWebhook({
@@ -286,30 +288,43 @@ export const receive = async (request: Request): Promise<Response> => {
     body: await request.text(),
   });
 
-  console.log(event.id, event.type);
+  switch (event.type) {
+    case "post.published":
+      console.log(event.data.postId, event.data.permalink);
+      break;
+    case "post.failed":
+      console.log(event.data.postId, event.data.reason);
+      break;
+    default: {
+      const other: AnyWebhookEvent = event;
+      console.log(other.type, other.data.workspaceId);
+    }
+  }
 
   return new Response(null, { status: 204 });
 };
 ```
 
-To test your handler, `signWebhook({ secret, body })` signs a made-up delivery the way Peal signs a real one and returns its three headers, which `verifyWebhook` accepts under the same secret. It is meant for tests only. Pass the event's `id` to sign it as Peal would, and a `timestamp` to sign at another time. A secret that is not `whsec_` and base64 throws a `WebhookVerificationError` with the code `invalid_secret`.
+To test your handler, `signWebhook({ secret, body })` signs a made-up delivery the way Peal signs a real one and returns its three headers, which `verifyWebhook` accepts under the same secret. It is meant for tests only. Pass the event's `id` to sign it as Peal would, and a `timestamp` to sign at another time. A secret that is not `whsec_` and base64 throws a `WebhookVerificationError` with the code `invalid_secret`. `WebhookEventOf` types the made-up event, so it has every field its type has.
 
 ```ts
-import { signWebhook } from "@peal-social/sdk";
+import { signWebhook, type WebhookEventOf } from "@peal-social/sdk";
 
 // A test secret, never a real one.
 const secret = `whsec_${btoa("a synthetic test key, 32 bytes!!")}`;
 
-const body = JSON.stringify({
+const event = {
   id: "evt_synthetic_1",
-  type: "post.published",
+  type: "post.unscheduled",
   timestamp: new Date().toISOString(),
   version: 1,
   workspaceExternalId: null,
   data: { workspaceId: "ws_synthetic", postId: "post_synthetic" },
-});
+} satisfies WebhookEventOf<"post.unscheduled">;
 
-const headers = await signWebhook({ secret, body, id: "evt_synthetic_1" });
+const body = JSON.stringify(event);
+
+const headers = await signWebhook({ secret, body, id: event.id });
 
 // Give this request to your handler, such as `receive` above.
 const request = new Request("http://localhost/webhooks/peal", {

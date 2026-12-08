@@ -31,9 +31,11 @@ updated before it compiles.
   ArrayBuffer in one call and returns the file once it is ready. It throws
   `UploadMediaError`.
 - New `verifyWebhook`, which checks a delivery's signature and timestamp and
-  returns the event, with `WebhookEventName` for the event types and
-  `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
-  does.
+  returns the event. It runs wherever the Web Crypto API does. The event is
+  a `WebhookEvent`, the union of every event's body, which a `switch` on
+  `type` narrows. `WebhookEventOf<T>` names one of them, `AnyWebhookEvent`
+  reads a type the SDK does not list yet, and `WebhookEventName` names the
+  event types.
 - New `signWebhook`, which signs a test delivery that `verifyWebhook`
   accepts.
 - Errors are `Error` objects: `PealApiError` for an error answer, with
