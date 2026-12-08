@@ -90,23 +90,25 @@ export interface PealOptions {
  * Each attempt may take `timeoutMs`, the answer's body included. A call
  * is sent again, up to `maxRetries` times, after a 429 that says when to
  * come back (60 seconds at most). A GET, HEAD, OPTIONS or DELETE, and a
- * PUT that carries an `idempotency-key`, are also sent again after a
- * dropped connection, a timeout, or a 408, 500, 502, 503 or 504 answer,
- * with the same key and body: the server answers the same PUT under the
- * same key with its first answer. A POST or PATCH is sent again only when
- * its `meta` sets `idempotent`. A call that may be sent again, refused
- * with `409 idempotency_key_in_use` because the first attempt still runs,
- * is sent again once its `Retry-After` has passed. A call's `meta`
- * overrides `maxRetries` and `timeoutMs`, and `idempotent` whether it is
- * sent again. A
- * call made with its own `fetch` is sent once, with no time limit, and a
+ * PUT, POST or PATCH that carries an `idempotency-key`, are also sent
+ * again after a dropped connection, a timeout, or a 408, 500, 502, 503 or
+ * 504 answer, with the same key and body. Once the first attempt
+ * succeeded, the server gives its answer back to the same request under
+ * the same key; after a failure it runs the request again. The few
+ * operations the server always runs again, such as creating a webhook
+ * endpoint or rotating its secret, are not sent again unless their `meta`
+ * sets `idempotent`. A call that may be sent again, refused with `409
+ * idempotency_key_in_use` because the first attempt still runs, is sent
+ * again once its `Retry-After` has passed. A call's `meta` overrides
+ * `maxRetries` and `timeoutMs`, and `idempotent` whether it is sent again.
+ * A call made with its own `fetch` is sent once, with no time limit, and a
  * failure to reach the server comes back as the error that fetch threw. A
  * call made with its own `client` is that client's call in every respect:
  * no key, no idempotency key, no hooks, no path check, no error classes.
  *
- * A POST or PUT sent without an `idempotency-key` gets a random one (a
- * bulk import excepted, whose `importKey` is its key), and every attempt
- * sends the same key. Read it from the result's or the error's `request`.
+ * A POST, PUT or PATCH sent without an `idempotency-key` gets a random
+ * one (a bulk import excepted, whose `importKey` is its key), and every
+ * attempt sends the same key. Read it from the result's or the error's `request`.
  *
  * Give a call's own `headers` as a plain object: a call that sends a body
  * keeps nothing of a `Headers` instance or of an array of pairs.

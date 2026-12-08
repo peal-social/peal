@@ -101,21 +101,35 @@ describe("createPeal", () => {
     });
   });
 
-  it("adds a fresh idempotency key to every POST and PUT sent without one", async () => {
+  it("adds a fresh idempotency key to every POST, PUT and PATCH sent without one", async () => {
     const { fetch, requests } = recording();
     const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
     const tag = { colour: "teal", name: "synthetic" } as const;
 
+    const describing = {
+      body: { altText: "A synthetic image" },
+      path: { mediaId: "media_synthetic" },
+    };
+
     await peal.tags.create({ body: tag });
     await peal.tags.create({ body: tag });
     await peal.tags.replace({ body: tag, path: { tagId: "tag_synthetic" } });
     await peal.tags.replace({ body: tag, path: { tagId: "tag_synthetic" } });
+    await peal.media.describe(describing);
+    await peal.media.describe(describing);
+
+    expect(requests.map(({ method }) => method)).toStrictEqual([
+      "POST",
+      "POST",
+      "PUT",
+      "PUT",
+      "PATCH",
+      "PATCH",
+    ]);
 
     const keys = requests.map((request) =>
       request.headers.get("idempotency-key")
     );
-
-    expect(keys).toHaveLength(4);
 
     for (const key of keys) {
       expect(key).toMatch(
@@ -126,25 +140,20 @@ describe("createPeal", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("adds no key to a PATCH, DELETE or GET", async () => {
+  it("adds no key to a DELETE or GET", async () => {
     const { fetch, requests } = recording();
     const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
 
-    await peal.media.describe({
-      body: { altText: "A synthetic image" },
-      path: { mediaId: "media_synthetic" },
-    });
     await peal.tags.remove({ path: { tagId: "tag_synthetic" } });
     await peal.workspace.get();
 
     expect(requests.map(({ method }) => method)).toStrictEqual([
-      "PATCH",
       "DELETE",
       "GET",
     ]);
     expect(
       requests.map((request) => request.headers.has("idempotency-key"))
-    ).toStrictEqual([false, false, false]);
+    ).toStrictEqual([false, false]);
   });
 
   it("keeps the caller's key as it is, whatever its case", async () => {
