@@ -25,7 +25,8 @@ import { pageOf, pageQuery } from "./Page.ts";
 // A workspace's webhook endpoints, `/api/v1/webhooks`: the addresses Peal
 // sends the workspace's events to, signed with each one's secret. The
 // secret is drawn by the server and answered once, by the create and the
-// rotate routes. What a delivery looks like is in the docs' Webhooks pages.
+// rotate routes. What a delivery's body holds is the `WebhookEvent` schema
+// of each type (`WebhookEvents.ts`), and the docs' Webhooks pages.
 
 /** How many endpoints a workspace may have: the webhooks model's own `maxEndpoints`. */
 export const maxWebhooks = 10;

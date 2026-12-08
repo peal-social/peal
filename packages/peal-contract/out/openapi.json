@@ -70913,6 +70913,4294 @@
   },
   "components": {
     "schemas": {
+      "WebhookEvent": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/PostScheduledWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostUnscheduledWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostPublishedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostUnconfirmedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostCancelledWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostFinishedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostUnpublishedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostUnpublishFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostEditedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostEditFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostApprovalRequestedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostApprovedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/PostChangesRequestedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SocialAccountConnectedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SocialAccountDisconnectedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SocialAccountReconnectNeededWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SocialAccountDisabledWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SocialAccountEnabledWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SocialAccountExpiringWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MediaReadyWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MediaFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CommentReceivedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CommentRepliedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ReviewReceivedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ReviewRepliedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MentionReceivedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MessageReceivedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MessageSentWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MessageDeliveredWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MessageReadWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MessageFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostStartedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostPausedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostResumedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostStoppedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostEndedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostUnconfirmedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/BoostBudgetReachedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ArticlePublishedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ArticleFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AnalyticsSyncedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/LeadReceivedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WorkflowRunStartedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WorkflowRunCompletedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WorkflowRunFailedWebhookEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WebhookTestWebhookEvent"
+          }
+        ],
+        "description": "An event Peal sends to a webhook endpoint. Its `type` tells which one it is, and which fields its `data` holds."
+      },
+      "WebhookTestWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "webhook.test"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "endpointId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "workspaceId",
+              "endpointId"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A test event. Peal sends it when a member tests an endpoint without choosing a type."
+      },
+      "WorkflowRunFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "workflow.run.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "workflowId": {
+                "type": "string"
+              },
+              "executionId": {
+                "type": "string"
+              },
+              "triggerType": {
+                "type": "string"
+              },
+              "errorCode": {
+                "type": "string"
+              },
+              "failedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "workflowId",
+              "executionId",
+              "triggerType",
+              "errorCode",
+              "failedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A chat workflow execution failed."
+      },
+      "WorkflowRunCompletedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "workflow.run.completed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "workflowId": {
+                "type": "string"
+              },
+              "executionId": {
+                "type": "string"
+              },
+              "triggerType": {
+                "type": "string"
+              },
+              "stepsExecuted": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "completedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "workflowId",
+              "executionId",
+              "triggerType",
+              "stepsExecuted",
+              "completedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A chat workflow execution completed."
+      },
+      "WorkflowRunStartedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "workflow.run.started"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "workflowId": {
+                "type": "string"
+              },
+              "executionId": {
+                "type": "string"
+              },
+              "triggerType": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "workflowId",
+              "executionId",
+              "triggerType",
+              "startedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A chat workflow execution started."
+      },
+      "LeadReceivedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "lead.received"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "leadId": {
+                "type": "string"
+              },
+              "formId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "adId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "network": {
+                "type": "string"
+              },
+              "isTest": {
+                "type": "boolean"
+              },
+              "receivedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "leadId",
+              "formId",
+              "adAccountId",
+              "adId",
+              "network",
+              "isTest",
+              "receivedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A lead form submission arrived for a workspace ad account (IDs and timestamp only; fetch lead fields via the Ads API)."
+      },
+      "AnalyticsSyncedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "analytics.synced"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "post",
+                  "socialAccount"
+                ]
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "targetId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "syncedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "kind",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "syncedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Fresh metrics were synced for a tracked post or social account."
+      },
+      "ArticleFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "article.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "articleId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "failedAt": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "articleId",
+              "socialAccountId",
+              "platform",
+              "code",
+              "failedAt",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "An article did not go to its website."
+      },
+      "ArticlePublishedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "article.published"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "articleId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "permalink": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "platformPostId": {
+                "type": "string"
+              },
+              "publishedAt": {
+                "type": "string"
+              },
+              "siteStatus": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "articleId",
+              "socialAccountId",
+              "platform",
+              "permalink",
+              "platformPostId",
+              "publishedAt",
+              "siteStatus"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "An article went to its website."
+      },
+      "BoostBudgetReachedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.budget_reached"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A boost spent its whole total budget. Not sent yet."
+      },
+      "BoostUnconfirmedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.unconfirmed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Peal cannot tell whether a boost runs: it may be spending."
+      },
+      "BoostFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A boost could not be made, and nothing ran."
+      },
+      "BoostEndedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.ended"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A boost reached its end date."
+      },
+      "BoostStoppedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.stopped"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A boost was stopped for good."
+      },
+      "BoostResumedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.resumed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A paused boost runs again. Not sent yet."
+      },
+      "BoostPausedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.paused"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A boost was paused. Not sent yet."
+      },
+      "BoostStartedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "boost.started"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "boostId": {
+                "type": "string"
+              },
+              "adAccountId": {
+                "type": "string"
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "total",
+                      "daily"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "committed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "boostId",
+              "adAccountId",
+              "budget",
+              "committed",
+              "currency",
+              "endsAt",
+              "reason",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A boost was made and runs."
+      },
+      "MessageFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "message.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "failedAt": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "conversationId",
+              "messageId",
+              "failedAt",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A direct message queued in Peal failed to deliver."
+      },
+      "MessageReadWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "message.read"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "readAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "conversationId",
+              "messageId",
+              "readAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "The recipient read direct messages up to the reported watermark."
+      },
+      "MessageDeliveredWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "message.delivered"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "deliveredAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "conversationId",
+              "messageId",
+              "deliveredAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "The platform confirmed delivery of a direct message."
+      },
+      "MessageSentWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "message.sent"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "sentAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "conversationId",
+              "messageId",
+              "sentAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A direct message went out from Peal."
+      },
+      "MessageReceivedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "message.received"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "receivedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "conversationId",
+              "messageId",
+              "receivedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Someone sent a direct message to a social account. Not sent yet."
+      },
+      "MentionReceivedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "mention.received"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "mentionId": {
+                "type": "string"
+              },
+              "mediaId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commentId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "receivedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform",
+              "mentionId",
+              "mediaId",
+              "commentId",
+              "receivedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Someone mentioned or tagged a connected Instagram, Facebook Page, or LinkedIn Organization account."
+      },
+      "ReviewRepliedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "review.replied"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "reviewId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              },
+              "replyId": {
+                "type": "string"
+              },
+              "repliedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "reviewId",
+              "threadId",
+              "replyId",
+              "repliedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A reply to a review went out from Peal."
+      },
+      "ReviewReceivedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "review.received"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "reviewId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              },
+              "receivedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "reviewId",
+              "threadId",
+              "receivedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Peal read a new review or recommendation on a location or Facebook Page."
+      },
+      "CommentRepliedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "comment.replied"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "commentId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              },
+              "replyId": {
+                "type": "string"
+              },
+              "permalink": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "repliedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "commentId",
+              "threadId",
+              "replyId",
+              "permalink",
+              "repliedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A reply to a comment went out from Peal."
+      },
+      "CommentReceivedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "comment.received"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "commentId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              },
+              "receivedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "commentId",
+              "threadId",
+              "receivedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Peal read a new comment under a live post."
+      },
+      "MediaFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "media.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "mediaId": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "mediaId",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A file was refused, or could not be read."
+      },
+      "MediaReadyWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "media.ready"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "mediaId": {
+                "type": "string"
+              },
+              "contentType": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "mediaId",
+              "contentType"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A file was read, and can go in posts."
+      },
+      "SocialAccountExpiringWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "social_account.expiring"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform",
+              "expiresAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A social account's sign-in ends soon, and cannot be renewed."
+      },
+      "SocialAccountEnabledWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "social_account.enabled"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A member turned a social account back on."
+      },
+      "SocialAccountDisabledWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "social_account.disabled"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A member turned a social account off."
+      },
+      "SocialAccountReconnectNeededWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "social_account.reconnect_needed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A social account's sign-in stopped working."
+      },
+      "SocialAccountDisconnectedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "social_account.disconnected"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A social account was disconnected."
+      },
+      "SocialAccountConnectedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "social_account.connected"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "reconnected": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "socialAccountId",
+              "platform",
+              "reconnected"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A social account was connected, or connected again."
+      },
+      "PostChangesRequestedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.changes_requested"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "member",
+                  "visitor",
+                  "application"
+                ]
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "by"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Changes were asked for on a post that waited."
+      },
+      "PostApprovedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.approved"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "member",
+                  "visitor",
+                  "application"
+                ]
+              },
+              "late": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "by",
+              "late"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post that waited was approved."
+      },
+      "PostApprovalRequestedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.approval_requested"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "scheduledAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "scheduledAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post waits for an approval."
+      },
+      "PostEditFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.edit_failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "failedAt": {
+                "type": "string"
+              },
+              "part": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "code",
+              "failedAt",
+              "part"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Peal could not edit a live post's text."
+      },
+      "PostEditedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.edited"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "editedAt": {
+                "type": "string"
+              },
+              "part": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "editedAt",
+              "part"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A live post's text was edited on a social account's platform."
+      },
+      "PostUnpublishFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.unpublish_failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "failedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "code",
+              "failedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Peal could not delete a post from a social account's platform."
+      },
+      "PostUnpublishedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.unpublished"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "alreadyGone": {
+                "type": "boolean"
+              },
+              "removedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "alreadyGone",
+              "removedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post was deleted from a social account's platform."
+      },
+      "PostFinishedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.finished"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "finishedAt": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "socialAccountId": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "published",
+                        "failed",
+                        "unconfirmed",
+                        "cancelled"
+                      ]
+                    },
+                    "failureReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "permalink": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "socialAccountId",
+                    "platform",
+                    "targetId",
+                    "status",
+                    "failureReason",
+                    "permalink"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "finishedAt",
+              "outcome",
+              "round",
+              "targets"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Every social account of a post has its result. Not sent yet."
+      },
+      "PostCancelledWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.cancelled"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "cancelledAt": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "post",
+                  "target"
+                ]
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "socialAccountId": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "socialAccountId",
+                    "platform",
+                    "targetId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "cancelledAt",
+              "scope",
+              "targets"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post, or what was left of it on some social accounts, was cancelled."
+      },
+      "PostUnconfirmedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.unconfirmed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "live": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "count",
+                  "live"
+                ],
+                "additionalProperties": false
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "attemptedAt": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "parts",
+              "round",
+              "attemptedAt",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "Peal cannot tell whether a post went live on a social account."
+      },
+      "PostFailedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "live": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "count",
+                  "live"
+                ],
+                "additionalProperties": false
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "failedAt": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "parts",
+              "round",
+              "failedAt",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post did not go out on a social account."
+      },
+      "PostPublishedWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.published"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "socialAccountId": {
+                "type": "string"
+              },
+              "platform": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "live": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "count",
+                  "live"
+                ],
+                "additionalProperties": false
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "permalink": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "publishedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "socialAccountId",
+              "platform",
+              "targetId",
+              "parts",
+              "round",
+              "permalink",
+              "publishedAt"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post went live on a social account."
+      },
+      "PostUnscheduledWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.unscheduled"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post that waited was taken back to draft."
+      },
+      "PostScheduledWebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post.scheduled"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string"
+              },
+              "postId": {
+                "type": "string"
+              },
+              "scheduledAt": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "socialAccountId": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "socialAccountId",
+                    "platform",
+                    "targetId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "workspaceId",
+              "postId",
+              "scheduledAt",
+              "timeZone",
+              "targets"
+            ],
+            "additionalProperties": false
+          },
+          "id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "workspaceExternalId": {
+            "type": "null"
+          },
+          "sample": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data",
+          "id",
+          "timestamp",
+          "version",
+          "workspaceExternalId"
+        ],
+        "additionalProperties": false,
+        "description": "A post was given its time, or moved to another time."
+      },
       "RateLimited": {
         "type": "object",
         "properties": {

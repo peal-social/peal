@@ -42,6 +42,7 @@ import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts
 import { TrackingTagsGroup } from "./TrackingTagsGroup.ts";
 import { ValidateGroup } from "./ValidateGroup.ts";
 import { apiVersion } from "./Version.ts";
+import { WebhookEventSchema } from "./WebhookEvents.ts";
 import { WebhooksGroup } from "./WebhooksGroup.ts";
 import { WorkflowsGroup } from "./WorkflowsGroup.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
@@ -103,6 +104,7 @@ const PublicApiBase = HttpApi.make("PealPublic")
   .middleware(RequestValidation)
   .middleware(Authentication)
   .middleware(RateLimit)
+  .annotate(HttpApi.AdditionalSchemas, [WebhookEventSchema])
   .annotateMerge(
     OpenApi.annotations({
       title: "Peal API",

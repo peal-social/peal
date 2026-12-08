@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
+import type { SubscribableType } from "peal-domain-shared/WebhookEvents";
 import { errorCatalogue, generalErrorOf } from "../src/ErrorCatalogue.ts";
 import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
 import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
-import { webhookEventTypes } from "../src/WebhooksGroup.ts";
+import { webhookEventSchemaName } from "../src/WebhookEvents.ts";
+import { type WebhookEventNameSchema, webhookEventTypes } from "../src/WebhooksGroup.ts";
 
 // The document the SDK is generated from and the docs render, and the rules
 // it is held to: a lint of the document as the contract writes it.
@@ -278,6 +280,43 @@ describe("the document's schemas", () => {
     expect(propertyOf(schemas["WebhookEventType"], "type")?.["$ref"]).toBe(
       "#/components/schemas/WebhookEventName",
     );
+  });
+});
+
+describe("the document's webhook events", () => {
+  const types = [...webhookEventTypes.map(({ type }) => type), "webhook.test" as const];
+
+  it("documents every event a webhook can send, and their union", () => {
+    for (const type of types) {
+      const event = schemas[webhookEventSchemaName(type)];
+      expect(event, type).toBeDefined();
+      expect(propertyOf(event, "type")?.["enum"], type).toStrictEqual([type]);
+      expect(propertyOf(event, "data")?.["required"], type).toContain("workspaceId");
+      expect(event?.["required"], type).toEqual(
+        expect.arrayContaining(["type", "data", "id", "timestamp", "version"]),
+      );
+    }
+    const members = schemas["WebhookEvent"]?.["anyOf"];
+    expect(Array.isArray(members) ? members : []).toStrictEqual(
+      types.map((type) => ({ $ref: `#/components/schemas/${webhookEventSchemaName(type)}` })),
+    );
+  });
+
+  it("lists the same event types as the catalogue", () => {
+    // A type missing from either list does not compile.
+    type WebhookEventName = typeof WebhookEventNameSchema.Type;
+    const sameTypes: [WebhookEventName] extends [SubscribableType]
+      ? [SubscribableType] extends [WebhookEventName]
+        ? true
+        : false
+      : false = true;
+    expect(sameTypes).toBe(true);
+  });
+
+  it("names each event schema after its type", () => {
+    expect(webhookEventSchemaName("post.unpublish_failed")).toBe("PostUnpublishFailedWebhookEvent");
+    expect(webhookEventSchemaName("workflow.run.started")).toBe("WorkflowRunStartedWebhookEvent");
+    expect(new Set(types.map(webhookEventSchemaName)).size).toBe(types.length);
   });
 });
 

@@ -4,6 +4,1027 @@ export type ClientOptions = {
     baseUrl: 'https://app.peal.social' | (string & {});
 };
 
+/**
+ * An event Peal sends to a webhook endpoint. Its `type` tells which one it is, and which fields its `data` holds.
+ */
+export type WebhookEvent = PostScheduledWebhookEvent | PostUnscheduledWebhookEvent | PostPublishedWebhookEvent | PostFailedWebhookEvent | PostUnconfirmedWebhookEvent | PostCancelledWebhookEvent | PostFinishedWebhookEvent | PostUnpublishedWebhookEvent | PostUnpublishFailedWebhookEvent | PostEditedWebhookEvent | PostEditFailedWebhookEvent | PostApprovalRequestedWebhookEvent | PostApprovedWebhookEvent | PostChangesRequestedWebhookEvent | SocialAccountConnectedWebhookEvent | SocialAccountDisconnectedWebhookEvent | SocialAccountReconnectNeededWebhookEvent | SocialAccountDisabledWebhookEvent | SocialAccountEnabledWebhookEvent | SocialAccountExpiringWebhookEvent | MediaReadyWebhookEvent | MediaFailedWebhookEvent | CommentReceivedWebhookEvent | CommentRepliedWebhookEvent | ReviewReceivedWebhookEvent | ReviewRepliedWebhookEvent | MentionReceivedWebhookEvent | MessageReceivedWebhookEvent | MessageSentWebhookEvent | MessageDeliveredWebhookEvent | MessageReadWebhookEvent | MessageFailedWebhookEvent | BoostStartedWebhookEvent | BoostPausedWebhookEvent | BoostResumedWebhookEvent | BoostStoppedWebhookEvent | BoostEndedWebhookEvent | BoostFailedWebhookEvent | BoostUnconfirmedWebhookEvent | BoostBudgetReachedWebhookEvent | ArticlePublishedWebhookEvent | ArticleFailedWebhookEvent | AnalyticsSyncedWebhookEvent | LeadReceivedWebhookEvent | WorkflowRunStartedWebhookEvent | WorkflowRunCompletedWebhookEvent | WorkflowRunFailedWebhookEvent | WebhookTestWebhookEvent;
+
+/**
+ * A test event. Peal sends it when a member tests an endpoint without choosing a type.
+ */
+export type WebhookTestWebhookEvent = {
+    type: 'webhook.test';
+    data: {
+        workspaceId: string;
+        endpointId: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A chat workflow execution failed.
+ */
+export type WorkflowRunFailedWebhookEvent = {
+    type: 'workflow.run.failed';
+    data: {
+        workspaceId: string;
+        workflowId: string;
+        executionId: string;
+        triggerType: string;
+        errorCode: string;
+        failedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A chat workflow execution completed.
+ */
+export type WorkflowRunCompletedWebhookEvent = {
+    type: 'workflow.run.completed';
+    data: {
+        workspaceId: string;
+        workflowId: string;
+        executionId: string;
+        triggerType: string;
+        stepsExecuted: number;
+        completedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A chat workflow execution started.
+ */
+export type WorkflowRunStartedWebhookEvent = {
+    type: 'workflow.run.started';
+    data: {
+        workspaceId: string;
+        workflowId: string;
+        executionId: string;
+        triggerType: string;
+        startedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A lead form submission arrived for a workspace ad account (IDs and timestamp only; fetch lead fields via the Ads API).
+ */
+export type LeadReceivedWebhookEvent = {
+    type: 'lead.received';
+    data: {
+        workspaceId: string;
+        leadId: string;
+        formId: string;
+        adAccountId: string;
+        adId: string | null;
+        network: string;
+        isTest: boolean;
+        receivedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Fresh metrics were synced for a tracked post or social account.
+ */
+export type AnalyticsSyncedWebhookEvent = {
+    type: 'analytics.synced';
+    data: {
+        workspaceId: string;
+        kind: 'post' | 'socialAccount';
+        socialAccountId: string;
+        platform: string;
+        targetId: string | null;
+        syncedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * An article did not go to its website.
+ */
+export type ArticleFailedWebhookEvent = {
+    type: 'article.failed';
+    data: {
+        workspaceId: string;
+        articleId: string;
+        socialAccountId: string;
+        platform: string | null;
+        code: string | null;
+        failedAt: string;
+        reason: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * An article went to its website.
+ */
+export type ArticlePublishedWebhookEvent = {
+    type: 'article.published';
+    data: {
+        workspaceId: string;
+        articleId: string;
+        socialAccountId: string;
+        platform: string | null;
+        permalink: string | null;
+        platformPostId: string;
+        publishedAt: string;
+        siteStatus: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A boost spent its whole total budget. Not sent yet.
+ */
+export type BoostBudgetReachedWebhookEvent = {
+    type: 'boost.budget_reached';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Peal cannot tell whether a boost runs: it may be spending.
+ */
+export type BoostUnconfirmedWebhookEvent = {
+    type: 'boost.unconfirmed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A boost could not be made, and nothing ran.
+ */
+export type BoostFailedWebhookEvent = {
+    type: 'boost.failed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A boost reached its end date.
+ */
+export type BoostEndedWebhookEvent = {
+    type: 'boost.ended';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A boost was stopped for good.
+ */
+export type BoostStoppedWebhookEvent = {
+    type: 'boost.stopped';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A paused boost runs again. Not sent yet.
+ */
+export type BoostResumedWebhookEvent = {
+    type: 'boost.resumed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A boost was paused. Not sent yet.
+ */
+export type BoostPausedWebhookEvent = {
+    type: 'boost.paused';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A boost was made and runs.
+ */
+export type BoostStartedWebhookEvent = {
+    type: 'boost.started';
+    data: {
+        workspaceId: string;
+        postId: string;
+        boostId: string;
+        adAccountId: string;
+        budget: {
+            amount: number;
+            kind: 'total' | 'daily';
+        };
+        committed: number;
+        currency: string;
+        endsAt: string;
+        reason: string | null;
+        state: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A direct message queued in Peal failed to deliver.
+ */
+export type MessageFailedWebhookEvent = {
+    type: 'message.failed';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        conversationId: string;
+        messageId: string;
+        failedAt: string;
+        reason: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * The recipient read direct messages up to the reported watermark.
+ */
+export type MessageReadWebhookEvent = {
+    type: 'message.read';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        conversationId: string;
+        messageId: string;
+        readAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * The platform confirmed delivery of a direct message.
+ */
+export type MessageDeliveredWebhookEvent = {
+    type: 'message.delivered';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        conversationId: string;
+        messageId: string;
+        deliveredAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A direct message went out from Peal.
+ */
+export type MessageSentWebhookEvent = {
+    type: 'message.sent';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        conversationId: string;
+        messageId: string;
+        sentAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Someone sent a direct message to a social account. Not sent yet.
+ */
+export type MessageReceivedWebhookEvent = {
+    type: 'message.received';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        conversationId: string;
+        messageId: string;
+        receivedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Someone mentioned or tagged a connected Instagram, Facebook Page, or LinkedIn Organization account.
+ */
+export type MentionReceivedWebhookEvent = {
+    type: 'mention.received';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+        mentionId: string;
+        mediaId: string | null;
+        commentId: string | null;
+        receivedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A reply to a review went out from Peal.
+ */
+export type ReviewRepliedWebhookEvent = {
+    type: 'review.replied';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        reviewId: string;
+        threadId: string;
+        replyId: string;
+        repliedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Peal read a new review or recommendation on a location or Facebook Page.
+ */
+export type ReviewReceivedWebhookEvent = {
+    type: 'review.received';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        reviewId: string;
+        threadId: string;
+        receivedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A reply to a comment went out from Peal.
+ */
+export type CommentRepliedWebhookEvent = {
+    type: 'comment.replied';
+    data: {
+        workspaceId: string;
+        postId: string | null;
+        socialAccountId: string;
+        commentId: string;
+        threadId: string;
+        replyId: string;
+        permalink: string | null;
+        repliedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Peal read a new comment under a live post.
+ */
+export type CommentReceivedWebhookEvent = {
+    type: 'comment.received';
+    data: {
+        workspaceId: string;
+        postId: string | null;
+        socialAccountId: string;
+        commentId: string;
+        threadId: string;
+        receivedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A file was refused, or could not be read.
+ */
+export type MediaFailedWebhookEvent = {
+    type: 'media.failed';
+    data: {
+        workspaceId: string;
+        mediaId: string;
+        reason: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A file was read, and can go in posts.
+ */
+export type MediaReadyWebhookEvent = {
+    type: 'media.ready';
+    data: {
+        workspaceId: string;
+        mediaId: string;
+        contentType: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A social account's sign-in ends soon, and cannot be renewed.
+ */
+export type SocialAccountExpiringWebhookEvent = {
+    type: 'social_account.expiring';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+        expiresAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A member turned a social account back on.
+ */
+export type SocialAccountEnabledWebhookEvent = {
+    type: 'social_account.enabled';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A member turned a social account off.
+ */
+export type SocialAccountDisabledWebhookEvent = {
+    type: 'social_account.disabled';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A social account's sign-in stopped working.
+ */
+export type SocialAccountReconnectNeededWebhookEvent = {
+    type: 'social_account.reconnect_needed';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A social account was disconnected.
+ */
+export type SocialAccountDisconnectedWebhookEvent = {
+    type: 'social_account.disconnected';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A social account was connected, or connected again.
+ */
+export type SocialAccountConnectedWebhookEvent = {
+    type: 'social_account.connected';
+    data: {
+        workspaceId: string;
+        socialAccountId: string;
+        platform: string;
+        reconnected: boolean;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Changes were asked for on a post that waited.
+ */
+export type PostChangesRequestedWebhookEvent = {
+    type: 'post.changes_requested';
+    data: {
+        workspaceId: string;
+        postId: string;
+        by: 'member' | 'visitor' | 'application';
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post that waited was approved.
+ */
+export type PostApprovedWebhookEvent = {
+    type: 'post.approved';
+    data: {
+        workspaceId: string;
+        postId: string;
+        by: 'member' | 'visitor' | 'application';
+        late: boolean;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post waits for an approval.
+ */
+export type PostApprovalRequestedWebhookEvent = {
+    type: 'post.approval_requested';
+    data: {
+        workspaceId: string;
+        postId: string;
+        scheduledAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Peal could not edit a live post's text.
+ */
+export type PostEditFailedWebhookEvent = {
+    type: 'post.edit_failed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        code: string;
+        failedAt: string;
+        part: number;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A live post's text was edited on a social account's platform.
+ */
+export type PostEditedWebhookEvent = {
+    type: 'post.edited';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        editedAt: string;
+        part: number;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Peal could not delete a post from a social account's platform.
+ */
+export type PostUnpublishFailedWebhookEvent = {
+    type: 'post.unpublish_failed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        code: string;
+        failedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post was deleted from a social account's platform.
+ */
+export type PostUnpublishedWebhookEvent = {
+    type: 'post.unpublished';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        alreadyGone: boolean;
+        removedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Every social account of a post has its result. Not sent yet.
+ */
+export type PostFinishedWebhookEvent = {
+    type: 'post.finished';
+    data: {
+        workspaceId: string;
+        postId: string;
+        finishedAt: string;
+        outcome: string;
+        round: number;
+        targets: Array<{
+            socialAccountId: string;
+            platform: string | null;
+            targetId: string;
+            status: 'published' | 'failed' | 'unconfirmed' | 'cancelled';
+            failureReason: string | null;
+            permalink: string | null;
+        }>;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post, or what was left of it on some social accounts, was cancelled.
+ */
+export type PostCancelledWebhookEvent = {
+    type: 'post.cancelled';
+    data: {
+        workspaceId: string;
+        postId: string;
+        cancelledAt: string;
+        scope: 'post' | 'target';
+        targets: Array<{
+            socialAccountId: string;
+            platform: string | null;
+            targetId: string;
+        }>;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * Peal cannot tell whether a post went live on a social account.
+ */
+export type PostUnconfirmedWebhookEvent = {
+    type: 'post.unconfirmed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        parts: {
+            count: number;
+            live: number;
+        };
+        round: number;
+        attemptedAt: string;
+        reason: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post did not go out on a social account.
+ */
+export type PostFailedWebhookEvent = {
+    type: 'post.failed';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        parts: {
+            count: number;
+            live: number;
+        };
+        round: number;
+        failedAt: string;
+        reason: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post went live on a social account.
+ */
+export type PostPublishedWebhookEvent = {
+    type: 'post.published';
+    data: {
+        workspaceId: string;
+        postId: string;
+        socialAccountId: string;
+        platform: string | null;
+        targetId: string;
+        parts: {
+            count: number;
+            live: number;
+        };
+        round: number;
+        permalink: string | null;
+        publishedAt: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post that waited was taken back to draft.
+ */
+export type PostUnscheduledWebhookEvent = {
+    type: 'post.unscheduled';
+    data: {
+        workspaceId: string;
+        postId: string;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
+/**
+ * A post was given its time, or moved to another time.
+ */
+export type PostScheduledWebhookEvent = {
+    type: 'post.scheduled';
+    data: {
+        workspaceId: string;
+        postId: string;
+        scheduledAt: string;
+        timeZone: string;
+        targets: Array<{
+            socialAccountId: string;
+            platform: string | null;
+            targetId: string;
+        }>;
+    };
+    id: string;
+    timestamp: string;
+    version: 1;
+    workspaceExternalId: null;
+    sample?: true;
+};
+
 export type RateLimited = {
     _tag: 'RateLimited';
     code: 'rate_limited';
