@@ -63,7 +63,9 @@ import {
 } from "#auth/commands.ts";
 import { AuthSessionItemSchema } from "#auth/service.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { savedItemFailureAlert } from "#pages/settings/publishing.ts";
 import { localizePath } from "#routes.ts";
+import { emptyTagDraft, tagDetailsOf } from "#tags/post-tags.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 
@@ -2142,9 +2144,9 @@ const TagCardRow = Html.component({
   },
 }).make({
   init: () => ({
-    editColour: "blue" as const,
+    editColour: emptyTagDraft.colour,
     editing: false,
-    editName: "",
+    editName: emptyTagDraft.name,
     failure: null,
     lastAction: null,
     submitting: false,
@@ -2185,12 +2187,18 @@ const TagCardRow = Html.component({
         );
       }
 
+      const details = tagDetailsOf({ colour: $.model.editColour, name: $.model.editName });
+
+      if (Option.isNone(details)) {
+        return $.model;
+      }
+
       return $.evolve({ failure: null, submitting: true }).run(
         PublishingUI.ChangeTag.make({
           commandId,
           input: {
-            colour: $.model.editColour,
-            name: $.model.editName.trim(),
+            colour: details.value.colour,
+            name: details.value.name,
             tagId: TagId.make($.props.tagId),
             workspaceId: WorkspaceId.make($.props.workspaceId),
           },
@@ -2221,24 +2229,33 @@ const TagCardRow = Html.component({
       );
     },
     Failed: ($, { failure }) => $.evolve({ failure, submitting: false }),
-    SubmittedEdit: ($) =>
-      $.model.submitting || $.model.editName.trim() === ""
-        ? $.model
-        : $.evolve({ failure: null, lastAction: "change" as const, submitting: true }).run(
-            PublishingUI.ChangeTag.make({
-              input: {
-                colour: $.model.editColour,
-                name: $.model.editName.trim(),
-                tagId: TagId.make($.props.tagId),
-                workspaceId: WorkspaceId.make($.props.workspaceId),
-              },
-            }).pipe(
-              Command.match({
-                onFailure: (failure) => TagRowMsg.Failed({ failure }),
-                onSuccess: () => TagRowMsg.Done({ toastKey: "Tags.saved" }),
-              }),
-            ),
-          ),
+    SubmittedEdit: ($) => {
+      if ($.model.submitting) {
+        return $.model;
+      }
+
+      const details = tagDetailsOf({ colour: $.model.editColour, name: $.model.editName });
+
+      if (Option.isNone(details)) {
+        return $.model;
+      }
+
+      return $.evolve({ failure: null, lastAction: "change" as const, submitting: true }).run(
+        PublishingUI.ChangeTag.make({
+          input: {
+            colour: details.value.colour,
+            name: details.value.name,
+            tagId: TagId.make($.props.tagId),
+            workspaceId: WorkspaceId.make($.props.workspaceId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => TagRowMsg.Failed({ failure }),
+            onSuccess: () => TagRowMsg.Done({ toastKey: "Tags.saved" }),
+          }),
+        ),
+      );
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -2259,7 +2276,8 @@ const TagCardRow = Html.component({
 
     return h.div.class("flex min-h-15 flex-col gap-2 px-4 py-3 text-ui").children(
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        savedItemFailureAlert(h, model.failure, {
+          kind: "tag",
           locale: h.props.locale,
           onRetry: (commandId) => TagRowMsg.ClickedRetryCommand({ commandId }),
           tr,
@@ -2288,7 +2306,9 @@ const TagCardRow = Html.component({
                 value: model.editColour,
               }),
               uiButton(h, {
-                disabled: model.submitting || model.editName.trim() === "",
+                disabled:
+                  model.submitting ||
+                  Option.isNone(tagDetailsOf({ colour: model.editColour, name: model.editName })),
                 size: "xs",
                 type: "submit",
                 variant: "brand",
@@ -2356,19 +2376,25 @@ export const TagsSettingsPage = Html.component({
   },
 }).make({
   init: () => ({
-    colour: "blue" as const,
+    colour: emptyTagDraft.colour,
     failure: null,
-    name: "",
+    name: emptyTagDraft.name,
     pendingTagId: null,
     submitting: false,
   }),
   update: {
-    AllocatedTagId: ($, { tagId }) =>
-      $.evolve({ pendingTagId: tagId, submitting: true }).run(
+    AllocatedTagId: ($, { tagId }) => {
+      const details = tagDetailsOf({ colour: $.model.colour, name: $.model.name });
+
+      if (Option.isNone(details)) {
+        return $.evolve({ pendingTagId: null, submitting: false });
+      }
+
+      return $.evolve({ pendingTagId: tagId, submitting: true }).run(
         PublishingUI.CreateTag.make({
           input: {
-            colour: $.model.colour,
-            name: $.model.name.trim(),
+            colour: details.value.colour,
+            name: details.value.name,
             tagId: TagId.make(tagId),
             workspaceId: WorkspaceId.make($.props.workspaceId),
           },
@@ -2378,36 +2404,47 @@ export const TagsSettingsPage = Html.component({
             onSuccess: () => TagsSettingsMsg.Created(),
           }),
         ),
-      ),
+      );
+    },
     ChangedColour: ($, { colour }) => $.evolve({ colour, failure: null }),
     ChangedName: ($, { value }) => $.evolve({ failure: null, name: value }),
-    ClickedRetryCommand: ($, { commandId }) =>
-      $.model.submitting || $.model.pendingTagId === null
-        ? $.model
-        : $.evolve({ failure: null, submitting: true }).run(
-            PublishingUI.CreateTag.make({
-              commandId,
-              input: {
-                colour: $.model.colour,
-                name: $.model.name.trim(),
-                tagId: TagId.make($.model.pendingTagId),
-                workspaceId: WorkspaceId.make($.props.workspaceId),
-              },
-            }).pipe(
-              Command.match({
-                onFailure: (failure) => TagsSettingsMsg.CreateFailed({ failure }),
-                onSuccess: () => TagsSettingsMsg.Created(),
-              }),
-            ),
-          ),
+    ClickedRetryCommand: ($, { commandId }) => {
+      if ($.model.submitting || $.model.pendingTagId === null) {
+        return $.model;
+      }
+
+      const details = tagDetailsOf({ colour: $.model.colour, name: $.model.name });
+
+      if (Option.isNone(details)) {
+        return $.model;
+      }
+
+      return $.evolve({ failure: null, submitting: true }).run(
+        PublishingUI.CreateTag.make({
+          commandId,
+          input: {
+            colour: details.value.colour,
+            name: details.value.name,
+            tagId: TagId.make($.model.pendingTagId),
+            workspaceId: WorkspaceId.make($.props.workspaceId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => TagsSettingsMsg.CreateFailed({ failure }),
+            onSuccess: () => TagsSettingsMsg.Created(),
+          }),
+        ),
+      );
+    },
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     Created: ($) => {
       const tr = createTranslator($.props.locale);
 
       return $.evolve({
+        colour: emptyTagDraft.colour,
         failure: null,
-        name: "",
+        name: emptyTagDraft.name,
         pendingTagId: null,
         submitting: false,
       }).run(
@@ -2420,9 +2457,10 @@ export const TagsSettingsPage = Html.component({
     },
     CreateFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
     SubmittedCreate: ($) => {
-      const trimmed = $.model.name.trim();
-
-      if ($.model.submitting || trimmed === "" || trimmed.length > maxTagNameLength) {
+      if (
+        $.model.submitting ||
+        Option.isNone(tagDetailsOf({ colour: $.model.colour, name: $.model.name }))
+      ) {
         return $.model;
       }
 
@@ -2436,6 +2474,7 @@ export const TagsSettingsPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.shelf);
+    const canSubmit = Option.isSome(tagDetailsOf({ colour: model.colour, name: model.name }));
     const colourOptions = Colour.literals.map((c) => ({
       label: tr.t("Tags.colourName", { colour: c }),
       value: c,
@@ -2444,7 +2483,8 @@ export const TagsSettingsPage = Html.component({
     return uiSettingsPage(
       h,
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        savedItemFailureAlert(h, model.failure, {
+          kind: "tag",
           locale: h.props.locale,
           onRetry: (commandId) => TagsSettingsMsg.ClickedRetryCommand({ commandId }),
           tr,
@@ -2453,7 +2493,7 @@ export const TagsSettingsPage = Html.component({
       uiSettingsGroup(
         h,
         {
-          description: tr.t("Tags.description"),
+          description: `${tr.t("Tags.description")} ${tr.t("Tags.nameHint", { max: maxTagNameLength })}`,
           title: tr.t("Tags.createTitle"),
         },
         uiSettingsCard(
@@ -2483,14 +2523,14 @@ export const TagsSettingsPage = Html.component({
                     id: "tag-colour",
                     onChange: (value) =>
                       TagsSettingsMsg.ChangedColour({
-                        colour: Option.getOrElse(decodeColour(value), () => "blue" as const),
+                        colour: Option.getOrElse(decodeColour(value), () => emptyTagDraft.colour),
                       }),
                     options: colourOptions,
                     value: model.colour,
                   }),
                 ),
                 uiButton(h, {
-                  disabled: model.submitting || model.name.trim() === "",
+                  disabled: model.submitting || !canSubmit,
                   size: "sm",
                   type: "submit",
                   variant: "brand",
