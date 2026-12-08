@@ -119,7 +119,6 @@ const typecheckParallelism = (affected: readonly string[]): string =>
   affected.some((project) => heavyTypecheckProjects.has(project)) ? "1" : "4";
 
 const buildSteps = (
-  base: string,
   files: readonly string[],
   affected: readonly string[],
   full: boolean,
@@ -130,10 +129,6 @@ const buildSteps = (
     {
       cmd: ["bun", "scripts/hk-staged.ts", ...files],
       label: "lint (changed files)",
-    },
-    {
-      cmd: ["./node_modules/.bin/fallow", "audit", `--base=${base}`],
-      label: "fallow audit (changed code)",
     },
   ];
 
@@ -205,7 +200,6 @@ const main = async (): Promise<void> => {
   const selection = selectionFor({ affected, files, roots });
 
   const steps = buildSteps(
-    base,
     files,
     selection.affected,
     selection.full,

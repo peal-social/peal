@@ -221,8 +221,6 @@ updates:
         patterns:
           - ultracite
           - "@shadcn/lint"
-          # Dead code, cycles, duplication and complexity (.fallowrc.jsonc).
-          - fallow
       dev-tooling:
         patterns:
           - nx

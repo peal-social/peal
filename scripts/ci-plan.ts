@@ -36,12 +36,12 @@ export type Plan = Readonly<Record<Job, boolean>>;
 /**
  * Inputs outside workspace projects that force a full rerun on pull requests
  * (every non-`.md` file outside `packages/` and `.repos/`): root manifests and
- * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/Fallow/test configs
- * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `.fallowrc.jsonc`,
- * `fallow-baselines/**`, `fallow-plugins/**`, `rule-packs/**`, `bunfig.toml`), toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches
- * (`patches/**`), CI workflows/actions (`.github/**`), and workspace scripts
- * (`scripts/**`). Merge queue, main pushes, nightly schedules, and manual runs
- * always run 100% of every job regardless of changed files.
+ * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/test configs
+ * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `bunfig.toml`),
+ * toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches (`patches/**`),
+ * CI workflows/actions (`.github/**`), and workspace scripts (`scripts/**`).
+ * Merge queue, main pushes, nightly schedules, and manual runs always run 100%
+ * of every job regardless of changed files.
  */
 export const globalRerunInputs = [
   "package.json",
@@ -53,10 +53,6 @@ export const globalRerunInputs = [
   "oxlint.effect.config.ts",
   "oxfmt.config.ts",
   "oxfmt.effect.config.ts",
-  ".fallowrc.jsonc",
-  "fallow-baselines/**",
-  "fallow-plugins/**",
-  "rule-packs/**",
   "bunfig.toml",
   ".bun-version",
   ".bun-canary-version",

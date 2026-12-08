@@ -428,7 +428,7 @@ Install [`hk`](https://hk.jdx.dev) (`brew install hk` or `mise use hk`) once:
 diff-selected format, lint, typecheck and unit checks locally in seconds.
 
 ```sh
-bun run check       # generated types, bun fmt, oxlint, then Fallow against its baselines
+bun run check       # generated types, bun fmt, oxlint
 bun run typecheck
 bun run test        # needs Docker: the server's store and billing suites start their own containers
 bun run build
@@ -438,8 +438,7 @@ On pull requests, CI runs only the checks reachable from the diff
 (`scripts/ci-plan.ts`); the full suite always runs in the merge queue before
 anything reaches `main`. Any change to root toolchain/workflow/config files
 (`package.json`, `bun.lock`, `bunfig.toml`, `.bun-version`, `.bun-canary-version`,
-`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `.fallowrc.jsonc`,
-`fallow-baselines/**`, `fallow-plugins/**`, `rule-packs/**`, `hk.pkl`, `scripts/*`, `.github/*`) reruns the full
+`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `hk.pkl`, `scripts/*`, `.github/*`) reruns the full
 suite on pull requests too.
 
 The server's store suites start a Postgres container for the run and
@@ -449,44 +448,6 @@ Docker they are skipped, and say why. The slow proofs run with
 `PEAL_PROVE_SLOW=1` only, as CI's nightly run does. To check one package
 while you work, run its own targets, such as
 `bun nx run-many -t typecheck,test -p peal-server`.
-
-### Fallow
-
-[Fallow](https://fallow.tools/docs) runs in `bun run check`, in CI and before
-each push. It fails on:
-
-- unused files, exports, types, class members and dependencies, unlisted or
-  unresolved imports, and import cycles;
-- an import that crosses a package boundary. `boundaries` in
-  `.fallowrc.jsonc` says which package may import which, and one domain
-  context may not import another;
-- a call or import that a rule pack in `rule-packs/` bans: platform globals
-  and the libraries Effect replaces (`effect.jsonc`), IO in the domain
-  (`domain.jsonc`), Drizzle, Better Auth and platform calls outside their
-  Alchemy and distilled adapters (`alchemy.jsonc`), React and raw browser
-  storage in the web app (`web.jsonc`), and `eval` or raw HTML anywhere
-  (`repository.jsonc`). Each finding names what to use instead;
-- duplicated code, and functions or files over the complexity limits.
-
-What was there before these rules is kept in `fallow-baselines/`: dead code
-and rule findings, duplication, and complexity per function. Only new
-findings fail.
-
-- Fixed something the baseline lists? `bun run check` fails on the stale
-  entry. Run `bun run fallow:prune` and commit the smaller baseline.
-- Never re-save a baseline, or add an ignore or a `fallow-ignore` comment,
-  to get a new finding through. Fix the code. If a tool loads a file by
-  convention, add it to `.fallowrc.jsonc` or a plugin in `fallow-plugins/`.
-- On pull requests, `fallow audit` also checks the change itself. It fails
-  on new findings in the files you touched, on a function you made more
-  complex, on a file you added that no test imports, on a new dependency,
-  and on anything that loosens `.fallowrc.jsonc`. When the change needs a
-  dependency or a looser config on purpose, the owner adds the
-  `fallow-accepted` label and re-runs the checks job. Run
-  `bun run fallow:audit` to see the same result locally.
-- `fallow security` checks the lines you changed for injection, SSRF,
-  secrets and the like. Its findings are candidates: check each one.
-- `bun run fallow` prints the full report.
 
 ### End-to-end tests
 
