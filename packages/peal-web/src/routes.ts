@@ -115,6 +115,9 @@ export const AppRoute = Route.union({
   Signup: Route.make("/signup", {
     search: {
       email: optionalString,
+      error: optionalString,
+      from: optionalString,
+      invitation: optionalString,
       next: optionalString,
     },
   }),

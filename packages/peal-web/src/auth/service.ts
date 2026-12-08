@@ -4,6 +4,8 @@ import type { ConsentAnswer } from "#auth/consent-scopes.ts";
 import { confirmationResultOf } from "#auth/email-confirmation.ts";
 import type { ConfirmationResult } from "#auth/email-confirmation.ts";
 import { isOAuthRedirect } from "#auth/oauth-redirect.ts";
+import { signUpInvitationHeader } from "#auth/sign-in-settings.ts";
+import { signedInAtSignUp } from "#auth/sign-up-answer.ts";
 
 const signedQueryParameterNameParam = "ba_param";
 
@@ -210,6 +212,7 @@ export interface AuthServiceShape {
     readonly selected: boolean;
   }) => Effect.Effect<{ readonly redirectUri: string | null }, AuthError>;
   readonly requestPasswordReset: (input: {
+    readonly captchaToken?: string;
     readonly email: string;
     readonly redirectTo: string;
   }) => Effect.Effect<void, AuthError>;
@@ -222,13 +225,24 @@ export interface AuthServiceShape {
     readonly token: Redacted.Redacted<string>;
   }) => Effect.Effect<void, AuthError>;
   readonly signInEmail: (input: {
+    readonly captchaToken?: string;
     readonly email: string;
     readonly password: Redacted.Redacted<string>;
   }) => Effect.Effect<SignInOutcome, AuthError>;
+  readonly signInWithProvider: (input: {
+    readonly callbackURL: string;
+    readonly errorCallbackURL: string;
+    readonly invitationId?: string | null;
+    readonly newUserCallbackURL?: string;
+    readonly providerId: "google" | "oidc";
+    readonly requestSignUp?: boolean;
+  }) => Effect.Effect<{ readonly redirectUrl: string }, AuthError>;
   readonly signOut: Effect.Effect<void, AuthError>;
   readonly signUpEmail: (input: {
     readonly callbackURL: string;
+    readonly captchaToken?: string;
     readonly email: string;
+    readonly invitationId?: string | null;
     readonly name: string;
     readonly password: Redacted.Redacted<string>;
   }) => Effect.Effect<SignUpOutcome, AuthError>;
@@ -260,6 +274,7 @@ const defaultSsrService: AuthServiceShape = {
   revokeOtherSessions: Effect.fail(ssrUnavailable),
   revokeSession: () => Effect.fail(ssrUnavailable),
   signInEmail: () => Effect.fail(ssrUnavailable),
+  signInWithProvider: () => Effect.fail(ssrUnavailable),
   signOut: Effect.void,
   signUpEmail: () => Effect.fail(ssrUnavailable),
   updateLocale: () => Effect.fail(ssrUnavailable),
@@ -316,7 +331,10 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
           path: string,
           payload: Readonly<Record<string, unknown>>,
           fallbackCode: string,
-          options?: { readonly withOAuthQuery?: boolean },
+          options?: {
+            readonly headers?: Readonly<Record<string, string>>;
+            readonly withOAuthQuery?: boolean;
+          },
         ) => {
           const oauthQuery =
             options?.withOAuthQuery === true ? buildSignedOAuthQuery(readSearch()) : undefined;
@@ -325,10 +343,17 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
               ? { ...payload, oauth_query: oauthQuery }
               : payload;
 
-          return executeJson(
-            HttpClientRequest.post(`/api/auth${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-            fallbackCode,
+          let req = HttpClientRequest.post(`/api/auth${path}`).pipe(
+            HttpClientRequest.bodyJsonUnsafe(body),
           );
+
+          if (options?.headers !== undefined) {
+            for (const [key, value] of Object.entries(options.headers)) {
+              req = req.pipe(HttpClientRequest.setHeader(key, value));
+            }
+          }
+
+          return executeJson(req, fallbackCode);
         };
 
         return {
@@ -507,10 +532,15 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
               }),
             ),
 
-          requestPasswordReset: ({ email, redirectTo }) =>
-            postAuth("/request-password-reset", { email, redirectTo }, "RESET_REQUEST_FAILED").pipe(
-              Effect.asVoid,
-            ),
+          requestPasswordReset: ({ captchaToken, email, redirectTo }) =>
+            postAuth(
+              "/request-password-reset",
+              { email, redirectTo },
+              "RESET_REQUEST_FAILED",
+              captchaToken !== undefined && captchaToken !== ""
+                ? { headers: { "x-captcha-response": captchaToken } }
+                : undefined,
+            ).pipe(Effect.asVoid),
 
           resetPassword: ({ newPassword, token }) =>
             postAuth(
@@ -545,7 +575,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
               ),
             ),
 
-          signInEmail: ({ email, password }) =>
+          signInEmail: ({ captchaToken, email, password }) =>
             postAuth(
               "/sign-in/email",
               {
@@ -553,7 +583,12 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
                 password: Redacted.value(password),
               },
               "unexpected",
-              { withOAuthQuery: true },
+              {
+                ...(captchaToken !== undefined && captchaToken !== ""
+                  ? { headers: { "x-captcha-response": captchaToken } }
+                  : {}),
+                withOAuthQuery: true,
+              },
             ).pipe(
               Effect.flatMap((res): Effect.Effect<SignInOutcome, AuthError> => {
                 if (!res.ok) {
@@ -578,10 +613,67 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
               }),
             ),
 
+          signInWithProvider: ({
+            callbackURL,
+            errorCallbackURL,
+            invitationId,
+            newUserCallbackURL,
+            providerId,
+            requestSignUp,
+          }) =>
+            postAuth(
+              "/sign-in/oauth2",
+              {
+                callbackURL,
+                disableRedirect: true,
+                errorCallbackURL,
+                ...(newUserCallbackURL === undefined ? {} : { newUserCallbackURL }),
+                providerId,
+                ...(requestSignUp === undefined ? {} : { requestSignUp }),
+              },
+              "PROVIDER_FAILED",
+              {
+                ...(invitationId !== undefined && invitationId !== null
+                  ? { headers: { [signUpInvitationHeader]: invitationId } }
+                  : {}),
+                withOAuthQuery: true,
+              },
+            ).pipe(
+              Effect.flatMap((res) => {
+                if (!res.ok) {
+                  return Effect.fail(
+                    toAuthErrorFromResponse(res.body, res.status, "PROVIDER_FAILED"),
+                  );
+                }
+
+                const redirectUrl = extractRedirectUrl(res.body);
+
+                return redirectUrl === undefined
+                  ? Effect.fail(
+                      AuthError.make({
+                        code: "PROVIDER_FAILED",
+                        message: "Provider sign-in returned no redirect URL.",
+                        status: res.status,
+                      }),
+                    )
+                  : Effect.succeed({ redirectUrl });
+              }),
+            ),
+
           signOut: postAuth("/sign-out", {}, "SIGN_OUT_FAILED").pipe(Effect.asVoid),
 
-          signUpEmail: ({ callbackURL, email, name, password }) =>
-            postAuth(
+          signUpEmail: ({ callbackURL, captchaToken, email, invitationId, name, password }) => {
+            const headers: Record<string, string> = {};
+
+            if (captchaToken !== undefined && captchaToken !== "") {
+              headers["x-captcha-response"] = captchaToken;
+            }
+
+            if (invitationId !== undefined && invitationId !== null) {
+              headers[signUpInvitationHeader] = invitationId;
+            }
+
+            return postAuth(
               "/sign-up/email",
               {
                 callbackURL,
@@ -590,7 +682,10 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
                 password: Redacted.value(password),
               },
               "unexpected",
-              { withOAuthQuery: true },
+              {
+                ...(Object.keys(headers).length === 0 ? {} : { headers }),
+                withOAuthQuery: true,
+              },
             ).pipe(
               Effect.flatMap((res): Effect.Effect<SignUpOutcome, AuthError> => {
                 if (!res.ok) {
@@ -601,21 +696,26 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
 
                 const data = Option.getOrUndefined(decodeSignUpData(res.body));
                 const redirectUrl = extractRedirectUrl(res.body);
+                const signedInUser =
+                  data?.user?.id !== undefined
+                    ? signedInAtSignUp({
+                        token: data.token ?? null,
+                        user: { id: data.user.id },
+                      })
+                    : Option.none<string>();
 
-                if (
-                  redirectUrl !== undefined ||
-                  (data?.token !== undefined && data.token !== null && data.token !== "")
-                ) {
+                if (redirectUrl !== undefined || Option.isSome(signedInUser)) {
                   return Effect.succeed({
                     _tag: "SignedIn" as const,
                     ...(redirectUrl === undefined ? {} : { redirectUrl }),
-                    userId: data?.user?.id ?? null,
+                    userId: Option.getOrNull(signedInUser),
                   });
                 }
 
                 return Effect.succeed({ _tag: "NeedsConfirmation" as const });
               }),
-            ),
+            );
+          },
 
           updateLocale: ({ locale }) =>
             postAuth("/update-user", { locale }, "UPDATE_USER_FAILED").pipe(

@@ -4,9 +4,10 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import { Command, Query, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Toaster } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
 import { AccessUI, ReviewVisitorUI } from "#api/domain-ui.ts";
-import { SignOutCommand } from "#app-context.ts";
+import { ShowToastCommand, SignInSettingsQuery, SignOutCommand } from "#app-context.ts";
 import { AuthCommandsLayer, AuthOAuthConsentCommand } from "#auth/commands.ts";
 import { personKeyOf } from "#auth/person-storage.ts";
 import { AuthError, AuthService, buildSignedOAuthQuery, isSafeRedirectUrl } from "#auth/service.ts";
@@ -45,6 +46,17 @@ describe("AuthService & Effect UI auth/router commands", () => {
 
         const layer = Layer.mergeAll(
           TestHost.layer(),
+          Query.layer(),
+          SignInSettingsQuery.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                signInProviders: [],
+                signUp: "open" as const,
+                turnstileSiteKey: null,
+              }),
+            ),
+          ),
+          ShowToastCommand.layer.pipe(Layer.provide(Toaster.layer)),
           AuthCommandsLayer.pipe(
             Layer.provide(Layer.mergeAll(mockAuth, mem.layer, FetchHttpClient.layer)),
           ),
@@ -86,6 +98,17 @@ describe("AuthService & Effect UI auth/router commands", () => {
 
       const layer = Layer.mergeAll(
         TestHost.layer(),
+        Query.layer(),
+        SignInSettingsQuery.toLayer(
+          Effect.succeed(() =>
+            Effect.succeed({
+              signInProviders: [],
+              signUp: "open" as const,
+              turnstileSiteKey: null,
+            }),
+          ),
+        ),
+        ShowToastCommand.layer.pipe(Layer.provide(Toaster.layer)),
         AuthCommandsLayer.pipe(
           Layer.provide(Layer.mergeAll(mockAuth, mem.layer, FetchHttpClient.layer)),
         ),
