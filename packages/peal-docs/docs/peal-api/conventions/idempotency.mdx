@@ -16,7 +16,7 @@ Networks drop between request and response. Peal checks each `Idempotency-Key` a
 
 Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/api/v1/*` request (`POST`, `PUT`, `PATCH`, `DELETE`). Generate one key per intended mutation and reuse that exact key across retries.
 
-A repeated key does not give back the first answer. Peal runs the operation again, and the operations that read the key, such as `posts.create`, `posts.edit` or `ads.updateCampaign`, then apply the change once and answer as the first call did. Others apply it again: sending `contacts.create` or `labels.create` twice under one key can make two.
+A repeated key does not give back the first answer. Peal runs the operation again, and the operations that read the key, such as `posts.create` or `posts.edit`, then apply the change once and answer from the post's current state. Others apply it again: sending `contacts.create` or `labels.create` twice under one key can make two.
 
 | Request sent                                                         | Within 30 days | API behavior                                               |
 | -------------------------------------------------------------------- | -------------- | ---------------------------------------------------------- |

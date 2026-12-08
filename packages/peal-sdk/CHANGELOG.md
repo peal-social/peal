@@ -62,7 +62,8 @@ updated before it compiles.
   its reason when it is an `Error`, and otherwise with an `AbortError`
   whose `cause` is the reason.
 - A call given its own `fetch` is sent once, with no time limit, and a
-  dropped connection comes back as the error that fetch threw. A call given
+  dropped connection comes back as the error that fetch threw. It still runs
+  the hooks, the key, the version headers and the path check. A call given
   its own `client` is that client's in every respect: no retries, hooks,
   key, idempotency key, version headers, path check or error classes.
 - A POST sent without an `idempotency-key` gets a random one. A bulk
