@@ -42,3 +42,19 @@ export const nextPageHref = (
 
   return `${pathname}?${query.toString()}`;
 };
+
+/**
+ * Reads a non-negative integer offset from a console `after` search parameter
+ * (for offset-paged HTTP staff routes like `/staff/users?offset=`).
+ */
+export const offsetOfCursor = (value: SearchParameter): number => {
+  const cursor = afterOf(value);
+
+  if (cursor === undefined || !/^\d+$/u.test(cursor)) {
+    return 0;
+  }
+
+  const parsed = Number.parseInt(cursor, 10);
+
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+};

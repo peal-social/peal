@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { afterOf, nextPageHref, queryOf } from "#staff/paging.ts";
+import { afterOf, nextPageHref, offsetOfCursor, queryOf } from "#staff/paging.ts";
 
 describe("the console's lists", () => {
   it("reads a search's text, trimmed, and nothing for blank or repeated parameters", () => {
@@ -22,5 +22,13 @@ describe("the console's lists", () => {
         status: "failed",
       }),
     ).toBe("/admin/workspaces/ws_1?status=failed&after=abc");
+  });
+
+  it("parses non-negative integer offsets from the after parameter and defaults others to 0", () => {
+    expect(offsetOfCursor("30")).toBe(30);
+    expect(offsetOfCursor("0")).toBe(0);
+    expect(offsetOfCursor(undefined)).toBe(0);
+    expect(offsetOfCursor("not-a-number")).toBe(0);
+    expect(offsetOfCursor("-10")).toBe(0);
   });
 });

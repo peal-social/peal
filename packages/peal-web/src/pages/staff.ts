@@ -18,14 +18,28 @@ import {
 
 export type StaffSection =
   | { readonly _tag: "System" }
-  | { readonly _tag: "Workspaces"; readonly workspaceId: string | null }
-  | { readonly _tag: "Users"; readonly query: string }
+  | {
+      readonly _tag: "Workspaces";
+      readonly after?: string | undefined;
+      readonly workspaceId: string | null;
+    }
+  | {
+      readonly _tag: "Users";
+      readonly after?: string | undefined;
+      readonly query: string;
+      readonly userId?: string | null | undefined;
+    }
   | { readonly _tag: "ShortLinks"; readonly code: string | null }
   | { readonly _tag: "BillingAccounts" }
   | { readonly _tag: "ContractRequests" }
-  | { readonly _tag: "Audit" }
+  | {
+      readonly _tag: "Audit";
+      readonly after?: string | undefined;
+      readonly staffId?: string | undefined;
+      readonly targetId?: string | undefined;
+    }
   | { readonly _tag: "RateLimits" }
-  | { readonly _tag: "Legal" };
+  | { readonly _tag: "Legal"; readonly after?: string | undefined };
 
 export const renderStaffConsole = <Msg>(
   h: Html.H<Msg>,
@@ -80,8 +94,15 @@ export const renderStaffConsole = <Msg>(
         h,
         { ...signOutOpt, locale, pathname: "/admin/users", title: tr.t("Staff.nav.users"), user },
         StaffUsersPage(h, {
-          key: "staff-users",
-          props: { initialQuery: section.query, locale },
+          key: `staff-users-${section.userId ?? "index"}-${section.after ?? "0"}`,
+          props: {
+            ...(section.after === undefined ? {} : { initialAfter: section.after }),
+            initialQuery: section.query,
+            ...(section.userId === undefined || section.userId === null
+              ? {}
+              : { initialUserId: section.userId }),
+            locale,
+          },
         }),
       );
     }
@@ -135,7 +156,14 @@ export const renderStaffConsole = <Msg>(
       return staffShell(
         h,
         { ...signOutOpt, locale, pathname: "/admin/audit", title: tr.t("Staff.nav.audit"), user },
-        StaffAuditPage(h, { key: "staff-audit", props: { locale } }),
+        StaffAuditPage(h, {
+          key: `staff-audit-${section.staffId ?? ""}-${section.targetId ?? ""}`,
+          props: {
+            ...(section.staffId === undefined ? {} : { initialStaffId: section.staffId }),
+            ...(section.targetId === undefined ? {} : { initialTargetId: section.targetId }),
+            locale,
+          },
+        }),
       );
     }
 

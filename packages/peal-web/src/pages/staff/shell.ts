@@ -1,15 +1,20 @@
 import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
-import type { View } from "effect/ui";
+import type { Query, View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { LogOut, Shield } from "lucide";
 import { icon } from "peal-ui/effect/icon";
 import { uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import { uiSidebarItem, uiSidebarSection } from "peal-ui/effect/workspace/sidebar";
+import type { AnyReadFailure } from "#api/ui-errors.ts";
 import { SignOutCommand } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
+import type { Locale } from "#routes.ts";
+import { staffReadFailureAlert } from "#staff/errors.ts";
+import { afterOf, nextPageHref } from "#staff/paging.ts";
 
 export const StaffLocaleSchema = Schema.Literals(["en", "fr"]);
 
@@ -150,4 +155,59 @@ export const staffShell = <Msg, R = never>(
           ),
       ),
     );
+};
+
+/**
+ * Shared footer for cursor-paged staff infinite lists (`StaffAuditPage`,
+ * `StaffLegalPage`, `StaffWorkspaceWebhooksPanel`):
+ * - Surfaces `more._tag === "Failed"` via `staffReadFailureAlert` with retry
+ * - Renders `Posts.List.loadMore` button for `$.loadMore(...)`
+ * - Renders a bookmarkable cursor link via `afterOf` + `nextPageHref`
+ */
+export const staffInfiniteFooter = <Msg, E extends AnyReadFailure>(
+  h: Html.H<Msg>,
+  options: {
+    readonly kept?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly lastCursor: string | null | undefined;
+    readonly locale: Locale;
+    readonly more: Query.More<E>;
+    readonly olderLabel: string;
+    readonly onLoadMore: Msg;
+    readonly pathname: string;
+    readonly tr: Translator;
+    readonly waiting: boolean;
+  },
+) => {
+  const { kept, lastCursor, locale, more, olderLabel, onLoadMore, pathname, tr, waiting } = options;
+
+  if (more._tag === "Failed") {
+    return staffReadFailureAlert(h, more.error, {
+      locale,
+      onRetry: onLoadMore,
+      tr,
+    });
+  }
+
+  if (more._tag !== "Available" && more._tag !== "Loading") {
+    return null;
+  }
+
+  const cursor = afterOf(lastCursor ?? undefined);
+  const href =
+    cursor === undefined ? null : nextPageHref(localizePath(pathname, locale), cursor, kept);
+
+  return h.div.class("flex flex-wrap items-center justify-center gap-2").children(
+    uiButton(h, {
+      disabled: waiting || more._tag === "Loading",
+      onPress: onLoadMore,
+      size: "sm",
+      variant: "outline",
+    }).children(tr.t("Posts.List.loadMore")),
+    href !== null &&
+      uiLinkButton(h, {
+        href,
+        size: "xs",
+        variant: "ghost",
+      }).children(olderLabel),
+  );
 };

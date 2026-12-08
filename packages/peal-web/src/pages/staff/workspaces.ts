@@ -1,5 +1,4 @@
 import { Effect, Option, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -16,15 +15,26 @@ import {
   uiCard,
   uiEmptyState,
   uiInput,
+  uiLinkButton,
   uiListFrame,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { AccessStaffUI, ShortLinksStaffUI, WebhooksStaffUI } from "#api/domain-ui.ts";
-import { StaffUsersQuery } from "#api/staff-queries.ts";
-import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { StaffUserDetailQuery, StaffUsersQuery } from "#api/staff-queries.ts";
+import { browserStaff, staffPost } from "#api/staff.ts";
+import { loadAnew, ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { StaffLocaleSchema as LocaleSchema } from "#pages/staff/shell.ts";
+import { StaffLocaleSchema as LocaleSchema, staffInfiniteFooter } from "#pages/staff/shell.ts";
+import { localizePath } from "#routes.ts";
+import {
+  classifyStaffFailure,
+  staffActionErrorAlert,
+  staffCommandFailureAlert,
+  StaffErrorKeySchema,
+  staffHttpErrorAlert,
+  staffReadFailureAlert,
+} from "#staff/errors.ts";
+import { nextPageHref, offsetOfCursor, queryOf } from "#staff/paging.ts";
 import { shortLinkCodeOf } from "#staff/short-link-code.ts";
 
 const decodeStaffReason = Schema.decodeUnknownOption(StaffReason);
@@ -88,8 +98,7 @@ const StaffWorkspaceWebhooksPanel = Html.component({
         Option.match(AsyncResult.value(h.queries.endpoints), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.endpoints)
-              ? readFailureAlert(h, readFailureOf(h.queries.endpoints), {
-                  fallbackKey: "Refusals.unknown",
+              ? staffReadFailureAlert(h, h.queries.endpoints, {
                   locale: h.props.locale,
                   onRetry: StaffWorkspaceWebhooksMsg.ClickedRetry(),
                   tr,
@@ -104,7 +113,7 @@ const StaffWorkspaceWebhooksPanel = Html.component({
             );
 
             return list.length === 0
-              ? uiEmptyState(h, { title: "No webhook endpoints" })
+              ? uiEmptyState(h, { title: tr.t("Staff.workspace.noWebhook") })
               : uiListFrame(
                   h,
                   ...list.map((ep) =>
@@ -123,8 +132,7 @@ const StaffWorkspaceWebhooksPanel = Html.component({
       uiCard(h).children(
         h.h2.class("mb-2 text-sm font-medium text-foreground").children("Webhook deliveries"),
         AsyncResult.isFailure(h.queries.deliveries) &&
-          readFailureAlert(h, readFailureOf(h.queries.deliveries), {
-            fallbackKey: "Refusals.unknown",
+          staffReadFailureAlert(h, h.queries.deliveries, {
             locale: h.props.locale,
             onRetry: StaffWorkspaceWebhooksMsg.ClickedRetry(),
             tr,
@@ -134,7 +142,7 @@ const StaffWorkspaceWebhooksPanel = Html.component({
             AsyncResult.isFailure(h.queries.deliveries) ? null : uiSkeleton(h, "h-16 w-full"),
           onSome: (page) =>
             page.items.length === 0
-              ? uiEmptyState(h, { title: "No webhook deliveries" })
+              ? uiEmptyState(h, { title: tr.t("Staff.workspace.noDelivery") })
               : h.div.class("flex flex-col gap-3").children(
                   uiListFrame(
                     h,
@@ -149,15 +157,16 @@ const StaffWorkspaceWebhooksPanel = Html.component({
                         ),
                     ),
                   ),
-                  page.more._tag === "Available" &&
-                    h.div.class("flex justify-center").children(
-                      uiButton(h, {
-                        disabled: h.queries.deliveries.waiting,
-                        onPress: StaffWorkspaceWebhooksMsg.ClickedLoadMore(),
-                        size: "sm",
-                        variant: "outline",
-                      }).children(tr.t("Posts.List.loadMore")),
-                    ),
+                  staffInfiniteFooter(h, {
+                    lastCursor: page.pages.at(-1)?.cursor,
+                    locale: h.props.locale,
+                    more: page.more,
+                    olderLabel: tr.t("Staff.workspace.nextDeliveries"),
+                    onLoadMore: StaffWorkspaceWebhooksMsg.ClickedLoadMore(),
+                    pathname: `/admin/workspaces/${encodeURIComponent(h.props.workspaceId)}`,
+                    tr,
+                    waiting: h.queries.deliveries.waiting,
+                  }),
                 ),
         }),
       ),
@@ -269,7 +278,7 @@ const StaffWorkspaceDetail = Html.component({
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        staffCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => StaffWorkspacesMsg.ClickedRetryGrant({ commandId }),
           tr,
@@ -277,8 +286,7 @@ const StaffWorkspaceDetail = Html.component({
       Option.match(AsyncResult.value(h.queries.oversight), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.oversight)
-            ? readFailureAlert(h, readFailureOf(h.queries.oversight), {
-                fallbackKey: "Refusals.unknown",
+            ? staffReadFailureAlert(h, h.queries.oversight, {
                 locale: h.props.locale,
                 tr,
               })
@@ -359,9 +367,9 @@ export const StaffWorkspacesPage = Html.component({
     GrantSucceeded: ($) => $.model,
     SubmittedGrant: ($) => $.model,
     SubmittedLookup: ($) => {
-      const next = $.model.draftLookup.trim();
+      const next = queryOf($.model.draftLookup);
 
-      return next === "" ? $.model : $.evolve({ activeLookup: next });
+      return next === undefined ? $.model : $.evolve({ activeLookup: next });
     },
   },
   view: (h, model) => {
@@ -542,7 +550,7 @@ const StaffShortLinkDetail = Html.component({
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        staffCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => StaffShortLinkMsg.ClickedRetryCommand({ commandId }),
           tr,
@@ -550,7 +558,7 @@ const StaffShortLinkDetail = Html.component({
       Option.match(AsyncResult.value(h.queries.oversight), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.oversight)
-            ? readFailureAlert(h, readFailureOf(h.queries.oversight), {
+            ? staffReadFailureAlert(h, h.queries.oversight, {
                 fallbackKey: "Staff.errors.linkGone",
                 locale: h.props.locale,
                 tr,
@@ -606,6 +614,9 @@ const StaffShortLinkDetail = Html.component({
                             size: "sm",
                           }).children("Re-enable link"),
                     ),
+                    h.p
+                      .class("mt-2 text-xs text-muted-foreground")
+                      .children(tr.t("Staff.actionReason.hint")),
                   ),
           }),
       }),
@@ -650,7 +661,9 @@ export const StaffShortLinksPage = Html.component({
       const parsed = decodeShortCode(shortLinkCodeOf($.model.draftCode));
 
       return Option.isNone(parsed)
-        ? $.evolve({ validationError: "Enter a valid short link code or URL." })
+        ? $.evolve({
+            validationError: createTranslator($.props.locale).t("Staff.shortLinks.notACode"),
+          })
         : $.evolve({ activeCode: parsed.value, validationError: null });
     },
   },
@@ -694,61 +707,185 @@ export const StaffShortLinksPage = Html.component({
 // 8. Staff Users (/admin/users & /admin/users/:userId)
 // ---------------------------------------------------------------------------
 
+const AccountActionSchema = Schema.Literals([
+  "ban",
+  "unban",
+  "impersonate",
+  "sign-out",
+  "resend-confirmation",
+  "reset-two-step",
+]);
+
+const StaffUserDetailMsg = UiSchema.TaggedEnum({
+  ClickedRetry: {},
+});
+
+const retryStaffUserDetailCmd = Command.make(
+  "StaffUsers/RetryDetail",
+  { args: Schema.Struct({ userId: Schema.String }) },
+  ({ userId }) => StaffUserDetailQuery.invalidate({ userId }),
+);
+
+const StaffUserDetailPanel = Html.component({
+  message: StaffUserDetailMsg,
+  model: Schema.Struct({}),
+  name: "StaffUserDetailPanel",
+  props: Schema.Struct({
+    locale: LocaleSchema,
+    userId: Schema.String,
+  }),
+  queries: {
+    detail: {
+      args: ({ props }) => ({ userId: props.userId }),
+      query: StaffUserDetailQuery,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    ClickedRetry: ($) =>
+      $.run(retryStaffUserDetailCmd.make({ userId: $.props.userId }).pipe(Command.asNoop)),
+  },
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+
+    return Option.match(AsyncResult.value(h.queries.detail), {
+      onNone: () =>
+        AsyncResult.isFailure(h.queries.detail)
+          ? staffHttpErrorAlert(h, h.queries.detail, {
+              locale: h.props.locale,
+              onRetry: StaffUserDetailMsg.ClickedRetry(),
+              tr,
+            })
+          : uiSkeleton(h, "h-24 w-full"),
+      onSome: (account) =>
+        uiCard(h).children(
+          h.div
+            .class("flex flex-wrap items-center justify-between gap-2")
+            .children(
+              h.span
+                .class("text-sm font-medium text-foreground")
+                .children(account.email ?? account.userId),
+              h.div
+                .class("flex items-center gap-1.5")
+                .children(
+                  account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+                  uiBadge(
+                    h,
+                    `${tr.t("Staff.users.twoStep")}: ${tr.t("Staff.users.yesNo", { value: String(account.twoStepEnabled) })}`,
+                    "secondary",
+                  ),
+                ),
+            ),
+          h.dl
+            .class("mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3")
+            .children(
+              h.div.children(
+                h.dt.class("text-muted-foreground").children(tr.t("Staff.users.id")),
+                h.dd.class("font-mono text-foreground").children(account.userId),
+              ),
+              h.div.children(
+                h.dt.class("text-muted-foreground").children(tr.t("Staff.users.sessions")),
+                h.dd.class("font-mono text-foreground").children(String(account.openSessions)),
+              ),
+              h.div.children(
+                h.dt.class("text-muted-foreground").children(tr.t("Staff.users.signInMethods")),
+                h.dd
+                  .class("font-mono text-foreground")
+                  .children(
+                    account.signInMethods.length === 0 ? "—" : account.signInMethods.join(", "),
+                  ),
+              ),
+            ),
+          account.banReason !== null &&
+            h.p
+              .class("mt-2 text-xs text-muted-foreground")
+              .children(`${tr.t("Staff.users.banned")}: ${account.banReason}`),
+          account.workspaces.length > 0 &&
+            h.div.class("mt-3 flex flex-col gap-1").children(
+              h.span
+                .class("text-xs font-medium text-muted-foreground")
+                .children(tr.t("Staff.users.workspacesTitle")),
+              h.div.class("flex flex-wrap gap-1.5").children(
+                ...account.workspaces.map((ws) =>
+                  uiLinkButton(h, {
+                    href: localizePath(`/admin/workspaces/${ws.workspaceId}`, h.props.locale),
+                    size: "xs",
+                    variant: "outline",
+                  }).children(`${ws.name} (${ws.role})`),
+                ),
+              ),
+            ),
+        ),
+    });
+  },
+});
+
 const StaffUsersMsg = UiSchema.TaggedEnum({
   ActionDone: { message: Schema.String },
-  ActionFailed: { message: Schema.String },
+  ActionFailed: { errorKey: StaffErrorKeySchema, errorTag: Schema.NullOr(Schema.String) },
   ChangedQuery: { value: Schema.String },
   ChangedReason: { value: Schema.String },
   ClickedAccountAction: {
-    action: Schema.Literals([
-      "ban",
-      "unban",
-      "impersonate",
-      "sign-out",
-      "resend-confirmation",
-      "reset-two-step",
-    ]),
+    action: AccountActionSchema,
     userId: Schema.String,
   },
+  ClickedCloseDetail: {},
+  ClickedFirstPage: {},
+  ClickedInspectUser: { userId: Schema.String },
+  ClickedNextPage: { nextOffset: Schema.Int },
+  ClickedRetry: {},
   SubmittedSearch: {},
 });
+
+const AccountActionResponseSchema = Schema.Struct({});
+
+const retryStaffUsersCmd = Command.make(
+  "StaffUsers/Retry",
+  { args: Schema.Struct({ offset: Schema.Int, query: Schema.String }) },
+  ({ offset, query }) => StaffUsersQuery.invalidate(offset > 0 ? { offset, query } : { query }),
+);
 
 const staffAccountActionCmd = Command.make(
   "StaffUsers/AccountAction",
   {
     args: Schema.Struct({
-      action: Schema.Literals([
-        "ban",
-        "unban",
-        "impersonate",
-        "sign-out",
-        "resend-confirmation",
-        "reset-two-step",
-      ]),
+      action: AccountActionSchema,
+      locale: LocaleSchema,
+      offset: Schema.Int,
+      query: Schema.String,
       reason: Schema.String,
       userId: Schema.String,
     }),
   },
-  ({ action, reason, userId }) =>
-    Effect.gen(function* runAction() {
-      const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.post(
-        `/api/staff/users/${encodeURIComponent(userId)}/${action}`,
-      ).pipe(HttpClientRequest.bodyJsonUnsafe({ reason }));
-      const res = yield* client.execute(req);
-
-      if (res.status < 200 || res.status >= 300) {
-        return StaffUsersMsg.ActionFailed({
-          message: `Action ${action} answered ${String(res.status)}.`,
-        });
-      }
-
-      return StaffUsersMsg.ActionDone({ message: `Action "${action}" completed for ${userId}.` });
+  ({ action, locale, offset, query, reason, userId }) =>
+    staffPost(browserStaff(), {
+      body: action === "ban" ? { expiresAt: null, reason } : { reason },
+      path: `users/${encodeURIComponent(userId)}/${action}`,
+      success: AccountActionResponseSchema,
     }).pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.orElseSucceed(() =>
-        StaffUsersMsg.ActionFailed({ message: `Could not complete ${action}.` }),
+      Effect.tap(() =>
+        Effect.all([
+          StaffUsersQuery.invalidate(offset > 0 ? { offset, query } : { query }),
+          StaffUserDetailQuery.invalidate({ userId }),
+        ]),
       ),
+      Effect.match({
+        onFailure: (failure) => {
+          const { key, tag } = classifyStaffFailure(failure);
+
+          return StaffUsersMsg.ActionFailed({ errorKey: key, errorTag: tag });
+        },
+        onSuccess: () => {
+          if (action === "impersonate") {
+            loadAnew(localizePath("/", locale));
+          }
+
+          return StaffUsersMsg.ActionDone({
+            message: `Action "${action}" completed for ${userId}.`,
+          });
+        },
+      }),
     ),
 );
 
@@ -757,55 +894,122 @@ export const StaffUsersPage = Html.component({
   model: Schema.Struct({
     activeQuery: Schema.String,
     draftQuery: Schema.String,
-    error: Schema.NullOr(Schema.String),
+    errorKey: Schema.NullOr(StaffErrorKeySchema),
+    errorTag: Schema.NullOr(Schema.String),
+    offset: Schema.Int,
     reason: Schema.String,
+    selectedUserId: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
+    validationError: Schema.NullOr(Schema.String),
   }),
   name: "StaffUsersPage",
   props: Schema.Struct({
+    initialAfter: Schema.optionalKey(Schema.String),
     initialQuery: Schema.String,
+    initialUserId: Schema.optionalKey(Schema.String),
     locale: LocaleSchema,
   }),
   queries: {
     users: {
-      args: ({ model }) => ({ query: model.activeQuery }),
+      args: ({ model }) =>
+        model.offset > 0
+          ? { offset: model.offset, query: model.activeQuery }
+          : { query: model.activeQuery },
       query: StaffUsersQuery,
     },
   },
 }).make({
-  init: ($) => ({
-    activeQuery: $.props.initialQuery,
-    draftQuery: $.props.initialQuery,
-    error: null,
-    reason: "",
-    submitting: false,
-  }),
+  init: ($) => {
+    const cleaned = queryOf($.props.initialQuery) ?? "";
+
+    return {
+      activeQuery: cleaned,
+      draftQuery: cleaned,
+      errorKey: null,
+      errorTag: null,
+      offset: offsetOfCursor($.props.initialAfter),
+      reason: "",
+      selectedUserId: $.props.initialUserId ?? null,
+      submitting: false,
+      validationError: null,
+    };
+  },
   update: {
     ActionDone: ($, { message }) =>
-      $.evolve({ error: null, reason: "", submitting: false }).run(
+      $.evolve({
+        errorKey: null,
+        errorTag: null,
+        reason: "",
+        submitting: false,
+        validationError: null,
+      }).run(
         ShowToastCommand.make({ id: "staff-user-action", title: message, type: "success" }).pipe(
           Command.asNoop,
         ),
       ),
-    ActionFailed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    ActionFailed: ($, { errorKey, errorTag }) =>
+      $.evolve({ errorKey, errorTag, submitting: false, validationError: null }),
     ChangedQuery: ($, { value }) => $.evolve({ draftQuery: value }),
-    ChangedReason: ($, { value }) => $.evolve({ error: null, reason: value }),
+    ChangedReason: ($, { value }) =>
+      $.evolve({ errorKey: null, errorTag: null, reason: value, validationError: null }),
     ClickedAccountAction: ($, { action, userId }) => {
-      if ($.model.reason.trim() === "") {
-        return $.evolve({ error: "Provide a staff reason before acting on an account." });
+      const reason = decodeStaffReason($.model.reason);
+
+      if (Option.isNone(reason)) {
+        return $.evolve({
+          validationError: "Provide a staff reason before acting on an account.",
+        });
       }
 
-      return $.evolve({ error: null, submitting: true }).run(
-        staffAccountActionCmd.make({ action, reason: $.model.reason.trim(), userId }),
+      return $.evolve({
+        errorKey: null,
+        errorTag: null,
+        submitting: true,
+        validationError: null,
+      }).run(
+        staffAccountActionCmd.make({
+          action,
+          locale: $.props.locale,
+          offset: $.model.offset,
+          query: $.model.activeQuery,
+          reason: reason.value,
+          userId,
+        }),
       );
     },
-    SubmittedSearch: ($) => $.evolve({ activeQuery: $.model.draftQuery.trim() }),
+    ClickedCloseDetail: ($) => $.evolve({ selectedUserId: null }),
+    ClickedFirstPage: ($) => $.evolve({ offset: 0 }),
+    ClickedInspectUser: ($, { userId }) => $.evolve({ selectedUserId: userId }),
+    ClickedNextPage: ($, { nextOffset }) => $.evolve({ offset: nextOffset }),
+    ClickedRetry: ($) =>
+      $.run(
+        retryStaffUsersCmd
+          .make({ offset: $.model.offset, query: $.model.activeQuery })
+          .pipe(Command.asNoop),
+      ),
+    SubmittedSearch: ($) =>
+      $.evolve({
+        activeQuery: queryOf($.model.draftQuery) ?? "",
+        offset: 0,
+      }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
     return h.div.class("flex flex-col gap-4").children(
-      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      model.validationError !== null &&
+        uiAlert(h, { description: model.validationError, variant: "destructive" }),
+      model.errorKey !== null &&
+        staffActionErrorAlert(
+          h,
+          { errorKey: model.errorKey, tag: model.errorTag },
+          { locale: h.props.locale, tr },
+        ),
+      // Audit & impersonation disclosures (Code du travail L1222-4 / GDPR transparency).
+      uiAlert(h, {
+        description: `${tr.t("Staff.accountActions.reasonHint")} ${tr.t("Staff.accountActions.impersonate.description")}`,
+        title: tr.t("Staff.accountActions.title"),
+      }),
       uiCard(h).children(
         h.form
           .on("submit", () => StaffUsersMsg.SubmittedSearch(), { preventDefault: true })
@@ -813,7 +1017,7 @@ export const StaffUsersPage = Html.component({
           .children(
             uiInput(h, {
               onUpdate: (value) => StaffUsersMsg.ChangedQuery({ value }),
-              placeholder: "Search by email or name",
+              placeholder: tr.t("Staff.users.searchLabel"),
               type: "text",
               value: model.draftQuery,
             }),
@@ -825,64 +1029,141 @@ export const StaffUsersPage = Html.component({
             }),
             uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
+        h.p
+          .class("mt-2 text-xs text-muted-foreground")
+          .children(tr.t("Staff.accountActions.ban.description")),
       ),
+      model.selectedUserId !== null &&
+        h.div.class("flex flex-col gap-2").children(
+          h.div.class("flex justify-end").children(
+            uiButton(h, {
+              onPress: StaffUsersMsg.ClickedCloseDetail(),
+              size: "xs",
+              variant: "ghost",
+            }).children(tr.t("Staff.users.back")),
+          ),
+          StaffUserDetailPanel(h, {
+            key: `staff-user-detail-${model.selectedUserId}`,
+            props: { locale: h.props.locale, userId: model.selectedUserId },
+          }),
+        ),
       Option.match(AsyncResult.value(h.queries.users), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.users)
-            ? uiAlert(h, { description: "Could not load accounts.", variant: "destructive" })
+            ? staffHttpErrorAlert(h, h.queries.users, {
+                locale: h.props.locale,
+                onRetry: StaffUsersMsg.ClickedRetry(),
+                tr,
+              })
             : uiSkeleton(h, "h-24 w-full"),
         onSome: (page) =>
           page.items.length === 0
-            ? uiEmptyState(h, { title: "No matching accounts" })
-            : uiListFrame(
-                h,
-                ...page.items.map((account) =>
-                  h.div
-                    .key(account.userId)
-                    .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
-                    .children(
-                      h.div
-                        .class("flex flex-col gap-0.5")
-                        .children(
-                          h.span
-                            .class("font-medium text-foreground")
-                            .children(account.email ?? account.userId),
-                          h.span
-                            .class("font-mono text-muted-foreground")
-                            .children(`${account.userId} · ${account.name ?? "—"}`),
+            ? uiEmptyState(h, { title: tr.t("Staff.users.none") })
+            : h.div.class("flex flex-col gap-3").children(
+                uiListFrame(
+                  h,
+                  ...page.items.map((account) =>
+                    h.div
+                      .key(account.userId)
+                      .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
+                      .children(
+                        h.div
+                          .class("flex flex-col gap-0.5")
+                          .children(
+                            h.span
+                              .class("font-medium text-foreground")
+                              .children(account.email ?? account.userId),
+                            h.span
+                              .class("font-mono text-muted-foreground")
+                              .children(`${account.userId} · ${account.name ?? "—"}`),
+                          ),
+                        h.div.class("flex flex-wrap items-center gap-1.5").children(
+                          account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+                          uiButton(h, {
+                            onPress: StaffUsersMsg.ClickedInspectUser({ userId: account.userId }),
+                            size: "xs",
+                            variant: "ghost",
+                          }).children(tr.t("Staff.workspaces.open")),
+                          uiButton(h, {
+                            disabled: model.submitting,
+                            onPress: StaffUsersMsg.ClickedAccountAction({
+                              action: account.banned ? "unban" : "ban",
+                              userId: account.userId,
+                            }),
+                            size: "xs",
+                            variant: account.banned ? "outline" : "destructive",
+                          }).children(
+                            account.banned
+                              ? tr.t("Staff.accountActions.unban.open")
+                              : tr.t("Staff.accountActions.ban.open"),
+                          ),
+                          uiButton(h, {
+                            disabled: model.submitting,
+                            onPress: StaffUsersMsg.ClickedAccountAction({
+                              action: "impersonate",
+                              userId: account.userId,
+                            }),
+                            size: "xs",
+                            variant: "outline",
+                          }).children(tr.t("Staff.accountActions.impersonate.open")),
+                          !account.emailVerified &&
+                            uiButton(h, {
+                              disabled: model.submitting,
+                              onPress: StaffUsersMsg.ClickedAccountAction({
+                                action: "resend-confirmation",
+                                userId: account.userId,
+                              }),
+                              size: "xs",
+                              variant: "outline",
+                            }).children("Resend confirmation"),
+                          uiButton(h, {
+                            disabled: model.submitting,
+                            onPress: StaffUsersMsg.ClickedAccountAction({
+                              action: "sign-out",
+                              userId: account.userId,
+                            }),
+                            size: "xs",
+                            variant: "outline",
+                          }).children("Sign out"),
+                          uiButton(h, {
+                            disabled: model.submitting,
+                            onPress: StaffUsersMsg.ClickedAccountAction({
+                              action: "reset-two-step",
+                              userId: account.userId,
+                            }),
+                            size: "xs",
+                            variant: "outline",
+                          }).children("Reset 2FA"),
                         ),
-                      h.div.class("flex flex-wrap items-center gap-1.5").children(
-                        account.banned && uiBadge(h, "Banned", "destructive"),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: account.banned ? "unban" : "ban",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: account.banned ? "outline" : "destructive",
-                        }).children(account.banned ? "Unban" : "Ban"),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: "sign-out",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Sign out"),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: "reset-two-step",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Reset 2FA"),
                       ),
-                    ),
+                  ),
                 ),
+                (model.offset > 0 || page.nextOffset !== null) &&
+                  h.div.class("flex flex-wrap items-center justify-center gap-2").children(
+                    model.offset > 0 &&
+                      uiButton(h, {
+                        onPress: StaffUsersMsg.ClickedFirstPage(),
+                        size: "sm",
+                        variant: "outline",
+                      }).children(tr.t("Staff.search.clear")),
+                    page.nextOffset !== null &&
+                      uiButton(h, {
+                        disabled: h.queries.users.waiting,
+                        onPress: StaffUsersMsg.ClickedNextPage({ nextOffset: page.nextOffset }),
+                        size: "sm",
+                        variant: "outline",
+                      }).children(tr.t("Staff.users.more")),
+                    page.nextOffset !== null &&
+                      uiLinkButton(h, {
+                        href: nextPageHref(
+                          localizePath("/admin/users", h.props.locale),
+                          String(page.nextOffset),
+                          { q: queryOf(model.activeQuery) },
+                        ),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(`#${String(page.nextOffset)}`),
+                  ),
               ),
       }),
     );

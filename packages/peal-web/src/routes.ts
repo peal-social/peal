@@ -39,6 +39,7 @@ export const localizePath = (pathname: string, locale: Locale): string => {
 const optionalString = Schema.optionalKey(Schema.String);
 
 const frSearchKeys = [
+  "after",
   "answer",
   "channel",
   "client_id",
@@ -57,9 +58,11 @@ const frSearchKeys = [
   "q",
   "reconnect",
   "scope",
+  "staffId",
   "state",
   "status",
   "tab",
+  "targetId",
   "token",
   "user_code",
   "view",
@@ -68,6 +71,7 @@ const frSearchKeys = [
 type FrSearchKey = (typeof frSearchKeys)[number];
 
 const frSearchSchema: Record<FrSearchKey, typeof optionalString> = {
+  after: optionalString,
   answer: optionalString,
   channel: optionalString,
   client_id: optionalString,
@@ -86,9 +90,11 @@ const frSearchSchema: Record<FrSearchKey, typeof optionalString> = {
   q: optionalString,
   reconnect: optionalString,
   scope: optionalString,
+  staffId: optionalString,
   state: optionalString,
   status: optionalString,
   tab: optionalString,
+  targetId: optionalString,
   token: optionalString,
   user_code: optionalString,
   view: optionalString,
@@ -207,9 +213,10 @@ export const AppRoute = Route.union({
   AdminWorkspaces: Route.make("/admin/workspaces"),
   AdminWorkspaceDetail: Route.make("/admin/workspaces/:workspaceId", {
     params: { workspaceId: Schema.String },
+    search: { after: optionalString },
   }),
   AdminUsers: Route.make("/admin/users", {
-    search: { q: optionalString },
+    search: { after: optionalString, q: optionalString },
   }),
   AdminUserDetail: Route.make("/admin/users/:userId", {
     params: { userId: Schema.String },
@@ -219,10 +226,12 @@ export const AppRoute = Route.union({
   }),
   AdminBillingAccounts: Route.make("/admin/billing-accounts"),
   AdminContractRequests: Route.make("/admin/contract-requests"),
-  AdminAudit: Route.make("/admin/audit"),
+  AdminAudit: Route.make("/admin/audit", {
+    search: { after: optionalString, staffId: optionalString, targetId: optionalString },
+  }),
   AdminRateLimits: Route.make("/admin/rate-limits"),
   AdminLegal: Route.make("/admin/legal", {
-    search: { answer: optionalString },
+    search: { after: optionalString, answer: optionalString },
   }),
   AdminNotFound: Route.make("/admin/*"),
 
