@@ -12,6 +12,7 @@ import type { ClientMeta } from "./generated/core/types.gen.ts";
 import { Peal } from "./generated/sdk.gen.ts";
 import { apiVersion } from "./generated/version.ts";
 import { addIdempotencyKey } from "./idempotency.ts";
+import { hasPathValues, refuseDotSegments } from "./path-guard.ts";
 import { isReplaySafeMethod, recordSettings, retryingFetch } from "./retry.ts";
 import { sdkVersion } from "./version.ts";
 
@@ -245,6 +246,14 @@ export const createPeal = (options: PealOptions = {}): Peal => {
   }
 
   client.setConfig({
+    // A path value that is empty, `.` or `..` is refused before sending.
+    requestValidator: async (resolved) => {
+      if (hasPathValues(resolved)) {
+        refuseDotSegments(resolved.path);
+      }
+
+      return await Promise.resolve(resolved);
+    },
     fetch: retryingFetch({
       defaults: { maxRetries, timeoutMs },
       fetch: options.fetch,
