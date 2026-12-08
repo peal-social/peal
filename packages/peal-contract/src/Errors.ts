@@ -124,7 +124,7 @@ export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReuse
   {
     httpApiStatus: 409,
     description:
-      "This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.",
+      "This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.",
   },
 ) {}
 
@@ -630,7 +630,7 @@ export const commandHeaders = {
   "idempotency-key": Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)).annotate({
       description:
-        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.",
+        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.",
     }),
   ),
 };

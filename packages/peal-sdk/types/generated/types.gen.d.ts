@@ -10263,7 +10263,7 @@ export type SocialAccountsDisconnectData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10371,7 +10371,7 @@ export type SocialAccountsRenameData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10431,7 +10431,7 @@ export type SocialAccountsDisableData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10487,7 +10487,7 @@ export type SocialAccountsEnableData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10658,7 +10658,7 @@ export type SocialAccountsClearDefaultsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10766,7 +10766,7 @@ export type SocialAccountsSetDefaultsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10830,7 +10830,7 @@ export type SocialAccountsSetMessagesData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -10858,7 +10858,7 @@ export type SocialAccountsSetMessagesErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesUnavailable | IdempotencyKeyReused;
     /**
@@ -11078,7 +11078,7 @@ export type LookupsCreateYouTubePlaylistData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11150,7 +11150,7 @@ export type LookupsCreatePinterestBoardData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11272,7 +11272,7 @@ export type ConnectStartData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11344,7 +11344,7 @@ export type ConnectCallbackData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11416,7 +11416,7 @@ export type ConnectChooseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11488,7 +11488,7 @@ export type ConnectSecretData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11610,7 +11610,7 @@ export type OauthAppsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11668,7 +11668,7 @@ export type OauthAppsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11776,7 +11776,7 @@ export type OauthAppsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11886,7 +11886,7 @@ export type ConnectLinksCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -11948,7 +11948,7 @@ export type ConnectLinksRevokeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12116,7 +12116,7 @@ export type MediaCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12146,7 +12146,7 @@ export type MediaCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -12186,7 +12186,7 @@ export type MediaImportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12216,7 +12216,7 @@ export type MediaImportErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -12260,7 +12260,7 @@ export type MediaDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12372,7 +12372,7 @@ export type MediaDescribeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12492,7 +12492,7 @@ export type MediaCompleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12556,7 +12556,7 @@ export type MediaPrepareData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12680,7 +12680,7 @@ export type PostsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12710,7 +12710,7 @@ export type PostsCreateErrors = {
      */
     404: WorkspaceNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
      */
     409: IdempotencyKeyReused | DuplicatePost | PostNotRecyclable | TooManyRecyclingRules | SlotTaken | QueueHasNoRoom;
     /**
@@ -12754,7 +12754,7 @@ export type PostsBulkImportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12868,7 +12868,7 @@ export type PostsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -12980,7 +12980,7 @@ export type PostsEditData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13012,7 +13012,7 @@ export type PostsEditErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Where the post stands (`status`) does not allow this (`action`). | Another post (`postId`) already sends the same content to this social account within 23 hours. Retry with `allowDuplicate: true` in the request body to publish it anyway. | Another post holds this time of the queue. Pick another time. | The queue has no free time within a year: it has no times, or every one is held.
      */
     409: IdempotencyKeyReused | InvalidTransition | DuplicatePost | SlotTaken | QueueHasNoRoom;
     /**
@@ -13056,7 +13056,7 @@ export type PostsCopyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13084,7 +13084,7 @@ export type PostsCopyErrors = {
      */
     404: WorkspaceNotFound | PostNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -13116,7 +13116,7 @@ export type PostsScheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13188,7 +13188,7 @@ export type PostsSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13256,7 +13256,7 @@ export type PostsUnscheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13316,7 +13316,7 @@ export type PostsCancelData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13428,7 +13428,7 @@ export type PostsTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13492,7 +13492,7 @@ export type PostsRetryData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13552,7 +13552,7 @@ export type PostsRetryTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13613,7 +13613,7 @@ export type PostsConfirmTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13678,7 +13678,7 @@ export type PostsDropTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13739,7 +13739,7 @@ export type PostsEditLiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13808,7 +13808,7 @@ export type PostsUnpublishData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13869,7 +13869,7 @@ export type PostsUnpinTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13930,7 +13930,7 @@ export type PostsPinTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -13991,7 +13991,7 @@ export type PostsSetCommentsEnabledData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14056,7 +14056,7 @@ export type PostsUpdateTargetMetadataData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14121,7 +14121,7 @@ export type PostsApproveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14189,7 +14189,7 @@ export type PostsRejectData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14253,7 +14253,7 @@ export type ValidatePostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14311,7 +14311,7 @@ export type ValidatePostLengthData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14369,7 +14369,7 @@ export type ValidateMediaData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14485,7 +14485,7 @@ export type ApprovalsSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14652,7 +14652,7 @@ export type QueuesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14678,7 +14678,7 @@ export type QueuesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
     /**
@@ -14714,7 +14714,7 @@ export type QueuesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14822,7 +14822,7 @@ export type QueuesReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -14996,7 +14996,7 @@ export type QueuesReshuffleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15108,7 +15108,7 @@ export type RecyclingCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15134,7 +15134,7 @@ export type RecyclingCreateErrors = {
      */
     404: WorkspaceNotFound | PostNotFound | QueueNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The post cannot repeat: it is a draft, waits for an approval, was cancelled, already repeats, or a rule made it. | The workspace already has the maximum number of active or paused recycling rules: stop one first.
      */
     409: IdempotencyKeyReused | PostNotRecyclable | TooManyRecyclingRules;
     /**
@@ -15226,7 +15226,7 @@ export type RecyclingUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15294,7 +15294,7 @@ export type RecyclingPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15354,7 +15354,7 @@ export type RecyclingResumeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15422,7 +15422,7 @@ export type RecyclingStopData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15528,7 +15528,7 @@ export type FeedsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15554,7 +15554,7 @@ export type FeedsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | The workspace follows as many feeds as it may: remove one first.
      */
     409: IdempotencyKeyReused | TooManyFeeds;
     /**
@@ -15594,7 +15594,7 @@ export type FeedsPreviewData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15656,7 +15656,7 @@ export type FeedsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15764,7 +15764,7 @@ export type FeedsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15828,7 +15828,7 @@ export type FeedsMoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15892,7 +15892,7 @@ export type FeedsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -15948,7 +15948,7 @@ export type FeedsResumeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16106,7 +16106,7 @@ export type TagsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16132,7 +16132,7 @@ export type TagsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
     /**
@@ -16168,7 +16168,7 @@ export type TagsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16276,7 +16276,7 @@ export type TagsReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16390,7 +16390,7 @@ export type SignaturesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16416,7 +16416,7 @@ export type SignaturesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
     /**
@@ -16452,7 +16452,7 @@ export type SignaturesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16560,7 +16560,7 @@ export type SignaturesReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16674,7 +16674,7 @@ export type SocialAccountSetsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16700,7 +16700,7 @@ export type SocialAccountSetsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReused | NameInUse | LimitReached;
     /**
@@ -16740,7 +16740,7 @@ export type SocialAccountSetsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -16848,7 +16848,7 @@ export type SocialAccountSetsReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -17021,7 +17021,7 @@ export type LinksSetDefaultData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -17693,7 +17693,7 @@ export type AnalyticsSyncExternalPostsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -19690,7 +19690,7 @@ export type AdsDisconnectAccountData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -19808,7 +19808,7 @@ export type AdsStopSpendingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -19871,7 +19871,7 @@ export type AdsAllowSpendingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -19942,7 +19942,7 @@ export type AdsBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -19972,7 +19972,7 @@ export type AdsBoostErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -20134,7 +20134,7 @@ export type AdsPauseBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20197,7 +20197,7 @@ export type AdsResumeBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20260,7 +20260,7 @@ export type AdsStopBoostData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20386,7 +20386,7 @@ export type AdsCreateCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20416,7 +20416,7 @@ export type AdsCreateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -20637,7 +20637,7 @@ export type AdsCreateStandaloneAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20667,7 +20667,7 @@ export type AdsCreateStandaloneAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -20707,7 +20707,7 @@ export type AdsBulkSetCampaignStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20737,7 +20737,7 @@ export type AdsBulkSetCampaignStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -20777,7 +20777,7 @@ export type AdsDeleteCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20917,7 +20917,7 @@ export type AdsUpdateCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -20952,7 +20952,7 @@ export type AdsUpdateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -20992,7 +20992,7 @@ export type AdsSetCampaignStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21027,7 +21027,7 @@ export type AdsSetCampaignStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -21067,7 +21067,7 @@ export type AdsDuplicateCampaignData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21102,7 +21102,7 @@ export type AdsDuplicateCampaignErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -21293,7 +21293,7 @@ export type AdsCreateAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21323,7 +21323,7 @@ export type AdsCreateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -21363,7 +21363,7 @@ export type AdsDeleteAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21503,7 +21503,7 @@ export type AdsUpdateAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21538,7 +21538,7 @@ export type AdsUpdateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -21578,7 +21578,7 @@ export type AdsSetAdSetStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21613,7 +21613,7 @@ export type AdsSetAdSetStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -21653,7 +21653,7 @@ export type AdsDuplicateAdSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21688,7 +21688,7 @@ export type AdsDuplicateAdSetErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -21784,7 +21784,7 @@ export type AdsDismissAlertData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -21916,7 +21916,7 @@ export type AdsDeleteAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22056,7 +22056,7 @@ export type AdsUpdateAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22091,7 +22091,7 @@ export type AdsUpdateAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -22131,7 +22131,7 @@ export type AdsSetAdStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22166,7 +22166,7 @@ export type AdsSetAdStatusErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -22206,7 +22206,7 @@ export type AdsDuplicateAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22241,7 +22241,7 @@ export type AdsDuplicateAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -22501,7 +22501,7 @@ export type AdsCreativesCreateCreativeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22567,7 +22567,7 @@ export type AdsCreativesDeleteCreativeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22707,7 +22707,7 @@ export type AdsCreativesUpdateCreativeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22849,7 +22849,7 @@ export type AdsCreativesUploadAdImageData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -22986,7 +22986,7 @@ export type AdsCreativesUploadAdVideoData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23052,7 +23052,7 @@ export type AdsCreativesDeleteAdVideoData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23124,7 +23124,7 @@ export type AdsCreativesGenerateAdPreviewData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23417,7 +23417,7 @@ export type AdsCreativesCreateAdsReportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23604,7 +23604,7 @@ export type AdsCreativesCreateStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23662,7 +23662,7 @@ export type AdsCreativesDeleteStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23776,7 +23776,7 @@ export type AdsCreativesUpdateStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23839,7 +23839,7 @@ export type AdsCreativesConfirmStagedChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -23874,7 +23874,7 @@ export type AdsCreativesConfirmStagedChangeErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -23910,7 +23910,7 @@ export type AdsCreativesRestageChangeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24315,7 +24315,7 @@ export type AdsTargetingEstimateReachData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24381,7 +24381,7 @@ export type AdsTargetingEstimateBidPricingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24518,7 +24518,7 @@ export type AdsTargetingCreateAudienceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24584,7 +24584,7 @@ export type AdsTargetingDeleteAudienceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24724,7 +24724,7 @@ export type AdsTargetingUpdateAudienceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24795,7 +24795,7 @@ export type AdsTargetingRemoveAudienceUsersData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24866,7 +24866,7 @@ export type AdsTargetingAddAudienceUsersData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -24937,7 +24937,7 @@ export type AdsTargetingAddAudienceCompaniesData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25151,7 +25151,7 @@ export type AdsLeadsCreateLeadFormData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25217,7 +25217,7 @@ export type AdsLeadsDeleteLeadFormData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25433,7 +25433,7 @@ export type AdsLeadsCreateTestLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25504,7 +25504,7 @@ export type AdsLeadsDeleteTestLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25653,7 +25653,7 @@ export type AdsLeadsDeleteLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25725,7 +25725,7 @@ export type AdsLeadsUpdateLeadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25796,7 +25796,7 @@ export type AdsLeadsCreateMessagingAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25826,7 +25826,7 @@ export type AdsLeadsCreateMessagingAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -25866,7 +25866,7 @@ export type AdsLeadsCreateCallAdData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -25896,7 +25896,7 @@ export type AdsLeadsCreateCallAdErrors = {
      */
     404: WorkspaceNotFound | AdAccountNotFound | AdObjectNotFound;
     /**
-     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
+     * The ad account's sign-in token was rejected by its ad network. A member must reconnect the ad account. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | This server does not spend on this ad network: its operator has not turned spending on for it, or the network is read only. | The ad network does not let this ad account run ads now (`status`). Resolve the issue at the network first. | No owner has allowed this ad account to spend through Peal. An owner must set a monthly spending ceiling first. | Another workspace holds this ad account's spending at the network. Its owner must stop spending there first. | The boost would exceed the ad account's monthly spending ceiling in `month`: `committed` is already counted there and `requested` is what this boost asks. | This boost id already names another boost. Use a new boost id.
      */
     409: AdReconnectNeeded | IdempotencyKeyReused | SpendingUnavailable | AccountUnusable | SpendingOff | HeldElsewhere | CeilingExceeded | BoostExists;
     /**
@@ -26004,7 +26004,7 @@ export type AdsLeadsUpdateAdTrackingTagsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26143,7 +26143,7 @@ export type TrackingTagsCreateTrackingTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26214,7 +26214,7 @@ export type TrackingTagsUpdateTrackingTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26505,7 +26505,7 @@ export type ConversionEventsSendConversionEventsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26720,7 +26720,7 @@ export type CommentsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26751,7 +26751,7 @@ export type CommentsReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused;
     /**
@@ -26791,7 +26791,7 @@ export type CommentsUnhideData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26835,7 +26835,7 @@ export type CommentsUnhideErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
     /**
@@ -26867,7 +26867,7 @@ export type CommentsHideData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26911,7 +26911,7 @@ export type CommentsHideErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
     /**
@@ -26943,7 +26943,7 @@ export type CommentsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -26987,7 +26987,7 @@ export type CommentsRemoveErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
     /**
@@ -27019,7 +27019,7 @@ export type CommentsUnlikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27063,7 +27063,7 @@ export type CommentsUnlikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
     /**
@@ -27095,7 +27095,7 @@ export type CommentsLikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27139,7 +27139,7 @@ export type CommentsLikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
     /**
@@ -27171,7 +27171,7 @@ export type CommentsUnpinData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27215,7 +27215,7 @@ export type CommentsUnpinErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused;
     /**
@@ -27247,7 +27247,7 @@ export type CommentsPinData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27291,7 +27291,7 @@ export type CommentsPinErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot pin or unpin comments on this platform now (reconnect it, or only TikTok Business supports pinning). | Another pin or unpin action on this comment is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | PinUnavailable | PinPending | IdempotencyKeyReused;
     /**
@@ -27323,7 +27323,7 @@ export type CommentsSetModerationStatusData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27358,7 +27358,7 @@ export type CommentsSetModerationStatusErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | The social account cannot hide, unhide or delete this comment now. | Another moderation action on this comment is already on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ModerationUnavailable | ModerationPending | IdempotencyKeyReused;
     /**
@@ -27394,7 +27394,7 @@ export type CommentsPrivateReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27429,7 +27429,7 @@ export type CommentsPrivateReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This comment cannot receive a private reply: it is the account's own comment, gone, or older than the 7-day window. | Direct messages are turned off for this social account: turn them on first. | The social account cannot send a private reply now: reconnect it, or this platform does not support private replies. | A private reply for this comment has already been sent or is on its way. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: PrivateReplyNotPossible | MessagesOff | PrivateReplyUnavailable | PrivateReplyExists | IdempotencyKeyReused;
     /**
@@ -27469,7 +27469,7 @@ export type CommentsReopenData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27513,7 +27513,7 @@ export type CommentsReopenErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -27545,7 +27545,7 @@ export type CommentsArchiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27589,7 +27589,7 @@ export type CommentsArchiveErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -27621,7 +27621,7 @@ export type CommentsConfirmData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27656,7 +27656,7 @@ export type CommentsConfirmErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound | ReplyNotFound;
     /**
-     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: NotUnconfirmed | IdempotencyKeyReused;
     /**
@@ -27759,7 +27759,7 @@ export type CommentAutomationsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27785,7 +27785,7 @@ export type CommentAutomationsCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * A comment automation with this id already exists with different settings. | This workspace already has the maximum number of active or paused comment automations; delete one first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: AutomationExists | TooManyAutomations | IdempotencyKeyReused;
     /**
@@ -27825,7 +27825,7 @@ export type CommentAutomationsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27856,7 +27856,7 @@ export type CommentAutomationsDeleteErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -27943,7 +27943,7 @@ export type CommentAutomationsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -27974,7 +27974,7 @@ export type CommentAutomationsUpdateErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: AutomationOver | IdempotencyKeyReused;
     /**
@@ -28014,7 +28014,7 @@ export type CommentAutomationsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28045,7 +28045,7 @@ export type CommentAutomationsPauseErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: AutomationOver | IdempotencyKeyReused;
     /**
@@ -28077,7 +28077,7 @@ export type CommentAutomationsResumeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28108,7 +28108,7 @@ export type CommentAutomationsResumeErrors = {
      */
     404: WorkspaceNotFound | AutomationNotFound;
     /**
-     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This comment automation has already ended and can no longer be changed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: AutomationOver | IdempotencyKeyReused;
     /**
@@ -28202,7 +28202,7 @@ export type InboxPostsUnlikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28242,7 +28242,7 @@ export type InboxPostsUnlikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
-     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
     /**
@@ -28274,7 +28274,7 @@ export type InboxPostsLikeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28314,7 +28314,7 @@ export type InboxPostsLikeErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound;
     /**
-     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The social account cannot like or unlike comments or posts on this platform now (reconnect it, or the platform/login does not support likes). | Another like or unlike action on this target is already in progress. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: ReactionUnavailable | ReactionPending | IdempotencyKeyReused;
     /**
@@ -28414,7 +28414,7 @@ export type AdCommentsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28445,7 +28445,7 @@ export type AdCommentsReplyErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | A reply to this comment is already on its way or waiting to be confirmed. | The social account cannot reply on this platform now: reconnect it, or this platform is not supported. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ReplyPending | ReplyUnavailable | IdempotencyKeyReused;
     /**
@@ -28485,7 +28485,7 @@ export type AdCommentsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28525,7 +28525,7 @@ export type AdCommentsDeleteErrors = {
      */
     404: WorkspaceNotFound | ThreadNotFound | CommentNotFound;
     /**
-     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this comment. | Another moderation action on this comment is already on its way. | The social account cannot hide, unhide or delete this comment now. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: CommentGone | ModerationPending | ModerationUnavailable | IdempotencyKeyReused;
     /**
@@ -28641,7 +28641,7 @@ export type MessagesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28667,7 +28667,7 @@ export type MessagesCreateErrors = {
      */
     404: WorkspaceNotFound | SocialAccountNotFound;
     /**
-     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused;
     /**
@@ -28854,7 +28854,7 @@ export type MessagesDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -28885,7 +28885,7 @@ export type MessagesDeleteErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -28972,7 +28972,7 @@ export type MessagesUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29003,7 +29003,7 @@ export type MessagesUpdateErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -29039,7 +29039,7 @@ export type MessagesAcceptData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29070,7 +29070,7 @@ export type MessagesAcceptErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesUnavailable | IdempotencyKeyReused;
     /**
@@ -29102,7 +29102,7 @@ export type MessagesTypingData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29169,7 +29169,7 @@ export type MessagesThreadControlData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29300,7 +29300,7 @@ export type MessagesSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29331,7 +29331,7 @@ export type MessagesSendErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * Direct messages are turned off for this social account: turn them on first. | Direct messages are unavailable for this social account: reconnect it with messaging permissions, or this platform does not support direct messages on this server. | The platform's reply window for this conversation is closed, or nobody else has written in it yet. | A message in this conversation is already on its way or waiting to be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: MessagesOff | MessagesUnavailable | WindowClosed | MessagePending | IdempotencyKeyReused;
     /**
@@ -29431,7 +29431,7 @@ export type MessagesConfirmData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29466,7 +29466,7 @@ export type MessagesConfirmErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound | MessageNotFound;
     /**
-     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * Only an unconfirmed reply can be confirmed. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: NotUnconfirmed | IdempotencyKeyReused;
     /**
@@ -29502,7 +29502,7 @@ export type MessagesMarkReadData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29533,7 +29533,7 @@ export type MessagesMarkReadErrors = {
      */
     404: WorkspaceNotFound | ConversationNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -29565,7 +29565,7 @@ export type MessagesRemoveReactionData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29637,7 +29637,7 @@ export type MessagesAddReactionData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29708,7 +29708,7 @@ export type MessagesDeleteMessageData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29775,7 +29775,7 @@ export type MessagesEditMessageData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -29978,7 +29978,7 @@ export type ReviewsDeleteReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30009,7 +30009,7 @@ export type ReviewsDeleteReplyErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: ReviewReplyUnavailable | ReviewReplyPending | IdempotencyKeyReused;
     /**
@@ -30041,7 +30041,7 @@ export type ReviewsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30072,7 +30072,7 @@ export type ReviewsReplyErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The platform no longer shows this review. | This social account cannot reply to reviews right now. | A reply to this review is already on its way or being checked. | A request to remove the reply from this review is already in flight; wait for it to settle first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: ReviewGone | ReviewReplyUnavailable | ReviewReplyPending | ReviewWithdrawalPending | IdempotencyKeyReused;
     /**
@@ -30112,7 +30112,7 @@ export type ReviewsArchiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30143,7 +30143,7 @@ export type ReviewsArchiveErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -30175,7 +30175,7 @@ export type ReviewsReopenData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30206,7 +30206,7 @@ export type ReviewsReopenErrors = {
      */
     404: WorkspaceNotFound | ReviewNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -30314,7 +30314,7 @@ export type MentionsReplyData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30439,7 +30439,7 @@ export type LabelsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30501,7 +30501,7 @@ export type LabelsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30628,7 +30628,7 @@ export type LabelsAssignToConversationData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30695,7 +30695,7 @@ export type LabelsRemoveFromConversationData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30832,7 +30832,7 @@ export type ContactsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -30943,7 +30943,7 @@ export type ContactsBulkData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31001,7 +31001,7 @@ export type ContactsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31115,7 +31115,7 @@ export type ContactsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31233,7 +31233,7 @@ export type ContactsDeleteFieldData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31296,7 +31296,7 @@ export type ContactsSetFieldData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31413,7 +31413,7 @@ export type CustomFieldsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31475,7 +31475,7 @@ export type CustomFieldsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31534,7 +31534,7 @@ export type CustomFieldsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31665,7 +31665,7 @@ export type BroadcastsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31723,7 +31723,7 @@ export type BroadcastsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31841,7 +31841,7 @@ export type BroadcastsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -31976,7 +31976,7 @@ export type BroadcastsAddRecipientsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32043,7 +32043,7 @@ export type BroadcastsSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32106,7 +32106,7 @@ export type BroadcastsScheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32173,7 +32173,7 @@ export type BroadcastsCancelData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32298,7 +32298,7 @@ export type AutomationsCreateTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32324,7 +32324,7 @@ export type AutomationsCreateTemplateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -32360,7 +32360,7 @@ export type AutomationsRemoveTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32472,7 +32472,7 @@ export type AutomationsUpdateTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32536,7 +32536,7 @@ export type AutomationsInstallTemplateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32650,7 +32650,7 @@ export type AutomationsUpdateControlsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32708,7 +32708,7 @@ export type AutomationsUpdateAdAccountControlsData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32766,7 +32766,7 @@ export type AutomationsBacktestSpecData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -32938,7 +32938,7 @@ export type AutomationsPreviewSpecData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33061,7 +33061,7 @@ export type AutomationsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33087,7 +33087,7 @@ export type AutomationsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -33127,7 +33127,7 @@ export type AutomationsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33235,7 +33235,7 @@ export type AutomationsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
         /**
@@ -33307,7 +33307,7 @@ export type AutomationsActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33363,7 +33363,7 @@ export type AutomationsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33646,7 +33646,7 @@ export type AutomationsTestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33706,7 +33706,7 @@ export type AutomationsPreviewData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33766,7 +33766,7 @@ export type AutomationsBacktestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -33945,7 +33945,7 @@ export type AutomationsApproveRequestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34010,7 +34010,7 @@ export type AutomationsRejectRequestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34135,7 +34135,7 @@ export type SequencesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34161,7 +34161,7 @@ export type SequencesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -34201,7 +34201,7 @@ export type SequencesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34309,7 +34309,7 @@ export type SequencesUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
         /**
@@ -34381,7 +34381,7 @@ export type SequencesActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34437,7 +34437,7 @@ export type SequencesPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34493,7 +34493,7 @@ export type SequencesEnrollData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34557,7 +34557,7 @@ export type SequencesUnenrollData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34737,7 +34737,7 @@ export type WorkflowsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34763,7 +34763,7 @@ export type WorkflowsCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -34803,7 +34803,7 @@ export type WorkflowsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -34911,7 +34911,7 @@ export type WorkflowsUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
         /**
@@ -34987,7 +34987,7 @@ export type WorkflowsActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35047,7 +35047,7 @@ export type WorkflowsPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35103,7 +35103,7 @@ export type WorkflowsDuplicateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35131,7 +35131,7 @@ export type WorkflowsDuplicateErrors = {
      */
     404: WorkspaceNotFound | WorkflowNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -35272,7 +35272,7 @@ export type WorkflowsRestoreVersionData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35394,7 +35394,7 @@ export type WorkflowsRunTestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35454,7 +35454,7 @@ export type WorkflowsTriggerData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35629,7 +35629,7 @@ export type AdRulesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35655,7 +35655,7 @@ export type AdRulesCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: IdempotencyKeyReused;
     /**
@@ -35756,7 +35756,7 @@ export type AdRulesUndoActivityData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35816,7 +35816,7 @@ export type AdRulesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -35924,7 +35924,7 @@ export type AdRulesUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
         /**
@@ -35996,7 +35996,7 @@ export type AdRulesActivateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -36052,7 +36052,7 @@ export type AdRulesPauseData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -36272,7 +36272,7 @@ export type WebhooksCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -36298,7 +36298,7 @@ export type WebhooksCreateErrors = {
      */
     404: WorkspaceNotFound;
     /**
-     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: LimitReached | WebhookAlreadyCreated | IdempotencyKeyReused;
     /**
@@ -36338,7 +36338,7 @@ export type WebhooksDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -36446,7 +36446,7 @@ export type WebhooksUpdateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -36510,7 +36510,7 @@ export type WebhooksTestData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
@@ -36543,7 +36543,7 @@ export type WebhooksTestErrors = {
      */
     404: WorkspaceNotFound | WebhookNotFound;
     /**
-     * The webhook endpoint is disabled: enable it first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Retry with the exact same payload to replay the original response, or generate a new `Idempotency-Key` for a different request.
+     * The webhook endpoint is disabled: enable it first. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request.
      */
     409: WebhookNotEnabled | IdempotencyKeyReused;
     /**
@@ -36575,7 +36575,7 @@ export type WebhooksRotateSecretData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the change applies once and replays the original response; reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.
          */
         'idempotency-key'?: string;
     };
