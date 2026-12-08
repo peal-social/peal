@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Input } from "alchemy/Input";
+import type * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -145,6 +146,8 @@ export const RepositoryImage = (
   lateArgs: Readonly<Record<string, Input<string>>> = {},
   // Extra `docker build` options (for instance BuildKit `--secret` mounts).
   options?: ReadonlyArray<string>,
+  // Prerequisite output that must settle before shipping (e.g. `ServerPrePrune`).
+  after?: Output.Output<unknown>,
 ) =>
   Effect.gen(function* () {
     const sources = yield* imageSources(name);
@@ -164,5 +167,6 @@ export const RepositoryImage = (
         args: { ...args, ...lateArgs },
         ...(options === undefined ? {} : { options }),
       },
+      ...(after === undefined ? {} : { after }),
     });
   });

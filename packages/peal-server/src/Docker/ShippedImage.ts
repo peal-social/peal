@@ -73,6 +73,8 @@ export interface ShippedImageProps {
     readonly args?: Readonly<Record<string, Input<string>>>;
     readonly options?: ReadonlyArray<string>;
   };
+  /** Optional prerequisite output that must finish before shipping (e.g. `ServerPrePrune`). */
+  readonly after?: Output.Output<unknown> | undefined;
 }
 
 /**
@@ -102,6 +104,9 @@ export const shipProps = (
       PEAL_SHIP_CONTEXT: props.build.context,
       PEAL_SHIP_OPTIONS: steadyBuild(props.build.options).join("\n"),
       PEAL_SHIP_ARGS: Object.keys(args).toSorted().join(" "),
+      ...(props.after === undefined
+        ? {}
+        : { PEAL_SHIP_AFTER: Output.map(props.after, () => "ready") }),
     },
     timeout: "30 minutes" as const,
   };

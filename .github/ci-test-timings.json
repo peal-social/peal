@@ -380,7 +380,7 @@
     "packages/peal-stacks/lib/providers/test/Resend.test.ts": 855,
     "packages/peal-stacks/stages/app/test/RepositoryImage.test.ts": 771,
     "packages/peal-stacks/stages/environment/test/Catalogue.test.ts": 496,
-    "packages/peal-stacks/stages/environment/test/CliHost.test.ts": 768,
+    "packages/peal-stacks/stages/sites/test/CliHost.test.ts": 768,
     "packages/peal-stacks/stages/environment/test/Environment.test.ts": 534,
     "packages/peal-stacks/stages/environment/test/Routes.test.ts": 436,
     "packages/peal-stacks/stages/environment/test/SshConnector.test.ts": 44,

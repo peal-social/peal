@@ -30,27 +30,45 @@ export const keptBuildCache = "2gb";
 export const ownRepositories = (stack: string): string => `^(${stack.toLowerCase()}|peal)-`;
 
 /**
+ * Own repositories that no service or container names directly (or that belong
+ * to a sibling stack sharing the server) and therefore keep their two newest
+ * tags even when absent from `service ls` / `ps --all`: the runtime base image
+ * `Api` and `Runners` build `FROM`, and the uptime stack's images.
+ */
+export const keepRepositories = "(-runtimeimage-|^peal-uptime-)";
+
+/**
  * Frees what deploys leave on the engine of the Docker context `TARGET`,
  * in this order:
  *
- * 1. The old tags of the repositories `OWN_REPOSITORIES` matches. Each
+ * 1. When `TASK_HISTORY_LIMIT` is set, cap Swarm task history and remove
+ *    excess exited Swarm task containers (`label=com.docker.swarm.task.id`,
+ *    `status=exited`) beyond the newest one per service. Docker Swarm only
+ *    enforces `--task-history-limit` on subsequent service updates, so
+ *    pre-existing exited tasks would otherwise keep pinning old multi-GB
+ *    images until every service rolls over. Running containers, non-Swarm
+ *    containers, volumes and networks are never touched.
+ * 2. The old tags of the repositories `OWN_REPOSITORIES` matches. Each
  *    deploy that changes an image tags it anew, and the old tag stays: 9
- *    runner and 3 runtime images piled up on the sandbox. Kept, per
- *    repository: the two newest tags (the one the deploy made or kept, and
- *    the one before it, which a rollback to the service's previous spec
- *    runs), every tag a service names, and every tag a container was made
- *    from, running or stopped (`docker image rm`, never forced, refuses
- *    those anyway; the swarm drops its stopped tasks on its own). Images of
- *    other repositories (pulled ones) and untagged ones are never named.
- * 2. The build cache past `KEEP_CACHE`, newest kept (BuildKit never
+ *    runner and 3 runtime images piled up on the sandbox. For active
+ *    repositories (named by a service, used by a container, or matching
+ *    `KEEP_REPOSITORIES`), keep the two newest tags (the one the deploy made
+ *    or kept, and the one before it for rollback) plus every tag a service
+ *    names or a container was made from (`docker image rm`, never forced).
+ *    Retired own repositories (no service, no container, not matching
+ *    `KEEP_REPOSITORIES`) drop all unused tags so retired services do not
+ *    pin gigabytes forever. Images of other repositories (pulled ones) and
+ *    untagged ones are never named.
+ * 3. The build cache past `KEEP_CACHE`, newest kept (BuildKit never
  *    removes a record a running build holds). A client whose Buildx has
  *    not `--max-used-space` takes the older `--keep-storage`.
- * 3. The images no tag names and no container uses, the ones a new build
+ * 4. The images no tag names and no container uses, the ones a new build
  *    or load took the name from (`docker image prune` without `--all`).
  *
- * Volumes, networks and containers are never touched. It holds the
- * deploying machine's lock on the context ({@link engineLock}) throughout,
- * so it never runs beside an image's load (`ShippedImage`).
+ * Volumes, networks, running containers and non-Swarm containers are never
+ * touched. It holds the deploying machine's lock on the context
+ * ({@link engineLock}) throughout, so it never runs beside an image's load
+ * (`ShippedImage`).
  */
 export const pruneScript = [
   "set -euo pipefail",
@@ -58,12 +76,24 @@ export const pruneScript = [
   'engine() { docker --context "$TARGET" "$@"; }',
   // On Peal's own servers, keep only the active task plus one previous task for rollback
   // (default Swarm retention is 5, which pins 4 stale multi-GB images and their BuildKit cache).
-  '[ -z "${TASK_HISTORY_LIMIT:-}" ] || engine swarm update --task-history-limit "$TASK_HISTORY_LIMIT" >/dev/null || echo "could not cap task history" >&2',
+  'if [ -n "${TASK_HISTORY_LIMIT:-}" ]; then',
+  '  engine swarm update --task-history-limit "$TASK_HISTORY_LIMIT" >/dev/null || echo "could not cap task history" >&2',
+  // Swarm only applies --task-history-limit when a service next updates; reap older exited
+  // Swarm task containers now while keeping the newest exited task per service for logs.
+  '  kept_exited=" "',
+  "  { engine ps --all --filter label=com.docker.swarm.task.id --filter status=exited --format '{{.CreatedAt}}\t{{.Label \"com.docker.swarm.service.name\"}}\t{{.ID}}' 2>/dev/null || true; } | sort -r |",
+  "    while IFS=$'\\t' read -r _ service cid; do",
+  '      [ -n "$cid" ] || continue',
+  '      case "$kept_exited" in *" $service "*) ;; *) kept_exited="$kept_exited$service "; continue;; esac',
+  '      engine rm "$cid" >/dev/null || echo "kept container $cid"',
+  "    done",
+  "fi",
   // What the swarm's services name, and what each container was made from.
   "named=$(engine service ls --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
   // One listing rather than `ps` then `container inspect`: a stopped task container
   // can vanish between the two while Swarm cleans up a rolling update.
   "used=$(engine ps --all --no-trunc --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
+  "active_repos=$(printf '%s\\n%s\\n' \"$named\" \"$used\" | sed -n 's/:[^/:]*$//p' | sort -u || true)",
   'has() { printf "%s\\n" "$1" | grep -Fqx -- "$2"; }',
   // The repositories whose newest tag, then the one before it, were seen.
   'newest=" "',
@@ -73,8 +103,10 @@ export const pruneScript = [
   '    [ "$tag" = "<none>" ] && continue',
   '    printf "%s\\n" "$repository" | grep -Eq -- "$OWN_REPOSITORIES" || continue',
   '    ref="$repository:$tag"',
-  '    case "$newest" in *" $repository "*) ;; *) newest="$newest$repository "; continue;; esac',
-  '    case "$previous" in *" $repository "*) ;; *) previous="$previous$repository "; continue;; esac',
+  '    if has "$active_repos" "$repository" || { [ -n "${KEEP_REPOSITORIES:-}" ] && printf "%s\\n" "$repository" | grep -Eq -- "$KEEP_REPOSITORIES"; }; then',
+  '      case "$newest" in *" $repository "*) ;; *) newest="$newest$repository "; continue;; esac',
+  '      case "$previous" in *" $repository "*) ;; *) previous="$previous$repository "; continue;; esac',
+  "    fi",
   '    has "$named" "$ref" && continue',
   '    has "$used" "$ref" && continue',
   '    engine image rm "$ref" || echo "kept $ref"',
@@ -83,6 +115,32 @@ export const pruneScript = [
   '  engine builder prune --force --keep-storage "$KEEP_CACHE"',
   "engine image prune --force",
 ].join("\n");
+
+/**
+ * Pre-deploy prune on a server's engine: runs {@link pruneScript} before
+ * `ShippedImage` loads new multi-GB images so a full disk (like the 38 GB
+ * sandbox) cannot deadlock a deploy before {@link ServerPrune} runs at the end.
+ */
+export const ServerPrePrune = Effect.gen(function* () {
+  const engine = yield* Engine;
+  if (engine.context === undefined) return undefined;
+  const settings = yield* Settings;
+  const stack = yield* Stack;
+  const exec = yield* Command.Exec("ServerPrePrune", {
+    command: pruneScript,
+    shell: "/bin/bash",
+    memo: false,
+    env: {
+      TARGET: engine.context.name,
+      KEEP_CACHE: keptBuildCache,
+      OWN_REPOSITORIES: ownRepositories(stack.name),
+      KEEP_REPOSITORIES: keepRepositories,
+      TASK_HISTORY_LIMIT: settings.kind === "local" ? "" : "2",
+    },
+    timeout: "10 minutes",
+  });
+  return exec.hash;
+});
 
 /**
  * The last step of a server's deploy, after `after` (what the deploy built
@@ -106,6 +164,7 @@ export const ServerPrune = (after: ReadonlyArray<Output.Output<unknown>>) =>
         TARGET: engine.context.name,
         KEEP_CACHE: keptBuildCache,
         OWN_REPOSITORIES: ownRepositories(stack.name),
+        KEEP_REPOSITORIES: keepRepositories,
         TASK_HISTORY_LIMIT: settings.kind === "local" ? "" : "2",
         // Orders the prune after what it names; the value itself is unused.
         AFTER: Output.map(Output.all(...after), (done) => `${done.length}`),

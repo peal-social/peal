@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { findRepositoryRoot } from "peal-stacks-topology";
+import { cliHost } from "./CliHost.ts";
 import { docsStaticHeaders, siteHeaders } from "./Headers.ts";
 import type { SiteStageSettings } from "./Settings.ts";
 
@@ -298,6 +299,10 @@ export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
 
     const docs = yield* deployDocs(settings, inputs, docsDir);
     const blog = settings.blogOnWorkers ? yield* deployBlog(settings, inputs, blogDir) : undefined;
+    const cli =
+      settings.cliHost === undefined
+        ? undefined
+        : yield* cliHost(settings, settings.cliHost, inputs.zoneId);
 
     for (const spec of routeSpecsOf(settings)) {
       const script =
@@ -323,6 +328,7 @@ export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
       docs: docs.workerName,
       blog: blog?.workerName,
       blogDatabaseId: blog?.databaseId,
+      cliHost: cli,
       sitePulse: sitePulse.workerName,
       siteUrl: settings.siteUrl,
       docsUrl: settings.docsUrl,
