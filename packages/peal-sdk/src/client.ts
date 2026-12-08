@@ -1,6 +1,8 @@
 // `createPeal`: the generated `Peal` class, set up with an API key, a base
 // URL, the workspace to act in, and the fetch, retries and time limit each
 // call is sent with.
+import { keyCallback } from "./api-key.ts";
+import type { ApiKey } from "./api-key.ts";
 import { toPealError } from "./error-mapping.ts";
 import { createClient, createConfig } from "./generated/client/index.ts";
 import type { ResolvedRequestOptions } from "./generated/client/index.ts";
@@ -42,8 +44,14 @@ declare module "./generated/core/types.gen.ts" {
 }
 
 export interface PealOptions {
-  /** An API key, or an OAuth access token, sent as `Authorization: Bearer <apiKey>`. */
-  readonly apiKey: string;
+  /**
+   * An API key, or an OAuth access token, sent as `Authorization: Bearer <apiKey>`.
+   * A function is called before each call (its retries reuse the key).
+   * Left out, the client reads `PEAL_API_KEY` when it is created. With no
+   * key, or an empty one, each call fails before anything is sent. The
+   * key replaces any `authorization` header a call sets.
+   */
+  readonly apiKey?: ApiKey;
   readonly baseUrl?: string;
   /** The workspace to act in, for a credential that is not bound to one (`Peal-Workspace`). */
   readonly workspace?: string;
@@ -86,7 +94,9 @@ const isMeta = (value: unknown): value is ClientMeta =>
 
 /**
  * A client with one method per operation, grouped as in the API: the
- * operation `posts.create` is `peal.posts.create({ body })`. Errors come
+ * operation `posts.create` is `peal.posts.create({ body })`. It sends
+ * `apiKey`, else `PEAL_API_KEY`; with neither, each call fails before
+ * anything is sent. Errors come
  * back as `error`, unless the call sets `throwOnError`: a `PealApiError`
  * carrying the fields of the API's envelope (`_tag`, `code`, `message`,
  * `requestId`) and `httpStatus`, a `PealConnectionError` when no answer
@@ -107,7 +117,7 @@ const isMeta = (value: unknown): value is ClientMeta =>
  * Give a call's own `headers` as a plain object: a call that sends a body
  * keeps nothing of a `Headers` instance or of an array of pairs.
  */
-export const createPeal = (options: PealOptions): Peal => {
+export const createPeal = (options: PealOptions = {}): Peal => {
   const maxRetries = checkedRetries(
     options.maxRetries ?? defaultMaxRetries,
     "maxRetries"
@@ -120,7 +130,7 @@ export const createPeal = (options: PealOptions): Peal => {
 
   const client = createClient(
     createConfig({
-      auth: options.apiKey,
+      auth: keyCallback(options.apiKey),
       baseUrl: options.baseUrl ?? defaultBaseUrl,
     })
   );

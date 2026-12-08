@@ -55,6 +55,10 @@ try {
       'const missing = createPeal({ apiKey: "peal_synthetic_smoke", fetch: async () => Response.json({ _tag: "PostNotFound", code: "post_not_found", message: "No post.", requestId: "req_smoke" }, { status: 404 }) });',
       'const notFound = await missing.posts.get({ path: { postId: "p_smoke" } });',
       'if (!(notFound.error instanceof PealApiError) || notFound.error.httpStatus !== 404) throw new Error("a 404 did not give a PealApiError");',
+      // With no key, the client is made and each call fails before sending.
+      "let keylessCalls = 0;",
+      'const keyless = await createPeal({ apiKey: "", fetch: async () => { keylessCalls += 1; return Response.json({}); } }).workspace.get();',
+      'if (!(keyless.error instanceof Error) || keylessCalls !== 0) throw new Error("a call without a key was sent");',
       'if (typeof paginate !== "function") throw new Error("paginate is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',

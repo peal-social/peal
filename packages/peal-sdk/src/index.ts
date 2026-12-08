@@ -9,6 +9,8 @@ export type { Options } from "./generated/sdk.gen.ts";
 
 export { Peal } from "./generated/sdk.gen.ts";
 
+export { type ApiKey } from "./api-key.ts";
+
 export {
   createPeal,
   defaultBaseUrl,
