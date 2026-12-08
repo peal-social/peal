@@ -1276,7 +1276,9 @@ const WorkspaceArea = Html.component({
               ? route.params.conversationId
               : null;
 
-        const initialView = route._tag === "WorkspaceInbox" ? (route.search.view ?? null) : null;
+        const initialChannel = route.search.channel ?? null;
+        const initialStatus = route.search.status ?? null;
+        const initialView = route.search.view ?? null;
 
         return wrap(
           InboxPage(h, {
@@ -1284,6 +1286,8 @@ const WorkspaceArea = Html.component({
             props: {
               activeId,
               activeKind,
+              initialChannel,
+              initialStatus,
               initialView,
               locale,
               workspaceId: wsId,
