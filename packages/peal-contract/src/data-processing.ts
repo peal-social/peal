@@ -5,7 +5,7 @@
 // and the docs' retention figures (peal-docs) are all written from it, and
 // tests compare each period with the rule that enforces it
 // (packages/peal-server/test/BackupRetention.test.ts), or the rule reads it from here
-// (the Telemetry stack's datasets, packages/peal-stacks/telemetry/src/Settings.ts),
+// (the Telemetry stack's datasets, packages/peal-stacks/stages/telemetry/src/Settings.ts),
 // so none can drift.
 //
 // It describes the software. What depends on who runs it (the controller,
@@ -93,7 +93,7 @@ export type ProcessingText = Readonly<Record<ProcessingLocale, string>>;
  *   `supportCookie`, the cookie that names a visitor's conversation, which
  *   peal-ui's launcher sets Crisp to keep that long (`lib/support/crisp`);
  * - `serverLogs`, `traces`, `metrics`: Axiom's datasets, one per signal
- *   and stage (`packages/peal-stacks/telemetry`, whose test fails when a
+ *   and stage (`packages/peal-stacks/stages/telemetry`, whose test fails when a
  *   dataset keeps anything longer than these);
  * - `backups`: the App stack's pgBackRest
  *   (`peal-server/src/Docker/Postgres.ts`, its scheduler in `Backups.ts`):

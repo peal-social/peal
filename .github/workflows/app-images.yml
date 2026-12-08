@@ -7,7 +7,7 @@ name: App Images
 #   - ghcr.io/peal-social/peal-web
 #
 # Built and pushed through the Alchemy App images stack
-# (packages/peal-stacks/app-images), reusing Alchemy's exact PealApi and
+# (packages/peal-stacks/tooling/app-images), reusing Alchemy's exact PealApi and
 # Effect Cluster runner bundles alongside packages/peal-docker/web.Dockerfile.
 on:
   push:
@@ -26,7 +26,7 @@ on:
       - packages/peal-mcp/**
       - packages/peal-sdk/**
       - packages/peal-server/**
-      - packages/peal-stacks/app-images/**
+      - packages/peal-stacks/tooling/app-images/**
       - packages/peal-ui/**
       - packages/peal-web/**
       - .github/workflows/app-images.yml
@@ -114,7 +114,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag_latest=$tag_latest" >> "$GITHUB_OUTPUT"
-      - working-directory: packages/peal-stacks/app-images
+      - working-directory: packages/peal-stacks/tooling/app-images
         env:
           PEAL_APP_IMAGES_VERSION: ${{ steps.meta.outputs.version }}
           PEAL_APP_IMAGES_REVISION: ${{ github.sha }}

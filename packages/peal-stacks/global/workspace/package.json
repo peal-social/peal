@@ -1,0 +1,31 @@
+{
+  "name": "peal-stacks-workspace",
+  "private": true,
+  "description": "The Workspace stack: Peal's Google Workspace user aliases, forwarding, and mailbox labels/filters.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-stacks/global/workspace"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
+    "peal-stacks-providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "26.6.6",
+    "@varlock/proton-pass-plugin": "2.0.3",
+    "typescript": "7.0.2",
+    "varlock": "1.25.0"
+  }
+}

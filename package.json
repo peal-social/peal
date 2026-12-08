@@ -11,7 +11,7 @@
   "workspaces": [
     "packages/*",
     "packages/peal-domain/*",
-    "packages/peal-stacks/*"
+    "packages/peal-stacks/*/*"
   ],
   "type": "module",
   "scripts": {

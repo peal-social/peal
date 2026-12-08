@@ -251,7 +251,7 @@ bun install --frozen-lockfile
 
 # Export stage settings (PEAL_STAGE_KIND=self-host, PUBLIC_URL, MAIL_FROM,
 # PEAL_DOCKER_HOST, S3 and mail credentials), then plan and deploy:
-cd packages/peal-stacks/app
+cd packages/peal-stacks/stages/app
 alchemy plan --stage <stage>
 alchemy deploy --stage <stage>
 ```
@@ -259,7 +259,7 @@ alchemy deploy --stage <stage>
 Caddy serves Peal on `PUBLIC_URL` with an automatic Let's Encrypt certificate. See the [self-hosting guide](https://docs.peal.social/peal-api/self-hosting) and [environment variables reference](https://docs.peal.social/peal-api/self-hosting/environment-variables) for every option and platform app setup.
 
 > [!IMPORTANT]
-> The first deploy generates Peal's internal signing and encryption secrets and stores them in `packages/peal-stacks/app/.alchemy/`. Back up that directory and keep a separate copy of `PEAL_BACKUP_CIPHER_PASS` so connected account tokens and encrypted data remain recoverable.
+> The first deploy generates Peal's internal signing and encryption secrets and stores them in `packages/peal-stacks/stages/app/.alchemy/`. Back up that directory and keep a separate copy of `PEAL_BACKUP_CIPHER_PASS` so connected account tokens and encrypted data remain recoverable.
 
 The optional browser video editor in [`packages/peal-web`](packages/peal-web) uses `@shotstack/schemas` and patches `@shotstack/shotstack-studio` under the [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0) (Required Notice: Copyright Shotstack Pty Ltd (https://shotstack.io)), rendering videos only through each workspace's own Shotstack account.
 

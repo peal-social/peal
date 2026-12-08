@@ -34,18 +34,7 @@ export const alchemyPackages = [
   "packages/peal-cli/**",
   "packages/peal-ui/**",
   "packages/peal-web/**",
-  "packages/peal-stacks/account/**",
-  "packages/peal-stacks/environment/**",
-  "packages/peal-stacks/github/**",
-  "packages/peal-stacks/app/**",
-  "packages/peal-stacks/app-images/**",
-  "packages/peal-stacks/cli-image/**",
-  "packages/peal-stacks/dev/**",
-  "packages/peal-stacks/providers/**",
-  "packages/peal-stacks/servers/**",
-  "packages/peal-stacks/telemetry/**",
-  "packages/peal-stacks/uptime/**",
-  "packages/peal-stacks/workspace/**",
+  "packages/peal-stacks/**",
 ];
 
 // The package that needs the old server, parked until it is ported to

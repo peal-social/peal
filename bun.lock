@@ -555,7 +555,7 @@
         "vitest": "5.1.1",
       },
     },
-    "packages/peal-stacks/account": {
+    "packages/peal-stacks/global/account": {
       "name": "peal-stacks-account",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -570,7 +570,72 @@
         "varlock": "1.25.0",
       },
     },
-    "packages/peal-stacks/app": {
+    "packages/peal-stacks/global/github": {
+      "name": "peal-stacks-github",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/github": "2.0.0-beta.88",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/peal-stacks/global/uptime": {
+      "name": "peal-stacks-uptime",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/docker": "2.0.0-beta.88",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+        "peal-server": "workspace:*",
+        "peal-stacks-environment": "workspace:*",
+        "peal-stacks-servers": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/platform-node": "4.2.0",
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "@varlock/proton-pass-plugin": "2.0.3",
+        "typescript": "7.0.2",
+        "varlock": "1.25.0",
+      },
+    },
+    "packages/peal-stacks/global/workspace": {
+      "name": "peal-stacks-workspace",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+        "peal-stacks-providers": "workspace:*",
+      },
+      "devDependencies": {
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "@varlock/proton-pass-plugin": "2.0.3",
+        "typescript": "7.0.2",
+        "varlock": "1.25.0",
+      },
+    },
+    "packages/peal-stacks/lib/providers": {
+      "name": "peal-stacks-providers",
+      "dependencies": {
+        "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/pr:2026:f2f3dae",
+        "@distilled.cloud/posthog": "1.0.0-rc.23",
+        "@distilled.cloud/resend": "1.0.0-rc.23",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/peal-stacks/stages/app": {
       "name": "peal-stacks-app",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -593,54 +658,7 @@
         "vitest": "5.1.1",
       },
     },
-    "packages/peal-stacks/app-images": {
-      "name": "peal-stacks-app-images",
-      "dependencies": {
-        "@alchemy.run/docker": "2.0.0-beta.88",
-        "@alchemy.run/effect-cluster": "2.0.0-beta.88",
-        "alchemy": "2.0.0-beta.88",
-        "effect": "4.2.0",
-        "peal-server": "workspace:*",
-      },
-      "devDependencies": {
-        "@effect/platform-node": "4.2.0",
-        "@effect/vitest": "4.2.0",
-        "@types/node": "26.6.6",
-        "peal-stacks-dev": "workspace:*",
-        "typescript": "7.0.2",
-        "vitest": "5.1.1",
-      },
-    },
-    "packages/peal-stacks/cli-image": {
-      "name": "peal-stacks-cli-image",
-      "dependencies": {
-        "@alchemy.run/docker": "2.0.0-beta.88",
-        "alchemy": "2.0.0-beta.88",
-        "effect": "4.2.0",
-      },
-      "devDependencies": {
-        "@effect/platform-node": "4.2.0",
-        "@effect/vitest": "4.2.0",
-        "@types/node": "26.6.6",
-        "typescript": "7.0.2",
-        "vitest": "5.1.1",
-      },
-    },
-    "packages/peal-stacks/dev": {
-      "name": "peal-stacks-dev",
-      "dependencies": {
-        "@alchemy.run/docker": "2.0.0-beta.88",
-        "alchemy": "2.0.0-beta.88",
-        "effect": "4.2.0",
-      },
-      "devDependencies": {
-        "@effect/platform-node": "4.2.0",
-        "@effect/vitest": "4.2.0",
-        "@types/node": "26.6.6",
-        "typescript": "7.0.2",
-      },
-    },
-    "packages/peal-stacks/environment": {
+    "packages/peal-stacks/stages/environment": {
       "name": "peal-stacks-environment",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -658,36 +676,7 @@
         "vitest": "5.1.1",
       },
     },
-    "packages/peal-stacks/github": {
-      "name": "peal-stacks-github",
-      "dependencies": {
-        "@alchemy.run/cloudflare": "2.0.0-beta.88",
-        "@alchemy.run/github": "2.0.0-beta.88",
-        "alchemy": "2.0.0-beta.88",
-        "effect": "4.2.0",
-      },
-      "devDependencies": {
-        "@effect/vitest": "4.2.0",
-        "@types/node": "26.6.6",
-        "typescript": "7.0.2",
-      },
-    },
-    "packages/peal-stacks/providers": {
-      "name": "peal-stacks-providers",
-      "dependencies": {
-        "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/pr:2026:f2f3dae",
-        "@distilled.cloud/posthog": "1.0.0-rc.23",
-        "@distilled.cloud/resend": "1.0.0-rc.23",
-        "alchemy": "2.0.0-beta.88",
-        "effect": "4.2.0",
-      },
-      "devDependencies": {
-        "@effect/vitest": "4.2.0",
-        "@types/node": "26.6.6",
-        "typescript": "7.0.2",
-      },
-    },
-    "packages/peal-stacks/servers": {
+    "packages/peal-stacks/stages/servers": {
       "name": "peal-stacks-servers",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -702,7 +691,7 @@
         "typescript": "7.0.2",
       },
     },
-    "packages/peal-stacks/telemetry": {
+    "packages/peal-stacks/stages/telemetry": {
       "name": "peal-stacks-telemetry",
       "dependencies": {
         "@alchemy.run/axiom": "2.0.0-beta.88",
@@ -721,40 +710,51 @@
         "varlock": "1.25.0",
       },
     },
-    "packages/peal-stacks/uptime": {
-      "name": "peal-stacks-uptime",
+    "packages/peal-stacks/tooling/app-images": {
+      "name": "peal-stacks-app-images",
       "dependencies": {
-        "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@alchemy.run/docker": "2.0.0-beta.88",
+        "@alchemy.run/effect-cluster": "2.0.0-beta.88",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-server": "workspace:*",
-        "peal-stacks-environment": "workspace:*",
-        "peal-stacks-servers": "workspace:*",
       },
       "devDependencies": {
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
+        "peal-stacks-dev": "workspace:*",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
+        "vitest": "5.1.1",
       },
     },
-    "packages/peal-stacks/workspace": {
-      "name": "peal-stacks-workspace",
+    "packages/peal-stacks/tooling/cli-image": {
+      "name": "peal-stacks-cli-image",
       "dependencies": {
-        "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/docker": "2.0.0-beta.88",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
-        "peal-stacks-providers": "workspace:*",
       },
       "devDependencies": {
+        "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
+        "vitest": "5.1.1",
+      },
+    },
+    "packages/peal-stacks/tooling/dev": {
+      "name": "peal-stacks-dev",
+      "dependencies": {
+        "@alchemy.run/docker": "2.0.0-beta.88",
+        "alchemy": "2.0.0-beta.88",
+        "effect": "4.2.0",
+      },
+      "devDependencies": {
+        "@effect/platform-node": "4.2.0",
+        "@effect/vitest": "4.2.0",
+        "@types/node": "26.6.6",
+        "typescript": "7.0.2",
       },
     },
     "packages/peal-ui": {
@@ -3957,29 +3957,29 @@
 
     "peal-site": ["peal-site@workspace:packages/peal-site"],
 
-    "peal-stacks-account": ["peal-stacks-account@workspace:packages/peal-stacks/account"],
+    "peal-stacks-account": ["peal-stacks-account@workspace:packages/peal-stacks/global/account"],
 
-    "peal-stacks-app": ["peal-stacks-app@workspace:packages/peal-stacks/app"],
+    "peal-stacks-app": ["peal-stacks-app@workspace:packages/peal-stacks/stages/app"],
 
-    "peal-stacks-app-images": ["peal-stacks-app-images@workspace:packages/peal-stacks/app-images"],
+    "peal-stacks-app-images": ["peal-stacks-app-images@workspace:packages/peal-stacks/tooling/app-images"],
 
-    "peal-stacks-cli-image": ["peal-stacks-cli-image@workspace:packages/peal-stacks/cli-image"],
+    "peal-stacks-cli-image": ["peal-stacks-cli-image@workspace:packages/peal-stacks/tooling/cli-image"],
 
-    "peal-stacks-dev": ["peal-stacks-dev@workspace:packages/peal-stacks/dev"],
+    "peal-stacks-dev": ["peal-stacks-dev@workspace:packages/peal-stacks/tooling/dev"],
 
-    "peal-stacks-environment": ["peal-stacks-environment@workspace:packages/peal-stacks/environment"],
+    "peal-stacks-environment": ["peal-stacks-environment@workspace:packages/peal-stacks/stages/environment"],
 
-    "peal-stacks-github": ["peal-stacks-github@workspace:packages/peal-stacks/github"],
+    "peal-stacks-github": ["peal-stacks-github@workspace:packages/peal-stacks/global/github"],
 
-    "peal-stacks-providers": ["peal-stacks-providers@workspace:packages/peal-stacks/providers"],
+    "peal-stacks-providers": ["peal-stacks-providers@workspace:packages/peal-stacks/lib/providers"],
 
-    "peal-stacks-servers": ["peal-stacks-servers@workspace:packages/peal-stacks/servers"],
+    "peal-stacks-servers": ["peal-stacks-servers@workspace:packages/peal-stacks/stages/servers"],
 
-    "peal-stacks-telemetry": ["peal-stacks-telemetry@workspace:packages/peal-stacks/telemetry"],
+    "peal-stacks-telemetry": ["peal-stacks-telemetry@workspace:packages/peal-stacks/stages/telemetry"],
 
-    "peal-stacks-uptime": ["peal-stacks-uptime@workspace:packages/peal-stacks/uptime"],
+    "peal-stacks-uptime": ["peal-stacks-uptime@workspace:packages/peal-stacks/global/uptime"],
 
-    "peal-stacks-workspace": ["peal-stacks-workspace@workspace:packages/peal-stacks/workspace"],
+    "peal-stacks-workspace": ["peal-stacks-workspace@workspace:packages/peal-stacks/global/workspace"],
 
     "peal-ui": ["peal-ui@workspace:packages/peal-ui"],
 

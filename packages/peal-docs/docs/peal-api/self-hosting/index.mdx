@@ -63,7 +63,7 @@ docker swarm init
 bun nx run peal-stacks-app:deploy
 ```
 
-The stage is named after the checkout, adds Mailpit, an S3 store and the payment provider's mock, and prints the Api's address (`url`). Destroy it before you delete the checkout, since its state is in `packages/peal-stacks/app/.alchemy/`:
+The stage is named after the checkout, adds Mailpit, an S3 store and the payment provider's mock, and prints the Api's address (`url`). Destroy it before you delete the checkout, since its state is in `packages/peal-stacks/stages/app/.alchemy/`:
 
 ```sh
 bun nx run peal-stacks-app:destroy
@@ -111,7 +111,7 @@ Export `PEAL_DOCKER_HOST` (`ssh://<user>@<host>`, or nothing to deploy to this m
 </Step>
 <Step title="Deploy">
 
-From `packages/peal-stacks/app`, run `alchemy plan --stage <stage>`, read what it would change, then `alchemy deploy --stage <stage>`.
+From `packages/peal-stacks/stages/app`, run `alchemy plan --stage <stage>`, read what it would change, then `alchemy deploy --stage <stage>`.
 
 </Step>
 </Steps>
@@ -121,9 +121,9 @@ A self-hosted stage runs the server, Postgres, an OpenTelemetry collector where 
 <Callout type="warning" title="Keep the stack's state">
   Losing the stack's state loses the secrets it made, and with them every
   connected account's tokens and the keys that sealed personal data. A
-  self-hosted stage keeps its state in `packages/peal-stacks/app/.alchemy/`:
-  back that folder up, and keep a copy of `PEAL_BACKUP_CIPHER_PASS` apart from
-  it.
+  self-hosted stage keeps its state in
+  `packages/peal-stacks/stages/app/.alchemy/`: back that folder up, and keep a
+  copy of `PEAL_BACKUP_CIPHER_PASS` apart from it.
 </Callout>
 
 ## Put a proxy in front [#reverse-proxy]

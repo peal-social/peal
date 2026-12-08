@@ -1,5 +1,5 @@
 // The app's release, once production's deploy has run
-// (packages/peal-stacks/app/scripts/production.sh): GitHub gets a release of
+// (packages/peal-stacks/stages/app/scripts/production.sh): GitHub gets a release of
 // the deployed commit, tagged after the day it ships (v2026.12.01, then .2,
 // .3 that day), with the changelog entries no earlier release shipped and
 // the pull requests no earlier release holds, by the generator the site's
@@ -10,7 +10,7 @@
 // GitHub is reached with the operator's `gh` sign-in on the deploying
 // machine: no token is kept in GitHub or in the repository. The API key
 // and the accounts come from Proton Pass, through `varlock run --filter
-// '#release'` (packages/peal-stacks/app/.env.schema), and are never printed.
+// '#release'` (packages/peal-stacks/stages/app/.env.schema), and are never printed.
 //
 //   bun scripts/app-release.ts check
 //     before the deploy: gh may publish on the repository, and GitHub has

@@ -215,10 +215,10 @@ const crossPackageFileRules: readonly CrossPackageRule[] = [
   },
   {
     matches: (file) =>
-      file.startsWith("packages/peal-stacks/app/") ||
+      file.startsWith("packages/peal-stacks/stages/app/") ||
       file === "packages/peal-web/src/instrumentation.ts" ||
-      file === "packages/peal-stacks/telemetry/src/Dashboards.ts" ||
-      file === "packages/peal-stacks/uptime/src/Uptime.ts",
+      file === "packages/peal-stacks/stages/telemetry/src/Dashboards.ts" ||
+      file === "packages/peal-stacks/global/uptime/src/Uptime.ts",
     projects: ["peal-server"],
   },
   {

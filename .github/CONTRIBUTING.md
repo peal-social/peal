@@ -251,9 +251,9 @@ what `bunx effect-tsgo setup --vscode` proposes: `"js/ts.experimental.useTsgo": 
 | Stripe API mock (stripe-mock) | <http://127.0.0.1:12111>                    | any key that starts with `sk_test_`                               |
 
 It is an Alchemy stack on your Docker engine
-([`packages/peal-stacks/dev`](../packages/peal-stacks/dev)), one per
+([`packages/peal-stacks/tooling/dev`](../packages/peal-stacks/tooling/dev)), one per
 machine. Every port listens on 127.0.0.1 only. To change one, copy
-`packages/peal-stacks/dev/.env.example` to `packages/peal-stacks/dev/.env`.
+`packages/peal-stacks/tooling/dev/.env.example` to `packages/peal-stacks/tooling/dev/.env`.
 
 ```sh
 docker logs --follow peal-dev-postgres     # follow one service's logs
@@ -346,7 +346,7 @@ bun nx run peal-stacks-app:destroy    # before you delete the checkout
 ```
 
 The stage is named after the checkout and has its own Mailpit, S3 store and
-payment mock. [`DEPLOYMENT.md`](../packages/peal-stacks/DEPLOYMENT.md) says
+payment mock. [`README.md`](../packages/peal-stacks/README.md) says
 more.
 
 ### Database
@@ -494,7 +494,7 @@ sets `HOSTNAME` to the container id, set `HOSTNAME=0.0.0.0`.
 
 The server runs as the App stack's Api service and the cluster's runners,
 whose images the stack builds itself
-([`packages/peal-stacks/app`](../packages/peal-stacks/app)).
+([`packages/peal-stacks/stages/app`](../packages/peal-stacks/stages/app)).
 The other production images build from the repository root:
 `build-web-image` (the Effect UI SSR server and Vite assets on Node, as the
 `node` user, on port 3001), `build-static-image` (the marketing site and the
@@ -513,7 +513,7 @@ its production build under `/blog`.
 ## Deploy
 
 Peal's production server runs the App stack's `production` stage
-([`packages/peal-stacks/app`](../packages/peal-stacks/app)): Postgres with
+([`packages/peal-stacks/stages/app`](../packages/peal-stacks/stages/app)): Postgres with
 pgBackRest and its backups' scheduler, the Api and the cluster's runners,
 the web app, the site and docs, the blog, and the collector that sends
 telemetry to Axiom.
@@ -539,14 +539,14 @@ Peal's own accounts through Peal's API (`app/scripts/production.sh`).
 would hold.
 
 ```sh
-cd packages/peal-stacks/app
+cd packages/peal-stacks/stages/app
 sh scripts/sandbox.sh plan
 sh scripts/sandbox.sh deploy
 ```
 
-[`DEPLOYMENT.md`](../packages/peal-stacks/DEPLOYMENT.md) says what runs
+[`README.md`](../packages/peal-stacks/README.md) says what runs
 where, and
-[`runbooks/restore-database.md`](../packages/peal-stacks/app/runbooks/restore-database.md)
+[`runbooks/restore-database.md`](../packages/peal-stacks/stages/app/runbooks/restore-database.md)
 how to restore the database.
 
 ### Self-hosting
@@ -554,6 +554,6 @@ how to restore the database.
 A self-hoster deploys a stage of the App stack with
 `PEAL_STAGE_KIND=self-host` to their own Docker swarm, from their machine
 over SSH, with Caddy in front of the web app and a Let's Encrypt certificate
-for their domain. From `packages/peal-stacks/app`, `alchemy plan --stage
+for their domain. From `packages/peal-stacks/stages/app`, `alchemy plan --stage
 <stage>` then `alchemy deploy --stage <stage>`. The docs' self-hosting page
 explains each setting.

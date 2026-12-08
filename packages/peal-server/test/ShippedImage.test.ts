@@ -176,9 +176,9 @@ describe("an image a stage builds", () => {
     "src/Docker/Postgres.ts",
     "src/Docker/Runtime.ts",
     "src/Docker/ShippedImage.ts",
-    "../peal-stacks/app/src/Door.ts",
-    "../peal-stacks/app/src/Tunnel.ts",
-    "../peal-stacks/app/src/Collector.ts",
+    "../peal-stacks/stages/app/src/Door.ts",
+    "../peal-stacks/stages/app/src/Tunnel.ts",
+    "../peal-stacks/stages/app/src/Collector.ts",
   ])("is built steadily in %s", (file) => {
     const source = readFileSync(join(new URL("..", import.meta.url).pathname, file), "utf8");
     const images = source.split("Docker.Image(").length - 1;

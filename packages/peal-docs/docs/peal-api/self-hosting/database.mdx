@@ -45,7 +45,7 @@ The scheduler reports when the last backup succeeded and failed every 10 minutes
 
 ## Check a restore [#restore-drill]
 
-The restore drill restores the latest backup into a throwaway container on the stage's engine, replays the archived log to its end, and compares the migrations applied and the cluster's messages with the live database. It changes nothing on the stage. From `packages/peal-stacks/app`, run:
+The restore drill restores the latest backup into a throwaway container on the stage's engine, replays the archived log to its end, and compares the migrations applied and the cluster's messages with the live database. It changes nothing on the stage. From `packages/peal-stacks/stages/app`, run:
 
 ```sh
 bun scripts/restore-drill.ts <stage>

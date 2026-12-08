@@ -53,18 +53,18 @@ const roots = [
   "packages/peal-server",
   "packages/peal-site",
   "packages/peal-skills",
-  "packages/peal-stacks/account",
-  "packages/peal-stacks/app",
-  "packages/peal-stacks/app-images",
-  "packages/peal-stacks/cli-image",
-  "packages/peal-stacks/dev",
-  "packages/peal-stacks/environment",
-  "packages/peal-stacks/github",
-  "packages/peal-stacks/providers",
-  "packages/peal-stacks/servers",
-  "packages/peal-stacks/telemetry",
-  "packages/peal-stacks/uptime",
-  "packages/peal-stacks/workspace",
+  "packages/peal-stacks/global/account",
+  "packages/peal-stacks/global/github",
+  "packages/peal-stacks/global/uptime",
+  "packages/peal-stacks/global/workspace",
+  "packages/peal-stacks/lib/providers",
+  "packages/peal-stacks/stages/app",
+  "packages/peal-stacks/stages/environment",
+  "packages/peal-stacks/stages/servers",
+  "packages/peal-stacks/stages/telemetry",
+  "packages/peal-stacks/tooling/app-images",
+  "packages/peal-stacks/tooling/cli-image",
+  "packages/peal-stacks/tooling/dev",
   "packages/peal-ui",
   "packages/peal-web",
 ];
@@ -188,8 +188,8 @@ describe("the CI plan", () => {
           "packages/peal-domain/inbox/src/Inbox.model.ts",
           "packages/peal-sdk/src/index.ts",
           "packages/peal-ai/src/Harness.ts",
-          "packages/peal-stacks/app/src/App.ts",
-          "packages/peal-stacks/uptime/src/Gatus.ts",
+          "packages/peal-stacks/stages/app/src/App.ts",
+          "packages/peal-stacks/global/uptime/src/Gatus.ts",
         ],
         roots,
       })
@@ -220,7 +220,7 @@ describe("the CI plan", () => {
     expect(
       plan({
         affected: ["peal-stacks-dev"],
-        files: ["packages/peal-stacks/dev/src/Services.ts"],
+        files: ["packages/peal-stacks/tooling/dev/src/Services.ts"],
         roots,
       })
     ).toEqual({ ...none, blog: true });
@@ -269,7 +269,7 @@ describe("the CI plan", () => {
         files: [
           "AGENTS.md",
           ".github/CONTRIBUTING.md",
-          "packages/peal-stacks/DEPLOYMENT.md",
+          "packages/peal-stacks/README.md",
         ],
         roots,
       })
@@ -402,7 +402,7 @@ describe("the CI plan", () => {
     // Cross-package disk reads: peal-stacks/app reaches peal-server tests.
     const appStackChange = selectionFor({
       affected: ["peal-stacks-app"],
-      files: ["packages/peal-stacks/app/src/index.ts"],
+      files: ["packages/peal-stacks/stages/app/src/index.ts"],
       roots,
     });
 
@@ -411,7 +411,7 @@ describe("the CI plan", () => {
 
     // Cross-package disk reads audited across packages/**/test/:
     const crossReads: readonly (readonly [string, string])[] = [
-      ["packages/peal-stacks/uptime/src/Uptime.ts", "peal-server"],
+      ["packages/peal-stacks/global/uptime/src/Uptime.ts", "peal-server"],
       [
         "packages/peal-docker/compose/docker-compose.yml",
         "peal-stacks-app-images",

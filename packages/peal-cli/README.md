@@ -11,7 +11,7 @@ Each release is a set of executables for macOS, Linux and Windows on [Peal's Git
 | Homebrew       | `brew install peal-social/tap/peal`                  | [peal-social/homebrew-tap](https://github.com/peal-social/homebrew-tap), from `SHA256SUMS` |
 | Scoop          | `scoop install peal/peal`, after adding that bucket  | the same repository's `bucket/`                                                             |
 | npm            | `npm install --global @peal-social/cli`, `npx @peal-social/cli` | [`scripts/npm.ts`](scripts/npm.ts): the command on Node.js 22.19+, one bundled file |
-| Container      | `docker run ghcr.io/peal-social/peal-cli`            | the [CLI image stack](../peal-stacks/cli-image), from the release's Linux executables       |
+| Container      | `docker run ghcr.io/peal-social/peal-cli`            | the [CLI image stack](../peal-stacks/tooling/cli-image), from the release's Linux executables       |
 
 ## Resources
 

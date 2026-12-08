@@ -56,7 +56,7 @@ describe("the settings the runtime image sets", () => {
   );
 
   it("are hidden around the whole App stack, so neither the Api nor the runners get them bound", () => {
-    const stack = readFileSync(join(root, "../peal-stacks/app/alchemy.run.ts"), "utf8");
+    const stack = readFileSync(join(root, "../peal-stacks/stages/app/alchemy.run.ts"), "utf8");
     assert.include(stack, "withoutImageSettings");
   });
 });

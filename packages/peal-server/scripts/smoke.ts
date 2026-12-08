@@ -19,7 +19,7 @@
  * `media:read`, `media:upload`, `media:delete`: `smokeKeyPermissions`),
  * from the environment, never printed; without it they are skipped, and
  * said so. Production's is kept in Proton Pass:
- * `sh packages/peal-stacks/app/scripts/production.sh smoke` runs it.
+ * `sh packages/peal-stacks/stages/app/scripts/production.sh smoke` runs it.
  * 3. With the key, a PNG is uploaded through the public API to its signed
  *    address (the bucket's), completed and probed until ready, then
  *    deleted; the file then reads as not found. With `PEAL_S3_*` in the

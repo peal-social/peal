@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 // The database and bucket the blog's scripts prepare, from the variables the
 // blog reads, with the development stack's values as defaults
-// (packages/peal-stacks/dev).
+// (packages/peal-stacks/tooling/dev).
 
 const StackSettingsSchema = Schema.Struct({
   origin: Schema.String,
