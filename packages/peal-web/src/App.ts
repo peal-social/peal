@@ -841,6 +841,47 @@ const WorkspaceArea = Html.component({
                 agentPanelOpen: model.agentPanelOpen,
                 locale,
                 mobileMenuOpen: model.mobileMenuOpen,
+                notice:
+                  showConsentCard &&
+                  h.aside
+                    .attrs({
+                      "aria-label": tr.t("Measurement.card.title"),
+                      role: "region",
+                    })
+                    .class(
+                      "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-xs",
+                    )
+                    .children(
+                      h.div
+                        .class("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1")
+                        .children(
+                          h.span
+                            .class("font-medium text-foreground")
+                            .children(tr.t("Measurement.card.title")),
+                          h.span
+                            .class("leading-relaxed text-ink-tertiary")
+                            .children(tr.t("Measurement.card.text")),
+                          model.measurementError &&
+                            uiAlert(h, {
+                              description: tr.t("Measurement.card.failed"),
+                              variant: "destructive",
+                            }),
+                        ),
+                      h.div.class("flex shrink-0 items-center gap-2").children(
+                        uiButton(h, {
+                          disabled: model.measurementSaving,
+                          onPress: WorkspaceMsg.ChosenMeasurement({ choice: "refused" }),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(tr.t("Measurement.card.refuse")),
+                        uiButton(h, {
+                          disabled: model.measurementSaving,
+                          onPress: WorkspaceMsg.ChosenMeasurement({ choice: "granted" }),
+                          size: "xs",
+                          variant: "brand",
+                        }).children(tr.t("Measurement.card.allow")),
+                      ),
+                    ),
                 onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
                 onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
                 onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
@@ -862,42 +903,6 @@ const WorkspaceArea = Html.component({
                 ...(canAskAgent ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() } : {}),
                 onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
                 overlays: [
-                  showConsentCard &&
-                    h.aside
-                      .attrs({
-                        "aria-label": tr.t("Measurement.card.title"),
-                        role: "region",
-                      })
-                      .class(
-                        "hairline-strong rounded-dialog fixed right-4 bottom-4 z-30 flex max-w-sm flex-col gap-3 bg-popover p-4 text-xs shadow-dialog",
-                      )
-                      .children(
-                        h.p
-                          .class("font-medium text-foreground")
-                          .children(tr.t("Measurement.card.title")),
-                        h.p
-                          .class("leading-relaxed text-ink-tertiary")
-                          .children(tr.t("Measurement.card.text")),
-                        model.measurementError &&
-                          uiAlert(h, {
-                            description: tr.t("Measurement.card.failed"),
-                            variant: "destructive",
-                          }),
-                        h.div.class("flex flex-wrap items-center justify-end gap-2").children(
-                          uiButton(h, {
-                            disabled: model.measurementSaving,
-                            onPress: WorkspaceMsg.ChosenMeasurement({ choice: "refused" }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children(tr.t("Measurement.card.refuse")),
-                          uiButton(h, {
-                            disabled: model.measurementSaving,
-                            onPress: WorkspaceMsg.ChosenMeasurement({ choice: "granted" }),
-                            size: "xs",
-                            variant: "brand",
-                          }).children(tr.t("Measurement.card.allow")),
-                        ),
-                      ),
                   uiCommand(h, {
                     emptyText:
                       model.commandQuery.trim() === ""

@@ -207,6 +207,7 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly theme?: ThemePreference;
   readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
+  readonly notice?: View.Input<Msg, R>;
   readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
 }
@@ -505,7 +506,7 @@ export const workspaceFrame = <Msg, R = never>(
         }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent"))
       : undefined;
 
-  const banner =
+  const impersonationBanner =
     options.user.impersonatedBy !== null
       ? h.div
           .attr("role", "status")
@@ -531,6 +532,12 @@ export const workspaceFrame = <Msg, R = never>(
                   : options.tr.t("Impersonation.stop"),
               ),
           )
+      : false;
+
+  const banner =
+    impersonationBanner !== false ||
+    (options.notice !== undefined && options.notice !== false && options.notice !== null)
+      ? h.div.class("flex flex-col").children(impersonationBanner, options.notice)
       : undefined;
 
   const agentFloatingPanel =
