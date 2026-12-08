@@ -58,11 +58,18 @@ updated before it compiles.
   `500`, `502`, `503` or `504` answer, with the same key and body. A call
   refused with `409 idempotency_key_in_use` is sent again once its
   `Retry-After` has passed. The writes the server runs again rather than
-  give back a first answer, such as `peal.webhooks.create`, and every ads
-  write are sent once. `meta: { idempotent: true }` sends any call again,
+  give back a first answer, such as `peal.webhooks.create`, and the writes
+  that may have acted outside Peal before failing are sent once: every ads
+  write but those of ad rules and ad comments, the tracking tag writes,
+  `peal.conversionEvents.sendConversionEvents`, `peal.mentions.reply`,
+  `peal.workflows.trigger`, `peal.lookups.createYouTubePlaylist` and
+  `peal.lookups.createPinterestBoard`. A write that outlasts its attempts
+  can end with `409 idempotency_key_in_use`: wait its `Retry-After` and
+  send it again under the same key. `meta: { idempotent: true }` sends any call again,
   and `meta: { idempotent: false }` stops it. These retries rely on a
   server that answers `Peal-Version: 2026-12-08` or later, which gives the
-  first answer back to the same request under the same key. Each attempt
+  first answer back to the same request under the same key: if you host
+  Peal yourself, update the server before the SDK. Each attempt
   has 60 seconds, body included, so a call takes about five minutes at
   worst. Change this with `maxRetries` and `timeoutMs`, or per call with
   `meta`. A signal of your own that fires ends the call with its reason
@@ -73,8 +80,8 @@ updated before it compiles.
   the hooks, the key, the version headers and the path check. A call given
   its own `client` is that client's in every respect: no retries, hooks,
   key, idempotency key, version headers, path check or error classes.
-- A POST, PUT or PATCH sent without an `idempotency-key` gets a random
-  one. A bulk import does not: its `importKey` stays its only key.
+- A POST, PUT or PATCH sent without an `idempotency-key`, or with an
+  empty one, gets a random one. A bulk import does not: its `importKey` stays its only key.
 - `createPeal()` reads the key from `PEAL_API_KEY` when you pass no
   `apiKey`. With no key, or an empty one, each call fails before anything
   is sent. `apiKey` can also be a function, called before each call.

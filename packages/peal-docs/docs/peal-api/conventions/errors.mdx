@@ -39,17 +39,17 @@ Extra domain fields (such as `violations`, `issues`, `permission`, `retryAfterSe
 
 ## Handling by status [#handling]
 
-| Status                     | Meaning                              | Action                                                                                       |
-| -------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `400`, `413`, `415`, `422` | Request invalid or rejected          | Fix the payload or headers (`issues` / `violations` / `Peal-Workspace`) before resending     |
-| `401`                      | Invalid or expired credential        | Refresh the OAuth token or check `PEAL_API_KEY`                                              |
-| `402`                      | Plan limit reached                   | Free capacity or upgrade the workspace plan                                                  |
-| `403`                      | Allowed credential, forbidden action | Check `permission` or `reason` (`missingPermission`, `secondStepRequired`, `personRequired`) |
-| `404`                      | Resource or workspace not found      | Verify the ID and `Peal-Workspace` header                                                    |
-| `409`                      | State conflict or duplicate          | Re-read resource state; for `duplicate_post`, set `allowDuplicate: true` if intentional      |
-| `410`                      | Upload session expired               | Re-create the media upload                                                                   |
-| `429`                      | Rate limited                         | Wait `Retry-After` (`retryAfterSeconds`) and retry under the same `Idempotency-Key`          |
-| `500`, `502`, `503`        | Server or platform failure           | Retry with backoff under the same `Idempotency-Key`                                          |
+| Status                     | Meaning                              | Action                                                                                                                                                                    |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`, `413`, `415`, `422` | Request invalid or rejected          | Fix the payload or headers (`issues` / `violations` / `Peal-Workspace`) before resending                                                                                  |
+| `401`                      | Invalid or expired credential        | Refresh the OAuth token or check `PEAL_API_KEY`                                                                                                                           |
+| `402`                      | Plan limit reached                   | Free capacity or upgrade the workspace plan                                                                                                                               |
+| `403`                      | Allowed credential, forbidden action | Check `permission` or `reason` (`missingPermission`, `secondStepRequired`, `personRequired`)                                                                              |
+| `404`                      | Resource or workspace not found      | Verify the ID and `Peal-Workspace` header                                                                                                                                 |
+| `409`                      | State conflict or duplicate          | Re-read resource state; for `duplicate_post`, set `allowDuplicate: true` if intentional                                                                                   |
+| `410`                      | Upload session expired               | Re-create the media upload                                                                                                                                                |
+| `429`                      | Rate limited                         | Wait `Retry-After` (`retryAfterSeconds`) and retry under the same `Idempotency-Key`                                                                                       |
+| `500`, `502`, `503`        | Server or platform failure           | Retry with backoff under the same `Idempotency-Key`. For a write whose reference page says the SDK does not send it again, such as an ads write, read what is there first |
 
 ### Invalid request and forbidden details [#forbidden]
 
