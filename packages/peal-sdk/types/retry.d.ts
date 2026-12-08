@@ -19,7 +19,7 @@ export declare const recordSettings: (request: Request, settings: AttemptSetting
 export declare const isReplaySafeMethod: (method: string) => boolean;
 /**
  * Whether a call may be sent again by default: a GET, HEAD, OPTIONS or
- * DELETE, or a PUT, POST or PATCH carrying an `idempotency-key`, unless its
+ * DELETE, or a PUT, POST or PATCH carrying a non-empty `idempotency-key`, unless its
  * operation (`operation`, the path template) is one the document says not
  * to send again (`notResent`): the server does not give back its first
  * answer, or its failure can come after work done outside Peal.

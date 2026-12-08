@@ -6,6 +6,7 @@
 import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 import type { PealDebugEntry } from "./debug.ts";
 import { notResent } from "./generated/resend.ts";
+import { hasIdempotencyKey } from "./idempotency.ts";
 import { PealConnectionError } from "./peal-connection-error.ts";
 import { PealTimeoutError } from "./peal-timeout-error.ts";
 import type { JsonValue } from "./webhooks.ts";
@@ -55,7 +56,7 @@ const keyedMethods = new Set(["PUT", "POST", "PATCH"]);
 
 /**
  * Whether a call may be sent again by default: a GET, HEAD, OPTIONS or
- * DELETE, or a PUT, POST or PATCH carrying an `idempotency-key`, unless its
+ * DELETE, or a PUT, POST or PATCH carrying a non-empty `idempotency-key`, unless its
  * operation (`operation`, the path template) is one the document says not
  * to send again (`notResent`): the server does not give back its first
  * answer, or its failure can come after work done outside Peal.
@@ -72,7 +73,7 @@ export const isReplaySafeCall = (
 
   return (
     keyedMethods.has(method) &&
-    request.headers.has("idempotency-key") &&
+    hasIdempotencyKey(request) &&
     !notResent.has(`${method} ${operation}`)
   );
 };

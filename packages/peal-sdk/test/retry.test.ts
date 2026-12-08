@@ -12,6 +12,7 @@ import {
 import type { Peal } from "../src/index.ts";
 import {
   backoffMs,
+  isReplaySafeCall,
   recordSettings,
   retryAfterMs,
   retryingFetch,
@@ -181,6 +182,21 @@ const keysAndBodies = async (sent: readonly Request[]) => {
 
   return { bodies: new Set(bodies), keys };
 };
+
+const postWith = (headers: Record<string, string>) =>
+  new Request(url, { body: "{}", headers, method: "POST" });
+
+describe("isReplaySafeCall", () => {
+  it("counts an empty idempotency-key as none: a POST carrying one is not sent again", () => {
+    expect(
+      isReplaySafeCall(postWith({ "idempotency-key": "" }), "/api/v1/posts")
+    ).toBe(false);
+    expect(isReplaySafeCall(postWith({}), "/api/v1/posts")).toBe(false);
+    expect(
+      isReplaySafeCall(postWith({ "idempotency-key": "k" }), "/api/v1/posts")
+    ).toBe(true);
+  });
+});
 
 describe("backoffMs", () => {
   it("doubles from 500 ms, stops at 8 s, and takes off up to a quarter at random", () => {

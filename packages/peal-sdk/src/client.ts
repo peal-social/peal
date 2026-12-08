@@ -213,8 +213,10 @@ const isMeta = (value: unknown): value is ClientMeta =>
  * succeeded, the server gives its answer back to the same request under
  * the same key; after a failure it runs the request again. The few
  * operations the server always runs again, such as creating a webhook
- * endpoint or rotating its secret, are not sent again unless their `meta`
- * sets `idempotent`. A call that may be sent again, refused with `409
+ * endpoint or rotating its secret, and the writes that may have acted
+ * outside Peal before failing (ads writes, a mention reply, a workflow
+ * trigger, a playlist or board create) are not sent again unless their
+ * `meta` sets `idempotent`. A call that may be sent again, refused with `409
  * idempotency_key_in_use` because the first attempt still runs, is sent
  * again once its `Retry-After` has passed. A call's `meta` overrides
  * `maxRetries` and `timeoutMs`, and `idempotent` whether it is sent again.
@@ -223,8 +225,8 @@ const isMeta = (value: unknown): value is ClientMeta =>
  * call made with its own `client` is that client's call in every respect:
  * no key, no idempotency key, no hooks, no path check, no error classes.
  *
- * A POST, PUT or PATCH sent without an `idempotency-key` gets a random
- * one (a bulk import excepted, whose `importKey` is its key), and every
+ * A POST, PUT or PATCH sent without an `idempotency-key`, or with an
+ * empty one, gets a random one (a bulk import excepted, whose `importKey` is its key), and every
  * attempt sends the same key. Read it from the result's or the error's `request`.
  *
  * Give a call's own `headers` as a plain object: a call that sends a body

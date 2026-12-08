@@ -46,10 +46,17 @@ export const randomKey = (): string | undefined => {
 const keyedMethods = new Set(["POST", "PUT", "PATCH"]);
 
 /**
+ * Whether the request carries a key the server takes: an empty or blank
+ * header counts as none (`Headers` trims a value, so blank is empty).
+ */
+export const hasIdempotencyKey = (request: Request): boolean =>
+  (request.headers.get("idempotency-key") ?? "").trim() !== "";
+
+/**
  * Adds a random `idempotency-key` to a POST, PUT or PATCH that has none,
- * except a bulk import. A key the caller set is kept as it is, however its header's name
- * is spelt. Where the runtime cannot draw a
- * random key, the request goes out without one.
+ * or an empty one, except a bulk import. A key the caller set is kept as
+ * it is, however its header's name is spelt. Where the runtime cannot draw
+ * a random key, the request goes out as it came.
  */
 export const addIdempotencyKey = (
   request: Request,
@@ -58,7 +65,7 @@ export const addIdempotencyKey = (
   if (
     keyedMethods.has(request.method) &&
     target.url !== bulkImport &&
-    !request.headers.has("idempotency-key")
+    !hasIdempotencyKey(request)
   ) {
     const key = randomKey();
 

@@ -171,6 +171,29 @@ describe("createPeal", () => {
     ).toHaveLength(1);
   });
 
+  it("draws a key where the caller's is empty or blank, which the server would refuse", async () => {
+    const { fetch, requests } = recording();
+    const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
+
+    await Promise.all(
+      ["", "   "].map(
+        async (key) =>
+          await peal.tags.create({
+            body: { colour: "teal", name: "synthetic" },
+            headers: { "Idempotency-Key": key },
+          })
+      )
+    );
+
+    expect(requests).toHaveLength(2);
+
+    for (const request of requests) {
+      expect(request.headers.get("idempotency-key")).toMatch(
+        /^[0-9a-f-]{36}$/u
+      );
+    }
+  });
+
   it("still adds a key where crypto.randomUUID is missing, as on a page served over plain http", async () => {
     const { fetch, requests } = recording();
 

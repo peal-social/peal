@@ -43,9 +43,9 @@ try {
       'if (request.headers.get("peal-workspace") !== "synthetic-workspace") throw new Error("peal-workspace");',
       'if (!/^[0-9a-f-]{36}$/.test(request.headers.get("idempotency-key") ?? "")) throw new Error("idempotency-key");',
       'if (request.headers.get("peal-version") !== apiVersion || request.headers.get("peal-sdk") !== "typescript/" + sdkVersion) throw new Error("peal-version or peal-sdk");',
-      // A PUT gets no key; HTTP lets it be sent again as it is.
+      // A PUT gets a key of its own, as a POST does.
       'await peal.tags.replace({ body: { colour: "teal", name: "synthetic" }, path: { tagId: "tag_smoke" } });',
-      'if (sent[1]?.method !== "PUT" || sent[1].headers.has("idempotency-key")) throw new Error("a PUT got an idempotency-key");',
+      'if (sent[1]?.method !== "PUT" || !/^[0-9a-f-]{36}$/.test(sent[1].headers.get("idempotency-key") ?? "") || sent[1].headers.get("idempotency-key") === request.headers.get("idempotency-key")) throw new Error("a PUT got no idempotency-key of its own");',
       // A rate limit that says when is waited out and the call sent again.
       'const answers = [new Response(null, { status: 429, headers: { "retry-after": "0" } }), Response.json({ id: "ws_smoke" })];',
       "let limitedCalls = 0;",
