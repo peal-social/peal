@@ -3,6 +3,7 @@
 // a dropped connection, a timeout or a 5xx answer when sending it again is
 // safe.
 import { sleepWithSignal } from "./abortable.ts";
+import type { PealDebugEntry } from "./debug.ts";
 import { PealConnectionError } from "./peal-connection-error.ts";
 import { PealTimeoutError } from "./peal-timeout-error.ts";
 
@@ -102,6 +103,8 @@ export interface RetryingFetchOptions {
   readonly fetch?: typeof globalThis.fetch;
   /** The settings of a request no interceptor recorded; `replaySafe` then follows its method. */
   readonly defaults: Omit<AttemptSettings, "replaySafe">;
+  /** Called once per attempt, for `debug`. */
+  readonly report?: (entry: PealDebugEntry) => void;
   /** Waits between attempts; tests pass their own. */
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** A number from 0 to 1; tests pass their own. */
@@ -195,11 +198,29 @@ export const retryingFetch = (
       timer === undefined ? caller : AbortSignal.any([caller, timer]);
 
     const last = retry >= settings.maxRetries;
+    const started = now();
     const sent = await sendOnce(new Request(original.clone(), { signal }));
+
+    /** Tells `debug` about this attempt, and when the next one goes. */
+    const reported = (
+      outcome: Pick<PealDebugEntry, "error" | "requestId" | "status">,
+      retryInMs: number | undefined
+    ): void => {
+      options.report?.({
+        attempt: retry + 1,
+        durationMs: Math.max(0, now() - started),
+        method: original.method,
+        path: new URL(original.url).pathname,
+        ...outcome,
+        retryInMs,
+      });
+    };
 
     if ("error" in sent) {
       // The caller's own signal: no retry, and its reason as it is.
       if (caller.aborted) {
+        reported({ error: sent.error.name }, undefined);
+
         throw sent.error;
       }
 
@@ -208,11 +229,18 @@ export const retryingFetch = (
           ? new PealTimeoutError(original, settings.timeoutMs, sent.error)
           : new PealConnectionError(original, sent.error);
 
-      if (last || !settings.replaySafe) {
+      const wait =
+        last || !settings.replaySafe
+          ? undefined
+          : backoffMs(retry + 1, random());
+
+      reported({ error: sent.error.name }, wait);
+
+      if (wait === undefined) {
         throw failure;
       }
 
-      await sleep(backoffMs(retry + 1, random()), caller);
+      await sleep(wait, caller);
 
       return await attempt(original, settings, retry + 1);
     }
@@ -223,6 +251,14 @@ export const retryingFetch = (
           now: now(),
           random: random(),
         });
+
+    reported(
+      {
+        requestId: sent.response.headers.get("x-request-id") ?? undefined,
+        status: sent.response.status,
+      },
+      wait
+    );
 
     if (wait === undefined) {
       return sent.response;

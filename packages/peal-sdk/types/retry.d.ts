@@ -1,3 +1,4 @@
+import type { PealDebugEntry } from "./debug.ts";
 /** How one call is attempted. */
 export interface AttemptSettings {
     /** Attempts after the first. */
@@ -37,6 +38,8 @@ export interface RetryingFetchOptions {
     readonly fetch?: typeof globalThis.fetch;
     /** The settings of a request no interceptor recorded; `replaySafe` then follows its method. */
     readonly defaults: Omit<AttemptSettings, "replaySafe">;
+    /** Called once per attempt, for `debug`. */
+    readonly report?: (entry: PealDebugEntry) => void;
     /** Waits between attempts; tests pass their own. */
     readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
     /** A number from 0 to 1; tests pass their own. */

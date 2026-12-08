@@ -19,6 +19,8 @@ export {
   type PealOptions,
 } from "./client.ts";
 
+export { type PealDebugEntry } from "./debug.ts";
+
 export { apiVersion } from "./generated/version.ts";
 
 export { sdkVersion } from "./version.ts";

@@ -3,6 +3,8 @@
 // call is sent with.
 import { keyCallback } from "./api-key.ts";
 import type { ApiKey } from "./api-key.ts";
+import { consoleReport } from "./debug.ts";
+import type { PealDebugEntry } from "./debug.ts";
 import { toPealError } from "./error-mapping.ts";
 import { createClient, createConfig } from "./generated/client/index.ts";
 import type { ResolvedRequestOptions } from "./generated/client/index.ts";
@@ -69,6 +71,36 @@ export interface PealOptions {
   readonly maxRetries?: number;
   /** How long one attempt may take, in milliseconds: `60_000` by default, `Infinity` for no limit. */
   readonly timeoutMs?: number;
+  /**
+   * Runs once per call, after the idempotency key is set and before the
+   * first attempt. A header it sets goes with every attempt.
+   */
+  readonly onRequest?: (request: Request) => Promise<void> | void;
+  /**
+   * Runs once per call that got an answer, with the last attempt's answer,
+   * before the client reads its body. To read the body, read
+   * `response.clone()`: reading `response` itself breaks the call.
+   */
+  readonly onResponse?: (
+    response: Response,
+    request: Request
+  ) => Promise<void> | void;
+  /**
+   * Runs once per failed call, with the error the call gives back.
+   * `request` is undefined when the call failed before a request was
+   * built. An error it throws makes the call reject, even without
+   * `throwOnError`.
+   */
+  readonly onError?: (
+    error: Error,
+    request: Request | undefined
+  ) => Promise<void> | void;
+  /**
+   * `true` writes one `console.debug` line per attempt; a function gets
+   * each attempt's entry instead. An entry holds no header, body or query
+   * string.
+   */
+  readonly debug?: boolean | ((entry: PealDebugEntry) => void);
 }
 
 /**
@@ -106,6 +138,53 @@ const checkedTimeout = (value: number, where: string): number => {
   }
 
   return value;
+};
+
+/** The request interceptor that runs `onRequest`. */
+const beforeSending =
+  (hook: NonNullable<PealOptions["onRequest"]>) =>
+  async (request: Request): Promise<Request> => {
+    await hook(request);
+
+    return request;
+  };
+
+/** The response interceptor that runs `onResponse`. */
+const onAnswer =
+  (hook: NonNullable<PealOptions["onResponse"]>) =>
+  async (answer: Response, sent: Request): Promise<Response> => {
+    await hook(answer, sent);
+
+    return answer;
+  };
+
+/** The error interceptor that runs `onError`, after `toPealError`. */
+const onFailure =
+  (hook: NonNullable<PealOptions["onError"]>) =>
+  async (
+    cause: unknown,
+    _answer: Response | undefined,
+    sent: Request | undefined
+  ): Promise<Error> => {
+    const failure =
+      cause instanceof Error
+        ? cause
+        : new Error("The request failed.", { cause });
+
+    await hook(failure, sent);
+
+    return failure;
+  };
+
+/** Where `debug` sends each attempt's entry, if anywhere. */
+const reporterOf = (
+  debug: PealOptions["debug"]
+): ((entry: PealDebugEntry) => void) | undefined => {
+  if (debug === true) {
+    return consoleReport;
+  }
+
+  return debug === undefined || debug === false ? undefined : debug;
 };
 
 /** A call's `meta`, which the generated options carry untyped to interceptors. */
@@ -169,6 +248,7 @@ export const createPeal = (options: PealOptions = {}): Peal => {
     fetch: retryingFetch({
       defaults: { maxRetries, timeoutMs },
       fetch: options.fetch,
+      report: reporterOf(options.debug),
     }),
   });
 
@@ -196,9 +276,27 @@ export const createPeal = (options: PealOptions = {}): Peal => {
     return request;
   };
 
+  const { onError, onRequest, onResponse } = options;
+
+  // In this order: the key, then the caller's hook, which sees the key and
+  // may set headers, then the settings, so a header the hook set counts.
   client.interceptors.request.use(addIdempotencyKey);
+
+  if (onRequest !== undefined) {
+    client.interceptors.request.use(beforeSending(onRequest));
+  }
+
   client.interceptors.request.use(recordAttempts);
+
+  if (onResponse !== undefined) {
+    client.interceptors.response.use(onAnswer(onResponse));
+  }
+
   client.interceptors.error.use(toPealError);
+
+  if (onError !== undefined) {
+    client.interceptors.error.use(onFailure(onError));
+  }
 
   return new Peal({ client });
 };

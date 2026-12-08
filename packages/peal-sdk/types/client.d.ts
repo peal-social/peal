@@ -1,4 +1,5 @@
 import type { ApiKey } from "./api-key.ts";
+import type { PealDebugEntry } from "./debug.ts";
 import { Peal } from "./generated/sdk.gen.ts";
 /** Where Peal Cloud answers. A self-hosted server passes its own `baseUrl`. */
 export declare const defaultBaseUrl = "https://app.peal.social";
@@ -49,6 +50,30 @@ export interface PealOptions {
     readonly maxRetries?: number;
     /** How long one attempt may take, in milliseconds: `60_000` by default, `Infinity` for no limit. */
     readonly timeoutMs?: number;
+    /**
+     * Runs once per call, after the idempotency key is set and before the
+     * first attempt. A header it sets goes with every attempt.
+     */
+    readonly onRequest?: (request: Request) => Promise<void> | void;
+    /**
+     * Runs once per call that got an answer, with the last attempt's answer,
+     * before the client reads its body. To read the body, read
+     * `response.clone()`: reading `response` itself breaks the call.
+     */
+    readonly onResponse?: (response: Response, request: Request) => Promise<void> | void;
+    /**
+     * Runs once per failed call, with the error the call gives back.
+     * `request` is undefined when the call failed before a request was
+     * built. An error it throws makes the call reject, even without
+     * `throwOnError`.
+     */
+    readonly onError?: (error: Error, request: Request | undefined) => Promise<void> | void;
+    /**
+     * `true` writes one `console.debug` line per attempt; a function gets
+     * each attempt's entry instead. An entry holds no header, body or query
+     * string.
+     */
+    readonly debug?: boolean | ((entry: PealDebugEntry) => void);
 }
 /**
  * A client with one method per operation, grouped as in the API: the
