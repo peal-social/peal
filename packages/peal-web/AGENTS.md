@@ -1,6 +1,6 @@
 # peal-web
 
-Workspace web app built on **Effect UI (`effect/ui/*`) + `@alchemy.run/domain/EffectUI` + Vite 8 + Node `src/server.ts`** (no Next.js, no React). Use `#…` subpath imports. Key/ICU parity (`test/i18n-parity.test.ts`), security headers (`test/security-headers.test.ts`), no `dark:`, no raw HTML injection, and Shotstack `VideoExporter`/`./internal` bans are enforced by lints/tests.
+Workspace web app built on **Effect UI (`effect/ui/*`) + `@alchemy.run/domain/EffectUI` + Vite 8 + Node `src/server.ts`** (no Next.js, no React). Use `#…` subpath imports. Key/ICU parity (`test/i18n-parity.test.ts`), security headers (`test/security-headers.test.ts`), no `dark:`, and no raw HTML injection are enforced by lints/tests.
 
 ## Runtime & API boundaries
 
@@ -20,4 +20,4 @@ Workspace web app built on **Effect UI (`effect/ui/*`) + `@alchemy.run/domain/Ef
 - **Legal & consumer disclosures:** Preserve required notices (Code du travail L1222-4, Code de la consommation L215-1-1 / L221-21 contract cancellation & withdrawal controls on the billing page only, Google Ads / TikTok disclosures).
 - **Pricing:** Always read from `peal-contract/rate-card`; never hardcode prices in UI code or message catalogues.
 - **PostHog session replay:** Keep authorized domains restricted and sensitive inputs masked; never leak PII in exception reports (`reportOf`).
-- **Studio editor:** Restyle Shotstack's Studio UI in CSS alone; strip AI clip prompts before rendering (Shotstack re-bills prompts); never import `VideoExporter` or `./internal`. The SDK is under the PolyForm Shield License 1.0.0, not the AGPL: the root `NOTICE` grants the AGPL section 7 permission to combine the two, and its build keeps Shotstack's `/*!` notice (`scripts/relay-studio-assets.ts`).
+- **Studio editor:** Strip AI clip prompts before rendering (Shotstack re-bills prompts). Video editing uses `@shotstack/schemas` (MIT) and the Shotstack Edit API directly; do not install `@shotstack/shotstack-studio` (PolyForm Shield).

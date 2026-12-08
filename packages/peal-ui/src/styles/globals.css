@@ -508,11 +508,8 @@
   }
 }
 
-/* Shotstack Studio CSS-only theme bridge (packages/peal-web/AGENTS.md):
-   restyle embedded Studio chrome solely via CSS custom properties so it
-   matches Peal's light and dark ladders without touching Studio internals. */
-[data-slot="studio-frame"],
-.shotstack-studio {
+/* Studio frame theme variables */
+[data-slot="studio-frame"] {
   --studio-bg: var(--background);
   --studio-surface: var(--card);
   --studio-surface-elevated: var(--muted);

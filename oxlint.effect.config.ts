@@ -424,7 +424,6 @@ export default defineConfig({
         "packages/peal-ui/scripts/email-art.ts",
         "packages/peal-ui/scripts/email-art/files.ts",
         "packages/peal-web/src/server.ts",
-        "packages/peal-web/scripts/relay-studio-assets.ts",
         "packages/peal-web/scripts/smoke.ts",
       ],
       rules: {
@@ -493,32 +492,6 @@ export default defineConfig({
             name: "Bun",
             message:
               "Do not use Bun globals in Node-compatible CLI or domain source.",
-          },
-        ],
-      },
-    },
-    {
-      // Shotstack PolyForm Shield license forbids VideoExporter and internal imports.
-      files: ["packages/peal-web/src/**"],
-      excludeFiles: ["packages/peal-web/src/server.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...effectFirstPaths,
-              {
-                name: "@shotstack/shotstack-studio",
-                importNames: ["VideoExporter"],
-                message:
-                  "VideoExporter is prohibited under the Shotstack PolyForm Shield license.",
-              },
-              {
-                name: "@shotstack/shotstack-studio/internal",
-                message: "Do not import Shotstack internal entrypoints.",
-              },
-            ],
-            patterns: replacedScopes,
           },
         ],
       },

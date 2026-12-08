@@ -27,15 +27,6 @@ carries its own licence, which applies to it instead:
 - patches: changes to other projects' packages, each under the licence of
   the package it changes.
 
-Additional permission under GNU AGPL version 3 section 7
---------------------------------------------------------
-
-If you modify this program, or any covered work, by linking or combining
-it with @shotstack/shotstack-studio (or a modified version of that
-library), containing parts covered by the terms of the PolyForm Shield
-License 1.0.0, the licensors of this program grant you additional
-permission to convey the resulting work.
-
 Other terms
 -----------
 
