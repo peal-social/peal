@@ -14,6 +14,7 @@ import {
   startAdSignIn,
 } from "#ads/sign-in.ts";
 import { PanelStateSchema, panelStateOf, panelStorageKey } from "#agent/panel-state.ts";
+import { boardFrom, boardKey, BoardSchema, boardText, defaultBoard } from "#analytics/widgets.ts";
 import { BrowserStorage } from "#browser/storage.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
 import {
@@ -37,6 +38,52 @@ const decodeLogin = Schema.decodeUnknownOption(Login);
 
 const normalizeRoutePlatform = (raw: string) =>
   decodePlatform(raw === "wordpress-com" ? "wordpressCom" : raw);
+
+/** Loads the current person's analytics widget board from `BrowserStorage`. */
+export class LoadAnalyticsWidgetsCommand extends Command.Service<LoadAnalyticsWidgetsCommand>()(
+  "peal/Analytics/LoadWidgets",
+  {
+    args: Schema.Struct({
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: BoardSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ userId, workspaceId }) =>
+        storage.local.get(boardKey({ userId, workspaceId })).pipe(
+          Effect.map((stored) => boardFrom(stored ?? null)),
+          Effect.orElseSucceed(() => defaultBoard),
+        );
+    }),
+  );
+}
+
+/** Saves the current person's analytics widget board to `BrowserStorage`. */
+export class SaveAnalyticsWidgetsCommand extends Command.Service<SaveAnalyticsWidgetsCommand>()(
+  "peal/Analytics/SaveWidgets",
+  {
+    args: Schema.Struct({
+      board: BoardSchema,
+      userId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    success: Schema.Void,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* layer() {
+      const storage = yield* BrowserStorage;
+
+      return ({ board, userId, workspaceId }) =>
+        storage.local.set(boardKey({ userId, workspaceId }), boardText(board)).pipe(Effect.ignore);
+    }),
+  );
+}
 
 /** Loads whether the current person has a saved Studio draft in `BrowserStorage`. */
 export class LoadStudioDraftCommand extends Command.Service<LoadStudioDraftCommand>()(
@@ -575,6 +622,8 @@ export class SaveAgentPanelCommand extends Command.Service<SaveAgentPanelCommand
 export const BrowserStorageCommandsLayer = Layer.mergeAll(
   LoadAgentPanelCommand.layer,
   SaveAgentPanelCommand.layer,
+  LoadAnalyticsWidgetsCommand.layer,
+  SaveAnalyticsWidgetsCommand.layer,
   LoadStudioDraftCommand.layer,
   SaveStudioDraftCommand.layer,
   StartAdSignInCommand.layer,

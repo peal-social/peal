@@ -85,7 +85,12 @@
       "accounts": "Accounts, day by day",
       "failed": "The file could not be downloaded. Try again in a moment.",
       "refused": "Your role in this workspace doesn't let you download its numbers.",
-      "signedOut": "You are signed out. Sign in, then download the file again."
+      "signedOut": "You are signed out. Sign in, then download the file again.",
+      "twoStepRequired": "Two-step verification is required to download this workspace's numbers.",
+      "format": "Format",
+      "csv": "CSV",
+      "ndjson": "NDJSON",
+      "downloading": "Downloading…"
     },
     "bestTimes": {
       "title": "When this channel's posts did best",
@@ -150,7 +155,10 @@
       "average": "7-day average",
       "engagementShare": "Share of the engagement, by platform",
       "resizeWidth": "Widen or narrow {name}",
-      "resizeHeight": "Make {name} taller or shorter"
+      "resizeHeight": "Make {name} taller or shorter",
+      "moveEarlier": "Move earlier",
+      "moveLater": "Move later",
+      "organicOnly": "Organic metrics only"
     }
   },
   "Ads": {

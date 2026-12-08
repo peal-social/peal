@@ -85,7 +85,12 @@
       "accounts": "Comptes, jour par jour",
       "failed": "Le fichier n’a pas pu être téléchargé. Réessayez dans un instant.",
       "refused": "Votre rôle dans cet espace de travail ne vous permet pas de télécharger ses chiffres.",
-      "signedOut": "Vous êtes déconnecté. Connectez-vous, puis téléchargez le fichier à nouveau."
+      "signedOut": "Vous êtes déconnecté. Connectez-vous, puis téléchargez le fichier à nouveau.",
+      "twoStepRequired": "La validation en deux étapes est requise pour télécharger les chiffres de cet espace de travail.",
+      "format": "Format",
+      "csv": "CSV",
+      "ndjson": "NDJSON",
+      "downloading": "Téléchargement…"
     },
     "bestTimes": {
       "title": "Quand les publications de ce canal ont le mieux marché",
@@ -150,7 +155,10 @@
       "average": "Moyenne sur 7 jours",
       "engagementShare": "Part de l’engagement, par plateforme",
       "resizeWidth": "Élargir ou rétrécir {name}",
-      "resizeHeight": "Agrandir ou réduire la hauteur de {name}"
+      "resizeHeight": "Agrandir ou réduire la hauteur de {name}",
+      "moveEarlier": "Déplacer avant",
+      "moveLater": "Déplacer après",
+      "organicOnly": "Statistiques organiques uniquement"
     }
   },
   "Ads": {

@@ -1296,7 +1296,7 @@ const WorkspaceArea = Html.component({
         return wrap(
           AnalyticsPage(h, {
             key: `analytics-${wsId}`,
-            props: { locale, workspaceId: wsId },
+            props: { locale, userId: user.id, workspaceId: wsId },
           }),
         );
       }

@@ -5,6 +5,7 @@ import { Component, Query, Router } from "effect/ui";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
+import { DownloadExportCommand } from "#analytics/export-download.ts";
 import { ServerDomainLayer } from "#api/domain-ui.ts";
 import { StaffHttpQueriesLayer } from "#api/staff-queries.ts";
 import {
@@ -463,7 +464,11 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
           Effect.succeed({ choice, decidedAt: "2026-12-08T00:00:00.000Z", ok: true }),
         ),
       ),
-      Layer.mergeAll(AuthCommandsLayer, BrowserStorageCommandsLayer).pipe(
+      Layer.mergeAll(
+        AuthCommandsLayer,
+        BrowserStorageCommandsLayer,
+        DownloadExportCommand.layer,
+      ).pipe(
         Layer.provide(
           Layer.mergeAll(AuthService.ssrLayer, BrowserStorage.memoryLayer, FetchHttpClient.layer),
         ),

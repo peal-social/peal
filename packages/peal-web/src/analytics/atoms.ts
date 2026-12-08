@@ -4,13 +4,20 @@ export interface DayRange {
   readonly to: string;
 }
 
+/** How an export file is written: RFC 4180 CSV or newline-delimited JSON. */
+export type ExportFormat = "csv" | "ndjson";
+
 /**
- * The address of an export of the range, as CSV: posts, or each account's
- * days. It names no workspace: the request does, in its header.
+ * The address of an export of the range, as CSV or NDJSON: posts, or each
+ * account's days. It names no workspace: the request does, in its header.
  */
-export const exportUrl = (kind: "posts" | "days", range: DayRange): string =>
+export const exportUrl = (
+  kind: "posts" | "days",
+  range: DayRange,
+  format: ExportFormat = "csv",
+): string =>
   `/api/v1/analytics/export?${new URLSearchParams({
-    format: "csv",
+    format,
     from: range.from,
     kind,
     to: range.to,

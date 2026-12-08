@@ -46,6 +46,28 @@ describe(exportUrl, () => {
       to: "2026-11-07",
     });
   });
+
+  it("supports ndjson format alongside csv", () => {
+    const url = new URL(
+      exportUrl(
+        "days",
+        {
+          from: "2026-11-01",
+          to: "2026-11-07",
+        },
+        "ndjson",
+      ),
+      "https://app.peal.example",
+    );
+
+    expect(url.pathname).toBe("/api/v1/analytics/export");
+    expect(Object.fromEntries(url.searchParams)).toStrictEqual({
+      format: "ndjson",
+      from: "2026-11-01",
+      kind: "days",
+      to: "2026-11-07",
+    });
+  });
 });
 
 describe(fileNameOf, () => {
