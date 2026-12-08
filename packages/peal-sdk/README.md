@@ -214,6 +214,37 @@ export const receive = async (request: Request): Promise<Response> => {
 };
 ```
 
+### Test your handler
+
+`signWebhook` signs a made-up delivery the way Peal signs a real one, so a test can send it to your handler. It is meant for tests only. Pass the event's `id` to sign it as Peal would, and a `timestamp` to sign at another time.
+
+```ts
+import { signWebhook } from "@peal-social/sdk";
+
+// A test secret, never a real one.
+const secret = `whsec_${btoa("a synthetic test key, 32 bytes!!")}`;
+
+const body = JSON.stringify({
+  id: "evt_synthetic_1",
+  type: "post.published",
+  timestamp: new Date().toISOString(),
+  version: 1,
+  workspaceExternalId: null,
+  data: { workspaceId: "ws_synthetic", postId: "post_synthetic" },
+});
+
+const headers = await signWebhook({ secret, body, id: "evt_synthetic_1" });
+
+// Give this request to your handler, such as `receive` above, with the same secret.
+const request = new Request("http://localhost/webhooks/peal", {
+  method: "POST",
+  headers,
+  body,
+});
+
+console.log(request.headers.get("webhook-signature"));
+```
+
 ## Bundle size
 
 The client is one class that holds every operation, so a bundler keeps all of them, including the ones you never call. This does not matter on a server. Code shipped to a browser carries the whole client.

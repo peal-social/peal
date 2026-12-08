@@ -164,6 +164,8 @@ app.post(
 
 `verifyWebhook` throws a `WebhookVerificationError` whose `code` is `missing_header`, `invalid_timestamp`, `timestamp_out_of_range`, `invalid_secret`, `invalid_signature` or `invalid_payload`. In another language, any Standard Webhooks library verifies Peal's deliveries.
 
+To test your handler, the SDK's `signWebhook` signs a made-up delivery the way Peal does; see [the TypeScript SDK](/peal-api/sdks#webhooks).
+
 ### Secret rotation [#secret]
 
 Calling `POST /api/v1/webhooks/{webhookId}/rotate-secret` issues a new `whsec_` secret shown once. For 24 hours, every delivery carries signatures from both the old and new secrets (separated by spaces in `webhook-signature`) so you can roll credentials with zero downtime.

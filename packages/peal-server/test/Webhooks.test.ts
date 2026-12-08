@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
-import { verifyWebhook } from "@peal-social/sdk";
+import { signWebhook, verifyWebhook } from "@peal-social/sdk";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -331,6 +331,19 @@ describe("the webhooks model, hosted", () => {
           assert.strictEqual(headerOf(exchange, "content-type"), "application/json");
           assert.strictEqual(headerOf(exchange, "user-agent"), "Peal-Webhooks");
           assert.isTrue(signedWith(exchange, Redacted.value(secret)));
+          // The SDK's test signer gives the very signature the server sent.
+          const resigned = yield* Effect.promise(() =>
+            signWebhook({
+              secret: Redacted.value(secret),
+              id: headerOf(exchange, "webhook-id") ?? "",
+              timestamp: new Date(Number(headerOf(exchange, "webhook-timestamp")) * 1000),
+              body: exchange.body ?? new Uint8Array(),
+            }),
+          );
+          assert.strictEqual(
+            resigned["webhook-signature"],
+            headerOf(exchange, "webhook-signature"),
+          );
           const verified = yield* verifiedWith(exchange, Redacted.value(secret));
           assert.strictEqual(verified.id, eventId);
           assert.strictEqual(verified.type, "post.published");

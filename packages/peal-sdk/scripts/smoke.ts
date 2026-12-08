@@ -31,7 +31,7 @@ try {
     path.join(project, "smoke.js"),
     [
       'import { createHmac, randomBytes } from "node:crypto";',
-      'import { MediaWaitError, PealApiError, WebhookVerificationError, apiVersion, createPeal, defaultBaseUrl, paginate, sdkVersion, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
+      'import { MediaWaitError, PealApiError, WebhookVerificationError, apiVersion, collectAll, createPeal, defaultBaseUrl, paginate, paginatePages, sdkVersion, signWebhook, verifyWebhook, waitForMedia } from "@peal-social/sdk";',
       "const sent = [];",
       "const fetch = async (request) => { sent.push(request); return Response.json({}); };",
       'const peal = createPeal({ apiKey: "peal_synthetic_smoke", fetch, workspace: "synthetic-workspace" });',
@@ -61,6 +61,9 @@ try {
       'const keyless = await createPeal({ apiKey: "", fetch: async () => { keylessCalls += 1; return Response.json({}); } }).workspace.get();',
       'if (!(keyless.error instanceof Error) || keylessCalls !== 0) throw new Error("a call without a key was sent");',
       'if (typeof paginate !== "function") throw new Error("paginate is missing");',
+      'if (typeof paginatePages !== "function") throw new Error("paginatePages is missing");',
+      'if (typeof collectAll !== "function") throw new Error("collectAll is missing");',
+      'if (typeof signWebhook !== "function") throw new Error("signWebhook is missing");',
       'if (typeof waitForMedia !== "function") throw new Error("waitForMedia is missing");',
       'if (typeof MediaWaitError !== "function") throw new Error("MediaWaitError is missing");',
       // A delivery signed with node:crypto, verified with Node.js's Web Crypto.
@@ -73,6 +76,10 @@ try {
       'if (event.id !== "evt_smoke" || event.data.workspaceId !== "ws_smoke") throw new Error("verifyWebhook did not read the event");',
       'const refused = await verifyWebhook({ secret, body: body + " ", headers }).then(() => "accepted", (error) => error instanceof WebhookVerificationError ? error.code : "other");',
       'if (refused !== "invalid_signature") throw new Error("verifyWebhook accepted a changed body: " + refused);',
+      // A test delivery signed by the SDK itself verifies too.
+      'const testHeaders = await signWebhook({ secret, body, id: "evt_smoke", timestamp: new Date(Number(timestamp) * 1000) });',
+      'if (testHeaders["webhook-signature"] !== headers["webhook-signature"]) throw new Error("signWebhook signed differently from node:crypto");',
+      'if ((await verifyWebhook({ secret, body, headers: testHeaders })).id !== "evt_smoke") throw new Error("verifyWebhook refused what signWebhook signed");',
       'console.log("@peal-social/sdk imports under Node.js", process.version);',
       "",
     ].join("\n")

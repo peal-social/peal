@@ -31,6 +31,8 @@ updated before it compiles.
   returns the event, with `WebhookEventName` for the event types and
   `WebhookEvent` for a delivery's body. It runs wherever the Web Crypto API
   does.
+- New `signWebhook`, which signs a test delivery that `verifyWebhook`
+  accepts.
 - Errors are `Error` objects: `PealApiError` for an error answer, with
   every field of its envelope and the answer's `httpStatus`,
   `PealConnectionError` when no answer came, and `PealTimeoutError` when it

@@ -1,6 +1,8 @@
 // `verifyWebhook`: checks a delivery's Standard Webhooks signature with the
-// Web Crypto API and reads the event it carries.
+// Web Crypto API and reads the event it carries. `signWebhook` signs a
+// made-up delivery the same way, to test a receiver.
 import type { WebhookEventName } from "./generated/types.gen.ts";
+import { randomKey } from "./idempotency.ts";
 import { WebhookVerificationError } from "./webhook-verification-error.ts";
 
 /** A value JSON can hold. */
@@ -306,4 +308,75 @@ export const verifyWebhook = async (
   }
 
   return eventOf(options.body);
+};
+
+export interface SignWebhookOptions {
+  /** The endpoint's signing secret, `whsec_` and the base64 of its key. The prefix may be left out. */
+  readonly secret: string;
+  /** The body to send, as text or bytes, exactly as the receiver will get it. */
+  readonly body: string | Uint8Array;
+  /** The delivery's id, sent as `webhook-id` (default: a random UUID). Pass the event's `id` to match a real delivery. */
+  readonly id?: string;
+  /** When it was signed (default: now). */
+  readonly timestamp?: Date;
+}
+
+/**
+ * The three headers of a signed delivery: a record, so it can be given
+ * as is to `verifyWebhook`, to `new Headers(...)` or to a `Request`.
+ */
+export type SignedWebhookHeaders = Readonly<
+  Record<"webhook-id" | "webhook-signature" | "webhook-timestamp", string>
+>;
+
+const base64Of = (bytes: Uint8Array): string =>
+  btoa(String.fromCodePoint(...bytes));
+
+/** The delivery id to sign: the one given, else a random UUID. */
+const deliveryIdOf = (id: string | undefined): string => {
+  const chosen = id ?? randomKey();
+
+  if (chosen === undefined) {
+    throw new Error("signWebhook needs the Web Crypto API to draw an id.");
+  }
+
+  if (chosen.length === 0 || /\s/u.test(chosen)) {
+    throw new RangeError("id must be text with no space or line break.");
+  }
+
+  return chosen;
+};
+
+/** Whole seconds since 1970, as `webhook-timestamp` holds them. */
+const secondsOf = (timestamp: Date): string => {
+  const ms = timestamp.getTime();
+
+  if (!Number.isFinite(ms)) {
+    throw new RangeError("timestamp must be a valid Date.");
+  }
+
+  return String(Math.floor(ms / 1000));
+};
+
+/**
+ * Signs a made-up delivery as Peal signs a real one, with one `v1`
+ * signature under `secret`, and returns its three headers. Use it in the
+ * tests of a webhook receiver: `verifyWebhook` accepts what it signs.
+ * Throws a `WebhookVerificationError` (`invalid_secret`) for a secret that
+ * is not base64, and a `RangeError` for an invalid `timestamp` or an `id`
+ * that is empty or holds a space or a line break.
+ */
+export const signWebhook = async (
+  options: SignWebhookOptions
+): Promise<SignedWebhookHeaders> => {
+  const id = deliveryIdOf(options.id);
+  const timestamp = secondsOf(options.timestamp ?? new Date());
+  const key = await hmacKey(keyOf(options.secret));
+  const mac = await macOf(key, signedBytes(id, timestamp, options.body));
+
+  return {
+    "webhook-id": id,
+    "webhook-signature": `v1,${base64Of(mac)}`,
+    "webhook-timestamp": timestamp,
+  };
 };

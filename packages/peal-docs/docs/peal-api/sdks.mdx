@@ -265,3 +265,32 @@ export const receive = async (request: Request): Promise<Response> => {
   return new Response(null, { status: 204 });
 };
 ```
+
+To test your handler, `signWebhook({ secret, body })` signs a made-up delivery the way Peal signs a real one and returns its three headers, which `verifyWebhook` accepts under the same secret. It is meant for tests only. Pass the event's `id` to sign it as Peal would, and a `timestamp` to sign at another time. A secret that is not `whsec_` and base64 throws a `WebhookVerificationError` with the code `invalid_secret`.
+
+```ts
+import { signWebhook } from "@peal-social/sdk";
+
+// A test secret, never a real one.
+const secret = `whsec_${btoa("a synthetic test key, 32 bytes!!")}`;
+
+const body = JSON.stringify({
+  id: "evt_synthetic_1",
+  type: "post.published",
+  timestamp: new Date().toISOString(),
+  version: 1,
+  workspaceExternalId: null,
+  data: { workspaceId: "ws_synthetic", postId: "post_synthetic" },
+});
+
+const headers = await signWebhook({ secret, body, id: "evt_synthetic_1" });
+
+// Give this request to your handler, such as `receive` above.
+const request = new Request("http://localhost/webhooks/peal", {
+  method: "POST",
+  headers,
+  body,
+});
+
+console.log(request.headers.get("webhook-id"));
+```

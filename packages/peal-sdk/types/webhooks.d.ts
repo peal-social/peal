@@ -70,3 +70,27 @@ export declare const defaultWebhookTolerance = 300;
  * delivery was refused.
  */
 export declare const verifyWebhook: (options: VerifyWebhookOptions) => Promise<WebhookEvent>;
+export interface SignWebhookOptions {
+    /** The endpoint's signing secret, `whsec_` and the base64 of its key. The prefix may be left out. */
+    readonly secret: string;
+    /** The body to send, as text or bytes, exactly as the receiver will get it. */
+    readonly body: string | Uint8Array;
+    /** The delivery's id, sent as `webhook-id` (default: a random UUID). Pass the event's `id` to match a real delivery. */
+    readonly id?: string;
+    /** When it was signed (default: now). */
+    readonly timestamp?: Date;
+}
+/**
+ * The three headers of a signed delivery: a record, so it can be given
+ * as is to `verifyWebhook`, to `new Headers(...)` or to a `Request`.
+ */
+export type SignedWebhookHeaders = Readonly<Record<"webhook-id" | "webhook-signature" | "webhook-timestamp", string>>;
+/**
+ * Signs a made-up delivery as Peal signs a real one, with one `v1`
+ * signature under `secret`, and returns its three headers. Use it in the
+ * tests of a webhook receiver: `verifyWebhook` accepts what it signs.
+ * Throws a `WebhookVerificationError` (`invalid_secret`) for a secret that
+ * is not base64, and a `RangeError` for an invalid `timestamp` or an `id`
+ * that is empty or holds a space or a line break.
+ */
+export declare const signWebhook: (options: SignWebhookOptions) => Promise<SignedWebhookHeaders>;

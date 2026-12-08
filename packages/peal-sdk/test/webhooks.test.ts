@@ -3,7 +3,11 @@ import { createHmac, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import type { JsonValue, WebhookEvent } from "../src/index.ts";
-import { verifyWebhook, WebhookVerificationError } from "../src/index.ts";
+import {
+  signWebhook,
+  verifyWebhook,
+  WebhookVerificationError,
+} from "../src/index.ts";
 
 // Deliveries signed here with node:crypto, as Standard Webhooks specifies
 // and as Peal's server signs: HMAC-SHA256, keyed with the bytes after
@@ -302,5 +306,150 @@ describe("verifyWebhook", () => {
         verifyWebhook({ body, headers: new OtherHeaders(headers), now, secret })
       )
     ).toBe("accepted");
+  });
+});
+
+// A rejection's `code` when it is a `WebhookVerificationError`, else its name.
+const failureOf = async (attempt: Promise<unknown>): Promise<string> => {
+  try {
+    await attempt;
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      return error.code;
+    }
+
+    if (error instanceof Error) {
+      return error.name;
+    }
+
+    throw error;
+  }
+
+  return "accepted";
+};
+
+describe("signWebhook", () => {
+  it("signs a delivery that verifyWebhook accepts, from a text body or from bytes", async () => {
+    const secret = secretOf();
+    const text = JSON.stringify(event);
+
+    const fromText = await signWebhook({
+      body: text,
+      id,
+      secret,
+      timestamp: now,
+    });
+
+    await expect(
+      verifyWebhook({ body: text, headers: fromText, now, secret })
+    ).resolves.toStrictEqual(event);
+
+    const bytes = new TextEncoder().encode(text);
+
+    const fromBytes = await signWebhook({
+      body: bytes,
+      id,
+      secret,
+      timestamp: now,
+    });
+
+    await expect(
+      verifyWebhook({ body: bytes, headers: fromBytes, now, secret })
+    ).resolves.toStrictEqual(event);
+  });
+
+  it("signs what verifyWebhook refuses under another secret or for another body", async () => {
+    const secret = secretOf();
+    const body = JSON.stringify(event);
+    const headers = await signWebhook({ body, secret, timestamp: now });
+
+    expect(
+      await codeOf(verifyWebhook({ body, headers, now, secret: secretOf() }))
+    ).toBe("invalid_signature");
+    expect(
+      await codeOf(verifyWebhook({ body: `${body} `, headers, now, secret }))
+    ).toBe("invalid_signature");
+  });
+
+  it("gives the signature Peal's signing gives, over the whole seconds of the timestamp", async () => {
+    const secret = secretOf();
+    const body = jsonBody();
+    const timestamp = new Date(now.getTime() + 999);
+
+    const headers = await signWebhook({ body, id, secret, timestamp });
+
+    expect(headers["webhook-id"]).toBe(id);
+    expect(headers["webhook-timestamp"]).toBe(String(seconds));
+    expect(headers["webhook-signature"]).toBe(
+      signed([secret], body).headers["webhook-signature"]
+    );
+  });
+
+  it("signs now under a random id by default", async () => {
+    const secret = secretOf();
+    const before = Math.floor(Date.now() / 1000);
+    const first = await signWebhook({ body: "{}", secret });
+    const second = await signWebhook({ body: "{}", secret });
+    const after = Math.floor(Date.now() / 1000);
+    const stamp = Number(first["webhook-timestamp"]);
+
+    expect(first["webhook-id"]).toMatch(
+      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u
+    );
+    expect(first["webhook-id"]).not.toBe(second["webhook-id"]);
+    expect(stamp).toBeGreaterThanOrEqual(before);
+    expect(stamp).toBeLessThanOrEqual(after);
+  });
+
+  it("gives headers verifyWebhook reads as a plain object or as a Headers", async () => {
+    const secret = secretOf();
+    const body = JSON.stringify(event);
+    const headers = await signWebhook({ body, secret, timestamp: now });
+
+    await expect(
+      verifyWebhook({ body, headers: new Headers(headers), now, secret })
+    ).resolves.toStrictEqual(event);
+    await expect(
+      verifyWebhook({ body, headers: { ...headers }, now, secret })
+    ).resolves.toStrictEqual(event);
+  });
+
+  it("signs a timestamp that verifyWebhook still refuses when it is too far from now", async () => {
+    const secret = secretOf();
+    const body = JSON.stringify(event);
+    const timestamp = new Date(now.getTime() - 301_000);
+    const headers = await signWebhook({ body, secret, timestamp });
+
+    expect(await codeOf(verifyWebhook({ body, headers, now, secret }))).toBe(
+      "timestamp_out_of_range"
+    );
+  });
+
+  it("refuses a secret that is not base64, a time that is not one and an id that breaks the header", async () => {
+    expect(
+      await failureOf(signWebhook({ body: "{}", secret: "whsec_not base64!" }))
+    ).toBe("invalid_secret");
+    expect(
+      await failureOf(
+        signWebhook({
+          body: "{}",
+          secret: secretOf(),
+          timestamp: new Date(Number.NaN),
+        })
+      )
+    ).toBe("RangeError");
+
+    const badIds = ["", "evt one", "evt\none", "evt\rone"];
+
+    const failures = await Promise.all(
+      badIds.map(
+        async (badId) =>
+          await failureOf(
+            signWebhook({ body: "{}", id: badId, secret: secretOf() })
+          )
+      )
+    );
+
+    expect(failures).toStrictEqual(badIds.map(() => "RangeError"));
   });
 });
