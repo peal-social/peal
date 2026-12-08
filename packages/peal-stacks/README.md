@@ -18,8 +18,15 @@ How Peal's infrastructure and servers run: production and the sandbox behind Clo
 | `tooling/` | `tooling/app-images` | `peal-stacks-app-images` | `AppImages` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-{api,runner,web}` images |
 | `tooling/` | `tooling/cli-image` | `peal-stacks-cli-image` | `CliImage` | CI / local | `.alchemy/` | Prebuilt GHCR `peal-cli` image |
 | `lib/` | `lib/providers` | `peal-stacks-providers` | — | library | — | Shared custom Alchemy providers (PostHog, Resend, GoogleWorkspace) |
+| `lib/` | `lib/topology` | `peal-stacks-topology` | — | library | — | Shared domains, environment hostnames/URLs, uptime hosts, admin user, repo root discovery |
 
 Deploy order for a new environment: `global/account` → `stages/servers` → `stages/environment` → `stages/telemetry` → `stages/app` → `global/uptime`.
+
+Plan or deploy any single stack with the shared wrapper:
+
+```sh
+sh packages/peal-stacks/scripts/stack.sh stages/servers production plan
+```
 
 ## Servers
 

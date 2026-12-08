@@ -5,8 +5,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import { imageSettings, withoutImageSettings } from "../src/Docker/ImageSettings.ts";
-import { runtimeDockerfileText } from "../src/Docker/Runtime.ts";
+import { runtimeDockerfileText } from "peal-server/Docker/Runtime";
+import { imageSettings, withoutImageSettings } from "../src/ImageSettings.ts";
 
 // A deploy binds every `Config` read onto the process it declares, as a
 // wrapped value (`{"_tag":"Redacted",…}`) that only `Config` unwraps. The
@@ -56,7 +56,7 @@ describe("the settings the runtime image sets", () => {
   );
 
   it("are hidden around the whole App stack, so neither the Api nor the runners get them bound", () => {
-    const stack = readFileSync(join(root, "../peal-stacks/stages/app/alchemy.run.ts"), "utf8");
+    const stack = readFileSync(join(root, "alchemy.run.ts"), "utf8");
     assert.include(stack, "withoutImageSettings");
   });
 });

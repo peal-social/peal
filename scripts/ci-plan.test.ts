@@ -58,6 +58,7 @@ const roots = [
   "packages/peal-stacks/global/uptime",
   "packages/peal-stacks/global/workspace",
   "packages/peal-stacks/lib/providers",
+  "packages/peal-stacks/lib/topology",
   "packages/peal-stacks/stages/app",
   "packages/peal-stacks/stages/environment",
   "packages/peal-stacks/stages/servers",

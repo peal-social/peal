@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { runtimeDockerfileText } from "peal-server/Docker/Runtime";
+import { findRepositoryRoot } from "peal-stacks-topology";
 import { bootScript } from "./SecretBoot.ts";
 
 const VIRTUAL_CLUSTER_ENTITIES = "virtual:cluster-entities";
@@ -108,9 +109,7 @@ export const writeAppImageContexts = (options: {
     const virtualEntryPlugin = yield* Bundle.virtualEntryPlugin;
     const runtimeBase = yield* runtimeDockerfileText;
 
-    const repoRoot = yield* path
-      .fromFileUrl(new URL("../../../../../", import.meta.url))
-      .pipe(Effect.orDie);
+    const repoRoot = findRepositoryRoot();
     const serverRoot = path.join(repoRoot, "packages/peal-server");
     const apiMainPath = path.join(serverRoot, "src/Docker/PealApi.ts");
     const pealEntityPath = path.join(serverRoot, "src/Docker/Peal.ts");

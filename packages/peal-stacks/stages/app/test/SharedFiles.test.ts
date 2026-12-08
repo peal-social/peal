@@ -4,7 +4,8 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterEach, assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { copyShared, sharedFolder, writeShared } from "../src/Docker/SharedFiles.ts";
+import { copyShared, sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
+import { findRepositoryRoot } from "peal-stacks-topology";
 
 // Production's cutover deploy ran under `umask 077`: the data sources'
 // provisioning file it wrote for Grafana's image was 600, the image kept
@@ -45,17 +46,17 @@ describe("a file a deploy writes for an image", () => {
   );
 
   it.each([
-    "../peal-stacks/stages/app/src/Collector.ts",
-    "../peal-stacks/stages/app/src/Door.ts",
-    "src/Docker/Runtime.ts",
+    "packages/peal-stacks/stages/app/src/Collector.ts",
+    "packages/peal-stacks/stages/app/src/Door.ts",
+    "packages/peal-server/src/Docker/Runtime.ts",
   ])("is written through the shared files' helpers in %s", (file) => {
-    const source = readFileSync(join(new URL("..", import.meta.url).pathname, file), "utf8");
+    const source = readFileSync(join(findRepositoryRoot(), file), "utf8");
     expect(source).not.toMatch(/\b(writeFileSync|copyFileSync|mkdirSync)\(/u);
     expect(source).toMatch(/\b(writeShared|copyShared|sharedFolder)\(/u);
   });
 
   it("is written by a deploy whose process makes every file readable, Alchemy's bundles included", () => {
-    const root = new URL("../../peal-stacks/stages/app/", import.meta.url).pathname;
+    const root = new URL("../", import.meta.url).pathname;
     expect(readFileSync(join(root, "alchemy.run.ts"), "utf8")).toMatch(/process\.umask\(0o022\)/u);
     for (const script of ["scripts/stage.sh", "scripts/production.sh", "scripts/sandbox.sh"]) {
       expect(readFileSync(join(root, script), "utf8")).toMatch(/^umask 022$/mu);

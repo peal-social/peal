@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Settings } from "./Settings.ts";
+import { Settings } from "peal-server/Docker/Settings";
 
 /** `docker info`'s `MemTotal`: the bytes of memory the engine's host has. */
 const MemTotal = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Int));

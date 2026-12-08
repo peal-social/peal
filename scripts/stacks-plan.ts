@@ -46,18 +46,12 @@ export const liveStackTargets: readonly StackTarget[] = [
     name: "servers",
     stage: "sandbox",
     varlock: true,
-    varlockFilter: "PEAL_ADMIN_SSH_PUBLIC_KEYS",
-    varlockPath: "../app",
-    varlockStage: "production",
   },
   {
     dir: "packages/peal-stacks/stages/servers",
     name: "servers",
     stage: "production",
     varlock: true,
-    varlockFilter: "PEAL_ADMIN_SSH_PUBLIC_KEYS",
-    varlockPath: "../app",
-    varlockStage: "production",
   },
   {
     dir: "packages/peal-stacks/stages/environment",
