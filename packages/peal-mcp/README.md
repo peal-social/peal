@@ -3,7 +3,7 @@
 [Peal's](https://peal.social) Model Context Protocol (MCP) server exposing a curated, per-provider scoped catalog of tools (35 core tools for Claude, ChatGPT, Codex, and Cursor; 129 safe tools on the `full` / Hermes / OpenClaw profile) for drafting, validating, scheduling, publishing, reading analytics, describing media, and replying to inbox comments across social platforms.
 
 - **Hosted remote MCP endpoint:** `https://app.peal.social/api/mcp` (Streamable HTTP, MCP revisions `2025-11-25`, `2025-06-18`, and `2025-03-26`, OAuth 2.1 with RFC 9728 401 discovery and per-workspace consent)
-- **Self-hosted endpoint:** served by `peal-server` at `/mcp` (or `/api/mcp`) on any Apache-2.0 Peal deployment
+- **Self-hosted endpoint:** served by `peal-server` at `/mcp` (or `/api/mcp`) on any self-hosted Peal deployment
 - **Tool manifest:** [`out/tools.json`](out/tools.json)
 
 ## Quick Connect

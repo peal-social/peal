@@ -3,7 +3,7 @@ title: Mentions légales
 description: Qui édite les sites et le service de Peal, qui les héberge, et quel médiateur de la consommation traite les litiges.
 draft: false
 effective: 2026-11-27
-updated: 2026-12-05
+updated: 2026-12-08
 ---
 
 La loi française impose à tout site web d’indiquer qui l’édite et qui l’héberge (loi n° 2004-575 du 21 juin 2004 pour la confiance dans l’économie numérique, article 6 III). Cette page donne ces informations pour peal.social, la documentation et le blog de Peal, et le service Peal hébergé à l’adresse app.peal.social.
@@ -42,7 +42,7 @@ Les [conditions d’utilisation](/fr/terms/#droit-applicable-et-litiges) précis
 
 Le nom et le logo de Peal, ainsi que les textes et les images de ces sites, appartiennent à Peal. Les noms et logos des plateformes sur lesquelles Peal publie appartiennent à leurs titulaires.
 
-Le code source de Peal, ses SDK et le contrat de son API compris, est publié sous la licence Apache, version 2.0. Cette licence, dans le [dépôt](https://github.com/peal-social/peal), indique ce que vous pouvez faire du code.
+Le code source de Peal est publié sous la licence publique générale GNU Affero, version 3. Son SDK et le contrat de son API sont publiés sous la licence Apache, version 2.0, et ses nœuds n8n sous la licence MIT. Ces licences, dans le [dépôt](https://github.com/peal-social/peal), indiquent ce que vous pouvez faire du code. Elles ne donnent aucun droit sur le nom ni sur le logo de Peal.
 
 ## Données personnelles
 

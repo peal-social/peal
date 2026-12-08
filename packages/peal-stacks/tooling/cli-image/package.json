@@ -4,7 +4,7 @@
   "description": "The CLI image stack: the peal command line's container image on GHCR, built with Alchemy from each release's own executables.",
   "homepage": "https://docs.peal.social/peal-api/cli",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

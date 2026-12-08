@@ -4,7 +4,7 @@
   "description": "The Account stack: what Peal's whole Cloudflare account shares, both zones, their rules and Access's policies.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

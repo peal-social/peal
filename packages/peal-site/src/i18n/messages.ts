@@ -167,10 +167,10 @@ const en = {
         },
         repository: {
           label: "Open source",
-          lead: "Apache 2.0.",
+          lead: "AGPL 3.0.",
           pulls: "merged lately",
           stars: "stars",
-          text: "The source is under the Apache License 2.0: read it, change it and run it for anything.",
+          text: "The source is under the GNU AGPL v3: read it, change it and run it yourself. The SDK and the API contract are under Apache 2.0.",
         },
         sdks: {
           label: "SDK",
@@ -337,12 +337,12 @@ const en = {
             },
             {
               answer:
-                "The Apache License 2.0. You can use the code, change it, share it and run it for anything.",
+                "The GNU Affero General Public License, version 3. You can use the code, change it, share it and run it for anything. If you change it and let other people use your version over a network, you offer them its source. If that doesn't suit you, ask us for a commercial licence.",
               question: "Under which licence is the source?",
             },
             {
               answer:
-                "Yes. The TypeScript SDK is under the Apache License 2.0, like the API contract it's generated from and the rest of the source.",
+                "No. The TypeScript SDK is under the Apache License 2.0, like the API contract it's generated from and the agent skills, and the n8n nodes are under MIT. What you build with them stays under the licence you choose.",
               question: "Is the SDK under the same licence?",
             },
             {
@@ -807,10 +807,10 @@ const fr: Messages = {
         },
         repository: {
           label: "Open source",
-          lead: "Apache 2.0.",
+          lead: "AGPL 3.0.",
           pulls: "fusionnées récemment",
           stars: "étoiles",
-          text: "Le code est sous licence Apache 2.0 : lisez-le, modifiez-le et faites-le tourner pour tout usage.",
+          text: "Le code est sous licence GNU AGPL v3 : lisez-le, modifiez-le et hébergez-le vous-même. Le SDK et le contrat d’API sont sous licence Apache 2.0.",
         },
         sdks: {
           label: "SDK",
@@ -985,12 +985,12 @@ const fr: Messages = {
             },
             {
               answer:
-                "La licence Apache 2.0. Vous pouvez utiliser le code, le modifier, le partager et le faire tourner pour tout usage.",
+                "La licence publique générale GNU Affero, version 3. Vous pouvez utiliser le code, le modifier, le partager et le faire tourner pour tout usage. Si vous le modifiez et laissez d’autres personnes utiliser votre version sur un réseau, vous leur en proposez le code source. Si cela ne vous convient pas, demandez-nous une licence commerciale.",
               question: "Sous quelle licence est le code ?",
             },
             {
               answer:
-                "Oui. Le SDK TypeScript est sous licence Apache 2.0, comme le contrat d’API dont il est généré et le reste du code.",
+                "Non. Le SDK TypeScript est sous licence Apache 2.0, comme le contrat d’API dont il est généré et les skills pour agents, et les nœuds n8n sont sous licence MIT. Ce que vous construisez avec reste sous la licence de votre choix.",
               question: "Le SDK est-il sous la même licence ?",
             },
             {

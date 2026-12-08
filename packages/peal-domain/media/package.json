@@ -4,7 +4,7 @@
   "description": "The media model: a workspace's files, uploaded straight to the bucket, checked, probed, described, held by the posts that use them and deleted.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

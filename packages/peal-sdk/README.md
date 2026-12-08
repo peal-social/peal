@@ -43,7 +43,7 @@ Its releases and what changed in each are in [`CHANGELOG.md`](CHANGELOG.md).
 - [Peal TypeScript SDK overview](https://peal.social/sdk/)
 - [SDK documentation](https://docs.peal.social/peal-api/sdks) · [API reference](https://docs.peal.social/reference)
 - [2026 Platform Specs & API Limits](https://peal.social/platform-specs/) · [All supported platforms](https://peal.social/platforms/)
-- [Pricing](https://peal.social/pricing/) (first 2 connected accounts free, no credit card; or self-host under Apache-2.0)
+- [Pricing](https://peal.social/pricing/) (first 2 connected accounts free, no credit card; or self-host the AGPL-3.0 server)
 - [OpenAPI 3.1 specification](https://peal.social/openapi.json) · [llms.txt](https://peal.social/llms.txt)
 
 Apache-2.0, in `LICENSE`, with its `NOTICE`. It depends on no other package of the workspace.

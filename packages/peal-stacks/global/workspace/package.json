@@ -4,7 +4,7 @@
   "description": "The Workspace stack: Peal's Google Workspace user aliases, forwarding, and mailbox labels/filters.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

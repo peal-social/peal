@@ -4,7 +4,7 @@
   "description": "The billing model: customers, their plans and standing from the payment provider, and the usage they claim each period.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

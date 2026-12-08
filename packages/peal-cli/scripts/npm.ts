@@ -59,7 +59,7 @@ export const mainManifest = (version: string) => ({
   ],
   homepage: "https://peal.social/cli/",
   bugs: "https://github.com/peal-social/peal/issues",
-  license: "Apache-2.0",
+  license: "AGPL-3.0-only",
   repository: {
     type: "git",
     url: "git+https://github.com/peal-social/peal.git",
@@ -90,7 +90,7 @@ The same command line ships as one executable per system on
 [GitHub](https://github.com/peal-social/peal/releases/tag/peal-cli-v${version}),
 for Homebrew, Scoop and the install script.
 
-Apache-2.0.
+AGPL-3.0-only, in LICENSE.md.
 `;
 
 /**

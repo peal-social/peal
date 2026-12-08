@@ -132,6 +132,23 @@ const allDepsOf = (pkg: PackageManifest): string[] => [
   ...Object.keys(pkg.devDependencies ?? {}),
 ];
 
+// The integration packages, which anyone may build closed software on: the
+// API contract, what it imports, the SDK generated from it and the n8n
+// node. Every other package is under the root LICENSE.md, AGPL-3.0-only.
+// peal-skills is Apache-2.0 too, without a package.json.
+const permissiveLicenses = new Map([
+  ["packages/peal-contract", "Apache-2.0"],
+  ["packages/peal-domain/shared", "Apache-2.0"],
+  ["packages/peal-n8n", "MIT"],
+  ["packages/peal-sdk", "Apache-2.0"],
+]);
+
+const firstLine = (relPath: string): string =>
+  readFileSync(path.join(repoRoot, relPath), "utf-8")
+    .trimStart()
+    .split("\n")[0]
+    ?.trim() ?? "";
+
 describe("workspace manifest governance", () => {
   const manifests = workspaceManifestPaths().map((relPath) => ({
     dir: path.dirname(relPath),
@@ -142,8 +159,7 @@ describe("workspace manifest governance", () => {
   it.each(manifests)(
     "$relPath declares exact SPDX license, repository.directory, homepage, and bugs",
     ({ dir, pkg }) => {
-      const expectedLicense =
-        dir === "packages/peal-n8n" ? "MIT" : "Apache-2.0";
+      const expectedLicense = permissiveLicenses.get(dir) ?? "AGPL-3.0-only";
 
       expect(pkg.license).toBe(expectedLicense);
       expect(pkg.repository?.directory).toBe(dir);
@@ -170,10 +186,45 @@ describe("workspace manifest governance", () => {
     expect(unpinned).toStrictEqual([]);
   });
 
-  it("carries standalone LICENSE and NOTICE files in peal-contract and peal-skills", () => {
-    for (const dir of ["packages/peal-contract", "packages/peal-skills"]) {
-      expect(existsSync(path.join(repoRoot, dir, "LICENSE"))).toBe(true);
-      expect(existsSync(path.join(repoRoot, dir, "NOTICE"))).toBe(true);
+  it("licenses the root manifest and LICENSE.md under AGPL-3.0-only", () => {
+    expect(readManifest("package.json").license).toBe("AGPL-3.0-only");
+    expect(firstLine("LICENSE.md")).toBe("GNU AFFERO GENERAL PUBLIC LICENSE");
+  });
+
+  it("carries standalone Apache-2.0 LICENSE and NOTICE files in every Apache-2.0 package", () => {
+    for (const dir of [
+      "packages/peal-contract",
+      "packages/peal-domain/shared",
+      "packages/peal-sdk",
+      "packages/peal-skills",
+    ]) {
+      expect(firstLine(path.join(dir, "LICENSE")), dir).toBe("Apache License");
+      expect(existsSync(path.join(repoRoot, dir, "NOTICE")), dir).toBe(true);
+    }
+
+    expect(firstLine("packages/peal-skills/skills/peal/LICENSE")).toBe(
+      "Apache License"
+    );
+    expect(firstLine("packages/peal-n8n/LICENSE.md")).toBe("MIT License");
+  });
+
+  it("keeps the permissive packages from depending on an AGPL-3.0-only one", () => {
+    const licenseOf = new Map(
+      manifests.map(({ pkg }) => [pkg.name, pkg.license])
+    );
+
+    for (const { dir, pkg, relPath } of manifests) {
+      if (permissiveLicenses.has(dir)) {
+        const copyleft = [
+          ...allDepsOf(pkg),
+          ...Object.keys(pkg.peerDependencies ?? {}),
+        ].filter((dep) => licenseOf.get(dep) === "AGPL-3.0-only");
+
+        expect(
+          copyleft,
+          `${relPath} must not depend on AGPL-3.0-only packages`
+        ).toStrictEqual([]);
+      }
     }
   });
 });

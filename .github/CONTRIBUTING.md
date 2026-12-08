@@ -152,21 +152,35 @@ does.
 
 ## Licence of contributions
 
-Peal is open source under the [Apache License 2.0](../LICENSE.md), with
-[`packages/peal-n8n`](../packages/peal-n8n) under [MIT](../packages/peal-n8n/LICENSE.md). Peal, the copyright
-holder named in the [`NOTICE`](../NOTICE), has to be able to ship your
-contribution under that licence and to change the terms of future
-releases. There is no contributor licence agreement to sign: instead, each
-pull request carries a short legal notice, from the
+Peal is open source under the
+[GNU Affero General Public License, version 3](../LICENSE.md)
+(`AGPL-3.0-only`). The packages others build on are under permissive
+licences instead: [`packages/peal-contract`](../packages/peal-contract),
+[`packages/peal-sdk`](../packages/peal-sdk),
+[`packages/peal-skills`](../packages/peal-skills) and
+[`packages/peal-domain/shared`](../packages/peal-domain/shared) under
+Apache 2.0, and [`packages/peal-n8n`](../packages/peal-n8n) under
+[MIT](../packages/peal-n8n/LICENSE.md). The README's
+[Licensing](../README.md#licensing) section has the table.
+
+Peal, the copyright holder named in the [`NOTICE`](../NOTICE), also sells
+the same code under commercial licences, to those the AGPL does not suit.
+So it has to be able to ship your contribution under the licence of the
+package you change, under a commercial licence, and under other terms in
+future releases. There is no contributor licence agreement to sign:
+instead, each pull request carries a short legal notice, from the
 [pull request template](PULL_REQUEST_TEMPLATE.md):
 
 > I retain all rights, title and interest in and to my contributions, and by
 > keeping this boilerplate intact I confirm that Peal can use, modify, copy,
-> and redistribute my contributions, under Peal's choice of terms.
+> and redistribute my contributions, under Peal's choice of terms. That
+> includes this repository's open source licences and the commercial
+> licences Peal sells.
 
 Keep it in the pull request's description. You keep the copyright of what you
-wrote; Peal gets the right to distribute it. A pull request without it is not
-merged. Maintainers may delete it from their own pull requests.
+wrote; Peal gets the right to distribute it, under those terms. A pull
+request without it is not merged. Maintainers may delete it from their own
+pull requests.
 
 ## Architecture
 

@@ -4,7 +4,7 @@
   "description": "The web app's agent: each person's conversations and the messages they send, their saved skills, and the approvals a conversation asks for before a change is made.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

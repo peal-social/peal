@@ -4,7 +4,7 @@
   "description": "The access model: who belongs to each workspace, in which role, the workspace's API keys and its security.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",
