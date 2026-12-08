@@ -338,7 +338,7 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
         .expect(Locator.attr("data-studio-font-relay"))
         .toHaveAttribute(
           "data-studio-font-relay",
-          new RegExp(`url\\("${origin}/studio-assets/fonts\\.gstatic\\.com/`),
+          /url\("https:\/\/app\.example\.com\/studio-assets\/fonts\.gstatic\.com\//,
         );
     }),
   );
