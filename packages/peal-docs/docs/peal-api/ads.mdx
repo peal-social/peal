@@ -56,8 +56,8 @@ const { data: campaign, error } = await peal.ads.createCampaign({
   body: {
     adAccountId: "0190f3a0-0000-7000-8000-00000000f101",
     name: "Spring Launch",
-    objective: "TRAFFIC",
-    status: "PAUSED",
+    objective: "traffic",
+    status: "paused",
     budget: { type: "daily", amount: 2500 },
     currency: "EUR",
   },
@@ -81,8 +81,8 @@ curl -X POST https://app.peal.social/api/v1/ads/campaigns \
   -d '{
     "adAccountId": "0190f3a0-0000-7000-8000-00000000f101",
     "name": "Spring Launch",
-    "objective": "TRAFFIC",
-    "status": "PAUSED",
+    "objective": "traffic",
+    "status": "paused",
     "budget": { "type": "daily", "amount": 2500 },
     "currency": "EUR"
   }'

@@ -72,6 +72,24 @@ Omit `schedule` to create a `draft`. Always pass `Idempotency-Key` on writes; id
 - **Channel overrides:** pass `overrides: [{ socialAccountId, text, media }]` on a part and platform-specific `options` on each target.
 - **Polls:** add `content.poll` (`choices`, `durationMinutes` `1–43829`, `multipleChoice`) on supported platforms.
 
+A target's `options` name their `platform`, which must be the account's, and then take that platform's fields. The platform pages list them under **API name**.
+
+```json
+{
+  "targets": [
+    {
+      "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+      "options": {
+        "platform": "youtube",
+        "title": "Launch",
+        "privacy": "unlisted",
+        "madeForKids": false
+      }
+    }
+  ]
+}
+```
+
 ## Bulk CSV import [#bulk-import]
 
 Import up to 100 single-part posts in one HTTP call with `POST /api/v1/posts/bulk-import`. Run with `dryRun: true` first to inspect per-row validation errors, then submit the same CSV with `dryRun: false` and a stable `importKey` (idempotency on this route is keyed on `importKey`).

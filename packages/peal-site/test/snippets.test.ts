@@ -91,7 +91,9 @@ describe("the home page's requests", () => {
     expect(read("peal-contract/out/openapi.json")).toContain(
       '"operationId": "posts.create"'
     );
-    expect(read("peal-sdk/src/index.ts")).toMatch(/^export \{ createPeal\b/mu);
+    expect(read("peal-sdk/src/index.ts")).toMatch(
+      /^export\s*\{[^}]*\bcreatePeal\b/mu
+    );
     expect(source).toContain('"idempotency-key"');
   });
 

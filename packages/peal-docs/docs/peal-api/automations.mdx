@@ -33,6 +33,7 @@ const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const { data, error } = await peal.automations.create({
   body: {
     name: "Failed post alert",
+    kind: "event",
     trigger: { type: "event", event: "post.failed" },
     steps: [
       {
@@ -59,6 +60,7 @@ curl -X POST https://app.peal.social/api/v1/automations \
   -H "Idempotency-Key: 5d7f9a1c-3e5b-4d7f-9a1c-3e5b7d9f1a3c" \
   -d '{
     "name": "Failed post alert",
+    "kind": "event",
     "trigger": { "type": "event", "event": "post.failed" },
     "steps": [
       {

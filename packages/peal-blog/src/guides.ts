@@ -397,7 +397,7 @@ await peal.posts.create({
       ],
     },
     targets: [{ socialAccountId: "sa_instagram_01" }, { socialAccountId: "sa_x_01" }],
-    schedule: { type: "at", at: "2026-06-15T15:00:00Z" },
+    schedule: { type: "at", at: "2027-06-15T15:00:00Z" },
   },
 });
 

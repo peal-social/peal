@@ -21,8 +21,9 @@ Schedule a post with an image and read back its per-account status in four reque
   Integrate Peal using @peal-social/sdk and PEAL_API_KEY from the environment
   (never hardcode or commit it). Call GET /api/v1/workspace to verify the key,
   list active accounts with GET /api/v1/social-accounts, upload media with
-  mediaCreate + signed PUT + mediaComplete + waitForMedia, and confirm with me
-  before calling POST /api/v1/posts with an Idempotency-Key header.
+  peal.media.create + signed PUT + peal.media.complete + waitForMedia, and
+  confirm with me before calling POST /api/v1/posts with an Idempotency-Key
+  header.
 </Prompt>
 
 ## 1. Verify credentials [#credential]
