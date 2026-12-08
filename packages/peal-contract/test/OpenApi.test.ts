@@ -236,6 +236,7 @@ describe("the document's writes a client does not send again", () => {
     ({ method }) => method === "post" || method === "put" || method === "patch",
   );
   const where = (method: string, path: string) => `${method.toUpperCase()} ${path}`;
+  const adsGroups = new Set(["ads", "adsCreatives", "adsLeads", "adsTargeting"]);
 
   it("marks every write that may answer AdNetworkUnavailable", () => {
     for (const { path, method, operation } of writes) {
@@ -244,10 +245,44 @@ describe("the document's writes a client does not send again", () => {
     }
   });
 
+  it("marks every POST, PUT and PATCH of the ads groups", () => {
+    for (const { path, method, operation } of writes) {
+      if (!(operation.tags ?? []).some((tag) => adsGroups.has(tag))) continue;
+      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+    }
+  });
+
+  it("marks, or lists as kept once by the key, every write that may answer a platform's or an ad network's failure", () => {
+    // A write that declares one of these errors calls a platform or an ad
+    // network inside the request. It is sent once (x-peal-resend, or
+    // x-peal-replay, which the SDK sends once too), unless the id its call
+    // sends to the platform comes from the Idempotency-Key: those go below,
+    // each with the reason, checked in its handler. None does today. A
+    // platform write that declares none of these errors (the inbox's, whose
+    // platform failures answer 500) is not seen here: the list above names
+    // those.
+    const platformFailures = [
+      "/PlatformUnreachable",
+      "/PlatformRateLimited",
+      "/AdNetworkUnavailable",
+    ];
+    const keptOnceByTheKey: Readonly<Record<string, string>> = {};
+    const seen = new Set<string>();
+    for (const { path, method, operation } of writes) {
+      const responses = JSON.stringify(operation.responses);
+      if (!platformFailures.some((failure) => responses.includes(failure))) continue;
+      const marked =
+        Reflect.get(operation, resendExtension) === "never" ||
+        Reflect.get(operation, replayExtension) !== undefined;
+      expect(marked !== where(method, path) in keptOnceByTheKey, where(method, path)).toBe(true);
+      seen.add(where(method, path));
+    }
+    for (const listed of Object.keys(keptOnceByTheKey)) expect([...seen], listed).toContain(listed);
+  });
+
   it("marks, beside those and the ads groups, the writes that publish or start something outside Peal, and nothing else", () => {
     // The ads groups are marked whole, so a write of theirs that answers no
     // AdNetworkUnavailable (a boost, a staged change) is marked too.
-    const adsGroups = new Set(["ads", "adsCreatives", "adsLeads", "adsTargeting"]);
     const others = writes.flatMap(({ path, method, operation }) =>
       Reflect.get(operation, resendExtension) === "never" &&
       !JSON.stringify(operation.responses).includes("/AdNetworkUnavailable") &&
