@@ -1,11 +1,18 @@
 import { Effect, Layer, Option, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServerRequest } from "effect/http";
+import { HttpServerRequest } from "effect/http";
 import { Query } from "effect/ui";
-import { serverUrl } from "#api/server-url.ts";
+import { browserStaff, serverStaff, staffGet, StaffRefused } from "#api/staff.ts";
+import { classifyStaffFailure, StaffErrorKeySchema } from "#staff/errors.ts";
+import { queryOf } from "#staff/paging.ts";
 
 export const StaffHttpErrorSchema = Schema.TaggedStruct("StaffHttpError", {
+  errorKey: StaffErrorKeySchema,
   message: Schema.String,
+  status: Schema.NullOr(Schema.Int),
+  tag: Schema.NullOr(Schema.String),
 });
+
+export type StaffHttpError = typeof StaffHttpErrorSchema.Type;
 
 export const StaffHealthSchema = Schema.Struct({
   checkedAt: Schema.String,
@@ -32,6 +39,23 @@ export const StaffUserSummarySchema = Schema.Struct({
   name: Schema.NullOr(Schema.String),
   role: Schema.NullOr(Schema.String),
   userId: Schema.String,
+});
+
+export const StaffUserWorkspaceSchema = Schema.Struct({
+  name: Schema.String,
+  role: Schema.String,
+  slug: Schema.String,
+  workspaceId: Schema.String,
+});
+
+export const StaffUserDetailSchema = Schema.Struct({
+  ...StaffUserSummarySchema.fields,
+  banExpiresAt: Schema.NullOr(Schema.String),
+  banReason: Schema.NullOr(Schema.String),
+  openSessions: Schema.Int,
+  signInMethods: Schema.Array(Schema.String),
+  twoStepEnabled: Schema.Boolean,
+  workspaces: Schema.Array(StaffUserWorkspaceSchema),
 });
 
 export const StaffUsersPageSchema = Schema.Struct({
@@ -67,46 +91,34 @@ const fetchStaffJson = <A>(
   path: string,
   schema: Schema.Decoder<A>,
   fallbackMessage: string,
-): Effect.Effect<A, typeof StaffHttpErrorSchema.Type> =>
+): Effect.Effect<A, StaffHttpError> =>
   Effect.gen(function* readStaffEndpoint() {
     const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
-    const client = yield* HttpClient.HttpClient;
-    const isServer = Option.isSome(request);
-    const base = isServer
-      ? (yield* serverUrl.pipe(Effect.orDie)).replace(/\/+$/u, "")
-      : globalThis.location === undefined
-        ? ""
-        : globalThis.location.origin;
-    const url = isServer ? `${base}/staff/${path}` : `${base}/api/staff/${path}`;
-    const cookie = Option.match(request, {
-      onNone: () => undefined,
-      onSome: (req) => req.headers["cookie"],
-    });
-    const req =
-      cookie === undefined
-        ? HttpClientRequest.get(url)
-        : HttpClientRequest.get(url).pipe(HttpClientRequest.setHeader("cookie", cookie));
-    const res = yield* client.execute(req);
+    const target = Option.isSome(request)
+      ? yield* serverStaff(request.value.headers["cookie"] ?? "").pipe(Effect.orDie)
+      : browserStaff();
 
-    if (res.status < 200 || res.status >= 300) {
-      return yield* Effect.fail({
-        _tag: "StaffHttpError" as const,
-        message: `${fallbackMessage} (${String(res.status)})`,
-      });
-    }
-
-    const raw = yield* res.json;
-
-    return yield* Schema.decodeEffect(schema)(raw);
+    return yield* staffGet(target, { path, success: schema });
   }).pipe(
-    Effect.provide(FetchHttpClient.layer),
-    Effect.mapError((cause) => ({
-      _tag: "StaffHttpError" as const,
-      message:
-        typeof cause === "object" && cause !== null && "message" in cause
-          ? String(cause.message)
-          : fallbackMessage,
-    })),
+    Effect.mapError((failure): StaffHttpError => {
+      const { key, tag } = classifyStaffFailure(failure);
+
+      return failure instanceof StaffRefused
+        ? {
+            _tag: "StaffHttpError",
+            errorKey: key,
+            message: `${fallbackMessage} (${String(failure.status)})`,
+            status: failure.status,
+            tag,
+          }
+        : {
+            _tag: "StaffHttpError",
+            errorKey: key,
+            message: fallbackMessage,
+            status: null,
+            tag: null,
+          };
+    }),
   );
 
 export class StaffHealthQuery extends Query.Service<StaffHealthQuery>()("peal/StaffHealth", {
@@ -123,17 +135,55 @@ export class StaffHealthQuery extends Query.Service<StaffHealthQuery>()("peal/St
 }
 
 export class StaffUsersQuery extends Query.Service<StaffUsersQuery>()("peal/StaffUsers", {
-  args: Schema.Struct({ query: Schema.String }),
+  args: Schema.Struct({
+    offset: Schema.optionalKey(Schema.Int),
+    query: Schema.String,
+  }),
   error: StaffHttpErrorSchema,
   staleTime: "10 seconds",
   success: StaffUsersPageSchema,
 }) {
   static readonly layer = this.toLayer(
-    Effect.succeed(({ query }) => {
-      const qs = query.trim() === "" ? "" : `?query=${encodeURIComponent(query.trim())}`;
+    Effect.succeed(({ offset, query }) => {
+      const params = new URLSearchParams();
+      const cleaned = queryOf(query);
 
-      return fetchStaffJson(`users${qs}`, StaffUsersPageSchema, "Could not load accounts.");
+      if (cleaned !== undefined) {
+        params.set("query", cleaned);
+      }
+
+      if (offset !== undefined && offset > 0) {
+        params.set("offset", String(offset));
+      }
+
+      const qs = params.toString();
+
+      return fetchStaffJson(
+        qs === "" ? "users" : `users?${qs}`,
+        StaffUsersPageSchema,
+        "Could not load accounts.",
+      );
     }),
+  );
+}
+
+export class StaffUserDetailQuery extends Query.Service<StaffUserDetailQuery>()(
+  "peal/StaffUserDetail",
+  {
+    args: Schema.Struct({ userId: Schema.String }),
+    error: StaffHttpErrorSchema,
+    staleTime: "10 seconds",
+    success: StaffUserDetailSchema,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ userId }) =>
+      fetchStaffJson(
+        `users/${encodeURIComponent(userId)}`,
+        StaffUserDetailSchema,
+        "Could not load account.",
+      ),
+    ),
   );
 }
 
@@ -156,5 +206,6 @@ export class StaffRateLimitsQuery extends Query.Service<StaffRateLimitsQuery>()(
 export const StaffHttpQueriesLayer = Layer.mergeAll(
   StaffHealthQuery.layer,
   StaffUsersQuery.layer,
+  StaffUserDetailQuery.layer,
   StaffRateLimitsQuery.layer,
 );

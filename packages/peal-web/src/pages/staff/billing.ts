@@ -17,10 +17,11 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { BillingStaffUI } from "#api/domain-ui.ts";
-import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { StaffLocaleSchema as LocaleSchema } from "#pages/staff/shell.ts";
+import { staffCommandFailureAlert, staffReadFailureAlert } from "#staff/errors.ts";
+import { queryOf } from "#staff/paging.ts";
 
 const decodeStaffReason = Schema.decodeUnknownOption(StaffReason);
 const decodeContractRequestId = Schema.decodeUnknownOption(ContractRequestId);
@@ -168,7 +169,7 @@ const StaffBillingCustomerPanel = Html.component({
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        staffCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => StaffBillingCustomerMsg.ClickedRetryCommand({ commandId }),
           tr,
@@ -176,7 +177,7 @@ const StaffBillingCustomerPanel = Html.component({
       Option.match(AsyncResult.value(h.queries.oversight), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.oversight)
-            ? readFailureAlert(h, readFailureOf(h.queries.oversight), {
+            ? staffReadFailureAlert(h, h.queries.oversight, {
                 fallbackKey: "Staff.errors.notBillingWorkspace",
                 locale: h.props.locale,
                 tr,
@@ -224,6 +225,9 @@ const StaffBillingCustomerPanel = Html.component({
                         size: "sm",
                       }).children("Restore free tier"),
                 ),
+                h.p
+                  .class("mt-2 text-xs text-muted-foreground")
+                  .children(tr.t("Staff.actionReason.hint")),
               ),
           }),
       }),
@@ -342,9 +346,9 @@ export const StaffBillingAccountsPage = Html.component({
       );
     },
     SubmittedLookup: ($) => {
-      const next = $.model.draftCustomerId.trim();
+      const next = queryOf($.model.draftCustomerId);
 
-      return next === "" ? $.model : $.evolve({ activeCustomerId: next });
+      return next === undefined ? $.model : $.evolve({ activeCustomerId: next });
     },
   },
   view: (h, model) => {
@@ -382,12 +386,12 @@ export const StaffBillingAccountsPage = Html.component({
         model.validationError !== null &&
           uiAlert(h, { description: model.validationError, variant: "destructive" }),
         model.failure !== null &&
-          commandFailureAlert(h, model.failure, {
+          staffCommandFailureAlert(h, model.failure, {
             locale: h.props.locale,
             onRetry: (commandId) => StaffBillingMsg.ClickedRetryCommand({ commandId }),
             tr,
           }),
-        h.div.class("mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2").children(
+        h.div.class("mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2").children(
           uiInput(h, {
             onUpdate: (value) => StaffBillingMsg.ChangedReason({ value }),
             placeholder: "Settlement reason",
@@ -401,11 +405,11 @@ export const StaffBillingAccountsPage = Html.component({
             value: model.refundId,
           }),
         ),
+        h.p.class("mb-3 text-xs text-muted-foreground").children(tr.t("Staff.actionReason.hint")),
         Option.match(AsyncResult.value(h.queries.problems), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.problems)
-              ? readFailureAlert(h, readFailureOf(h.queries.problems), {
-                  fallbackKey: "Refusals.unknown",
+              ? staffReadFailureAlert(h, h.queries.problems, {
                   locale: h.props.locale,
                   tr,
                 })
@@ -626,7 +630,7 @@ export const StaffContractRequestsPage = Html.component({
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        staffCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => StaffContractsMsg.ClickedRetryCommand({ commandId }),
           tr,
@@ -646,12 +650,12 @@ export const StaffContractRequestsPage = Html.component({
             value: model.reason,
           }),
         ),
+        h.p.class("mt-2 text-xs text-muted-foreground").children(tr.t("Staff.actionReason.hint")),
       ),
       Option.match(AsyncResult.value(h.queries.openRequests), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.openRequests)
-            ? readFailureAlert(h, readFailureOf(h.queries.openRequests), {
-                fallbackKey: "Refusals.unknown",
+            ? staffReadFailureAlert(h, h.queries.openRequests, {
                 locale: h.props.locale,
                 tr,
               })

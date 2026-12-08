@@ -123,6 +123,7 @@ import {
   workspaceShortcutGroups,
 } from "#shell/workspace-commands.ts";
 import type { WorkspaceCommandSubpageId } from "#shell/workspace-commands.ts";
+import { afterOf, queryOf } from "#staff/paging.ts";
 import { onTwoStepRefusal } from "#two-step/refusals.ts";
 import { homeOfEffect } from "#workspaces/home.ts";
 import { permissionsFor } from "#workspaces/permissions.ts";
@@ -1990,6 +1991,8 @@ export const App = Html.component({
             onSignOut: AppMsg.ClickedSignOut(),
             section: {
               _tag: "Workspaces",
+              after:
+                route._tag === "AdminWorkspaceDetail" ? afterOf(route.search.after) : undefined,
               workspaceId: route._tag === "AdminWorkspaceDetail" ? route.params.workspaceId : null,
             },
             user,
@@ -2003,7 +2006,9 @@ export const App = Html.component({
             onSignOut: AppMsg.ClickedSignOut(),
             section: {
               _tag: "Users",
-              query: route._tag === "AdminUsers" ? (route.search.q ?? "") : route.params.userId,
+              after: route._tag === "AdminUsers" ? afterOf(route.search.after) : undefined,
+              query: route._tag === "AdminUsers" ? (queryOf(route.search.q) ?? "") : "",
+              userId: route._tag === "AdminUserDetail" ? route.params.userId : null,
             },
             user,
           });
@@ -2040,7 +2045,12 @@ export const App = Html.component({
           return renderStaffConsole(h, {
             locale,
             onSignOut: AppMsg.ClickedSignOut(),
-            section: { _tag: "Audit" },
+            section: {
+              _tag: "Audit",
+              after: afterOf(route.search.after),
+              staffId: queryOf(route.search.staffId),
+              targetId: queryOf(route.search.targetId),
+            },
             user,
           });
         }
@@ -2058,7 +2068,7 @@ export const App = Html.component({
           return renderStaffConsole(h, {
             locale,
             onSignOut: AppMsg.ClickedSignOut(),
-            section: { _tag: "Legal" },
+            section: { _tag: "Legal", after: afterOf(route.search.after) },
             user,
           });
         }

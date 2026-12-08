@@ -196,9 +196,30 @@ export const staffPost = <A>(
     options.success,
   );
 
+/**
+ * An update on the server's own staff routes beside the models' (`PUT
+ * /staff/rate-limits/<workspaceId>`), `body` sent as JSON, its answer decoded
+ * with `success`.
+ */
+export const staffPut = <A>(
+  target: Target,
+  options: {
+    readonly body: unknown;
+    readonly path: string;
+    readonly success: Schema.Decoder<A>;
+  },
+) =>
+  call(
+    target,
+    HttpClientRequest.put(`${target.base}/staff/${options.path}`).pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.body),
+    ),
+    options.success,
+  );
+
 /** Where the browser sends staff commands: its own origin, under `/api`. */
 export const browserStaff = (): Target => ({
-  base: `${globalThis.location.origin}/api`,
+  base: globalThis.location === undefined ? "/api" : `${globalThis.location.origin}/api`,
   cookie: null,
 });
 

@@ -42,15 +42,22 @@ export const wordRefusalTag = (tag: string, tr: Translator): string => {
   return tr.t(key);
 };
 
+/** Optional custom tag wording resolver (e.g. Staff.errors.* before Refusals.*). */
+export type TagWorder = (tag: string, tr: Translator) => string;
+
 /** Human-readable copy for any `@alchemy.run/domain/EffectUI` command failure. */
-export const wordCommandFailure = (failure: AnyCommandFailure, tr: Translator): string => {
+export const wordCommandFailure = (
+  failure: AnyCommandFailure,
+  tr: Translator,
+  wordTag: TagWorder = wordRefusalTag,
+): string => {
   switch (failure._tag) {
     case "Rejected": {
-      return wordRefusalTag(failure.rejection._tag, tr);
+      return wordTag(failure.rejection._tag, tr);
     }
 
     case "Denied": {
-      return wordRefusalTag(failure.error._tag, tr);
+      return wordTag(failure.error._tag, tr);
     }
 
     case "Unknown": {
@@ -68,6 +75,7 @@ export const wordReadFailure = (
   failure: AnyReadFailure | undefined,
   tr: Translator,
   fallbackKey?: string,
+  wordTag: TagWorder = wordRefusalTag,
 ): string => {
   if (failure === undefined) {
     return fallbackKey === undefined ? tr.t("Refusals.generic") : tr.t(fallbackKey);
@@ -75,11 +83,11 @@ export const wordReadFailure = (
 
   switch (failure._tag) {
     case "Rejected": {
-      return wordRefusalTag(failure.rejection._tag, tr);
+      return wordTag(failure.rejection._tag, tr);
     }
 
     case "Denied": {
-      return wordRefusalTag(failure.error._tag, tr);
+      return wordTag(failure.error._tag, tr);
     }
 
     case "TimedOut":
@@ -97,11 +105,19 @@ export const readFailureOf = <A, E extends AnyReadFailure>(
     ? result.cause.pipe(Cause.findErrorOption, Option.getOrUndefined)
     : undefined;
 
-/** Whether a command or read failure is a `Denied` refusal caused by session/2FA state. */
+/** Whether a command or read failure is a refusal caused by session/2FA state. */
 export const denialKindOf = (
   failure: AnyCommandFailure | AnyReadFailure | undefined,
 ): "none" | "signIn" | "twoStep" => {
-  if (failure?._tag !== "Denied") {
+  if (failure === undefined) {
+    return "none";
+  }
+
+  if (failure._tag === "Rejected") {
+    return failure.rejection._tag === "StaffOnly" ? "signIn" : "none";
+  }
+
+  if (failure._tag !== "Denied") {
     return "none";
   }
 
@@ -112,7 +128,11 @@ export const denialKindOf = (
     return "twoStep";
   }
 
-  if (failure.error._tag === "NotSignedIn" || failure.error._tag === "Unauthorized") {
+  if (
+    failure.error._tag === "NotSignedIn" ||
+    failure.error._tag === "Unauthorized" ||
+    failure.error._tag === "StaffOnly"
+  ) {
     return "signIn";
   }
 
@@ -121,7 +141,7 @@ export const denialKindOf = (
 
 /**
  * Renders an alert for a typed Domain command failure:
- * - `Rejected`: worded via `Refusals.<tag>`
+ * - `Rejected`: worded via `Refusals.<tag>` (or custom `wordTag`)
  * - `Denied`: worded + inline sign-in / 2FA recovery link/action
  * - `Unknown`: worded + Retry button resending the exact `failure.commandId`
  * - `TimedOut`: informs the user the write committed (never offers a duplicate write)
@@ -133,11 +153,12 @@ export const commandFailureAlert = <Msg>(
     readonly locale: Locale;
     readonly tr: Translator;
     readonly onRetry?: ((commandId: string) => Msg) | undefined;
+    readonly wordTag?: TagWorder | undefined;
     readonly workspaceId?: string | undefined;
   },
 ) => {
-  const { locale, onRetry, tr, workspaceId } = options;
-  const description = wordCommandFailure(failure, tr);
+  const { locale, onRetry, tr, wordTag, workspaceId } = options;
+  const description = wordCommandFailure(failure, tr, wordTag);
   const denial = denialKindOf(failure);
 
   return h.div.class("flex flex-col gap-2").children(
@@ -183,11 +204,12 @@ export const readFailureAlert = <Msg>(
     readonly locale: Locale;
     readonly onRetry?: Msg | undefined;
     readonly tr: Translator;
+    readonly wordTag?: TagWorder | undefined;
     readonly workspaceId?: string | undefined;
   },
 ) => {
-  const { fallbackKey, locale, onRetry, tr, workspaceId } = options;
-  const description = wordReadFailure(failure, tr, fallbackKey);
+  const { fallbackKey, locale, onRetry, tr, wordTag, workspaceId } = options;
+  const description = wordReadFailure(failure, tr, fallbackKey, wordTag);
   const denial = denialKindOf(failure);
 
   return h.div.class("flex flex-col gap-2").children(

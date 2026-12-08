@@ -19,10 +19,10 @@ import {
 } from "peal-ui/effect/primitives";
 import { LegalStaffUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
-import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { StaffLocaleSchema as LocaleSchema } from "#pages/staff/shell.ts";
+import { StaffLocaleSchema as LocaleSchema, staffInfiniteFooter } from "#pages/staff/shell.ts";
+import { staffCommandFailureAlert, staffReadFailureAlert } from "#staff/errors.ts";
 import { legalCovers, legalRequestOf, subjectKinds } from "#staff/legal-request.ts";
 
 const decodeLegalInput = Schema.decodeUnknownOption(
@@ -130,8 +130,7 @@ export const StaffLegalPage = Html.component({
         return $.evolve({
           pendingRequestId: null,
           submitting: false,
-          validationError:
-            "Fill in authority, reference, legal basis, subject, and at least one scope.",
+          validationError: createTranslator($.props.locale).t("Staff.legal.form.incomplete"),
         });
       }
 
@@ -228,8 +227,7 @@ export const StaffLegalPage = Html.component({
 
       if (Option.isNone(built)) {
         return $.evolve({
-          validationError:
-            "Fill in authority, reference, legal basis, subject, and at least one scope.",
+          validationError: createTranslator($.props.locale).t("Staff.legal.form.incomplete"),
         });
       }
 
@@ -260,9 +258,15 @@ export const StaffLegalPage = Html.component({
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
-        commandFailureAlert(h, model.failure, {
+        staffCommandFailureAlert(h, model.failure, {
           locale: h.props.locale,
           onRetry: (commandId) => StaffLegalMsg.ClickedRetryCommand({ commandId }),
+          tr,
+        }),
+      AsyncResult.isFailure(h.queries.standing) &&
+        staffReadFailureAlert(h, h.queries.standing, {
+          locale: h.props.locale,
+          onRetry: StaffLegalMsg.ClickedRetryRead(),
           tr,
         }),
       isOfficer &&
@@ -348,6 +352,38 @@ export const StaffLegalPage = Html.component({
                   }).children(cover),
                 ),
               ),
+              model.covers.includes("connections") &&
+                h.div.class("flex flex-col gap-2").children(
+                  h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+                    h.div.class("flex flex-col gap-1").children(
+                      h.label
+                        .attr("for", "legal-since")
+                        .class(labelClasses)
+                        .children(tr.t("Staff.legal.form.since")),
+                      uiInput(h, {
+                        id: "legal-since",
+                        onUpdate: (value) => StaffLegalMsg.ChangedSince({ value }),
+                        type: "date",
+                        value: model.since,
+                      }),
+                    ),
+                    h.div.class("flex flex-col gap-1").children(
+                      h.label
+                        .attr("for", "legal-until")
+                        .class(labelClasses)
+                        .children(tr.t("Staff.legal.form.until")),
+                      uiInput(h, {
+                        id: "legal-until",
+                        onUpdate: (value) => StaffLegalMsg.ChangedUntil({ value }),
+                        type: "date",
+                        value: model.until,
+                      }),
+                    ),
+                  ),
+                  h.p
+                    .class("text-xs text-muted-foreground")
+                    .children(tr.t("Staff.legal.form.periodHint")),
+                ),
               h.div
                 .class("flex justify-end")
                 .children(
@@ -358,8 +394,7 @@ export const StaffLegalPage = Html.component({
             ),
         ),
       AsyncResult.isFailure(h.queries.requests) &&
-        readFailureAlert(h, readFailureOf(h.queries.requests), {
-          fallbackKey: "Refusals.unknown",
+        staffReadFailureAlert(h, h.queries.requests, {
           locale: h.props.locale,
           onRetry: StaffLegalMsg.ClickedRetryRead(),
           tr,
@@ -369,7 +404,7 @@ export const StaffLegalPage = Html.component({
           AsyncResult.isFailure(h.queries.requests) ? null : uiSkeleton(h, "h-24 w-full"),
         onSome: (page) =>
           page.items.length === 0
-            ? uiEmptyState(h, { title: "No recorded legal requests" })
+            ? uiEmptyState(h, { title: tr.t("Staff.legal.past.empty") })
             : h.div.class("flex flex-col gap-3").children(
                 uiListFrame(
                   h,
@@ -396,15 +431,16 @@ export const StaffLegalPage = Html.component({
                       ),
                   ),
                 ),
-                page.more._tag === "Available" &&
-                  h.div.class("flex justify-center").children(
-                    uiButton(h, {
-                      disabled: h.queries.requests.waiting,
-                      onPress: StaffLegalMsg.ClickedLoadMore(),
-                      size: "sm",
-                      variant: "outline",
-                    }).children(tr.t("Posts.List.loadMore")),
-                  ),
+                staffInfiniteFooter(h, {
+                  lastCursor: page.pages.at(-1)?.cursor,
+                  locale: h.props.locale,
+                  more: page.more,
+                  olderLabel: tr.t("Staff.legal.past.next"),
+                  onLoadMore: StaffLegalMsg.ClickedLoadMore(),
+                  pathname: "/admin/legal",
+                  tr,
+                  waiting: h.queries.requests.waiting,
+                }),
               ),
       }),
     );
