@@ -306,6 +306,7 @@ describe("X Direct Messages inbox adapter and xApi metering", () => {
                 }),
               messagesSwitch: () => Effect.succeed({ _tag: "On" as const, workspaceId: ws }),
               applications: () => Effect.succeed([]),
+              internal: Effect.die("unused"),
               fill: () => Effect.void,
             }),
           ),

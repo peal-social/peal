@@ -62,6 +62,21 @@ describe("Facebook Pages' inbox", () => {
   );
 
   it.effect(
+    "preserves the Page's feed subscription when comments are enabled alongside messages",
+    () =>
+      Effect.gen(function* () {
+        const { graph, http, secret } = yield* facebookSetUp;
+        const inbox = yield* facebookInbox({ app, hosts, comments: true }).pipe(
+          Effect.provide(http.layer),
+        );
+        yield* inbox.messages.follow({ secret });
+        assert.deepStrictEqual(graph.subscribedFields(), ["feed", "messages", "message_echoes"]);
+        yield* inbox.messages.unfollow({ secret });
+        assert.deepStrictEqual(graph.subscribedFields(), ["feed"]);
+      }),
+  );
+
+  it.effect(
     "reads every level of a post's comments, the Page's own marked, the authors by id and name",
     () =>
       Effect.gen(function* () {

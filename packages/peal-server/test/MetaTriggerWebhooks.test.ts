@@ -6,7 +6,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
+import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
+import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
+import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
+import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
@@ -236,6 +240,72 @@ describe("Meta webhook trigger routing (comments, live_comments, story_reply, st
 
         yield* eventually(fake.state, (st) =>
           st.sent.some((s) => s.kind === "message" && s.text === "Thanks Liam for the story love!"),
+        );
+
+        // 4. Existing followed thread: a Meta `comments` webhook nudges the thread and reads it via runner's Gate.readThread.
+        const existingThreadId = ThreadId.make("tgt-ig-existing-webhook");
+        const existingMediaId = "ig-existing-media-99";
+        const inboxInternal = yield* InboxInternalApi.Client;
+        yield* inboxInternal
+          .FollowThread(
+            {
+              threadId: existingThreadId,
+              workspaceId,
+              socialAccountId: igAccount,
+              postId: null,
+              platformPostId: existingMediaId,
+              platform: "instagram",
+              publishedAt: now,
+            },
+            { consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        yield* inboxInternal
+          .RecordRead(
+            {
+              threadId: existingThreadId,
+              result: { _tag: "Read", complete: true, seen: [], refreshBy: null },
+            },
+            { consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        const commentAt = DateTime.add(now, { seconds: 15 });
+        yield* fake.change(
+          plantComments(existingMediaId, [
+            {
+              platformCommentId: "ig-ex-c1",
+              parentId: null,
+              author: { platformId: "u-ex-1", handle: "@maya", displayName: "Maya" },
+              fromSocialAccount: false,
+              text: "Instant webhook comment!",
+              permalink: null,
+              writtenAt: commentAt,
+            },
+          ]),
+        );
+        const existingCommentWebhook = JSON.stringify({
+          object: "instagram",
+          entry: [
+            {
+              id: igPlatformId,
+              time: Math.floor(DateTime.toEpochMillis(commentAt) / 1000),
+              changes: [
+                {
+                  field: "comments",
+                  value: {
+                    id: "ig-ex-c1",
+                    media: { id: existingMediaId, media_product_type: "FEED" },
+                  },
+                },
+              ],
+            },
+          ],
+        });
+        assert.strictEqual(yield* receiveMetaEvents(existingCommentWebhook, commentAt), 1);
+        const commentStore = yield* CommentStore;
+        yield* eventually(
+          commentStore.facts([CommentId.make(`${existingThreadId}/ig-ex-c1`)]),
+          (rows) => rows.some((row) => row.text === "Instant webhook comment!"),
         );
       }).pipe(Effect.scoped, Effect.provide(served())),
     60_000,

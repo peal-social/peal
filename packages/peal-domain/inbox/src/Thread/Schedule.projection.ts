@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { ThreadFollowed } from "./FollowThread.command.ts";
+import { ThreadNudged } from "./NudgeThread.command.ts";
 import { ReadPutOff, ThreadRead } from "./RecordRead.command.ts";
 import { ThreadMarkedAsAd } from "./TagThreadAsAd.command.ts";
 import { Thread } from "./Thread.aggregate.ts";
@@ -19,7 +20,7 @@ export class Schedule extends Domain.Projection(
   {
     from: [Thread],
     key: Thread,
-    on: [ThreadFollowed, ThreadMarkedAsAd, ThreadRead, ReadPutOff, ThreadEnded],
+    on: [ThreadFollowed, ThreadMarkedAsAd, ThreadRead, ReadPutOff, ThreadNudged, ThreadEnded],
   },
   { description: "When each followed thread is next due, for the comments sweep." },
 ) {}
@@ -50,6 +51,7 @@ export const ScheduleLive = Schedule.toLayer(
               break;
             case "ThreadRead":
             case "ReadPutOff":
+            case "ThreadNudged":
               yield* index.reschedule(key.id, event.nextReadAt);
               break;
             case "ThreadEnded":

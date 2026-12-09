@@ -98,6 +98,7 @@ import { Telling, TellingLive } from "./Thread/Telling.policy.ts";
 import { Thread } from "./Thread/Thread.aggregate.ts";
 import { ThreadHandling, ThreadHandlingLive } from "./Thread/ThreadHandling.view.ts";
 import { ThreadOutgoing } from "./Thread/ThreadOutgoing.view.ts";
+import { ThreadRefresh, ThreadRefreshLive } from "./Thread/ThreadRefresh.policy.ts";
 import { Threads, ThreadsLive } from "./Thread/Threads.query.ts";
 import { Applications, ApplicationsLive } from "./Workspace/Applications.view.ts";
 import { Consents } from "./Workspace/Consents.view.ts";
@@ -168,6 +169,7 @@ export class Inbox extends Domain.Model(
       CommentReaction,
       CommentPin,
       PostReaction,
+      ThreadRefresh,
       Withdrawal,
     ],
     projections: [
@@ -287,6 +289,7 @@ export const InboxHandlers = Layer.mergeAll(
   CommentReactionLive,
   CommentPinLive,
   PostReactionLive,
+  ThreadRefreshLive,
   WithdrawalLive,
   AutomationsLive,
   ReviewsLive,

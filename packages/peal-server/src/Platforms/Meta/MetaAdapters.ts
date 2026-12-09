@@ -32,8 +32,11 @@ export const metaAdapters = (settings: MetaSettings) =>
             ...(settings.comments.has("facebook") ? facebookCommentScopes : []),
             ...(settings.messages.has("facebook") ? facebookMessageScopes : []),
           ],
-          // Meta signs an event when a message comes, which hastens the inbox's read.
-          subscribedFields: settings.messages.has("facebook") ? ["messages", "message_echoes"] : [],
+          // Meta signs an event when a comment or message comes, which hastens the inbox's read.
+          subscribedFields: [
+            ...(settings.comments.has("facebook") ? ["feed"] : []),
+            ...(settings.messages.has("facebook") ? ["messages", "message_echoes"] : []),
+          ],
         }),
       );
     }

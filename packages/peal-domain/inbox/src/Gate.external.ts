@@ -1,12 +1,13 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CommentId } from "./Comment/Comment.id.ts";
 import { ReplyId } from "./Comment/Reply.id.ts";
 import { FailureReason } from "./Comment/Reply.ts";
 import { ConversationId } from "./Conversation/Conversation.id.ts";
 import { MessageId } from "./Conversation/Message.id.ts";
-import { ModerationAction, PinAction, ReactionAction } from "./Platform.ts";
+import { ModerationAction, PinAction, Platform, ReactionAction } from "./Platform.ts";
 import { ReviewId } from "./Review/Review.id.ts";
 import { ThreadId } from "./Thread/Thread.id.ts";
 
@@ -197,6 +198,17 @@ export class Gate extends Domain.ExternalSystem(
     checkFollowerByConversation: {
       args: { socialAccountId: SocialAccountId, conversationId: ConversationId },
       success: FollowerCheck,
+    },
+    /** Reads a nudged thread's comments through the runner's gate and records the read on the thread. */
+    readThread: {
+      args: {
+        threadId: ThreadId,
+        workspaceId: WorkspaceId,
+        socialAccountId: SocialAccountId,
+        platform: Platform,
+        platformPostId: Schema.String,
+      },
+      success: {},
     },
   },
   {

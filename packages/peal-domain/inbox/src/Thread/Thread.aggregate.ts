@@ -33,6 +33,7 @@ import { EndThread } from "./EndThread.command.ts";
 import { CommentsExpired, ExpireComments } from "./ExpireComments.command.ts";
 import { ThreadFollowed } from "./FollowThread.command.ts";
 import { HandOverPostComment } from "./HandOverPostComment.command.ts";
+import { NudgeThread, ThreadNudged } from "./NudgeThread.command.ts";
 import { PostReactionRequested, ReactToPost } from "./ReactToPost.command.ts";
 import { ReadPutOff, RecordRead, ThreadRead } from "./RecordRead.command.ts";
 import { RemoveThread, ThreadRemoved } from "./RemoveThread.command.ts";
@@ -129,6 +130,7 @@ export class Thread extends Domain.Aggregate(
     events: [ThreadFollowed],
     commands: [
       RecordRead,
+      NudgeThread,
       CloseThread,
       EndThread,
       ExpireComments,
@@ -170,6 +172,18 @@ export class Thread extends Domain.Aggregate(
           }
         }
       },
+      NudgeThread: (s, _, { now }) =>
+        s._tag === "Followed" && s.reading._tag === "Reading"
+          ? [
+              ThreadNudged.make({
+                workspaceId: s.workspaceId,
+                socialAccountId: s.socialAccountId,
+                platform: s.platform,
+                ...(s.platformPostId === undefined ? {} : { platformPostId: s.platformPostId }),
+                nextReadAt: now,
+              }),
+            ]
+          : [],
       CloseThread: (s) =>
         s._tag === "Followed" && s.reading._tag === "Reading"
           ? [ThreadEnded.make({ reason: "window" })]
@@ -344,6 +358,10 @@ export class Thread extends Domain.Aggregate(
             }
           : s,
       ReadPutOff: (s, e) =>
+        s._tag === "Followed" && s.reading._tag === "Reading"
+          ? { ...s, reading: { _tag: "Reading" as const, nextReadAt: e.nextReadAt } }
+          : s,
+      ThreadNudged: (s, e) =>
         s._tag === "Followed" && s.reading._tag === "Reading"
           ? { ...s, reading: { _tag: "Reading" as const, nextReadAt: e.nextReadAt } }
           : s,

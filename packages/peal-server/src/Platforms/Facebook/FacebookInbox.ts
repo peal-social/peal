@@ -169,6 +169,7 @@ export const facebookInbox = (settings: {
   readonly app: MetaApp;
   readonly hosts: MetaHosts;
   readonly messaging?: MessagingSettings;
+  readonly comments?: boolean;
 }) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
@@ -799,23 +800,33 @@ export const facebookInbox = (settings: {
         ),
       messages: {
         ...messages.messages,
-        // The Page's webhook subscription to its messages (`POST /{page-id}/subscribed_apps`), renewed daily; dropped once they are off.
+        // The Page's webhook subscription to its messages (`POST /{page-id}/subscribed_apps`), renewed daily; preserves `feed` when comments are on.
         follow: ({ secret }) =>
           on(
             secret,
             createPageSubscribedApps({
               page_id: secret.account?.id ?? "",
-              subscribed_fields: ["messages", "message_echoes"],
+              subscribed_fields: settings.comments
+                ? ["feed", "messages", "message_echoes"]
+                : ["messages", "message_echoes"],
             }),
           ).pipe(
             Effect.asVoid,
             Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })),
           ),
         unfollow: ({ secret }) =>
-          on(secret, deletePageSubscribedApps({ page_id: secret.account?.id ?? "" })).pipe(
-            Effect.asVoid,
-            Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" })),
-          ),
+          (settings.comments
+            ? on(
+                secret,
+                createPageSubscribedApps({
+                  page_id: secret.account?.id ?? "",
+                  subscribed_fields: ["feed"],
+                }),
+              ).pipe(Effect.asVoid)
+            : on(secret, deletePageSubscribedApps({ page_id: secret.account?.id ?? "" })).pipe(
+                Effect.asVoid,
+              )
+          ).pipe(Effect.mapError(() => InboxRefused.make({ reason: "platformUnavailable" }))),
       },
       privateReplies: messages.privateReplies,
     } satisfies InboxAdapter;
