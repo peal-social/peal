@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -45,6 +46,7 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
   readonly isAd?: boolean;
   readonly adId?: string | null;
   readonly isLive?: boolean;
+  readonly waitForRead?: boolean;
 }) {
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
   const inbox = yield* InboxInternalApi.Client;
@@ -110,10 +112,28 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
 
   if (!followed) return null;
 
-  yield* inbox.NudgeThread({ threadId }, { commandId: `attach-nudge:${threadId}` }).pipe(
-    Effect.catchTag("CommandIdReused", () => Effect.void),
-    Effect.orDie,
-  );
+  yield* inbox
+    .NudgeThread({ threadId }, { commandId: `attach-nudge:${threadId}`, consistency: "strong" })
+    .pipe(
+      Effect.catchTag("CommandIdReused", () => Effect.void),
+      Effect.orDie,
+    );
+  if (input.waitForRead !== false) {
+    // Wait briefly for the runner's `ThreadRefresh` policy to record the initial read
+    // (`Schedule` advances `nextReadAt` past `afterNudge`, or clears it if the thread ended).
+    const afterNudgeMs = DateTime.toEpochMillis(yield* DateTime.now);
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const current = yield* threadIndex.get(threadId);
+      if (
+        Option.isSome(current) &&
+        (current.value.nextReadAt === null ||
+          DateTime.toEpochMillis(current.value.nextReadAt) > afterNudgeMs)
+      ) {
+        break;
+      }
+      yield* Effect.sleep(Duration.millis(25));
+    }
+  }
   return threadId;
 });
 

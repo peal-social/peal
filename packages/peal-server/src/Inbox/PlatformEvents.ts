@@ -449,6 +449,7 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
         workspaceId: access.workspaceId,
         socialAccountId,
         platformPostId: videoId,
+        waitForRead: false,
       });
       if (attached !== null) refreshed++;
     }
@@ -728,6 +729,7 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
                 socialAccountId,
                 platformPostId: target.platformPostId,
                 ...(target.isLive ? { isLive: true } : {}),
+                waitForRead: false,
               });
               if (attached !== null) handled++;
             }
