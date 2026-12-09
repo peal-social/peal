@@ -21,6 +21,8 @@ export interface CaptureBatchRequest {
   readonly sentAt: string;
   /** Who sends, `peal-server/<version>`. */
   readonly sdkInfo: string;
+  /** Delivery attempt number (1-based), required by PostHog capture v1. */
+  readonly attempt: string;
   readonly batch: ReadonlyArray<CapturedEvent>;
   readonly created_at: string;
 }
@@ -51,6 +53,7 @@ export const captureBatch: API.OperationMethod<
     requestId: S.String.pipe(T.Header("PostHog-Request-Id")),
     sentAt: S.String.pipe(T.Header("PostHog-Request-Timestamp")),
     sdkInfo: S.String.pipe(T.Header("PostHog-Sdk-Info")),
+    attempt: S.String.pipe(T.Header("PostHog-Attempt")),
     batch: S.Array(S.Unknown),
     created_at: S.String,
   }).pipe(

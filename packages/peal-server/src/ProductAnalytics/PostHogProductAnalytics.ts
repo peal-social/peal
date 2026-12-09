@@ -178,6 +178,7 @@ export const PostHogProductAnalytics = (
             requestId: randomUUID(),
             sentAt,
             sdkInfo,
+            attempt: "1",
             batch,
             created_at: sentAt,
           }).pipe(Effect.timeout(requestTimeout));
