@@ -33,7 +33,7 @@ import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { LoadAgentPanelCommand, SaveAgentPanelCommand } from "#browser/storage-commands.ts";
 import { BrowserStorage } from "#browser/storage.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { AppRoute, localizedRouteOf } from "#routes.ts";
+import { AppRoute, localizedRouteOf, responseStatusFor } from "#routes.ts";
 
 const wsAlphaId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
 const wsBetaId = WorkspaceId.make("ws_2f7abae8d4fc420e99c99744895f3b20");
@@ -342,4 +342,26 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
         expect(frResult.html).not.toContain(trEn.t("SignInPage.title"));
       }),
   );
+
+  it("returns HTTP 404 for unknown English and French routes and 200 for known routes", () => {
+    const statusOf = (url: string) => {
+      const matched = AppRoute.resolve(url);
+
+      expect(Option.isSome(matched)).toBe(true);
+
+      return Option.isSome(matched) ? responseStatusFor(matched.value.route) : -1;
+    };
+
+    expect(statusOf("/nonexistent/foo/bar")).toBe(404);
+    expect(statusOf("/fr/nonexistent/foo/bar")).toBe(404);
+    expect(statusOf("/admin/nonexistent")).toBe(404);
+    expect(statusOf("/fr/admin/nonexistent")).toBe(404);
+
+    expect(statusOf("/")).toBe(200);
+    expect(statusOf("/fr")).toBe(200);
+    expect(statusOf("/login")).toBe(200);
+    expect(statusOf("/fr/login")).toBe(200);
+    expect(statusOf("/cancel")).toBe(200);
+    expect(statusOf("/fr/cancel")).toBe(200);
+  });
 });

@@ -780,6 +780,7 @@ const ContractPage = Html.component({
         h,
         {
           locale: h.props.locale,
+          path: "/contract-request",
           subtitle: tr.t("Contract.confirmation.description"),
           title: tr.t("Contract.confirmation.title"),
         },
@@ -847,7 +848,11 @@ const ContractPage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t(titleKey) },
+      {
+        locale: h.props.locale,
+        path: h.props.kind === "cancel" ? "/cancel" : "/withdraw",
+        title: tr.t(titleKey),
+      },
       h.div.class("flex flex-col gap-4").children(
         h.p.class("text-sm text-muted-foreground").children(tr.t(descriptionKey)),
         model.enabled === null
@@ -1056,7 +1061,11 @@ export const renderDataDeletionPage = <Msg>(
 
   return plainFrame(
     h,
-    { locale: options.locale, title: tr.t("DataDeletionPage.title") },
+    {
+      locale: options.locale,
+      path: `/data-deletion/${options.code}`,
+      title: tr.t("DataDeletionPage.title"),
+    },
     h.div
       .class("flex flex-col gap-3")
       .children(
@@ -1118,7 +1127,7 @@ export const DevicePage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("OAuth.device.title") },
+      { locale: h.props.locale, path: "/device", title: tr.t("OAuth.device.title") },
       model.approved
         ? uiAlert(h, { description: tr.t("OAuth.device.approved") })
         : h.form
@@ -1224,7 +1233,7 @@ export const OAuthWorkspacePage = Html.component({
 
       return plainFrame(
         h,
-        { locale: h.props.locale, title: tr.t("OAuth.workspace.title") },
+        { locale: h.props.locale, path: "/oauth/workspace", title: tr.t("OAuth.workspace.title") },
         h.div
           .class("flex flex-col gap-4")
           .children(
@@ -1240,6 +1249,7 @@ export const OAuthWorkspacePage = Html.component({
       h,
       {
         locale: h.props.locale,
+        path: "/oauth/workspace",
         subtitle: tr.t("OAuth.workspace.description"),
         title: tr.t("OAuth.workspace.title"),
       },
@@ -1396,7 +1406,11 @@ export const OAuthConsentPage = Html.component({
 
       return plainFrame(
         h,
-        { locale: h.props.locale, title: tr.t("OAuth.device.reviewDescription") },
+        {
+          locale: h.props.locale,
+          path: "/oauth/consent",
+          title: tr.t("OAuth.device.reviewDescription"),
+        },
         h.div
           .class("flex flex-col gap-4")
           .children(
@@ -1423,6 +1437,7 @@ export const OAuthConsentPage = Html.component({
       h,
       {
         locale: h.props.locale,
+        path: "/oauth/consent",
         subtitle: tr.t("OAuth.device.onlyYours"),
         title: tr.t("OAuth.device.reviewDescription"),
       },
@@ -1914,7 +1929,7 @@ export const ConnectLinkPage = Html.component({
     if (model.loading) {
       return plainFrame(
         h,
-        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
         h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectLink.loading")),
       );
     }
@@ -1926,6 +1941,7 @@ export const ConnectLinkPage = Html.component({
         h,
         {
           locale: h.props.locale,
+          path: "/connect/link",
           title: tr.t("ConnectLink.heading", { platform: model.platform }),
         },
         h.div.class("flex flex-col gap-3").children(
@@ -1944,7 +1960,7 @@ export const ConnectLinkPage = Html.component({
     if (model.status === "completed") {
       return plainFrame(
         h,
-        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
         h.div
           .class("flex flex-col gap-3")
           .children(uiAlert(h, { description: tr.t("ConnectLink.over.completed") }), returnButton),
@@ -1954,7 +1970,7 @@ export const ConnectLinkPage = Html.component({
     if (model.errorKey !== null && model.status !== "open") {
       return plainFrame(
         h,
-        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
         h.div.class("flex flex-col gap-3").children(
           uiAlert(h, {
             description: tr.t(`ConnectLink.errors.${model.errorKey}`),
@@ -1968,7 +1984,7 @@ export const ConnectLinkPage = Html.component({
     if (model.errorKey === "notFound") {
       return plainFrame(
         h,
-        { locale: h.props.locale, title: tr.t("ConnectLink.title") },
+        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
         uiAlert(h, {
           description: tr.t("ConnectLink.errors.notFound"),
           variant: "destructive",
@@ -1980,6 +1996,7 @@ export const ConnectLinkPage = Html.component({
       h,
       {
         locale: h.props.locale,
+        path: "/connect/link",
         ...(model.workspaceName !== ""
           ? {
               subtitle: tr.t("ConnectLink.asks", {
@@ -2797,7 +2814,7 @@ export const ReviewPage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("Review.page.title"), wide: true },
+      { locale: h.props.locale, path: "/review", title: tr.t("Review.page.title"), wide: true },
       !model.ready
         ? uiSkeleton(h, "h-24 w-full")
         : model.linkId === null

@@ -244,8 +244,9 @@ export const PlatformConnectCallbackPage = Html.component({
       return plainFrame(
         h,
         {
-          subtitle: tr.t("ConnectCallbackPage.description"),
           locale: h.props.locale,
+          path: `/connect/${h.props.platform}/callback`,
+          subtitle: tr.t("ConnectCallbackPage.description"),
           title: tr.t("ConnectCallbackPage.title"),
         },
         h.div
@@ -264,6 +265,7 @@ export const PlatformConnectCallbackPage = Html.component({
         h,
         {
           locale: h.props.locale,
+          path: `/connect/${h.props.platform}/callback`,
           title: isHostedFrame
             ? tr.t("ConnectLink.failedTitle")
             : tr.t("ConnectCallbackPage.failedTitle"),
@@ -286,8 +288,9 @@ export const PlatformConnectCallbackPage = Html.component({
     return plainFrame(
       h,
       {
-        subtitle: tr.t("MetaChannels.chooseDescription", { platform: platformParam }),
         locale: h.props.locale,
+        path: `/connect/${h.props.platform}/callback`,
+        subtitle: tr.t("MetaChannels.chooseDescription", { platform: platformParam }),
         title: tr.t("MetaChannels.chooseTitle", { platform: platformParam }),
       },
       h.form
@@ -488,8 +491,9 @@ export const AdsConnectCallbackPage = Html.component({
       return plainFrame(
         h,
         {
-          subtitle: tr.t("Ads.callback.description"),
           locale: h.props.locale,
+          path: `/connect/ads/${h.props.network}/callback`,
+          subtitle: tr.t("Ads.callback.description"),
           title: tr.t("Ads.callback.title"),
         },
         h.div
@@ -506,6 +510,7 @@ export const AdsConnectCallbackPage = Html.component({
         h,
         {
           locale: h.props.locale,
+          path: `/connect/ads/${h.props.network}/callback`,
           title: tr.t("Ads.callback.failedTitle"),
         },
         h.div.class("flex flex-col gap-4").children(
@@ -523,8 +528,9 @@ export const AdsConnectCallbackPage = Html.component({
       return plainFrame(
         h,
         {
-          subtitle: tr.t("Ads.callback.chooseDescription"),
           locale: h.props.locale,
+          path: `/connect/ads/${h.props.network}/callback`,
+          subtitle: tr.t("Ads.callback.chooseDescription"),
           title: tr.t("Ads.callback.chooseTitle"),
         },
         h.div
@@ -541,8 +547,9 @@ export const AdsConnectCallbackPage = Html.component({
     return plainFrame(
       h,
       {
-        subtitle: tr.t("Ads.callback.chooseDescription"),
         locale: h.props.locale,
+        path: `/connect/ads/${h.props.network}/callback`,
+        subtitle: tr.t("Ads.callback.chooseDescription"),
         title: tr.t("Ads.callback.chooseTitle"),
       },
       h.form

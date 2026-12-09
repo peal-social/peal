@@ -234,6 +234,7 @@ export const LoginPage = Html.component({
       h,
       {
         locale: h.props.locale,
+        path: "/login",
         ...(model.step === "twoFactor" ? { subtitle: tr.t("TwoStep.challengeAbout") } : {}),
         title:
           model.step === "twoFactor" ? tr.t("TwoStep.challengeTitle") : tr.t("SignInPage.title"),
@@ -730,6 +731,7 @@ export const ConfirmEmailPage = Html.component({
         nextPathOf(model.next ?? h.props.next ?? undefined),
         () => "/",
       );
+      const confirmPath = h.props.routeTag === "VerifyEmail" ? "/verify-email" : "/confirm-email";
 
       const continueHref = localizePath(safeNext, h.props.locale);
 
@@ -737,6 +739,7 @@ export const ConfirmEmailPage = Html.component({
         h,
         {
           locale: h.props.locale,
+          path: confirmPath,
           title: tr.t("VerifyEmailPage.title"),
         },
         h.div.class("flex flex-col gap-4").children(
@@ -758,6 +761,7 @@ export const ConfirmEmailPage = Html.component({
       h,
       {
         locale: h.props.locale,
+        path: h.props.routeTag === "VerifyEmail" ? "/verify-email" : "/confirm-email",
         title: tr.t("VerifyEmailPage.confirmTitle"),
       },
       h.div.class("flex flex-col gap-4").children(
@@ -832,7 +836,7 @@ export const ForgotPasswordPage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("ForgotPasswordPage.title") },
+      { locale: h.props.locale, path: "/forgot-password", title: tr.t("ForgotPasswordPage.title") },
       model.sent
         ? uiAlert(h, {
             description: tr.t("ForgotPasswordPage.sent", { email: model.email }),
@@ -921,7 +925,7 @@ export const ResetPasswordPage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("ResetPasswordPage.title") },
+      { locale: h.props.locale, path: "/reset-password", title: tr.t("ResetPasswordPage.title") },
       h.props.token === null
         ? uiAlert(h, {
             description: tr.t("ResetPasswordPage.invalidDescription"),
@@ -1010,7 +1014,11 @@ export const InvitationPage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("InvitationPage.title") },
+      {
+        locale: h.props.locale,
+        path: `/invitations/${h.props.id}`,
+        title: tr.t("InvitationPage.title"),
+      },
       h.div.class("flex flex-col gap-4").children(
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
         h.props.signedIn

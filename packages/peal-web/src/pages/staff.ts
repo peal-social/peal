@@ -55,7 +55,7 @@ export const renderStaffConsole = <Msg>(
   if (!isStaffUser(options.user)) {
     return plainFrame(
       h,
-      { locale: options.locale, title: tr.t("NotFoundPage.title") },
+      { locale: options.locale, path: "/admin", title: tr.t("NotFoundPage.title") },
       h.p.class("text-sm text-muted-foreground").children(tr.t("NotFoundPage.description")),
     );
   }
