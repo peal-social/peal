@@ -2239,13 +2239,21 @@ export const App = Html.component({
           }
 
           if (user === null || wsId === null) {
+            const returnTo = AppRoute.print(route);
+            const loginHref = localizePath(`/login?next=${encodeURIComponent(returnTo)}`, locale);
+
             return plainFrame(
               h,
               { locale, title: tr.t("SignInPage.title") },
-              uiAlert(h, {
-                description: tr.t("OAuth.signedOut"),
-                variant: "destructive",
-              }),
+              h.div.class("flex flex-col gap-4").children(
+                uiAlert(h, {
+                  description: tr.t("OAuth.signedOut"),
+                  variant: "destructive",
+                }),
+                uiLinkButton(h, { className: "w-full", href: loginHref }).children(
+                  tr.t("SignInPage.submit"),
+                ),
+              ),
             );
           }
 

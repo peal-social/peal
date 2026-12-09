@@ -353,7 +353,7 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           ),
         );
 
-        // Signed-out state refuses workspace list.
+        // Signed-out state refuses workspace list and offers a sign-in link preserving the destination.
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(OAuthWorkspacePage, {
             locale: "en",
@@ -361,6 +361,9 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           });
 
           yield* play.expect(Locator.text(tr.t("OAuth.signedOut"))).toExist();
+          yield* play
+            .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.submit") }))
+            .toHaveAttribute("href", `/login?next=${encodeURIComponent("/oauth/workspace")}`);
         }).pipe(Effect.provide(layers));
 
         // Signed-in state lists workspaces and continues OAuth on click.

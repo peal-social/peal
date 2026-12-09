@@ -1217,10 +1217,22 @@ export const OAuthWorkspacePage = Html.component({
     const tr = createTranslator(h.props.locale);
 
     if (!h.props.signedIn) {
+      const loginHref = localizePath(
+        `/login?next=${encodeURIComponent("/oauth/workspace")}`,
+        h.props.locale,
+      );
+
       return plainFrame(
         h,
         { locale: h.props.locale, title: tr.t("OAuth.workspace.title") },
-        uiAlert(h, { description: tr.t("OAuth.signedOut"), variant: "destructive" }),
+        h.div
+          .class("flex flex-col gap-4")
+          .children(
+            uiAlert(h, { description: tr.t("OAuth.signedOut"), variant: "destructive" }),
+            uiLinkButton(h, { className: "w-full", href: loginHref }).children(
+              tr.t("SignInPage.submit"),
+            ),
+          ),
       );
     }
 
@@ -1377,10 +1389,22 @@ export const OAuthConsentPage = Html.component({
     const tr = createTranslator(h.props.locale);
 
     if (!h.props.signedIn) {
+      const loginHref = localizePath(
+        `/login?next=${encodeURIComponent("/oauth/consent")}`,
+        h.props.locale,
+      );
+
       return plainFrame(
         h,
         { locale: h.props.locale, title: tr.t("OAuth.device.reviewDescription") },
-        uiAlert(h, { description: tr.t("OAuth.signedOut"), variant: "destructive" }),
+        h.div
+          .class("flex flex-col gap-4")
+          .children(
+            uiAlert(h, { description: tr.t("OAuth.signedOut"), variant: "destructive" }),
+            uiLinkButton(h, { className: "w-full", href: loginHref }).children(
+              tr.t("SignInPage.submit"),
+            ),
+          ),
       );
     }
 

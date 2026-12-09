@@ -137,6 +137,9 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
           route: AppRoute.WorkspacePosts({ params: { workspaceId: wsAlphaId }, search: {} }),
         });
         yield* play.expect(Locator.text(tr.t("OAuth.signedOut"))).toExist();
+        yield* play
+          .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.submit") }))
+          .toHaveAttribute("href", `/login?next=${encodeURIComponent(`/${wsAlphaId}/posts`)}`);
       }).pipe(Effect.provide(guardedLayers));
 
       // 3. Deep unknown route -> NotFoundPage

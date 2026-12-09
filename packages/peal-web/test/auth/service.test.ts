@@ -165,9 +165,11 @@ describe("AuthService & Effect UI auth/router commands", () => {
 
       yield* play.click(HtmlLocator.role("button", { name: tr.t("VerifyEmailPage.confirm") }));
       assert.deepStrictEqual(seenTokens, ["tok_confirm_123"]);
-      yield* play
-        .expect(HtmlLocator.role("link", { name: tr.t("VerifyEmailPage.continue") }))
-        .toExist();
+      const continueLink = HtmlLocator.role("link", { name: tr.t("VerifyEmailPage.continue") });
+      yield* play.expect(continueLink).toExist();
+      // Clicking Continue must trigger a full reload (via navigateAuthCmd) rather than
+      // SPA navigation so the browser loads the freshly set session cookie.
+      yield* play.click(continueLink);
     }),
   );
 
