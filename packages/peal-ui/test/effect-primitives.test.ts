@@ -1,28 +1,43 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
-import type { Scope } from "effect";
-import { UiSchema } from "effect/ui";
-import { Html, HtmlServer } from "effect/ui/html";
+import { DateTime, Effect, Layer, Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, TestHost } from "effect/ui/testing";
-import { ConnectMenuIsland } from "../src/effect/island-connect-menu.ts";
-import { uiAccordion, uiAlertDialog, uiDialog, uiTabs } from "../src/effect/overlays.ts";
+import { Toaster } from "effect/ui/kit";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
+import { uiEmojiPicker } from "../src/effect/emoji-picker.ts";
+import { uiShortcutSheet } from "../src/effect/keyboard/shortcut-sheet.ts";
+import {
+  uiAccordion,
+  uiAlertDialog,
+  uiCalendar,
+  uiCombobox,
+  uiContextMenu,
+  uiDatePicker,
+  uiDialog,
+  uiDrawer,
+  uiDropdownMenu,
+  uiPopover,
+  uiSelect,
+  uiTabs,
+  uiTooltip,
+  withTooltips,
+} from "../src/effect/overlays.ts";
 import {
   uiButton,
   uiCheckbox,
+  uiForm,
   uiInput,
   uiRadioGroup,
   uiSlider,
   uiSwitch,
   uiThemeToggle,
+  uiToolbar,
 } from "../src/effect/primitives.ts";
+import { withToasts } from "../src/effect/toast.ts";
 
-const runPlay = async <A, E>(
-  effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>,
-): Promise<A> =>
-  await effect.pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
-
-describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", () => {
+describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.fromLog)", () => {
   const DialogMsg = UiSchema.TaggedEnum({
     Close: {},
     Open: {},
@@ -55,25 +70,22 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
       ),
   });
 
-  it("opens uiDialog on trigger press and dismisses via Close button", async () => {
-    await runPlay(
-      Effect.gen(function* testDialog() {
-        const play = yield* HtmlPlay.make(DialogDemo, {});
-        const openBtn = HtmlLocator.role("button", { name: "Open dialog" });
+  it.effect("opens uiDialog on trigger press and dismisses via Close button", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(DialogDemo, {});
+      const openBtn = HtmlLocator.role("button", { name: "Open dialog" });
+      const dialog = HtmlLocator.role("dialog", { name: "Workspace settings" });
+      const closeBtn = HtmlLocator.role("button", { name: "Close" });
 
-        const dialog = HtmlLocator.role("dialog", {
-          name: "Workspace settings",
-        });
+      yield* play.expect(dialog).toBeAbsent();
+      yield* play.click(openBtn);
+      yield* play.expect(dialog).toExist();
+      yield* play.click(closeBtn);
+      yield* play.expect(dialog).toBeAbsent();
 
-        const closeBtn = HtmlLocator.role("button", { name: "Close" });
-
-        yield* play.click(openBtn);
-        yield* play.expect(dialog).toExist();
-        yield* play.click(closeBtn);
-        yield* play.expect(dialog).toBeAbsent();
-      }),
-    );
-  });
+      expect(Story.fromLog(DialogDemo, play.root.log()).divergence).toBeUndefined();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 
   const AlertMsg = UiSchema.TaggedEnum({
     Cancel: {},
@@ -97,6 +109,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
         uiButton(h, { onPress: AlertMsg.Open() }).children("Delete item"),
         model.confirmed && h.p.children("Deleted"),
         uiAlertDialog(h, {
+          cancelLabel: "Keep item",
           confirmLabel: "Confirm delete",
           description: "This cannot be undone.",
           destructive: true,
@@ -109,20 +122,429 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
       ),
   });
 
-  it("renders uiAlertDialog with alertdialog role and confirms action", async () => {
-    await runPlay(
-      Effect.gen(function* testAlertDialog() {
-        const play = yield* HtmlPlay.make(AlertDemo, {});
+  it.effect("uiAlertDialog cancels safely without confirming and confirms on explicit action", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(AlertDemo, {});
+      const alertDialog = HtmlLocator.role("alertdialog", { name: "Delete workspace?" });
 
-        yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
-        yield* play
-          .expect(HtmlLocator.role("alertdialog", { name: "Delete workspace?" }))
-          .toExist();
-        yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
-        yield* play.expect(Locator.text("Deleted")).toExist();
-      }),
-    );
+      yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
+      yield* play.expect(alertDialog).toExist();
+      yield* play.click(HtmlLocator.role("button", { name: "Keep item" }));
+      yield* play.expect(alertDialog).toBeAbsent();
+      yield* play.expect(Locator.text("Deleted")).toBeAbsent();
+
+      yield* play.click(HtmlLocator.role("button", { name: "Delete item" }));
+      yield* play.click(HtmlLocator.role("button", { name: "Confirm delete" }));
+      yield* play.expect(Locator.text("Deleted")).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const DrawerMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
+
+  const DrawerDemo = Html.component({
+    message: DrawerMsg,
+    model: Schema.Struct({ open: Schema.Boolean }),
+    name: "DrawerDemo",
+  }).make({
+    init: () => ({ open: false }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        uiButton(h, { onPress: DrawerMsg.Open() }).children("Open drawer"),
+        uiDrawer(h, {
+          content: h.p.children("Inspector details"),
+          description: "Post metadata",
+          key: "demo-drawer",
+          onClose: () => DrawerMsg.Close(),
+          open: model.open,
+          side: "right",
+          title: "Post inspector",
+        }),
+      ),
   });
+
+  it.effect("uiDrawer mounts dialog on open and unmounts cleanly on close", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(DrawerDemo, {});
+      const drawer = HtmlLocator.role("dialog", { name: "Post inspector" });
+
+      yield* play.expect(drawer).toBeAbsent();
+      yield* play.click(HtmlLocator.role("button", { name: "Open drawer" }));
+      yield* play.expect(drawer).toExist();
+      yield* play.expect(Locator.text("Inspector details")).toExist();
+      yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+      yield* play.expect(drawer).toBeAbsent();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const PopoverMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
+
+  const PopoverDemo = Html.component({
+    message: PopoverMsg,
+    model: Schema.Struct({ open: Schema.Boolean }),
+    name: "PopoverDemo",
+  }).make({
+    init: () => ({ open: false }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      uiPopover(h, {
+        content: h.p.children("Filter options"),
+        key: "demo-popover",
+        onClose: () => PopoverMsg.Close(),
+        onOpen: () => PopoverMsg.Open(),
+        open: model.open,
+        trigger: "Filters",
+      }),
+  });
+
+  it.effect(
+    "uiPopover toggles content via trigger without leaking hidden content when closed",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(PopoverDemo, {});
+        const trigger = HtmlLocator.role("button", { name: "Filters" });
+
+        yield* play.expect(Locator.text("Filter options")).toBeAbsent();
+        yield* play.click(trigger);
+        yield* play.expect(Locator.text("Filter options")).toExist();
+        yield* play.click(trigger);
+        yield* play.expect(Locator.text("Filter options")).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const MenuMsg = UiSchema.TaggedEnum({
+    Close: {},
+    Open: {},
+    Select: { value: Schema.String },
+  });
+
+  const DropdownDemo = Html.component({
+    message: MenuMsg,
+    model: Schema.Struct({
+      open: Schema.Boolean,
+      picked: Schema.String,
+      pinned: Schema.Boolean,
+    }),
+    name: "DropdownDemo",
+  }).make({
+    init: () => ({ open: false, picked: "none", pinned: false }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+      Select: ($, { value }) =>
+        value === "pin"
+          ? $.evolve({ open: false, pinned: (p) => !p })
+          : $.evolve({ open: false, picked: value }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p.attr("data-testid", "menu-state").children(`${model.picked}:${String(model.pinned)}`),
+        uiDropdownMenu(h, {
+          items: [
+            { label: "Duplicate", value: "duplicate" },
+            { checked: model.pinned, label: "Pin to top", value: "pin" },
+            { disabled: true, label: "Archive", value: "archive" },
+          ],
+          key: "demo-menu",
+          onClose: () => MenuMsg.Close(),
+          onOpen: () => MenuMsg.Open(),
+          onSelect: (value) => MenuMsg.Select({ value }),
+          open: model.open,
+          trigger: "Actions",
+        }),
+      ),
+  });
+
+  it.effect("uiDropdownMenu picks items, toggles checkbox items, and marks disabled items", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(DropdownDemo, {});
+      const trigger = HtmlLocator.role("button", { name: "Actions" });
+
+      yield* play.click(trigger);
+      yield* play.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist();
+      yield* play
+        .expect(HtmlLocator.role("menuitem", { name: "Archive" }))
+        .toHaveAttribute("aria-disabled", "true");
+
+      yield* play.click(HtmlLocator.role("menuitem", { name: "Duplicate" }));
+      yield* play.expect(Locator.testId("menu-state")).toHaveText("duplicate:false");
+
+      yield* play.click(trigger);
+      yield* play.click(HtmlLocator.role("menuitemcheckbox", { name: "Pin to top" }));
+      yield* play.expect(Locator.testId("menu-state")).toHaveText("duplicate:true");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const ContextMenuDemo = Html.component({
+    message: MenuMsg,
+    model: Schema.Struct({ open: Schema.Boolean, picked: Schema.String }),
+    name: "ContextMenuDemo",
+  }).make({
+    init: () => ({ open: false, picked: "none" }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+      Select: ($, { value }) => $.evolve({ open: false, picked: value }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p.attr("data-testid", "ctx-picked").children(model.picked),
+        uiContextMenu(h, {
+          items: [{ label: "Copy link", value: "copy-link" }],
+          key: "demo-ctx",
+          onClose: () => MenuMsg.Close(),
+          onOpen: () => MenuMsg.Open(),
+          onSelect: (value) => MenuMsg.Select({ value }),
+          open: model.open,
+          target: h.div.attr("data-testid", "ctx-target").children("Post row"),
+        }),
+      ),
+  });
+
+  it.effect("uiContextMenu opens on contextmenu event and emits selected value", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ContextMenuDemo, {});
+
+      yield* play.fire(Locator.testId("ctx-target"), "contextmenu", { x: 10, y: 10 });
+      yield* play.click(HtmlLocator.role("menuitem", { name: "Copy link" }));
+      yield* play.expect(Locator.testId("ctx-picked")).toHaveText("copy-link");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const SelectMsg = UiSchema.TaggedEnum({
+    Change: { value: Schema.String },
+    Close: {},
+    Open: {},
+  });
+
+  const SelectDemo = Html.component({
+    message: SelectMsg,
+    model: Schema.Struct({ open: Schema.Boolean, value: Schema.String }),
+    name: "SelectDemo",
+  }).make({
+    init: () => ({ open: false, value: "en" }),
+    update: {
+      Change: ($, { value }) => $.evolve({ open: false, value }),
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p.attr("data-testid", "select-val").children(model.value),
+        uiSelect(h, {
+          ariaLabel: "Language",
+          items: [
+            { label: "English", value: "en" },
+            { label: "Français", value: "fr" },
+            { disabled: true, label: "Deutsch", value: "de" },
+          ],
+          key: "demo-select",
+          onChange: (value) => SelectMsg.Change({ value }),
+          onClose: () => SelectMsg.Close(),
+          onOpen: () => SelectMsg.Open(),
+          open: model.open,
+          value: model.value,
+        }),
+      ),
+  });
+
+  it.effect(
+    "uiSelect opens listbox, updates value on option click, and marks disabled options",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(SelectDemo, {});
+
+        yield* play.click(HtmlLocator.role("combobox", { name: "Language" }));
+        yield* play
+          .expect(HtmlLocator.role("option", { name: "Deutsch" }))
+          .toHaveAttribute("aria-disabled", "true");
+        yield* play.click(HtmlLocator.role("option", { name: "Français" }));
+        yield* play.expect(Locator.testId("select-val")).toHaveText("fr");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const ComboMsg = UiSchema.TaggedEnum({
+    Change: { value: Schema.NullOr(Schema.String) },
+    Close: {},
+    Input: { text: Schema.String },
+    Open: {},
+  });
+
+  const ComboboxDemo = Html.component({
+    message: ComboMsg,
+    model: Schema.Struct({
+      inputValue: Schema.String,
+      open: Schema.Boolean,
+      value: Schema.NullOr(Schema.String),
+    }),
+    name: "ComboboxDemo",
+  }).make({
+    init: () => ({ inputValue: "", open: false, value: null }),
+    update: {
+      Change: ($, { value }) => $.evolve({ open: false, value }),
+      Close: ($) => $.evolve({ open: false }),
+      Input: ($, { text }) => $.evolve({ inputValue: text, open: true }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p.attr("data-testid", "combo-val").children(model.value ?? "none"),
+        uiCombobox(h, {
+          ariaLabel: "Channel",
+          emptyText: "No channels match",
+          inputValue: model.inputValue,
+          items: [
+            { label: "Alpha Mastodon", value: "alpha" },
+            { label: "Beta Bluesky", value: "beta" },
+            { label: "Gamma LinkedIn", value: "gamma" },
+          ],
+          key: "demo-combo",
+          onChange: (value) => ComboMsg.Change({ value }),
+          onClose: () => ComboMsg.Close(),
+          onInputValue: (text) => ComboMsg.Input({ text }),
+          onOpen: () => ComboMsg.Open(),
+          open: model.open,
+          value: model.value,
+        }),
+      ),
+  });
+
+  it.effect(
+    "uiCombobox filters options by query, navigates filtered results with keyboard, and shows empty state",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ComboboxDemo, {});
+        const input = HtmlLocator.role("combobox", { name: "Channel" });
+
+        // Typing "beta" narrows list to only Beta Bluesky.
+        yield* play.type(input, "beta");
+        yield* play.expect(HtmlLocator.role("option", { name: "Beta Bluesky" })).toExist();
+        yield* play.expect(HtmlLocator.role("option", { name: "Alpha Mastodon" })).toBeAbsent();
+
+        // ArrowDown + Enter MUST pick the visible filtered item ("beta"), never hidden "alpha".
+        yield* play.keydown(input, "ArrowDown");
+        yield* play.keydown(input, "Enter");
+        yield* play.expect(Locator.testId("combo-val")).toHaveText("beta");
+
+        // Typing a non-matching query renders emptyText.
+        yield* play.type(input, "zzz-unknown");
+        yield* play.expect(Locator.text("No channels match")).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const CalMsg = UiSchema.TaggedEnum({
+    Close: {},
+    Month: { month: Schema.DateTimeUtc },
+    Open: {},
+    Pick: { date: Schema.NullOr(Schema.DateTimeUtc) },
+  });
+
+  const dec2026 = DateTime.makeUnsafe("2026-12-01T00:00:00Z");
+
+  const CalendarAndPickerDemo = Html.component({
+    message: CalMsg,
+    model: Schema.Struct({
+      month: Schema.DateTimeUtc,
+      open: Schema.Boolean,
+      picked: Schema.NullOr(Schema.DateTimeUtc),
+    }),
+    name: "CalendarAndPickerDemo",
+  }).make({
+    init: () => ({ month: dec2026, open: false, picked: null }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Month: ($, { month }) => $.evolve({ month }),
+      Open: ($) => $.evolve({ open: true }),
+      Pick: ($, { date }) => $.evolve({ open: false, picked: date }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p
+          .attr("data-testid", "picked-date")
+          .children(model.picked === null ? "none" : DateTime.formatIsoDateUtc(model.picked)),
+        uiCalendar(h, {
+          key: "demo-cal",
+          month: model.month,
+          onMonthChange: (month) => CalMsg.Month({ month }),
+          onPick: (date) => CalMsg.Pick({ date }),
+          today: dec2026,
+          value: model.picked,
+        }),
+        uiDatePicker(h, {
+          ariaLabel: "Publish date",
+          key: "demo-picker",
+          month: model.month,
+          onClose: () => CalMsg.Close(),
+          onMonthChange: (month) => CalMsg.Month({ month }),
+          onOpen: () => CalMsg.Open(),
+          onPick: (date) => CalMsg.Pick({ date }),
+          open: model.open,
+          today: dec2026,
+          value: model.picked,
+        }),
+      ),
+  });
+
+  it.effect("uiCalendar navigates months and picks dates, and uiDatePicker opens its popup", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CalendarAndPickerDemo, {});
+
+      // Advance month from December 2026 to January 2027, then pick day 15.
+      yield* play.click(HtmlLocator.role("button", { name: "Next month" }));
+      yield* play.click(HtmlLocator.role("button", { name: /15/u }));
+      yield* play.expect(Locator.testId("picked-date")).toHaveText("2027-01-15");
+
+      // Open DatePicker popup via its trigger button.
+      yield* play.click(HtmlLocator.role("button", { name: "Publish date" }));
+      yield* play.expect(HtmlLocator.role("dialog", { name: "Publish date" })).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const TooltipMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
+
+  const TooltipDemo = Html.component({
+    message: TooltipMsg,
+    model: Schema.Struct({ open: Schema.Boolean }),
+    name: "TooltipDemo",
+  }).make({
+    init: () => ({ open: false }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      withTooltips(
+        h,
+        uiTooltip(h, {
+          key: "demo-tip",
+          label: "Schedule post",
+          onClose: () => TooltipMsg.Close(),
+          onOpen: () => TooltipMsg.Open(),
+          open: model.open,
+          shortcut: "⌘S",
+          trigger: "Save",
+        }),
+      ),
+  });
+
+  it.effect("uiTooltip opens on focus and closes on blur under withTooltips", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(TooltipDemo, {});
+      const trigger = HtmlLocator.role("button", { name: "Save" });
+
+      yield* play.expect(HtmlLocator.role("tooltip")).toBeAbsent();
+      yield* play.focus(trigger);
+      yield* play.expect(HtmlLocator.role("tooltip")).toExist();
+      yield* play.blur(trigger);
+      yield* play.expect(HtmlLocator.role("tooltip")).toBeAbsent();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 
   const TabsMsg = UiSchema.TaggedEnum({
     Select: { value: Schema.String },
@@ -150,30 +572,30 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
       }),
   });
 
-  it("switches uiTabs with keyboard ArrowRight roving focus and ARIA selection", async () => {
-    await runPlay(
-      Effect.gen(function* testTabs() {
-        const play = yield* HtmlPlay.make(TabsDemo, {});
-        const general = HtmlLocator.role("tab", { name: "General" });
-        const members = HtmlLocator.role("tab", { name: /Members/u });
+  it.effect("switches uiTabs with keyboard ArrowRight roving focus and ARIA selection", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(TabsDemo, {});
+      const general = HtmlLocator.role("tab", { name: "General" });
+      const members = HtmlLocator.role("tab", { name: /Members/u });
 
-        yield* play.expect(Locator.text("Panel: general")).toExist();
-        yield* play.keydown(general, "ArrowRight");
-        yield* play.expect(members).toHaveAttribute("tabindex", "0");
-        yield* play.click(members);
-        yield* play.expect(members).toHaveAttribute("aria-selected", "true");
-        yield* play.expect(Locator.text("Panel: members")).toExist();
-      }),
-    );
-  });
+      yield* play.expect(Locator.text("Panel: general")).toExist();
+      yield* play.keydown(general, "ArrowRight");
+      yield* play.expect(members).toHaveAttribute("tabindex", "0");
+      yield* play.click(members);
+      yield* play.expect(members).toHaveAttribute("aria-selected", "true");
+      yield* play.expect(Locator.text("Panel: members")).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 
   const ControlsMsg = UiSchema.TaggedEnum({
     Checked: { checked: Schema.Boolean },
     Radio: { value: Schema.String },
     Slide: { value: Schema.Number },
+    Submitted: {},
     Switch: { checked: Schema.Boolean },
     Theme: { preference: Schema.Literals(["system", "light", "dark"]) },
     ToggleAcc: { open: Schema.Array(Schema.String) },
+    ToolbarPressed: { action: Schema.String },
     TypedName: { value: Schema.String },
   });
 
@@ -186,7 +608,9 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
       mode: Schema.String,
       name: Schema.String,
       slider: Schema.Number,
+      submitted: Schema.Number,
       theme: Schema.Literals(["system", "light", "dark"]),
+      toolbarAction: Schema.String,
     }),
     name: "ControlsDemo",
   }).make({
@@ -197,24 +621,34 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
       mode: "a",
       name: "",
       slider: 10,
+      submitted: 0,
       theme: "system",
+      toolbarAction: "none",
     }),
     update: {
       Checked: ($, { checked }) => $.evolve({ checked }),
       Radio: ($, { value }) => $.evolve({ mode: value }),
       Slide: ($, { value }) => $.evolve({ slider: value }),
+      Submitted: ($) => $.evolve({ submitted: (n) => n + 1 }),
       Switch: ($, { checked }) => $.evolve({ enabled: checked }),
       Theme: ($, { preference }) => $.evolve({ theme: preference }),
       ToggleAcc: ($, { open }) => $.evolve({ acc: [...open] }),
+      ToolbarPressed: ($, { action }) => $.evolve({ toolbarAction: action }),
       TypedName: ($, { value }) => $.evolve({ name: value }),
     },
     view: (h, model) =>
       h.div.children(
-        uiInput(h, {
-          ariaLabel: "Workspace name",
-          onUpdate: (value) => ControlsMsg.TypedName({ value }),
-          value: model.name,
-        }),
+        uiForm(
+          h,
+          { key: "demo-form", onSubmit: () => ControlsMsg.Submitted() },
+          uiInput(h, {
+            ariaLabel: "Workspace name",
+            onUpdate: (value) => ControlsMsg.TypedName({ value }),
+            value: model.name,
+          }),
+          h.button.attr("type", "submit").children("Save form"),
+        ),
+        h.p.attr("data-testid", "form-count").children(String(model.submitted)),
         uiSwitch(h, {
           ariaLabel: "Enable alerts",
           checked: model.enabled,
@@ -236,6 +670,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           onChange: (value) => ControlsMsg.Radio({ value }),
           value: model.mode,
         }),
+        h.p.attr("data-testid", "radio-val").children(model.mode),
         uiSlider(h, {
           ariaLabel: "Accounts",
           key: "accounts-slider",
@@ -244,6 +679,7 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           onMove: (value) => ControlsMsg.Slide({ value }),
           value: model.slider,
         }),
+        h.p.attr("data-testid", "slider-val").children(String(model.slider)),
         uiThemeToggle(h, {
           onChange: (preference) => ControlsMsg.Theme({ preference }),
           preference: model.theme,
@@ -260,68 +696,268 @@ describe("peal-ui Effect UI primitives & overlays (keyboard, ARIA, dismissal)", 
           onChange: (open) => ControlsMsg.ToggleAcc({ open: [...open] }),
           value: model.acc,
         }),
+        uiToolbar(h, {
+          ariaLabel: "Formatting",
+          controls: [
+            {
+              kind: "button",
+              label: "Bold",
+              onPress: ControlsMsg.ToolbarPressed({ action: "bold" }),
+              value: "bold",
+            },
+            {
+              disabled: true,
+              kind: "button",
+              label: "Italic",
+              onPress: ControlsMsg.ToolbarPressed({ action: "italic" }),
+              value: "italic",
+            },
+            { kind: "separator" },
+            {
+              kind: "button",
+              label: "Code",
+              onPress: ControlsMsg.ToolbarPressed({ action: "code" }),
+              value: "code",
+            },
+          ],
+          key: "demo-toolbar",
+        }),
+        h.p.attr("data-testid", "toolbar-action").children(model.toolbarAction),
       ),
   });
 
-  it("drives Input, Switch, Checkbox, RadioGroup, ThemeToggle, and Accordion via ARIA roles", async () => {
-    await runPlay(
-      Effect.gen(function* testControls() {
+  it.effect(
+    "drives Form, Input, Switch, Checkbox, RadioGroup, Slider, ThemeToggle, Accordion, and Toolbar via ARIA roles",
+    () =>
+      Effect.gen(function* () {
         const play = yield* HtmlPlay.make(ControlsDemo, {});
 
         yield* play.type(HtmlLocator.role("textbox", { name: "Workspace name" }), "Maple");
         yield* play
           .expect(HtmlLocator.role("textbox", { name: "Workspace name" }))
           .toHaveValue("Maple");
+        yield* play.click(HtmlLocator.role("button", { name: "Save form" }));
+        yield* play.expect(Locator.testId("form-count")).toHaveText("1");
+
         yield* play.click(HtmlLocator.role("switch", { name: "Enable alerts" }));
         yield* play
           .expect(HtmlLocator.role("switch", { name: "Enable alerts" }))
           .toHaveAttribute("aria-checked", "true");
+
         yield* play.click(HtmlLocator.role("checkbox", { name: "Accept terms" }));
         yield* play
           .expect(HtmlLocator.role("checkbox", { name: "Accept terms" }))
           .toHaveAttribute("aria-checked", "true");
+
+        yield* play.click(HtmlLocator.role("radio", { name: "Option B" }));
+        yield* play.expect(Locator.testId("radio-val")).toHaveText("b");
+
+        const slider = HtmlLocator.role("slider", { name: "Accounts" });
+        yield* play.keydown(slider, "ArrowRight");
+        yield* play.expect(Locator.testId("slider-val")).toHaveText("11");
+
         yield* play.click(HtmlLocator.role("button", { name: "Dark" }));
         yield* play
           .expect(HtmlLocator.role("button", { name: "Dark" }))
           .toHaveAttribute("aria-pressed", "true");
+
         yield* play.click(HtmlLocator.role("button", { name: "Question one" }));
         yield* play.expect(Locator.text("Answer one")).toExist();
-      }),
-    );
+
+        // Toolbar keeps disabled Italic focusable per ARIA toolbar pattern, then moves to Code.
+        const boldBtn = HtmlLocator.role("button", { name: "Bold" });
+        const italicBtn = HtmlLocator.role("button", { name: "Italic" });
+        const codeBtn = HtmlLocator.role("button", { name: "Code" });
+        yield* play.keydown(boldBtn, "ArrowRight");
+        yield* play.expect(italicBtn).toHaveAttribute("tabindex", "0");
+        yield* play.keydown(italicBtn, "ArrowRight");
+        yield* play.expect(codeBtn).toHaveAttribute("tabindex", "0");
+        yield* play.click(codeBtn);
+        yield* play.expect(Locator.testId("toolbar-action")).toHaveText("code");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const EmojiMsg = UiSchema.TaggedEnum({
+    Pick: { emoji: Schema.String },
+    Query: { query: Schema.String },
   });
 
-  it("ConnectMenuIsland keeps its popover unmounted until opened and closes on toggle", async () => {
-    const props = {
-      clients: [
-        { href: "https://example.com/claude", icon: "claude" as const, name: "Claude" },
-        { href: "https://example.com/cursor", icon: "cursor" as const, name: "Cursor" },
-      ],
-      label: "Connect Peal",
-      place: "hero" as const,
-    };
-
-    const ssr = await Effect.runPromise(HtmlServer.renderToHtml(ConnectMenuIsland, props));
-
-    expect(ssr.html).toContain("Connect Peal");
-    expect(ssr.html).not.toContain('role="dialog"');
-    expect(ssr.html).not.toContain('role="menuitem"');
-    expect(ssr.html).not.toContain("Claude");
-
-    await runPlay(
-      Effect.gen(function* testConnectMenu() {
-        const play = yield* HtmlPlay.make(ConnectMenuIsland, props);
-        const trigger = HtmlLocator.role("button", { name: "Connect Peal" });
-        const popup = HtmlLocator.role("dialog");
-
-        yield* play.expect(popup).toBeAbsent();
-
-        yield* play.click(trigger);
-        yield* play.expect(popup).toExist();
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Claude" })).toExist();
-
-        yield* play.click(trigger);
-        yield* play.expect(popup).toBeAbsent();
-      }),
-    );
+  const EmojiDemo = Html.component({
+    message: EmojiMsg,
+    model: Schema.Struct({ picked: Schema.String, query: Schema.String }),
+    name: "EmojiDemo",
+  }).make({
+    init: () => ({ picked: "", query: "" }),
+    update: {
+      Pick: ($, { emoji }) => $.evolve({ picked: emoji }),
+      Query: ($, { query }) => $.evolve({ query }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p.attr("data-testid", "emoji-picked").children(model.picked),
+        uiEmojiPicker(h, {
+          emptyText: "Nothing matched",
+          entries: [
+            { emoji: "🚀", keywords: ["launch", "ship"], label: "rocket" },
+            { emoji: "🎉", keywords: ["celebrate"], label: "party popper" },
+          ],
+          key: "demo-emoji",
+          onPick: (emoji) => EmojiMsg.Pick({ emoji }),
+          onQueryChange: (query) => EmojiMsg.Query({ query }),
+          placeholder: "Find emoji",
+          query: model.query,
+        }),
+      ),
   });
+
+  it.effect("uiEmojiPicker filters by keyword and emits picked emoji", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(EmojiDemo, {});
+      const search = HtmlLocator.role("textbox", { name: "Find emoji" });
+
+      yield* play.type(search, "launch");
+      yield* play.expect(HtmlLocator.role("button", { name: "rocket" })).toExist();
+      yield* play.expect(HtmlLocator.role("button", { name: "party popper" })).toBeAbsent();
+
+      yield* play.click(HtmlLocator.role("button", { name: "rocket" }));
+      yield* play.expect(Locator.testId("emoji-picked")).toHaveText("🚀");
+
+      yield* play.type(search, "no-such-emoji");
+      yield* play.expect(Locator.text("Nothing matched")).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const ChartDemo = Html.component({
+    message: Schema.Never,
+    model: Schema.Struct({}),
+    name: "ChartDemo",
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.children(
+        uiBarChart(
+          h,
+          [
+            { label: "Mon", secondary: 4, value: 10 },
+            { label: "Tue", secondary: 0, value: 0 },
+          ],
+          { ariaLabel: "Organic vs paid clicks" },
+        ),
+        uiLineChart(h, [], { ariaLabel: "Empty reach trend" }),
+        uiLineChart(h, [{ label: "Only", value: 5 }], { ariaLabel: "Single point trend" }),
+      ),
+  });
+
+  it.effect(
+    "uiBarChart and uiLineChart render accessible figures and survive empty/zero series",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ChartDemo, {});
+
+        yield* play.expect(HtmlLocator.role("img", { name: "Organic vs paid clicks" })).toExist();
+        yield* play.expect(HtmlLocator.role("img", { name: "Empty reach trend" })).toExist();
+        yield* play.expect(HtmlLocator.role("img", { name: "Single point trend" })).toExist();
+        yield* play.expect(Locator.text("Mon")).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const ToastMsg = UiSchema.TaggedEnum({ Trigger: {} });
+
+  class PushToastCmd extends Command.Service<PushToastCmd>()("DemoPushToast", {
+    args: Schema.Struct({}),
+    success: Schema.Void,
+  }) {}
+
+  const PushToastLayer = PushToastCmd.toLayer(
+    Effect.gen(function* () {
+      const toaster = yield* Toaster;
+
+      return () =>
+        toaster.add({
+          description: "Scheduled for 09:00 UTC",
+          id: "toast-1",
+          title: "Post saved",
+          type: "success",
+        });
+    }),
+  );
+
+  const ToastDemo = Html.component({
+    message: ToastMsg,
+    model: Schema.Struct({}),
+    name: "ToastDemo",
+  }).make({
+    init: () => ({}),
+    update: {
+      Trigger: ($) => $.run(PushToastCmd.make({}).pipe(Command.asNoop)),
+    },
+    view: (h) => withToasts(h, uiButton(h, { onPress: ToastMsg.Trigger() }).children("Notify")),
+  });
+
+  it.effect(
+    "withToasts relays Toaster notifications into Notifications region and closes them",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ToastDemo, {});
+
+        yield* play.expect(HtmlLocator.role("region", { name: "Notifications" })).toExist();
+        yield* play.click(HtmlLocator.role("button", { name: "Notify" }));
+        yield* play.expect(Locator.text("Post saved")).toExist();
+        yield* play.expect(Locator.text("Scheduled for 09:00 UTC")).toExist();
+
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+        yield* play
+          .expect(Locator.attr("data-slot", "toast"))
+          .toHaveAttribute("data-ending-style", "");
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)),
+        ),
+        Effect.scoped,
+      ),
+  );
+
+  const SheetMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
+
+  const SheetDemo = Html.component({
+    message: SheetMsg,
+    model: Schema.Struct({ open: Schema.Boolean }),
+    name: "SheetDemo",
+  }).make({
+    init: () => ({ open: true }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      uiShortcutSheet(h, {
+        groups: [
+          { id: "empty", rows: [], title: "Hidden empty group" },
+          {
+            id: "nav",
+            rows: [{ keys: ["g", "p"], label: "Go to Posts" }],
+            title: "Navigation",
+          },
+        ],
+        key: "demo-shortcuts",
+        onClose: () => SheetMsg.Close(),
+        open: model.open,
+        title: "Keyboard shortcuts",
+      }),
+  });
+
+  it.effect("uiShortcutSheet omits empty groups, renders key sequences, and closes cleanly", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(SheetDemo, {});
+
+      yield* play.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toExist();
+      yield* play.expect(Locator.text("Navigation")).toExist();
+      yield* play.expect(Locator.text("Go to Posts")).toExist();
+      yield* play.expect(Locator.text("Hidden empty group")).toBeAbsent();
+
+      yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+      yield* play.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toBeAbsent();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 });

@@ -3,6 +3,7 @@ import { DateTime, Effect, Layer, Option, Stream } from "effect";
 import { Query } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { NotOfficer } from "peal-domain-legal/NotOfficer.rejection";
 import { InvalidPeriod } from "peal-domain-legal/Request/AnswerRequest.command";
 import { retention } from "peal-domain-legal/Retention";
@@ -14,12 +15,17 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { LinkNotFound } from "peal-domain-short-links/Link/LinkNotFound.rejection";
+import { DeliveryId } from "peal-domain-webhooks/Delivery/Delivery.id";
+import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
 import {
+  AccessStaffUI,
   AuditLogsStaffUI,
   BillingStaffUI,
   LegalStaffUI,
   PublishingStaffUI,
   ShortLinksStaffUI,
+  WebhooksStaffUI,
 } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import {
@@ -30,10 +36,14 @@ import {
 } from "#api/staff-queries.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { StaffBillingAccountsPage } from "#pages/staff/billing.ts";
+import { StaffBillingAccountsPage, StaffContractRequestsPage } from "#pages/staff/billing.ts";
 import { StaffLegalPage } from "#pages/staff/legal.ts";
 import { StaffAuditPage, StaffRateLimitsPage, StaffSystemPage } from "#pages/staff/operations.ts";
-import { StaffShortLinksPage, StaffUsersPage } from "#pages/staff/workspaces.ts";
+import {
+  StaffShortLinksPage,
+  StaffUsersPage,
+  StaffWorkspacesPage,
+} from "#pages/staff/workspaces.ts";
 
 const noopToast = ShowToastCommand.toLayer(Effect.succeed(() => Effect.void));
 const fixedSuffix = Layer.succeed(NewEntitySuffix, Effect.succeed("0000000000000001"));
@@ -552,5 +562,214 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
 
         yield* billingPlay.expect(Locator.text(tr.t("Staff.errors.notStaff"))).toExist();
       }),
+  );
+
+  it.effect(
+    "looks up a workspace on StaffWorkspacesPage, lists webhooks, and preserves commandId on Unknown GrantPartner retry",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
+        const grantCalls: Array<{ readonly commandId: string | undefined; readonly name: string }> =
+          [];
+        let attempts = 0;
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          noopToast,
+          AccessStaffUI.Oversight.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                _tag: "Active" as const,
+                invitations: 0,
+                members: { [UserId.make("user_owner_synthetic")]: "owner" as const },
+                name: "Maple Studio",
+                slug: Slug.make("maple-studio"),
+                twoStepRequired: true,
+                workspaceId: wsId,
+              }),
+            ),
+          ),
+          WebhooksStaffUI.Oversight.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  endpoints: {
+                    wh_0001: {
+                      createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      endpointId: EndpointId.make("wh_0001"),
+                      eventTypes: 1,
+                      host: "hooks.example.invalid",
+                      socialAccounts: 1,
+                      status: { _tag: "Enabled" as const },
+                      updatedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+          WebhooksStaffUI.Deliveries.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                cursor: null,
+                entries: [
+                  {
+                    attempts: [],
+                    createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                    deliveryId: DeliveryId.make("del_0001"),
+                    endpointId: EndpointId.make("wh_0001"),
+                    eventId: EventId.make("evt_0001"),
+                    nextAttemptAt: null,
+                    reason: null,
+                    resourceId: "post_0001",
+                    run: 1,
+                    status: "succeeded" as const,
+                    type: "post.published" as const,
+                    workspaceId: wsId,
+                  },
+                ],
+              }),
+            ),
+          ),
+          AccessStaffUI.GrantPartner.toLayer(
+            Effect.succeed((args) => {
+              grantCalls.push({ commandId: args.commandId, name: args.input.name });
+              attempts += 1;
+
+              if (attempts === 1) {
+                return Effect.fail({
+                  _tag: "Unknown" as const,
+                  commandId: "cmd-staff-grant-88",
+                });
+              }
+
+              return Effect.succeed({
+                commandId: args.commandId ?? "cmd-staff-grant-88",
+                commits: [],
+                receipt: { stream: "access", version: 2 },
+                reply: undefined,
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(StaffWorkspacesPage, {
+            initialWorkspaceId: wsId,
+            locale: "en",
+          });
+
+          yield* play.expect(Locator.text("Maple Studio")).toExist();
+          yield* play.expect(Locator.text("hooks.example.invalid")).toExist();
+          yield* play.expect(Locator.text("del_0001")).toExist();
+
+          yield* play.type(HtmlLocator.label("Grant partner account"), "Maple Partner");
+          yield* play.click(HtmlLocator.role("button", { name: "Grant partner" }));
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(grantCalls).toEqual([
+            { commandId: undefined, name: "Maple Partner" },
+            { commandId: "cmd-staff-grant-88", name: "Maple Partner" },
+          ]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "requires a staff reason on StaffContractRequestsPage and preserves commandId on Unknown CloseRequest retry",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const closeCalls: Array<{
+          readonly commandId: string | undefined;
+          readonly reason: string;
+        }> = [];
+        let attempts = 0;
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          noopToast,
+          BillingStaffUI.OpenRequests.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  requests: {
+                    req_000000000000000000000000000001: {
+                      channel: "form" as const,
+                      customerId: null,
+                      desiredAt: null,
+                      kind: "cancellation" as const,
+                      receivedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      sender: null,
+                      until: null,
+                      waiting: "staff" as const,
+                      why: null,
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+          BillingStaffUI.ApplyRequest.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd-apply-unused",
+                commits: [],
+                receipt: { stream: "billing", version: 1 },
+                reply: undefined,
+              }),
+            ),
+          ),
+          BillingStaffUI.CloseRequest.toLayer(
+            Effect.succeed((args) => {
+              closeCalls.push({ commandId: args.commandId, reason: args.input.reason });
+              attempts += 1;
+
+              if (attempts === 1) {
+                return Effect.fail({
+                  _tag: "Unknown" as const,
+                  commandId: "cmd-close-contract-99",
+                });
+              }
+
+              return Effect.succeed({
+                commandId: args.commandId ?? "cmd-close-contract-99",
+                commits: [],
+                receipt: { stream: "billing", version: 2 },
+                reply: undefined,
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(StaffContractRequestsPage, { locale: "en" });
+
+          yield* play
+            .expect(Locator.text("cancellation · req_000000000000000000000000000001"))
+            .toExist();
+
+          // Closing without a staff reason is refused client-side before sending the command.
+          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          expect(closeCalls).toEqual([]);
+
+          yield* play.type(HtmlLocator.placeholder("Staff reason"), "Duplicate submission");
+          yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(closeCalls).toEqual([
+            { commandId: undefined, reason: "Duplicate submission" },
+            { commandId: "cmd-close-contract-99", reason: "Duplicate submission" },
+          ]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
   );
 });

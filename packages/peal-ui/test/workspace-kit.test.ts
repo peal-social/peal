@@ -69,6 +69,32 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
       yield* collapsed.expect(HtmlLocator.role("button", { name: "Expand sidebar" })).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
 
+  it("opens and closes inspector via data-row click, collapses sidebar, and opens switcher & account menus", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.fromCase(WorkspaceKitCases.default);
+
+      // Clicking a data row opens the inspector pane with that item's title.
+      yield* play.click(Locator.text("Dual-theme token notes"));
+      yield* play
+        .expect(HtmlLocator.role("complementary", { name: "Dual-theme token notes" }))
+        .toExist();
+
+      // Closing the inspector unmounts the complementary pane.
+      yield* play.click(HtmlLocator.role("button", { name: "Close inspector" }));
+      yield* play
+        .expect(HtmlLocator.role("complementary", { name: "Dual-theme token notes" }))
+        .toBeAbsent();
+
+      // Collapsing and expanding the sidebar toggles the accessible control label.
+      yield* play.click(HtmlLocator.role("button", { name: "Collapse sidebar" }));
+      yield* play.expect(HtmlLocator.role("button", { name: "Expand sidebar" })).toExist();
+      yield* play.click(HtmlLocator.role("button", { name: "Expand sidebar" }));
+      yield* play.expect(HtmlLocator.role("button", { name: "Collapse sidebar" })).toExist();
+
+      // Pure replay guarantees every shell interaction stays deterministic.
+      expect(Story.fromLog(WorkspaceKitShowcase, play.root.log()).divergence).toBeUndefined();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise));
+
   it("SSR renders WorkspaceKitShowcase with semantic data-slot markers and zero dark: sprawl", () =>
     Effect.gen(function* () {
       const { html } = yield* HtmlServer.renderToHtml(WorkspaceKitShowcase, {}).pipe(

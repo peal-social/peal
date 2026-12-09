@@ -1,0 +1,401 @@
+import { describe, expect, it } from "@effect/vitest";
+import { DateTime, Effect, Layer, Option, Stream } from "effect";
+import { Query, Router } from "effect/ui";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import type { AccountListed } from "peal-domain-ads/AdAccount/Accounts.query";
+import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
+import { AccountName } from "peal-domain-ads/AdAccount/ConnectAdAccount.command";
+import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import type { BoostRow } from "peal-domain-ads/Boost/BoostIndex";
+import { Amount, Currency } from "peal-domain-ads/Money";
+import { NetworkAccountId } from "peal-domain-ads/Network";
+import { TimeZone } from "peal-domain-ads/TimeZone";
+import { CalendarDay } from "peal-domain-shared/CalendarDay";
+import { PostId } from "peal-domain-shared/Post.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { AdsUI, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { CurrentCalendarDayQuery } from "#app-context.ts";
+import {
+  CompleteAdsCallbackCommand,
+  RemoveAdSignInCommand,
+  StartAdSignInCommand,
+  SubmitAdsChoiceCommand,
+} from "#browser/storage-commands.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { AdsPage } from "#pages/ads.ts";
+import { AdsConnectCallbackPage } from "#pages/connect-callback.ts";
+import { AppRoute } from "#routes.ts";
+
+const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
+const netAccountId = NetworkAccountId.make("meta:123456");
+const adAccountId = AdAccountId.make(`${netAccountId}@${wsId}`);
+const boostId = BoostId.make("bst_00000000000000000000000000000001");
+const postId = PostId.make("pst_00000000000000000000000000000001");
+const usd = Currency.make("USD");
+
+const sampleAccountRow: AccountListed = {
+  adAccountId,
+  amountSpent: null,
+  connected: true,
+  connectionId: ConnectionId.make("conn_1"),
+  currency: usd,
+  name: AccountName.make("Maple Paid Media"),
+  networkAccountId: netAccountId,
+  readAt: null,
+  spendCap: null,
+  status: "active",
+  timeZone: TimeZone.make("UTC"),
+  workspaceId: wsId,
+};
+
+const sampleBoostRow: BoostRow = {
+  adAccountId,
+  boostId,
+  committed: Amount.make(5000),
+  currency: usd,
+  endsAt: DateTime.makeUnsafe("2026-12-10T10:00:00Z"),
+  postId,
+  requestedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+  startsAt: DateTime.makeUnsafe("2026-12-02T10:00:00Z"),
+  status: "Active",
+  workspaceId: wsId,
+};
+
+const unexpected = () => Effect.die(new Error("unexpected command call in test"));
+
+const makeBaseAdsLayers = (options?: {
+  readonly accounts?: readonly (typeof sampleAccountRow)[];
+  readonly boosts?: readonly (typeof sampleBoostRow)[];
+  readonly networks?: readonly {
+    readonly mode: "off" | "read" | "spend";
+    readonly network: "google" | "meta" | "tiktok";
+    readonly spends: boolean;
+  }[];
+  readonly onDisconnect?: (commandId: string | undefined) => Effect.Effect<unknown, unknown>;
+  readonly onStartSignIn?: (network: string) => void;
+  readonly onStopBoost?: (commandId: string | undefined) => Effect.Effect<unknown, unknown>;
+}) =>
+  Layer.mergeAll(
+    TestHost.layer(),
+    Query.layer(),
+    CurrentCalendarDayQuery.toLayer(
+      Effect.succeed(() => Effect.succeed(CalendarDay.make("2026-12-08"))),
+    ),
+    AdsUI.Networks.toLayer(
+      Effect.succeed(() =>
+        Effect.succeed(
+          options?.networks ?? [
+            { mode: "spend", network: "meta", spends: true },
+            { mode: "read", network: "google", spends: false },
+          ],
+        ),
+      ),
+    ),
+    AdsUI.SignIns.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
+    AdsUI.Accounts.toLayer(
+      Effect.succeed(() =>
+        Effect.succeed({
+          cursor: null,
+          entries: [...(options?.accounts ?? [sampleAccountRow])],
+        }),
+      ),
+    ),
+    AdsUI.AccountInsights.toLayer(
+      Effect.succeed(() =>
+        Effect.succeed({
+          currency: usd,
+          days: [],
+          totals: {
+            clicks: 0,
+            impressions: 0,
+            results: 0,
+            spend: Amount.make(0),
+          },
+        }),
+      ),
+    ),
+    AdsUI.Spending.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
+    AdsUI.Details.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
+    AdsUI.Campaigns.toLayer(Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] }))),
+    AdsUI.CampaignInsights.toLayer(
+      Effect.succeed(() =>
+        Effect.succeed({
+          campaigns: [],
+          currency: usd,
+        }),
+      ),
+    ),
+    AdsUI.Boosts.toLayer(
+      Effect.succeed(() =>
+        Effect.succeed({
+          cursor: null,
+          entries: [...(options?.boosts ?? [sampleBoostRow])],
+        }),
+      ),
+    ),
+    AdsUI.DisconnectAdAccount.toLayer(
+      Effect.succeed((args) =>
+        options?.onDisconnect !== undefined
+          ? (options.onDisconnect(args.commandId) as never)
+          : Effect.succeed({
+              commandId: args.commandId ?? "cmd-disc-1",
+              commits: [],
+              receipt: { stream: "ads", version: 1 },
+              reply: undefined,
+            }),
+      ),
+    ),
+    AdsUI.StopBoost.toLayer(
+      Effect.succeed((args) =>
+        options?.onStopBoost !== undefined
+          ? (options.onStopBoost(args.commandId) as never)
+          : Effect.succeed({
+              commandId: args.commandId ?? "cmd-stop-1",
+              commits: [],
+              receipt: { stream: "ads", version: 1 },
+              reply: { status: "Active" as const, stopping: true },
+            }),
+      ),
+    ),
+    AdsUI.PauseBoost.toLayer(
+      Effect.succeed((args) =>
+        Effect.succeed({
+          commandId: args.commandId ?? "cmd-pause-1",
+          commits: [],
+          receipt: { stream: "ads", version: 1 },
+          reply: { pausing: true, status: "Active" as const },
+        }),
+      ),
+    ),
+    AdsUI.ResumeBoost.toLayer(
+      Effect.succeed((args) =>
+        Effect.succeed({
+          commandId: args.commandId ?? "cmd-resume-1",
+          commits: [],
+          receipt: { stream: "ads", version: 1 },
+          reply: { resuming: true, status: "Paused" as const },
+        }),
+      ),
+    ),
+    AdsUI.AllowSpending.toLayer(Effect.succeed(unexpected)),
+    AdsUI.StopSpending.toLayer(Effect.succeed(unexpected)),
+    AdsUI.RequestBoost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.List.toLayer(Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] }))),
+    PublishingUI.Details.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+    StartAdSignInCommand.toLayer(
+      Effect.succeed(({ network }) => {
+        options?.onStartSignIn?.(network);
+
+        return Effect.succeed({
+          _tag: "Failed" as const,
+          message: "Simulated OAuth halt for test",
+        });
+      }),
+    ),
+    RemoveAdSignInCommand.toLayer(
+      Effect.succeed(() => Effect.succeed({ _tag: "Removed" as const, adAccountIds: [] })),
+    ),
+    SocialAccountsUI.Roster.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+  );
+
+describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idempotent retries)", () => {
+  it.effect(
+    "gates Google Ads OAuth behind the mandatory Google Ads disclosure and surfaces read-only server notice",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const startedNetworks: string[] = [];
+
+        const layers = makeBaseAdsLayers({
+          accounts: [],
+          boosts: [],
+          networks: [{ mode: "read", network: "google", spends: false }],
+          onStartSignIn: (network) => {
+            startedNetworks.push(network);
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AdsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          // Read-only server notice must show when no enabled network supports spend.
+          yield* play.expect(Locator.text(tr.t("Ads.page.readOnlyServer"))).toExist();
+
+          const connectGoogleLabel = tr.t("Ads.connections.connect", {
+            network: tr.t("Ads.network", { network: "google" }),
+            several: "true",
+          });
+
+          // Clicking Connect Google Ads opens the mandatory disclosure first without starting OAuth.
+          yield* play.click(HtmlLocator.role("button", { name: connectGoogleLabel }));
+          expect(startedNetworks).toEqual([]);
+          yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toExist();
+          yield* play.expect(Locator.text(tr.t("Ads.google.reads"))).toExist();
+          yield* play.expect(Locator.text(tr.t("Ads.google.passkey"))).toExist();
+
+          // Cancelling dismisses the disclosure without starting OAuth.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.google.cancel") }));
+          yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toBeAbsent();
+          expect(startedNetworks).toEqual([]);
+
+          // Continuing after disclosure starts Google OAuth once.
+          yield* play.click(HtmlLocator.role("button", { name: connectGoogleLabel }));
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.google.continue") }));
+          expect(startedNetworks).toEqual(["google"]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps paid boost metrics strictly labeled and preserves exact commandId on Unknown disconnect retry",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const disconnectIds: Array<string | undefined> = [];
+        let attempts = 0;
+
+        const layers = makeBaseAdsLayers({
+          onDisconnect: (commandId) => {
+            disconnectIds.push(commandId);
+            attempts += 1;
+
+            if (attempts === 1) {
+              return Effect.fail({
+                _tag: "Unknown" as const,
+                commandId: "cmd-ads-disc-99",
+              });
+            }
+
+            return Effect.succeed({
+              commandId: commandId ?? "cmd-ads-disc-99",
+              commits: [],
+              receipt: { stream: "ads", version: 2 },
+              reply: undefined,
+            });
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AdsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          // Paid-only separation note is always shown with boosts section.
+          yield* play.expect(Locator.text(tr.t("Ads.paid.note"))).toExist();
+          yield* play.expect(Locator.text("Maple Paid Media")).toExist();
+
+          // Open disconnect confirmation alertdialog, confirm, fail with Unknown, then Retry with same commandId.
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: `${tr.t("Ads.accounts.disconnect")} Maple Paid Media`,
+            }),
+          );
+          yield* play
+            .expect(
+              HtmlLocator.role("alertdialog", {
+                name: tr.t("Ads.accounts.disconnectTitle", { name: "Maple Paid Media" }),
+              }),
+            )
+            .toExist();
+
+          const confirmBtn = Locator.inside(
+            HtmlLocator.role("alertdialog"),
+            HtmlLocator.role("button", { name: tr.t("Ads.accounts.disconnect") }),
+          );
+          yield* play.click(confirmBtn);
+
+          // Unknown failure renders alert with Retry button preserving exact commandId.
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(disconnectIds).toEqual([undefined, "cmd-ads-disc-99"]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "AdsConnectCallbackPage pre-selects connectable ad accounts, disables unsupported ones, and navigates to WorkspaceAds",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const submitted: Array<readonly string[]> = [];
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/connect/ads/meta/callback?code=c1&state=s1" }),
+          CompleteAdsCallbackCommand.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                _tag: "ListingLoaded" as const,
+                accounts: [
+                  {
+                    connectable: true,
+                    currency: "USD",
+                    name: "Primary Meta Ads",
+                    networkAccountId: "act_1",
+                    status: "active" as const,
+                    timeZone: "UTC",
+                  },
+                  {
+                    connectable: false,
+                    currency: "EUR",
+                    name: "Unconfigured Timezone Ads",
+                    networkAccountId: "act_2",
+                    status: "active" as const,
+                    timeZone: null,
+                  },
+                ],
+                selection: "sel_1",
+                workspaceId: wsId,
+              }),
+            ),
+          ),
+          SubmitAdsChoiceCommand.toLayer(
+            Effect.succeed(({ picked, workspaceId }) => {
+              submitted.push(picked);
+
+              return Effect.succeed({
+                _tag: "Connected" as const,
+                workspaceId,
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AdsConnectCallbackPage, {
+            code: "c1",
+            error: null,
+            locale: "en",
+            network: "meta",
+            state: "s1",
+          });
+
+          // Connectable account is pre-selected; non-connectable account is disabled with badge.
+          yield* play.expect(Locator.text("Primary Meta Ads")).toExist();
+          yield* play
+            .expect(Locator.text(tr.t("Ads.callback.unsupported", { reason: "timeZoneUnknown" })))
+            .toExist();
+
+          const submitBtn = HtmlLocator.role("button", {
+            name: tr.t("Ads.callback.connectChosen", { count: 1 }),
+          });
+          yield* play.click(submitBtn);
+
+          expect(submitted).toEqual([["act_1"]]);
+          const router = yield* Router.Router;
+          expect(router.location().url).toBe(`/${wsId}/ads`);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+});
