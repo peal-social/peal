@@ -53,8 +53,8 @@ const headerGlobalEventsStream = Stream.callback<SiteHeaderMsgType>((queue) =>
     Effect.sync(() => {
       Queue.offerUnsafe(queue, SiteHeaderMsg.SyncTheme({ preference: getThemePreference() }));
 
-      const unsubscribeTheme = subscribeTheme(() => {
-        Queue.offerUnsafe(queue, SiteHeaderMsg.SyncTheme({ preference: getThemePreference() }));
+      const unsubscribeTheme = subscribeTheme(({ preference }) => {
+        Queue.offerUnsafe(queue, SiteHeaderMsg.SyncTheme({ preference }));
       });
 
       const onKeyDown = (event: KeyboardEvent) => {

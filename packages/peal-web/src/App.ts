@@ -312,7 +312,7 @@ const pushRouteForPath = (path: string, locale: "en" | "fr") => {
   return Router.push(AppRoute, localizedRouteOf(resolved.value.route, locale)).pipe(Command.asNoop);
 };
 
-const WorkspaceArea = Html.component({
+export const WorkspaceArea = Html.component({
   message: WorkspaceMsg,
   model: Schema.Struct({
     accountMenuOpen: Schema.Boolean,

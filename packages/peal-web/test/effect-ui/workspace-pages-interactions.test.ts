@@ -1,0 +1,501 @@
+import { describe, expect, it } from "@effect/vitest";
+import { DateTime, Effect, Layer, Option, Stream } from "effect";
+import { Query, Router } from "effect/ui";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { AccessUI, AgentUI, BlogsUI, NotificationsUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { NewEntitySuffix } from "#api/entity-ids.ts";
+import { ShowToastCommand } from "#app-context.ts";
+import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { AgentPage } from "#pages/agent.ts";
+import { NotificationsPage } from "#pages/billing-notifications-studio.ts";
+import { BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
+import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
+import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
+import { AppRoute } from "#routes.ts";
+
+const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
+const userId = UserId.make("user_owner_synthetic");
+const wpAccountId = SocialAccountId.make("sa_00000000000000000000000000000010");
+const mastoAccountId = SocialAccountId.make("sa_00000000000000000000000000000011");
+const articleId = ArticleId.make("art_00000000000000000000000000000001");
+const noticeUnreadId = NoticeId.make("ntc_00000000000000000000000000000001");
+const noticeReadId = NoticeId.make("ntc_00000000000000000000000000000002");
+const noopToast = ShowToastCommand.toLayer(Effect.succeed(() => Effect.void));
+const fixedSuffix = Layer.succeed(NewEntitySuffix, Effect.succeed("0000000000000001"));
+const unexpected = () => Effect.die(new Error("unexpected command call in test"));
+
+const sampleRoster = {
+  accounts: {
+    [wpAccountId]: {
+      avatarUrl: null,
+      connectedAt: null,
+      displayName: "Maple Blog",
+      handle: "blog.maple.invalid",
+      label: null,
+      login: null,
+      platform: "wordpress" as const,
+      reconnectNeeded: false,
+      status: "active" as const,
+      tokenExpiresAt: null,
+      tokenRenews: true,
+    },
+    [mastoAccountId]: {
+      avatarUrl: null,
+      connectedAt: null,
+      displayName: "Maple Social",
+      handle: "@maple@mastodon.social",
+      label: null,
+      login: null,
+      platform: "mastodon" as const,
+      reconnectNeeded: false,
+      status: "active" as const,
+      tokenExpiresAt: null,
+      tokenRenews: true,
+    },
+  },
+};
+
+describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Effect UI)", () => {
+  it.effect(
+    "WorkspaceHomePage renders connected count, switches agent client tabs, and replays purely",
+    () =>
+      Effect.gen(function* () {
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(WorkspaceHomePage, {
+            locale: "en",
+            origin: "https://app.example.invalid",
+            workspaceId: wsId,
+          });
+
+          yield* play.expect(Locator.text("2 connected")).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: /Cursor/u }));
+          yield* play
+            .expect(Locator.text(createTranslator("en").t("WorkspaceHome.agents.list.cursor.how")))
+            .toExist();
+
+          expect(Story.fromLog(WorkspaceHomePage, play.root.log()).divergence).toBeUndefined();
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("PlatformsPage filters platform catalogue live by search input", () =>
+    Effect.gen(function* () {
+      const tr = createTranslator("en");
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        SocialAccountsUI.Roster.toLayer(
+          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(PlatformsPage, {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        const search = HtmlLocator.placeholder(tr.t("Platforms.searchPlaceholder"));
+        yield* play.type(search, "mastodon");
+        yield* play.expect(Locator.text("Mastodon")).toExist();
+        yield* play.expect(Locator.text("Bluesky")).toBeAbsent();
+      }).pipe(Effect.provide(layers));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("BlogsPage lists blog sites and BlogChannelPage lists articles for that channel", () =>
+    Effect.gen(function* () {
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        SocialAccountsUI.Roster.toLayer(
+          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+        ),
+        BlogsUI.List.toLayer(
+          Effect.succeed(() =>
+            Effect.succeed({
+              cursor: null,
+              entries: [
+                {
+                  articleId,
+                  createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                  platform: "wordpress" as const,
+                  scheduledAt: null,
+                  socialAccountId: wpAccountId,
+                  status: "draft" as const,
+                  title: "Release Notes 2026.12",
+                  unpublished: false,
+                  workspaceId: wsId,
+                },
+              ],
+            }),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const blogsPlay = yield* HtmlPlay.make(BlogsPage, {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        yield* blogsPlay.expect(Locator.text("Maple Blog")).toExist();
+        // Non-blog social accounts must not appear in the Blogs sites list.
+        yield* blogsPlay.expect(Locator.text("Maple Social")).toBeAbsent();
+
+        const channelPlay = yield* HtmlPlay.make(BlogChannelPage, {
+          channelId: wpAccountId,
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        yield* channelPlay.expect(Locator.text("Release Notes 2026.12")).toExist();
+      }).pipe(Effect.provide(layers));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "NewChannelPage filters the catalogue, guards unknown platforms, and never crashes when location is absent",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          Router.memory({ routes: AppRoute, url: `/${wsId}/channels/new` }),
+          StartChannelConnectCommand.toLayer(Effect.succeed(unexpected)),
+        );
+
+        yield* Effect.gen(function* () {
+          // Catalogue mode (platform: null) filters known platforms cleanly and survives SSR/headless without globalThis.location.
+          const cataloguePlay = yield* HtmlPlay.make(NewChannelPage, {
+            locale: "en",
+            platform: null,
+            reconnectAccountId: null,
+            workspaceId: wsId,
+          });
+
+          const search = HtmlLocator.placeholder(tr.t("ChannelsPage.catalogue.searchPlaceholder"));
+          yield* cataloguePlay.type(search, "mastodon");
+          yield* cataloguePlay.expect(Locator.text("Mastodon")).toExist();
+          yield* cataloguePlay.expect(Locator.text("Bluesky")).toBeAbsent();
+
+          // Unknown platform shows refusal alert instead of crashing.
+          const unknownPlay = yield* HtmlPlay.make(NewChannelPage, {
+            locale: "en",
+            platform: "unknown-network",
+            reconnectAccountId: null,
+            workspaceId: wsId,
+          });
+          yield* unknownPlay.expect(Locator.text(tr.t("ChannelsPage.catalogue.unknown"))).toExist();
+
+          // Known platform under headless/SSR (no globalThis.location) settles cleanly with loadFailed alert instead of RootCrashed.
+          const mastodonPlay = yield* HtmlPlay.make(NewChannelPage, {
+            locale: "en",
+            platform: "mastodon",
+            reconnectAccountId: null,
+            workspaceId: wsId,
+          });
+          yield* mastodonPlay.expect(Locator.text(tr.t("PlatformConnect.loadFailed"))).toExist();
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ChannelsPage gates disconnect behind confirmation dialog and preserves commandId on Unknown retry",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const disconnectCalls: Array<{
+          readonly accountId: string;
+          readonly commandId: string | undefined;
+        }> = [];
+        let attempts = 0;
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          SocialAccountsUI.DisableAccount.toLayer(Effect.succeed(unexpected)),
+          SocialAccountsUI.EnableAccount.toLayer(Effect.succeed(unexpected)),
+          SocialAccountsUI.RenameAccount.toLayer(Effect.succeed(unexpected)),
+          SocialAccountsUI.DisconnectAccount.toLayer(
+            Effect.succeed((args) => {
+              disconnectCalls.push({
+                accountId: args.input.accountId,
+                commandId: args.commandId,
+              });
+              attempts += 1;
+
+              if (attempts === 1) {
+                return Effect.fail({
+                  _tag: "Unknown" as const,
+                  commandId: "cmd-disconnect-chan-99",
+                });
+              }
+
+              return Effect.succeed({
+                commandId: args.commandId ?? "cmd-disconnect-chan-99",
+                commits: [],
+                receipt: { stream: "social-accounts", version: 2 },
+                reply: undefined,
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(ChannelsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          yield* play.expect(Locator.text("Maple Social")).toExist();
+
+          // Filter to Mastodon so only one Disconnect button is mounted.
+          yield* play.type(HtmlLocator.role("searchbox"), "Maple Social");
+          yield* play.expect(Locator.text("Maple Blog")).toBeAbsent();
+
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.disconnect") }));
+          yield* play.expect(HtmlLocator.role("alertdialog")).toExist();
+          expect(disconnectCalls).toHaveLength(0);
+
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("alertdialog"),
+              HtmlLocator.role("button", { name: tr.t("ChannelsPage.disconnect") }),
+            ),
+          );
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(disconnectCalls).toEqual([
+            { accountId: mastoAccountId, commandId: undefined },
+            { accountId: mastoAccountId, commandId: "cmd-disconnect-chan-99" },
+          ]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "AgentPage mounts desk history, starts a conversation, and sends the initial prompt",
+    () =>
+      Effect.gen(function* () {
+        const startedIds: string[] = [];
+        const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          Router.memory({ routes: AppRoute, url: `/${wsId}/agent` }),
+          noopToast,
+          fixedSuffix,
+          AgentUI.History.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+          AgentUI.PersonalSkills.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+          AgentUI.WorkspaceSkills.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+          AgentUI.Details.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+          AgentUI.ApproveChange.toLayer(Effect.succeed(unexpected)),
+          AgentUI.DeleteConversation.toLayer(Effect.succeed(unexpected)),
+          AgentUI.RejectChange.toLayer(Effect.succeed(unexpected)),
+          AgentUI.RenameConversation.toLayer(Effect.succeed(unexpected)),
+          AgentUI.StarConversation.toLayer(Effect.succeed(unexpected)),
+          AgentUI.StartConversation.toLayer(
+            Effect.succeed(({ input }) => {
+              startedIds.push(input.conversationId);
+
+              return Effect.succeed({
+                commandId: "cmd-agent-start-1",
+                commits: [],
+                receipt: { stream: "agent", version: 1 },
+                reply: { messages: 0, starred: false, title: null },
+              });
+            }),
+          ),
+          AgentUI.SendMessage.toLayer(
+            Effect.succeed(({ input }) => {
+              sentMessages.push({
+                conversationId: input.conversationId,
+                text: input.text,
+              });
+
+              return Effect.succeed({
+                commandId: "cmd-agent-msg-1",
+                commits: [],
+                receipt: { stream: "agent", version: 2 },
+                reply: { messages: 1, starred: false, title: null },
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AgentPage, {
+            chatId: null,
+            locale: "en",
+            userId,
+            workspaceId: wsId,
+          });
+
+          const promptBox = HtmlLocator.role("textbox");
+          yield* play.type(promptBox, "Draft three LinkedIn launch posts.");
+          yield* play.click(HtmlLocator.role("button", { name: /Send/u }));
+
+          expect(startedIds).toHaveLength(1);
+          expect(sentMessages).toEqual([
+            {
+              conversationId: startedIds[0]!,
+              text: "Draft three LinkedIn launch posts.",
+            },
+          ]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "NotificationsPage filters unread notices and preserves exact commandId on Unknown MarkAllRead retry",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const markAllIds: Array<string | undefined> = [];
+        let attempts = 0;
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          AccessUI.Workspaces.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                workspaces: [
+                  {
+                    name: "Maple Studio",
+                    role: "owner" as const,
+                    slug: Slug.make("maple-studio"),
+                    twoStepRequired: false,
+                    workspaceId: wsId,
+                  },
+                ],
+              }),
+            ),
+          ),
+          NotificationsUI.List.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                cursor: null,
+                entries: [
+                  {
+                    issuedAt: DateTime.makeUnsafe("2026-12-08T09:00:00Z"),
+                    kind: {
+                      _tag: "CommentsReceived" as const,
+                      count: 2,
+                      postId: null,
+                      threadId: "thr_synthetic_1",
+                    },
+                    noticeId: noticeUnreadId,
+                    read: false,
+                    workspaceId: wsId,
+                  },
+                  {
+                    issuedAt: DateTime.makeUnsafe("2026-12-07T09:00:00Z"),
+                    kind: {
+                      _tag: "MessagesReceived" as const,
+                      conversationId: "conv_synthetic_1",
+                      count: 1,
+                      socialAccountId: mastoAccountId,
+                    },
+                    noticeId: noticeReadId,
+                    read: true,
+                    workspaceId: wsId,
+                  },
+                ],
+              }),
+            ),
+          ),
+          NotificationsUI.MarkRead.toLayer(Effect.succeed(unexpected)),
+          NotificationsUI.MarkAllRead.toLayer(
+            Effect.succeed((args) => {
+              markAllIds.push(args.commandId);
+              attempts += 1;
+
+              if (attempts === 1) {
+                return Effect.fail({
+                  _tag: "Unknown" as const,
+                  commandId: "cmd-mark-all-77",
+                });
+              }
+
+              return Effect.succeed({
+                commandId: args.commandId ?? "cmd-mark-all-77",
+                commits: [],
+                receipt: { stream: "notifications", version: 2 },
+                reply: { read: [], readUpTo: DateTime.makeUnsafe("2026-12-08T10:00:00Z") },
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(NotificationsPage, {
+            locale: "en",
+            userId,
+            workspaceId: wsId,
+          });
+
+          const commentsTitle = tr.t("Notices.event.CommentsReceived", {
+            count: 2,
+            workspace: "Maple Studio",
+          });
+          const messagesTitle = tr.t("Notices.event.MessagesReceived", {
+            channel: "Maple Social",
+            count: 1,
+            workspace: "Maple Studio",
+          });
+
+          // Both unread and read notices appear under "All".
+          yield* play.expect(Locator.text(commentsTitle)).toExist();
+          yield* play.expect(Locator.text(messagesTitle)).toExist();
+
+          // Filtering to "Unread" hides the already-read notice.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Notices.page.unread") }));
+          yield* play.expect(Locator.text(commentsTitle)).toExist();
+          yield* play.expect(Locator.text(messagesTitle)).toBeAbsent();
+
+          // MarkAllRead fails with Unknown -> Retry preserves exact commandId.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Notices.page.markAllRead") }));
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(markAllIds).toEqual([undefined, "cmd-mark-all-77"]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+});

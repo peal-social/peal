@@ -47,6 +47,10 @@ export const callRoute = <A>(
   answer: Schema.Codec<A, unknown>,
 ): Effect.Effect<A, RouteRefused> =>
   Effect.gen(function* requested() {
+    if (typeof globalThis.location === "undefined" || globalThis.location.origin === "") {
+      return yield* unavailable;
+    }
+
     const client = yield* HttpClient.HttpClient;
     const url = new URL(request.path, globalThis.location.origin);
 

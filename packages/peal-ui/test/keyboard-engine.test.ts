@@ -2,11 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import { HtmlScene } from "effect/ui/html/testing";
-import { Locator, Story } from "effect/ui/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story, TestHost } from "effect/ui/testing";
 import {
   buildKeySequences,
   isScopeEligible,
+  KeymapProvider,
   KeymapProviderMessage,
   resolveActiveScope,
 } from "../src/effect/keyboard/keymap-provider";
@@ -254,4 +255,113 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
       expect(story.model.selectedKeys).toEqual([]);
       expect(story.model.activeKey).toBe("pst-2");
     }).pipe(Effect.scoped, Effect.runPromise));
+
+  it.effect(
+    "mounts the real KeymapProvider component, switches modality on keydown/pointer, and enforces scope priority",
+    () =>
+      Effect.gen(function* () {
+        const HostMsg = UiSchema.TaggedEnum({
+          ModalToggled: {},
+          Triggered: { id: Schema.String, scope: Schema.String },
+        });
+
+        const ModalReporter = Html.component({
+          message: Schema.Never,
+          model: Schema.Struct({}),
+          name: "ModalReporter",
+          reads: {
+            keymap: {
+              owner: KeymapProvider,
+              report: () => ({
+                scope: "modal" as const,
+                shortcuts: [
+                  {
+                    group: "Modal",
+                    id: "palette",
+                    keys: ["mod", "k"],
+                    label: "Command palette",
+                    scope: "modal" as const,
+                  },
+                ],
+              }),
+            },
+          },
+        }).make({
+          init: () => ({}),
+          update: {},
+          view: (h) => h.div.attr("data-testid", "modal-reporter").children("Modal active"),
+        });
+
+        const RealKeymapHost = Html.component({
+          message: HostMsg,
+          model: Schema.Struct({
+            fired: Schema.Array(Schema.String),
+            modalOpen: Schema.Boolean,
+          }),
+          name: "RealKeymapHost",
+        }).make({
+          init: () => ({ fired: [], modalOpen: false }),
+          update: {
+            ModalToggled: ($) => $.evolve({ modalOpen: (open) => !open }),
+            Triggered: ($, { id }) => $.evolve({ fired: (items) => [...items, id] }),
+          },
+          view: (h, model) =>
+            KeymapProvider(h, {
+              key: "root-keymap",
+              onEmit: {
+                Triggered: ({ id, scope }) => HostMsg.Triggered({ id, scope }),
+              },
+              props: {
+                bindings: sampleBindings,
+                timeoutMs: 750,
+              },
+              view: (km) =>
+                km
+                  .root(h.div.attr("data-testid", "keymap-root"))
+                  .children(
+                    h.button
+                      .attr("type", "button")
+                      .on("click", HostMsg.ModalToggled())
+                      .children("Toggle modal"),
+                    h.p.attr("data-testid", "fired-list").children(model.fired.join(",")),
+                    h.p
+                      .attr("data-testid", "collected-count")
+                      .children(String(km.collectedShortcuts.length)),
+                    model.modalOpen && ModalReporter(h, { key: "modal-scope", props: {} }),
+                  ),
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(RealKeymapHost, {});
+        const root = Locator.testId("keymap-root");
+
+        yield* play.expect(root).toHaveAttribute("data-keymap-scope", "global");
+        yield* play.expect(root).toHaveAttribute("data-modality", "pointer");
+
+        // Triggering a global binding switches modality to keyboard and emits Triggered.
+        yield* play.press("c");
+        yield* play.expect(Locator.testId("fired-list")).toHaveText("new:post");
+        yield* play.expect(root).toHaveAttribute("data-modality", "keyboard");
+
+        // Sub-threshold pointer jitter keeps keyboard modality; >= 4px movement restores pointer.
+        yield* play.fire(root, "pointermove", { x: 10, y: 10 });
+        yield* play.fire(root, "pointermove", { x: 11, y: 11 });
+        yield* play.expect(root).toHaveAttribute("data-modality", "keyboard");
+        yield* play.fire(root, "pointermove", { x: 20, y: 10 });
+        yield* play.expect(root).toHaveAttribute("data-modality", "pointer");
+
+        // Mounting a modal reporter raises activeScope to "modal" and suppresses non-modal bindings.
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle modal" }));
+        yield* play.expect(root).toHaveAttribute("data-keymap-scope", "modal");
+        yield* play.expect(Locator.testId("collected-count")).toHaveText("1");
+        yield* play.press("c");
+        yield* play.expect(Locator.testId("fired-list")).toHaveText("new:post");
+
+        // `whileModal: true` binding (mod+k) still executes while modal scope is active.
+        yield* play.press("k", { meta: true });
+        yield* play.expect(Locator.testId("fired-list")).toHaveText("new:post,palette");
+
+        expect(Story.fromLog(RealKeymapHost, play.root.log()).divergence).toBeUndefined();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 });

@@ -444,6 +444,7 @@ const uiField = <Msg, R = never>(
   return Field(h, {
     key: options.key,
     props: {
+      described: options.description !== undefined,
       disabled: options.disabled,
       invalid: hasError,
     },
