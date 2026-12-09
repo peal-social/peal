@@ -1161,7 +1161,7 @@ export const PostsPage = Html.component({
             uiFilterChip(h, {
               label: tr.t("Posts.List.status"),
               onRemove: PostsListMsg.ClearedStatusFilter(),
-              removeAriaLabel: tr.t("Lists.remove"),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.status") }),
               tone: "brand",
               value: localizedPostStatus(tr, model.statusFilter, null),
             }),
@@ -1169,7 +1169,7 @@ export const PostsPage = Html.component({
             uiFilterChip(h, {
               label: tr.t("Posts.List.outcome"),
               onRemove: PostsListMsg.ClearedOutcomeFilter(),
-              removeAriaLabel: tr.t("Lists.remove"),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.outcome") }),
               tone: "brand",
               value: tr.t("Posts.outcome", { outcome: model.outcomeFilter }),
             }),
@@ -2597,7 +2597,9 @@ export const PostDetailPage = Html.component({
                               post.content.parts.length > 1 &&
                                 h.span
                                   .class("font-mono text-ui-xs text-ink-tertiary")
-                                  .children(tr.t("PostDetail.partText", { part: partIndex + 1 })),
+                                  .children(
+                                    tr.t("PostDetail.partText", { position: partIndex + 1 }),
+                                  ),
                               h.p
                                 .class("whitespace-pre-wrap text-sm text-foreground")
                                 .children(part.text || tr.t("PostDetail.noText")),

@@ -1,4 +1,4 @@
-import { DateTime, Effect, Exit, Option, Redacted, Schema } from "effect";
+import { DateTime, Duration, Effect, Exit, Option, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
@@ -28,7 +28,7 @@ import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { Listing as WebhookEndpointListing } from "peal-domain-webhooks/Endpoint/Listing";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
-import { maxHeaders } from "peal-domain-webhooks/Limits";
+import { maxHeaders, retention as webhookRetention } from "peal-domain-webhooks/Limits";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -2900,7 +2900,11 @@ export const WebhooksSettingsPage = Html.component({
                   ),
                 ),
               page.items.length === 0
-                ? uiEmptyState(h, { title: tr.t("Webhooks.deliveriesEmpty") })
+                ? uiEmptyState(h, {
+                    title: tr.t("Webhooks.deliveriesEmpty", {
+                      days: Duration.toDays(webhookRetention),
+                    }),
+                  })
                 : uiListFrame(
                     h,
                     ...page.items.map((row) => {

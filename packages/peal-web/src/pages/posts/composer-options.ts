@@ -57,7 +57,7 @@ const mediaProblemText = (tr: Translator, handle: string, problem: MediaProblem)
     }
 
     case "mixedMedia": {
-      return `${handle}: ${tr.t("Posts.Composer.validation.media", { channel: handle })}`;
+      return tr.t("Posts.Composer.violation.media", { channel: handle });
     }
 
     case "mediaTotalTooLarge":
@@ -71,7 +71,7 @@ const mediaProblemText = (tr: Translator, handle: string, problem: MediaProblem)
     case "sideSumTooLarge":
     case "aspectRatioUnsupported":
     case "altTextTooLong": {
-      return tr.t("Posts.Composer.validation.media", { channel: handle });
+      return tr.t("Posts.Composer.violation.media", { channel: handle });
     }
   }
 };
@@ -243,9 +243,11 @@ const renderOptionField = <Msg>(
             value: current,
           }),
           lookup.truncated &&
-            h.p
-              .class("text-ui-xs text-ink-tertiary")
-              .children(ctx.tr.t("Posts.Options.lookupTruncated")),
+            h.p.class("text-ui-xs text-ink-tertiary").children(
+              ctx.tr.t("Posts.Options.lookupTruncated", {
+                count: lookup.choices.length,
+              }),
+            ),
           problemNode,
         );
     }

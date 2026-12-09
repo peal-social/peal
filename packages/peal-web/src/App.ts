@@ -2184,7 +2184,10 @@ export const App = Html.component({
 
           const defaultName =
             route._tag === "Home" && firstWord !== ""
-              ? tr.t("AppPage.defaultName", { name: firstWord })
+              ? tr.t("AppPage.defaultName", {
+                  elided: /^[aeiouyhàâäéèêëîïôöùûüœæ]/iu.test(firstWord) ? "yes" : "no",
+                  name: firstWord,
+                })
               : "";
 
           return setupFrame(
