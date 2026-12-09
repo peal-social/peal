@@ -8,6 +8,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import { emptyChannelsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
 import {
@@ -402,6 +403,7 @@ export const ChannelsPage = Html.component({
                             icon(h, Plus, "size-3.5"),
                             tr.t("WorkspaceHome.channels.connect"),
                           ),
+                          illustration: emptyChannelsIllustration(h),
                         }
                       : {}),
                     description:

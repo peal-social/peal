@@ -1571,6 +1571,7 @@ const uiEmptyState = <Msg, R = never>(
   options: {
     readonly title: string;
     readonly description?: string;
+    readonly illustration?: View.Content<Msg, R>;
     readonly action?: View.Content<Msg, R>;
     readonly className?: string;
   },
@@ -1584,6 +1585,11 @@ const uiEmptyState = <Msg, R = never>(
       ),
     )
     .children(
+      options.illustration !== undefined &&
+        h.div
+          .attr("data-slot", "empty-state-illustration")
+          .class("mb-1 flex items-center justify-center")
+          .children(options.illustration),
       h.h2
         .attr("data-slot", "empty-state-title")
         .class("text-[15px] font-medium tracking-tight text-foreground")

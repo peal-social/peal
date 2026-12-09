@@ -28,6 +28,7 @@ import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import { emptyInboxIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiTabs } from "peal-ui/effect/overlays";
 import {
@@ -2400,6 +2401,7 @@ export const InboxPage = Html.component({
           h.props.activeId === null
             ? uiEmptyState(h, {
                 description: tr.t("InboxList.nothingOpenHint"),
+                illustration: emptyInboxIllustration(h),
                 title: tr.t("InboxList.nothingOpen"),
               })
             : h.props.activeKind === "comment" && decodedThreadId !== null
@@ -2458,6 +2460,7 @@ export const InboxPage = Html.component({
                     })
                   : uiEmptyState(h, {
                       description: tr.t("InboxList.nothingOpenHint"),
+                      illustration: emptyInboxIllustration(h),
                       title: tr.t("InboxReviews.thread.title"),
                     }),
         ),

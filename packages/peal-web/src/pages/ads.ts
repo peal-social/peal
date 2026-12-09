@@ -22,6 +22,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { uiBarChart } from "peal-ui/effect/chart";
+import { emptyAdsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
 import {
@@ -2799,7 +2800,10 @@ export const AdsPage = Html.component({
               const list = value.items;
 
               if (list.length === 0) {
-                return uiEmptyState(h, { title: tr.t("Ads.accounts.empty") });
+                return uiEmptyState(h, {
+                  illustration: emptyAdsIllustration(h),
+                  title: tr.t("Ads.accounts.empty"),
+                });
               }
 
               return h.div.class("flex min-w-0 flex-col gap-4").children(

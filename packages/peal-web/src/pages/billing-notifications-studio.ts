@@ -24,6 +24,10 @@ import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import {
+  emptyMediaIllustration,
+  emptyNotificationsIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -1092,7 +1096,12 @@ export const NotificationsPage = Html.component({
                 }),
               ),
             items.length === 0
-              ? h.div.class("p-6").children(uiEmptyState(h, { title: tr.t("Notices.page.empty") }))
+              ? h.div.class("p-6").children(
+                  uiEmptyState(h, {
+                    illustration: emptyNotificationsIllustration(h),
+                    title: tr.t("Notices.page.empty"),
+                  }),
+                )
               : uiDataList(h, {
                   ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
                   children: items.map((n) =>
@@ -2282,6 +2291,7 @@ export const StudioEditorPage = Html.component({
               !editHasClips
                 ? uiEmptyState(h, {
                     description: tr.t("Studio.addFilesDescription"),
+                    illustration: emptyMediaIllustration(h),
                     title: tr.t("Studio.addFiles"),
                   })
                 : uiListFrame(

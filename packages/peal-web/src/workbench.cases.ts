@@ -18,6 +18,16 @@ import {
 } from "lucide";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
 import { uiEmojiPicker } from "peal-ui/effect/emoji-picker";
+import {
+  emptyAdsIllustration,
+  emptyAnalyticsIllustration,
+  emptyBlogsIllustration,
+  emptyChannelsIllustration,
+  emptyInboxIllustration,
+  emptyMediaIllustration,
+  emptyNotificationsIllustration,
+  emptyPostsIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   initialListSelection,
@@ -792,21 +802,60 @@ export const DataDisplayWorkbench = Html.component({
     }
 
     if (mode === "emptyState") {
-      return h.div.class("flex min-h-dvh flex-col bg-card text-foreground").children(
-        uiEmptyState(h, {
-          action: h.div
-            .class("contents")
-            .children(
-              uiButton(h, { size: "xs", variant: "brand" }).children(
-                "New campaign",
-                uiKbdSequence(h, ["N", "P"]),
-              ),
-              uiButton(h, { size: "xs", variant: "secondary" }).children("Import CSV"),
+      return h.div
+        .class(
+          "grid min-h-dvh grid-cols-1 divide-y divide-hairline bg-card text-foreground md:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y",
+        )
+        .children(
+          uiEmptyState(h, {
+            description: "Choose a comment, a review or a conversation in the list.",
+            illustration: emptyInboxIllustration(h),
+            title: "Nothing open",
+          }),
+          uiEmptyState(h, {
+            action: uiButton(h, { size: "xs", variant: "brand" }).children(
+              "Connect channel",
+              uiKbdSequence(h, ["N", "C"]),
             ),
-          description: "Group scheduled posts, briefs, and assets into a focused launch plan.",
-          title: "No campaigns yet",
-        }),
-      );
+            description: "You sign in on the platform, then come back here.",
+            illustration: emptyChannelsIllustration(h),
+            title: "No account is connected yet.",
+          }),
+          uiEmptyState(h, {
+            action: uiButton(h, { size: "xs", variant: "brand" }).children(
+              "New post",
+              uiKbdSequence(h, ["N", "P"]),
+            ),
+            description: "Draft or schedule your first post across channels.",
+            illustration: emptyPostsIllustration(h),
+            title: "No posts yet",
+          }),
+          uiEmptyState(h, {
+            description: "Upload images or video clips to reuse in posts.",
+            illustration: emptyMediaIllustration(h),
+            title: "Library is empty",
+          }),
+          uiEmptyState(h, {
+            description: "Add charts to track organic reach and engagement.",
+            illustration: emptyAnalyticsIllustration(h),
+            title: "No widgets on this board",
+          }),
+          uiEmptyState(h, {
+            description: "Connect a publishing site or draft an article.",
+            illustration: emptyBlogsIllustration(h),
+            title: "No blogs yet",
+          }),
+          uiEmptyState(h, {
+            description: "Workspace alerts and mentions will show up here.",
+            illustration: emptyNotificationsIllustration(h),
+            title: "All caught up",
+          }),
+          uiEmptyState(h, {
+            description: "Connect an ad account to boost posts.",
+            illustration: emptyAdsIllustration(h),
+            title: "No ad accounts yet",
+          }),
+        );
     }
 
     return h.div

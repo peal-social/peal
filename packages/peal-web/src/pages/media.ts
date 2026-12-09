@@ -24,6 +24,7 @@ import {
 import type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { emptyMediaIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
@@ -1232,6 +1233,7 @@ export const MediaPage = Html.component({
                   })
                 : uiEmptyState(h, {
                     description: tr.t("Media.library.empty"),
+                    illustration: emptyMediaIllustration(h),
                     title: tr.t("Media.library.emptyTitle"),
                   }),
               !hasFilter && dropzone,
