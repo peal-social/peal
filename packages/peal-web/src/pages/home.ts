@@ -449,7 +449,10 @@ export const PlatformsPage = Html.component({
                             maximum: row.textLimit.maximum,
                             unit: row.textLimit.unit,
                           });
-                    const mediaLabel = tr.t("Platforms.media", { count: row.maxMedia });
+                    const mediaLabel =
+                      row.maxMedia === null
+                        ? tr.t("Platforms.noLimit")
+                        : tr.t("Platforms.media", { count: row.maxMedia });
 
                     return h.div
                       .key(row.platform)

@@ -502,6 +502,10 @@ const pageAt = (path: string): PageAt => {
     return { detail: "skill", page: "agentSettings" };
   }
 
+  if (path === "/settings/invitations") {
+    return { detail: null, page: "members" };
+  }
+
   const exact = pageNames.find((page) => pages[page].path === path);
 
   if (exact !== undefined) {

@@ -167,6 +167,18 @@ describe(navigationOf, () => {
       ]);
       expect(hrefOf(workspace, page)).toBe(`${base}${path}`);
     }
+
+    const invitations = navigationOf({
+      pathname: `${base}/settings/invitations`,
+      permissions: [],
+      workspace,
+    });
+
+    expect([invitations.current, invitations.section, invitations.breadcrumb]).toStrictEqual([
+      "members",
+      "settings",
+      { page: "members", trail: ["settings"] },
+    ]);
   });
 
   it("keeps the inbox open as a split view on a thread, and names nothing on a page it does not list", () => {

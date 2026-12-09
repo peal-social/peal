@@ -247,8 +247,16 @@ describe("ApiKeysSettingsPage publishing capability indicator", () => {
         yield* play.expect(Locator.text(canPublishLabel)).toHaveCount(1);
         yield* play.expect(Locator.text(cannotPublishLabel)).toHaveCount(2);
 
-        // Toggling post:publish in the create form flips the create form indicator to can-publish.
-        yield* play.click(HtmlLocator.role("button", { name: "post:publish" }));
+        // Permission toggles expose selection state via aria-pressed.
+        const postReadToggle = HtmlLocator.role("button", { name: "post:read" });
+        const postPublishToggle = HtmlLocator.role("button", { name: "post:publish" });
+
+        yield* play.expect(postReadToggle).toHaveAttribute("aria-pressed", "true");
+        yield* play.expect(postPublishToggle).toHaveAttribute("aria-pressed", "false");
+
+        // Toggling post:publish in the create form flips aria-pressed and the indicator to can-publish.
+        yield* play.click(postPublishToggle);
+        yield* play.expect(postPublishToggle).toHaveAttribute("aria-pressed", "true");
         yield* play.expect(Locator.text(canPublishLabel)).toHaveCount(2);
       }),
   );

@@ -23,4 +23,13 @@ describe(platformRowsOf, () => {
     expect(rows[1]?.analytics).toBeFalsy();
     expect(rows[1]?.channels).toBe(0);
   });
+
+  it("reports null (not 0) for platforms that accept media formats without a single platform-wide maxMedia cap", () => {
+    const rows = platformRowsOf(["facebook", "googleBusiness"], [], new Set());
+
+    expect(rows.map(({ maxMedia, platform }) => ({ maxMedia, platform }))).toStrictEqual([
+      { maxMedia: null, platform: "facebook" },
+      { maxMedia: null, platform: "googleBusiness" },
+    ]);
+  });
 });
