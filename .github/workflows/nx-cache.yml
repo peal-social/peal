@@ -27,7 +27,7 @@ jobs:
   # Seed the pinned Bun canary, node_modules, and Bun's tarball cache on
   # GitHub-hosted runners so pull requests hit warm caches immediately.
   node-modules:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,15 +47,19 @@ jobs:
         with:
           path: ~/.cache/bun-canary
           key: bun-canary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-canary-version') }}
+      - name: Pack node_modules as SquashFS + workspace links
+        run: |
+          if [ ! -f "$HOME/.cache/nm-sqsh/nm.sqsh" ]; then
+            command -v mksquashfs >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq squashfs-tools; }
+            mkdir -p "$HOME/.cache/nm-sqsh"
+            mksquashfs node_modules "$HOME/.cache/nm-sqsh/nm.sqsh" -no-progress -no-xattrs -comp zstd -Xcompression-level 6 -processors 4
+            find packages -maxdepth 4 -type d -name node_modules -prune -print0 | tar --null -T - -cf "$HOME/.cache/nm-sqsh/ws-nm.tar"
+          fi
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
-          path: |
-            node_modules
-            packages/*/node_modules
-            packages/*/*/node_modules
-            packages/*/*/*/node_modules
-          key: nm-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+          path: ~/.cache/nm-sqsh
+          key: nm-sqsh-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
@@ -66,7 +70,7 @@ jobs:
   # `e2e` jobs restore one warm, current cache without rebuilding unchanged apps.
   save-build:
     needs: node-modules
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,7 +100,7 @@ jobs:
   save-typecheck:
     needs: node-modules
     name: save-typecheck (${{ matrix.part }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -129,7 +133,7 @@ jobs:
   prune:
     needs: [node-modules, save-build, save-typecheck]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
       actions: write
