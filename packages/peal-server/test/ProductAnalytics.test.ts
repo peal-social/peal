@@ -22,9 +22,26 @@ const otherUser = "8f6c1c1e-0000-4000-8000-000000000003";
 const workspaceId = "8f6c1c1e-0000-4000-8000-0000000000aa";
 const otherWorkspace = "8f6c1c1e-0000-4000-8000-0000000000bb";
 
+const requiredCaptureHeaders = [
+  "posthog-request-id",
+  "posthog-request-timestamp",
+  "posthog-sdk-info",
+  "posthog-attempt",
+] as const;
+
 /** PostHog's capture v1 and bulk deletion, as they answer. */
 const fakePostHog = (request: Received): Answer => {
   if (request.path === "/i/v1/analytics/events") {
+    const missing = requiredCaptureHeaders.filter((name) => !request.headers[name]);
+    if (missing.length > 0) {
+      return {
+        status: 400,
+        body: {
+          error: "missing_required_headers",
+          error_description: `request is missing required headers: ${JSON.stringify(missing)}`,
+        },
+      };
+    }
     const batch = (request.body as { batch: ReadonlyArray<{ uuid: string }> }).batch;
     return {
       status: 200,
@@ -132,6 +149,9 @@ describe("PostHogProductAnalytics", () => {
         const request = api.received.find((each) => each.path === "/i/v1/analytics/events");
         assert.strictEqual(request?.headers.authorization, "Bearer phc_synthetic");
         assert.strictEqual(request?.headers["posthog-sdk-info"], "peal-server/2.0.0");
+        assert.strictEqual(request?.headers["posthog-attempt"], "1");
+        assert.isDefined(request?.headers["posthog-request-id"]);
+        assert.isDefined(request?.headers["posthog-request-timestamp"]);
         assert.isUndefined(request?.headers["traceparent"]);
       }).pipe(Effect.scoped),
   );
