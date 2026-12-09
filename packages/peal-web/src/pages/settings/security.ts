@@ -453,13 +453,17 @@ const ApiKeyCreateForm = Html.component({
                   .class("text-ui-xs text-ink-tertiary")
                   .children(tr.t("WorkspaceSettings.apiKeys.permissionsHint")),
                 h.div.class("flex flex-wrap gap-1.5").children(
-                  ...apiKeyPermissionChoices.map((permission) =>
-                    uiButton(h, {
+                  ...apiKeyPermissionChoices.map((permission) => {
+                    const selected = model.permissions.includes(permission);
+
+                    return uiButton(h, {
                       onPress: ApiKeyCreateMsg.ToggledPermission({ permission }),
                       size: "xs",
-                      variant: model.permissions.includes(permission) ? "secondary" : "outline",
-                    }).children(permission),
-                  ),
+                      variant: selected ? "secondary" : "outline",
+                    })
+                      .attr("aria-pressed", selected ? "true" : "false")
+                      .children(permission);
+                  }),
                 ),
               ),
             ),

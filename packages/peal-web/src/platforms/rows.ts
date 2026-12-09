@@ -10,8 +10,8 @@ export interface PlatformRow {
   readonly channels: number;
   /** The platform's own limit on a post's text, the first one checked. */
   readonly textLimit: TextLimit | null;
-  /** Images and videos a post takes. */
-  readonly maxMedia: number;
+  /** Images and videos a post takes, or null when media is accepted without a platform-wide count cap. */
+  readonly maxMedia: number | null;
   /** The parts a post may have after its first, or null for none. */
   readonly followUps: "comment" | "thread" | null;
   /** Whether Peal reads each post's counts there. */
@@ -46,7 +46,9 @@ export const platformRowsOf = (
       analytics: counted.has(platform),
       channels: channels.filter((channel) => channel.platform === platform).length,
       followUps: rules.followUps?.kind ?? null,
-      maxMedia: rules.maxMedia ?? 0,
+      maxMedia:
+        rules.maxMedia ??
+        (rules.media !== undefined && Object.keys(rules.media.formats).length > 0 ? null : 0),
       platform,
       textLimit: rules.textLimits[0] ?? null,
       unpublish: null,
