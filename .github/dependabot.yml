@@ -27,12 +27,31 @@
 #   (pg_upgrade, by a runbook), and Node stays on its LTS line.
 version: 2
 
+registries:
+  # Keep registry.npmjs.org as the base registry so Dependabot's Bun
+  # RegistryFinder does not probe pkg.distilled.cloud for every package in
+  # bun.lock before falling back to npm.
+  npmjs:
+    type: npm-registry
+    url: https://registry.npmjs.org
+    replaces-base: true
+  # Preview tarball host for open/unreleased alchemy-run/distilled PRs.
+  # Dependabot's proxy enforces an egress allowlist; declaring this registry
+  # anonymously puts pkg.distilled.cloud on the per-job allowlist so
+  # `bun install` can download preview tarballs without sending credentials.
+  pkg-distilled-cloud:
+    type: npm-registry
+    url: https://pkg.distilled.cloud
+
 updates:
   # The Bun workspace: the root package.json and every workspace it lists,
   # with bun.lock. Bun takes no
   # versioning-strategy; an exact version stays exact when it moves.
   - package-ecosystem: bun
     directory: /
+    registries:
+      - npmjs
+      - pkg-distilled-cloud
     exclude-paths:
       - ".repos/**"
     schedule:

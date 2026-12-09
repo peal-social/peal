@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -11,6 +12,16 @@ import {
 } from "./subtrees.ts";
 
 const DependabotConfigSchema = Schema.Struct({
+  registries: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        "replaces-base": Schema.optional(Schema.Boolean),
+        type: Schema.String,
+        url: Schema.String,
+      })
+    )
+  ),
   updates: Schema.Array(
     Schema.Struct({
       cooldown: Schema.optional(
@@ -19,6 +30,7 @@ const DependabotConfigSchema = Schema.Struct({
         })
       ),
       directories: Schema.optional(Schema.Array(Schema.String)),
+      directory: Schema.optional(Schema.String),
       ignore: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -30,11 +42,53 @@ const DependabotConfigSchema = Schema.Struct({
       ),
       "open-pull-requests-limit": Schema.optional(Schema.Number),
       "package-ecosystem": Schema.String,
+      registries: Schema.optional(Schema.Array(Schema.String)),
     })
   ),
 });
 
+const PackageDepsSchema = Schema.Struct({
+  dependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  devDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  optionalDependencies: Schema.optional(
+    Schema.Record(Schema.String, Schema.String)
+  ),
+});
+
 const decodeDependabotConfig = Schema.decodeUnknownSync(DependabotConfigSchema);
+
+const decodePackageDeps = Schema.decodeUnknownSync(
+  Schema.fromJsonString(PackageDepsSchema)
+);
+
+const workspaceManifestPaths = (root: string): string[] => {
+  const dirs = [
+    ".",
+    ...readdirSync(path.join(root, "packages")).map((dir) =>
+      path.join("packages", dir)
+    ),
+    ...readdirSync(path.join(root, "packages/peal-domain")).map((dir) =>
+      path.join("packages/peal-domain", dir)
+    ),
+    ...readdirSync(path.join(root, "packages/peal-stacks"), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((group) =>
+        readdirSync(path.join(root, "packages/peal-stacks", group.name), {
+          withFileTypes: true,
+        })
+          .filter((entry) => entry.isDirectory())
+          .map((pkg) => path.join("packages/peal-stacks", group.name, pkg.name))
+      ),
+  ];
+
+  return dirs.flatMap((dir) => {
+    const filePath = path.join(root, dir, "package.json");
+
+    return existsSync(filePath) ? [filePath] : [];
+  });
+};
 
 describe("subtrees", () => {
   it("extracts the split commit SHA from a git-subtree commit body", () => {
@@ -157,6 +211,85 @@ describe("subtrees", () => {
       expect(entry["open-pull-requests-limit"]).toBe(0);
       expect(entry.cooldown?.["default-days"]).toBeGreaterThanOrEqual(3);
       expect(entry.ignore).toContainEqual({ "dependency-name": "*" });
+    }
+  });
+
+  it("allowlists every external URL dependency host in Dependabot's root Bun update", async () => {
+    const root = path.join(import.meta.dir, "..");
+
+    const manifests = await Promise.all(
+      workspaceManifestPaths(root).map(async (manifestPath) =>
+        decodePackageDeps(await Bun.file(manifestPath).text())
+      )
+    );
+
+    const externalHosts = new Set<string>();
+
+    for (const manifest of manifests) {
+      for (const section of [
+        manifest.dependencies,
+        manifest.devDependencies,
+        manifest.optionalDependencies,
+      ]) {
+        for (const spec of Object.values(section ?? {})) {
+          if (spec.startsWith("https://") || spec.startsWith("http://")) {
+            externalHosts.add(new URL(spec).host);
+          }
+        }
+      }
+    }
+
+    const raw = await Bun.file(
+      path.join(root, ".github/dependabot.yml")
+    ).text();
+
+    const config = decodeDependabotConfig(Bun.YAML.parse(raw));
+
+    const rootBunUpdate = config.updates.find(
+      (entry) => entry["package-ecosystem"] === "bun" && entry.directory === "/"
+    );
+
+    expect(rootBunUpdate).toBeDefined();
+
+    const referencedRegistries = (rootBunUpdate?.registries ?? []).map(
+      (name) => {
+        const registry = config.registries?.[name];
+
+        expect(
+          registry,
+          `Missing registries.${name} referenced by root bun update`
+        ).toBeDefined();
+
+        return registry;
+      }
+    );
+
+    const allowedHosts = new Set(
+      referencedRegistries.map((registry) =>
+        registry === undefined ? "" : new URL(registry.url).host
+      )
+    );
+
+    for (const host of externalHosts) {
+      expect(
+        allowedHosts.has(host),
+        `Host ${host} is pinned in workspace package.json URLs and must be declared under registries in .github/dependabot.yml so Dependabot's proxy allowlists egress`
+      ).toBe(true);
+    }
+
+    if (externalHosts.size > 0) {
+      // Without an explicit replaces-base registry pointing at npmjs,
+      // Dependabot's Bun RegistryFinder probes every configured npm-registry
+      // for every dependency in bun.lock before falling back to npm.
+      const hasNpmjsBase = referencedRegistries.some(
+        (registry) =>
+          registry !== undefined &&
+          registry.type === "npm-registry" &&
+          new URL(registry.url).host === "registry.npmjs.org" &&
+          registry["replaces-base"] === true
+      );
+
+      expect(hasNpmjsBase).toBe(true);
     }
   });
 });
