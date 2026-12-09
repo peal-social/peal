@@ -33,9 +33,11 @@ const formatCount = (locale: Locale, value: number): string =>
 export const pricingSummary = (locale: Locale, page: PricingPage): string => {
   const free = formatCount(locale, freeAccountsOf(rateCard));
 
+  const perMonth = locale === "fr" ? "/mois" : "/mo";
+
   const paidBands = page.ladder
     .filter((row) => row.price !== null)
-    .map((row) => `${row.price?.excluded ?? ""}/mo (${row.accounts})`)
+    .map((row) => `${row.price?.excluded ?? ""}${perMonth} (${row.accounts})`)
     .join(", ");
 
   if (locale === "fr") {

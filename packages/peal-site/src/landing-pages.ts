@@ -327,7 +327,7 @@ const builders = (
         `API Ads unifiée Peal : lisez vos campagnes et boostez vos publications sur ${adNets} régies (${adsAllow} publicités actives incluses/mois, puis ${adsPrice}/pub).`,
         `Unified Social Ads API from Peal: read campaigns and boost posts across ${adNets} ad networks (${adsAllow} active managed ads/mo included, then ${adsPrice}/ad).`
       ),
-      docsPath: "developers/ads",
+      docsPath: "peal-api/ads",
       eyebrow: tr("API Publicité", "Ads API"),
       faqs: [
         {
@@ -444,7 +444,7 @@ const builders = (
         `Connectez Claude Code, Cursor et vos agents IA à ${channels} plateformes sociales avec Peal : MCP distant, scopes OAuth, mode brouillon et ${free} premiers comptes gratuits.`,
         `Connect Claude Code, Cursor, and AI agents to ${channels} social platforms with Peal: remote MCP server, scoped OAuth permissions, draft-only safety mode, and first ${free} accounts free.`
       ),
-      docsPath: "developers/agents",
+      docsPath: "peal-api/mcp",
       eyebrow: tr("Agents IA", "AI Agents"),
       faqs: [
         {
@@ -564,7 +564,7 @@ const builders = (
         `API Analytics sociale unifiée Peal : vues, interactions, croissance de comptes et meilleures heures de publication sur vos réseaux, dès ${free} comptes gratuits.`,
         `Unified Social Media Analytics API from Peal: post impressions, engagement, follower growth, and best posting times across platforms, starting with ${free} free accounts.`
       ),
-      docsPath: "guides/engage/analytics",
+      docsPath: "peal-api/analytics",
       eyebrow: tr("API Analytics", "Analytics API"),
       faqs: [
         {
@@ -681,7 +681,7 @@ const builders = (
         "CLI open source Peal (@peal-social/cli) pour programmer et publier sur les réseaux sociaux depuis le terminal, CI/CD ou des agents IA. Réponses JSON.",
         "Open-source Peal CLI (@peal-social/cli) to schedule and publish social posts from your terminal, CI/CD pipelines, or shell agents with structured JSON output."
       ),
-      docsPath: "developers/cli",
+      docsPath: "peal-api/cli",
       eyebrow: "CLI",
       faqs: [
         {
@@ -786,7 +786,7 @@ const builders = (
         `API Boîte de réception sociale unifiée Peal : commentaires, avis et messages privés en un flux (${msgAllow} messages sortants/mois inclus, puis ${msgPrice}/${msgPer}).`,
         `Unified Social Inbox API from Peal: comments, Google Business Profile reviews, and direct messages in one API (${msgAllow} outbound messages/mo included, then ${msgPrice}/${msgPer}).`
       ),
-      docsPath: "guides/engage/inbox",
+      docsPath: "peal-api/inbox",
       eyebrow: tr("API Boîte de réception", "Unified Inbox API"),
       faqs: [
         {
@@ -906,7 +906,7 @@ const builders = (
         `Serveur MCP distant open source pour les réseaux sociaux (https://app.peal.social/api/mcp) : Streamable HTTP, OAuth 2.1, scopes fins et ${free} comptes gratuits.`,
         `Open-source remote MCP server for social media (https://app.peal.social/api/mcp): Streamable HTTP, OAuth 2.1, workspace-scoped permissions, and first ${free} accounts free.`
       ),
-      docsPath: "developers/mcp",
+      docsPath: "peal-api/mcp",
       eyebrow: "MCP Server",
       faqs: [
         {
@@ -1023,7 +1023,7 @@ const builders = (
         `Automatisez vos réseaux sociaux dans n8n avec @peal-social/n8n-nodes-peal (MIT) : publication sur ${channels} canaux, files d’attente, médias et déclencheurs webhook.`,
         `Automate social media publishing in n8n with @peal-social/n8n-nodes-peal (MIT): post across ${channels} channels, upload media, use queues, and trigger workflows via webhooks.`
       ),
-      docsPath: "developers/n8n",
+      docsPath: "peal-api/automations",
       eyebrow: "n8n",
       faqs: [
         {
@@ -1143,7 +1143,7 @@ const builders = (
         `API de programmation réseaux sociaux Peal : files d’attente, fils, fuseaux horaires, validation par plateforme et anti-doublon sur ${channels} canaux.`,
         `Social Media Scheduling API from Peal: recurring queues, threads, time zones, per-platform limit validation, and duplicate prevention across ${channels} channels.`
       ),
-      docsPath: "developers/posting",
+      docsPath: "peal-api/posting",
       eyebrow: tr("API Programmation", "Scheduling API"),
       faqs: [
         {
@@ -1260,7 +1260,7 @@ const builders = (
         `SDK TypeScript Peal (@peal-social/sdk) : client typé sans dépendance généré depuis OpenAPI 3.1 (${ops} opérations), Apache-2.0, compatible Peal Cloud et auto-hébergé.`,
         `Peal TypeScript SDK (@peal-social/sdk): zero-dependency typed client generated from OpenAPI 3.1 (${ops} operations), Apache-2.0, for Peal Cloud and self-hosted servers.`
       ),
-      docsPath: "developers/sdks",
+      docsPath: "peal-api/sdks",
       eyebrow: "TypeScript SDK",
       faqs: [
         {
@@ -1371,7 +1371,7 @@ const builders = (
         `API réseaux sociaux open source Peal : ${ops} opérations OpenAPI 3.1 sur ${channels} canaux, SDK TypeScript, CLI, serveur MCP et ${free} premiers comptes gratuits.`,
         `Open-source Unified Social Media API from Peal: ${ops} OpenAPI 3.1 operations across ${channels} channels, TypeScript SDK, CLI, MCP server, and first ${free} accounts free.`
       ),
-      docsPath: "developers",
+      docsPath: "peal-api",
       eyebrow: "PealAPI",
       faqs: [
         {

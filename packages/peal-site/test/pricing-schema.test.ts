@@ -28,6 +28,12 @@ describe("pricing summary, FAQ, and structured data", () => {
 
       expect(summary).toContain(String(freeAccountsOf(rateCard)));
       expect(summary).toContain("AGPL-3.0");
+      expect(summary).toContain(locale === "fr" ? "/mois (" : "/mo (");
+
+      if (locale === "fr") {
+        expect(summary).not.toContain("/mo (");
+      }
+
       expect(description).toContain(String(freeAccountsOf(rateCard)));
       expect(description.length).toBeGreaterThan(60);
       expect(description.length).toBeLessThan(200);
