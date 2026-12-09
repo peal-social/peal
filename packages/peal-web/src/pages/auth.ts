@@ -657,6 +657,7 @@ export const SignupPage = Html.component({
 
 const ConfirmMsg = UiSchema.TaggedEnum({
   ClickedConfirm: {},
+  ClickedContinue: { href: Schema.String },
   Failed: { message: Schema.String },
   Succeeded: {},
 });
@@ -717,6 +718,7 @@ export const ConfirmEmailPage = Html.component({
               ),
             ),
           ),
+    ClickedContinue: ($, { href }) => $.run(navigateAuthCmd.make({ href }).pipe(Command.asNoop)),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
     Succeeded: ($) => $.evolve({ confirmed: true, error: null, submitting: false }),
   },
@@ -729,25 +731,26 @@ export const ConfirmEmailPage = Html.component({
         () => "/",
       );
 
+      const continueHref = localizePath(safeNext, h.props.locale);
+
       return plainFrame(
         h,
         {
           locale: h.props.locale,
           title: tr.t("VerifyEmailPage.title"),
         },
-        h.div
-          .class("flex flex-col gap-4")
-          .children(
-            h.p
-              .class("text-sm text-muted-foreground")
-              .children(tr.t("VerifyEmailPage.description")),
-            h.a
-              .attr("href", localizePath(safeNext, h.props.locale))
-              .class(
-                "inline-flex h-8 w-full items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/80",
-              )
-              .children(tr.t("VerifyEmailPage.continue")),
-          ),
+        h.div.class("flex flex-col gap-4").children(
+          h.p.class("text-sm text-muted-foreground").children(tr.t("VerifyEmailPage.description")),
+          h.a
+            .attr("href", continueHref)
+            .on("click", () => ConfirmMsg.ClickedContinue({ href: continueHref }), {
+              preventDefault: true,
+            })
+            .class(
+              "inline-flex h-8 w-full items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/80",
+            )
+            .children(tr.t("VerifyEmailPage.continue")),
+        ),
       );
     }
 
