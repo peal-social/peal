@@ -2672,7 +2672,7 @@ const ReviewVisitView = Html.component({
                       h.label
                         .attr("for", "review-visitor-name")
                         .class(labelClasses)
-                        .children("Your name"),
+                        .children(tr.t("Review.page.nameLabel")),
                       uiInput(h, {
                         id: "review-visitor-name",
                         onUpdate: (value) => ReviewVisitMsg.ChangedVisitorName({ value }),
@@ -2773,11 +2773,15 @@ export const ReviewPage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("Review.preview.title"), wide: true },
+      { locale: h.props.locale, title: tr.t("Review.page.title"), wide: true },
       !model.ready
         ? uiSkeleton(h, "h-24 w-full")
         : model.linkId === null
-          ? uiAlert(h, { description: tr.t("Review.preview.hint"), variant: "destructive" })
+          ? uiAlert(h, {
+              description: tr.t("Review.page.noToken.description"),
+              title: tr.t("Review.page.noToken.title"),
+              variant: "destructive",
+            })
           : ReviewVisitView(h, {
               key: `review-${model.linkId}`,
               props: { linkId: model.linkId, locale: h.props.locale },

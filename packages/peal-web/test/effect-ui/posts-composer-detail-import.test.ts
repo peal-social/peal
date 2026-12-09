@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Stream } from "effect";
+import { DateTime, Effect, Layer, Option, Redacted, Stream } from "effect";
 import { Component, Query, Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
@@ -18,7 +18,13 @@ import { createTranslator } from "#i18n/translator.ts";
 import { PostComposerPage, PostDetailPage, PostImportPage, PostsPage } from "#pages/posts.ts";
 import { RequestAssistantSuggestionCmd } from "#pages/posts/composer-assistant.ts";
 import { PostTargetCountsCard } from "#pages/posts/post-counts.ts";
-import { PostReviewSection } from "#pages/posts/post-review.ts";
+import {
+  copyReviewUrlCmd,
+  createReviewLinkCmd,
+  invalidateLinksCmd,
+  PostReviewSection,
+  reviewLinkUrl,
+} from "#pages/posts/post-review.ts";
 import { AppRoute } from "#routes.ts";
 
 const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
@@ -225,6 +231,63 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
           yield* play.click(HtmlLocator.role("button", { name: "Comment" }));
           expect(addedComments).toEqual(["Please double-check the launch time."]);
         }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "PostReviewSection displays the full review link with origin and copies the exact same URL",
+    () =>
+      Effect.gen(function* () {
+        const token = Redacted.make("synthetic-review-token-123");
+        const previousLocation = globalThis.location;
+
+        Object.defineProperty(globalThis, "location", {
+          configurable: true,
+          value: { origin: "https://app.peal.social" },
+        });
+
+        try {
+          const tr = createTranslator("en");
+          const scene = yield* HtmlScene.make(PostReviewSection, {
+            channelTexts: { [accountId]: "Draft copy" },
+            locale: "en",
+            postId,
+            workspaceId: wsId,
+          });
+
+          scene.loaded("links", { cursor: 1, state: Option.none() } as never);
+          scene.loaded("threads", { cursor: 1, state: Option.none() } as never);
+
+          scene
+            .click(HtmlLocator.role("button", { name: tr.t("Review.links.create") }))
+            .expectHas(createReviewLinkCmd)
+            .resolve(createReviewLinkCmd, {
+              _tag: "LinkCreated" as const,
+              access: "comment" as const,
+              expiresAt: "2026-07-01T10:00:00.000Z",
+              token,
+            })
+            .resolve(invalidateLinksCmd, undefined)
+            .expect(Locator.text("https://app.peal.social/review#synthetic-review-token-123"))
+            .toExist()
+            .click(HtmlLocator.role("button", { name: tr.t("Review.links.copy") }))
+            .expectHas(
+              copyReviewUrlCmd.make({
+                url: "https://app.peal.social/review#synthetic-review-token-123",
+              }),
+            )
+            .resolve(copyReviewUrlCmd, undefined)
+            .resolve(ShowToastCommand, Component.noop);
+
+          expect(reviewLinkUrl("fr", token, "https://app.peal.social")).toBe(
+            "https://app.peal.social/fr/review#synthetic-review-token-123",
+          );
+        } finally {
+          Object.defineProperty(globalThis, "location", {
+            configurable: true,
+            value: previousLocation,
+          });
+        }
       }).pipe(Effect.scoped),
   );
 
