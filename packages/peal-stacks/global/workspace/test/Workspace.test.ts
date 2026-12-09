@@ -54,10 +54,13 @@ describe("the Workspace stack", () => {
         .map((resource) => resource.id);
 
       assert.notInclude(aliasIds, "Alias-abuse");
+      assert.notInclude(aliasIds, "Alias-maxime");
       assert.include(aliasIds, "Alias-billing");
       assert.include(aliasIds, "Alias-support");
       assert.include(labelIds, "Label-abuse");
       assert.include(filterIds, "Filter-abuse");
+      assert.include(labelIds, "Label-maxime");
+      assert.include(filterIds, "Filter-maxime");
     }),
   );
 });
