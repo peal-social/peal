@@ -16,6 +16,7 @@ export class InternalApi extends Domain.Api(
       "FollowThread",
       "TagThreadAsAd",
       "RecordRead",
+      "NudgeThread",
       "EndThread",
       "ForgetSocialAccount",
       "EraseWorkspace",

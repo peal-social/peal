@@ -114,7 +114,7 @@ const settleWebhooks = settleWebhookSecrets.pipe(
  * bucket and the folder's owner marker, which only a server on S3 has.
  */
 export const jobs = {
-  inboxComments: job({ cron: "2-59/10 * * * *", skipIfOlderThan: "8 minutes", run: sweepComments }),
+  inboxComments: job({ cron: "* * * * *", skipIfOlderThan: "1 minute", run: sweepComments }),
   inboxReviews: job({ cron: "27 * * * *", skipIfOlderThan: "40 minutes", run: sweepReviews }),
   inboxMessages: job({
     cron: "* * * * *",

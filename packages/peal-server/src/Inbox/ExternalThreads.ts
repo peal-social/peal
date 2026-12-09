@@ -8,14 +8,13 @@ import { Gate as AdGate } from "peal-domain-ads/Placement/Gate";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { Platform as InboxPlatformSchema } from "peal-domain-inbox/Platform";
 import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
-import { type DueRow, ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
+import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { AdStory } from "../Ads/NetworkAdapter.ts";
 import { Reaching } from "../Ads/NetworkLive.ts";
 import { claimOf } from "../SocialAccounts/Connect.ts";
-import { readOneThread } from "./Sweeps.ts";
 
 const isInboxPlatform = Schema.is(InboxPlatformSchema);
 
@@ -111,19 +110,10 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
 
   if (!followed) return null;
 
-  const row: DueRow = {
-    threadId,
-    workspaceId: input.workspaceId,
-    socialAccountId: input.socialAccountId,
-    platform: access.platform,
-    postId: null,
-    platformPostId: input.platformPostId,
-    publishedAt: now,
-    nextReadAt: now,
-    ...(input.isAd === undefined ? {} : { isAd: input.isAd }),
-    ...(input.adId === undefined ? {} : { adId: input.adId }),
-  };
-  yield* readOneThread(row, now);
+  yield* inbox.NudgeThread({ threadId }, { commandId: `attach-nudge:${threadId}` }).pipe(
+    Effect.catchTag("CommandIdReused", () => Effect.void),
+    Effect.orDie,
+  );
   return threadId;
 });
 

@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -44,6 +45,7 @@ import {
 } from "./InboxPlatforms.ts";
 import { InboxReader } from "./InboxReader.ts";
 import { InboxSettings } from "./InboxSettings.ts";
+import { readThreadWith } from "./ReadThread.ts";
 
 const isInboxPlatform = Schema.is(InboxPlatform);
 
@@ -164,6 +166,7 @@ export const GateLive = Gate.toLayer(
     const conversations = yield* ConversationStore;
     const mediaFilesOption = yield* Effect.serviceOption(MediaFiles);
     const meterOption = yield* Effect.serviceOption(InboxMeter);
+    const settingsOption = yield* Effect.serviceOption(InboxSettings);
 
     const pendingText = (
       items: ReadonlyArray<{
@@ -624,6 +627,46 @@ export const GateLive = Gate.toLayer(
           .pipe(
             Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "Unknown" as const })),
           ),
+      readThread: (args) =>
+        Effect.gen(function* () {
+          const existing = yield* threads.get(args.threadId);
+          const platformPostId =
+            args.platformPostId !== ""
+              ? args.platformPostId
+              : Option.match(existing, { onNone: () => "", onSome: (row) => row.platformPostId });
+          if (platformPostId === "" || Option.isNone(settingsOption)) return {};
+          const now = yield* DateTime.now;
+          const internal = yield* reader.internal;
+          const meter = Option.getOrElse(meterOption, () => ({
+            claim: () => Effect.succeed({ metered: false } as const),
+            giveBack: () => Effect.void,
+          }));
+          const row = Option.match(existing, {
+            onNone: () => ({
+              threadId: args.threadId,
+              workspaceId: args.workspaceId,
+              socialAccountId: args.socialAccountId,
+              platform: args.platform,
+              postId: null,
+              platformPostId,
+              publishedAt: now,
+              nextReadAt: now,
+            }),
+            onSome: (found) => found,
+          });
+          yield* readThreadWith(
+            {
+              inbox: internal,
+              gate: inbox,
+              store: comments,
+              settings: settingsOption.value,
+              meter,
+            },
+            row,
+            now,
+          );
+          return {};
+        }),
     };
   }),
 );

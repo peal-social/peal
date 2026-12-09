@@ -28,7 +28,6 @@ import { telegramWebhookSecret } from "../Platforms/Telegram/TelegramInbox.ts";
 import { AccountDirectory } from "./AccountDirectory.ts";
 import { attachExternalThread } from "./ExternalThreads.ts";
 import { InboxSettings } from "./InboxSettings.ts";
-import { readOneThread } from "./Sweeps.ts";
 
 /** The path Meta posts its events to, one per app (`:app`, which secret signed them). */
 export const metaEventsPath = "/api/platform-events/meta/:app";
@@ -414,9 +413,12 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
   }
   if (videoId === null || videoId === "") return 0;
 
+  const inbox = yield* InboxInternalApi.Client;
+  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const directory = yield* AccountDirectory;
   const threads = yield* ThreadIndex;
   const socialAccounts = yield* SocialAccountsInternalApi.Client;
+  const slot = Math.floor(DateTime.toEpochMillis(now) / 10_000) * 10_000;
   const accountIds = yield* directory.of("tiktok", accountPlatformId);
   let refreshed = 0;
   for (const socialAccountId of accountIds) {
@@ -431,21 +433,16 @@ export const receiveTikTokEvents = Effect.fn("Peal.Inbox.receiveTikTokEvents")(f
     );
     const existingRow = existing.entries[0];
     if (existingRow !== undefined) {
-      yield* readOneThread(
-        {
-          threadId: existingRow.threadId,
-          workspaceId: access.workspaceId,
-          socialAccountId,
-          postId: existingRow.postId,
-          platform: "tiktok",
-          platformPostId: existingRow.platformPostId,
-          publishedAt: existingRow.publishedAt,
-          nextReadAt: now,
-          isAd: existingRow.isAd,
-          adId: existingRow.adId,
-        },
-        now,
-      );
+      yield* inbox
+        .NudgeThread(
+          { threadId: existingRow.threadId },
+          { commandId: `nudge-thread:${existingRow.threadId}:${slot}` },
+        )
+        .pipe(
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+          Effect.orDie,
+          Effect.provide(context),
+        );
       refreshed++;
     } else {
       const attached = yield* attachExternalThread({
@@ -714,21 +711,16 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
             );
             const existingRow = existing.entries[0];
             if (existingRow !== undefined) {
-              yield* readOneThread(
-                {
-                  threadId: existingRow.threadId,
-                  workspaceId: access.workspaceId,
-                  socialAccountId,
-                  postId: existingRow.postId,
-                  platform,
-                  platformPostId: existingRow.platformPostId,
-                  publishedAt: existingRow.publishedAt,
-                  nextReadAt: now,
-                  isAd: existingRow.isAd,
-                  adId: existingRow.adId,
-                },
-                now,
-              );
+              yield* inbox
+                .NudgeThread(
+                  { threadId: existingRow.threadId },
+                  { commandId: `nudge-thread:${existingRow.threadId}:${slot}` },
+                )
+                .pipe(
+                  Effect.catchTag("CommandIdReused", () => Effect.void),
+                  Effect.orDie,
+                  Effect.provide(context),
+                );
               handled++;
             } else {
               const attached = yield* attachExternalThread({

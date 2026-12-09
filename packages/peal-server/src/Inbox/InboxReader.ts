@@ -58,6 +58,7 @@ export class InboxReader extends Context.Service<
     readonly review: (reviewId: string) => Effect.Effect<OutgoingText>;
     readonly messagesSwitch: (socialAccountId: SocialAccountId) => Effect.Effect<SwitchState>;
     readonly applications: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<string>>;
+    readonly internal: Effect.Effect<Internal>;
     readonly fill: (internal: Internal) => Effect.Effect<void>;
   }
 >()("Peal/Inbox/InboxReader") {}
@@ -140,6 +141,7 @@ export const InboxReaderSlot = Layer.effect(
         read((internal) => internal.Consents.get(workspaceId, { atLeast: [] })).pipe(
           Effect.map((v) => v?.applications ?? []),
         ),
+      internal: Deferred.await(client),
       fill: (internal) => Deferred.succeed(client, internal).pipe(Effect.asVoid),
     });
   }),

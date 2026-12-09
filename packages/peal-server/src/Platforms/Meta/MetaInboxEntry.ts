@@ -20,7 +20,12 @@ export const metaInboxEntry = Effect.gen(function* () {
   ).pipe(Effect.orDie);
   const messaging = { humanAgent: settings.humanAgent, pacer: ledgerPace(ledger) };
   if (settings.meta !== null)
-    entry.facebook = yield* facebookInbox({ app: settings.meta, hosts: settings.hosts, messaging });
+    entry.facebook = yield* facebookInbox({
+      app: settings.meta,
+      hosts: settings.hosts,
+      messaging,
+      comments: settings.comments.has("facebook"),
+    });
   if (settings.meta !== null || settings.instagram !== null) {
     entry.instagram = yield* instagramInbox({
       metaApp: settings.meta,

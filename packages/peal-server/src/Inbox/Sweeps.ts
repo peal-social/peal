@@ -1,13 +1,10 @@
-import { createHmac } from "node:crypto";
 import type * as Domain from "@alchemy.run/domain";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import { ClusterCron } from "effect/cluster";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import { MatchIndex } from "peal-domain-inbox/Automation/MatchIndex";
-import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import { ContactStore } from "peal-domain-inbox/Contact/ContactStore";
 import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
@@ -23,12 +20,13 @@ import { QuotaLedger } from "../Platforms/Google/Quota.ts";
 import { publishEvent } from "../Webhooks/Publish.ts";
 import { InboxGate } from "./GateLive.ts";
 import { InboxMeter } from "./InboxMeter.ts";
-import type { CommentsRead, InboxRefused } from "./InboxPlatforms.ts";
+import type { InboxRefused } from "./InboxPlatforms.ts";
+import { InboxSettings } from "./InboxSettings.ts";
+import { readThreadWith } from "./ReadThread.ts";
+import { type LocationRow, ReviewLocations } from "./ReviewLocations.ts";
 
 /** The ledger's buckets marking an account's platform subscription renewed for the day. */
 export const followBucket = "inbox.follow:";
-import { InboxSettings } from "./InboxSettings.ts";
-import { type LocationRow, ReviewLocations } from "./ReviewLocations.ts";
 
 // From packages/peal-server/src/engagement/application/collect-*.ts and
 // infrastructure/crons.ts on main: the limits and minutes of the old crons.
@@ -105,115 +103,21 @@ const eachAccount = <R extends { readonly socialAccountId: SocialAccountId }, X,
     { concurrency: accountsAtOnce, discard: true },
   );
 
-/** A keyed digest of who wrote a comment, stable per social account: what lets an automation answer a person once. */
-const digestOf = (
-  key: Redacted.Redacted<string>,
-  socialAccountId: SocialAccountId,
-  authorId: string,
-) =>
-  createHmac("sha256", Redacted.value(key))
-    .update(`${socialAccountId}\u0000${authorId}`)
-    .digest("base64url");
-
 /**
  * Reads a single thread through its social account's gate, writes its comments
  * to the store, records the read on `Thread` (`RecordRead`), and retracts from
- * the store if the thread ended meanwhile. Shared between the scheduled
- * comments sweep and on-demand external/ad thread attachment.
+ * the store if the thread ended meanwhile.
  */
 export const readOneThread = Effect.fn("Peal.Inbox.readOneThread")(function* (
   row: DueRow,
   now: DateTime.Utc,
 ) {
   const inbox = yield* InboxInternalApi.Client;
-  const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const gate = yield* InboxGate;
   const store = yield* CommentStore;
   const settings = yield* InboxSettings;
   const meter = yield* InboxMeter;
-  const record = (result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
-    inbox
-      .RecordRead(
-        { threadId: row.threadId, result },
-        { commandId: `read:${row.threadId}:${iso(now)}`, consistency: "strong" },
-      )
-      .pipe(
-        Effect.map(({ reply }) => reply.kept),
-        Effect.catchTag("CommandIdReused", () =>
-          inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } }),
-        ),
-        Effect.orDie,
-        Effect.provide(context),
-      );
-  if (!settings.platforms.has(row.platform)) {
-    yield* record({ _tag: "Unsupported" });
-    return;
-  }
-  const metering = {
-    workspaceId: row.workspaceId,
-    platform: row.platform,
-    readId: `${row.threadId}@${iso(now)}`,
-  };
-  const claimed = yield* meter.claim(metering);
-  if (claimed === "refused") {
-    yield* record({ _tag: "PutOff" });
-    return;
-  }
-  const read = yield* gate
-    .through(
-      row.socialAccountId,
-      ({
-        adapter,
-        secret,
-      }): Effect.Effect<CommentsRead | { readonly _tag: "Unsupported" }, InboxRefused> =>
-        adapter.comments === undefined
-          ? Effect.succeed({ _tag: "Unsupported" as const })
-          : adapter.comments.read({ secret, platformPostId: row.platformPostId }),
-    )
-    .pipe(
-      Effect.catchTag("InboxRefused", () =>
-        Effect.succeed({ _tag: "PutOff" as const, until: null }),
-      ),
-    );
-  if (read._tag !== "Read") yield* meter.giveBack(metering, claimed);
-  if (read._tag === "Unsupported") {
-    yield* record({ _tag: "Unsupported" });
-    return;
-  }
-  if (read._tag !== "Read") {
-    yield* record(read._tag === "Missing" ? { _tag: "Missing" } : { _tag: "PutOff" });
-    return;
-  }
-  const comments = read.comments.map((comment) => ({
-    commentId: CommentId.make(`${row.threadId}/${comment.platformCommentId}`),
-    threadId: row.threadId,
-    workspaceId: row.workspaceId,
-    socialAccountId: row.socialAccountId,
-    platformCommentId: comment.platformCommentId,
-    parentId: comment.parentId,
-    author: comment.author,
-    authorKey:
-      comment.author === null
-        ? null
-        : digestOf(settings.digestKey, row.socialAccountId, comment.author.platformId),
-    fromSocialAccount: comment.fromSocialAccount,
-    text: comment.text,
-    permalink: comment.permalink,
-    writtenAt: comment.writtenAt,
-  }));
-  yield* store.write({
-    threadId: row.threadId,
-    at: now,
-    complete: read.complete,
-    comments,
-  });
-  const kept = yield* record({
-    _tag: "Read",
-    complete: read.complete,
-    seen: comments.map((comment) => comment.commentId),
-    refreshBy: read.refreshBy,
-  });
-  if (!kept) yield* store.retract(row.threadId, now);
+  yield* readThreadWith({ inbox, gate, store, settings, meter }, row, now);
 });
 
 /**
