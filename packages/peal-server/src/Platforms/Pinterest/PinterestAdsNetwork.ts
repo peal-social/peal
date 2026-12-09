@@ -23,6 +23,7 @@ import {
 } from "peal-domain-ads/Placement/NetworkErrors";
 import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
+import { modesConfig } from "../../Ads/AdsSettings.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -56,7 +57,9 @@ export interface PinterestAdsSettings {
   readonly pinterest: PinterestSettings;
 }
 
-const pinterestAdsScopes = [
+const pinterestAdsReadScopes = ["ads:read", "boards:read", "pins:read", "user_accounts:read"];
+
+const pinterestAdsSpendScopes = [
   "ads:read",
   "ads:write",
   "boards:read",
@@ -261,7 +264,9 @@ const toInsightRow = (
 export const makePinterestAdsAdapter = (
   settings: PinterestAdsSettings,
   http: PlatformHttp["Service"],
+  mode: "read" | "spend" = "spend",
 ): NetworkAdapter => {
+  const scopes = mode === "read" ? pinterestAdsReadScopes : pinterestAdsSpendScopes;
   const callRead = <A, E>(
     token: Redacted.Redacted<string>,
     effect: Effect.Effect<A, E, PinterestCredentials | PinterestRetry | HttpClient.HttpClient>,
@@ -288,7 +293,7 @@ export const makePinterestAdsAdapter = (
       url.searchParams.set("client_id", settings.client.clientId);
       url.searchParams.set("redirect_uri", redirectUri);
       url.searchParams.set("response_type", "code");
-      url.searchParams.set("scope", pinterestAdsScopes.join(","));
+      url.searchParams.set("scope", scopes.join(","));
       url.searchParams.set("state", state);
       return url.toString();
     },
@@ -1438,10 +1443,17 @@ export const makePinterestAdsAdapter = (
 export const pinterestNetworks: Effect.Effect<{ pinterest?: NetworkAdapter }, never, PlatformHttp> =
   Effect.gen(function* () {
     const settings = yield* pinterestAdsSettings;
+    const modes = yield* modesConfig.pipe(
+      Effect.orElseSucceed(() => ({ pinterest: "read" as const })),
+    );
     const entries: { pinterest?: NetworkAdapter } = {};
     if (settings !== null) {
       const http = yield* PlatformHttp;
-      entries.pinterest = makePinterestAdsAdapter(settings, http);
+      entries.pinterest = makePinterestAdsAdapter(
+        settings,
+        http,
+        modes.pinterest === "spend" ? "spend" : "read",
+      );
     }
     return entries;
   });

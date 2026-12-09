@@ -1,8 +1,10 @@
+/// <reference types="vite/client" />
 import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Component, Query, Router } from "effect/ui";
 import { BrowserHost, BrowserRouter, HtmlHydrate } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
+import "peal-ui/lib/support/launcher";
 import { BrowserDomainLayer } from "#api/domain-ui.ts";
 import {
   AppRuntimeServicesLayer,

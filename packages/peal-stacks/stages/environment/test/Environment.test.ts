@@ -126,6 +126,7 @@ describe("who Access lets in", () => {
             policies: [callbacks],
             uris: [
               "sandbox.peal.social/api/channels/oauth",
+              "sandbox.peal.social/api/stripe/events",
               "sandbox.peal.social/api/auth/stripe/webhook",
               "sandbox.peal.social/api/stripe/meter-errors",
               "sandbox.peal.social/api/data-deletion",

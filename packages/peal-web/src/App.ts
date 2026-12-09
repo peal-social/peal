@@ -343,6 +343,7 @@ export const WorkspaceArea = Html.component({
     measurement: MeasurementSettingsSchema.pipe(Schema.NullOr, Schema.optionalKey),
     origin: Schema.String,
     route: AppRoute,
+    supportWebsiteId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     user: SessionUserSchema,
     workspaceId: Schema.String,
   }),
@@ -1044,6 +1045,7 @@ export const WorkspaceArea = Html.component({
                 sidebarCollapsed: model.sidebarCollapsed,
                 stoppingImpersonation: model.stoppingImpersonation,
                 supportUnread: model.supportUnread,
+                supportWebsiteId: h.props.supportWebsiteId ?? null,
                 switcherOpen: model.switcherOpen,
                 theme: model.theme,
                 tr,
@@ -1816,10 +1818,11 @@ export const App = Html.component({
       hasPassword: false,
       measurement: null,
       origin: "https://app.peal.social",
+      supportWebsiteId: null,
       user: null,
     }));
 
-    const { measurement, origin, user } = sessionState;
+    const { measurement, origin, supportWebsiteId, user } = sessionState;
     const locale = effectiveLocale(urlLocale, user);
     const tr = createTranslator(locale);
     const wsId = workspaceIdOf(route);
@@ -2170,6 +2173,7 @@ export const App = Html.component({
                 measurement: measurement ?? null,
                 origin,
                 route,
+                supportWebsiteId: supportWebsiteId ?? null,
                 user,
                 workspaceId: user.activeWorkspaceId,
               },
@@ -2252,6 +2256,7 @@ export const App = Html.component({
               measurement: measurement ?? null,
               origin,
               route,
+              supportWebsiteId: supportWebsiteId ?? null,
               user,
               workspaceId: wsId,
             },

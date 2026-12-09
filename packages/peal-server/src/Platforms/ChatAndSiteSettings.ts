@@ -59,11 +59,14 @@ export const slackSettings: Effect.Effect<SlackSettings | null, Config.ConfigErr
     const client = yield* oauthClientOf("SLACK");
     if (client === null) return null;
     const api = yield* apiUrl("SLACK_API_URL", defaultSlackApi);
+    const inboxMessages = yield* Config.String("PEAL_INBOX_MESSAGES").pipe(Config.withDefault(""));
+    const inbox = inboxMessages.split(",").some((name) => name.trim() === "slack");
     return {
       clientId: client.clientId,
       clientSecret: client.clientSecret,
       api,
       uploads: defaultSlackUploads,
+      inbox,
     };
   },
 );

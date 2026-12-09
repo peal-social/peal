@@ -46,6 +46,13 @@ export interface EnvironmentOutputs {
         readonly secretKey: Redacted.Redacted<string>;
       }
     | undefined;
+  readonly billing?:
+    | {
+        readonly portalConfiguration: string;
+        readonly webhookSecret: Redacted.Redacted<string> | undefined;
+        readonly meterWebhookSecret: Redacted.Redacted<string> | undefined;
+      }
+    | undefined;
 }
 
 /** The typed handle of the Environment stack (`yield* Environment.stage.sandbox`). */

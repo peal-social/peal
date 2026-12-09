@@ -42,6 +42,17 @@ export interface WebMeasurementInputs {
 }
 
 /**
+ * Runtime Crisp support chat setting forwarded to the `Web` service.
+ * Only emitted when `PEAL_CRISP_WEBSITE_ID` is non-empty.
+ */
+export const webSupportEnvironment = (
+  websiteId: Option.Option<string>,
+): Readonly<Record<string, string>> => {
+  const value = Option.isSome(websiteId) ? websiteId.value.trim() : "";
+  return value === "" ? {} : { PEAL_CRISP_WEBSITE_ID: value };
+};
+
+/**
  * Runtime PostHog measurement and relay settings forwarded to the `Web`
  * service. Only emitted when `PEAL_POSTHOG_WEB` or `PEAL_POSTHOG_SITE` is
  * enabled so stages without web measurement stay unchanged.
@@ -111,6 +122,9 @@ export const Web = (after?: Output.Output<unknown>) =>
         Effect.orDie,
       ),
     });
+    const supportEnv = webSupportEnvironment(
+      yield* Config.option(Config.String("PEAL_CRISP_WEBSITE_ID")).pipe(Effect.orDie),
+    );
     const projectId = Option.isSome(posthogProjectId) ? posthogProjectId.value.trim() : "";
     const hasCliKey =
       Option.isSome(posthogCliKey) && Redacted.value(posthogCliKey.value).trim() !== "";
@@ -144,6 +158,7 @@ export const Web = (after?: Output.Output<unknown>) =>
         OTEL_SERVICE_VERSION: release,
         ...(exportsTelemetry ? { OTEL_EXPORTER_OTLP_ENDPOINT: collectorUrl } : {}),
         ...measurementEnv,
+        ...supportEnv,
         // Its heap, within its share of the server (`Memory.ts`).
         NODE_OPTIONS: nodeMemoryOptions(budget, "web"),
       },

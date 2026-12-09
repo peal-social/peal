@@ -90,14 +90,18 @@ export default App.make(
       Output.evaluate(server.sshTarget, {}).pipe(Effect.orDie),
     ).pipe(Effect.provideService(StageSettingsOverride, stageSettings));
     const environment = yield* Environment.stage[kind];
-    // Typed media bucket credentials from Environment stack outputs, falling back
-    // behind any operator override already in ConfigProvider.
-    const [r2Endpoint, mediaBucket, mediaAccessKeyId, mediaSecretAccessKey] = yield* Effect.all([
-      Output.evaluate(environment.r2Endpoint, {}).pipe(Effect.orDie),
-      Output.evaluate(environment.media.bucket, {}).pipe(Effect.orDie),
-      Output.evaluate(environment.media.key.accessKeyId, {}).pipe(Effect.orDie),
-      Output.evaluate(environment.media.key.secretAccessKey, {}).pipe(Effect.orDie),
-    ]);
+    // Typed media bucket credentials and Stripe catalogue outputs from Environment
+    // stack outputs, falling back behind any operator override in ConfigProvider.
+    const [r2Endpoint, mediaBucket, mediaAccessKeyId, mediaSecretAccessKey, billing] =
+      yield* Effect.all([
+        Output.evaluate(environment.r2Endpoint, {}).pipe(Effect.orDie),
+        Output.evaluate(environment.media.bucket, {}).pipe(Effect.orDie),
+        Output.evaluate(environment.media.key.accessKeyId, {}).pipe(Effect.orDie),
+        Output.evaluate(environment.media.key.secretAccessKey, {}).pipe(Effect.orDie),
+        environment.billing === undefined
+          ? Effect.succeed(undefined)
+          : Output.evaluate(environment.billing, {}).pipe(Effect.orDie),
+      ]);
     const mediaDefaults = ConfigProvider.fromEnv({
       env: {
         PEAL_S3_ENDPOINT: r2Endpoint,
@@ -106,6 +110,17 @@ export default App.make(
         PEAL_S3_SECRET_ACCESS_KEY: Redacted.value(mediaSecretAccessKey),
         PEAL_S3_REGION: "auto",
         PEAL_S3_KEY_PREFIX: `app-stack-${kind}/`,
+        ...(billing === undefined
+          ? {}
+          : {
+              STRIPE_PORTAL_CONFIGURATION: billing.portalConfiguration,
+              ...(billing.webhookSecret === undefined
+                ? {}
+                : { STRIPE_WEBHOOK_SECRET: Redacted.value(billing.webhookSecret) }),
+              ...(billing.meterWebhookSecret === undefined
+                ? {}
+                : { STRIPE_METER_WEBHOOK_SECRET: Redacted.value(billing.meterWebhookSecret) }),
+            }),
       },
     });
     const currentConfig = yield* ConfigProvider.ConfigProvider;

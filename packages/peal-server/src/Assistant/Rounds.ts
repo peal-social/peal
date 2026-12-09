@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ownerOf } from "peal-ai/Letter";
-import { languageModelOf, Writer, writerOptions } from "peal-ai/Models";
+import { languageModelOf, withFallbackLanguageModel, Writer, writerOptions } from "peal-ai/Models";
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import type { Source } from "peal-domain-assistant/Request/Regime";
 import { RequestId } from "peal-domain-assistant/Request/Request.id";
@@ -103,10 +103,15 @@ export class ServerWriter extends Context.Service<
 export const ServerWriterLive = Layer.effect(
   ServerWriter,
   Effect.gen(function* () {
-    const { text } = yield* ServerModels;
+    const { text, textFallback } = yield* ServerModels;
     if (Option.isNone(text)) return Option.none<LanguageModel.LanguageModel>();
-    const built = yield* Layer.build(languageModelOf(text.value));
-    return Option.some(Context.get(built, LanguageModel.LanguageModel));
+    const primaryBuilt = yield* Layer.build(languageModelOf(text.value));
+    const primary = Context.get(primaryBuilt, LanguageModel.LanguageModel);
+    const fallbackOpt = textFallback ?? Option.none();
+    if (Option.isNone(fallbackOpt)) return Option.some(primary);
+    const fallbackBuilt = yield* Layer.build(languageModelOf(fallbackOpt.value));
+    const fallback = Context.get(fallbackBuilt, LanguageModel.LanguageModel);
+    return Option.some(withFallbackLanguageModel(primary, fallback));
   }),
 );
 
