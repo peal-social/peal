@@ -38,13 +38,15 @@ jobs:
   # Linux CLI installer check, root script tests & PR release/contract guards,
   # native `bun fmt` across all files, and typegen + n8n check.
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     env:
       ACTIONLINT_VERSION: 1.7.12
-      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ACTIONLINT_SHA256_X64: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ACTIONLINT_SHA256_ARM64: 325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6
       ZIZMOR_VERSION: 1.32.0
-      ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+      ZIZMOR_SHA256_X64: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+      ZIZMOR_SHA256_ARM64: cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,20 +73,31 @@ jobs:
           path: ~/.cache/ci-tools
           key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
       - name: Ensure actionlint and zizmor
+        env:
+          RUNNER_ARCH: ${{ runner.arch }}
         run: |
           mkdir -p "$HOME/.cache/ci-tools"
-          if [ ! -x "$HOME/.cache/ci-tools/actionlint" ]; then
+          if [ "$RUNNER_ARCH" = "ARM64" ]; then
+            actionlint="actionlint_${ACTIONLINT_VERSION}_linux_arm64.tar.gz"
+            actionlint_sha="$ACTIONLINT_SHA256_ARM64"
+            zizmor="zizmor-aarch64-unknown-linux-gnu.tar.gz"
+            zizmor_sha="$ZIZMOR_SHA256_ARM64"
+          else
             actionlint="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+            actionlint_sha="$ACTIONLINT_SHA256_X64"
+            zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+            zizmor_sha="$ZIZMOR_SHA256_X64"
+          fi
+          if [ ! -x "$HOME/.cache/ci-tools/actionlint" ]; then
             curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
               "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
-            echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
+            echo "$actionlint_sha  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
             tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$HOME/.cache/ci-tools" actionlint
           fi
           if [ ! -x "$HOME/.cache/ci-tools/zizmor" ]; then
-            zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
             curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
               "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
-            echo "$ZIZMOR_SHA256  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
+            echo "$zizmor_sha  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
             tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$HOME/.cache/ci-tools" zizmor
           fi
       - if: github.ref == 'refs/heads/main' && steps.ci-tools-cache.outputs.cache-hit != 'true'
@@ -132,7 +145,7 @@ jobs:
             plan_key: lint_stacks
             budget: 35
             node: "true"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -212,7 +225,7 @@ jobs:
           - part: packages
             plan_key: typecheck_packages
             budget: 55
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -275,7 +288,7 @@ jobs:
           - part: apps
             plan_key: build_apps
             budget: 40
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -341,7 +354,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["1/3", "2/3", "3/3"]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -405,7 +418,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     env:
       POSTGRES_IMAGE: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
@@ -485,7 +498,7 @@ jobs:
 
   # Documentation validation and docs script tests.
   test-docs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -512,15 +525,16 @@ jobs:
       - if: steps.plan.outputs.test_docs == 'true'
         run: bun scripts/ci-budget.ts --job="test-docs" --budget=20 -- bun nx run peal-docs:test
 
-  # SMT solver proofs (*.prove.test.ts), split across 3 parallel shards.
+  # SMT solver proofs (*.prove.test.ts), split across 5 parallel shards so
+  # `Period.return.prove.test.ts` runs isolated on its own runner.
   # Nightly runs also enable PEAL_PROVE_SLOW=1 (billing's forgiveness proof).
   test-prove:
     name: test prove (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/3", "2/3", "3/3"]
-    runs-on: ubuntu-latest
+        shard: ["1/5", "2/5", "3/5", "4/5", "5/5"]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -639,7 +653,7 @@ jobs:
             target: e2e
             shard: 4/4
             save: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
       FFMPEG_IMAGE: mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
@@ -693,7 +707,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - if: steps.plan.outputs.e2e == 'true'
         name: Ensure Chromium browser and shared libraries
         working-directory: packages/peal-e2e
@@ -714,7 +728,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       # Static ffprobe from Peal's pinned runtime image, cached across runs so
       # e2e never waits on apt-get install ffmpeg.
       - if: steps.plan.outputs.e2e == 'true'
@@ -776,7 +790,7 @@ jobs:
   # directly before setup (overlapping image pull/init with node_modules
   # restore and skipping Mailpit/stripe-mock that blog:smoke never reads).
   blog:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     env:
       POSTGRES_IMAGE: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
@@ -842,7 +856,7 @@ jobs:
   # against the server's local entry: packages/peal-n8n/e2e/n8n.mts.
   # Starts in parallel (no `needs: plan`).
   n8n:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -862,11 +876,28 @@ jobs:
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      # Overlap the ~500 MB n8nio/n8n image pull with workspace/cache setup so
+      # peal-n8n:e2e starts with the image already cached in dockerd.
+      - if: steps.plan.outputs.n8n == 'true'
+        name: Pre-pull n8n image
+        run: |
+          img="$(bun -e 'const s = await Bun.file("packages/peal-n8n/e2e/runtime.mts").text(); const m = s.match(/n8nio\/n8n:[^\s"'\'']+/); if (!m) process.exit(1); console.log(m[0]);')"
+          nohup docker pull --quiet "$img" </dev/null >"$RUNNER_TEMP/n8n-pull.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/n8n-pull.pid"
       - if: steps.plan.outputs.n8n == 'true'
         uses: ./.github/actions/setup
         with:
           bun: "false"
           nx-cache: build
+      - if: steps.plan.outputs.n8n == 'true'
+        name: Wait for n8n image pull
+        run: |
+          if [ -f "$RUNNER_TEMP/n8n-pull.pid" ]; then
+            pid="$(cat "$RUNNER_TEMP/n8n-pull.pid")"
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 0.25
+            done
+          fi
       - if: steps.plan.outputs.n8n == 'true'
         run: bun scripts/ci-budget.ts --job="n8n" --budget=75 -- bun nx run peal-n8n:e2e
 
@@ -890,7 +921,7 @@ jobs:
         blog,
         n8n,
       ]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 2
     steps:
       - run: |
