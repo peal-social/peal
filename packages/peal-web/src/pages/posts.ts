@@ -2464,7 +2464,7 @@ export const PostDetailPage = Html.component({
                         uiButton(h, {
                           className: "rounded-full",
                           disabled: model.submitting,
-                          onPress: PostDetailMsg.ClickedConfirmDelete(),
+                          onPress: PostDetailMsg.RequestedDelete(),
                           size: "xs",
                           variant: "destructive",
                         }).children(icon(h, Trash2, "size-3.5"), tr.t("Posts.Composer.discard")),

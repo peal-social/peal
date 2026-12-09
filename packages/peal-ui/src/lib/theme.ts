@@ -126,6 +126,16 @@ export interface ThemeChangeDetail {
   readonly resolved: ResolvedTheme;
 }
 
+const isThemeChangeDetail = (detail: unknown): detail is ThemeChangeDetail =>
+  typeof detail === "object" &&
+  detail !== null &&
+  "preference" in detail &&
+  "resolved" in detail &&
+  (detail.preference === "light" ||
+    detail.preference === "dark" ||
+    detail.preference === "system") &&
+  (detail.resolved === "light" || detail.resolved === "dark");
+
 export const subscribeTheme = (listener: (detail: ThemeChangeDetail) => void): (() => void) => {
   const notify = () => {
     const preference = getThemePreference();
@@ -134,7 +144,18 @@ export const subscribeTheme = (listener: (detail: ThemeChangeDetail) => void): (
     listener({ preference, resolved });
   };
 
-  const onCustom = () => {
+  const onCustom = (event: Event) => {
+    const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
+
+    if (isThemeChangeDetail(detail)) {
+      listener({
+        preference: detail.preference,
+        resolved: detail.resolved,
+      });
+
+      return;
+    }
+
     listener({
       preference: getThemePreference(),
       resolved: getResolvedTheme(),

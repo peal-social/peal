@@ -660,7 +660,7 @@ const uiTooltip = <Msg>(
               tooltip
                 .popup(
                   h.div
-                    .attr("data-slot", "tooltip-content")
+                    .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
                     .class(
                       "overlay-motion hairline bg-popover text-popover-foreground shadow-overlay inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ui-xs font-medium whitespace-nowrap",
                     ),

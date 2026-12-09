@@ -782,54 +782,56 @@ export const PartnerSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 })
               : uiSkeleton(h, "h-16 w-full"),
-          onSome: (snap) =>
-            Option.match(snap.state, {
-              onNone: () => uiEmptyState(h, { title: "Partner account not opened" }),
-              onSome: (state) =>
-                state._tag !== "Open"
-                  ? uiSettingsCard(
-                      h,
-                      uiSettingsCardBody(
-                        h,
-                        h.form
-                          .on("submit", () => PartnerSettingsMsg.SubmittedOpen(), {
-                            preventDefault: true,
-                          })
-                          .class("flex flex-wrap items-end gap-2")
-                          .children(
-                            h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
-                              h.label
-                                .attr("for", "partner-name")
-                                .class(labelClasses)
-                                .children("Partner display name"),
-                              uiInput(h, {
-                                id: "partner-name",
-                                onUpdate: (value) => PartnerSettingsMsg.ChangedName({ value }),
-                                required: true,
-                                type: "text",
-                                value: model.name,
-                              }),
-                            ),
-                            uiButton(h, {
-                              disabled: model.submitting,
-                              size: "sm",
-                              type: "submit",
-                            }).children("Open partner account"),
-                          ),
+          onSome: (snap) => {
+            const openState = Option.match(snap.state, {
+              onNone: () => null,
+              onSome: (state) => (state._tag === "Open" ? state : null),
+            });
+
+            return openState === null
+              ? uiSettingsCard(
+                  h,
+                  uiSettingsCardBody(
+                    h,
+                    h.form
+                      .on("submit", () => PartnerSettingsMsg.SubmittedOpen(), {
+                        preventDefault: true,
+                      })
+                      .class("flex flex-wrap items-end gap-2")
+                      .children(
+                        h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
+                          h.label
+                            .attr("for", "partner-name")
+                            .class(labelClasses)
+                            .children("Partner display name"),
+                          uiInput(h, {
+                            id: "partner-name",
+                            onUpdate: (value) => PartnerSettingsMsg.ChangedName({ value }),
+                            required: true,
+                            type: "text",
+                            value: model.name,
+                          }),
+                        ),
+                        uiButton(h, {
+                          disabled: model.submitting,
+                          size: "sm",
+                          type: "submit",
+                        }).children("Open partner account"),
                       ),
-                    )
-                  : uiSettingsCard(
-                      h,
-                      uiSettingsRow(
-                        h,
-                        {
-                          description: `${String(Object.keys(state.customers).length)} customer workspace(s)`,
-                          label: state.name,
-                        },
-                        uiBadge(h, "Active partner", "default"),
-                      ),
-                    ),
-            }),
+                  ),
+                )
+              : uiSettingsCard(
+                  h,
+                  uiSettingsRow(
+                    h,
+                    {
+                      description: `${String(Object.keys(openState.customers).length)} customer workspace(s)`,
+                      label: openState.name,
+                    },
+                    uiBadge(h, "Active partner", "default"),
+                  ),
+                );
+          },
         }),
         Option.match(AsyncResult.value(h.queries.partnerKeys), {
           onNone: () => null,
