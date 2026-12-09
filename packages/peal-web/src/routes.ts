@@ -485,6 +485,13 @@ export const unwrapLocaleRoute = (
   return { locale: "en", route };
 };
 
+/** HTTP status code for a matched route, returning 404 for English and French NotFound routes. */
+export const responseStatusFor = (route: AppRouteValue): number => {
+  const canonical = unwrapLocaleRoute(route).route;
+
+  return canonical._tag === "NotFound" || canonical._tag === "AdminNotFound" ? 404 : 200;
+};
+
 /** Wrap or unwrap a route to match the active locale (`"en"` or `"fr"`). */
 export const localizedRouteOf = (route: AppRouteValue, locale: Locale): AppRouteValue => {
   const canonical = unwrapLocaleRoute(route).route;

@@ -484,4 +484,68 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
         yield* setupPlay.expect(Locator.text("signed-out-flag")).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
+
+  it.effect(
+    "plainFrame locale switcher preserves the current page path instead of linking to /login",
+    () =>
+      Effect.gen(function* () {
+        const forgotPlay = yield* HtmlPlay.make(ForgotPasswordPage, { locale: "en" }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              TestHost.layer(),
+              Query.layer(),
+              openSignInSettings,
+              AuthRequestPasswordResetCommand.toLayer(Effect.succeed(unexpected)),
+            ),
+          ),
+        );
+
+        yield* forgotPlay
+          .expect(HtmlLocator.role("link", { name: "English" }))
+          .toHaveAttribute("href", "/forgot-password");
+        yield* forgotPlay
+          .expect(HtmlLocator.role("link", { name: "Français" }))
+          .toHaveAttribute("href", "/fr/forgot-password");
+
+        const devicePlay = yield* HtmlPlay.make(DevicePage, {
+          initialCode: null,
+          locale: "fr",
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              TestHost.layer(),
+              AuthApproveDeviceCommand.toLayer(Effect.succeed(unexpected)),
+            ),
+          ),
+        );
+
+        yield* devicePlay
+          .expect(HtmlLocator.role("link", { name: "English" }))
+          .toHaveAttribute("href", "/device");
+        yield* devicePlay
+          .expect(HtmlLocator.role("link", { name: "Français" }))
+          .toHaveAttribute("href", "/fr/device");
+
+        const CancelHost = Html.component({
+          message: Schema.Never,
+          model: Schema.Null,
+          name: "CancelLocaleHost",
+        }).make({
+          init: () => null,
+          update: {},
+          view: (h) => renderContractPage(h, { kind: "cancel", locale: "en", token: null }),
+        });
+
+        const cancelPlay = yield* HtmlPlay.make(CancelHost, {}).pipe(
+          Effect.provide(TestHost.layer()),
+        );
+
+        yield* cancelPlay
+          .expect(HtmlLocator.role("link", { name: "English" }))
+          .toHaveAttribute("href", "/cancel");
+        yield* cancelPlay
+          .expect(HtmlLocator.role("link", { name: "Français" }))
+          .toHaveAttribute("href", "/fr/cancel");
+      }).pipe(Effect.scoped),
+  );
 });

@@ -11,7 +11,7 @@ import { App } from "#App.ts";
 import { AuthService } from "#auth/service.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { BrowserStorage } from "#browser/storage.ts";
-import { AppRoute } from "#routes.ts";
+import { AppRoute, responseStatusFor } from "#routes.ts";
 
 // Per-request local Query.Cache, Toaster, and root Domain EffectUI layers (including
 // each Api's `Held` receipts Ref) so concurrent SSR renders never share cached
@@ -46,4 +46,5 @@ export default layerHttp(Root, {
   budget: "500 millis",
   document,
   routes: AppRoute,
+  status: (route) => responseStatusFor(route),
 }).pipe(Layer.provide(Services));

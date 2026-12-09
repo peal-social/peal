@@ -2123,7 +2123,7 @@ export const App = Html.component({
         case "NotFound": {
           return plainFrame(
             h,
-            { locale, title: tr.t("NotFoundPage.title") },
+            { locale, path: "/", title: tr.t("NotFoundPage.title") },
             h.div
               .class("flex flex-col gap-4")
               .children(
@@ -2143,7 +2143,11 @@ export const App = Html.component({
           if (sessionFailed) {
             return plainFrame(
               h,
-              { locale, title: tr.t("Metadata.title") },
+              {
+                locale,
+                path: route._tag === "CreateWorkspace" ? "/create" : "/",
+                title: tr.t("Metadata.title"),
+              },
               h.div.class("flex flex-col gap-4").children(
                 uiAlert(h, {
                   description: tr.t("Refusals.unknown"),
@@ -2223,7 +2227,7 @@ export const App = Html.component({
           if (sessionFailed) {
             return plainFrame(
               h,
-              { locale, title: tr.t("Metadata.title") },
+              { locale, path: AppRoute.print(route), title: tr.t("Metadata.title") },
               h.div.class("flex flex-col gap-4").children(
                 uiAlert(h, {
                   description: tr.t("Refusals.unknown"),
@@ -2244,7 +2248,7 @@ export const App = Html.component({
 
             return plainFrame(
               h,
-              { locale, title: tr.t("SignInPage.title") },
+              { locale, path: returnTo, title: tr.t("SignInPage.title") },
               h.div.class("flex flex-col gap-4").children(
                 uiAlert(h, {
                   description: tr.t("OAuth.signedOut"),
