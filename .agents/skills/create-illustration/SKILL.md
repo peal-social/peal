@@ -1,5 +1,5 @@
 ---
-name: empty-state-illustration
+name: create-illustration
 description: >-
   Design, build, visually verify, and wire animated flat 2:1 isometric SVG
   empty-state illustrations in packages/peal-ui and packages/peal-web matching
@@ -8,7 +8,7 @@ description: >-
   or extending uiEmptyState across workspace pages.
 ---
 
-# Peal Empty-State Illustrations (`empty-state-illustration`)
+# Peal Empty-State Illustrations (`create-illustration`)
 
 Use this skill to create or update Peal's animated flat architectural SVG empty-state illustrations so every workspace page shares one cohesive visual grammar, dual-theme token palette, and tactile motion cadence.
 
