@@ -151,6 +151,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description: "Shortened links created for posts, with click counts and destination URLs.",
       externalDocs: docsLink("/peal-creative/posts/published", "Short links"),
       override: tagLabel("Short links"),
     }),

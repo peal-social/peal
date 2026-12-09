@@ -51,15 +51,19 @@ export const SocialAccountStatusSchema = Schema.Literals([
 
 const socialAccountFields = {
   id: Schema.String,
-  /** The platform it is on: `mastodon`, `bluesky`, `linkedin`, a website's platform… */
-  platform: Schema.String,
-  /** How it signed in where a platform offers several ways (`linkedinPage`); null otherwise. */
-  login: Schema.NullOr(Schema.String),
+  platform: Schema.String.annotate({
+    description: "The platform it is on: `mastodon`, `bluesky`, `linkedin`, a website's platform…",
+  }),
+  login: Schema.NullOr(Schema.String).annotate({
+    description:
+      "How it signed in where a platform offers several ways (`linkedinPage`); null otherwise.",
+  }),
   handle: Schema.String,
   displayName: Schema.NullOr(Schema.String),
   avatarUrl: Schema.NullOr(Schema.String),
-  /** The name the workspace calls it by, never sent anywhere; null for none. */
-  label: Schema.NullOr(Schema.String),
+  label: Schema.NullOr(Schema.String).annotate({
+    description: "The name the workspace calls it by, never sent anywhere; null for none.",
+  }),
   status: SocialAccountStatusSchema,
 };
 
@@ -69,10 +73,12 @@ export const SocialAccountSchema = Schema.Struct(socialAccountFields).annotate({
 
 export const SocialAccountDetailsSchema = Schema.Struct({
   ...socialAccountFields,
-  /** The permissions the platform granted. */
-  scopes: Schema.Array(Schema.String),
-  /** When its token runs out unless it is renewed; null when it does not. */
-  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  scopes: Schema.Array(Schema.String).annotate({
+    description: "The permissions the platform granted.",
+  }),
+  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When its token runs out unless it is renewed; null when it does not.",
+  }),
   connectedAt: Schema.NullOr(Schema.DateTimeUtc),
 }).annotate({ identifier: "SocialAccountDetails" });
 
@@ -88,8 +94,10 @@ export const RenameSchema = Schema.Struct({
 
 export const SocialAccountDefaultsSchema = Schema.Struct({
   socialAccountId: Schema.String,
-  /** Saved platform-specific default options for new posts on this social account; null when none are kept. */
-  options: Schema.NullOr(TargetOptionsSchema),
+  options: Schema.NullOr(TargetOptionsSchema).annotate({
+    description:
+      "Saved platform-specific default options for new posts on this social account; null when none are kept.",
+  }),
 }).annotate({ identifier: "SocialAccountDefaults" });
 
 export const SetSocialAccountDefaultsSchema = Schema.Struct({
@@ -98,20 +106,24 @@ export const SetSocialAccountDefaultsSchema = Schema.Struct({
 }).annotate({ identifier: "SetSocialAccountDefaults" });
 
 export const SetSocialAccountMessagesSchema = Schema.Struct({
-  /** `true` to turn direct message ingestion and replies on; `false` to turn them off and forget stored conversations. */
-  enabled: Schema.Boolean,
+  enabled: Schema.Boolean.annotate({
+    description:
+      "`true` to turn direct message ingestion and replies on; `false` to turn them off and forget stored conversations.",
+  }),
 }).annotate({
   identifier: "SetSocialAccountMessages",
   description: "Request body for turning direct messages on or off for a social account.",
 });
 
 export const SocialAccountMessagesStatusSchema = Schema.Struct({
-  /** The connected social account id. */
-  socialAccountId: Schema.String,
-  /** Whether direct messages are currently turned on for this social account. */
-  enabled: Schema.Boolean,
-  /** When Peal next reads direct messages for this social account; null when turned off. */
-  nextReadAt: Schema.NullOr(Schema.DateTimeUtc),
+  socialAccountId: Schema.String.annotate({ description: "The connected social account id." }),
+  enabled: Schema.Boolean.annotate({
+    description: "Whether direct messages are currently turned on for this social account.",
+  }),
+  nextReadAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description:
+      "When Peal next reads direct messages for this social account; null when turned off.",
+  }),
 }).annotate({
   identifier: "SocialAccountMessagesStatus",
   description: "Direct messaging opt-in state for a connected social account.",
@@ -126,22 +138,32 @@ export const SocialAccountHealthSchema = Schema.Struct({
   platform: Schema.String,
   handle: Schema.String,
   status: SocialAccountStatusSchema,
-  /** True when the account is active, its token is valid, and all required publishing scopes are present. */
-  healthy: Schema.Boolean,
-  /** False when the token was rejected or expired and the account must be reconnected. */
-  tokenValid: Schema.Boolean,
-  /** When the current token runs out unless renewed; null when lasting. */
-  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Whether Peal renews the token automatically before `tokenExpiresAt`. */
-  tokenRenews: Schema.Boolean,
-  /** OAuth scopes granted to this account. */
-  scopes: Schema.Array(Schema.String),
-  /** Required publishing scopes missing from `scopes`, if any. */
-  missingScopes: Schema.Array(Schema.String),
-  /** Whether the account needs to be reconnected on its platform. */
-  reconnectNeeded: Schema.Boolean,
-  /** Why reconnection is needed (`tokenRejected` or `tokenExpired`); null otherwise. */
-  reconnectReason: Schema.NullOr(ReconnectReasonSchema),
+  healthy: Schema.Boolean.annotate({
+    description:
+      "True when the account is active, its token is valid, and all required publishing scopes are present.",
+  }),
+  tokenValid: Schema.Boolean.annotate({
+    description:
+      "False when the token was rejected or expired and the account must be reconnected.",
+  }),
+  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When the current token runs out unless renewed; null when lasting.",
+  }),
+  tokenRenews: Schema.Boolean.annotate({
+    description: "Whether Peal renews the token automatically before `tokenExpiresAt`.",
+  }),
+  scopes: Schema.Array(Schema.String).annotate({
+    description: "OAuth scopes granted to this account.",
+  }),
+  missingScopes: Schema.Array(Schema.String).annotate({
+    description: "Required publishing scopes missing from `scopes`, if any.",
+  }),
+  reconnectNeeded: Schema.Boolean.annotate({
+    description: "Whether the account needs to be reconnected on its platform.",
+  }),
+  reconnectReason: Schema.NullOr(ReconnectReasonSchema).annotate({
+    description: "Why reconnection is needed (`tokenRejected` or `tokenExpired`); null otherwise.",
+  }),
 }).annotate({ identifier: "SocialAccountHealth" });
 
 export const SocialAccountHealthListSchema = Schema.Struct({
@@ -169,23 +191,32 @@ export const ExternalPostSchema = Schema.Struct({
 
 export const ExternalPostPageSchema = Schema.Struct({
   items: Schema.Array(ExternalPostSchema),
-  /** Opaque platform cursor for the next page; null when there are no more posts. */
-  nextCursor: Schema.NullOr(Schema.String),
+  nextCursor: Schema.NullOr(Schema.String).annotate({
+    description: "Opaque platform cursor for the next page; null when there are no more posts.",
+  }),
 }).annotate({ identifier: "ExternalPostPage" });
 
 export const ExternalPostsQuerySchema = Schema.Struct({
-  /** Maximum number of recent posts to return (1 to 50; 20 by default). */
   limit: Schema.optionalKey(
-    Schema.FiniteFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 50 })),
+    Schema.FiniteFromString.check(
+      Schema.isInt(),
+      Schema.isBetween({ minimum: 1, maximum: 50 }),
+    ).annotate({
+      description: "Maximum number of recent posts to return (1 to 50; 20 by default).",
+    }),
   ),
-  /** Platform pagination cursor returned by the previous page's `nextCursor`. */
-  cursor: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
+  cursor: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).annotate({
+      description: "Platform pagination cursor returned by the previous page's `nextCursor`.",
+    }),
+  ),
 }).annotate({ identifier: "ExternalPostsQuery" });
 
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
-const accountsDocs = (label: string) =>
+const accountsDocs = (label: string, description: string) =>
   OpenApi.annotations({
+    description,
     externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
     override: tagLabel(label),
   });
@@ -381,7 +412,12 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
       }),
     ),
   )
-  .annotateMerge(accountsDocs("Social accounts"))
+  .annotateMerge(
+    accountsDocs(
+      "Social accounts",
+      "The accounts a workspace has connected on each platform. List them to get the ids a post targets, check that each can still publish, and rename, turn off or disconnect one.",
+    ),
+  )
   .prefix("/api/v1/social-accounts") {}
 
 export const ConnectLinkStatusSchema = Schema.Literals([
@@ -394,27 +430,45 @@ export const ConnectLinkStatusSchema = Schema.Literals([
 });
 
 export const ConnectLinkSchema = Schema.Struct({
-  /** The link's id: the SHA-256 of the token in its address, which Peal never keeps. */
-  id: Schema.String,
+  id: Schema.String.annotate({
+    description: "The link's id: the SHA-256 of the token in its address, which Peal never keeps.",
+  }),
   status: ConnectLinkStatusSchema,
-  /** The platforms it connects an account of. */
-  platforms: Schema.Array(Schema.String),
-  /** Those it connected one of already. */
-  connectedPlatforms: Schema.Array(Schema.String),
-  /** The social accounts it connected. */
-  socialAccountIds: Schema.Array(Schema.String),
-  /** The social account it connects again, for a link made to reconnect one; null otherwise. */
-  socialAccountId: Schema.NullOr(Schema.String),
+  platforms: Schema.Array(Schema.String).annotate({
+    description: "The platforms it connects an account of.",
+  }),
+  connectedPlatforms: Schema.Array(Schema.String).annotate({
+    description: "Those it connected one of already.",
+  }),
+  socialAccountIds: Schema.Array(Schema.String).annotate({
+    description: "The social accounts it connected.",
+  }),
+  socialAccountId: Schema.NullOr(Schema.String).annotate({
+    description:
+      "The social account it connects again, for a link made to reconnect one; null otherwise.",
+  }),
   expiresAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "ConnectLink" });
 
 export const NewConnectLinkSchema = Schema.Struct({
-  /** The platforms whose accounts the link connects, one each. */
-  platforms: Schema.NonEmptyArray(Schema.String),
-  /** A social account to connect again instead, as when its token stopped working. */
-  socialAccountId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  /** How the platform's account signs in where it offers several ways (`linkedinPage`). */
-  login: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  platforms: Schema.NonEmptyArray(Schema.String).annotate({
+    description: "The platforms whose accounts the link connects, one each.",
+  }),
+  socialAccountId: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description: "A social account to connect again instead, as when its token stopped working.",
+    }),
+    Schema.optionalKey,
+  ),
+  login: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description:
+        "How the platform's account signs in where it offers several ways (`linkedinPage`).",
+    }),
+    Schema.optionalKey,
+  ),
   hours: Schema.optionalKey(
     Schema.Int.check(
       Schema.isBetween({ minimum: minConnectLinkHours, maximum: maxConnectLinkHours }),
@@ -422,15 +476,23 @@ export const NewConnectLinkSchema = Schema.Struct({
       description: `How long the link can be used, ${minConnectLinkHours} to ${maxConnectLinkHours} hours; ${defaultConnectLinkHours} (a week) by default.`,
     }),
   ),
-  /** Where the link's page sends its holder once done: an address the server trusts. */
-  returnUrl: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  returnUrl: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Where the link's page sends its holder once done: an address the server trusts.",
+    }),
+    Schema.optionalKey,
+  ),
   locale: Schema.Literals(["en", "fr"]).pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "NewConnectLink" });
 
 export const CreatedConnectLinkSchema = Schema.Struct({
   id: Schema.String,
-  /** The address to give the account's owner. It holds the token, shown this once: keep it as a secret. */
-  url: Schema.String,
+  url: Schema.String.annotate({
+    description:
+      "The address to give the account's owner. It holds the token, shown this once: keep it as a secret.",
+  }),
   expiresAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "CreatedConnectLink" });
 
@@ -501,5 +563,10 @@ export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
       }),
     ),
   )
-  .annotateMerge(accountsDocs("Connect links"))
+  .annotateMerge(
+    accountsDocs(
+      "Connect links",
+      "Short-lived links you can send to a client or teammate so they connect their own social account without signing in to Peal.",
+    ),
+  )
   .prefix("/api/v1/connect-links") {}

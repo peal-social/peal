@@ -25,46 +25,61 @@ export class OAuthAppNotFound extends Schema.TaggedError<OAuthAppNotFound>()(
 /** Metadata for a workspace's bring-your-own OAuth application. Never contains `clientSecret`. */
 export const OAuthAppSchema = Schema.Struct({
   id: Schema.String,
-  /** Platform this OAuth application is registered with (e.g. `youtube`, `pinterest`, `slack`, `x`, `linkedin`). */
-  platform: Schema.String,
-  /** Display label for this OAuth application in the workspace. */
-  name: Schema.String,
-  /** Public OAuth client identifier. */
-  clientId: Schema.String,
-  /** Optional default OAuth callback URL registered on the app; null uses Peal's callback URL unless overridden at connect time. */
-  redirectUri: Schema.NullOr(Schema.String),
-  /** Optional default OAuth scopes requested when connecting with this app; empty uses the platform's defaults. */
-  scopes: Schema.Array(Schema.String),
+  platform: Schema.String.annotate({
+    description:
+      "Platform this OAuth application is registered with (e.g. `youtube`, `pinterest`, `slack`, `x`, `linkedin`).",
+  }),
+  name: Schema.String.annotate({
+    description: "Display label for this OAuth application in the workspace.",
+  }),
+  clientId: Schema.String.annotate({ description: "Public OAuth client identifier." }),
+  redirectUri: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Optional default OAuth callback URL registered on the app; null uses Peal's callback URL unless overridden at connect time.",
+  }),
+  scopes: Schema.Array(Schema.String).annotate({
+    description:
+      "Optional default OAuth scopes requested when connecting with this app; empty uses the platform's defaults.",
+  }),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "OAuthApp" });
 
 export const CreateOAuthAppSchema = Schema.Struct({
-  /** Platform this OAuth application belongs to. */
-  platform: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-  /** Friendly name to identify this app in the workspace. */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-  /** OAuth client ID issued by the platform's developer portal. */
-  clientId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
-  /** OAuth client secret issued by the platform. Encrypted at rest and never returned by any API endpoint. */
-  clientSecret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
-  /** Optional default HTTPS redirect URI registered on this app. */
+  platform: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).annotate({
+    description: "Platform this OAuth application belongs to.",
+  }),
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).annotate({
+    description: "Friendly name to identify this app in the workspace.",
+  }),
+  clientId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).annotate({
+    description: "OAuth client ID issued by the platform's developer portal.",
+  }),
+  clientSecret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)).annotate({
+    description:
+      "OAuth client secret issued by the platform. Encrypted at rest and never returned by any API endpoint.",
+  }),
   redirectUri: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).pipe(
     Schema.NullOr,
+    Schema.annotate({ description: "Optional default HTTPS redirect URI registered on this app." }),
     Schema.optionalKey,
   ),
-  /** Optional custom OAuth scopes to request by default when connecting accounts with this app. */
   scopes: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
     .check(Schema.isMaxLength(50))
+    .annotate({
+      description:
+        "Optional custom OAuth scopes to request by default when connecting accounts with this app.",
+    })
     .pipe(Schema.optionalKey),
 }).annotate({ identifier: "CreateOAuthApp" });
 
 export const UpdateOAuthAppSchema = Schema.Struct({
   name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
   clientId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
-  /** Optional replacement client secret (encrypted at rest and never returned). */
   clientSecret: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)).annotate({
+      description: "Optional replacement client secret (encrypted at rest and never returned).",
+    }),
   ),
   redirectUri: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).pipe(
     Schema.NullOr,
@@ -77,6 +92,8 @@ export const UpdateOAuthAppSchema = Schema.Struct({
 
 const oauthAppId = { oauthAppId: Schema.String };
 const docs = OpenApi.annotations({
+  description:
+    "Your own platform OAuth apps (client id and secret) so users see your product name when they connect accounts.",
   externalDocs: docsLink("/peal-creative/channels", "OAuth applications"),
   override: tagLabel("OAuth apps"),
 });

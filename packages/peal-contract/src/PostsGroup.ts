@@ -75,8 +75,9 @@ const text = Schema.String.check(Schema.isMaxLength(maxTextLength));
 const mediaIds = Schema.Array(Schema.String).check(Schema.isMaxLength(maxMediaPerPart));
 
 export const InlineMediaUrlSchema = Schema.Struct({
-  /** Public HTTPS address to import into the workspace and attach to the post part. */
-  url: Schema.String.check(Schema.isMaxLength(2048)),
+  url: Schema.String.check(Schema.isMaxLength(2048)).annotate({
+    description: "Public HTTPS address to import into the workspace and attach to the post part.",
+  }),
   fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
   altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2000))),
 }).annotate({ identifier: "InlineMediaUrl" });
@@ -85,25 +86,41 @@ const mediaUrls = Schema.Array(InlineMediaUrlSchema).check(Schema.isMaxLength(ma
 
 export const PartSchema = Schema.Struct({
   text,
-  /** The files the part shows, by id (or public `https://` URLs when creating a post), in order. */
-  media: Schema.optionalKey(mediaIds),
-  /** Public HTTPS media URLs to import transparently and attach after `media` when creating a post. */
-  mediaUrls: Schema.optionalKey(mediaUrls),
-  /** How long after the part before it went live this one goes, in seconds; 0 by default. */
-  delaySeconds: Schema.optionalKey(
-    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxDelaySeconds })),
+  media: Schema.optionalKey(
+    mediaIds.annotate({
+      description:
+        "The files the part shows, by id (or public `https://` URLs when creating a post), in order.",
+    }),
   ),
-  /** A text, and files, of its own on some social accounts. */
+  mediaUrls: Schema.optionalKey(
+    mediaUrls.annotate({
+      description:
+        "Public HTTPS media URLs to import transparently and attach after `media` when creating a post.",
+    }),
+  ),
+  delaySeconds: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxDelaySeconds })).annotate({
+      description:
+        "How long after the part before it went live this one goes, in seconds; 0 by default.",
+    }),
+  ),
   overrides: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({ socialAccountId: Schema.String, text, media: Schema.optionalKey(mediaIds) }),
-    ).check(Schema.isMaxLength(maxTargets)),
+    )
+      .check(Schema.isMaxLength(maxTargets))
+      .annotate({ description: "A text, and files, of its own on some social accounts." }),
   ),
-  /** What each file shows, for people who cannot see it, for this post only. */
   altTexts: Schema.Struct({
     mediaId: Schema.String,
     text: Schema.String.check(Schema.isMaxLength(5000)),
-  }).pipe(Schema.Array, Schema.optionalKey),
+  }).pipe(
+    Schema.Array,
+    Schema.annotate({
+      description: "What each file shows, for people who cannot see it, for this post only.",
+    }),
+    Schema.optionalKey,
+  ),
 }).annotate({ identifier: "PostPart" });
 
 export const PollSchema = Schema.Struct({
@@ -113,8 +130,12 @@ export const PollSchema = Schema.Struct({
 }).annotate({ identifier: "Poll" });
 
 export const ContentSchema = Schema.Struct({
-  /** The post first, then each part that follows it on the platform (a thread, a first comment). */
-  parts: Schema.Array(PartSchema).check(Schema.isMinLength(1), Schema.isMaxLength(maxParts)),
+  parts: Schema.Array(PartSchema)
+    .check(Schema.isMinLength(1), Schema.isMaxLength(maxParts))
+    .annotate({
+      description:
+        "The post first, then each part that follows it on the platform (a thread, a first comment).",
+    }),
   /** A poll the first part asks, on the platforms that take one. */
   poll: Schema.optionalKey(PollSchema),
 }).annotate({ identifier: "PostContent" });
@@ -135,10 +156,12 @@ export const TargetScheduleSchema = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("wallClock"),
-    /** `2026-12-24` */
-    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
-    /** `09:30` */
-    time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
+    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).annotate({
+      description: "`2026-12-24`",
+    }),
+    time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)).annotate({
+      description: "`09:30`",
+    }),
     timeZone,
   }),
 ]).annotate({
@@ -169,23 +192,41 @@ export const ScheduleSchema = Schema.Union([
     type: Schema.Literal("at"),
     at: Schema.DateTimeUtc,
     timeZone: Schema.optionalKey(timeZone),
-    /** A queue whose time this is, which the post then holds; pass `null` to detach from a queue. */
-    queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    queueId: Schema.String.pipe(
+      Schema.NullOr,
+      Schema.annotate({
+        description:
+          "A queue whose time this is, which the post then holds; pass `null` to detach from a queue.",
+      }),
+      Schema.optionalKey,
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("wallClock"),
-    /** `2026-12-24` */
-    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)),
-    /** `09:30` */
-    time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
+    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).annotate({
+      description: "`2026-12-24`",
+    }),
+    time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)).annotate({
+      description: "`09:30`",
+    }),
     timeZone,
-    /** A queue whose time this is, which the post then holds; pass `null` to detach from a queue. */
-    queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    queueId: Schema.String.pipe(
+      Schema.NullOr,
+      Schema.annotate({
+        description:
+          "A queue whose time this is, which the post then holds; pass `null` to detach from a queue.",
+      }),
+      Schema.optionalKey,
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("nextSlot"),
-    /** The queue whose next free time to take; omit to use the workspace's default queue. */
-    queueId: Schema.optionalKey(Schema.String),
+    queueId: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          "The queue whose next free time to take; omit to use the workspace's default queue.",
+      }),
+    ),
   }),
 ]).annotate({
   identifier: "Schedule",
@@ -198,8 +239,12 @@ export const NewPostSchema = Schema.Struct({
   targets,
   /** When it goes out; without one the post is a draft. */
   schedule: Schema.optionalKey(ScheduleSchema),
-  /** Send it even if another post sends the same content to one of its social accounts within 23 hours. */
-  allowDuplicate: Schema.optionalKey(Schema.Boolean),
+  allowDuplicate: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Send it even if another post sends the same content to one of its social accounts within 23 hours.",
+    }),
+  ),
   /** Optional evergreen recycling rule to start immediately for this scheduled post. */
   recycling: InlineRecyclingSchema.pipe(Schema.optionalKey),
 }).annotate({ identifier: "NewPost" });
@@ -207,14 +252,20 @@ export const NewPostSchema = Schema.Struct({
 export const EditPostSchema = Schema.Struct({
   content: ContentSchema,
   targets,
-  /**
-   * Optional schedule update: provide a `Schedule` to move or schedule the post atomically (pass `queueId: null`
-   * on `at`/`wallClock` to detach from a queue), pass `null` to unschedule back to draft while editing, or omit
-   * to keep the post's current schedule (or draft status).
-   */
-  schedule: ScheduleSchema.pipe(Schema.NullOr, Schema.optionalKey),
-  /** Send it even if another post sends the same content to one of its social accounts within 23 hours. */
-  allowDuplicate: Schema.optionalKey(Schema.Boolean),
+  schedule: ScheduleSchema.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Optional schedule update: provide a `Schedule` to move or schedule the post atomically (pass `queueId: null` on `at`/`wallClock` to detach from a queue), pass `null` to unschedule back to draft while editing, or omit to keep the post's current schedule (or draft status).",
+    }),
+    Schema.optionalKey,
+  ),
+  allowDuplicate: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Send it even if another post sends the same content to one of its social accounts within 23 hours.",
+    }),
+  ),
 }).annotate({
   identifier: "EditPost",
 });
@@ -263,36 +314,48 @@ export const TargetSchema = Schema.Struct({
   id: Schema.String,
   socialAccountId: Schema.String,
   options: Schema.NullOr(TargetOptionsSchema),
-  /** Effective UTC instant when this target publishes (its override when set, else the post's `scheduledAt`); `null` on a draft without a target override. */
-  scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Effective IANA time zone for this target's schedule; `null` on a draft without a target override. */
-  timeZone: Schema.NullOr(Schema.String),
+  scheduledAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description:
+      "Effective UTC instant when this target publishes (its override when set, else the post's `scheduledAt`); `null` on a draft without a target override.",
+  }),
+  timeZone: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Effective IANA time zone for this target's schedule; `null` on a draft without a target override.",
+  }),
   status: TargetStatusSchema,
   publishedAt: Schema.NullOr(Schema.DateTimeUtc),
   platformPostId: Schema.NullOr(Schema.String),
   permalink: Schema.NullOr(Schema.String),
-  /** Why it did not go out, when it failed (`tokenExpired`, `contentRejected`…). */
-  failureReason: Schema.NullOr(Schema.String),
-  /** The platform's own code for a failure, when it gave one. */
-  failureCode: Schema.NullOr(Schema.String),
-  /** Why its outcome is not known, while unconfirmed (`noResponse`…). */
-  unconfirmedReason: Schema.NullOr(Schema.String),
-  /** The parts live on the platform. */
-  liveParts: Schema.Array(LivePartSchema),
-  /** Whether it may be sent again. */
-  retryable: Schema.Boolean,
-  /** When it was deleted from the platform, or last edited there. */
-  removedAt: Schema.NullOr(Schema.DateTimeUtc),
+  failureReason: Schema.NullOr(Schema.String).annotate({
+    description: "Why it did not go out, when it failed (`tokenExpired`, `contentRejected`…).",
+  }),
+  failureCode: Schema.NullOr(Schema.String).annotate({
+    description: "The platform's own code for a failure, when it gave one.",
+  }),
+  unconfirmedReason: Schema.NullOr(Schema.String).annotate({
+    description: "Why its outcome is not known, while unconfirmed (`noResponse`…).",
+  }),
+  liveParts: Schema.Array(LivePartSchema).annotate({
+    description: "The parts live on the platform.",
+  }),
+  retryable: Schema.Boolean.annotate({ description: "Whether it may be sent again." }),
+  removedAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When it was deleted from the platform, or last edited there.",
+  }),
   editedAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Whether the post is pinned on its platform (`null` when never changed via Peal). */
-  pinned: Schema.NullOr(Schema.Boolean),
-  /** Whether comments are enabled on its platform (`null` when never changed via Peal). */
-  commentsEnabled: Schema.NullOr(Schema.Boolean),
+  pinned: Schema.NullOr(Schema.Boolean).annotate({
+    description: "Whether the post is pinned on its platform (`null` when never changed via Peal).",
+  }),
+  commentsEnabled: Schema.NullOr(Schema.Boolean).annotate({
+    description:
+      "Whether comments are enabled on its platform (`null` when never changed via Peal).",
+  }),
 }).annotate({ identifier: "PostTarget" });
 
 export const ApprovalRequestSchema = Schema.Struct({
-  /** Name it, with `subjectHash`, to approve or reject what the reviewer was shown. */
-  requestId: Schema.String,
+  requestId: Schema.String.annotate({
+    description: "Name it, with `subjectHash`, to approve or reject what the reviewer was shown.",
+  }),
   subjectHash: Schema.String,
   requestedBy: Schema.String,
 }).annotate({ identifier: "ApprovalRequest" });
@@ -301,22 +364,29 @@ export const PostSchema = Schema.Struct({
   id: Schema.String,
   status: PostStatusSchema,
   result: Schema.NullOr(PostResultSchema),
-  /** When it goes or went out; null for a draft. */
-  scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
+  scheduledAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When it goes or went out; null for a draft.",
+  }),
   timeZone: Schema.NullOr(Schema.String),
   content: ContentSchema,
   targets: Schema.Array(TargetSchema),
-  /** The approval it waits for; null unless `pendingApproval`. */
-  approval: Schema.NullOr(ApprovalRequestSchema),
+  approval: Schema.NullOr(ApprovalRequestSchema).annotate({
+    description: "The approval it waits for; null unless `pendingApproval`.",
+  }),
   authorId: Schema.NullOr(Schema.String),
-  /** Raised each time the post gets a time or loses one. */
-  revision: Schema.Int,
+  revision: Schema.Int.annotate({
+    description: "Raised each time the post gets a time or loses one.",
+  }),
 }).annotate({ identifier: "Post" });
 
 export const CreatedPostSchema = Schema.Struct({
   ...PostSchema.fields,
-  /** Recycling rule id created inline with this post, when `recycling` was requested on creation. */
-  recyclingRuleId: Schema.optionalKey(Schema.String),
+  recyclingRuleId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Recycling rule id created inline with this post, when `recycling` was requested on creation.",
+    }),
+  ),
 }).annotate({ identifier: "CreatedPost" });
 
 export const PostItemSchema = Schema.Struct({
@@ -339,50 +409,82 @@ export const DecisionSchema = Schema.Struct({
 }).annotate({ identifier: "ApprovalDecision" });
 
 export const ConfirmSchema = Schema.Struct({
-  /** Whether the post is live on the platform. */
-  found: Schema.Boolean,
+  found: Schema.Boolean.annotate({ description: "Whether the post is live on the platform." }),
   platformPostId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   permalink: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "ConfirmTarget" });
 
 export const LiveEditSchema = Schema.Struct({
-  /** The part's place in the post, from 0. */
-  part: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  part: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+    description: "The part's place in the post, from 0.",
+  }),
   text,
 }).annotate({ identifier: "LiveEdit" });
 
 export const CommentsEnabledSchema = Schema.Struct({
-  /** Whether comments are allowed on the published post. */
-  enabled: Schema.Boolean,
+  enabled: Schema.Boolean.annotate({
+    description: "Whether comments are allowed on the published post.",
+  }),
 }).annotate({ identifier: "CommentsEnabled" });
 
 export const TargetMetadataSchema = Schema.Struct({
-  /** New title (e.g. YouTube video title or Pinterest Pin title). */
-  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
-  /** New description (e.g. YouTube video description or Pinterest Pin description). */
-  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
-  /** Replacement tag list (YouTube). */
+  title: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(200)).annotate({
+      description: "New title (e.g. YouTube video title or Pinterest Pin title).",
+    }),
+  ),
+  description: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(5000)).annotate({
+      description: "New description (e.g. YouTube video description or Pinterest Pin description).",
+    }),
+  ),
   tags: Schema.Array(Schema.String.check(Schema.isMaxLength(100)))
     .check(Schema.isMaxLength(50))
+    .annotate({ description: "Replacement tag list (YouTube)." })
     .pipe(Schema.optionalKey),
-  /** YouTube video category id (from `youtubeVideoCategories` lookup). */
-  categoryId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
-  /** Video visibility (YouTube). */
-  privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
-  /** Playlist id to add the video to (YouTube). */
-  playlistId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
-  /** Self-declared made-for-kids flag (YouTube). */
-  madeForKids: Schema.optionalKey(Schema.Boolean),
-  /** Whether the video may be embedded on external sites (YouTube). */
-  embeddable: Schema.optionalKey(Schema.Boolean),
-  /** Default metadata language tag (YouTube). */
-  defaultLanguage: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
-  /** Destination Pinterest board id. */
-  boardId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
-  /** Destination Pinterest board section id. */
-  boardSectionId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
-  /** Destination URL on a Pinterest Pin. */
-  link: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+  categoryId: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(32)).annotate({
+      description: "YouTube video category id (from `youtubeVideoCategories` lookup).",
+    }),
+  ),
+  privacy: Schema.optionalKey(
+    Schema.Literals(["public", "unlisted", "private"]).annotate({
+      description: "Video visibility (YouTube).",
+    }),
+  ),
+  playlistId: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(128)).annotate({
+      description: "Playlist id to add the video to (YouTube).",
+    }),
+  ),
+  madeForKids: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: "Self-declared made-for-kids flag (YouTube)." }),
+  ),
+  embeddable: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "Whether the video may be embedded on external sites (YouTube).",
+    }),
+  ),
+  defaultLanguage: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(32)).annotate({
+      description: "Default metadata language tag (YouTube).",
+    }),
+  ),
+  boardId: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(64)).annotate({
+      description: "Destination Pinterest board id.",
+    }),
+  ),
+  boardSectionId: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(64)).annotate({
+      description: "Destination Pinterest board section id.",
+    }),
+  ),
+  link: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2048)).annotate({
+      description: "Destination URL on a Pinterest Pin.",
+    }),
+  ),
 }).annotate({ identifier: "TargetMetadataUpdate" });
 
 export const PostTagsSchema = Schema.Struct({
@@ -396,13 +498,20 @@ export const ApprovalsSchema = Schema.Struct({
 }).annotate({ identifier: "ApprovalSettings" });
 
 export const BulkImportSchema = Schema.Struct({
-  /** Full CSV text with columns `text`, `social_accounts`, `at`, and optional `media`, `time_zone`, `allow_duplicate`, `idempotency_key`. Up to 100 rows. */
-  csv: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxImportLength)),
-  /** When true, checks every row without creating posts or recording an import. */
-  dryRun: Schema.optionalKey(Schema.Boolean),
-  /** Optional explicit import idempotency key (defaults to `Idempotency-Key` header or a fresh key). */
+  csv: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxImportLength)).annotate({
+    description:
+      "Full CSV text with columns `text`, `social_accounts`, `at`, and optional `media`, `time_zone`, `allow_duplicate`, `idempotency_key`. Up to 100 rows.",
+  }),
+  dryRun: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "When true, checks every row without creating posts or recording an import.",
+    }),
+  ),
   importKey: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)).annotate({
+      description:
+        "Optional explicit import idempotency key (defaults to `Idempotency-Key` header or a fresh key).",
+    }),
   ),
 }).annotate({ identifier: "BulkImport" });
 
@@ -488,6 +597,8 @@ const scheduling = [
 ];
 
 const postsDocs = OpenApi.annotations({
+  description:
+    "Draft, schedule, publish, edit, unpublish and bulk-import posts across connected social accounts.",
   externalDocs: docsLink("/peal-api/posting", "Posting through the API"),
   override: tagLabel("Posts"),
 });
@@ -922,6 +1033,7 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description: "Workspace approval policy: which posts wait for review before publishing.",
       externalDocs: docsLink("/peal-creative/posts/review", "Approvals"),
       override: tagLabel("Approvals"),
     }),
@@ -946,6 +1058,8 @@ export class PendingApprovalsGroup extends HttpApiGroup.make("pendingApprovals")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Posts currently waiting for an approval decision. Approve or reject each through the Posts endpoints.",
       externalDocs: docsLink("/peal-creative/posts/review", "Approvals"),
       override: tagLabel("Pending approvals"),
     }),

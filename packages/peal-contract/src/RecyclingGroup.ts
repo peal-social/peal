@@ -27,20 +27,27 @@ export const RecyclingUnitSchema = Schema.Literals(["days", "weeks", "months"]).
 });
 
 export const RecyclingIntervalSchema = Schema.Struct({
-  /** How many units between occurrences (1–365 days, 1–52 weeks, or 1–12 months). */
-  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+    description: "How many units between occurrences (1–365 days, 1–52 weeks, or 1–12 months).",
+  }),
   unit: RecyclingUnitSchema,
 }).annotate({ identifier: "RecyclingInterval" });
 
 export const RecyclingEndingInputSchema = Schema.Struct({
-  /** Stop after this many total occurrences (counting the source post as 1; 2–100), or `null` for no count limit (capped at 100). */
   count: Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 100 })).pipe(
     Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Stop after this many total occurrences (counting the source post as 1; 2–100), or `null` for no count limit (capped at 100).",
+    }),
     Schema.optionalKey,
   ),
-  /** Stop after this calendar day (`YYYY-MM-DD`, inclusive) in the source post's time zone, or `null` for no date limit. */
   until: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).pipe(
     Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Stop after this calendar day (`YYYY-MM-DD`, inclusive) in the source post's time zone, or `null` for no date limit.",
+    }),
     Schema.optionalKey,
   ),
 }).annotate({ identifier: "RecyclingEndingInput" });
@@ -56,10 +63,14 @@ export const RecyclingVariantOverrideSchema = Schema.Struct({
 }).annotate({ identifier: "RecyclingVariantOverride" });
 
 export const RecyclingVariantInputSchema = Schema.Struct({
-  /** Alternate text for the post's first part on this variant's turn. */
-  text: Schema.String,
-  /** Optional per-account text overrides for this variant. */
-  overrides: RecyclingVariantOverrideSchema.pipe(Schema.Array, Schema.optionalKey),
+  text: Schema.String.annotate({
+    description: "Alternate text for the post's first part on this variant's turn.",
+  }),
+  overrides: RecyclingVariantOverrideSchema.pipe(
+    Schema.Array,
+    Schema.annotate({ description: "Optional per-account text overrides for this variant." }),
+    Schema.optionalKey,
+  ),
 }).annotate({ identifier: "RecyclingVariantInput" });
 
 export const RecyclingVariantSchema = Schema.Struct({
@@ -88,23 +99,32 @@ export const RecyclingRuleSchema = Schema.Struct({
   id: Schema.String,
   sourcePostId: Schema.String,
   status: RecyclingStatusSchema,
-  /** Why the rule ended; `null` while active or paused. */
-  endReason: Schema.NullOr(RecyclingEndReasonSchema),
-  /** Anchor instant from the source post; every occurrence is counted from this instant in `timeZone`. */
-  anchorAt: Schema.DateTimeUtc,
-  /** IANA time zone preserving the wall-clock time across DST transitions. */
-  timeZone: Schema.String,
+  endReason: Schema.NullOr(RecyclingEndReasonSchema).annotate({
+    description: "Why the rule ended; `null` while active or paused.",
+  }),
+  anchorAt: Schema.DateTimeUtc.annotate({
+    description:
+      "Anchor instant from the source post; every occurrence is counted from this instant in `timeZone`.",
+  }),
+  timeZone: Schema.String.annotate({
+    description: "IANA time zone preserving the wall-clock time across DST transitions.",
+  }),
   interval: RecyclingIntervalSchema,
   ending: RecyclingEndingSchema,
   variants: Schema.Array(RecyclingVariantSchema),
-  /** Queue whose first free slot at or after each due time is used, or `null` to publish at the exact due time. */
-  queueId: Schema.NullOr(Schema.String),
-  /** Total occurrences created so far, counting the source post as 1. */
-  made: Schema.Int,
-  /** Scheduled time of the most recent occurrence. */
-  lastDueAt: Schema.DateTimeUtc,
-  /** Next due UTC instant; `null` once ended. */
-  nextDueAt: Schema.NullOr(Schema.DateTimeUtc),
+  queueId: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Queue whose first free slot at or after each due time is used, or `null` to publish at the exact due time.",
+  }),
+  made: Schema.Int.annotate({
+    description: "Total occurrences created so far, counting the source post as 1.",
+  }),
+  lastDueAt: Schema.DateTimeUtc.annotate({
+    description: "Scheduled time of the most recent occurrence.",
+  }),
+  nextDueAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "Next due UTC instant; `null` once ended.",
+  }),
   pausedAt: Schema.NullOr(Schema.DateTimeUtc),
   endedAt: Schema.NullOr(Schema.DateTimeUtc),
   resumptions: Schema.Int,
@@ -117,21 +137,44 @@ export const RecyclingRuleListSchema = Schema.Struct({
 export const InlineRecyclingSchema = Schema.Struct({
   interval: RecyclingIntervalSchema,
   ending: RecyclingEndingInputSchema.pipe(Schema.optionalKey),
-  /** Up to 10 text variants cycled with the source post's own text. */
-  variants: RecyclingVariantInputSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Queue id whose next free slot from each due time is used; omit or pass `null` for the due time itself. */
-  queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  variants: RecyclingVariantInputSchema.pipe(
+    Schema.Array,
+    Schema.annotate({
+      description: "Up to 10 text variants cycled with the source post's own text.",
+    }),
+    Schema.optionalKey,
+  ),
+  queueId: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Queue id whose next free slot from each due time is used; omit or pass `null` for the due time itself.",
+    }),
+    Schema.optionalKey,
+  ),
 }).annotate({ identifier: "InlineRecycling" });
 
 export const CreateRecyclingRuleSchema = Schema.Struct({
-  /** Scheduled, publishing, or published source post to repeat. */
-  postId: Schema.String,
+  postId: Schema.String.annotate({
+    description: "Scheduled, publishing, or published source post to repeat.",
+  }),
   interval: RecyclingIntervalSchema,
   ending: RecyclingEndingInputSchema.pipe(Schema.optionalKey),
-  /** Up to 10 text variants cycled with the source post's own text. */
-  variants: RecyclingVariantInputSchema.pipe(Schema.Array, Schema.optionalKey),
-  /** Queue id whose next free slot from each due time is used; omit or pass `null` for the due time itself. */
-  queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  variants: RecyclingVariantInputSchema.pipe(
+    Schema.Array,
+    Schema.annotate({
+      description: "Up to 10 text variants cycled with the source post's own text.",
+    }),
+    Schema.optionalKey,
+  ),
+  queueId: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Queue id whose next free slot from each due time is used; omit or pass `null` for the due time itself.",
+    }),
+    Schema.optionalKey,
+  ),
 }).annotate({ identifier: "CreateRecyclingRule" });
 
 export const UpdateRecyclingRuleSchema = Schema.Struct({
@@ -140,8 +183,15 @@ export const UpdateRecyclingRuleSchema = Schema.Struct({
 }).annotate({ identifier: "UpdateRecyclingRule" });
 
 export const ResumeRecyclingRuleSchema = Schema.Struct({
-  /** Optional replacement text variants when resuming; omit or pass `null` to keep existing variants. */
-  variants: RecyclingVariantInputSchema.pipe(Schema.Array, Schema.NullOr, Schema.optionalKey),
+  variants: RecyclingVariantInputSchema.pipe(
+    Schema.Array,
+    Schema.NullOr,
+    Schema.annotate({
+      description:
+        "Optional replacement text variants when resuming; omit or pass `null` to keep existing variants.",
+    }),
+    Schema.optionalKey,
+  ),
 }).annotate({ identifier: "ResumeRecyclingRule" });
 
 const ruleId = { ruleId: Schema.String };

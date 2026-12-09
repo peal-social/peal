@@ -21,18 +21,17 @@ import { notResent } from "./Replay.ts";
 // `400 PlatformNotSupported` (`platformNotSupported`) on non-Facebook platforms.
 
 export const InboxLabelSchema = Schema.Struct({
-  /** Facebook Messenger custom label identifier. */
-  id: Schema.String,
-  /** Label display name on the Facebook Page. */
-  name: Schema.String,
+  id: Schema.String.annotate({ description: "Facebook Messenger custom label identifier." }),
+  name: Schema.String.annotate({ description: "Label display name on the Facebook Page." }),
 }).annotate({
   identifier: "InboxLabel",
   description: "A Facebook Messenger Page custom label.",
 });
 
 export const InboxLabelListResponseSchema = Schema.Struct({
-  /** Connected Facebook Page social account identifier. */
-  socialAccountId: Schema.String,
+  socialAccountId: Schema.String.annotate({
+    description: "Connected Facebook Page social account identifier.",
+  }),
   items: Schema.Array(InboxLabelSchema).annotateKey({
     description: "Custom labels configured on this Facebook Page.",
   }),
@@ -42,8 +41,7 @@ export const InboxLabelListResponseSchema = Schema.Struct({
 });
 
 export const ConversationLabelsResponseSchema = Schema.Struct({
-  /** URL-safe Peal conversation identifier. */
-  conversationId: Schema.String,
+  conversationId: Schema.String.annotate({ description: "URL-safe Peal conversation identifier." }),
   items: Schema.Array(InboxLabelSchema).annotateKey({
     description: "Messenger custom labels currently attached to this conversation's participant.",
   }),
@@ -53,28 +51,31 @@ export const ConversationLabelsResponseSchema = Schema.Struct({
 });
 
 export const CreateInboxLabelBodySchema = Schema.Struct({
-  /** Connected Facebook Page social account identifier. */
-  socialAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
-  /** Label name to create on the Facebook Page (1–100 characters). */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+  socialAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
+    description: "Connected Facebook Page social account identifier.",
+  }),
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).annotate({
+    description: "Label name to create on the Facebook Page (1–100 characters).",
+  }),
 }).annotate({
   identifier: "CreateInboxLabelBody",
   description: "Payload to create a new custom label on a Facebook Page.",
 });
 
 export const AssignConversationLabelBodySchema = Schema.Struct({
-  /** Messenger custom label identifier to attach to this conversation. */
-  labelId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  labelId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
+    description: "Messenger custom label identifier to attach to this conversation.",
+  }),
 }).annotate({
   identifier: "AssignConversationLabelBody",
   description: "Payload to assign a Messenger Page custom label to a conversation.",
 });
 
 export const ConversationLabelAssignedResponseSchema = Schema.Struct({
-  /** URL-safe Peal conversation identifier. */
-  conversationId: Schema.String,
-  /** Messenger custom label identifier that was attached. */
-  labelId: Schema.String,
+  conversationId: Schema.String.annotate({ description: "URL-safe Peal conversation identifier." }),
+  labelId: Schema.String.annotate({
+    description: "Messenger custom label identifier that was attached.",
+  }),
 }).annotate({
   identifier: "ConversationLabelAssignedResponse",
   description: "Confirmation that a Messenger custom label was assigned to a conversation.",

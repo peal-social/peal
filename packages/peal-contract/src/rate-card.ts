@@ -458,10 +458,12 @@ export const meterCharge = (
 
 /** A graduated tier of Stripe's account-day price. */
 export const StripeTierSchema = Schema.Struct({
-  /** Cents per account-day, at most 12 decimals, as Stripe takes them. */
-  unitAmountDecimal: Schema.String,
-  /** Account-days up to which the tier applies; none for the last. */
-  upTo: Schema.NullOr(Schema.Int),
+  unitAmountDecimal: Schema.String.annotate({
+    description: "Cents per account-day, at most 12 decimals, as Stripe takes them.",
+  }),
+  upTo: Schema.NullOr(Schema.Int).annotate({
+    description: "Account-days up to which the tier applies; none for the last.",
+  }),
 });
 
 export type StripeTier = typeof StripeTierSchema.Type;

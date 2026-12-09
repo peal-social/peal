@@ -114,6 +114,8 @@ const spendErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
+  description:
+    "Ad creatives, ad media uploads, previews, breakdown insights, async reports, and staged changes.",
   externalDocs: docsLink("/peal-api/ads#api", "Ads Creatives, Insights & Staged Changes"),
   override: tagLabel("Ad creatives"),
 });

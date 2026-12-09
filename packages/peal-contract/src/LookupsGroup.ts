@@ -61,10 +61,12 @@ export const LookupDescriptionSchema = Schema.Struct({
   name: LookupNameSchema,
   platform: Schema.String,
   input: Schema.Array(Schema.Struct({ field: LookupFieldSchema, required: Schema.Boolean })),
-  /** Its answer names the next page's `cursor` until the last one. */
-  paged: Schema.Boolean,
-  /** The names of the platform's options that take its items. */
-  fills: Schema.Array(Schema.String),
+  paged: Schema.Boolean.annotate({
+    description: "Its answer names the next page's `cursor` until the last one.",
+  }),
+  fills: Schema.Array(Schema.String).annotate({
+    description: "The names of the platform's options that take its items.",
+  }),
 }).annotate({ identifier: "LookupDescription" });
 export type LookupDescription = typeof LookupDescriptionSchema.Type;
 
@@ -134,39 +136,47 @@ export const lookupsOf = (
 
 /** What a lookup is asked: only the fields its description lists, the required ones among them. */
 export const LookupQuerySchema = Schema.Struct({
-  /** The page to read, as the page before named it in `nextCursor`. */
-  cursor: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
-  /** The Pinterest board whose sections are listed, by its id: digits. */
-  boardId: Schema.optionalKey(
-    Schema.String.check(Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" })),
+  cursor: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).annotate({
+      description: "The page to read, as the page before named it in `nextCursor`.",
+    }),
   ),
-  /** The YouTube video whose captions are listed, by its video id. */
+  boardId: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" }),
+    ).annotate({
+      description: "The Pinterest board whose sections are listed, by its id: digits.",
+    }),
+  ),
   videoId: Schema.optionalKey(
     Schema.String.check(
       Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u, { expected: "a YouTube video id" }),
-    ),
+    ).annotate({ description: "The YouTube video whose captions are listed, by its video id." }),
   ),
-  /** A country, as two capital letters (ISO 3166-1 alpha-2): "US" when left out. */
   regionCode: Schema.optionalKey(
     Schema.String.check(
       Schema.isPattern(/^[A-Z]{2}$/u, { expected: "a country as two capital letters, such as US" }),
-    ),
+    ).annotate({
+      description: 'A country, as two capital letters (ISO 3166-1 alpha-2): "US" when left out.',
+    }),
   ),
-  /** The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR". */
   language: Schema.optionalKey(
     Schema.String.check(
       Schema.isPattern(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/u, {
         expected: "a language tag, such as fr or pt-BR",
       }),
-    ),
+    ).annotate({
+      description: 'The language titles come in, as a BCP 47 tag such as "fr" or "pt-BR".',
+    }),
   ),
-  /** The name in a LinkedIn page's address: linkedin.com/company/<name>. */
   vanityName: Schema.optionalKey(
     Schema.String.check(
       Schema.isPattern(/^[^\s/?#]{1,100}$/u, {
         expected: "the name in a page's address, without spaces, / ? or #",
       }),
-    ),
+    ).annotate({
+      description: "The name in a LinkedIn page's address: linkedin.com/company/<name>.",
+    }),
   ),
 }).annotate({ identifier: "LookupQuery" });
 export type LookupQuery = typeof LookupQuerySchema.Type;
@@ -176,15 +186,20 @@ export const TikTokCreatorSchema = Schema.Struct({
   avatarUrl: Schema.NullOr(Schema.String),
   nickname: Schema.String,
   username: Schema.String,
-  /** The audiences the account offers; none is chosen for the creator. */
-  privacyLevels: Schema.Array(Schema.String),
-  /** Comments are off in the creator's settings: show the box off, greyed. */
-  commentDisabled: Schema.Boolean,
-  /** Duets are off, as on every private account. Photo posts have none. */
-  duetDisabled: Schema.Boolean,
+  privacyLevels: Schema.Array(Schema.String).annotate({
+    description: "The audiences the account offers; none is chosen for the creator.",
+  }),
+  commentDisabled: Schema.Boolean.annotate({
+    description: "Comments are off in the creator's settings: show the box off, greyed.",
+  }),
+  duetDisabled: Schema.Boolean.annotate({
+    description: "Duets are off, as on every private account. Photo posts have none.",
+  }),
   stitchDisabled: Schema.Boolean,
-  /** The longest video the creator may post, in milliseconds; null when TikTok does not say. */
-  maxVideoDurationMs: Schema.NullOr(Schema.Int),
+  maxVideoDurationMs: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "The longest video the creator may post, in milliseconds; null when TikTok does not say.",
+  }),
 }).annotate({ identifier: "TikTokCreator" });
 
 /**
@@ -202,47 +217,67 @@ export const TikTokAccountSchema = Schema.Struct({
     Schema.TaggedStruct("ready", { creator: TikTokCreatorSchema }),
     Schema.TaggedStruct("blocked", { reason: TikTokBlockSchema }),
   ]),
-  /** Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app. */
-  takesPhotos: Schema.Boolean,
+  takesPhotos: Schema.Boolean.annotate({
+    description:
+      "Whether this server can post photos to TikTok, which TikTok takes only from an address verified for the server's app.",
+  }),
 }).annotate({ identifier: "TikTokAccount" });
 export type TikTokAccount = typeof TikTokAccountSchema.Type;
 
 const page = <Item extends Schema.Top>(item: Item) => ({
   items: Schema.Array(item),
-  /** What the next page's `cursor` takes; null on the last page. */
-  nextCursor: Schema.NullOr(Schema.String),
+  nextCursor: Schema.NullOr(Schema.String).annotate({
+    description: "What the next page's `cursor` takes; null on the last page.",
+  }),
 });
 
 export const PinterestBoardSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  /** Who can see it, as Pinterest says; null when it does not. */
-  privacy: Schema.NullOr(Schema.String),
+  privacy: Schema.NullOr(Schema.String).annotate({
+    description: "Who can see it, as Pinterest says; null when it does not.",
+  }),
 }).annotate({ identifier: "PinterestBoard" });
 
 export const YouTubePlaylistSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
-  /** Who can see it, as YouTube says (public, unlisted, private); null when it does not. */
-  privacy: Schema.NullOr(Schema.String),
+  privacy: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Who can see it, as YouTube says (public, unlisted, private); null when it does not.",
+  }),
 }).annotate({ identifier: "YouTubePlaylist" });
 
 export const CreateYouTubePlaylistSchema = Schema.Struct({
-  /** Title of the new YouTube playlist. */
-  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(150)),
-  /** Optional playlist description. */
-  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
-  /** Playlist visibility (`private` by default). */
-  privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(150)).annotate({
+    description: "Title of the new YouTube playlist.",
+  }),
+  description: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(5000)).annotate({
+      description: "Optional playlist description.",
+    }),
+  ),
+  privacy: Schema.optionalKey(
+    Schema.Literals(["public", "unlisted", "private"]).annotate({
+      description: "Playlist visibility (`private` by default).",
+    }),
+  ),
 }).annotate({ identifier: "CreateYouTubePlaylist" });
 
 export const CreatePinterestBoardSchema = Schema.Struct({
-  /** Name of the new Pinterest board. */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)),
-  /** Optional board description. */
-  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
-  /** Board visibility (`PUBLIC` by default). */
-  privacy: Schema.optionalKey(Schema.Literals(["PUBLIC", "SECRET"])),
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)).annotate({
+    description: "Name of the new Pinterest board.",
+  }),
+  description: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(500)).annotate({
+      description: "Optional board description.",
+    }),
+  ),
+  privacy: Schema.optionalKey(
+    Schema.Literals(["PUBLIC", "SECRET"]).annotate({
+      description: "Board visibility (`PUBLIC` by default).",
+    }),
+  ),
 }).annotate({ identifier: "CreatePinterestBoard" });
 
 /** A page of what a lookup answered, tagged by its name. A lookup that reads one thing (`tiktokCreator`) answers it as the only item. */
@@ -281,8 +316,9 @@ export const LookupResultSchema = Schema.Union([
     "linkedinOrganizations",
     page(
       Schema.Struct({
-        /** The page's full name: a mention names it so, after `@`. */
-        name: Schema.String,
+        name: Schema.String.annotate({
+          description: "The page's full name: a mention names it so, after `@`.",
+        }),
         urn: Schema.String,
         vanityName: Schema.NullOr(Schema.String),
       }).annotate({ identifier: "LinkedInOrganization" }),
@@ -438,6 +474,8 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Platform-specific lists that post options refer to, such as Pinterest boards, YouTube playlists, and TikTok creator settings.",
       externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
       override: tagLabel("Lookups"),
     }),

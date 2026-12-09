@@ -51,6 +51,8 @@ const networkErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
+  description:
+    "Tracking pixels and tags on connected ad accounts, including diagnostics, stats, and recent events.",
   externalDocs: docsLink("/peal-api/ads#pixels-and-conversions", "Tracking Tags & Pixels"),
   override: tagLabel("Tracking tags"),
 });

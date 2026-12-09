@@ -66,19 +66,24 @@ export const MediaSchema = Schema.Struct({
   kind: MediaKindSchema,
   byteSize: Schema.Int,
   fileName: Schema.NullOr(Schema.String),
-  /** What the file shows, for people who cannot see it. */
-  altText: Schema.NullOr(Schema.String),
+  altText: Schema.NullOr(Schema.String).annotate({
+    description: "What the file shows, for people who cannot see it.",
+  }),
   createdAt: Schema.DateTimeUtc,
-  /** What the probe read; null until it did. */
-  metadata: Schema.NullOr(MediaMetadataSchema),
-  /** Why the probe could not read the file, while it could not; null otherwise. */
-  probeFailure: Schema.NullOr(Schema.String),
-  /** Why it was rejected; null otherwise. */
-  rejection: Schema.NullOr(Schema.Literals(["sizeMismatch", "typeMismatch"])),
-  /** The posts and articles on their way with it, which keep it from being deleted. */
+  metadata: Schema.NullOr(MediaMetadataSchema).annotate({
+    description: "What the probe read; null until it did.",
+  }),
+  probeFailure: Schema.NullOr(Schema.String).annotate({
+    description: "Why the probe could not read the file, while it could not; null otherwise.",
+  }),
+  rejection: Schema.NullOr(Schema.Literals(["sizeMismatch", "typeMismatch"])).annotate({
+    description: "Why it was rejected; null otherwise.",
+  }),
   usedBy: Schema.Array(
     Schema.Struct({ type: Schema.Literals(["post", "article"]), id: Schema.String }),
-  ),
+  ).annotate({
+    description: "The posts and articles on their way with it, which keep it from being deleted.",
+  }),
 }).annotate({ identifier: "Media" });
 
 /** One file on the list: never its name or its description. */
@@ -102,7 +107,6 @@ export const SignedRequestSchema = Schema.Struct({
 
 /** How to send a file's bytes: one request, or one per part. */
 export const UploadSchema = Schema.Struct({
-  /** The requests to send: one for a single upload, one per part for a large file. */
   requests: Schema.Array(
     Schema.Struct({
       /** The part's number, from 1; null for a single upload. */
@@ -110,9 +114,12 @@ export const UploadSchema = Schema.Struct({
       byteSize: Schema.Int,
       request: SignedRequestSchema,
     }),
-  ),
-  /** When the upload must be completed by. */
-  completeBy: Schema.NullOr(Schema.DateTimeUtc),
+  ).annotate({
+    description: "The requests to send: one for a single upload, one per part for a large file.",
+  }),
+  completeBy: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When the upload must be completed by.",
+  }),
 }).annotate({ identifier: "Upload" });
 
 export const NewMediaSchema = Schema.Struct({
@@ -148,14 +155,25 @@ export const DescribeMediaSchema = Schema.Struct({
 }).annotate({ identifier: "DescribeMedia" });
 
 export const PrepareMediaSchema = Schema.Struct({
-  /** Target platforms to verify/prepare the asset for; checks all platforms when omitted. */
   platforms: Schema.Array(PlatformSchema)
     .check(Schema.isMinLength(1), Schema.isMaxLength(15))
+    .annotate({
+      description:
+        "Target platforms to verify/prepare the asset for; checks all platforms when omitted.",
+    })
     .pipe(Schema.optionalKey),
-  /** Optional post format for platforms with format-specific rules (Instagram/Facebook story or reel). */
-  format: Schema.optionalKey(Schema.Literals(["feed", "story", "reel"])),
-  /** Wait briefly for in-flight media probing to complete before returning preparation status. */
-  waitForProbe: Schema.optionalKey(Schema.Boolean),
+  format: Schema.optionalKey(
+    Schema.Literals(["feed", "story", "reel"]).annotate({
+      description:
+        "Optional post format for platforms with format-specific rules (Instagram/Facebook story or reel).",
+    }),
+  ),
+  waitForProbe: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Wait briefly for in-flight media probing to complete before returning preparation status.",
+    }),
+  ),
 }).annotate({ identifier: "PrepareMedia" });
 
 export const PlatformMediaPreparationSchema = Schema.Struct({
@@ -175,6 +193,8 @@ export const PreparedMediaSchema = Schema.Struct({
 
 const mediaId = { mediaId: Schema.String };
 const mediaDocs = OpenApi.annotations({
+  description:
+    "Images, videos and documents in the workspace library. Declare an upload, send the bytes to the signed URL, complete it, and attach the media id to posts.",
   externalDocs: docsLink("/peal-creative/media", "Media"),
   override: tagLabel("Media"),
 });

@@ -2006,6 +2006,8 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Cross-platform performance metrics, best-time recommendations, demographics, and CSV or NDJSON exports.",
       externalDocs: docsLink("/peal-api/analytics#overview", "Analytics"),
       override: tagLabel("Analytics"),
     }),

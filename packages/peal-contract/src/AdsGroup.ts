@@ -125,8 +125,7 @@ export type AdNetworkCapabilities = typeof AdNetworkCapabilitiesSchema.Type;
 export const AdNetworkOfferSchema = Schema.Struct({
   network: AdNetworkSchema,
   mode: AdNetworkModeSchema,
-  /** Whether the network can ever spend. */
-  spends: Schema.Boolean,
+  spends: Schema.Boolean.annotate({ description: "Whether the network can ever spend." }),
   /** Capability matrix for this network. */
   capabilities: Schema.optionalKey(AdNetworkCapabilitiesSchema),
 }).annotate({
@@ -766,6 +765,8 @@ const spendErrors = [
 ] as const;
 
 const adsDocs = OpenApi.annotations({
+  description:
+    "Ad accounts, spending limits, post boosts, campaigns, ad sets and ads across connected ad networks.",
   externalDocs: docsLink("/peal-api/ads#api", "Ads"),
   override: tagLabel("Ads"),
 });

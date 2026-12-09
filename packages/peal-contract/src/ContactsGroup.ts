@@ -50,16 +50,23 @@ export const ContactChannelSchema = Schema.Struct({
   platform: InboxPlatformSchema.annotateKey({
     description: "Social or messaging platform for this linked identity.",
   }),
-  /** Platform-assigned user or account identifier (PSID, IGSID, WA ID, handle ID, etc.). */
-  platformUserId: Schema.String,
-  /** Connected Peal social account through which this contact interacted; null when manually linked. */
-  socialAccountId: Schema.NullOr(Schema.String),
-  /** Public handle (with leading `@` or phone number where applicable). */
-  handle: Schema.String,
-  /** Public display name exposed by the platform; null if unavailable. */
-  displayName: Schema.NullOr(Schema.String),
-  /** When this channel identity was linked to the contact. */
-  linkedAt: Schema.DateTimeUtc,
+  platformUserId: Schema.String.annotate({
+    description:
+      "Platform-assigned user or account identifier (PSID, IGSID, WA ID, handle ID, etc.).",
+  }),
+  socialAccountId: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Connected Peal social account through which this contact interacted; null when manually linked.",
+  }),
+  handle: Schema.String.annotate({
+    description: "Public handle (with leading `@` or phone number where applicable).",
+  }),
+  displayName: Schema.NullOr(Schema.String).annotate({
+    description: "Public display name exposed by the platform; null if unavailable.",
+  }),
+  linkedAt: Schema.DateTimeUtc.annotate({
+    description: "When this channel identity was linked to the contact.",
+  }),
 }).annotate({
   identifier: "ContactChannel",
   description: "One cross-channel platform identity linked to a contact.",
@@ -69,44 +76,64 @@ export const ContactChannelInputSchema = Schema.Struct({
   platform: InboxPlatformSchema.annotateKey({
     description: "Platform for the linked channel identity.",
   }),
-  /** Platform user identifier on that network. */
-  platformUserId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
-  /** Optional Peal social account identifier associated with this identity. */
-  socialAccountId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-  /** Optional public handle or phone identifier. */
-  handle: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
-  /** Optional display name on that channel. */
-  displayName: Schema.String.check(Schema.isMaxLength(200)).pipe(Schema.NullOr, Schema.optionalKey),
+  platformUserId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+    description: "Platform user identifier on that network.",
+  }),
+  socialAccountId: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description: "Optional Peal social account identifier associated with this identity.",
+    }),
+    Schema.optionalKey,
+  ),
+  handle: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(200)).annotate({
+      description: "Optional public handle or phone identifier.",
+    }),
+  ),
+  displayName: Schema.String.check(Schema.isMaxLength(200)).pipe(
+    Schema.NullOr,
+    Schema.annotate({ description: "Optional display name on that channel." }),
+    Schema.optionalKey,
+  ),
 }).annotate({
   identifier: "ContactChannelInput",
   description: "A channel identity to attach when creating a contact.",
 });
 
 export const ContactSchema = Schema.Struct({
-  /** Peal contact identifier. */
-  id: Schema.String,
-  /** Contact display name; null when unnamed. */
-  displayName: Schema.NullOr(Schema.String),
-  /** Contact email address; null when absent. */
-  email: Schema.NullOr(Schema.String),
-  /** Contact phone number; null when absent. */
-  phone: Schema.NullOr(Schema.String),
-  /** Internal team notes about this contact; null when empty. */
-  notes: Schema.NullOr(Schema.String),
-  /** Normalized lowercase audience tags attached to this contact. */
-  tags: Schema.Array(Schema.String),
-  /** Opt-in consent flag for outbound broadcasts and proactive messaging. */
-  isSubscribed: Schema.Boolean,
-  /** Cross-channel platform identities linked to this contact. */
-  channels: Schema.Array(ContactChannelSchema),
-  /** Custom field values keyed by workspace field `slug`. */
-  fields: Schema.Record(Schema.String, CustomFieldValueSchema),
-  /** Most recent messaging or inbox interaction timestamp; null if none yet. */
-  lastInteractionAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** When the contact record was created. */
-  createdAt: Schema.DateTimeUtc,
-  /** When the contact record was last updated. */
-  updatedAt: Schema.DateTimeUtc,
+  id: Schema.String.annotate({ description: "Peal contact identifier." }),
+  displayName: Schema.NullOr(Schema.String).annotate({
+    description: "Contact display name; null when unnamed.",
+  }),
+  email: Schema.NullOr(Schema.String).annotate({
+    description: "Contact email address; null when absent.",
+  }),
+  phone: Schema.NullOr(Schema.String).annotate({
+    description: "Contact phone number; null when absent.",
+  }),
+  notes: Schema.NullOr(Schema.String).annotate({
+    description: "Internal team notes about this contact; null when empty.",
+  }),
+  tags: Schema.Array(Schema.String).annotate({
+    description: "Normalized lowercase audience tags attached to this contact.",
+  }),
+  isSubscribed: Schema.Boolean.annotate({
+    description: "Opt-in consent flag for outbound broadcasts and proactive messaging.",
+  }),
+  channels: Schema.Array(ContactChannelSchema).annotate({
+    description: "Cross-channel platform identities linked to this contact.",
+  }),
+  fields: Schema.Record(Schema.String, CustomFieldValueSchema).annotate({
+    description: "Custom field values keyed by workspace field `slug`.",
+  }),
+  lastInteractionAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "Most recent messaging or inbox interaction timestamp; null if none yet.",
+  }),
+  createdAt: Schema.DateTimeUtc.annotate({ description: "When the contact record was created." }),
+  updatedAt: Schema.DateTimeUtc.annotate({
+    description: "When the contact record was last updated.",
+  }),
 }).annotate({
   identifier: "Contact",
   description:
@@ -134,8 +161,7 @@ export const ContactAutocompleteResponseSchema = Schema.Struct({
 });
 
 export const ContactChannelsResponseSchema = Schema.Struct({
-  /** Peal contact identifier. */
-  contactId: Schema.String,
+  contactId: Schema.String.annotate({ description: "Peal contact identifier." }),
   items: Schema.Array(ContactChannelSchema).annotateKey({
     description: "Cross-channel identities linked to this contact.",
   }),
@@ -146,12 +172,23 @@ export const ContactChannelsResponseSchema = Schema.Struct({
 
 export const ContactListQuerySchema = Schema.Struct({
   ...pageQuery(maxContactPageSize),
-  /** Case-insensitive search across display name, email, phone, tags, and channel handles. */
-  search: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
-  /** Filter by one tag name. */
-  tag: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
-  /** Comma-separated list of tags (matches contacts having at least one listed tag). */
-  tags: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+  search: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(200)).annotate({
+      description:
+        "Case-insensitive search across display name, email, phone, tags, and channel handles.",
+    }),
+  ),
+  tag: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(100)).annotate({
+      description: "Filter by one tag name.",
+    }),
+  ),
+  tags: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2048)).annotate({
+      description:
+        "Comma-separated list of tags (matches contacts having at least one listed tag).",
+    }),
+  ),
   platform: InboxPlatformSchema.pipe(Schema.optionalKey).annotateKey({
     description: "Filter to contacts having a linked identity on this platform.",
   }),
@@ -161,15 +198,15 @@ export const ContactListQuerySchema = Schema.Struct({
 });
 
 export const ContactAutocompleteQuerySchema = Schema.Struct({
-  /** Search prefix or substring matched against name, email, phone, and handles. */
-  q: Schema.String.check(Schema.isMaxLength(200)),
-  /** Maximum results to return (1–25, defaults to 10). */
+  q: Schema.String.check(Schema.isMaxLength(200)).annotate({
+    description: "Search prefix or substring matched against name, email, phone, and handles.",
+  }),
   limit: Schema.optionalKey(
     Schema.FiniteFromString.check(
       Schema.isInt(),
       Schema.isGreaterThanOrEqualTo(1),
       Schema.isLessThanOrEqualTo(maxAutocompleteLimit),
-    ),
+    ).annotate({ description: "Maximum results to return (1–25, defaults to 10)." }),
   ),
 });
 
@@ -179,8 +216,11 @@ export const CreateContactBodySchema = Schema.Struct({
   phone: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.NullOr, Schema.optionalKey),
   notes: Schema.String.check(Schema.isMaxLength(4000)).pipe(Schema.NullOr, Schema.optionalKey),
   tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
-  /** Initial subscription/opt-in state; defaults to `true`. */
-  isSubscribed: Schema.optionalKey(Schema.Boolean),
+  isSubscribed: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "Initial subscription/opt-in state; defaults to `true`.",
+    }),
+  ),
   channels: ContactChannelInputSchema.pipe(Schema.Array, Schema.optionalKey),
   fields: Schema.optionalKey(Schema.Record(Schema.String, CustomFieldValueSchema)),
 }).annotate({
@@ -201,23 +241,31 @@ export const UpdateContactBodySchema = Schema.Struct({
 });
 
 export const BulkContactsBodySchema = Schema.Struct({
-  /** Contact identifiers in this workspace to apply the bulk action to (1–200). */
-  contactIds: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  contactIds: Schema.Array(Schema.String)
+    .check(Schema.isMinLength(1), Schema.isMaxLength(200))
+    .annotate({
+      description: "Contact identifiers in this workspace to apply the bulk action to (1–200).",
+    }),
   action: Schema.Literals(["addTags", "removeTags", "setSubscribed", "delete"]).annotateKey({
     description: "Bulk operation: `addTags`, `removeTags`, `setSubscribed`, or `delete`.",
   }),
-  /** Required when `action` is `addTags` or `removeTags`. */
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
-  /** Required when `action` is `setSubscribed`. */
-  isSubscribed: Schema.optionalKey(Schema.Boolean),
+  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(
+    Schema.Array,
+    Schema.annotate({ description: "Required when `action` is `addTags` or `removeTags`." }),
+    Schema.optionalKey,
+  ),
+  isSubscribed: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: "Required when `action` is `setSubscribed`." }),
+  ),
 }).annotate({
   identifier: "BulkContactsBody",
   description: "Bulk tag, subscription, or delete operation over up to 200 contacts.",
 });
 
 export const BulkContactsResponseSchema = Schema.Struct({
-  /** Number of contacts in this workspace affected by the operation. */
-  affected: Schema.Int,
+  affected: Schema.Int.annotate({
+    description: "Number of contacts in this workspace affected by the operation.",
+  }),
 }).annotate({
   identifier: "BulkContactsResponse",
   description: "Result of a bulk contacts operation.",
@@ -234,23 +282,22 @@ export const SetContactFieldBodySchema = Schema.Struct({
 });
 
 export const CustomFieldSchema = Schema.Struct({
-  /** Peal custom field definition identifier. */
-  id: Schema.String,
-  /** Human-readable label shown in forms and tables. */
-  name: Schema.String,
-  /** Unique lowercase slug within the workspace (`[a-z0-9_]+`). */
-  slug: Schema.String,
+  id: Schema.String.annotate({ description: "Peal custom field definition identifier." }),
+  name: Schema.String.annotate({ description: "Human-readable label shown in forms and tables." }),
+  slug: Schema.String.annotate({
+    description: "Unique lowercase slug within the workspace (`[a-z0-9_]+`).",
+  }),
   type: CustomFieldTypeSchema.annotateKey({
     description: "Value type enforced when setting this field on a contact.",
   }),
-  /** Optional description explaining what this field captures. */
-  description: Schema.NullOr(Schema.String),
-  /** Allowed option values when `type` is `select`; empty array otherwise. */
-  options: Schema.Array(Schema.String),
-  /** When the definition was created. */
-  createdAt: Schema.DateTimeUtc,
-  /** When the definition was last modified. */
-  updatedAt: Schema.DateTimeUtc,
+  description: Schema.NullOr(Schema.String).annotate({
+    description: "Optional description explaining what this field captures.",
+  }),
+  options: Schema.Array(Schema.String).annotate({
+    description: "Allowed option values when `type` is `select`; empty array otherwise.",
+  }),
+  createdAt: Schema.DateTimeUtc.annotate({ description: "When the definition was created." }),
+  updatedAt: Schema.DateTimeUtc.annotate({ description: "When the definition was last modified." }),
 }).annotate({
   identifier: "CustomField",
   description: "A workspace-level custom field definition for CRM contacts.",
@@ -266,21 +313,21 @@ export const CustomFieldListResponseSchema = Schema.Struct({
 });
 
 export const CreateCustomFieldBodySchema = Schema.Struct({
-  /** Human-readable name of the field (1–100 chars). */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-  /** Unique lowercase slug (`^[a-z][a-z0-9_]{0,63}$`). */
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).annotate({
+    description: "Human-readable name of the field (1–100 chars).",
+  }),
   slug: Schema.String.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(64),
     Schema.isPattern(/^[a-z][a-z0-9_]*$/u),
-  ),
+  ).annotate({ description: "Unique lowercase slug (`^[a-z][a-z0-9_]{0,63}$`)." }),
   type: CustomFieldTypeSchema.annotateKey({
     description: "Value type enforced for this field.",
   }),
   description: Schema.String.check(Schema.isMaxLength(500)).pipe(Schema.NullOr, Schema.optionalKey),
-  /** Allowed options when `type` is `select`. */
   options: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).pipe(
     Schema.Array,
+    Schema.annotate({ description: "Allowed options when `type` is `select`." }),
     Schema.optionalKey,
   ),
 }).annotate({

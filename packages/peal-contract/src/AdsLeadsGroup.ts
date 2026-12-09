@@ -88,6 +88,8 @@ const spendErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
+  description:
+    "Lead generation forms, captured leads, click-to-message and click-to-call ads, and product catalogues.",
   externalDocs: docsLink("/peal-api/ads#targeting-and-audiences", "Ads Leads, Messaging & Calls"),
   override: tagLabel("Ad leads"),
 });

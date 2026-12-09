@@ -52,48 +52,57 @@ export const BroadcastRecipientStatusSchema = Schema.Literals([
 });
 
 export const BroadcastCountsSchema = Schema.Struct({
-  /** Total recipients queued in this broadcast. */
-  total: Schema.Int,
-  /** Recipients not yet claimed for delivery. */
-  pending: Schema.Int,
-  /** Recipients currently in flight. */
-  sending: Schema.Int,
-  /** Recipients successfully delivered. */
-  sent: Schema.Int,
-  /** Recipients whose delivery failed (rate limit, billing limit, or platform refusal). */
-  failed: Schema.Int,
-  /** Recipients skipped for consent (`unsubscribed`) or platform compliance (`windowClosed`, `templateRequired`). */
-  skipped: Schema.Int,
+  total: Schema.Int.annotate({ description: "Total recipients queued in this broadcast." }),
+  pending: Schema.Int.annotate({ description: "Recipients not yet claimed for delivery." }),
+  sending: Schema.Int.annotate({ description: "Recipients currently in flight." }),
+  sent: Schema.Int.annotate({ description: "Recipients successfully delivered." }),
+  failed: Schema.Int.annotate({
+    description:
+      "Recipients whose delivery failed (rate limit, billing limit, or platform refusal).",
+  }),
+  skipped: Schema.Int.annotate({
+    description:
+      "Recipients skipped for consent (`unsubscribed`) or platform compliance (`windowClosed`, `templateRequired`).",
+  }),
 }).annotate({
   identifier: "BroadcastCounts",
   description: "Per-status recipient counts for a broadcast.",
 });
 
 export const BroadcastSchema = Schema.Struct({
-  /** Peal broadcast identifier. */
-  id: Schema.String,
-  /** Connected social account sending this broadcast. */
-  socialAccountId: Schema.String,
+  id: Schema.String.annotate({ description: "Peal broadcast identifier." }),
+  socialAccountId: Schema.String.annotate({
+    description: "Connected social account sending this broadcast.",
+  }),
   platform: InboxPlatformSchema.annotateKey({
     description: "Messaging platform this broadcast sends over.",
   }),
-  /** Campaign name. */
-  name: Schema.String,
-  /** Message body text (may be empty when sending a WhatsApp template-only message). */
-  text: Schema.String,
-  /** Optional approved WhatsApp template for outside-24h broadcasts. */
-  template: MessageTemplateSchema.pipe(Schema.NullOr, Schema.optionalKey),
-  /** Optional contact tags associated with this broadcast audience. */
-  tags: Schema.Array(Schema.String),
+  name: Schema.String.annotate({ description: "Campaign name." }),
+  text: Schema.String.annotate({
+    description: "Message body text (may be empty when sending a WhatsApp template-only message).",
+  }),
+  template: MessageTemplateSchema.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description: "Optional approved WhatsApp template for outside-24h broadcasts.",
+    }),
+    Schema.optionalKey,
+  ),
+  tags: Schema.Array(Schema.String).annotate({
+    description: "Optional contact tags associated with this broadcast audience.",
+  }),
   status: BroadcastStatusSchema.annotateKey({
     description: "Current lifecycle state of the broadcast.",
   }),
-  /** Scheduled send timestamp when `status` is `scheduled`; null otherwise. */
-  scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** When fanout delivery started; null before sending. */
-  startedAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** When fanout delivery finished; null while draft/scheduled/sending. */
-  completedAt: Schema.NullOr(Schema.DateTimeUtc),
+  scheduledAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "Scheduled send timestamp when `status` is `scheduled`; null otherwise.",
+  }),
+  startedAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When fanout delivery started; null before sending.",
+  }),
+  completedAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When fanout delivery finished; null while draft/scheduled/sending.",
+  }),
   counts: BroadcastCountsSchema.annotateKey({
     description: "Summary delivery counts across recipients.",
   }),
@@ -115,19 +124,23 @@ export const BroadcastListResponseSchema = Schema.Struct({
 });
 
 export const BroadcastRecipientSchema = Schema.Struct({
-  /** Peal contact identifier. */
-  contactId: Schema.String,
-  /** Recipient's platform user identifier on the broadcast's network. */
-  platformUserId: Schema.String,
+  contactId: Schema.String.annotate({ description: "Peal contact identifier." }),
+  platformUserId: Schema.String.annotate({
+    description: "Recipient's platform user identifier on the broadcast's network.",
+  }),
   status: BroadcastRecipientStatusSchema.annotateKey({
     description: "Per-recipient delivery state.",
   }),
-  /** Platform-assigned message identifier once sent; null otherwise. */
-  platformMessageId: Schema.NullOr(Schema.String),
-  /** Machine-readable skip or failure reason (`unsubscribed`, `templateRequired`, `windowClosed`, `limitReached`, ...). */
-  failureReason: Schema.NullOr(Schema.String),
-  /** When this recipient's message was delivered; null otherwise. */
-  sentAt: Schema.NullOr(Schema.DateTimeUtc),
+  platformMessageId: Schema.NullOr(Schema.String).annotate({
+    description: "Platform-assigned message identifier once sent; null otherwise.",
+  }),
+  failureReason: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Machine-readable skip or failure reason (`unsubscribed`, `templateRequired`, `windowClosed`, `limitReached`, ...).",
+  }),
+  sentAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When this recipient's message was delivered; null otherwise.",
+  }),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 }).annotate({
@@ -164,16 +177,29 @@ export const BroadcastRecipientsQuerySchema = Schema.Struct({
 });
 
 export const CreateBroadcastBodySchema = Schema.Struct({
-  /** Campaign name (1–160 characters). */
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  /** Connected messaging-capable social account identifier. */
-  socialAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
-  /** Message body text (required unless sending a WhatsApp `template`). */
-  text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
-  /** Optional approved WhatsApp template for outside-24h broadcasts. */
-  template: MessageTemplateSchema.pipe(Schema.NullOr, Schema.optionalKey),
-  /** Optional contact tags describing this campaign's segment. */
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)).annotate({
+    description: "Campaign name (1–160 characters).",
+  }),
+  socialAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
+    description: "Connected messaging-capable social account identifier.",
+  }),
+  text: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(4000)).annotate({
+      description: "Message body text (required unless sending a WhatsApp `template`).",
+    }),
+  ),
+  template: MessageTemplateSchema.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description: "Optional approved WhatsApp template for outside-24h broadcasts.",
+    }),
+    Schema.optionalKey,
+  ),
+  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(
+    Schema.Array,
+    Schema.annotate({ description: "Optional contact tags describing this campaign's segment." }),
+    Schema.optionalKey,
+  ),
 }).annotate({
   identifier: "CreateBroadcastBody",
   description: "Payload for creating a new draft messaging broadcast.",
@@ -190,10 +216,21 @@ export const UpdateBroadcastBodySchema = Schema.Struct({
 });
 
 export const AddBroadcastRecipientsBodySchema = Schema.Struct({
-  /** Explicit workspace contact identifiers to add (up to 500 per call). */
-  contactIds: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  /** Optional audience tag filter: resolves subscribed contacts carrying any listed tag on the broadcast's platform. */
-  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.Array, Schema.optionalKey),
+  contactIds: Schema.String.pipe(
+    Schema.Array,
+    Schema.annotate({
+      description: "Explicit workspace contact identifiers to add (up to 500 per call).",
+    }),
+    Schema.optionalKey,
+  ),
+  tags: Schema.String.check(Schema.isMaxLength(64)).pipe(
+    Schema.Array,
+    Schema.annotate({
+      description:
+        "Optional audience tag filter: resolves subscribed contacts carrying any listed tag on the broadcast's platform.",
+    }),
+    Schema.optionalKey,
+  ),
 }).annotate({
   identifier: "AddBroadcastRecipientsBody",
   description:
@@ -201,14 +238,17 @@ export const AddBroadcastRecipientsBodySchema = Schema.Struct({
 });
 
 export const AddBroadcastRecipientsResponseSchema = Schema.Struct({
-  /** Newly added unique recipients. */
-  added: Schema.Int,
-  /** Total unique recipients now queued on this broadcast. */
-  totalRecipients: Schema.Int,
-  /** Contacts skipped because `isSubscribed` is `false`. */
-  skippedUnsubscribed: Schema.Int,
-  /** Contacts skipped because they have no linked channel on this broadcast's platform. */
-  skippedMissingChannel: Schema.Int,
+  added: Schema.Int.annotate({ description: "Newly added unique recipients." }),
+  totalRecipients: Schema.Int.annotate({
+    description: "Total unique recipients now queued on this broadcast.",
+  }),
+  skippedUnsubscribed: Schema.Int.annotate({
+    description: "Contacts skipped because `isSubscribed` is `false`.",
+  }),
+  skippedMissingChannel: Schema.Int.annotate({
+    description:
+      "Contacts skipped because they have no linked channel on this broadcast's platform.",
+  }),
 }).annotate({
   identifier: "AddBroadcastRecipientsResponse",
   description: "Summary of recipients added to a broadcast.",

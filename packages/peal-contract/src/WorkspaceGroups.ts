@@ -22,8 +22,9 @@ export const WorkspaceSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   slug: Schema.String,
-  /** Whether its members must sign in with two-step verification. */
-  twoStepRequired: Schema.Boolean,
+  twoStepRequired: Schema.Boolean.annotate({
+    description: "Whether its members must sign in with two-step verification.",
+  }),
 }).annotate({ identifier: "Workspace" });
 
 export const MemberSchema = Schema.Struct({ userId: Schema.String, role: RoleSchema }).annotate({
@@ -63,6 +64,8 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "The workspace a request acts in, and its members. Start here to check that an API key works.",
       externalDocs: docsLink("/peal-creative/workspace", "Workspace"),
       override: tagLabel("Workspace"),
     }),
@@ -73,21 +76,21 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
 export const MeterSchema = Schema.Struct({
   used: Schema.Int,
   billed: Schema.Int,
-  /** What `billed` costs, in US dollar cents. */
-  chargeCents: Schema.Int,
+  chargeCents: Schema.Int.annotate({ description: "What `billed` costs, in US dollar cents." }),
 }).annotate({ identifier: "Meter" });
 
 /** A limit of the plan; null for none. */
 const limit = Schema.NullOr(Schema.Int);
 
 export const UsageSchema = Schema.Struct({
-  /** The month, `2026-12`, in UTC. */
-  month: Schema.String,
-  /** Whether this server bills; when it does not, nothing is limited. */
-  billing: Schema.Boolean,
+  month: Schema.String.annotate({ description: "The month, `2026-12`, in UTC." }),
+  billing: Schema.Boolean.annotate({
+    description: "Whether this server bills; when it does not, nothing is limited.",
+  }),
   plan: Schema.NullOr(Schema.String),
-  /** `free`, `payAsYouGo`, `pastDue` or `legacy`; null where nothing bills. */
-  standing: Schema.NullOr(Schema.String),
+  standing: Schema.NullOr(Schema.String).annotate({
+    description: "`free`, `payAsYouGo`, `pastDue` or `legacy`; null where nothing bills.",
+  }),
   meters: Schema.Struct({
     posts: MeterSchema,
     assistantRequests: MeterSchema,
@@ -97,10 +100,12 @@ export const UsageSchema = Schema.Struct({
     automationRuns: MeterSchema,
     xApi: MeterSchema,
   }),
-  /** What the month's metered use costs past what is included, in US dollar cents. */
-  chargeCents: Schema.Int,
-  /** The bytes the workspace's files count against its storage. */
-  storageBytes: Schema.Int,
+  chargeCents: Schema.Int.annotate({
+    description: "What the month's metered use costs past what is included, in US dollar cents.",
+  }),
+  storageBytes: Schema.Int.annotate({
+    description: "The bytes the workspace's files count against its storage.",
+  }),
   limits: Schema.Struct({
     socialAccounts: limit,
     members: limit,
@@ -133,6 +138,8 @@ export class UsageGroup extends HttpApiGroup.make("usage")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Monthly usage against your workspace's plan limits, for posts, connected accounts, storage, and AI actions.",
       externalDocs: docsLink("/peal-creative/workspace/billing", "Plans and billing"),
       override: tagLabel("Usage"),
     }),

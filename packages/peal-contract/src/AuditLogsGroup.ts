@@ -93,6 +93,8 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Chronological record of actions taken in the workspace by members, API keys, and connected apps.",
       externalDocs: docsLink("/peal-creative/workspace", "Audit logs"),
       override: tagLabel("Audit logs"),
     }),
