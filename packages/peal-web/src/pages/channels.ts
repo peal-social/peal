@@ -8,7 +8,10 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import { emptyChannelsIllustration } from "peal-ui/effect/empty-illustrations";
+import {
+  emptyChannelsIllustration,
+  emptySearchIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
 import {
@@ -405,7 +408,9 @@ export const ChannelsPage = Html.component({
                           ),
                           illustration: emptyChannelsIllustration(h),
                         }
-                      : {}),
+                      : {
+                          illustration: emptySearchIllustration(h),
+                        }),
                     description:
                       allAccounts.length === 0
                         ? tr.t("ChannelsPage.connectDescription")
@@ -1107,6 +1112,7 @@ export const NewChannelPage = Html.component({
       visible.length === 0
         ? uiEmptyState(h, {
             description: tr.t("ChannelsPage.catalogue.noMatchHint"),
+            illustration: emptySearchIllustration(h),
             title: tr.t("ChannelsPage.catalogue.noMatchTitle"),
           })
         : h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(

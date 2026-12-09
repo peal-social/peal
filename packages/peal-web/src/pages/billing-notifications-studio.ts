@@ -2388,7 +2388,10 @@ export const StudioEditorPage = Html.component({
                 AsyncResult.isFailure(h.queries.media) ? null : uiSkeleton(h, "h-24 w-full"),
               onSome: (page) =>
                 page.items.length === 0
-                  ? uiEmptyState(h, { title: tr.t("Media.library.emptyTitle") })
+                  ? uiEmptyState(h, {
+                      illustration: emptyMediaIllustration(h, { className: "h-20 w-22.5" }),
+                      title: tr.t("Media.library.emptyTitle"),
+                    })
                   : h.div.class("flex flex-col gap-2").children(
                       uiListFrame(
                         h,

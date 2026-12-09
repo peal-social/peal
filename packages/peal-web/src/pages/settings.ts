@@ -29,6 +29,14 @@ import { Listing as WebhookEndpointListing } from "peal-domain-webhooks/Endpoint
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
 import { maxHeaders, retention as webhookRetention } from "peal-domain-webhooks/Limits";
+import {
+  emptyAuditIllustration,
+  emptyChannelsIllustration,
+  emptyLinksIllustration,
+  emptyMembersIllustration,
+  emptyTagsIllustration,
+  emptyWebhooksIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -869,7 +877,10 @@ export const MembersSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               memberList.length === 0
-                ? uiEmptyState(h, { title: tr.t("WorkspaceSettings.members.description") })
+                ? uiEmptyState(h, {
+                    illustration: emptyMembersIllustration(h),
+                    title: tr.t("WorkspaceSettings.members.description"),
+                  })
                 : uiListFrame(
                     h,
                     ...memberList.map((m) => {
@@ -1096,7 +1107,10 @@ export const AuditLogSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               page.items.length === 0
-                ? uiEmptyState(h, { title: tr.t("AuditLog.empty") })
+                ? uiEmptyState(h, {
+                    illustration: emptyAuditIllustration(h),
+                    title: tr.t("AuditLog.empty"),
+                  })
                 : uiListFrame(
                     h,
                     ...page.items.map((entry) =>
@@ -1278,7 +1292,10 @@ export const ShortLinksSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               page.items.length === 0
-                ? uiEmptyState(h, { title: tr.t("ShortLinks.post.empty") })
+                ? uiEmptyState(h, {
+                    illustration: emptyLinksIllustration(h),
+                    title: tr.t("ShortLinks.post.empty"),
+                  })
                 : uiListFrame(
                     h,
                     ...page.items.map((link) =>
@@ -2737,7 +2754,10 @@ export const WebhooksSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               endpointItems.length === 0
-                ? uiEmptyState(h, { title: tr.t("Webhooks.empty") })
+                ? uiEmptyState(h, {
+                    illustration: emptyWebhooksIllustration(h),
+                    title: tr.t("Webhooks.empty"),
+                  })
                 : uiListFrame(
                     h,
                     ...endpointItems.map((ep) => {
@@ -2901,6 +2921,7 @@ export const WebhooksSettingsPage = Html.component({
                 ),
               page.items.length === 0
                 ? uiEmptyState(h, {
+                    illustration: emptyWebhooksIllustration(h),
                     title: tr.t("Webhooks.deliveriesEmpty", {
                       days: Duration.toDays(webhookRetention),
                     }),
@@ -3470,7 +3491,10 @@ export const TagsSettingsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               tagIds.length === 0
-                ? uiEmptyState(h, { title: tr.t("Tags.empty") })
+                ? uiEmptyState(h, {
+                    illustration: emptyTagsIllustration(h),
+                    title: tr.t("Tags.empty"),
+                  })
                 : uiListFrame(
                     h,
                     ...tagIds.map((tagId) =>
@@ -3985,7 +4009,10 @@ export const AccountProfilePage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               page.items.length === 0
-                ? uiEmptyState(h, { title: tr.t("Staff.legal.answer.noConnections") })
+                ? uiEmptyState(h, {
+                    illustration: emptyChannelsIllustration(h),
+                    title: tr.t("Staff.legal.answer.noConnections"),
+                  })
                 : uiListFrame(
                     h,
                     ...page.items.map((conn) =>

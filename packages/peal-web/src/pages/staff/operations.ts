@@ -2,6 +2,7 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { emptyAuditIllustration } from "peal-ui/effect/empty-illustrations";
 import {
   labelClasses,
   uiAlert,
@@ -277,7 +278,10 @@ export const StaffAuditPage = Html.component({
           AsyncResult.isFailure(h.queries.entries) ? null : uiSkeleton(h, "h-24 w-full"),
         onSome: (page) =>
           page.items.length === 0
-            ? uiEmptyState(h, { title: tr.t("Staff.audit.empty") })
+            ? uiEmptyState(h, {
+                illustration: emptyAuditIllustration(h),
+                title: tr.t("Staff.audit.empty"),
+              })
             : h.div.class("flex flex-col gap-3").children(
                 uiListFrame(
                   h,

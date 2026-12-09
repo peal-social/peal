@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
 import { StaffReason } from "peal-domain-shared/StaffReason";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { emptyBillingIllustration } from "peal-ui/effect/empty-illustrations";
 import {
   labelClasses,
   uiAlert,
@@ -185,7 +186,11 @@ const StaffBillingCustomerPanel = Html.component({
             : uiSkeleton(h, "h-20 w-full"),
         onSome: (snap) =>
           Option.match(snap.state, {
-            onNone: () => uiEmptyState(h, { title: "No billing account found" }),
+            onNone: () =>
+              uiEmptyState(h, {
+                illustration: emptyBillingIllustration(h),
+                title: "No billing account found",
+              }),
             onSome: (s) =>
               uiCard(h).children(
                 h.div
@@ -423,7 +428,10 @@ export const StaffBillingAccountsPage = Html.component({
             );
 
             return entries.length === 0
-              ? uiEmptyState(h, { title: "No open credit problems" })
+              ? uiEmptyState(h, {
+                  illustration: emptyBillingIllustration(h),
+                  title: "No open credit problems",
+                })
               : uiListFrame(
                   h,
                   ...entries.map(([key, problem]) =>
@@ -669,7 +677,10 @@ export const StaffContractRequestsPage = Html.component({
           );
 
           return entries.length === 0
-            ? uiEmptyState(h, { title: "No open contract requests" })
+            ? uiEmptyState(h, {
+                illustration: emptyBillingIllustration(h),
+                title: "No open contract requests",
+              })
             : uiListFrame(
                 h,
                 ...entries.map(([id, req]) =>

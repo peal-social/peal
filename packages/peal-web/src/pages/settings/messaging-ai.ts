@@ -13,6 +13,10 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import {
+  emptyAssistantIllustration,
+  emptyMessagesIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -398,6 +402,7 @@ export const MessagesSettingsPage = Html.component({
             return list.length === 0
               ? uiEmptyState(h, {
                   description: tr.t("InboxMessages.settings.none"),
+                  illustration: emptyMessagesIllustration(h),
                   title: tr.t("InboxMessages.settings.title"),
                 })
               : uiListFrame(
@@ -1301,6 +1306,7 @@ export const AssistantSettingsPage = Html.component({
             savedConnections.length === 0
               ? uiEmptyState(h, {
                   description: tr.t("Assistant.connections.none"),
+                  illustration: emptyAssistantIllustration(h),
                   title: tr.t("Assistant.connections.title"),
                 })
               : uiListFrame(
@@ -2020,6 +2026,7 @@ export const AgentSettingsPage = Html.component({
         skills.length === 0
           ? uiEmptyState(h, {
               description: tr.t("AgentSkills.empty"),
+              illustration: emptyAssistantIllustration(h),
               title: tr.t("AgentSkills.emptyTitle"),
             })
           : uiListFrame(

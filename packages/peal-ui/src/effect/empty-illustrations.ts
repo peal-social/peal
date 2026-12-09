@@ -979,13 +979,1440 @@ const emptyAdsIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOpt
       ),
     );
 
+// ---------------------------------------------------------------------------
+// 9. Reviews — isometric review card plinth + docking 5-point star badge
+// ---------------------------------------------------------------------------
+
+const REVIEWS_BASE_SILHOUETTE =
+  "M12.00 70.21 Q12.00 68.00 13.97 67.01 L55.98 46.01 Q60.00 44.00 64.02 46.01 L98.03 63.01 Q100.00 64.00 100.00 66.21 L100.00 66.59 Q100.00 68.80 98.03 69.79 L56.02 90.79 Q52.00 92.80 47.98 90.79 L13.97 73.79 Q12.00 72.80 12.00 70.59 Z";
+const REVIEWS_BASE_TOP =
+  "M55.98 46.01 Q60.00 44.00 64.02 46.01 L95.98 61.99 Q100.00 64.00 95.98 66.01 L56.02 85.99 Q52.00 88.00 47.98 85.99 L16.02 70.01 Q12.00 68.00 16.02 65.99 Z";
+const REVIEWS_LINE_1 = "M46.00 76.00 L74.00 62.00";
+const REVIEWS_LINE_2 = "M52.50 79.25 L71.50 69.75";
+const REVIEWS_DASHED_SLOT =
+  "M51.50 53.75 Q54.00 52.50 56.50 53.75 L68.50 59.75 Q71.00 61.00 68.50 62.25 L56.50 68.25 Q54.00 69.50 51.50 68.25 L39.50 62.25 Q37.00 61.00 39.50 59.75 Z";
+const REVIEWS_FLOAT_SILHOUETTE =
+  "M34.00 27.84 Q34.00 26.00 35.65 25.18 L56.78 14.61 Q60.00 13.00 63.22 14.61 L84.35 25.18 Q86.00 26.00 86.00 27.84 L86.00 28.16 Q86.00 30.00 84.35 30.82 L63.22 41.39 Q60.00 43.00 56.78 41.39 L35.65 30.82 Q34.00 30.00 34.00 28.16 Z";
+const REVIEWS_FLOAT_TOP =
+  "M56.78 14.61 Q60.00 13.00 63.22 14.61 L82.78 24.39 Q86.00 26.00 82.78 27.61 L63.22 37.39 Q60.00 39.00 56.78 37.39 L37.22 27.61 Q34.00 26.00 37.22 24.39 Z";
+const REVIEWS_STAR =
+  "M53.22 23.07 Q52.59 22.30 53.57 22.50 L58.28 23.46 Q59.26 23.66 60.18 23.27 L63.84 21.72 Q64.76 21.33 64.61 22.32 L64.37 23.93 Q64.23 24.92 65.18 25.22 L69.40 26.52 Q70.35 26.82 69.36 26.94 L64.35 27.56 Q63.35 27.68 62.91 28.57 L62.08 30.28 Q61.64 31.18 60.86 30.55 L58.62 28.74 Q57.85 28.11 56.85 28.15 L51.66 28.34 Q50.66 28.38 51.52 27.87 L54.45 26.14 Q55.32 25.63 54.68 24.85 Z";
+
+// ---------------------------------------------------------------------------
+// 10. Messages — isometric chat thread bubbles + docking reply card
+// ---------------------------------------------------------------------------
+
+const MESSAGES_BASE_SILHOUETTE =
+  "M16.00 71.52 Q16.00 69.50 17.81 68.59 L55.53 49.74 Q60.00 47.50 64.47 49.74 L88.19 61.59 Q90.00 62.50 90.00 64.52 L90.00 64.88 Q90.00 66.90 88.22 67.87 L49.23 89.23 Q48.00 89.90 46.75 89.27 L17.81 74.81 Q16.00 73.90 16.00 71.88 Z";
+const MESSAGES_BASE_TOP =
+  "M55.53 49.74 Q60.00 47.50 64.47 49.74 L85.53 60.26 Q90.00 62.50 85.61 64.90 L49.23 84.83 Q48.00 85.50 46.75 84.87 L20.47 71.74 Q16.00 69.50 20.47 67.26 Z";
+const MESSAGES_BASE_LINE_1 = "M37.00 70.00 L62.00 57.50";
+const MESSAGES_BASE_LINE_2 = "M44.00 73.50 L61.00 65.00";
+const MESSAGES_FLOAT_SILHOUETTE =
+  "M25.50 36.09 Q25.50 34.25 27.15 33.43 L61.39 16.31 Q65.50 14.25 69.61 16.31 L93.74 28.37 Q94.50 28.75 94.50 29.59 L94.50 31.91 Q94.50 32.75 93.73 33.10 L56.69 49.85 Q52.50 51.75 48.39 49.69 L27.15 39.07 Q25.50 38.25 25.50 36.41 Z";
+const MESSAGES_FLOAT_TOP =
+  "M61.39 16.31 Q65.50 14.25 69.61 16.31 L93.34 28.17 Q94.50 28.75 93.32 29.29 L56.69 45.85 Q52.50 47.75 48.39 45.69 L29.61 36.31 Q25.50 34.25 29.61 32.19 Z";
+
+// ---------------------------------------------------------------------------
+// 11. Search — isometric index plate + docking magnifier lens
+// ---------------------------------------------------------------------------
+
+const SEARCH_BASE_SILHOUETTE =
+  "M12.00 71.12 Q12.00 69.00 13.89 68.05 L55.98 47.01 Q60.00 45.00 64.02 47.01 L98.11 64.05 Q100.00 65.00 100.00 67.12 L100.00 67.48 Q100.00 69.60 98.11 70.55 L56.02 91.59 Q52.00 93.60 47.98 91.59 L13.89 74.55 Q12.00 73.60 12.00 71.48 Z";
+const SEARCH_BASE_TOP =
+  "M55.98 47.01 Q60.00 45.00 64.02 47.01 L95.98 62.99 Q100.00 65.00 95.98 67.01 L56.02 86.99 Q52.00 89.00 47.98 86.99 L16.02 71.01 Q12.00 69.00 16.02 66.99 Z";
+const SEARCH_ROWS = [
+  "M30.00 70.00 L62.00 54.00",
+  "M40.00 75.00 L66.00 62.00",
+  "M50.00 80.00 L80.00 65.00",
+] as const;
+const SEARCH_HANDLE = "M67.50 34.80 L80.50 41.30";
+
+// ---------------------------------------------------------------------------
+// 12. Automations — isometric flow pipeline + docking trigger node
+// ---------------------------------------------------------------------------
+
+const AUTO_TRACK = "M32.00 76.00 L52.42 65.79 Q56.00 64.00 59.58 62.21 L80.00 52.00";
+const AUTO_BRANCH = "M56.00 64.00 L67.42 69.71 Q71.00 71.50 74.58 69.71 L87.00 63.50";
+const AUTO_RIGHT_SILHOUETTE =
+  "M61.00 53.82 Q61.00 52.00 62.63 51.19 L77.50 43.75 Q80.00 42.50 82.50 43.75 L97.37 51.19 Q99.00 52.00 99.00 53.82 L99.00 54.38 Q99.00 56.20 97.37 57.01 L82.50 64.45 Q80.00 65.70 77.50 64.45 L62.63 57.01 Q61.00 56.20 61.00 54.38 Z";
+const AUTO_RIGHT_TOP =
+  "M77.50 43.75 Q80.00 42.50 82.50 43.75 L96.50 50.75 Q99.00 52.00 96.50 53.25 L82.50 60.25 Q80.00 61.50 77.50 60.25 L63.50 53.25 Q61.00 52.00 63.50 50.75 Z";
+const AUTO_MID_SLOT =
+  "M53.32 54.84 Q56.00 53.50 58.68 54.84 L74.32 62.66 Q77.00 64.00 74.32 65.34 L58.68 73.16 Q56.00 74.50 53.32 73.16 L37.68 65.34 Q35.00 64.00 37.68 62.66 Z";
+const AUTO_LEFT_SILHOUETTE =
+  "M13.00 77.82 Q13.00 76.00 14.63 75.19 L29.50 67.75 Q32.00 66.50 34.50 67.75 L49.37 75.19 Q51.00 76.00 51.00 77.82 L51.00 78.38 Q51.00 80.20 49.37 81.01 L34.50 88.45 Q32.00 89.70 29.50 88.45 L14.63 81.01 Q13.00 80.20 13.00 78.38 Z";
+const AUTO_LEFT_TOP =
+  "M29.50 67.75 Q32.00 66.50 34.50 67.75 L48.50 74.75 Q51.00 76.00 48.50 77.25 L34.50 84.25 Q32.00 85.50 29.50 84.25 L15.50 77.25 Q13.00 76.00 15.50 74.75 Z";
+const AUTO_FLOAT_SILHOUETTE =
+  "M33.00 31.93 Q33.00 30.00 34.73 29.14 L53.14 19.93 Q56.00 18.50 58.86 19.93 L77.27 29.14 Q79.00 30.00 79.00 31.93 L79.00 32.27 Q79.00 34.20 77.27 35.06 L58.86 44.27 Q56.00 45.70 53.14 44.27 L34.73 35.06 Q33.00 34.20 33.00 32.27 Z";
+const AUTO_FLOAT_TOP =
+  "M53.14 19.93 Q56.00 18.50 58.86 19.93 L76.14 28.57 Q79.00 30.00 76.14 31.43 L58.86 40.07 Q56.00 41.50 53.14 40.07 L35.86 31.43 Q33.00 30.00 35.86 28.57 Z";
+const AUTO_GLYPH = "M49.00 29.50 L59.82 27.70 Q61.00 27.50 60.33 28.50 L57.00 33.50";
+
+// ---------------------------------------------------------------------------
+// 13. Assistant — isometric skill deck + docking 4-point sparkle tile
+// ---------------------------------------------------------------------------
+
+const ASSISTANT_BASE_1_SILHOUETTE =
+  "M17.00 73.84 Q17.00 72.00 18.65 71.18 L49.24 55.88 Q53.00 54.00 56.76 55.88 L87.35 71.18 Q89.00 72.00 89.00 73.84 L89.00 74.16 Q89.00 76.00 87.35 76.82 L56.76 92.12 Q53.00 94.00 49.24 92.12 L18.65 76.82 Q17.00 76.00 17.00 74.16 Z";
+const ASSISTANT_BASE_1_TOP =
+  "M49.24 55.88 Q53.00 54.00 56.76 55.88 L85.24 70.12 Q89.00 72.00 85.24 73.88 L56.76 88.12 Q53.00 90.00 49.24 88.12 L20.76 73.88 Q17.00 72.00 20.76 70.12 Z";
+const ASSISTANT_BASE_2_SILHOUETTE =
+  "M20.00 61.84 Q20.00 60.00 21.65 59.18 L52.24 43.88 Q56.00 42.00 59.76 43.88 L90.35 59.18 Q92.00 60.00 92.00 61.84 L92.00 62.16 Q92.00 64.00 90.35 64.82 L59.76 80.12 Q56.00 82.00 52.24 80.12 L21.65 64.82 Q20.00 64.00 20.00 62.16 Z";
+const ASSISTANT_BASE_2_TOP =
+  "M52.24 43.88 Q56.00 42.00 59.76 43.88 L88.24 58.12 Q92.00 60.00 88.24 61.88 L59.76 76.12 Q56.00 78.00 52.24 76.12 L23.76 61.88 Q20.00 60.00 23.76 58.12 Z";
+const ASSISTANT_SLOT =
+  "M53.50 50.25 Q56.00 49.00 58.50 50.25 L75.50 58.75 Q78.00 60.00 75.50 61.25 L58.50 69.75 Q56.00 71.00 53.50 69.75 L36.50 61.25 Q34.00 60.00 36.50 58.75 Z";
+const ASSISTANT_FLOAT_SILHOUETTE =
+  "M28.00 30.84 Q28.00 29.00 29.65 28.18 L54.60 15.70 Q58.00 14.00 61.40 15.70 L86.35 28.18 Q88.00 29.00 88.00 30.84 L88.00 31.16 Q88.00 33.00 86.35 33.82 L61.40 46.30 Q58.00 48.00 54.60 46.30 L29.65 33.82 Q28.00 33.00 28.00 31.16 Z";
+const ASSISTANT_FLOAT_TOP =
+  "M54.60 15.70 Q58.00 14.00 61.40 15.70 L84.60 27.30 Q88.00 29.00 84.60 30.70 L61.40 42.30 Q58.00 44.00 54.60 42.30 L31.40 30.70 Q28.00 29.00 31.40 27.30 Z";
+const ASSISTANT_SPARKLE =
+  "M66.06 24.77 Q66.92 24.54 66.26 25.15 L62.75 28.39 Q62.09 29.00 62.75 29.61 L66.26 32.85 Q66.92 33.46 66.06 33.23 L58.87 31.28 Q58.00 31.04 57.13 31.28 L49.94 33.23 Q49.08 33.46 49.74 32.85 L53.25 29.61 Q53.91 29.00 53.25 28.39 L49.74 25.15 Q49.08 24.54 49.94 24.77 L57.13 26.72 Q58.00 26.96 58.87 26.72 Z";
+
+// ---------------------------------------------------------------------------
+// 14. Security — isometric vault base + docking API key card
+// ---------------------------------------------------------------------------
+
+const SECURITY_BASE_SILHOUETTE =
+  "M14.00 69.21 Q14.00 67.00 15.97 66.01 L53.98 47.01 Q58.00 45.00 62.02 47.01 L96.03 64.01 Q98.00 65.00 98.00 67.21 L98.00 67.59 Q98.00 69.80 96.03 70.79 L58.02 89.79 Q54.00 91.80 49.98 89.79 L15.97 72.79 Q14.00 71.80 14.00 69.59 Z";
+const SECURITY_BASE_TOP =
+  "M53.98 47.01 Q58.00 45.00 62.02 47.01 L93.98 62.99 Q98.00 65.00 93.98 67.01 L58.02 84.99 Q54.00 87.00 49.98 84.99 L18.02 69.01 Q14.00 67.00 18.02 64.99 Z";
+const SECURITY_INNER =
+  "M55.32 52.84 Q58.00 51.50 60.68 52.84 L82.32 63.66 Q85.00 65.00 82.32 66.34 L56.68 79.16 Q54.00 80.50 51.32 79.16 L29.68 68.34 Q27.00 67.00 29.68 65.66 Z";
+const SECURITY_SLOT =
+  "M58.03 58.48 Q60.00 57.50 61.97 58.48 L71.03 63.02 Q73.00 64.00 71.03 64.98 L53.97 73.52 Q52.00 74.50 50.03 73.52 L40.97 68.98 Q39.00 68.00 40.97 67.02 Z";
+const SECURITY_FLOAT_SILHOUETTE =
+  "M25.00 34.84 Q25.00 33.00 26.65 32.18 L58.60 16.20 Q62.00 14.50 65.40 16.20 L85.35 26.18 Q87.00 27.00 87.00 28.84 L87.00 29.16 Q87.00 31.00 85.35 31.82 L53.40 47.80 Q50.00 49.50 46.60 47.80 L26.65 37.82 Q25.00 37.00 25.00 35.16 Z";
+const SECURITY_FLOAT_TOP =
+  "M58.60 16.20 Q62.00 14.50 65.40 16.20 L83.60 25.30 Q87.00 27.00 83.60 28.70 L53.40 43.80 Q50.00 45.50 46.60 43.80 L28.40 34.70 Q25.00 33.00 28.40 31.30 Z";
+const SECURITY_KEY_STEM = "M52.50 31.75 L66.50 24.75";
+const SECURITY_KEY_TOOTH_1 = "M61.50 27.25 L66.00 29.50";
+const SECURITY_KEY_TOOTH_2 = "M65.50 25.25 L69.00 27.00";
+
+// ---------------------------------------------------------------------------
+// 15. Webhooks — isometric endpoint dock + docking payload packet
+// ---------------------------------------------------------------------------
+
+const WEBHOOKS_TRACK_1 = "M76.00 57.00 L86.00 52.00";
+const WEBHOOKS_TRACK_2 = "M32.00 79.00 L22.00 84.00";
+const WEBHOOKS_BASE_SILHOUETTE =
+  "M14.00 72.12 Q14.00 70.00 15.89 69.05 L54.24 49.88 Q58.00 48.00 61.76 49.88 L92.11 65.05 Q94.00 66.00 94.00 68.12 L94.00 68.48 Q94.00 70.60 92.11 71.55 L53.76 90.72 Q50.00 92.60 46.24 90.72 L15.89 75.55 Q14.00 74.60 14.00 72.48 Z";
+const WEBHOOKS_BASE_TOP =
+  "M54.24 49.88 Q58.00 48.00 61.76 49.88 L90.24 64.12 Q94.00 66.00 90.24 67.88 L53.76 86.12 Q50.00 88.00 46.24 86.12 L17.76 71.88 Q14.00 70.00 17.76 68.12 Z";
+const WEBHOOKS_SLOT =
+  "M53.50 58.25 Q56.00 57.00 58.50 58.25 L73.50 65.75 Q76.00 67.00 73.50 68.25 L54.50 77.75 Q52.00 79.00 49.50 77.75 L34.50 70.25 Q32.00 69.00 34.50 67.75 Z";
+const WEBHOOKS_FLOAT_SILHOUETTE =
+  "M29.50 33.18 Q29.50 31.25 31.23 30.39 L57.46 17.27 Q60.50 15.75 63.54 17.27 L84.77 27.89 Q86.50 28.75 86.50 30.68 L86.50 31.02 Q86.50 32.95 84.77 33.81 L58.54 46.93 Q55.50 48.45 52.46 46.93 L31.23 36.31 Q29.50 35.45 29.50 33.52 Z";
+const WEBHOOKS_FLOAT_TOP =
+  "M57.46 17.27 Q60.50 15.75 63.54 17.27 L83.46 27.23 Q86.50 28.75 83.46 30.27 L58.54 42.73 Q55.50 44.25 52.46 42.73 L32.54 32.77 Q29.50 31.25 32.54 29.73 Z";
+const WEBHOOKS_LEFT_ANGLE = "M51.00 29.50 L50.22 33.02 Q50.00 34.00 51.00 33.94 L59.00 33.50";
+const WEBHOOKS_RIGHT_ANGLE = "M57.00 26.50 L65.00 26.06 Q66.00 26.00 65.78 26.98 L65.00 30.50";
+const WEBHOOKS_SIGNAL_ARC = "M91.0 20.6 A8.8 8.8 0 0 1 90.6 31.4";
+
+// ---------------------------------------------------------------------------
+// 16. Links — isometric link plinth + docking interlocking capsule
+// ---------------------------------------------------------------------------
+
+const LINKS_BASE_SILHOUETTE =
+  "M14.00 73.02 Q14.00 71.00 15.81 70.09 L57.98 49.01 Q62.00 47.00 66.02 49.01 L96.19 64.09 Q98.00 65.00 98.00 67.02 L98.00 67.38 Q98.00 69.40 96.19 70.31 L54.02 91.39 Q50.00 93.40 45.98 91.39 L15.81 76.31 Q14.00 75.40 14.00 73.38 Z";
+const LINKS_BASE_TOP =
+  "M57.98 49.01 Q62.00 47.00 66.02 49.01 L93.98 62.99 Q98.00 65.00 93.98 67.01 L54.02 86.99 Q50.00 89.00 45.98 86.99 L18.02 73.01 Q14.00 71.00 18.02 68.99 Z";
+const LINKS_RIGHT_SLOT =
+  "M65.53 55.74 Q70.00 53.50 74.47 55.74 L80.53 58.76 Q85.00 61.00 80.53 63.24 L66.47 70.26 Q62.00 72.50 57.53 70.26 L51.47 67.24 Q47.00 65.00 51.47 62.76 Z";
+const LINKS_LEFT_OUTER =
+  "M45.53 65.74 Q50.00 63.50 54.47 65.74 L60.53 68.76 Q65.00 71.00 60.53 73.24 L46.47 80.26 Q42.00 82.50 37.53 80.26 L31.47 77.24 Q27.00 75.00 31.47 72.76 Z";
+const LINKS_LEFT_INNER =
+  "M47.26 68.87 Q49.50 67.75 51.74 68.87 L54.26 70.13 Q56.50 71.25 54.26 72.37 L44.74 77.13 Q42.50 78.25 40.26 77.13 L37.74 75.87 Q35.50 74.75 37.74 73.63 Z";
+const LINKS_FLOAT_SILHOUETTE =
+  "M44.00 35.34 Q44.00 33.50 45.65 32.68 L66.08 22.46 Q71.00 20.00 75.92 22.46 L86.35 27.68 Q88.00 28.50 88.00 30.34 L88.00 30.66 Q88.00 32.50 86.35 33.32 L65.92 43.54 Q61.00 46.00 56.08 43.54 L45.65 38.32 Q44.00 37.50 44.00 35.66 Z";
+const LINKS_FLOAT_TOP =
+  "M66.08 22.46 Q71.00 20.00 75.92 22.46 L83.08 26.04 Q88.00 28.50 83.08 30.96 L65.92 39.54 Q61.00 42.00 56.08 39.54 L48.92 35.96 Q44.00 33.50 48.92 31.04 Z";
+const LINKS_FLOAT_INNER =
+  "M67.87 26.06 Q70.20 24.90 72.53 26.06 L75.87 27.74 Q78.20 28.90 75.87 30.06 L64.13 35.94 Q61.80 37.10 59.47 35.94 L56.13 34.26 Q53.80 33.10 56.13 31.94 Z";
+
+// ---------------------------------------------------------------------------
+// 17. Members — isometric seat cluster + docking member badge
+// ---------------------------------------------------------------------------
+
+const MEMBERS_TRACKS = [
+  "M38.00 56.00 L74.00 54.00",
+  "M38.00 56.00 L54.00 73.00",
+  "M54.00 73.00 L74.00 54.00",
+] as const;
+const MEMBERS_SLOT =
+  "M71.14 43.93 Q74.00 42.50 76.86 43.93 L94.14 52.57 Q97.00 54.00 94.14 55.43 L76.86 64.07 Q74.00 65.50 71.14 64.07 L53.86 55.43 Q51.00 54.00 53.86 52.57 Z";
+const MEMBERS_BACK_LEFT_SILHOUETTE =
+  "M16.00 58.02 Q16.00 56.00 17.81 55.09 L35.14 46.43 Q38.00 45.00 40.86 46.43 L58.19 55.09 Q60.00 56.00 60.00 58.02 L60.00 58.38 Q60.00 60.40 58.19 61.31 L40.86 69.97 Q38.00 71.40 35.14 69.97 L17.81 61.31 Q16.00 60.40 16.00 58.38 Z";
+const MEMBERS_BACK_LEFT_TOP =
+  "M35.14 46.43 Q38.00 45.00 40.86 46.43 L57.14 54.57 Q60.00 56.00 57.14 57.43 L40.86 65.57 Q38.00 67.00 35.14 65.57 L18.86 57.43 Q16.00 56.00 18.86 54.57 Z";
+const MEMBERS_FRONT_SILHOUETTE =
+  "M32.00 75.02 Q32.00 73.00 33.81 72.09 L51.14 63.43 Q54.00 62.00 56.86 63.43 L74.19 72.09 Q76.00 73.00 76.00 75.02 L76.00 75.38 Q76.00 77.40 74.19 78.31 L56.86 86.97 Q54.00 88.40 51.14 86.97 L33.81 78.31 Q32.00 77.40 32.00 75.38 Z";
+const MEMBERS_FRONT_TOP =
+  "M51.14 63.43 Q54.00 62.00 56.86 63.43 L73.14 71.57 Q76.00 73.00 73.14 74.43 L56.86 82.57 Q54.00 84.00 51.14 82.57 L34.86 74.43 Q32.00 73.00 34.86 71.57 Z";
+const MEMBERS_FLOAT_SILHOUETTE =
+  "M50.00 27.02 Q50.00 25.00 51.81 24.09 L70.96 14.52 Q74.00 13.00 77.04 14.52 L96.19 24.09 Q98.00 25.00 98.00 27.02 L98.00 27.38 Q98.00 29.40 96.19 30.31 L77.04 39.88 Q74.00 41.40 70.96 39.88 L51.81 30.31 Q50.00 29.40 50.00 27.38 Z";
+const MEMBERS_FLOAT_TOP =
+  "M70.96 14.52 Q74.00 13.00 77.04 14.52 L94.96 23.48 Q98.00 25.00 94.96 26.52 L77.04 35.48 Q74.00 37.00 70.96 35.48 L53.04 26.52 Q50.00 25.00 53.04 23.48 Z";
+const MEMBERS_SHOULDERS = "M74.00 30.50 L74.00 28.34 Q74.00 26.50 75.84 26.40 L83.00 26.00";
+
+// ---------------------------------------------------------------------------
+// 18. Audit — isometric ledger slab + docking timestamped entry
+// ---------------------------------------------------------------------------
+
+const AUDIT_BASE_SILHOUETTE =
+  "M13.00 68.62 Q13.00 66.50 14.89 65.55 L52.98 46.51 Q57.00 44.50 61.02 46.51 L97.11 64.55 Q99.00 65.50 99.00 67.62 L99.00 67.98 Q99.00 70.10 97.11 71.05 L59.02 90.09 Q55.00 92.10 50.98 90.09 L14.89 72.05 Q13.00 71.10 13.00 68.98 Z";
+const AUDIT_BASE_TOP =
+  "M52.98 46.51 Q57.00 44.50 61.02 46.51 L94.98 63.49 Q99.00 65.50 94.98 67.51 L59.02 85.49 Q55.00 87.50 50.98 85.49 L17.02 68.51 Q13.00 66.50 17.02 64.49 Z";
+const AUDIT_SPINE = "M31.00 65.50 L58.00 79.00";
+const AUDIT_LINES = [
+  "M43.00 64.50 L62.00 55.00",
+  "M51.00 68.50 L68.00 60.00",
+  "M59.00 72.50 L73.00 65.50",
+] as const;
+const AUDIT_FLOAT_SILHOUETTE =
+  "M27.00 37.25 Q27.00 35.50 28.56 34.72 L65.78 16.11 Q69.00 14.50 72.22 16.11 L87.44 23.72 Q89.00 24.50 89.00 26.25 L89.00 26.55 Q89.00 28.30 87.44 29.08 L50.22 47.69 Q47.00 49.30 43.78 47.69 L28.56 40.08 Q27.00 39.30 27.00 37.55 Z";
+const AUDIT_FLOAT_TOP =
+  "M65.78 16.11 Q69.00 14.50 72.22 16.11 L85.78 22.89 Q89.00 24.50 85.78 26.11 L50.22 43.89 Q47.00 45.50 43.78 43.89 L30.22 37.11 Q27.00 35.50 30.22 33.89 Z";
+const AUDIT_FLOAT_LINE_1 = "M51.00 31.50 L69.00 22.50";
+const AUDIT_FLOAT_LINE_2 = "M56.50 34.25 L68.50 28.25";
+
+// ---------------------------------------------------------------------------
+// 19. Tags — isometric beveled label stack + docking tag
+// ---------------------------------------------------------------------------
+
+const TAGS_BASE_1_SILHOUETTE =
+  "M18.50 75.59 Q18.50 73.75 20.15 72.93 L43.01 61.50 Q46.05 59.98 49.45 60.05 L68.50 60.47 Q71.90 60.55 72.20 63.94 L72.89 71.64 Q73.05 73.47 73.05 75.31 L73.05 75.63 Q73.05 77.47 71.40 78.30 L48.54 89.73 Q45.50 91.25 42.46 89.73 L20.15 78.57 Q18.50 77.75 18.50 75.91 Z";
+const TAGS_BASE_1_TOP =
+  "M43.01 61.50 Q46.05 59.98 49.45 60.05 L68.50 60.47 Q71.90 60.55 72.20 63.94 L72.75 70.09 Q73.05 73.47 70.01 75.00 L48.54 85.73 Q45.50 87.25 42.46 85.73 L21.54 75.27 Q18.50 73.75 21.54 72.23 Z";
+const TAGS_BASE_2_SILHOUETTE =
+  "M22.50 63.59 Q22.50 61.75 24.15 60.93 L47.01 49.50 Q50.05 47.98 53.45 48.05 L72.50 48.47 Q75.90 48.55 76.20 51.94 L76.89 59.64 Q77.05 61.48 77.05 63.31 L77.05 63.63 Q77.05 65.47 75.40 66.30 L52.54 77.73 Q49.50 79.25 46.46 77.73 L24.15 66.57 Q22.50 65.75 22.50 63.91 Z";
+const TAGS_BASE_2_TOP =
+  "M47.01 49.50 Q50.05 47.98 53.45 48.05 L72.50 48.47 Q75.90 48.55 76.20 51.94 L76.75 58.09 Q77.05 61.48 74.01 63.00 L52.54 73.73 Q49.50 75.25 46.46 73.73 L25.54 63.27 Q22.50 61.75 25.54 60.23 Z";
+const TAGS_FLOAT_SILHOUETTE =
+  "M26.50 34.59 Q26.50 32.75 28.15 31.93 L51.01 20.50 Q54.05 18.98 57.45 19.05 L76.50 19.47 Q79.90 19.55 80.20 22.94 L80.89 30.64 Q81.05 32.48 81.05 34.32 L81.05 34.63 Q81.05 36.48 79.40 37.30 L56.54 48.73 Q53.50 50.25 50.46 48.73 L28.15 37.57 Q26.50 36.75 26.50 34.91 Z";
+const TAGS_FLOAT_TOP =
+  "M51.01 20.50 Q54.05 18.98 57.45 19.05 L76.50 19.47 Q79.90 19.55 80.20 22.94 L80.75 29.09 Q81.05 32.48 78.01 34.00 L56.54 44.73 Q53.50 46.25 50.46 44.73 L29.54 34.27 Q26.50 32.75 29.54 31.23 Z";
+const TAGS_LINE_1 = "M44.50 34.75 L58.50 27.75";
+const TAGS_LINE_2 = "M50.50 37.75 L59.50 33.25";
+
+// ---------------------------------------------------------------------------
+// 20. Billing — isometric ledger plate + docking billing card
+// ---------------------------------------------------------------------------
+
+const BILLING_BASE_SILHOUETTE =
+  "M14.00 71.12 Q14.00 69.00 15.89 68.05 L55.98 48.01 Q60.00 46.00 64.02 48.01 L96.11 64.05 Q98.00 65.00 98.00 67.12 L98.00 67.48 Q98.00 69.60 96.11 70.55 L56.02 90.59 Q52.00 92.60 47.98 90.59 L15.89 74.55 Q14.00 73.60 14.00 71.48 Z";
+const BILLING_BASE_TOP =
+  "M55.98 48.01 Q60.00 46.00 64.02 48.01 L93.98 62.99 Q98.00 65.00 93.98 67.01 L56.02 85.99 Q52.00 88.00 47.98 85.99 L18.02 71.01 Q14.00 69.00 18.02 66.99 Z";
+const BILLING_SLOT =
+  "M57.32 53.84 Q60.00 52.50 62.68 53.84 L82.32 63.66 Q85.00 65.00 82.32 66.34 L54.68 80.16 Q52.00 81.50 49.32 80.16 L29.68 70.34 Q27.00 69.00 29.68 67.66 Z";
+const BILLING_FLOAT_SILHOUETTE =
+  "M22.50 35.09 Q22.50 33.25 24.15 32.43 L59.10 14.95 Q62.50 13.25 65.90 14.95 L87.85 25.93 Q89.50 26.75 89.50 28.59 L89.50 28.91 Q89.50 30.75 87.85 31.57 L52.90 49.05 Q49.50 50.75 46.10 49.05 L24.15 38.07 Q22.50 37.25 22.50 35.41 Z";
+const BILLING_FLOAT_TOP =
+  "M59.10 14.95 Q62.50 13.25 65.90 14.95 L86.10 25.05 Q89.50 26.75 86.10 28.45 L52.90 45.05 Q49.50 46.75 46.10 45.05 L25.90 34.95 Q22.50 33.25 25.90 31.55 Z";
+const BILLING_STRIPE = "M32.50 36.25 L68.50 18.25";
+const BILLING_LINE_1 = "M48.50 38.25 L62.50 31.25";
+const BILLING_LINE_2 = "M67.50 28.75 L73.50 25.75";
+
+/**
+ * Animated flat isometric review card with a docking star badge for empty
+ * Inbox reviews states.
+ */
+const emptyReviewsIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-reviews")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: REVIEWS_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: REVIEWS_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: REVIEWS_LINE_1,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.25",
+          }),
+          h.path.attrs({
+            d: REVIEWS_LINE_2,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.25",
+          }),
+          h.ellipse.attrs({
+            cx: "35.00",
+            cy: "70.50",
+            fill: WIRE_MUTED,
+            rx: "2.2",
+            ry: "1.3",
+          }),
+          h.ellipse.attrs({
+            cx: "42.00",
+            cy: "67.00",
+            fill: WIRE_MUTED,
+            rx: "2.2",
+            ry: "1.3",
+          }),
+          h.path.attrs({
+            d: REVIEWS_DASHED_SLOT,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.25",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: REVIEWS_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: REVIEWS_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: REVIEWS_STAR,
+              fill: "none",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.3",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "60.00",
+              cy: "16.50",
+              fill: ACCENT_BRAND,
+              rx: "3.4",
+              ry: "2.0",
+              stroke: SURFACE_FILL,
+              "stroke-width": "1.4",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric speech bubbles with a docking reply bubble for empty
+ * Inbox direct messages and messaging settings states.
+ */
+const emptyMessagesIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-messages")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: MESSAGES_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: MESSAGES_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: MESSAGES_BASE_LINE_1,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.25",
+          }),
+          h.path.attrs({
+            d: MESSAGES_BASE_LINE_2,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.25",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: MESSAGES_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: MESSAGES_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.ellipse.attrs({
+              cx: "51.00",
+              cy: "35.00",
+              fill: WIRE_MUTED,
+              rx: "2.6",
+              ry: "1.6",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "59.00",
+              cy: "31.00",
+              fill: ACCENT_BRAND,
+              rx: "3.1",
+              ry: "1.9",
+            }),
+            h.ellipse.attrs({
+              cx: "67.00",
+              cy: "27.00",
+              fill: WIRE_BRIGHT,
+              rx: "2.6",
+              ry: "1.6",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric index plate with a docking magnifier lens for empty
+ * search and filter-miss states.
+ */
+const emptySearchIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-search")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: SEARCH_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: SEARCH_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          ...SEARCH_ROWS.map((d, index) =>
+            h.path.key(`row-${String(index)}`).attrs({
+              d,
+              stroke: WIRE_FAINT,
+              "stroke-width": "1.25",
+            }),
+          ),
+          h.ellipse.attrs({
+            cx: "58",
+            cy: "64",
+            fill: SURFACE_FILL,
+            rx: "14",
+            ry: "7.4",
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.6 2.8",
+            "stroke-width": "1.25",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: SEARCH_HANDLE,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "2.4",
+            }),
+            h.ellipse.attrs({
+              cx: "56",
+              cy: "32.4",
+              fill: SURFACE_FILL,
+              rx: "15.5",
+              ry: "8.5",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.ellipse.attrs({
+              cx: "56",
+              cy: "29",
+              fill: SURFACE_FILL,
+              rx: "15.5",
+              ry: "8.5",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.ellipse.attrs({
+              cx: "56",
+              cy: "29",
+              fill: "none",
+              rx: "10.5",
+              ry: "5.6",
+              stroke: WIRE_MUTED,
+              "stroke-width": "1.2",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "49.5",
+              cy: "26.2",
+              fill: ACCENT_BRAND,
+              rx: "3.0",
+              ry: "1.8",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric automation pipeline with a docking trigger node for
+ * empty Queues, Recycling, Follow-ups, Comment Automations, and RSS states.
+ */
+const emptyAutomationsIllustration = <Msg>(
+  h: Html.H<Msg>,
+  options: EmptyIllustrationOptions = {},
+) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-automations")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: AUTO_TRACK,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.35",
+          }),
+          h.path.attrs({
+            d: AUTO_BRANCH,
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.5 2.7",
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: AUTO_RIGHT_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: AUTO_RIGHT_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: AUTO_MID_SLOT,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: AUTO_LEFT_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: AUTO_LEFT_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: AUTO_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: AUTO_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: AUTO_GLYPH,
+              fill: "none",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.45",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "56.00",
+              cy: "22.50",
+              fill: ACCENT_BRAND,
+              rx: "3.2",
+              ry: "1.9",
+              stroke: SURFACE_FILL,
+              "stroke-width": "1.4",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric skill deck with a docking sparkle tile for empty
+ * AI assistant connections and agent skill states.
+ */
+const emptyAssistantIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-assistant")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: ASSISTANT_BASE_1_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.35",
+          }),
+          h.path.attrs({
+            d: ASSISTANT_BASE_1_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.35",
+          }),
+          h.path.attrs({
+            d: ASSISTANT_BASE_2_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: ASSISTANT_BASE_2_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: ASSISTANT_SLOT,
+            fill: "none",
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.2",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: ASSISTANT_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: ASSISTANT_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: ASSISTANT_SPARKLE,
+              fill: "none",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.35",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "58",
+              cy: "29",
+              fill: ACCENT_BRAND,
+              rx: "2.8",
+              ry: "1.7",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric vault base with a docking API key card for empty
+ * API keys and security states.
+ */
+const emptySecurityIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-security")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: SECURITY_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: SECURITY_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: SECURITY_INNER,
+            fill: "none",
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.2",
+          }),
+          h.path.attrs({
+            d: SECURITY_SLOT,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.25",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: SECURITY_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: SECURITY_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "48.00",
+              cy: "34.00",
+              fill: "none",
+              rx: "4.2",
+              ry: "2.5",
+              stroke: ACCENT_BRAND,
+              "stroke-width": "1.55",
+            }),
+            h.path.attrs({
+              d: SECURITY_KEY_STEM,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.45",
+            }),
+            h.path.attrs({
+              d: SECURITY_KEY_TOOTH_1,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.4",
+            }),
+            h.path.attrs({
+              d: SECURITY_KEY_TOOTH_2,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.4",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric endpoint dock with a docking payload packet for
+ * empty Webhooks and webhook delivery states.
+ */
+const emptyWebhooksIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-webhooks")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: WEBHOOKS_TRACK_1,
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: WEBHOOKS_TRACK_2,
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.3",
+          }),
+          h.circle.attrs({
+            cx: "87.00",
+            cy: "51.50",
+            fill: WIRE_MUTED,
+            r: "1.8",
+          }),
+          h.circle.attrs({
+            cx: "21.00",
+            cy: "84.50",
+            fill: WIRE_MUTED,
+            r: "1.8",
+          }),
+          h.path.attrs({
+            d: WEBHOOKS_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: WEBHOOKS_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: WEBHOOKS_SLOT,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.25",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: WEBHOOKS_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: WEBHOOKS_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: WEBHOOKS_LEFT_ANGLE,
+              fill: "none",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.35",
+            }),
+            h.path.attrs({
+              d: WEBHOOKS_RIGHT_ANGLE,
+              fill: "none",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.35",
+            }),
+            h.path.class("empty-dock-pulse").attrs({
+              d: WEBHOOKS_SIGNAL_ARC,
+              stroke: ACCENT_BRAND,
+              "stroke-width": "1.6",
+            }),
+            h.circle.class("empty-dock-pulse").attrs({
+              cx: "87.6",
+              cy: "33.8",
+              fill: ACCENT_BRAND,
+              r: "1.7",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric link plinth with a docking capsule for empty Short
+ * Links and missing-link states.
+ */
+const emptyLinksIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-links")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: LINKS_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: LINKS_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: LINKS_RIGHT_SLOT,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.25",
+          }),
+          h.path.attrs({
+            d: LINKS_LEFT_OUTER,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: LINKS_LEFT_INNER,
+            fill: "none",
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.2",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: LINKS_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: LINKS_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: LINKS_FLOAT_INNER,
+              fill: "none",
+              stroke: WIRE_MUTED,
+              "stroke-width": "1.25",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "77.50",
+              cy: "25.25",
+              fill: ACCENT_BRAND,
+              rx: "3.4",
+              ry: "2.0",
+              stroke: SURFACE_FILL,
+              "stroke-width": "1.4",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric seat cluster with a docking member badge for empty
+ * Members, Users, and Workspaces states.
+ */
+const emptyMembersIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-members")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: MEMBERS_TRACKS[0],
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: MEMBERS_TRACKS[1],
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: MEMBERS_TRACKS[2],
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: MEMBERS_SLOT,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-dasharray": "2.5 2.7",
+            "stroke-width": "1.3",
+          }),
+          h.path.attrs({
+            d: MEMBERS_BACK_LEFT_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: MEMBERS_BACK_LEFT_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: MEMBERS_FRONT_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: MEMBERS_FRONT_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: MEMBERS_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: MEMBERS_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.ellipse.attrs({
+              cx: "74.00",
+              cy: "22.50",
+              fill: "none",
+              rx: "2.8",
+              ry: "1.7",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.3",
+            }),
+            h.path.attrs({
+              d: MEMBERS_SHOULDERS,
+              fill: "none",
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.3",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "74.00",
+              cy: "16.50",
+              fill: ACCENT_BRAND,
+              rx: "3.2",
+              ry: "1.9",
+              stroke: SURFACE_FILL,
+              "stroke-width": "1.4",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric ledger slab with a docking timestamped entry for
+ * empty Audit Log and Legal archive states.
+ */
+const emptyAuditIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-audit")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: AUDIT_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: AUDIT_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: AUDIT_SPINE,
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.2 2.4",
+            "stroke-width": "1.2",
+          }),
+          ...AUDIT_LINES.map((d, index) =>
+            h.path.key(`line-${String(index)}`).attrs({
+              d,
+              stroke: WIRE_FAINT,
+              "stroke-width": "1.25",
+            }),
+          ),
+          h.ellipse.attrs({
+            cx: "36.00",
+            cy: "68.00",
+            fill: WIRE_MUTED,
+            rx: "1.8",
+            ry: "1.1",
+          }),
+          h.ellipse.attrs({
+            cx: "44.00",
+            cy: "72.00",
+            fill: WIRE_MUTED,
+            rx: "1.8",
+            ry: "1.1",
+          }),
+          h.ellipse.attrs({
+            cx: "52.00",
+            cy: "76.00",
+            fill: WIRE_MUTED,
+            rx: "1.8",
+            ry: "1.1",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: AUDIT_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: AUDIT_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: AUDIT_FLOAT_LINE_1,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.35",
+            }),
+            h.path.attrs({
+              d: AUDIT_FLOAT_LINE_2,
+              stroke: WIRE_MUTED,
+              "stroke-width": "1.25",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "45.50",
+              cy: "36.75",
+              fill: ACCENT_BRAND,
+              rx: "3.4",
+              ry: "2.0",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric beveled tag stack with a docking tag for empty Tags
+ * states.
+ */
+const emptyTagsIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-tags")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: TAGS_BASE_1_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.35",
+          }),
+          h.path.attrs({
+            d: TAGS_BASE_1_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_FAINT,
+            "stroke-width": "1.35",
+          }),
+          h.path.attrs({
+            d: TAGS_BASE_2_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: TAGS_BASE_2_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock-tilt")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: TAGS_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: TAGS_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: TAGS_LINE_1,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.35",
+            }),
+            h.path.attrs({
+              d: TAGS_LINE_2,
+              stroke: WIRE_MUTED,
+              "stroke-width": "1.25",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "69.50",
+              cy: "24.75",
+              fill: ACCENT_BRAND,
+              rx: "3.2",
+              ry: "1.9",
+            }),
+          ),
+      ),
+    );
+
+/**
+ * Animated flat isometric ledger plate with a docking billing card for empty
+ * Billing, Credit, and Contract states.
+ */
+const emptyBillingIllustration = <Msg>(h: Html.H<Msg>, options: EmptyIllustrationOptions = {}) =>
+  h.svg
+    .attr("data-slot", "empty-illustration-billing")
+    .class(cx("h-24 w-[108px] shrink-0 overflow-visible", options.className))
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      viewBox: "0 0 112 100",
+    })
+    .children(
+      h.g
+        .attrs({
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+        .children(
+          h.path.attrs({
+            d: BILLING_BASE_SILHOUETTE,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: BILLING_BASE_TOP,
+            fill: SURFACE_FILL,
+            stroke: WIRE_MUTED,
+            "stroke-width": "1.4",
+          }),
+          h.path.attrs({
+            d: BILLING_SLOT,
+            fill: "none",
+            stroke: WIRE_FAINT,
+            "stroke-dasharray": "2.4 2.6",
+            "stroke-width": "1.2",
+          }),
+        ),
+      h.g.class("empty-hover-dock").children(
+        h.g
+          .class("empty-dock")
+          .attrs({
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .children(
+            h.path.attrs({
+              d: BILLING_FLOAT_SILHOUETTE,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: BILLING_FLOAT_TOP,
+              fill: SURFACE_FILL,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.5",
+            }),
+            h.path.attrs({
+              d: BILLING_STRIPE,
+              stroke: WIRE_MUTED,
+              "stroke-width": "2.1",
+            }),
+            h.path.attrs({
+              d: BILLING_LINE_1,
+              stroke: WIRE_BRIGHT,
+              "stroke-width": "1.3",
+            }),
+            h.path.attrs({
+              d: BILLING_LINE_2,
+              stroke: WIRE_MUTED,
+              "stroke-width": "1.3",
+            }),
+            h.ellipse.class("empty-dock-pulse").attrs({
+              cx: "45.00",
+              cy: "39.00",
+              fill: ACCENT_BRAND,
+              rx: "3.2",
+              ry: "1.9",
+            }),
+          ),
+      ),
+    );
+
 export {
   emptyAdsIllustration,
   emptyAnalyticsIllustration,
+  emptyAssistantIllustration,
+  emptyAuditIllustration,
+  emptyBillingIllustration,
   emptyBlogsIllustration,
   emptyChannelsIllustration,
   emptyInboxIllustration,
+  emptyLinksIllustration,
   emptyMediaIllustration,
+  emptyMembersIllustration,
+  emptyMessagesIllustration,
   emptyNotificationsIllustration,
   emptyPostsIllustration,
+  emptyReviewsIllustration,
+  emptySearchIllustration,
+  emptySecurityIllustration,
+  emptyTagsIllustration,
+  emptyWebhooksIllustration,
+  emptyAutomationsIllustration,
 };

@@ -87,8 +87,7 @@ h.g.class("empty-hover-dock").children(
    - Zero clipping at the `0 0 112 100` viewBox boundaries.
 4. **Add the Effect UI builder:** Add `empty<Name>Illustration` to `packages/peal-ui/src/effect/empty-illustrations.ts` using pure `h.svg` / `h.g` / `h.path` / `h.ellipse` / `h.circle` builders (zero raw HTML, zero React, zero `dark:` classes).
 5. **Wire into the workspace page & workbench:**
-   - Pass `illustration: empty<Name>Illustration(h)` to the primary true-empty `uiEmptyState(h, ...)` call on the target page in `packages/peal-web/src/pages/`.
-   - Keep secondary filter-miss / search-miss empty states text-only so illustrations stay meaningful and never appear duplicated side-by-side on the same screen.
+   - Pass `illustration: empty<Name>Illustration(h)` to every `uiEmptyState(h, ...)` call across workspace, settings, and staff pages in `packages/peal-web/src/pages/` — including search/filter-miss states (`emptySearchIllustration`) and narrow panes (passing `className: "h-20 w-22.5"` when space is tight).
    - Add the new illustration to the `mode === "emptyState"` grid in `packages/peal-web/src/workbench.cases.ts`.
 6. **Verify before committing:**
    ```sh

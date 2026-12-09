@@ -27,7 +27,10 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import { emptyPostsIllustration } from "peal-ui/effect/empty-illustrations";
+import {
+  emptyPostsIllustration,
+  emptySearchIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   clearSelection,
@@ -1282,6 +1285,7 @@ export const PostsPage = Html.component({
                       variant: "outline",
                     }).children(tr.t("Posts.List.clearFilters")),
                     description: tr.t("Posts.List.filteredEmpty"),
+                    illustration: emptySearchIllustration(h),
                     title: tr.t("Posts.List.filteredEmptyTitle"),
                   })
                 : uiEmptyState(h, {

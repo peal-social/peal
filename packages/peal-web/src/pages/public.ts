@@ -8,6 +8,7 @@ import { LinkId } from "peal-domain-publishing/Review/Link.id";
 import { ThreadId } from "peal-domain-publishing/Review/Thread.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { emptyMembersIllustration } from "peal-ui/effect/empty-illustrations";
 import {
   labelClasses,
   uiAlert,
@@ -1267,7 +1268,10 @@ export const OAuthWorkspacePage = Html.component({
               : uiSkeleton(h, "h-20 w-full"),
           onSome: ({ workspaces }) =>
             workspaces.length === 0
-              ? uiEmptyState(h, { title: "No workspaces available" })
+              ? uiEmptyState(h, {
+                  illustration: emptyMembersIllustration(h),
+                  title: "No workspaces available",
+                })
               : uiListFrame(
                   h,
                   ...workspaces.map((ws) =>
