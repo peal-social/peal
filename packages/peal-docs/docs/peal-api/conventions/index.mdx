@@ -12,7 +12,7 @@ Every endpoint under `/api/v1` shares the same transport, authentication, worksp
 | Base URL                | `https://app.peal.social/api/v1` (or `<your-origin>/api/v1`)                                                   |
 | Content type & body cap | `application/json`; max `8 MiB` for posts, `1 MiB` elsewhere (`413 payload_too_large`)                         |
 | Request tracing         | `X-Request-Id` echoed on every response and in every error `requestId` (`8–128` chars `[A-Za-z0-9_.:-]`)       |
-| API version             | `Peal-Version: 2026-12-01` (additive inside `v1`; RFC 9745 `Deprecation` + RFC 8594 `Sunset`)                  |
+| API version             | `Peal-Version: 2026-12-08` (additive inside `v1`; RFC 9745 `Deprecation` + RFC 8594 `Sunset`)                  |
 | Rate limits             | `600/min` default (`PEAL_API_REQUESTS_PER_MINUTE`), `60/min` on billing-enabled free workspaces without a card |
 
 ## Authentication and workspace selection [#authentication]
@@ -84,7 +84,7 @@ Upstream social platform throttling on lookups returns `429 platform_rate_limite
 
 Inside `/api/v1`, changes are additive only: new endpoints, fields, enum values, and error codes may appear without breaking existing clients. Ignore unknown fields.
 
-Every response returns `Peal-Version: 2026-12-01`; send the version your client targets in the same header. The [TypeScript SDK](/peal-api/sdks#install) sends it for you. Deprecated endpoints keep answering until sunset and emit RFC 9745 `Deprecation`, RFC 8594 `Sunset`, and `Link` (`rel="deprecation"`). API changes are listed in the [Changelog](/changelog).
+Every response returns `Peal-Version: 2026-12-08`; send the version your client targets in the same header. The [TypeScript SDK](/peal-api/sdks#install) sends it for you. Deprecated endpoints keep answering until sunset and emit RFC 9745 `Deprecation`, RFC 8594 `Sunset`, and `Link` (`rel="deprecation"`). API changes are listed in the [Changelog](/changelog).
 
 ## Discovery [#discovery]
 

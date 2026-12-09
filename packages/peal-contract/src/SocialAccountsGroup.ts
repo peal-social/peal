@@ -24,6 +24,7 @@ import {
   SocialAccountCannotPost,
 } from "./LookupsGroup.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { notReplayed } from "./Replay.ts";
 
 // The social accounts a workspace connected, `/api/v1/social-accounts`, and
 // its connect links, `/api/v1/connect-links`. Connecting through a sign-in
@@ -457,13 +458,20 @@ export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
       payload: NewConnectLinkSchema,
       success: CreatedConnectLinkSchema,
       error: [...workspaceErrors, TooManyConnectLinks, PlatformNotSupported, SocialAccountNotFound],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a connect link",
-        description:
-          "Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a connect link",
+          description:
+            "Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "Its answer's address holds the link's token, which Peal never keeps; the same key draws the same address again.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:connectLinkId", {

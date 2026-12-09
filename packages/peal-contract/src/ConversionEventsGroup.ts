@@ -13,6 +13,7 @@ import {
   commandHeaders,
   workspaceErrors,
 } from "./Errors.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const networkErrors = [
   AdAccountNotFound,
@@ -47,4 +48,5 @@ export class ConversionEventsGroup extends HttpApiGroup.make("conversionEvents")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/events") {}

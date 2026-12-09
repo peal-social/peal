@@ -6,7 +6,7 @@ compatibility: Connects over Streamable HTTP MCP (OAuth 2.1, no local tools requ
 metadata:
   homepage: https://peal.social
   source: https://github.com/peal-social/peal/tree/main/packages/peal-skills/skills/peal
-  version: "0.2.2"
+  version: "0.2.3"
   openclaw:
     homepage: https://docs.peal.social/peal-api/mcp
     primaryEnv: PEAL_API_KEY
@@ -266,9 +266,14 @@ draft (`/unschedule`) or cancelled (`/cancel`).
 Every request that changes something takes an `Idempotency-Key` header:
 any text of 1 to 255 characters.
 
-- Within 30 days, the same key with the same request applies once and
-  answers the first answer again.
-- The same key with another request that creates something is refused
+- Within 24 hours of a success, the same key with the same request runs
+  nothing and gives the first answer back.
+- After 24 hours, a post made or edited under the key is still applied
+  once within 30 days. Other changes may apply again.
+- While the first request still runs, the same one is refused
+  (`idempotency_key_in_use`, 409). Wait `Retry-After`, then send it again
+  with the same key.
+- The same key with another request within 30 days is refused
   (`idempotency_key_reused`), and makes nothing.
 
 Derive the key from the task, such as a hash of the user's request and the
@@ -372,6 +377,7 @@ the person; do not work around it.
 | `target_not_found`         | 404    | List the post's targets again.                                                               |
 | `invalid_transition`       | 409    | The post's `status` does not allow this. Read the post again.                                |
 | `idempotency_key_reused`   | 409    | The key was sent with another request. Nothing was made.                                     |
+| `idempotency_key_in_use`   | 409    | The first request with this key still runs. Wait `Retry-After`, then send again, same key.   |
 | `duplicate_post`           | 409    | Another post sends this within 23 hours. Nothing was made.                                   |
 | `not_changeable`           | 409    | The live post cannot change there now: [references/live-posts.md](references/live-posts.md). |
 | `call_in_flight`           | 409    | A call to a platform is under way. Try again in a moment.                                    |

@@ -13,6 +13,7 @@ import {
 } from "./Errors.ts";
 import { PlatformUnreachable } from "./LookupsGroup.ts";
 import { OAuthAppNotFound } from "./OAuthAppsGroup.ts";
+import { notReplayed } from "./Replay.ts";
 
 /** The platform or connect attempt refused the sign-in (denied, invalid state, or bad credentials). */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()(
@@ -204,13 +205,20 @@ export class ConnectGroup extends HttpApiGroup.make("connect")
       payload: StartConnectSchema,
       success: StartedConnectSchema,
       error: connectErrors,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Start a programmatic OAuth connection",
-        description:
-          "Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Start a programmatic OAuth connection",
+          description:
+            "Starts an OAuth sign-in for a platform and returns the platform authorization URL and exact `redirectUri` without requiring the Peal dashboard. Supports custom `redirectUrl`, custom `scopes`, reconnecting an existing account via `reconnectAccountId`, and bring-your-own OAuth app credentials via `oauthAppId`. Needs social-accounts:connect.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "Its answer's address holds the sign-in's state, which works once.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.post("callback", "/:platform/callback", {
@@ -219,13 +227,17 @@ export class ConnectGroup extends HttpApiGroup.make("connect")
       payload: ConnectCallbackSchema,
       success: ConnectOutcomeSchema,
       error: connectErrors,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Complete a programmatic OAuth callback",
-        description:
-          "Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Complete a programmatic OAuth callback",
+          description:
+            "Exchanges the `state` and `code` received at your OAuth callback URL and connects the account(s) to the workspace, or returns a `choose` list when multiple pages/accounts were authorized. Needs social-accounts:connect.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed("runsAgain", "Its answer may hold a selection token, which works once."),
+      ),
   )
   .add(
     HttpApiEndpoint.post("choose", "/:platform/accounts", {
@@ -234,13 +246,17 @@ export class ConnectGroup extends HttpApiGroup.make("connect")
       payload: ConnectChooseSchema,
       success: ConnectOutcomeSchema,
       error: connectErrors,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Select accounts from a multi-account OAuth sign-in",
-        description:
-          "Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Select accounts from a multi-account OAuth sign-in",
+          description:
+            "Connects the platform account ids chosen from a `choose` outcome returned by `POST /api/v1/connect/{platform}/callback`. Needs social-accounts:connect.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed("runsAgain", "Its answer may hold a selection token, which works once."),
+      ),
   )
   .add(
     HttpApiEndpoint.post("secret", "/:platform/secret", {
@@ -249,13 +265,17 @@ export class ConnectGroup extends HttpApiGroup.make("connect")
       payload: ConnectSecretSchema,
       success: ConnectOutcomeSchema,
       error: connectErrors,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Connect a secret-based platform account",
-        description:
-          "Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Connect a secret-based platform account",
+          description:
+            "Connects a platform that authenticates with a secret (such as a Bluesky app password, Telegram bot token, or Discord webhook URL) directly through the API. Rate-limited per workspace per hour. Needs social-accounts:connect.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed("runsAgain", "Its answer may hold a selection token, which works once."),
+      ),
   )
   .annotateMerge(docs)
   .prefix("/api/v1/connect") {}

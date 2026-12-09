@@ -8,6 +8,7 @@ import { errorCodeOf, generalErrors } from "../src/ErrorCodes.ts";
 import { foldAnnotationMembers, plainNonEmptyArrays } from "../src/OpenApiShape.ts";
 import { isRefusedPath } from "../src/PathSpelling.ts";
 import { PublicApi } from "../src/PublicApi.ts";
+import { replayExtension, resendExtension } from "../src/Replay.ts";
 import { webhookEventSchemaName } from "../src/WebhookEvents.ts";
 import { type WebhookEventNameSchema, webhookEventTypes } from "../src/WebhooksGroup.ts";
 
@@ -154,6 +155,196 @@ const answeredEverywhere = generalErrors.filter(({ status }) => [400, 500, 503].
 const answeredWithBody = generalErrors.filter(({ status }) => status === 413);
 /** Those it states with no envelope required: they may come from the edge, without a body. */
 const unenveloped = new Set(["ServiceUnavailable"]);
+
+/** Every property name a schema holds, through references, unions and arrays. */
+const propertyNames = (
+  schema: unknown,
+  seen = new Set<unknown>(),
+  found = new Set<string>(),
+): Set<string> => {
+  if (schema === null || typeof schema !== "object" || seen.has(schema)) return found;
+  seen.add(schema);
+  const node = schema as Record<string, unknown>;
+  if (typeof node["$ref"] === "string") {
+    const name = node["$ref"].split("/").at(-1) ?? "";
+    return propertyNames(document.components.schemas[name], seen, found);
+  }
+  for (const [name, property] of Object.entries((node["properties"] ?? {}) as object)) {
+    found.add(name);
+    propertyNames(property, seen, found);
+  }
+  for (const key of ["items", "additionalProperties"]) propertyNames(node[key], seen, found);
+  for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
+    for (const member of (node[key] ?? []) as ReadonlyArray<unknown>) {
+      propertyNames(member, seen, found);
+    }
+  }
+  return found;
+};
+
+describe("the document's idempotent replays", () => {
+  const changing = operations.filter(({ method }) => method !== "get");
+
+  it("marks every changing operation whose answer holds a secret or a token as one that gives no answer back", () => {
+    const secretLike = (name: string) =>
+      /secret/iu.test(name) || /token$/iu.test(name) || name === "selection";
+    for (const { path, method, operation } of changing) {
+      const held = Object.entries(operation.responses ?? {})
+        .filter(([status]) => status.startsWith("2"))
+        .flatMap(([, response]) =>
+          Object.values((response as { content?: object }).content ?? {}).flatMap((content) => [
+            ...propertyNames((content as { schema?: unknown }).schema),
+          ]),
+        )
+        .filter(secretLike);
+      if (held.length === 0) continue;
+      expect(
+        Reflect.get(operation, replayExtension),
+        `${method.toUpperCase()} ${path} answers ${held.join(", ")}`,
+      ).toBeDefined();
+    }
+  });
+
+  it("names each operation that gives no answer back, and says why in its description", () => {
+    const marked = changing.flatMap(({ path, method, operation }) => {
+      const rule = Reflect.get(operation, replayExtension);
+      if (rule === undefined) return [];
+      expect(operation.description, `${method} ${path}`).toContain("Idempotency-Key");
+      return [`${method.toUpperCase()} ${path} ${String(rule)}`];
+    });
+    expect(marked.toSorted()).toStrictEqual(
+      [
+        // Answers that hold a secret, a one-time value or an address that expires.
+        "POST /api/v1/webhooks runsAgain",
+        "POST /api/v1/connect-links runsAgain",
+        "POST /api/v1/media runsAgain",
+        "POST /api/v1/connect/{platform} runsAgain",
+        "POST /api/v1/connect/{platform}/callback runsAgain",
+        "POST /api/v1/connect/{platform}/accounts runsAgain",
+        "POST /api/v1/connect/{platform}/secret runsAgain",
+        "POST /api/v1/ads/preview runsAgain",
+        // A key of their own, or a new value each call.
+        "POST /api/v1/posts/bulk-import unguarded",
+        "POST /api/v1/webhooks/{webhookId}/rotate-secret unguarded",
+      ].toSorted(),
+    );
+  });
+});
+
+describe("the document's writes a client does not send again", () => {
+  const writes = operations.filter(
+    ({ method }) => method === "post" || method === "put" || method === "patch",
+  );
+  const where = (method: string, path: string) => `${method.toUpperCase()} ${path}`;
+  const adsGroups = new Set(["ads", "adsCreatives", "adsLeads", "adsTargeting"]);
+
+  it("marks every write that may answer AdNetworkUnavailable", () => {
+    for (const { path, method, operation } of writes) {
+      if (!JSON.stringify(operation.responses).includes("/AdNetworkUnavailable")) continue;
+      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+    }
+  });
+
+  it("marks every POST, PUT and PATCH of the ads groups", () => {
+    for (const { path, method, operation } of writes) {
+      if (!(operation.tags ?? []).some((tag) => adsGroups.has(tag))) continue;
+      expect(Reflect.get(operation, resendExtension), where(method, path)).toBe("never");
+    }
+  });
+
+  it("marks, or lists as safe to send again, every write that may answer a platform's or an ad network's failure", () => {
+    // A write that declares one of these errors calls a platform or an ad
+    // network inside the request (the inbox's refusals answer
+    // MessagesUnavailable or LabelUnavailable). It is sent once
+    // (x-peal-resend, or x-peal-replay, which the SDK sends once too), unless
+    // sending it again does no harm: its effect goes through a command id from
+    // the Idempotency-Key, or its platform call sets the same state again.
+    // Those go below, each with the reason, checked in its handler.
+    const platformFailures = [
+      "/PlatformUnreachable",
+      "/PlatformRateLimited",
+      "/AdNetworkUnavailable",
+      "/MessagesUnavailable",
+      "/LabelUnavailable",
+    ];
+    const safeToSendAgain: Readonly<Record<string, string>> = {
+      "PUT /api/v1/social-accounts/{socialAccountId}/messages":
+        "a command id from the key, and it sets the same on or off state again",
+      "POST /api/v1/inbox/conversations":
+        "the platform opens the same conversation again, and the message goes through a command id from the key",
+      "POST /api/v1/inbox/conversations/{conversationId}/typing":
+        "it sets the same typing indicator again",
+      "POST /api/v1/inbox/conversations/{conversationId}/messages":
+        "the message goes through a command id from the key",
+      "POST /api/v1/inbox/conversations/{conversationId}/labels":
+        "it assigns the same label to the conversation again",
+    };
+    const seen = new Set<string>();
+    for (const { path, method, operation } of writes) {
+      const responses = JSON.stringify(operation.responses);
+      if (!platformFailures.some((failure) => responses.includes(failure))) continue;
+      const marked =
+        Reflect.get(operation, resendExtension) === "never" ||
+        Reflect.get(operation, replayExtension) !== undefined;
+      expect(marked !== where(method, path) in safeToSendAgain, where(method, path)).toBe(true);
+      seen.add(where(method, path));
+    }
+    for (const listed of Object.keys(safeToSendAgain)) expect([...seen], listed).toContain(listed);
+  });
+
+  it("marks, beside those and the ads groups, the writes that publish or start something outside Peal, and nothing else", () => {
+    // The ads groups are marked whole, so a write of theirs that answers no
+    // AdNetworkUnavailable (a boost, a staged change) is marked too.
+    const others = writes.flatMap(({ path, method, operation }) =>
+      Reflect.get(operation, resendExtension) === "never" &&
+      !JSON.stringify(operation.responses).includes("/AdNetworkUnavailable") &&
+      !(operation.tags ?? []).some((tag) => adsGroups.has(tag))
+        ? [where(method, path)]
+        : [],
+    );
+    expect(others.toSorted()).toStrictEqual(
+      [
+        "POST /api/v1/inbox/mentions/reply",
+        "POST /api/v1/inbox/labels",
+        "POST /api/v1/inbox/conversations/{conversationId}/accept",
+        "POST /api/v1/inbox/conversations/{conversationId}/thread-control",
+        "POST /api/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions",
+        "PATCH /api/v1/inbox/conversations/{conversationId}/messages/{messageId}",
+        "POST /api/v1/social-accounts/{socialAccountId}/youtube-playlists",
+        "POST /api/v1/social-accounts/{socialAccountId}/pinterest-boards",
+        "POST /api/v1/workflows/{workflowId}/trigger",
+      ].toSorted(),
+    );
+  });
+
+  it("says in each marked description that the SDK does not send it again by itself", () => {
+    for (const { path, method, operation } of operations) {
+      const mark = Reflect.get(operation, resendExtension);
+      expect(mark === undefined || mark === "never", where(method, path)).toBe(true);
+      if (mark === undefined) continue;
+      expect(operation.description, where(method, path)).toContain(
+        "The SDK does not send this request again by itself",
+      );
+      // One that runs again has given its own reason, such as a preview's,
+      // which changes nothing: the group's would contradict it.
+      if (Reflect.get(operation, replayExtension) !== undefined) {
+        expect(operation.description, where(method, path)).not.toContain("act twice");
+      }
+    }
+  });
+});
+
+describe("the document's 409 for a key in use", () => {
+  const inUse = (operation: Operation) =>
+    answeredWith(operation, "409").includes("IdempotencyKeyInUse");
+
+  it("is declared on each write that holds the key, and on no read or write that keeps nothing for it", () => {
+    for (const { path, method, operation } of operations) {
+      const holdsKey = method !== "get" && Reflect.get(operation, replayExtension) !== "unguarded";
+      expect(inUse(operation), `${method.toUpperCase()} ${path}`).toBe(holdsKey);
+    }
+  });
+});
 
 describe("the document's errors", () => {
   it("names every error after its tag and requires the envelope the server fills", () => {

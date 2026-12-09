@@ -101,19 +101,35 @@ describe("createPeal", () => {
     });
   });
 
-  it("adds a fresh idempotency key to every POST sent without one", async () => {
+  it("adds a fresh idempotency key to every POST, PUT and PATCH sent without one", async () => {
     const { fetch, requests } = recording();
     const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
     const tag = { colour: "teal", name: "synthetic" } as const;
 
+    const describing = {
+      body: { altText: "A synthetic image" },
+      path: { mediaId: "media_synthetic" },
+    };
+
     await peal.tags.create({ body: tag });
     await peal.tags.create({ body: tag });
+    await peal.tags.replace({ body: tag, path: { tagId: "tag_synthetic" } });
+    await peal.tags.replace({ body: tag, path: { tagId: "tag_synthetic" } });
+    await peal.media.describe(describing);
+    await peal.media.describe(describing);
+
+    expect(requests.map(({ method }) => method)).toStrictEqual([
+      "POST",
+      "POST",
+      "PUT",
+      "PUT",
+      "PATCH",
+      "PATCH",
+    ]);
 
     const keys = requests.map((request) =>
       request.headers.get("idempotency-key")
     );
-
-    expect(keys).toHaveLength(2);
 
     for (const key of keys) {
       expect(key).toMatch(
@@ -124,28 +140,20 @@ describe("createPeal", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("adds no key to a PUT, PATCH, DELETE or GET", async () => {
+  it("adds no key to a DELETE or GET", async () => {
     const { fetch, requests } = recording();
     const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
-    const tag = { colour: "teal", name: "synthetic" } as const;
 
-    await peal.tags.replace({ body: tag, path: { tagId: "tag_synthetic" } });
-    await peal.media.describe({
-      body: { altText: "A synthetic image" },
-      path: { mediaId: "media_synthetic" },
-    });
     await peal.tags.remove({ path: { tagId: "tag_synthetic" } });
     await peal.workspace.get();
 
     expect(requests.map(({ method }) => method)).toStrictEqual([
-      "PUT",
-      "PATCH",
       "DELETE",
       "GET",
     ]);
     expect(
       requests.map((request) => request.headers.has("idempotency-key"))
-    ).toStrictEqual([false, false, false, false]);
+    ).toStrictEqual([false, false]);
   });
 
   it("keeps the caller's key as it is, whatever its case", async () => {
@@ -161,6 +169,29 @@ describe("createPeal", () => {
     expect(
       [...request.headers.keys()].filter((name) => name === "idempotency-key")
     ).toHaveLength(1);
+  });
+
+  it("draws a key where the caller's is empty or blank, which the server would refuse", async () => {
+    const { fetch, requests } = recording();
+    const peal = createPeal({ apiKey: "peal_synthetic_key", fetch });
+
+    await Promise.all(
+      ["", "   "].map(
+        async (key) =>
+          await peal.tags.create({
+            body: { colour: "teal", name: "synthetic" },
+            headers: { "Idempotency-Key": key },
+          })
+      )
+    );
+
+    expect(requests).toHaveLength(2);
+
+    for (const request of requests) {
+      expect(request.headers.get("idempotency-key")).toMatch(
+        /^[0-9a-f-]{36}$/u
+      );
+    }
   });
 
   it("still adds a key where crypto.randomUUID is missing, as on a page served over plain http", async () => {

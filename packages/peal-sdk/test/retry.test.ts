@@ -10,7 +10,13 @@ import {
   PealTimeoutError,
 } from "../src/index.ts";
 import type { Peal } from "../src/index.ts";
-import { backoffMs, retryAfterMs, retryingFetch } from "../src/retry.ts";
+import {
+  backoffMs,
+  isReplaySafeCall,
+  recordSettings,
+  retryAfterMs,
+  retryingFetch,
+} from "../src/retry.ts";
 import type { Peal as PublishedPeal } from "../types/index.d.ts";
 
 // What the client sends again by itself, and how long it gives each
@@ -97,6 +103,18 @@ const answer = (status: number, retryAfter?: string): Response =>
 
 const ok = (): Response => Response.json({ id: "synthetic" });
 
+/** What a refused request answers while the same one still runs under its key. */
+const keyInUse = (retryAfter = "2"): Response =>
+  Response.json(
+    {
+      _tag: "IdempotencyKeyInUse",
+      code: "idempotency_key_in_use",
+      message: "Synthetic answer.",
+      retryAfterSeconds: Number(retryAfter),
+    },
+    { headers: { "retry-after": retryAfter }, status: 409 }
+  );
+
 /** What a fetch that must fail rejects with. */
 const rejectionOf = async (pending: Promise<Response>): Promise<Error> => {
   try {
@@ -152,6 +170,34 @@ const pealOver = (steps: readonly Step[]) => {
 
 const post = { content: { parts: [{ text: "synthetic" }] }, targets: [] };
 
+/** The keys and the bodies the attempts sent. */
+const keysAndBodies = async (sent: readonly Request[]) => {
+  const keys = new Set(
+    sent.map((request) => request.headers.get("idempotency-key"))
+  );
+
+  const bodies = await Promise.all(
+    sent.map(async (request) => await request.text())
+  );
+
+  return { bodies: new Set(bodies), keys };
+};
+
+const postWith = (headers: Record<string, string>) =>
+  new Request(url, { body: "{}", headers, method: "POST" });
+
+describe("isReplaySafeCall", () => {
+  it("counts an empty idempotency-key as none: a POST carrying one is not sent again", () => {
+    expect(
+      isReplaySafeCall(postWith({ "idempotency-key": "" }), "/api/v1/posts")
+    ).toBe(false);
+    expect(isReplaySafeCall(postWith({}), "/api/v1/posts")).toBe(false);
+    expect(
+      isReplaySafeCall(postWith({ "idempotency-key": "k" }), "/api/v1/posts")
+    ).toBe(true);
+  });
+});
+
 describe("backoffMs", () => {
   it("doubles from 500 ms, stops at 8 s, and takes off up to a quarter at random", () => {
     expect(backoffMs(1, 0)).toBe(500);
@@ -200,7 +246,7 @@ describe("retryingFetch", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("sends a PUT once after a 502", async () => {
+  it("sends a PUT without a key once after a 502", async () => {
     const { fetch, sent } = direct([answer(502), ok()]);
 
     const response = await fetch(
@@ -211,7 +257,7 @@ describe("retryingFetch", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("sends a POST or a PATCH once on a 408 or a 5xx", async () => {
+  it("sends a POST or a PATCH without a key once on a 408 or a 5xx", async () => {
     const cases = [408, 500, 502, 503, 504].flatMap((status) =>
       ["POST", "PATCH"].map((method) => ({ method, status }))
     );
@@ -308,7 +354,7 @@ describe("retryingFetch", () => {
     expect(sent).toHaveLength(3);
   });
 
-  it("sends a POST whose connection failed once", async () => {
+  it("sends a POST without a key whose connection failed once", async () => {
     const { fetch, sent } = direct([new TypeError("fetch failed"), ok()]);
 
     const failure = await rejectionOf(
@@ -329,7 +375,7 @@ describe("retryingFetch", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("times out a POST once", async () => {
+  it("times out a POST without a key once", async () => {
     const { fetch, sent } = direct(["hang"], { maxRetries: 2, timeoutMs: 20 });
 
     const failure = await rejectionOf(
@@ -419,6 +465,35 @@ describe("retryingFetch", () => {
     expect(script.sent).toHaveLength(1);
   });
 
+  it("waits out the Retry-After of a 409 saying the key is in use, for a call that may be sent again", async () => {
+    const { fetch, sent, waits } = direct([keyInUse("2"), ok()]);
+    const request = new Request(url, { method: "PUT" });
+
+    recordSettings(request, {
+      maxRetries: 2,
+      replaySafe: true,
+      timeoutMs: 60_000,
+    });
+
+    const response = await fetch(request);
+
+    expect(response.status).toBe(200);
+    expect(sent).toHaveLength(2);
+    expect(waits).toStrictEqual([2000]);
+  });
+
+  it("returns at once a 409 of a key in use for a call that may not be sent again", async () => {
+    const { fetch, sent } = direct([keyInUse("0"), ok()]);
+
+    const response = await fetch(new Request(url, { method: "POST" }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "idempotency_key_in_use",
+    });
+    expect(sent).toHaveLength(1);
+  });
+
   it("leaves the request it is given unread", async () => {
     const { fetch } = direct([answer(500), ok()]);
     const request = new Request(url, { body: '{"a":1}', method: "DELETE" });
@@ -431,61 +506,131 @@ describe("retryingFetch", () => {
 });
 
 describe("createPeal's retries", () => {
-  it("sends a POST once on a 5xx, though it carries the automatic key", async () => {
+  const tagging = {
+    body: { tagIds: ["tag_synthetic"] },
+    path: { postId: "post_synthetic" },
+  };
+
+  const describing = {
+    body: { altText: "A synthetic image" },
+    path: { mediaId: "media_synthetic" },
+  };
+
+  const failures: readonly Step[] = [
+    answer(408, "0"),
+    answer(500, "0"),
+    answer(502, "0"),
+    answer(503, "0"),
+    answer(504, "0"),
+    new TypeError("fetch failed"),
+    "hang",
+  ];
+
+  /** Each keyed write, sent through `peal` with 20 ms an attempt. */
+  const keyedWrites = (peal: Peal) => ({
+    PATCH: async () =>
+      await peal.media.describe({ ...describing, meta: { timeoutMs: 20 } }),
+    POST: async () =>
+      await peal.posts.create({ body: post, meta: { timeoutMs: 20 } }),
+    PUT: async () =>
+      await peal.posts.tag({ ...tagging, meta: { timeoutMs: 20 } }),
+  });
+
+  it("sends a PUT, POST or PATCH again with the same key and body after a 408, a 5xx, a dropped connection or a timeout", async () => {
+    const cases = failures.flatMap((failure) =>
+      (["PUT", "POST", "PATCH"] as const).map((method) => ({
+        failure,
+        method,
+      }))
+    );
+
     await Promise.all(
-      [500, 502, 503, 504].map(async (status) => {
-        const { peal, sent } = pealOver([answer(status, "0"), ok()]);
+      cases.map(async ({ failure, method }) => {
+        const { peal, sent } = pealOver([failure, ok()]);
 
-        const { error } = await peal.posts.create({ body: post });
+        const { data } = await keyedWrites(peal)[method]();
 
-        expect(error).toBeInstanceOf(PealApiError);
-        expect(sent).toHaveLength(1);
-        expect(sent[0]?.headers.has("idempotency-key")).toBe(true);
+        expect(data).toStrictEqual({ id: "synthetic" });
+        expect(sent.map((request) => request.method)).toStrictEqual([
+          method,
+          method,
+        ]);
+
+        const { bodies, keys } = await keysAndBodies(sent);
+
+        expect(keys.size).toBe(1);
+        expect([...keys][0]).toBeTruthy();
+        expect(bodies.size).toBe(1);
       })
     );
   });
 
-  it("sends a POST once when its connection drops", async () => {
-    const { peal, sent } = pealOver([new TypeError("fetch failed"), ok()]);
-
-    const { error } = await peal.posts.create({ body: post });
-
-    expect(error).toBeInstanceOf(PealConnectionError);
-    expect(sent).toHaveLength(1);
-  });
-
-  it("sends a POST carrying a key of the caller's once on a 5xx", async () => {
+  it("sends a POST carrying a key of the caller's again with that key", async () => {
     const { peal, sent } = pealOver([answer(503, "0"), ok()]);
 
-    await peal.posts.create({
+    const { data } = await peal.posts.create({
       body: post,
       headers: { "idempotency-key": "synthetic-caller-key" },
     });
 
-    expect(sent).toHaveLength(1);
+    expect(data).toStrictEqual({ id: "synthetic" });
+    expect(
+      sent.map((request) => request.headers.get("idempotency-key"))
+    ).toStrictEqual(["synthetic-caller-key", "synthetic-caller-key"]);
+
+    const { bodies } = await keysAndBodies(sent);
+
+    expect(bodies).toStrictEqual(new Set([JSON.stringify(post)]));
   });
 
-  it("sends an idempotent POST again with the same key and body", async () => {
-    const { peal, sent } = pealOver([answer(500, "0"), answer(500, "0"), ok()]);
+  it("sends once the operations the server runs again under a key, unless their meta sets idempotent", async () => {
+    const calls = [
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.webhooks.create({
+          body: {
+            eventTypes: ["post.published"],
+            url: "https://hooks.example.test/peal",
+          },
+          meta: { idempotent },
+        }),
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.webhooks.rotateSecret({
+          meta: { idempotent },
+          path: { webhookId: "webhook_synthetic" },
+        }),
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.media.create({
+          body: { byteSize: 1024, contentType: "image/png" },
+          meta: { idempotent },
+        }),
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.connectLinks.create({
+          body: { platforms: ["bluesky"] },
+          meta: { idempotent },
+        }),
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.adsCreatives.generateAdPreview({
+          body: {
+            adAccountId: "act_synthetic",
+            creative: { creativeId: "creative_synthetic" },
+            format: "MOBILE_FEED_STANDARD",
+          },
+          meta: { idempotent },
+        }),
+    ];
 
-    const { data } = await peal.posts.create({
-      body: post,
-      meta: { idempotent: true },
-    });
+    await Promise.all(
+      calls.map(async (call) => {
+        const byDefault = pealOver([answer(503, "0"), ok()]);
+        const marked = pealOver([answer(503, "0"), ok()]);
 
-    expect(data).toStrictEqual({ id: "synthetic" });
-    expect(sent).toHaveLength(3);
-    expect(
-      new Set(sent.map((request) => request.headers.get("idempotency-key")))
-        .size
-    ).toBe(1);
+        await call(byDefault.peal);
+        await call(marked.peal, true);
 
-    const bodies = await Promise.all(
-      sent.map(async (request) => await request.text())
-    );
-
-    expect(bodies).toStrictEqual(
-      Array.from({ length: 3 }, () => JSON.stringify(post))
+        expect(byDefault.sent).toHaveLength(1);
+        expect(byDefault.sent[0]?.headers.has("idempotency-key")).toBe(true);
+        expect(marked.sent).toHaveLength(2);
+      })
     );
   });
 
@@ -583,12 +728,12 @@ describe("createPeal's retries", () => {
     expect(script.sent).toHaveLength(1);
   });
 
-  it("times out a POST once, saying the server may still be working", async () => {
+  it("times out a POST on every attempt, saying the server may still be working", async () => {
     const { peal, sent } = pealOver(["hang"]);
 
     const { error } = await peal.posts.create({
       body: post,
-      meta: { timeoutMs: 20 },
+      meta: { maxRetries: 1, timeoutMs: 20 },
     });
 
     expect(error).toBeInstanceOf(PealTimeoutError);
@@ -596,7 +741,7 @@ describe("createPeal's retries", () => {
     expect(error instanceof PealTimeoutError && error.message).toMatch(
       /still be working/u
     );
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
   });
 
   it("times out a GET whose answer's body stalls, and sends it again", async () => {
@@ -618,45 +763,122 @@ describe("createPeal's retries", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("throws a POST whose body dropped as a PealConnectionError carrying its key, sent once", async () => {
-    const { peal, sent } = pealOver(["dropped-body", ok()]);
+  it("throws a POST whose body keeps dropping as a PealConnectionError carrying its key, after every attempt", async () => {
+    const { peal, sent } = pealOver(["dropped-body"]);
 
     let failure: unknown;
 
     try {
-      await peal.posts.create({ body: post, throwOnError: true });
+      await peal.posts.create({
+        body: post,
+        meta: { maxRetries: 1 },
+        throwOnError: true,
+      });
     } catch (error) {
       failure = error;
     }
 
     expect(failure).toBeInstanceOf(PealConnectionError);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.headers.get("idempotency-key")).toBe(
+      sent[1]?.headers.get("idempotency-key")
+    );
     expect(
       failure instanceof PealConnectionError &&
         failure.request?.headers.get("idempotency-key")
     ).toBe(sent[0]?.headers.get("idempotency-key"));
-    expect(sent).toHaveLength(1);
   });
 
-  it("sends a PUT again only when its meta sets idempotent, and a DELETE set to false once", async () => {
-    const plain = pealOver([answer(503, "0"), ok()]);
-    const marked = pealOver([answer(503, "0"), ok()]);
-    const refused = pealOver([answer(503, "0"), ok()]);
+  it("sends an ads write once, since the ad network may have acted, unless its meta sets idempotent", async () => {
+    const calls = [
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.ads.createCampaign({
+          body: {
+            adAccountId: "act_synthetic",
+            name: "Synthetic campaign",
+            objective: "traffic",
+          },
+          meta: { idempotent },
+        }),
+      async (peal: Peal, idempotent?: boolean) =>
+        await peal.ads.setCampaignStatus({
+          body: { adAccountId: "act_synthetic", status: "paused" },
+          meta: { idempotent },
+          path: { campaignId: "campaign_synthetic" },
+        }),
+    ];
 
-    const tagging = {
-      body: { tagIds: ["tag_synthetic"] },
-      path: { postId: "post_synthetic" },
-    };
+    await Promise.all(
+      calls.map(async (call) => {
+        const byDefault = pealOver([answer(503, "0"), ok()]);
+        const marked = pealOver([answer(503, "0"), ok()]);
 
-    await plain.peal.posts.tag(tagging);
-    await marked.peal.posts.tag({ ...tagging, meta: { idempotent: true } });
-    await refused.peal.tags.remove({
+        await call(byDefault.peal);
+        await call(marked.peal, true);
+
+        expect(byDefault.sent).toHaveLength(1);
+        expect(byDefault.sent[0]?.headers.has("idempotency-key")).toBe(true);
+        expect(marked.sent).toHaveLength(2);
+      })
+    );
+  });
+
+  it("sends a PUT, POST or PATCH once when its meta sets idempotent to false, and a DELETE set to false once", async () => {
+    const refused = await Promise.all(
+      (["PUT", "POST", "PATCH", "DELETE"] as const).map(async (method) => {
+        const { peal, sent } = pealOver([answer(503, "0"), ok()]);
+        const meta = { idempotent: false };
+
+        if (method === "PUT") {
+          await peal.posts.tag({ ...tagging, meta });
+        } else if (method === "POST") {
+          await peal.posts.create({ body: post, meta });
+        } else if (method === "PATCH") {
+          await peal.media.describe({ ...describing, meta });
+        } else {
+          await peal.tags.remove({ meta, path: { tagId: "tag_synthetic" } });
+        }
+
+        return sent.length;
+      })
+    );
+
+    expect(refused).toStrictEqual([1, 1, 1, 1]);
+  });
+
+  it("sends again, once its Retry-After passes, a call refused because the same one still runs under its key", async () => {
+    const { peal, sent } = pealOver([keyInUse("0"), ok()]);
+
+    const { data } = await peal.posts.tag(tagging);
+
+    expect(data).toStrictEqual({ id: "synthetic" });
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.headers.get("idempotency-key")).toBe(
+      sent[1]?.headers.get("idempotency-key")
+    );
+  });
+
+  it("returns the 409 of a key in use once the retries are spent, or at once for a call not sent again", async () => {
+    const spent = pealOver([keyInUse("0"), keyInUse("0"), keyInUse("0")]);
+    const refused = pealOver([keyInUse("0"), ok()]);
+    const other = pealOver([answer(409, "0"), ok()]);
+
+    const { error: spentError } = await spent.peal.posts.tag(tagging);
+
+    const { error: refusedError } = await refused.peal.posts.tag({
+      ...tagging,
       meta: { idempotent: false },
-      path: { tagId: "tag_synthetic" },
     });
 
-    expect(plain.sent).toHaveLength(1);
-    expect(marked.sent).toHaveLength(2);
+    const { error: otherError } = await other.peal.posts.tag(tagging);
+
+    expect(spentError).toBeInstanceOf(PealApiError);
+    expect(spentError).toMatchObject({ code: "idempotency_key_in_use" });
+    expect(spent.sent).toHaveLength(3);
+    expect(refusedError).toMatchObject({ code: "idempotency_key_in_use" });
     expect(refused.sent).toHaveLength(1);
+    expect(otherError).toMatchObject({ code: "synthetic" });
+    expect(other.sent).toHaveLength(1);
   });
 
   it("gives back the caller's own timeout as its reason, when it fires during the attempt", async () => {

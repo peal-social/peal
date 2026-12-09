@@ -128,6 +128,24 @@ export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReuse
   },
 ) {}
 
+/** What the document says of {@link IdempotencyKeyInUse}, where an operation may answer it. */
+export const idempotencyKeyInUseDescription =
+  "A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.";
+
+/** A request under this idempotency key is still running. Nothing was done for this one. */
+export class IdempotencyKeyInUse extends Schema.TaggedError<IdempotencyKeyInUse>()(
+  "IdempotencyKeyInUse",
+  {
+    ...errorEnvelope,
+    /** Seconds to wait before sending the request again, as `Retry-After` says too. */
+    retryAfterSeconds: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 409,
+    description: idempotencyKeyInUseDescription,
+  },
+) {}
+
 /** The caller sent more requests in the last minute than it may. Nothing was done. */
 export class RateLimited extends Schema.TaggedError<RateLimited>()(
   "RateLimited",
@@ -630,7 +648,7 @@ export const commandHeaders = {
   "idempotency-key": Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)).annotate({
       description:
-        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the exact same request within 30 days, the operation runs again: one that reads the key, such as creating or editing a post, applies the change once, and others may apply it again, so read the resource first when unsure. Reused with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`409 webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time.",
+        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused within 30 days with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.",
     }),
   ),
 };
@@ -866,7 +884,7 @@ export class AdNetworkUnavailable extends Schema.TaggedError<AdNetworkUnavailabl
   {
     httpApiStatus: 503,
     description:
-      "The ad network is temporarily unavailable or rate-limited. Retry later under the same Idempotency-Key.",
+      "The ad network is temporarily unavailable or rate-limited. When `networkCode` is `outcome_unknown`, the ad network may have acted on the request: read what is there before you send it again. Otherwise nothing was done, and you can send it again later under the same Idempotency-Key.",
   },
 ) {}
 

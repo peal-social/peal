@@ -265,16 +265,30 @@ export const ConversionEventsGroupLive = HttpApiBuilder.group(
 
           let forwardedCount = 0;
           if (toForward.length > 0) {
-            const { adapter, reach } = yield* reaching
-              .reach(networkAccountOf(adAccountId), adAccountId)
-              .pipe(Effect.mapError(mapNetworkError(adAccountId, "trackingTag", payload.tagId)));
-            const op = yield* requireManagementOp(adapter, "sendConversionEvents");
-            const reply = yield* op({
-              ...reach,
-              tagId: payload.tagId,
-              testEventCode: payload.testEventCode,
-              events: toForward,
-            }).pipe(Effect.mapError(mapNetworkError(adAccountId, "trackingTag", payload.tagId)));
+            // Events the network did not take (or may not have) are not
+            // counted as sent: sent again, they are forwarded again, and the
+            // network keeps one per event id.
+            const reply = yield* Effect.gen(function* () {
+              const { adapter, reach } = yield* reaching
+                .reach(networkAccountOf(adAccountId), adAccountId)
+                .pipe(Effect.mapError(mapNetworkError(adAccountId, "trackingTag", payload.tagId)));
+              const op = yield* requireManagementOp(adapter, "sendConversionEvents");
+              return yield* op({
+                ...reach,
+                tagId: payload.tagId,
+                testEventCode: payload.testEventCode,
+                events: toForward,
+              }).pipe(Effect.mapError(mapNetworkError(adAccountId, "trackingTag", payload.tagId)));
+            }).pipe(
+              Effect.onError(() =>
+                conversionDedup.releaseEvents({
+                  workspaceId,
+                  adAccountId,
+                  tagId: payload.tagId,
+                  eventIds: [...freshIds],
+                }),
+              ),
+            );
             forwardedCount = reply.receivedCount;
           }
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { notResent } from "../src/generated/resend.ts";
 import { apiVersion, createPeal } from "../src/index.ts";
 import type { PostsCreateError, ServiceUnavailable } from "../src/index.ts";
 
@@ -29,6 +30,17 @@ const unavailableRequestIdOf = (
   error: ServiceUnavailable
 ): string | undefined => error.requestId;
 
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | { readonly [key: string]: Json };
+
+const isRecord = (value: unknown): value is Readonly<Record<string, Json>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 // Whether the client has a property of this name, read from the document.
 const isKeyOf = <TValue extends object>(
   value: TValue,
@@ -48,6 +60,31 @@ const hasMethod = <TGroup extends object>(
   isKeyOf(group, name) && isCallable(group[name]);
 
 describe("the generated SDK", () => {
+  it("lists as not sent again exactly the operations the document marks x-peal-replay or x-peal-resend", () => {
+    const document: unknown = JSON.parse(
+      read("../../peal-contract/out/openapi.json").toString()
+    );
+
+    const paths =
+      isRecord(document) && isRecord(document.paths) ? document.paths : {};
+
+    const marked = Object.entries(paths).flatMap(([template, item]) =>
+      isRecord(item)
+        ? Object.entries(item).flatMap(([method, operation]) =>
+            isRecord(operation) &&
+            (operation["x-peal-replay"] !== undefined ||
+              operation["x-peal-resend"] !== undefined)
+              ? [`${method.toUpperCase()} ${template}`]
+              : []
+          )
+        : []
+    );
+
+    expect(marked.length).toBeGreaterThan(0);
+    expect(new Set(notResent)).toStrictEqual(new Set(marked));
+    expect(notResent.size).toBe(marked.length);
+  });
+
   it("was generated from the contract's current document (bun nx run peal-sdk:generate)", () => {
     const document = createHash("sha256")
       .update(read("../../peal-contract/out/openapi.json"))

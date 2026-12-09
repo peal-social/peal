@@ -5,6 +5,7 @@ import AdsSweepLive from "./Crons/AdsSweep.ts";
 import AnalyticsExternalSyncLive from "./Crons/AnalyticsExternalSync.ts";
 import AnalyticsPurgeLive from "./Crons/AnalyticsPurge.ts";
 import AutomationsTickLive from "./Crons/AutomationsTick.ts";
+import IdempotencyPurgeLive from "./Crons/IdempotencyPurge.ts";
 import InboxCommentsSweepLive from "./Crons/InboxCommentsSweep.ts";
 import InboxMessagesSweepLive from "./Crons/InboxMessagesSweep.ts";
 import InboxRetentionLive from "./Crons/InboxRetention.ts";
@@ -17,8 +18,8 @@ import WebhooksSettleLive from "./Crons/WebhooksSettle.ts";
  * Every cron of the server, each its own module (a cron's `main` is the
  * module whose default export it is), on the runners' pool: the inbox's
  * three sweeps and its retention, analytics' and the ads' retention, the
- * ads' sweep, the connect flow's sign-ins, the webhooks' vault and the media folder's
- * orphans.
+ * ads' sweep, the connect flow's sign-ins, the public API's idempotency
+ * records, the webhooks' vault and the media folder's orphans.
  * The App stack yields `deployCrons`.
  */
 export const crons = [
@@ -32,6 +33,7 @@ export const crons = [
   AdsPurgeLive,
   SignInsPurgeLive,
   QuotaPruneLive,
+  IdempotencyPurgeLive,
   WebhooksSettleLive,
   AutomationsTickLive,
   MediaOrphanSweepLive,

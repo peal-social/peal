@@ -10,7 +10,7 @@ export const apiVersionHeader = "peal-version";
  * exists; inside it, the API only grows, and a version names the day of the
  * contract a client was written against.
  */
-export const apiVersions: readonly [string, ...string[]] = ["2026-12-01"];
+export const apiVersions: readonly [string, ...string[]] = ["2026-12-08", "2026-12-01"];
 
 /**
  * The version the server speaks: the newest. A client that sends an older

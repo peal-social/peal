@@ -9,9 +9,14 @@ export interface RequestTarget {
  */
 export declare const randomKey: () => string | undefined;
 /**
- * Adds a random `idempotency-key` to a POST that has none, except a bulk
- * import. A key the caller set is kept as it is, however its header's name
- * is spelt. Where the runtime cannot draw a
- * random key, the request goes out without one.
+ * Whether the request carries a key the server takes: an empty or blank
+ * header counts as none (`Headers` trims a value, so blank is empty).
+ */
+export declare const hasIdempotencyKey: (request: Request) => boolean;
+/**
+ * Adds a random `idempotency-key` to a POST, PUT or PATCH that has none,
+ * or an empty one, except a bulk import. A key the caller set is kept as
+ * it is, however its header's name is spelt. Where the runtime cannot draw
+ * a random key, the request goes out as it came.
  */
 export declare const addIdempotencyKey: (request: Request, target: RequestTarget) => Request;

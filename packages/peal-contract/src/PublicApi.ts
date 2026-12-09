@@ -35,6 +35,7 @@ import { foldAnnotationMembers, plainNonEmptyArrays } from "./OpenApiShape.ts";
 import { applyNumericLimitSchemas } from "./Page.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
+import { applyReplayExceptions } from "./Replay.ts";
 import { ReviewsGroup } from "./ReviewsGroup.ts";
 import { SequencesGroup } from "./SequencesGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
@@ -121,6 +122,10 @@ const PublicApiBase = HttpApi.make("PealPublic")
 // into this one function, innermost first, the error envelope last.
 export class PublicApi extends PublicApiBase.annotate(OpenApi.Transform, (spec) =>
   applyErrorEnvelope(
-    plainNonEmptyArrays(foldAnnotationMembers(applyNumericLimitSchemas(PublicApiBase, spec))),
+    plainNonEmptyArrays(
+      foldAnnotationMembers(
+        applyReplayExceptions(PublicApiBase, applyNumericLimitSchemas(PublicApiBase, spec)),
+      ),
+    ),
   ),
 ) {}

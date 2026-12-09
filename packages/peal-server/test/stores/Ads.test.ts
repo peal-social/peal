@@ -16,6 +16,7 @@ import { TimeZone } from "peal-domain-ads/TimeZone";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemoryAdsStores, type AdsStores } from "../../src/Ads/AdsHost.ts";
+import { ConversionDedup } from "../../src/Ads/ConversionDedup.ts";
 import { DrizzleAdsStores } from "../../src/Ads/DrizzleStores.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
 
@@ -420,6 +421,30 @@ for (const [name, store, available] of implementations) {
                 "Taken",
               );
             }),
+        );
+
+        it.effect("gives back the conversion events a failed forward claimed, and no other", () =>
+          Effect.gen(function* () {
+            const dedup = yield* ConversionDedup;
+            const workspaceId = WorkspaceId.make(`ws-conv-${unique()}`);
+            const scope = { workspaceId, adAccountId: "act-synthetic-1", tagId: "tag-synthetic-1" };
+            const recordedAt = DateTime.makeUnsafe("2026-12-08T12:00:00Z");
+            const first = yield* dedup.claimNewEvents({
+              ...scope,
+              eventIds: ["e1", "e2"],
+              recordedAt,
+            });
+            assert.deepStrictEqual([...first].toSorted(), ["e1", "e2"]);
+
+            yield* dedup.releaseEvents({ ...scope, eventIds: ["e2"] });
+
+            const again = yield* dedup.claimNewEvents({
+              ...scope,
+              eventIds: ["e1", "e2"],
+              recordedAt,
+            });
+            assert.deepStrictEqual([...again], ["e2"]);
+          }),
         );
       });
     },

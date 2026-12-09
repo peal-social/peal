@@ -339,7 +339,7 @@ const technicalGuideEn: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Pass a stable Idempotency-Key header on POST /api/v1/posts and other mutations. A post created again with the same key and payload is created once, so a retry does not double-post. Reusing a key with a different payload returns 409 IdempotencyKeyReused.",
+        "Pass a stable Idempotency-Key header on POST /api/v1/posts and other mutations. Sent again with the same key and payload within 24 hours of a success, the request gets its first answer back and creates nothing, so a retry does not double-post. While the first request still runs, the copy is refused with 409 IdempotencyKeyInUse, and reusing a key with a different payload returns 409 IdempotencyKeyReused.",
       question:
         "How do I prevent duplicate social posts when a network retry occurs?",
     },
@@ -484,7 +484,7 @@ const technicalGuideFr: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Transmettez un en-tête Idempotency-Key stable sur POST /api/v1/posts. Une nouvelle tentative avec la même clé et le même corps renvoie le résultat initial sans publier en double.",
+        "Transmettez un en-tête Idempotency-Key stable sur POST /api/v1/posts. Dans les 24 heures qui suivent un succès, une nouvelle tentative avec la même clé et le même corps renvoie la réponse initiale sans publier en double. Tant que la première requête s'exécute, la copie est refusée avec une 409 IdempotencyKeyInUse, et une clé réutilisée avec un autre corps renvoie une 409 IdempotencyKeyReused.",
       question:
         "Comment éviter les doublons en cas de nouvelle tentative réseau ?",
     },

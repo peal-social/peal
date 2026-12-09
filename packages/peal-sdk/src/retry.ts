@@ -1,11 +1,15 @@
 // The fetch `createPeal`'s client sends each call through: it gives every
-// attempt a time limit, and sends a call again after a rate limit, or after
-// a dropped connection, a timeout or a 408, 500, 502, 503 or 504 answer
-// when sending it again is safe.
+// attempt a time limit, and sends a call again after a rate limit, after a
+// dropped connection, a timeout or a 408, 500, 502, 503 or 504 answer when
+// sending it again is safe, and after a 409 that says the same request is
+// still running under its idempotency key.
 import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 import type { PealDebugEntry } from "./debug.ts";
+import { notResent } from "./generated/resend.ts";
+import { hasIdempotencyKey } from "./idempotency.ts";
 import { PealConnectionError } from "./peal-connection-error.ts";
 import { PealTimeoutError } from "./peal-timeout-error.ts";
+import type { JsonValue } from "./webhooks.ts";
 
 /** How one call is attempted. */
 export interface AttemptSettings {
@@ -16,7 +20,8 @@ export interface AttemptSettings {
   /**
    * Whether the call may be sent again after a failure the server may have
    * acted on: a dropped connection, a timeout, or a 408, 500, 502, 503 or
-   * 504 answer.
+   * 504 answer; and after a 409 saying the same request still runs under
+   * its idempotency key, once its `Retry-After` has passed.
    */
   readonly replaySafe: boolean;
 }
@@ -33,16 +38,45 @@ export const recordSettings = (
 };
 
 /**
- * Methods the client sends again by default. HTTP defines PUT as safe to
- * send twice, but some of Peal's PUTs act again when repeated (an ads
- * budget is reserved again, a post edit is announced again), so a PUT is
- * sent again only when its `meta` sets `idempotent`.
+ * Methods the client sends again by default, with or without an
+ * idempotency key: a read, or a DELETE, which removes the same thing twice.
  */
 const replaySafeMethods = new Set(["GET", "HEAD", "OPTIONS", "DELETE"]);
 
 /** Whether a request of this method may be sent again by default. */
 export const isReplaySafeMethod = (method: string): boolean =>
   replaySafeMethods.has(method.toUpperCase());
+
+/**
+ * Methods the client sends again by default when the request carries an
+ * idempotency key: the server answers the same request under the same key
+ * with its first answer, and refuses it while the first still runs.
+ */
+const keyedMethods = new Set(["PUT", "POST", "PATCH"]);
+
+/**
+ * Whether a call may be sent again by default: a GET, HEAD, OPTIONS or
+ * DELETE, or a PUT, POST or PATCH carrying a non-empty `idempotency-key`, unless its
+ * operation (`operation`, the path template) is one the document says not
+ * to send again (`notResent`): the server does not give back its first
+ * answer, or its failure can come after work done outside Peal.
+ */
+export const isReplaySafeCall = (
+  request: Request,
+  operation: string
+): boolean => {
+  const method = request.method.toUpperCase();
+
+  if (isReplaySafeMethod(method)) {
+    return true;
+  }
+
+  return (
+    keyedMethods.has(method) &&
+    hasIdempotencyKey(request) &&
+    !notResent.has(`${method} ${operation}`)
+  );
+};
 
 /** Answers worth sending again, when sending again is safe. */
 const retriedStatuses = new Set([408, 500, 502, 503, 504]);
@@ -121,6 +155,44 @@ const waitAfter = (
   return header <= longestWaitMs ? header : undefined;
 };
 
+/** The code of the answer to a request sent while the same one still runs under its key. */
+const keyInUse = "idempotency_key_in_use";
+
+/** Whether this answer may say that the same request still runs under its key. */
+const mayBeKeyInUse = (
+  response: Response,
+  settings: AttemptSettings
+): boolean =>
+  settings.replaySafe &&
+  response.status === 409 &&
+  response.headers.has("retry-after");
+
+const isRecord = (
+  value: unknown
+): value is Readonly<Record<string, JsonValue>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The wait an answer read whole asks for when it says its key is in use, or `undefined`. */
+const waitWhileKeyInUse = async (
+  response: Response,
+  now: number
+): Promise<number | undefined> => {
+  try {
+    const body: unknown = await response.clone().json();
+
+    const header = retryAfterMs(response.headers.get("retry-after"), now);
+
+    return isRecord(body) &&
+      body.code === keyInUse &&
+      header !== undefined &&
+      header <= longestWaitMs
+      ? header
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Frees the connection of an answer that will not be read. */
 const discard = async (response: Response): Promise<void> => {
   try {
@@ -161,6 +233,31 @@ const readWhole = async (response: Response): Promise<Outcome> => {
           : new Error("The body could not be read.", { cause: error }),
     };
   }
+};
+
+/**
+ * What follows an answer: the wait before sending again, if it is sent
+ * again, and the answer read whole, when it had to be read to tell.
+ */
+const nextStep = async (
+  response: Response,
+  settings: AttemptSettings,
+  retry: number,
+  clock: { readonly now: number; readonly random: number }
+): Promise<{ readonly wait?: number; readonly read?: Outcome }> => {
+  const wait = waitAfter(response, settings, retry, clock);
+
+  if (wait !== undefined || !mayBeKeyInUse(response, settings)) {
+    return { wait };
+  }
+
+  // The same request still runs under its key: once it is answered,
+  // sending this one again gets that answer.
+  const read = await readWhole(response);
+
+  return "response" in read
+    ? { read, wait: await waitWhileKeyInUse(read.response, clock.now) }
+    : { read };
 };
 
 /**
@@ -235,29 +332,29 @@ export const retryingFetch = (
     let sent = await sendOnce(new Request(original.clone(), { signal }));
 
     if ("response" in sent) {
-      const wait = last
-        ? undefined
-        : waitAfter(sent.response, settings, retry + 1, {
+      const next = last
+        ? {}
+        : await nextStep(sent.response, settings, retry + 1, {
             now: now(),
             random: random(),
           });
 
-      if (wait !== undefined) {
+      if (next.wait !== undefined) {
         clearTimeout(clock);
         reported(
           {
             requestId: sent.response.headers.get("x-request-id") ?? undefined,
             status: sent.response.status,
           },
-          wait
+          next.wait
         );
         await discard(sent.response);
-        await sleep(wait, caller);
+        await sleep(next.wait, caller);
 
         return await attempt(original, settings, retry + 1);
       }
 
-      sent = await readWhole(sent.response);
+      sent = next.read ?? (await readWhole(sent.response));
     }
 
     clearTimeout(clock);

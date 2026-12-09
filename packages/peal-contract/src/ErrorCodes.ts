@@ -36,7 +36,7 @@ export const generalErrors = [
   },
   {
     message:
-      "The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again, or send it again under the same idempotency key.",
+      "The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.",
     status: 500,
     tag: "InternalError",
   },

@@ -18,7 +18,8 @@ updated before it compiles.
 - Error types are named after the error (`RateLimited`, `InvalidRequest`),
   without the `Encoded` suffix. Each has a literal `code`, a `message` and a
   `requestId`. Every operation also types the `400`, `500` and `503` it can
-  answer, and `413` where it takes a body.
+  answer, the `409 idempotency_key_in_use` the server answers while the
+  same request still runs, and `413` where it takes a body.
 - A target's `options` is typed per platform. Set `platform` beside the
   options (`{ platform: "youtube", title: "..." }`) and TypeScript checks
   the rest.
@@ -51,28 +52,47 @@ updated before it compiles.
   they are.
 - The client sends a call again, up to twice, after a `429` whose
   `Retry-After` is 60 seconds or less, whatever its method. It also sends a
-  `GET`, `HEAD`, `OPTIONS` or `DELETE` again after a dropped connection or
-  its own time limit, while the answer's body comes in too, or after a
-  `408`, `500`, `502`, `503` or `504` answer. A `PUT`, a `POST` or a
-  `PATCH` is sent again after those only when the call sets
-  `meta: { idempotent: true }`; an idempotency key alone does not make it
-  so. Each attempt has 60 seconds, body included, so a call takes about
-  five minutes at worst. Change this with `maxRetries` and `timeoutMs`, or
-  per call with `meta`. A signal of your own that fires ends the call with
-  its reason when it is an `Error`, and otherwise with an `AbortError`
-  whose `cause` is the reason.
+  `GET`, `HEAD`, `OPTIONS` or `DELETE`, and a `PUT`, `POST` or `PATCH` that
+  carries an idempotency key, again after a dropped connection or its own
+  time limit, while the answer's body comes in too, or after a `408`,
+  `500`, `502`, `503` or `504` answer, with the same key and body. A call
+  refused with `409 idempotency_key_in_use` is sent again once its
+  `Retry-After` has passed. The writes the server runs again rather than
+  give back a first answer, such as `peal.webhooks.create`, and the writes
+  that may have acted outside Peal before failing are sent once: every ads
+  write but those of ad rules and ad comments, the tracking tag writes,
+  `peal.conversionEvents.sendConversionEvents`, `peal.mentions.reply`,
+  `peal.labels.create`, `peal.messages.accept`, `peal.messages.addReaction`,
+  `peal.messages.editMessage`, `peal.messages.threadControl`,
+  `peal.workflows.trigger`, `peal.lookups.createYouTubePlaylist` and
+  `peal.lookups.createPinterestBoard`. A write cut off before its answer
+  keeps its key in use for up to a minute, since the server may already
+  have acted, so it can end with `409 idempotency_key_in_use` once its
+  attempts are spent. After that minute, read the resource for an
+  operation that does not read the key, then send it again under the same
+  key. `meta: { idempotent: true }` sends any call again,
+  and `meta: { idempotent: false }` stops it. These retries rely on a
+  server that answers `Peal-Version: 2026-12-08` or later, which gives the
+  first answer back to the same request under the same key: if you host
+  Peal yourself, update the server before the SDK. Each attempt
+  has 60 seconds, body included, so a call takes about five minutes at
+  worst. Change this with `maxRetries` and `timeoutMs`, or per call with
+  `meta`. A signal of your own that fires ends the call with its reason
+  when it is an `Error`, and otherwise with an `AbortError` whose `cause`
+  is the reason.
 - A call given its own `fetch` is sent once, with no time limit, and a
   dropped connection comes back as the error that fetch threw. It still runs
   the hooks, the key, the version headers and the path check. A call given
   its own `client` is that client's in every respect: no retries, hooks,
   key, idempotency key, version headers, path check or error classes.
-- A POST sent without an `idempotency-key` gets a random one. A bulk
-  import does not: its `importKey` stays its only key.
+- A POST, PUT or PATCH sent without an `idempotency-key`, or with an
+  empty one, gets a random one. A bulk import does not: its `importKey` stays its only key.
 - `createPeal()` reads the key from `PEAL_API_KEY` when you pass no
   `apiKey`. With no key, or an empty one, each call fails before anything
   is sent. `apiKey` can also be a function, called before each call.
 - `createPeal` takes default `headers`.
-- Every call sends `Peal-Version` and `Peal-Sdk: typescript/<version>`.
+- Every call sends `Peal-Version: 2026-12-08` and
+  `Peal-Sdk: typescript/<version>`.
 - New `onRequest`, `onResponse` and `onError` hooks, which run once per
   call, and `debug`, which logs each attempt.
 - A path value that is empty, `.` or `..`, or that is not text, is refused

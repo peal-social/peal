@@ -23,6 +23,7 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const socialAccountIdParam = {
   socialAccountId: Schema.String.annotate({
@@ -153,4 +154,5 @@ export class TrackingTagsGroup extends HttpApiGroup.make("trackingTags")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/social-accounts") {}

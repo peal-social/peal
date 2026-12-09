@@ -24,6 +24,7 @@ import {
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
 import { PlatformSchema } from "./platform.ts";
+import { notReplayed } from "./Replay.ts";
 
 // A workspace's files, `/api/v1/media`: declared, sent straight to the
 // bucket with signed requests, completed, then probed until ready.
@@ -208,13 +209,20 @@ export class MediaGroup extends HttpApiGroup.make("media")
         AltTextTooLong,
         StorageFull,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a file",
-        description:
-          "Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a file",
+          description:
+            "Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "Its answer holds signed upload addresses that expire; the same key answers the same file with new ones.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.post("import", "/import", {
