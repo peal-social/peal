@@ -14,7 +14,7 @@ export interface ToggleGroupItemOption {
 }
 
 const toggleBaseClass =
-  "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent px-2.5 text-ui-xs font-medium text-ink-tertiary outline-none transition-[background-color,color] duration-150 select-none hover:bg-surface-2 hover:text-ink-muted focus-visible:border-brand-focus focus-visible:ring-1 focus-visible:ring-brand-focus/40 disabled:pointer-events-none disabled:opacity-50 data-[pressed]:bg-surface-3 data-[pressed]:text-foreground";
+  "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-ui-xs font-medium text-ink-tertiary outline-none transition-[background-color,color] duration-150 select-none hover:bg-surface-2 hover:text-ink-muted focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[pressed]:bg-surface-3 data-[pressed]:text-foreground";
 
 /** Single stateless toggle button backed by `effect/ui/kit` `Toggle`. */
 export const uiToggle = <Msg, C extends View.Children<Msg> = []>(
@@ -106,8 +106,8 @@ export const uiToggleGroup = <Msg>(
                   })
                   .class(
                     isPill
-                      ? "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-2/60 px-2.5 text-ui-xs font-medium text-ink-tertiary outline-none transition-[background-color,color] duration-150 select-none hover:bg-surface-2 hover:text-ink-muted focus-visible:ring-1 focus-visible:ring-brand-focus/40 disabled:pointer-events-none disabled:opacity-50 data-[pressed]:bg-surface-3 data-[pressed]:text-foreground"
-                      : "inline-flex h-6.5 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-ui-xs font-medium text-ink-tertiary outline-none transition-[background-color,color] duration-150 select-none hover:text-ink-muted focus-visible:ring-1 focus-visible:ring-brand-focus/40 disabled:pointer-events-none disabled:opacity-50 data-[pressed]:bg-surface-3 data-[pressed]:text-foreground data-[pressed]:shadow-control",
+                      ? "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-2/60 px-2.5 text-ui-xs font-medium text-ink-tertiary outline-none transition-[background-color,color] duration-150 select-none hover:bg-surface-2 hover:text-ink-muted focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[pressed]:bg-surface-3 data-[pressed]:text-foreground"
+                      : "inline-flex h-6.5 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-ui-xs font-medium text-ink-tertiary outline-none transition-[background-color,color] duration-150 select-none hover:text-ink-muted focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[pressed]:bg-surface-3 data-[pressed]:text-foreground data-[pressed]:shadow-control",
                   ),
                 value: item.value,
               })

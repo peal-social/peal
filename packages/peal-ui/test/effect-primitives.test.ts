@@ -36,6 +36,8 @@ import {
   uiToolbar,
 } from "../src/effect/primitives.ts";
 import { withToasts } from "../src/effect/toast.ts";
+import { uiDataList, uiDataRow } from "../src/effect/workspace/data-list.ts";
+import { uiSidebarItem } from "../src/effect/workspace/sidebar.ts";
 
 describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.fromLog)", () => {
   const DialogMsg = UiSchema.TaggedEnum({
@@ -959,5 +961,95 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       yield* play.click(HtmlLocator.role("button", { name: "Close" }));
       yield* play.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toBeAbsent();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const ContextCheckMsg = UiSchema.TaggedEnum({
+    Close: {},
+    Open: {},
+    Select: { value: Schema.String },
+  });
+
+  const ContextCheckDemo = Html.component({
+    message: ContextCheckMsg,
+    model: Schema.Struct({ open: Schema.Boolean, pinned: Schema.Boolean }),
+    name: "ContextCheckDemo",
+  }).make({
+    init: () => ({ open: true, pinned: true }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+      Select: ($, { value }) =>
+        value === "pin" ? $.evolve({ open: false, pinned: !$.model.pinned }) : $.model,
+    },
+    view: (h, model) =>
+      uiContextMenu(h, {
+        items: [
+          { checked: model.pinned, label: "Pin to top", value: "pin" },
+          { label: "Delete", value: "delete" },
+        ],
+        key: "ctx-check",
+        onClose: () => ContextCheckMsg.Close(),
+        onOpen: () => ContextCheckMsg.Open(),
+        onSelect: (value) => ContextCheckMsg.Select({ value }),
+        open: model.open,
+        target: h.div.children("Target"),
+      }),
+  });
+
+  it.effect("uiContextMenu renders checkable items with menuitemcheckbox semantics", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ContextCheckDemo, {});
+      const pinItem = HtmlLocator.role("menuitemcheckbox", { name: "Pin to top" });
+
+      yield* play.expect(pinItem).toExist();
+      yield* play.expect(pinItem).toHaveAttribute("aria-checked", "true");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const RowAriaMsg = UiSchema.TaggedEnum({
+    ToggleSelect: {},
+  });
+
+  const RowAriaDemo = Html.component({
+    message: RowAriaMsg,
+    model: Schema.Struct({ selected: Schema.Boolean }),
+    name: "RowAriaDemo",
+  }).make({
+    init: () => ({ selected: false }),
+    update: {
+      ToggleSelect: ($) => $.evolve({ selected: !$.model.selected }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        uiSidebarItem(h, { collapsed: true, label: "Posts" }),
+        uiDataList(h, {
+          ariaLabel: "Rows",
+          children: uiDataRow(h, {
+            active: true,
+            onToggleSelect: RowAriaMsg.ToggleSelect(),
+            rowKey: "r-1",
+            selectable: true,
+            selected: model.selected,
+            title: "Launch thread",
+          }),
+          multiselectable: true,
+        }),
+      ),
+  });
+
+  it.effect(
+    "uiDataRow separates keyboard focus from aria-selected and collapsed uiSidebarItem exposes aria-label",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(RowAriaDemo, {});
+        const row = HtmlLocator.role("option");
+        const checkbox = HtmlLocator.role("checkbox", { name: "Launch thread" });
+        const navBtn = HtmlLocator.role("button", { name: "Posts" });
+
+        yield* play.expect(navBtn).toExist();
+        yield* play.expect(row).toHaveAttribute("aria-selected", "false");
+        yield* play.click(checkbox);
+        yield* play.expect(row).toHaveAttribute("aria-selected", "true");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 });

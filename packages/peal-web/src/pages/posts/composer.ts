@@ -1932,26 +1932,26 @@ export const PostComposerPage = Html.component({
               .class("sr-only")
               .children(tr.t("Articles.editor.title")),
             uiInput(h, {
-              className:
-                "h-auto border-0 bg-transparent px-0 text-lg font-semibold tracking-tight shadow-none focus-visible:ring-0",
+              className: "text-lg font-semibold tracking-tight",
               id: "post-title",
               onUpdate: (value) => ComposerMsg.ChangedTitle({ value }),
               placeholder: tr.t("Articles.editor.title"),
               type: "text",
               value: model.title,
+              variant: "plain",
             }),
             h.label
               .attr("for", "post-text")
               .class("sr-only")
               .children(tr.t("Posts.Composer.textLabel")),
             uiTextarea(h, {
-              className:
-                "min-h-36 resize-none border-0 bg-transparent px-0 text-sm leading-relaxed shadow-none focus-visible:ring-0",
+              className: "min-h-36 resize-none text-sm leading-relaxed",
               id: "post-text",
               onUpdate: (value) => ComposerMsg.ChangedText({ value }),
               placeholder: tr.t("Posts.Composer.textPlaceholder"),
               rows: 6,
               value: model.text,
+              variant: "plain",
             }).on(
               "paste",
               (payload) => {

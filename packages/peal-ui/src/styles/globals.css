@@ -337,7 +337,8 @@
     [data-slot$="-viewport"],
     [data-slot$="-positioner"],
     [data-slot="dialog-portal"],
-    [data-slot="toast-viewport"]
+    [data-slot="toast-viewport"],
+    [data-slot="toaster"]
   ) {
     margin: 0;
     border: 0;
@@ -492,7 +493,7 @@
 }
 
 @utility rounded-dialog {
-  border-radius: 1rem;
+  border-radius: 0.75rem;
 }
 
 /* Touch targets expand to >= 44px on coarse pointers (DESIGN.md). */
@@ -503,6 +504,7 @@
   [data-slot="tabs-trigger"],
   [data-slot="switch"],
   [data-slot="checkbox"],
+  [data-slot="data-row-checkbox"],
   [data-slot="theme-toggle"] {
     min-height: 2.75rem;
   }

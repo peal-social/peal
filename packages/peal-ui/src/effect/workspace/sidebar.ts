@@ -30,7 +30,7 @@ export const uiSidebarItem = <Msg>(
   const isCollapsed = options.collapsed === true;
 
   const rowClass = cx(
-    "group/nav flex h-7 w-full items-center rounded-lg text-left text-ui font-medium transition-colors duration-150 outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
+    "group/nav flex h-7 w-full items-center rounded-lg text-left text-ui font-medium transition-[color] duration-150 outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
     isCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2",
     isActive
       ? "bg-surface-3/90 text-foreground"
@@ -74,10 +74,10 @@ export const uiSidebarItem = <Msg>(
     return h.a
       .attrs({
         ...(isActive ? { "aria-current": "page" } : {}),
+        ...(isCollapsed ? { "aria-label": options.label, title: options.label } : {}),
         "data-active": isActive ? "true" : "false",
         "data-slot": "sidebar-item",
         href: options.href,
-        ...(isCollapsed ? { title: options.label } : {}),
       })
       .class(rowClass)
       .children(inner);
@@ -85,9 +85,9 @@ export const uiSidebarItem = <Msg>(
 
   return h.button
     .attrs({
+      ...(isCollapsed ? { "aria-label": options.label, title: options.label } : {}),
       "data-active": isActive ? "true" : "false",
       "data-slot": "sidebar-item",
-      ...(isCollapsed ? { title: options.label } : {}),
       type: "button",
     })
     .class(cx("cursor-pointer", rowClass))
@@ -197,8 +197,8 @@ export const uiWorkspaceSwitcher = <Msg>(
         trigger: triggerContent,
         triggerAriaLabel: options.currentName,
         triggerClassName: cx(
-          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-card px-1.5 text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
-          isCollapsed && "w-full justify-center px-0",
+          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-card text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
+          isCollapsed ? "w-full justify-center px-0" : "px-1.5",
         ),
       }),
       !isCollapsed &&
@@ -300,8 +300,8 @@ export const uiAccountMenu = <Msg>(
     trigger: triggerContent,
     triggerAriaLabel: options.name,
     triggerClassName: cx(
-      "flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-1.5 text-left outline-none transition-colors duration-150 hover:bg-surface-2/70 focus-visible:ring-1 focus-visible:ring-brand-focus",
-      isCollapsed && "justify-center px-0",
+      "flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg text-left outline-none transition-colors duration-150 hover:bg-surface-2/70 focus-visible:ring-1 focus-visible:ring-brand-focus",
+      isCollapsed ? "justify-center px-0" : "px-1.5",
     ),
   });
 };

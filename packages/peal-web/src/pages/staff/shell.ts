@@ -146,11 +146,11 @@ export const staffShell = <Msg, R = never>(
               .attr("data-slot", "workspace-header")
               .class("hairline-b flex h-11 shrink-0 items-center justify-between gap-3 px-3.5")
               .children(
-                h.h1.class("truncate text-ui font-medium text-ink-muted").children(options.title),
+                h.h1.class("truncate text-ui font-medium text-foreground").children(options.title),
               ),
             h.main
               .attr("data-slot", "workspace-main")
-              .class("relative min-h-0 flex-1 overflow-y-auto p-6")
+              .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto p-6")
               .children(h.div.class("mx-auto flex max-w-4xl flex-col gap-4").children(...children)),
           ),
       ),

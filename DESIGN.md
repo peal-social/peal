@@ -165,14 +165,15 @@ One unified typeface family: **Geist Sans** for UI and editorial copy, **Geist M
 
 - `4px` (`rounded-sm`): `<kbd>` keycaps, status chips, compact badges
 - `6px` (`rounded-md`): tags, filter chips, menu rows, tab triggers
-- `8px` (`rounded-lg`, `--radius`): buttons, inputs, selects, menus, popovers, toasts
-- `12px` (`rounded-xl`): cards, panels, tables, lists, dialogs, drawers
+- `8px` (`rounded-lg`, `--radius`): inputs, selects, menus, popovers, toasts (`rounded-full` pill corners for action buttons and filter pills)
+- `12px` (`rounded-xl`, `rounded-dialog`): cards, panels, tables, lists, dialogs, drawers
 - `16px` (`rounded-frame`): product showcase frames and media stages
 
 ### Control Heights & Touch Targets
 
+- Extra Small: `28px` (`h-7`) — compact toolbar actions and view-bar filters
 - Small: `30px` (`h-7.5`)
-- Default: `34px` (`h-8.5`) — buttons, text inputs, selects, horizontal tab lists align on one baseline
+- Default: `32px` (`h-8`) — buttons, text inputs, selects, horizontal tab lists align on one baseline
 - Search / Large: `38px` (`h-9.5`)
 - Coarse pointers (`@media (pointer: coarse)`): interactive controls expand hit area to `>= 44px` (`min-h-11`).
 
@@ -183,7 +184,7 @@ The workspace shell uses dense, keyboard-first proportions backed by `workspaceG
 - **Shell frame:** `8px` outer `--canvas` gutter (`--workspace-gutter`), `244px` expanded / `52px` collapsed (`⌘\`) left sidebar rail (`--workspace-rail-width` / `--workspace-rail-collapsed-width`), and an inset `rounded-xl` (`12px`) `--surface-1` workspace panel with `1px` `--hairline` border and subtle `--shadow-panel` elevation.
 - **Sidebar cadence:** `28px` workspace switcher + circular `28×28` quick search and create triggers, `28px` nav rows (`padding: 0 8px`, `gap: 8px`, `rounded-lg`, `13px` weight `500`, `14px` icon, instant `--surface-3` active fill with `0ms` transition), `28px` sentence-case section headers (`12px` weight `500`), and a consolidated `uiAccountMenu` in the sidebar footer. Mobile navigation uses `uiDrawer`.
 - **Header & view bars:** Sticky `44px` location header (`padding: 0 12px`, bottom hairline, breadcrumb + right actions) and single-line `44px` view/filter bar with `28px` pill filter tabs (`padding: 0 10px`, `12px` weight `500`, `rounded-full`).
-- **Grouped data lists & split panes:** `36px` `--surface-2` group headers (`13px` weight `500`, inline `tabular-nums` count), `44px` inset `rounded-lg` rows (`uiDataList` + `uiDataRow` + `uiContextMenu`, monospaced ID/date with `tabular-nums`, `24px` hairline label pills, `--surface-2` fill + `2px` `--brand` left edge on the active keyboard cursor), `400px` left list / flexible right detail split panes (`uiSplitPane`), and `384px` inspector drawers (`uiInspectorPane`).
+- **Grouped data lists & split panes:** `36px` `--surface-2` group headers (`13px` weight `500`, inline `tabular-nums` count), `44px` inset `rounded-lg` rows (`uiDataList` + `uiDataRow` + `uiContextMenu`, monospaced ID/date with `tabular-nums`, `24px` hairline label pills, `--surface-2` fill + `2px` `--brand` left edge on the active keyboard cursor), `400px` left list / flexible right detail split panes (`uiSplitPane`), and `380px` inspector drawers (`uiInspectorPane`).
 - **Motion:** Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`). Floating overlays animate via `[data-starting-style]` / `[data-ending-style]` (`overlay-motion`) and disable motion under `prefers-reduced-motion`.
 
 See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, focus zones, and modality arbitration contract.

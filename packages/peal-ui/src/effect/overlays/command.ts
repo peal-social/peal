@@ -80,7 +80,7 @@ export const uiCommand = <Msg>(
           h.div
             .attr("data-slot", "command-backdrop")
             .class(
-              "fixed inset-0 z-50 bg-black/25 transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
+              "fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
             ),
         ),
         dialog
@@ -135,7 +135,7 @@ export const uiCommand = <Msg>(
                   },
                   view: (combobox) =>
                     h.div.class("flex flex-col").children(
-                      h.div.class("flex h-11.5 items-center gap-2.5 px-3 pt-1.5").children(
+                      h.div.class("hairline-b flex h-11.5 items-center gap-2.5 px-3").children(
                         activeSubpage !== null && options.onPopSubpage !== undefined
                           ? h.button
                               .attrs({

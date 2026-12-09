@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import * as Net from "node:net";
 import { Config, Effect, Option, Schema } from "effect";
 import { relayPrefix } from "./relay-prefix.ts";
 
@@ -232,7 +232,7 @@ export const visitorAddress = (request: Request, names: readonly string[]): Opti
     names
       .map((name) => request.headers.get(name)?.split(",")[0]?.trim())
       .find((value) => value !== undefined && value !== ""),
-  ).pipe(Option.filter((address) => isIP(address) !== 0));
+  ).pipe(Option.filter((address) => Net.isIP(address) !== 0));
 
 const answer = (status: number) => new Response(null, { status });
 

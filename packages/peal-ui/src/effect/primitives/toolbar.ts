@@ -31,9 +31,9 @@ export type ToolbarControl<Msg> =
 
 const controlClass = (variant: "brand" | "ghost" | "outline" = "ghost"): string =>
   cx(
-    "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full text-ui-xs font-medium whitespace-nowrap outline-none transition-[background-color,border-color,color,opacity,box-shadow] duration-150 select-none focus-visible:border-brand-focus focus-visible:ring-1 focus-visible:ring-brand-focus/40 disabled:pointer-events-none disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+    "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full text-ui-xs font-medium whitespace-nowrap outline-none transition-[background-color,border-color,color,opacity,box-shadow] duration-150 select-none focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
     variant === "brand"
-      ? "bg-brand px-2.5 text-white shadow-button hover:bg-brand-hover active:bg-brand-pressed"
+      ? "bg-brand px-2.5 text-white shadow-button hover:bg-brand-hover active:bg-brand-pressed focus-visible:ring-offset-1 focus-visible:ring-offset-canvas"
       : variant === "outline"
         ? "hairline-strong bg-surface-2/65 px-2.5 text-ink-muted shadow-control hover:bg-surface-3 hover:text-foreground"
         : "px-2 text-ink-tertiary hover:bg-surface-3/70 hover:text-foreground",
