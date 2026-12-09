@@ -61,15 +61,21 @@ const AdminSessionSchema = Schema.Struct({
 
 const decodeAdminSession = Schema.decodeUnknownOption(AdminSessionSchema);
 
-const checkAdminSession = (base: string, cookie: string | null, traceparent: string) =>
+const adminForwardHeaders = ["cookie", "cf-connecting-ip", "x-forwarded-for", "x-real-ip"] as const;
+
+const checkAdminSession = (base: string, incoming: Headers, traceparent: string) =>
   Effect.gen(function* checkAdmin() {
     const client = yield* HttpClient.HttpClient;
     let request = HttpClientRequest.get(`${base}/api/auth/get-session`).pipe(
       HttpClientRequest.setHeader("traceparent", traceparent),
     );
 
-    if (cookie !== null) {
-      request = request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+    for (const name of adminForwardHeaders) {
+      const value = incoming.get(name);
+
+      if (value !== null && value !== "") {
+        request = request.pipe(HttpClientRequest.setHeader(name, value));
+      }
     }
 
     const res = yield* client.execute(request);
@@ -303,8 +309,9 @@ const handleRequest = async (
 
     if (/^(?:\/fr)?\/admin(?:\/|$)/u.test(pathname)) {
       const base = Effect.runSync(serverUrl).replace(/\/+$/u, "");
-      const cookie = webRequest.headers.get("cookie");
-      const isAdmin = await Effect.runPromise(checkAdminSession(base, cookie, span.traceparent));
+      const isAdmin = await Effect.runPromise(
+        checkAdminSession(base, webRequest.headers, span.traceparent),
+      );
 
       if (!isAdmin) {
         const rendered404 = await ssrModule.handler(webRequest);

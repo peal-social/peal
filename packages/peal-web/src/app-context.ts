@@ -126,11 +126,39 @@ const originOfRequest = (req: HttpServerRequest.HttpServerRequest): string => {
   return host === undefined ? "https://app.peal.social" : `${proto}://${host}`;
 };
 
-const withOptionalCookie = (
-  req: HttpClientRequest.HttpClientRequest,
-  cookie: string | undefined,
-): HttpClientRequest.HttpClientRequest =>
-  cookie === undefined ? req : req.pipe(HttpClientRequest.setHeader("cookie", cookie));
+const ssrForwardHeaders = [
+  "cookie",
+  "cf-connecting-ip",
+  "x-forwarded-for",
+  "x-real-ip",
+  "traceparent",
+  "tracestate",
+] as const;
+
+/**
+ * Extracts per-request headers that SSR must forward to `peal-api` so
+ * rate-limiting keys on the real client address (not `peal-web`'s container IP)
+ * and distributed traces stay linked across the hop.
+ */
+export const forwardedSsrHeaders = (
+  incoming: Readonly<Record<string, string | undefined>>,
+): Readonly<Record<string, string>> => {
+  const forwarded: Record<string, string> = {};
+
+  for (const name of ssrForwardHeaders) {
+    const value = incoming[name];
+
+    if (value !== undefined && value !== "") {
+      forwarded[name] = value;
+    }
+  }
+
+  return forwarded;
+};
+
+/** Whether a status from `/api/auth/get-session` signals a transient error rather than signed-out. */
+export const isTransientSessionStatus = (status: number): boolean =>
+  status === 429 || status >= 500;
 
 /**
  * Effect UI Query service that loads the current Better Auth session + `/api/me`
@@ -158,9 +186,9 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
           ? yield* webSupportWebsiteIdConfig.pipe(Effect.orDie)
           : browserSupportWebsiteId();
 
-        const cookie: string | undefined = Option.match(request, {
-          onNone: () => undefined,
-          onSome: (req) => req.headers["cookie"],
+        const forwarded: Readonly<Record<string, string>> = Option.match(request, {
+          onNone: () => ({}),
+          onSome: (req) => forwardedSsrHeaders(req.headers),
         });
 
         const origin = Option.match(request, {
@@ -173,10 +201,9 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
 
         const base = isServer ? (yield* serverUrl.pipe(Effect.orDie)).replace(/\/+$/u, "") : origin;
 
-        const sessionReq = withOptionalCookie(
-          HttpClientRequest.get(`${base}/api/auth/get-session?disableCookieCache=true`),
-          cookie,
-        );
+        const sessionReq = HttpClientRequest.get(
+          `${base}/api/auth/get-session?disableCookieCache=true`,
+        ).pipe(HttpClientRequest.setHeaders(forwarded));
 
         const sessionRes = yield* client
           .execute(sessionReq)
@@ -186,7 +213,7 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
             ),
           );
 
-        if (sessionRes.status >= 500) {
+        if (isTransientSessionStatus(sessionRes.status)) {
           return yield* SessionLoadError.make({
             message: `Session endpoint returned ${String(sessionRes.status)}.`,
           });
@@ -203,7 +230,9 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
           return { hasPassword: false, origin, user: null };
         }
 
-        const meReq = withOptionalCookie(HttpClientRequest.get(`${base}/api/me`), cookie);
+        const meReq = HttpClientRequest.get(`${base}/api/me`).pipe(
+          HttpClientRequest.setHeaders(forwarded),
+        );
 
         const meInfo = yield* client.execute(meReq).pipe(
           Effect.flatMap((res) =>
@@ -256,7 +285,7 @@ export const fetchSignedInUserId = async (
     credentials: "include",
   });
 
-  if (res.status >= 500) {
+  if (isTransientSessionStatus(res.status)) {
     throw new Error(`Session endpoint returned ${String(res.status)}.`);
   }
 

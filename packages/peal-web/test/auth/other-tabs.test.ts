@@ -12,6 +12,8 @@ import {
   CurrentCalendarDayQuery,
   CurrentSessionQuery,
   fetchSignedInUserId,
+  forwardedSsrHeaders,
+  isTransientSessionStatus,
   SaveMeasurementChoiceCommand,
   ShowToastCommand,
   SignInSettingsQuery,
@@ -365,6 +367,35 @@ describe("mounting multi-tab storage and pageshow listeners", () => {
     const outageFetch = async () => await Promise.resolve(new Response("down", { status: 503 }));
 
     await expect(fetchSignedInUserId(outageFetch)).rejects.toThrow("503");
+
+    const rateLimitedFetch = async () =>
+      await Promise.resolve(new Response("too many requests", { status: 429 }));
+
+    await expect(fetchSignedInUserId(rateLimitedFetch)).rejects.toThrow("429");
+  });
+
+  it("forwardedSsrHeaders forwards client IP and trace headers while dropping unrelated headers", () => {
+    expect(
+      forwardedSsrHeaders({
+        authorization: "Bearer should-not-forward",
+        "cf-connecting-ip": "203.0.113.10",
+        cookie: "peal.session_token=synthetic",
+        host: "app.peal.social",
+        traceparent: "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+        "x-forwarded-for": "203.0.113.10",
+        "x-real-ip": "",
+      }),
+    ).toStrictEqual({
+      "cf-connecting-ip": "203.0.113.10",
+      cookie: "peal.session_token=synthetic",
+      traceparent: "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+      "x-forwarded-for": "203.0.113.10",
+    });
+
+    expect(isTransientSessionStatus(429)).toBeTruthy();
+    expect(isTransientSessionStatus(503)).toBeTruthy();
+    expect(isTransientSessionStatus(401)).toBeFalsy();
+    expect(isTransientSessionStatus(200)).toBeFalsy();
   });
 
   it("App wires multi-tab listeners and tabPerson in the browser and cleans up on unmount", async () => {
