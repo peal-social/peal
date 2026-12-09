@@ -169,4 +169,52 @@ describe("the server's health, for staff", () => {
         );
       }).pipe(Effect.provide(served())),
   );
+
+  it.live(
+    "answers the same staff routes at their public /api/staff/* address with query strings kept",
+    () =>
+      Effect.gen(function* () {
+        const desk = yield* staffMember;
+        const { origin: _, ...reading } = browser(desk);
+        const someoneName = `someone-${unique()}`;
+        const someone = yield* signUp(someoneName);
+
+        const health = yield* call(HttpClientRequest.get("/api/staff/health"), reading);
+        assert.strictEqual(health.status, 200);
+        assert.strictEqual(health.body.ready, true);
+
+        const limits = yield* call(HttpClientRequest.get("/api/staff/rate-limits"), reading);
+        assert.strictEqual(limits.status, 200);
+        assert.strictEqual(limits.body.perMinute, 600);
+
+        const users = yield* call(
+          HttpClientRequest.get(`/api/staff/users?query=${encodeURIComponent(someoneName)}`),
+          reading,
+        );
+        assert.strictEqual(users.status, 200);
+        assert.isTrue(
+          users.body.items.some(
+            (item: { readonly userId: string }) => item.userId === someone.userId,
+          ),
+        );
+
+        const due = yield* call(
+          HttpClientRequest.query("/api/staff/publishing/Due").pipe(
+            HttpClientRequest.bodyJsonUnsafe({ input: {} }),
+          ),
+          reading,
+        );
+        assert.strictEqual(due.status, 200);
+        assert.strictEqual(typeof due.body.soon.total, "number");
+
+        assert.strictEqual(
+          (yield* call(HttpClientRequest.get("/api/staff/health"), browser(someone))).status,
+          403,
+        );
+        assert.strictEqual(
+          (yield* call(HttpClientRequest.get("/api/staff/health"), {})).status,
+          401,
+        );
+      }).pipe(Effect.provide(served())),
+  );
 });

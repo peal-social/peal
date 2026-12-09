@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import { oncePerProcess } from "../Docker/OncePerProcess.ts";
 import { Pool } from "../Docker/Peal.ts";
 import { IndexDrizzle, indexDatabaseUrl } from "../DrizzleStores.ts";
 import { cronLastSuccess, recordCronRun } from "../Jobs.ts";
@@ -36,10 +37,10 @@ export const OrphanSweepFromConfig = Layer.unwrap(
           Layer.provide(
             Layer.mergeAll(
               s3FolderListing(bucket),
-              DrizzleAssetIndex(indexDatabaseUrl).pipe(Layer.provide(IndexDrizzle)),
+              DrizzleAssetIndex(indexDatabaseUrl),
               s3Ownership(bucket),
               FolderRecordFromConfig,
-            ),
+            ).pipe(Layer.provide(IndexDrizzle)),
           ),
         ),
     });
@@ -47,23 +48,16 @@ export const OrphanSweepFromConfig = Layer.unwrap(
 );
 
 /**
- * The cron, at 23 minutes past each hour; a run more than an hour late (an
- * outage) is skipped, as the next one sweeps the same. The Stack deploys it
- * by providing this Layer.
+ * One run of the orphan sweep: builds its layer inside the run's own scope
+ * (never in the cron's Construction phase, whose scope closes before the
+ * first scheduled run and would interrupt every Postgres call).
  */
-export default MediaOrphanSweep.make(
-  { main: import.meta.url, cron: "23 * * * *", skipIfOlderThan: "1 hour" },
+export const runOrphanSweep = <E>(layer: Layer.Layer<OrphanSweep, E>) =>
   Effect.gen(function* () {
-    const sweep = yield* OrphanSweep;
-    return Effect.gen(function* () {
-      const started = yield* Clock.currentTimeMillis;
-      const report = yield* sweep.run.pipe(
-        Effect.tapCause(() =>
-          Effect.flatMap(Clock.currentTimeMillis, (ended) =>
-            recordCronRun("mediaOrphanSweep", "failed", Math.max(0, ended - started)),
-          ),
-        ),
-      );
+    const started = yield* Clock.currentTimeMillis;
+    return yield* Effect.gen(function* () {
+      const sweep = yield* OrphanSweep;
+      const report = yield* sweep.run;
       const ended = yield* Clock.currentTimeMillis;
       const now = yield* DateTime.now;
       yield* Effect.all(
@@ -80,8 +74,23 @@ export default MediaOrphanSweep.make(
         { discard: true },
       );
     }).pipe(
+      Effect.provide(layer),
+      Effect.tapCause(() =>
+        Effect.flatMap(Clock.currentTimeMillis, (ended) =>
+          recordCronRun("mediaOrphanSweep", "failed", Math.max(0, ended - started)),
+        ),
+      ),
       Effect.catchCause((cause) => Effect.logWarning("The job mediaOrphanSweep failed", cause)),
       Effect.asVoid,
     );
-  }).pipe(Effect.provide(Layer.merge(OrphanSweepFromConfig, Pool))),
+  });
+
+/**
+ * The cron, at 23 minutes past each hour; a run more than an hour late (an
+ * outage) is skipped, as the next one sweeps the same. The Stack deploys it
+ * by providing this Layer.
+ */
+export default MediaOrphanSweep.make(
+  { main: import.meta.url, cron: "23 * * * *", skipIfOlderThan: "1 hour" },
+  OrphanSweepFromConfig.pipe(oncePerProcess, runOrphanSweep, Effect.succeed, Effect.provide(Pool)),
 );

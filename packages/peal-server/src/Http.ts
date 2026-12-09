@@ -78,6 +78,7 @@ import { LinkStanding } from "./ShortLinks/LinkStanding.ts";
 import { ShortCodes } from "./ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
 import { DataDeletionRoutes } from "./SocialAccounts/DataDeletionRoutes.ts";
+import { StaffPublicAddress } from "./StaffAddress.ts";
 import { StaffHealthRoutes } from "./StaffHealth.ts";
 import { TestFakeRoutes } from "./TestFakes.ts";
 import { TestRoutes } from "./TestRoutes.ts";
@@ -577,6 +578,8 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     ).pipe(Layer.provide(McpCallerResolverLive)),
     // The same MCP server at its public address, `/api/mcp`.
     McpPublicAddress,
+    // The same staff routes at their public address, `/api/staff/*`.
+    StaffPublicAddress,
   ).pipe(Layer.provide(host.clients));
 
 /**
