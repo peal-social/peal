@@ -34,6 +34,35 @@ describe("the Workspace stack", () => {
       );
     }),
   );
+
+  it.effect("labels and filters reserved addresses without creating a UserAlias for them", () =>
+    Effect.gen(function* () {
+      const secrets: WorkspaceSecrets = { ownerEmail: "owner@example.test" };
+      const { recorded } = yield* recordStack(workspace(workspaceSettings, secrets), {
+        stack: "Workspace",
+        stage: workspaceStage,
+      });
+
+      const aliasIds = recorded
+        .filter((resource) => resource.type === "GoogleWorkspace.UserAlias")
+        .map((resource) => resource.id);
+      const labelIds = recorded
+        .filter((resource) => resource.type === "GoogleWorkspace.GmailLabel")
+        .map((resource) => resource.id);
+      const filterIds = recorded
+        .filter((resource) => resource.type === "GoogleWorkspace.GmailFilter")
+        .map((resource) => resource.id);
+
+      assert.notInclude(aliasIds, "Alias-abuse");
+      assert.notInclude(aliasIds, "Alias-maxime");
+      assert.include(aliasIds, "Alias-billing");
+      assert.include(aliasIds, "Alias-support");
+      assert.include(labelIds, "Label-abuse");
+      assert.include(filterIds, "Filter-abuse");
+      assert.include(labelIds, "Label-maxime");
+      assert.include(filterIds, "Filter-maxime");
+    }),
+  );
 });
 
 describe("the Workspace stack's secrets", () => {

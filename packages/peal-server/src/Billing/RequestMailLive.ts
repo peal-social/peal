@@ -32,6 +32,7 @@ export const RequestMailLive = RequestMail.toLayer(
     const identity = yield* Config.all({
       en: optional("PEAL_MAIL_IDENTITY"),
       fr: optional("PEAL_MAIL_IDENTITY_FR"),
+      billingFrom: optional("PEAL_MAIL_BILLING_FROM"),
     });
     const links = appLinksAt(publicUrl);
     return {
@@ -70,6 +71,7 @@ export const RequestMailLive = RequestMail.toLayer(
           );
           yield* mailer
             .send({
+              ...(Option.isSome(identity.billingFrom) ? { from: identity.billingFrom.value } : {}),
               to: request.sender.email,
               subject: rendered.subject,
               text: rendered.text,

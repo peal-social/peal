@@ -14,8 +14,10 @@ export const workspace = (settings: WorkspaceSettings, secrets: WorkspaceSecrets
   Effect.gen(function* () {
     const primaryEmail = `${settings.primaryLocal}@${settings.domain}`;
 
-    // User aliases on Google Workspace (free, up to 30 per user).
-    for (const { local } of settings.aliases) {
+    // User aliases on Google Workspace (free, up to 30 per user). Reserved
+    // addresses (`abuse`, `postmaster`) are routed to the super admin natively.
+    for (const { local, reserved } of settings.aliases) {
+      if (reserved) continue;
       yield* UserAlias(`Alias-${local}`, {
         userKey: primaryEmail,
         alias: `${local}@${settings.domain}`,
