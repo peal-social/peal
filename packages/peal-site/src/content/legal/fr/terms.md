@@ -273,7 +273,7 @@ Pour qu’un tiers qui connaît votre adresse ne puisse pas mettre fin à votre 
 
 - Un consommateur a le droit de se rétracter du contrat sans donner de motif dans un délai de quatorze jours.
 - Le délai de rétractation expire quatorze jours après le jour de la conclusion du contrat.
-- Pour exercer le droit de rétractation, vous devez nous notifier (Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social) votre décision de rétractation du contrat au moyen d’une déclaration dénuée d’ambiguïté (par exemple, lettre envoyée par la poste ou courrier électronique).
+- Pour exercer le droit de rétractation, vous devez nous notifier (Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, billing@peal.social) votre décision de rétractation du contrat au moyen d’une déclaration dénuée d’ambiguïté (par exemple, lettre envoyée par la poste ou courrier électronique).
 - Vous pouvez utiliser le modèle de formulaire de rétractation ci-dessous, mais ce n’est pas obligatoire.
 - Vous pouvez également exercer votre droit de rétractation en ligne avec « Renoncer au contrat ici », sur la page de facturation de l’espace de travail dans Peal, puis « Confirmer la rétractation ».
 - Si vous utilisez cette fonctionnalité en ligne, nous vous enverrons, dans les meilleurs délais, un accusé de réception de la rétractation sur un support durable (par courriel), y compris son contenu ainsi que la date et l’heure de sa soumission.
@@ -288,7 +288,7 @@ Le tarif par compte est facturé après usage, si bien que rien n’en est payé
 
 Modèle de formulaire de rétractation (veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat) :
 
-> À l’attention de Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social :
+> À l’attention de Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, billing@peal.social :
 >
 > Je/nous (\*) vous notifie/notifions (\*) par la présente ma/notre (\*) rétractation du contrat pour la prestation de services ci-dessous : un abonnement Peal.
 >

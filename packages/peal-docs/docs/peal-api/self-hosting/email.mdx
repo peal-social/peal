@@ -17,6 +17,8 @@ These are the settings Peal reads:
 | `RESEND_API_KEY`                  | One of the two | Sends through Resend's API                                                                                                                          |
 | `SMTP_URL`                        | One of the two | Used without `RESEND_API_KEY`. An SMTP server, such as `smtp://user:password@mail.example.com:587`, or `smtps://…:465` for TLS from the first byte. |
 | `PEAL_MAIL_WELCOME_SIGNER`        | No             | Sends each new account a welcome, signed with this name ([Welcome new accounts](#welcome))                                                          |
+| `PEAL_MAIL_WELCOME_FROM`          | No             | Overrides `MAIL_FROM` for welcome emails (e.g. `Ada from Example <ada@example.com>`)                                                                |
+| `PEAL_MAIL_BILLING_FROM`          | No             | Overrides `MAIL_FROM` for cancellation and withdrawal/refund acknowledgement emails (e.g. `Example Billing <billing@example.com>`)                  |
 | `PEAL_MAIL_IDENTITY`              | No             | Says who sends, on one line under every email ([Say who sends](#identity))                                                                          |
 | `PEAL_MAIL_IDENTITY_FR`           | No             | The same line for French readers                                                                                                                    |
 | `AUTH_REQUIRE_EMAIL_VERIFICATION` | No             | With `false`, people can sign in before they confirm their address                                                                                  |
@@ -43,7 +45,7 @@ Peal can send each new account one welcome, signed by a person. It's off until y
 PEAL_MAIL_WELCOME_SIGNER=Ada
 ```
 
-The welcome says the account is ready, suggests scheduling a first post, and asks the reader to reply if something doesn't work. It comes from `MAIL_FROM`, so choose an address whose mail the signer reads and answers.
+The welcome says the account is ready, suggests scheduling a first post, and asks the reader to reply if something doesn't work. By default it comes from `MAIL_FROM`, or you can set `PEAL_MAIL_WELCOME_FROM` (such as `Ada from Example <ada@example.com>`) so replies go straight to the signer.
 
 An account gets it once, however it was made, and only after its address is confirmed. Peal looks five minutes after the account is made. If the address isn't confirmed by then, or your mail service refuses the welcome, Peal looks again after 15 minutes, then 1, 6, 24 and 72 hours, each counted from the last look. After that it gives up. If the mail service says the refusal is about the reader's own address, Peal gives up at once. Banned accounts and accounts made before you set the name get none.
 

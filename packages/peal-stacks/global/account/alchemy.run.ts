@@ -1,6 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Resend from "peal-stacks-providers/Resend/Providers";
 import { account } from "./src/Account.ts";
 import { accountSettings, readAccountSecrets } from "./src/Settings.ts";
 import { Account, accountStage } from "./src/Stack.ts";
@@ -13,7 +15,7 @@ import { Account, accountStage } from "./src/Stack.ts";
  */
 export default Account.make(
   {
-    providers: Cloudflare.providers(),
+    providers: Cloudflare.providers().pipe(Layer.provideMerge(Resend.providers())),
     state: Cloudflare.state(),
     secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },

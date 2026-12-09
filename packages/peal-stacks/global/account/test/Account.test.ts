@@ -127,6 +127,58 @@ describe("the Account stack", () => {
       );
     }),
   );
+
+  it.effect("creates the broadcast Resend domain and publishes its DNS records and DMARC", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record();
+
+      assert.deepStrictEqual(byId(recorded, "BroadcastDomain")?.props, {
+        name: "updates.peal.social",
+        region: "eu-west-1",
+      });
+      assert.deepStrictEqual(byId(recorded, "BroadcastMailDkim")?.props, {
+        ttl: 1,
+        comment: "",
+        zoneId: "lookup-Zone-peal.social-zone-id",
+        name: "resend._domainkey.updates.peal.social",
+        type: "TXT",
+        content: '"p=synthetic-BroadcastDomain"',
+      });
+      assert.deepStrictEqual(byId(recorded, "BroadcastMailSpfMx")?.props, {
+        ttl: 1,
+        comment: "",
+        zoneId: "lookup-Zone-peal.social-zone-id",
+        name: "send.updates.peal.social",
+        type: "MX",
+        content: "feedback-smtp.eu-west-1.amazonses.com",
+        priority: 10,
+      });
+      assert.deepStrictEqual(byId(recorded, "BroadcastMailSpfTxt")?.props, {
+        ttl: 1,
+        comment: "",
+        zoneId: "lookup-Zone-peal.social-zone-id",
+        name: "send.updates.peal.social",
+        type: "TXT",
+        content: '"v=spf1 include:amazonses.com ~all"',
+      });
+      assert.deepStrictEqual(byId(recorded, "BroadcastMailSpfRsend")?.props, {
+        ttl: 1,
+        comment: "",
+        zoneId: "lookup-Zone-peal.social-zone-id",
+        name: "rsend.updates.peal.social",
+        type: "CNAME",
+        content: "send.forge.rmta.net",
+      });
+      assert.deepStrictEqual(byId(recorded, "BroadcastMailDmarc")?.props, {
+        ttl: 1,
+        comment: "",
+        zoneId: "lookup-Zone-peal.social-zone-id",
+        name: "_dmarc.updates.peal.social",
+        type: "TXT",
+        content: '"v=DMARC1; p=none;"',
+      });
+    }),
+  );
 });
 
 describe("the Account stack's settings", () => {

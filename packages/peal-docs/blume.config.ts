@@ -96,6 +96,7 @@ const rateLimit = () =>
     : memory({ requests: 10, window: 600 });
 
 const contactEmail = "hello@peal.social";
+const supportEmail = "support@peal.social";
 const repositoryUrl = "https://github.com/peal-social/peal";
 
 const assistant = () => {
@@ -119,7 +120,7 @@ const assistant = () => {
       { icon: "code-xml", label: "How do I publish a post with the API?" },
       { icon: "server", label: "What does a self-hosted Peal need?" },
     ],
-    support: `mailto:${contactEmail}`,
+    support: `mailto:${supportEmail}`,
   };
 
   return turnstileSiteKey === undefined

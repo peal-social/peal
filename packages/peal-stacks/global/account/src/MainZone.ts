@@ -1,6 +1,11 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
+import {
+  Domain as ResendDomain,
+  type DnsRecord as ResendDnsRecord,
+} from "peal-stacks-providers/Resend/Domain";
 import { httpsZoneSettings } from "./Https.ts";
 import type { AccountSecrets, AccountSettings } from "./Settings.ts";
 
@@ -22,6 +27,25 @@ const formatTxtContent = (value: string): string => {
     chunks.push(`"${value.slice(i, i + 255)}"`);
   }
   return chunks.join(" ");
+};
+
+const recordFqdn = (name: string, domain: string, subdomain: string): string => {
+  if (name === "@" || name === "") return `${subdomain}.${domain}`;
+  if (name === domain || name.endsWith(`.${domain}`)) return name;
+  if (name === subdomain || name.endsWith(`.${subdomain}`)) return `${name}.${domain}`;
+  return `${name}.${subdomain}.${domain}`;
+};
+
+const requireRecord = (
+  records: ReadonlyArray<ResendDnsRecord>,
+  predicate: (record: ResendDnsRecord) => boolean,
+  label: string,
+): ResendDnsRecord => {
+  const found = records.find(predicate);
+  if (found === undefined) {
+    throw new Error(`Resend domain did not return the expected ${label} DNS record.`);
+  }
+  return found;
 };
 
 /**
@@ -150,6 +174,82 @@ export const mainZone = (settings: AccountSettings, secrets: AccountSecrets) =>
         type: "TXT",
         content: formatTxtContent(settings.googleDkim.value),
       }).pipe(RemovalPolicy.protect());
+    }
+
+    // Dedicated subdomain for marketing and changelog broadcasts
+    // (`updates.<domain>`), isolating broadcast sender reputation from
+    // transactional mail on the root domain. Managed as a Resend domain whose
+    // DKIM and Forge SPF CNAMEs are wired straight into Cloudflare DNS.
+    if (settings.broadcastMail !== undefined) {
+      const { subdomain, region, dmarc } = settings.broadcastMail;
+      const broadcastDomain = `${subdomain}.${domain}`;
+      const resendBroadcast = yield* ResendDomain("BroadcastDomain", {
+        name: broadcastDomain,
+        region,
+      });
+
+      const dkim = Output.map(resendBroadcast.records, (records) =>
+        requireRecord(records, (record) => record.record === "DKIM", "DKIM"),
+      );
+      const spfMx = Output.map(resendBroadcast.records, (records) =>
+        requireRecord(
+          records,
+          (record) => record.record === "SPF" && record.type === "MX",
+          "SPF MX",
+        ),
+      );
+      const spfTxt = Output.map(resendBroadcast.records, (records) =>
+        requireRecord(
+          records,
+          (record) => record.record === "SPF" && record.type === "TXT",
+          "SPF TXT",
+        ),
+      );
+      const spfRsend = Output.map(resendBroadcast.records, (records) =>
+        requireRecord(
+          records,
+          (record) =>
+            record.record === "SPF" && record.type === "CNAME" && record.name.startsWith("rsend"),
+          "SPF rsend CNAME",
+        ),
+      );
+
+      yield* Cloudflare.DNS.Record("BroadcastMailDkim", {
+        ...recordDefaults,
+        zoneId,
+        name: Output.map(dkim, (record) => recordFqdn(record.name, domain, subdomain)),
+        type: "TXT",
+        content: Output.map(dkim, (record) => formatTxtContent(record.value)),
+      });
+      yield* Cloudflare.DNS.Record("BroadcastMailSpfMx", {
+        ...recordDefaults,
+        zoneId,
+        name: Output.map(spfMx, (record) => recordFqdn(record.name, domain, subdomain)),
+        type: "MX",
+        content: Output.map(spfMx, (record) => record.value),
+        priority: Output.map(spfMx, (record) => record.priority ?? 10),
+      });
+      yield* Cloudflare.DNS.Record("BroadcastMailSpfTxt", {
+        ...recordDefaults,
+        zoneId,
+        name: Output.map(spfTxt, (record) => recordFqdn(record.name, domain, subdomain)),
+        type: "TXT",
+        content: Output.map(spfTxt, (record) => formatTxtContent(record.value)),
+      });
+      yield* Cloudflare.DNS.Record("BroadcastMailSpfRsend", {
+        ...recordDefaults,
+        zoneId,
+        name: Output.map(spfRsend, (record) => recordFqdn(record.name, domain, subdomain)),
+        type: "CNAME",
+        content: Output.map(spfRsend, (record) => record.value),
+      });
+      yield* Cloudflare.DNS.Record("BroadcastMailDmarc", {
+        ...recordDefaults,
+        zoneId,
+        name: `_dmarc.${broadcastDomain}`,
+        type: "TXT",
+        content: `"${dmarc}"`,
+      });
     }
 
     // blog.<domain> leads to the blog at <domain>/blog, which search engines

@@ -50,6 +50,7 @@ export const NoticeMailSettings = Config.all({
   en: optional("PEAL_MAIL_IDENTITY"),
   fr: optional("PEAL_MAIL_IDENTITY_FR"),
   signer: optional("PEAL_MAIL_WELCOME_SIGNER"),
+  welcomeFrom: optional("PEAL_MAIL_WELCOME_FROM"),
 });
 
 /**
@@ -153,10 +154,16 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
       to: string,
       rendered: RenderedEmail,
       idempotencyKey: string,
-      headers?: Record<string, string>,
+      options?: { readonly headers?: Record<string, string>; readonly from?: string },
     ) =>
       mailer
-        .send({ to, ...rendered, idempotencyKey, ...(headers === undefined ? {} : { headers }) })
+        .send({
+          to,
+          ...rendered,
+          idempotencyKey,
+          ...(options?.from === undefined ? {} : { from: options.from }),
+          ...(options?.headers === undefined ? {} : { headers: options.headers }),
+        })
         .pipe(Effect.mapError(answerOf));
 
     return {
@@ -251,8 +258,10 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
         const rendered = yield* render(() => renderWeeklyDigest(email, letterheadIn(locale)));
         const token = yield* digestLinks.tokenOf(userId, generation);
         yield* send(person.email, rendered, idempotencyKey, {
-          "List-Unsubscribe": `<${links.api(`${unsubscribePath}${token}`)}>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          headers: {
+            "List-Unsubscribe": `<${links.api(`${unsubscribePath}${token}`)}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
         });
         return "Sent" as const;
       }),
@@ -271,7 +280,13 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
             letterheadIn(locale),
           ),
         );
-        yield* send(person.email, rendered, idempotencyKey);
+        const welcomeFrom = Option.getOrUndefined(settings.welcomeFrom);
+        yield* send(
+          person.email,
+          rendered,
+          idempotencyKey,
+          welcomeFrom === undefined ? undefined : { from: welcomeFrom },
+        );
         return {};
       }),
     };

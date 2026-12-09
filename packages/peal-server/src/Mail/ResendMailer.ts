@@ -42,11 +42,12 @@ export const ResendMailer = (options: {
       return Mailer.of({
         send: (email) =>
           createEmail({
-            from: options.from,
+            from: email.from ?? options.from,
             to: [email.to],
             subject: email.subject,
             text: email.text,
             html: email.html,
+            ...(email.replyTo === undefined ? {} : { reply_to: email.replyTo }),
             ...(email.headers === undefined ? {} : { headers: { ...email.headers } }),
             ...(email.idempotencyKey === undefined ? {} : { idempotencyKey: email.idempotencyKey }),
           }).pipe(

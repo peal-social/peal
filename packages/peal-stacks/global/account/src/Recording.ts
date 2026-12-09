@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Resend from "peal-stacks-providers/Resend/Providers";
 
 /**
  * A resource a stack program declared, as the engine persisted it once
@@ -87,6 +88,49 @@ const identifiers: Readonly<Record<string, (id: string, props: Props) => Props>>
     sitekey: `${id}-sitekey`,
     secret: synthetic(id, "secret"),
   }),
+  "Resend.Domain": (id, props) => ({
+    domainId: `${id}-id`,
+    name: props["name"],
+    region: props["region"] ?? "eu-west-1",
+    status: "not_started",
+    openTracking: false,
+    clickTracking: false,
+    records: [
+      {
+        record: "DKIM",
+        name: "resend._domainkey.updates",
+        type: "TXT",
+        value: `p=synthetic-${id}`,
+        ttl: "Auto",
+        status: "not_started",
+      },
+      {
+        record: "SPF",
+        name: "send.updates",
+        type: "MX",
+        value: "feedback-smtp.eu-west-1.amazonses.com",
+        priority: 10,
+        ttl: "Auto",
+        status: "not_started",
+      },
+      {
+        record: "SPF",
+        name: "send.updates",
+        type: "TXT",
+        value: "v=spf1 include:amazonses.com ~all",
+        ttl: "Auto",
+        status: "not_started",
+      },
+      {
+        record: "SPF",
+        name: "rsend.updates",
+        type: "CNAME",
+        value: "send.forge.rmta.net",
+        ttl: "Auto",
+        status: "not_started",
+      },
+    ],
+  }),
 };
 
 /** What a recorded resource answers with: its props and its identifiers. */
@@ -129,6 +173,7 @@ const recordingCollection: ProviderCollectionService = {
  */
 export const recordingCloudflare = Layer.mergeAll(
   Layer.succeed(Cloudflare.Providers, recordingCollection),
+  Layer.succeed(Resend.Providers, recordingCollection),
   Layer.succeed(
     Cloudflare.CloudflareEnvironment,
     Effect.succeed({

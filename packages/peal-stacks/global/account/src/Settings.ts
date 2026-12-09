@@ -48,6 +48,20 @@ export interface AccountSettings {
       }
     | undefined;
   /**
+   * Dedicated subdomain for marketing and changelog broadcasts (e.g.
+   * `updates` → `updates.peal.social`), isolating broadcast sender reputation
+   * from transactional mail on the root domain. Managed as a `Resend.Domain`
+   * whose DKIM and Return-Path DNS records are published automatically beside
+   * DMARC in Cloudflare DNS.
+   */
+  readonly broadcastMail:
+    | {
+        readonly subdomain: string;
+        readonly region: "us-east-1" | "eu-west-1" | "sa-east-1" | "ap-northeast-1";
+        readonly dmarc: string;
+      }
+    | undefined;
+  /**
    * How long Cloudflare's edge keeps a resized image of the blog, in
    * seconds: a day. EmDash overwrites a replaced image under the same key,
    * with no hash in its URLs (packages/peal-blog, "Purging an image").
@@ -74,6 +88,11 @@ export const accountSettings: AccountSettings = {
     selector: "google",
     value:
       "v=DKIM1;k=rsa;p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ji2B6Iy4zrXr+7FJpcCK1AqfberKrxwIBAUc+dPNFy6V1d7ofTlwgrjRcB1r143XpLSIo1xbaO4zEAp+nhH5oGEgUuv8d9oD33IB3JU3fV+gLYcCa3kPXjNUGz7cGUHre656oJAiM6HZ0tZXQCHcGJ5KZaeZ3/Nfc1pZ+QcXJNN9VDx9TwoJeP/ELiDDJOJFpEo2GupEO7ooJpE0xpDg/UFRqqSJvoor55Tcoc661FJByZx5epRVpVD/atSLpcSzowdpaaTVvhppoJ9BMYTas6s8mdIA67FSPe6mVQF/ZGuRU7PWh27B02VjePxwhcMl5GPFVeKtSAKT0vkYNO2pwIDAQAB",
+  },
+  broadcastMail: {
+    subdomain: "updates",
+    region: "eu-west-1",
+    dmarc: "v=DMARC1; p=none;",
   },
   blogImageEdgeTtl: 86_400,
 };

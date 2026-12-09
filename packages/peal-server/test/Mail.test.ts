@@ -59,6 +59,27 @@ describe("ResendMailer", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.live("overrides from and passes reply_to when the email names them", () =>
+    Effect.gen(function* () {
+      const api = yield* fakeHttp(() => ({ status: 200, body: { id: "email-synthetic-2" } }));
+      yield* sendThrough(resendAt(api.url), {
+        ...email,
+        from: "Ada from Peal <ada@peal.example>",
+        replyTo: "support@peal.example",
+      });
+      const [request] = api.received;
+      assert.deepStrictEqual(request?.body, {
+        from: "Ada from Peal <ada@peal.example>",
+        reply_to: "support@peal.example",
+        to: ["someone@peal.example"],
+        subject: "Confirm your address",
+        text: "Open the link.",
+        html: "<p>Open the link.</p>",
+        headers: { "List-Unsubscribe": "<https://peal.example/unsubscribe>" },
+      });
+    }).pipe(Effect.scoped),
+  );
+
   const refusal = (answer: Answer) =>
     Effect.gen(function* () {
       const api = yield* fakeHttp(() => answer);
@@ -149,6 +170,15 @@ describe("SmtpMailer", () => {
       assert.include(message, "Subject: Confirm your address");
       assert.include(message, "To: someone@peal.example");
       assert.include(message, "List-Unsubscribe: <https://peal.example/unsubscribe>");
+
+      yield* sendThrough(layer, {
+        ...email,
+        from: "Ada from Peal <ada@peal.example>",
+        replyTo: "support@peal.example",
+      });
+      const overrideMessage = smtp.messages.join("\n");
+      assert.include(overrideMessage, "From: Ada from Peal <ada@peal.example>");
+      assert.include(overrideMessage, "Reply-To: support@peal.example");
 
       const refused = yield* sendThrough(layer, { ...email, to: "refused@peal.example" }).pipe(
         Effect.flip,

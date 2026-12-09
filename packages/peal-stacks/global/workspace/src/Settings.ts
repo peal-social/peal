@@ -8,6 +8,12 @@ export interface AliasCategory {
   readonly local: string;
   /** Sublabel under `labelPrefix` (e.g. `Privacy` → `Peal/Privacy`). */
   readonly category: string;
+  /**
+   * True for Google Workspace reserved addresses (`abuse`, `postmaster`) that
+   * Google delivers natively to the super admin and refuses as a `UserAlias`:
+   * only the Gmail label and filter are created.
+   */
+  readonly reserved?: boolean;
 }
 
 /**
@@ -34,12 +40,15 @@ export const workspaceSettings: WorkspaceSettings = {
   primaryCategory: "Hello",
   labelPrefix: "Peal",
   aliases: [
+    { local: "abuse", category: "Abuse", reserved: true },
+    { local: "billing", category: "Billing" },
     { local: "developers", category: "Developers" },
     { local: "maxime", category: "Maxime" },
     { local: "notifications", category: "Notifications" },
     { local: "privacy", category: "Privacy" },
     { local: "sandbox", category: "Sandbox" },
     { local: "security", category: "Security" },
+    { local: "support", category: "Support" },
   ],
   forwardingDisposition: "leaveInInbox",
 };

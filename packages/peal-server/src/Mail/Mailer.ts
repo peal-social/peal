@@ -4,6 +4,10 @@ import type { MailDeliveryFailed } from "./MailDeliveryFailed.ts";
 
 /** One email to one address, rendered, as a transport takes it. */
 export interface Email {
+  /** Overrides the transport's default `MAIL_FROM` when set (e.g. welcome or billing emails). */
+  readonly from?: string;
+  /** Reply-To address when replies should go somewhere other than `from`. */
+  readonly replyTo?: string;
   readonly to: string;
   readonly subject: string;
   readonly text: string;

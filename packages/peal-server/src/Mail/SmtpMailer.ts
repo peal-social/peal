@@ -43,11 +43,12 @@ export const SmtpMailer = (options: {
           Effect.tryPromise({
             try: () =>
               transport.sendMail({
-                from: options.from,
+                from: email.from ?? options.from,
                 to: email.to,
                 subject: email.subject,
                 text: email.text,
                 html: email.html,
+                ...(email.replyTo === undefined ? {} : { replyTo: email.replyTo }),
                 headers: { ...email.headers },
               }),
             catch: (cause) => MailDeliveryFailed.make({ cause, retryable: isRetryable(cause) }),
