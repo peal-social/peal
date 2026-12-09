@@ -47,6 +47,7 @@ describe("the site's own events", () => {
         },
       }) ?? {
         event: "",
+        helpful: undefined,
         position: undefined,
         queryChars: undefined,
         results: undefined,
@@ -95,7 +96,34 @@ describe("the site's own events", () => {
     expect(blumeTrackOf(new Event("blume:track"))).toBeUndefined();
     expect(track({ props: {} })).toBeUndefined();
     expect(
-      docsTracked({ event: "feedback", position: 1, queryChars: 1, results: 1 }),
+      docsTracked({
+        event: "narration_play",
+        helpful: "yes",
+        position: 1,
+        queryChars: 1,
+        results: 1,
+      }),
     ).toBeUndefined();
+  });
+
+  it("send a page's rating as yes or no, never its comment, title or address", () => {
+    const rated = track({
+      event: "feedback",
+      props: { helpful: "no", path: "/peal-api/quickstart", title: "API quickstart" },
+    });
+
+    const commented = track({
+      event: "feedback_comment",
+      props: { comment: "my secret key", helpful: "no", path: "/", title: "Peal" },
+    });
+
+    const other = track({ event: "feedback", props: { helpful: "maybe" } });
+
+    expect(rated === undefined ? undefined : docsTracked(rated)).toStrictEqual({
+      event: "docs_page_rated",
+      properties: { helpful: "no" },
+    });
+    expect(commented === undefined ? undefined : docsTracked(commented)).toBeUndefined();
+    expect(other === undefined ? undefined : docsTracked(other)).toBeUndefined();
   });
 });

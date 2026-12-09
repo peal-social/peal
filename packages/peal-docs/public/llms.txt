@@ -7,7 +7,7 @@ This file is the root index of Peal's documentation. Every page is served as cle
 ## Start here
 
 - [Introduction](https://docs.peal.social/index.md): Write, schedule, edit video, answer messages, run ads, and automate social channels from PealCreative or PealAPI.
-- [Quickstart](https://docs.peal.social/quickstart.md): Publish your first scheduled post in PealCreative or automate it through PealAPI in five minutes.
+- [Quickstart](https://docs.peal.social/quickstart.md): Publish your first scheduled post in PealCreative or automate media upload and publishing through PealAPI in five minutes.
 - [PealCreative](https://docs.peal.social/peal-creative.md): Run your workspace in Peal's web app: connect channels, write and schedule posts, edit video in Studio, reply in the inbox, and manage analytics and ads.
 - [PealAPI](https://docs.peal.social/peal-api.md): Build integrations with Peal's 418-operation HTTP API, TypeScript SDK, CLI, MCP server, webhooks, and self-hosting stack.
 - [API quickstart](https://docs.peal.social/peal-api/quickstart.md): Authenticate with an API key, upload an image with uploadMedia, schedule a post on a wall clock, and read its status back.
@@ -35,5 +35,5 @@ This file is the root index of Peal's documentation. Every page is served as cle
 - [API catalog](https://docs.peal.social/.well-known/api-catalog): RFC 9727 linkset of Peal APIs.
 - [AI catalog](https://docs.peal.social/.well-known/ai-catalog.json): Agentic Resource Discovery manifest.
 - [Agent readability manifest](https://docs.peal.social/agent-readability.json): Summary of machine-readable endpoints and content negotiation.
-- [Agent skill](https://docs.peal.social/skill.md): Installable agent skill for Peal docs.
+- [Agent skills index](https://docs.peal.social/.well-known/agent-skills/index.json): Agent Skills Discovery RFC index with SHA-256 digests.
 - [Sitemap](https://docs.peal.social/sitemap.xml): XML sitemap of all indexable pages.

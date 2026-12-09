@@ -45,48 +45,59 @@ export const MentionKindSchema = Schema.Literals(["media", "comment", "post", "s
 });
 
 export const MentionAuthorSchema = Schema.Struct({
-  /** Platform-assigned author identifier. */
-  platformId: Schema.String,
-  /** Public handle (with leading `@` where the platform exposes handles). */
-  handle: Schema.String,
-  /** Public display name, or null when unavailable. */
-  displayName: Schema.NullOr(Schema.String),
+  platformId: Schema.String.annotate({ description: "Platform-assigned author identifier." }),
+  handle: Schema.String.annotate({
+    description: "Public handle (with leading `@` where the platform exposes handles).",
+  }),
+  displayName: Schema.NullOr(Schema.String).annotate({
+    description: "Public display name, or null when unavailable.",
+  }),
 }).annotate({
   identifier: "MentionAuthor",
   description: "Public author who mentioned or tagged the connected social account.",
 });
 
 export const MentionSchema = Schema.Struct({
-  /** URL-safe mention identifier for Peal API routes. */
-  id: Schema.String,
-  /** The mention's raw identifier on the platform. */
-  platformMentionId: Schema.String,
-  /** The connected social account that was mentioned or tagged. */
-  socialAccountId: Schema.String,
+  id: Schema.String.annotate({ description: "URL-safe mention identifier for Peal API routes." }),
+  platformMentionId: Schema.String.annotate({
+    description: "The mention's raw identifier on the platform.",
+  }),
+  socialAccountId: Schema.String.annotate({
+    description: "The connected social account that was mentioned or tagged.",
+  }),
   platform: MentionPlatformSchema.annotateKey({
     description: "The platform the mention came from (`instagram`, `facebook`, or `linkedin`).",
   }),
   kind: MentionKindSchema.annotateKey({
     description: "Where the mention occurred (`media`, `comment`, `post`, or `share`).",
   }),
-  /** Platform media, post, or share identifier associated with the mention. */
-  mediaId: Schema.NullOr(Schema.String),
-  /** Platform comment identifier when the mention happened inside a comment; null otherwise. */
-  commentId: Schema.NullOr(Schema.String),
-  /** Public author metadata when exposed by the platform; null otherwise. */
-  author: Schema.NullOr(MentionAuthorSchema),
-  /** Caption, post body, or comment text (empty when the platform only provides IDs). */
-  text: Schema.String,
-  /** Permalink to the mentioning post or media, if available. */
-  permalink: Schema.NullOr(Schema.String),
-  /** When the mention occurred on the platform. */
-  mentionedAt: Schema.DateTimeUtc,
-  /** When Peal first recorded the mention. */
-  receivedAt: Schema.DateTimeUtc,
-  /** When Peal sent a reply to this mention; null if not yet replied via Peal. */
-  repliedAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Platform reply identifier of the most recent reply sent through Peal; null if none. */
-  lastReplyId: Schema.NullOr(Schema.String),
+  mediaId: Schema.NullOr(Schema.String).annotate({
+    description: "Platform media, post, or share identifier associated with the mention.",
+  }),
+  commentId: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Platform comment identifier when the mention happened inside a comment; null otherwise.",
+  }),
+  author: Schema.NullOr(MentionAuthorSchema).annotate({
+    description: "Public author metadata when exposed by the platform; null otherwise.",
+  }),
+  text: Schema.String.annotate({
+    description: "Caption, post body, or comment text (empty when the platform only provides IDs).",
+  }),
+  permalink: Schema.NullOr(Schema.String).annotate({
+    description: "Permalink to the mentioning post or media, if available.",
+  }),
+  mentionedAt: Schema.DateTimeUtc.annotate({
+    description: "When the mention occurred on the platform.",
+  }),
+  receivedAt: Schema.DateTimeUtc.annotate({ description: "When Peal first recorded the mention." }),
+  repliedAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When Peal sent a reply to this mention; null if not yet replied via Peal.",
+  }),
+  lastReplyId: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Platform reply identifier of the most recent reply sent through Peal; null if none.",
+  }),
 }).annotate({
   identifier: "Mention",
   description:
@@ -106,8 +117,9 @@ export const MentionListResponseSchema = Schema.Struct({
 
 export const MentionListQuerySchema = Schema.Struct({
   ...pageQuery(maxMentionPageSize),
-  /** Filter to mentions of one connected social account. */
-  socialAccountId: Schema.optionalKey(Schema.String),
+  socialAccountId: Schema.optionalKey(
+    Schema.String.annotate({ description: "Filter to mentions of one connected social account." }),
+  ),
   platform: MentionPlatformSchema.pipe(Schema.optionalKey).annotateKey({
     description: "Filter by platform (`instagram`, `facebook`, or `linkedin`).",
   }),
@@ -125,20 +137,30 @@ export const MentionListQuerySchema = Schema.Struct({
 });
 
 export const ReplyToMentionBodySchema = Schema.Struct({
-  /**
-   * Public Peal mention identifier returned by `GET /api/v1/inbox/mentions`.
-   * Provide either `mentionId` or `socialAccountId` with `mediaId` / `commentId`.
-   */
-  mentionId: Schema.optionalKey(Schema.String),
-  /**
-   * Connected social account identifier when replying by raw platform IDs
-   * instead of a stored `mentionId`.
-   */
-  socialAccountId: Schema.optionalKey(Schema.String),
-  /** Platform media, post, or share identifier to reply to (required for Instagram mentions). */
-  mediaId: Schema.optionalKey(Schema.String),
-  /** Platform comment identifier to reply to when the mention occurred inside a comment. */
-  commentId: Schema.optionalKey(Schema.String),
+  mentionId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Public Peal mention identifier returned by `GET /api/v1/inbox/mentions`. Provide either `mentionId` or `socialAccountId` with `mediaId` / `commentId`.",
+    }),
+  ),
+  socialAccountId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Connected social account identifier when replying by raw platform IDs instead of a stored `mentionId`.",
+    }),
+  ),
+  mediaId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Platform media, post, or share identifier to reply to (required for Instagram mentions).",
+    }),
+  ),
+  commentId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Platform comment identifier to reply to when the mention occurred inside a comment.",
+    }),
+  ),
   /** Public reply text to publish under the mention. */
   text: Schema.String.annotateKey({
     description: "Public reply text to publish under the mention.",
@@ -150,17 +172,21 @@ export const ReplyToMentionBodySchema = Schema.Struct({
 });
 
 export const MentionReplyResponseSchema = Schema.Struct({
-  /** Public Peal mention identifier if replying to a stored mention; null otherwise. */
-  mentionId: Schema.NullOr(Schema.String),
-  /** Connected social account that published the reply. */
-  socialAccountId: Schema.String,
+  mentionId: Schema.NullOr(Schema.String).annotate({
+    description: "Public Peal mention identifier if replying to a stored mention; null otherwise.",
+  }),
+  socialAccountId: Schema.String.annotate({
+    description: "Connected social account that published the reply.",
+  }),
   platform: MentionPlatformSchema.annotateKey({
     description: "Platform the reply was published on.",
   }),
-  /** Platform-assigned reply or comment identifier. */
-  replyId: Schema.String,
-  /** Permalink to the published reply when returned by the platform; null otherwise. */
-  permalink: Schema.NullOr(Schema.String),
+  replyId: Schema.String.annotate({
+    description: "Platform-assigned reply or comment identifier.",
+  }),
+  permalink: Schema.NullOr(Schema.String).annotate({
+    description: "Permalink to the published reply when returned by the platform; null otherwise.",
+  }),
 }).annotate({
   identifier: "MentionReplyResponse",
   description: "Confirmation that a public reply to a mention was published on the platform.",

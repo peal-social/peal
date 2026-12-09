@@ -24,8 +24,14 @@ export const FeedModeInputSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("draft") }),
   Schema.Struct({
     type: Schema.Literal("queue"),
-    /** Queue id whose next free slot is used; omit or pass `null` to use the workspace's default queue. */
-    queueId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    queueId: Schema.String.pipe(
+      Schema.NullOr,
+      Schema.annotate({
+        description:
+          "Queue id whose next free slot is used; omit or pass `null` to use the workspace's default queue.",
+      }),
+      Schema.optionalKey,
+    ),
   }),
 ]).annotate({ identifier: "FeedModeInput" });
 
@@ -69,30 +75,37 @@ export const FeedReadFailureSchema = Schema.Literals([
 
 export const FeedSchema = Schema.Struct({
   id: Schema.String,
-  /** HTTPS address of the RSS, Atom, or JSON Feed. */
-  address: Schema.String,
-  /** Feed title reported by the most recent read; `null` until read. */
-  title: Schema.NullOr(Schema.String),
+  address: Schema.String.annotate({ description: "HTTPS address of the RSS, Atom, or JSON Feed." }),
+  title: Schema.NullOr(Schema.String).annotate({
+    description: "Feed title reported by the most recent read; `null` until read.",
+  }),
   mode: FeedModeSchema,
   socialAccounts: Schema.Array(FeedSocialAccountSchema),
-  /** Post template using `{title}`, `{link}`, and `{summary}` placeholders. */
-  template: Schema.String,
+  template: Schema.String.annotate({
+    description: "Post template using `{title}`, `{link}`, and `{summary}` placeholders.",
+  }),
   status: FeedStatusSchema,
-  /** Why the feed stopped; `null` unless `status` is `stopped`. */
-  stopReason: Schema.NullOr(FeedStopReasonSchema),
+  stopReason: Schema.NullOr(FeedStopReasonSchema).annotate({
+    description: "Why the feed stopped; `null` unless `status` is `stopped`.",
+  }),
   pausedAt: Schema.NullOr(Schema.DateTimeUtc),
   stoppedAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Only items published on or after this instant become posts. */
-  since: Schema.DateTimeUtc,
-  /** True until the first baseline read finishes (existing items are recorded without creating posts). */
-  baseline: Schema.Boolean,
-  /** Next scheduled poll instant; `null` while paused or stopped. */
-  nextReadAt: Schema.NullOr(Schema.DateTimeUtc),
+  since: Schema.DateTimeUtc.annotate({
+    description: "Only items published on or after this instant become posts.",
+  }),
+  baseline: Schema.Boolean.annotate({
+    description:
+      "True until the first baseline read finishes (existing items are recorded without creating posts).",
+  }),
+  nextReadAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "Next scheduled poll instant; `null` while paused or stopped.",
+  }),
   reads: Schema.Int,
   failingSince: Schema.NullOr(Schema.DateTimeUtc),
   lastFailure: Schema.NullOr(FeedReadFailureSchema),
-  /** Posts created from this feed on the current UTC day (capped at 12/day, 3/read). */
-  madeToday: Schema.Int,
+  madeToday: Schema.Int.annotate({
+    description: "Posts created from this feed on the current UTC day (capped at 12/day, 3/read).",
+  }),
 }).annotate({ identifier: "Feed" });
 
 export const FeedListSchema = Schema.Struct({
@@ -135,18 +148,26 @@ export const FeedItemsSchema = Schema.Struct({
 }).annotate({ identifier: "FeedItems" });
 
 export const PreviewFeedRequestSchema = Schema.Struct({
-  /** Public HTTPS URL of the RSS, Atom, or JSON Feed to inspect. */
-  address: Schema.String,
-  /** Optional template to render items with; defaults to `{title}\n\n{link}`. */
-  template: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  address: Schema.String.annotate({
+    description: "Public HTTPS URL of the RSS, Atom, or JSON Feed to inspect.",
+  }),
+  template: Schema.String.pipe(
+    Schema.NullOr,
+    Schema.annotate({
+      description: "Optional template to render items with; defaults to `{title}\\n\\n{link}`.",
+    }),
+    Schema.optionalKey,
+  ),
 }).annotate({ identifier: "PreviewFeedRequest" });
 
 export const PreviewFeedItemSchema = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   link: Schema.NullOr(Schema.String),
   publishedAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Rendered post text from the template, or `null` if the template produced empty or oversized text. */
-  text: Schema.NullOr(Schema.String),
+  text: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Rendered post text from the template, or `null` if the template produced empty or oversized text.",
+  }),
 }).annotate({ identifier: "PreviewFeedItem" });
 
 export const PreviewFeedResponseSchema = Schema.Union([
@@ -162,13 +183,19 @@ export const PreviewFeedResponseSchema = Schema.Union([
 ]).annotate({ identifier: "PreviewFeedResponse" });
 
 export const CreateFeedSchema = Schema.Struct({
-  /** Public HTTPS URL of the RSS 2.0, Atom 1.0, or JSON Feed 1.1 document. */
-  address: Schema.String,
+  address: Schema.String.annotate({
+    description: "Public HTTPS URL of the RSS 2.0, Atom 1.0, or JSON Feed 1.1 document.",
+  }),
   mode: FeedModeInputSchema,
-  /** One to 50 distinct social accounts that receive posts made from this feed. */
-  socialAccounts: Schema.Array(FeedSocialAccountSchema),
-  /** Optional template using `{title}`, `{link}`, and `{summary}`; defaults to `{title}\n\n{link}`. */
-  template: Schema.optionalKey(Schema.String),
+  socialAccounts: Schema.Array(FeedSocialAccountSchema).annotate({
+    description: "One to 50 distinct social accounts that receive posts made from this feed.",
+  }),
+  template: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Optional template using `{title}`, `{link}`, and `{summary}`; defaults to `{title}\\n\\n{link}`.",
+    }),
+  ),
 }).annotate({ identifier: "CreateFeed" });
 
 export const UpdateFeedSchema = Schema.Struct({
@@ -178,8 +205,9 @@ export const UpdateFeedSchema = Schema.Struct({
 }).annotate({ identifier: "UpdateFeed" });
 
 export const MoveFeedSchema = Schema.Struct({
-  /** New public HTTPS URL to read this feed from (triggers a fresh baseline read). */
-  address: Schema.String,
+  address: Schema.String.annotate({
+    description: "New public HTTPS URL to read this feed from (triggers a fresh baseline read).",
+  }),
 }).annotate({ identifier: "MoveFeed" });
 
 const feedId = { feedId: Schema.String };

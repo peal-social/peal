@@ -180,8 +180,9 @@ export const WebhookEventNameSchema = Schema.Literals(
 export const WebhookEventTypeSchema = Schema.Struct({
   /** The type, as an endpoint's `eventTypes` and a delivery's `type` name it. */
   type: WebhookEventNameSchema,
-  /** When Peal sends it, in one sentence of English. */
-  description: Schema.String,
+  description: Schema.String.annotate({
+    description: "When Peal sends it, in one sentence of English.",
+  }),
 }).annotate({ identifier: "WebhookEventType" });
 
 export const WebhookEventTypeListSchema = Schema.Struct({
@@ -204,21 +205,28 @@ export const WebhookDisabledReasonSchema = Schema.Literals(["manual", "failing",
 
 export const WebhookSchema = Schema.Struct({
   id: Schema.String,
-  /** Where deliveries go: an HTTPS address on the default port. Its path and query may hold a token of the receiver's. */
-  url: Schema.String,
-  /** What the endpoint is for; may be empty. */
-  description: Schema.String,
-  /** The event types it is sent, in the catalogue's order. */
-  eventTypes: Schema.Array(Schema.String),
-  /** The social accounts it listens to; empty for every one. */
-  socialAccountIds: Schema.Array(Schema.String),
-  /** The names of its own headers, sent with every delivery. Their values are never shown. */
-  headerNames: Schema.Array(Schema.String),
+  url: Schema.String.annotate({
+    description:
+      "Where deliveries go: an HTTPS address on the default port. Its path and query may hold a token of the receiver's.",
+  }),
+  description: Schema.String.annotate({ description: "What the endpoint is for; may be empty." }),
+  eventTypes: Schema.Array(Schema.String).annotate({
+    description: "The event types it is sent, in the catalogue's order.",
+  }),
+  socialAccountIds: Schema.Array(Schema.String).annotate({
+    description: "The social accounts it listens to; empty for every one.",
+  }),
+  headerNames: Schema.Array(Schema.String).annotate({
+    description:
+      "The names of its own headers, sent with every delivery. Their values are never shown.",
+  }),
   status: WebhookStatusSchema,
-  /** Why it is disabled; null while it is enabled. */
-  disabledReason: Schema.NullOr(WebhookDisabledReasonSchema),
-  /** When it was disabled; null while it is enabled. */
-  disabledAt: Schema.NullOr(Schema.DateTimeUtc),
+  disabledReason: Schema.NullOr(WebhookDisabledReasonSchema).annotate({
+    description: "Why it is disabled; null while it is enabled.",
+  }),
+  disabledAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When it was disabled; null while it is enabled.",
+  }),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
 }).annotate({ identifier: "Webhook" });
@@ -302,8 +310,10 @@ const webhookTestQuery = {
 };
 
 export const SentWebhookTestSchema = Schema.Struct({
-  /** The test event's id, as its delivery's `webhook-id` header and its body's `id` give it. */
-  eventId: Schema.String,
+  eventId: Schema.String.annotate({
+    description:
+      "The test event's id, as its delivery's `webhook-id` header and its body's `id` give it.",
+  }),
 }).annotate({ identifier: "SentWebhookTest" });
 
 const webhookId = { webhookId: Schema.String };
@@ -441,6 +451,8 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Manage HTTPS webhook endpoints, list event types, inspect delivery history, rotate signing secrets, and resend deliveries.",
       externalDocs: docsLink("/peal-api/webhooks", "Webhooks"),
       override: tagLabel("Webhooks"),
     }),

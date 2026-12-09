@@ -21,6 +21,7 @@ import { readSourceChangelog } from "./lib/changelog-source.ts";
 import { buildChangelogFiles } from "./lib/changelog.ts";
 import { scanOpenApiOperations } from "./lib/llms-scan.ts";
 import { generateLlmsFiles } from "./lib/llms.ts";
+import { generatedOverlays } from "./lib/overlays.ts";
 import {
   buildCliReference,
   buildErrorCodesReference,
@@ -394,6 +395,18 @@ describe("single-source reference generators", () => {
 
     for (const file of changelogFiles) {
       const target = path.join(docsPkgRoot, "docs", file.relativePath);
+
+      expect(existsSync(target)).toBe(true);
+      expect(readFileSync(target, "utf-8")).toBe(file.content);
+    }
+
+    for (const file of generatedOverlays()) {
+      const target = path.join(
+        docsPkgRoot,
+        "overlays",
+        "generated",
+        file.relativePath
+      );
 
       expect(existsSync(target)).toBe(true);
       expect(readFileSync(target, "utf-8")).toBe(file.content);

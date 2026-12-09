@@ -1,6 +1,7 @@
 // Markdown table builders for single-source reference pages (error codes,
 // webhook events, CLI commands, and MCP tools).
 import { escapeTableCell, generatedHeader, groupBy } from "./cli-utils.ts";
+import { webhookEventPath } from "./overlays.ts";
 import {
   collectCliCommands,
   collectErrorCodes,
@@ -47,7 +48,7 @@ export const buildWebhookEventsReference = (): string => {
         ? "—"
         : event.fields.map((field) => `\`${field}\``).join(", ");
 
-    return `| \`${event.type}\` | ${statusLabel} | ${fieldList} | ${escapeTableCell(event.description)} |`;
+    return `| [\`${event.type}\`](${webhookEventPath(event.type)}) | ${statusLabel} | ${fieldList} | ${escapeTableCell(event.description)} |`;
   });
 
   return [

@@ -58,6 +58,8 @@ const networkErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
+  description:
+    "Targeting discovery (interests, locations, reach estimates, bid pricing) and custom or lookalike audiences.",
   externalDocs: docsLink("/peal-api/ads#targeting-and-audiences", "Ads Targeting & Audiences"),
   override: tagLabel("Ad targeting"),
 });

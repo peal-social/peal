@@ -48,10 +48,15 @@ export const ValidatePostSchema = Schema.Struct({
   ),
   /** When it would go out; without one the post is checked as a draft. */
   schedule: Schema.optionalKey(ScheduleSchema),
-  /** Check as if duplicates within 23 hours are allowed. */
-  allowDuplicate: Schema.optionalKey(Schema.Boolean),
-  /** An existing post id being revised, so it never clashes with itself or its own queue slot. */
-  postId: Schema.optionalKey(Schema.String),
+  allowDuplicate: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: "Check as if duplicates within 23 hours are allowed." }),
+  ),
+  postId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "An existing post id being revised, so it never clashes with itself or its own queue slot.",
+    }),
+  ),
 }).annotate({ identifier: "ValidatePost" });
 
 export const ViolationRecordSchema = Schema.Record(Schema.String, Schema.Unknown).annotate({
@@ -96,44 +101,64 @@ export const QueueValidationSchema = Schema.Union([
 });
 
 export const PostValidationSchema = Schema.Struct({
-  /** True when nothing checked here would refuse saving or scheduling the post. */
-  valid: Schema.Boolean,
-  /** The existing post's status when it can no longer be changed; null otherwise. */
-  status: Schema.NullOr(PostStatusSchema),
-  /** True when the post names a social account more than once. */
-  repeats: Schema.Boolean,
-  /** Parts that have neither text nor media, 1-indexed. */
-  emptyParts: Schema.Array(Schema.Int),
+  valid: Schema.Boolean.annotate({
+    description: "True when nothing checked here would refuse saving or scheduling the post.",
+  }),
+  status: Schema.NullOr(PostStatusSchema).annotate({
+    description: "The existing post's status when it can no longer be changed; null otherwise.",
+  }),
+  repeats: Schema.Boolean.annotate({
+    description: "True when the post names a social account more than once.",
+  }),
+  emptyParts: Schema.Array(Schema.Int).annotate({
+    description: "Parts that have neither text nor media, 1-indexed.",
+  }),
   unknownSocialAccounts: Schema.Array(Schema.String),
   unknownMedia: Schema.Array(Schema.String),
-  /** Every violation across the post and its targets. */
-  violations: Schema.Array(ViolationRecordSchema),
-  /** Violations grouped per requested target. */
-  perTarget: Schema.Array(TargetValidationSchema),
-  /** Resolved schedule verdict; null when validating a draft. */
-  time: Schema.NullOr(TimeValidationSchema),
-  /** Queue slot verdict; null when no queue was named. */
-  queue: Schema.NullOr(QueueValidationSchema),
-  /** Existing posts sending the same content to a target within 23 hours. */
+  violations: Schema.Array(ViolationRecordSchema).annotate({
+    description: "Every violation across the post and its targets.",
+  }),
+  perTarget: Schema.Array(TargetValidationSchema).annotate({
+    description: "Violations grouped per requested target.",
+  }),
+  time: Schema.NullOr(TimeValidationSchema).annotate({
+    description: "Resolved schedule verdict; null when validating a draft.",
+  }),
+  queue: Schema.NullOr(QueueValidationSchema).annotate({
+    description: "Queue slot verdict; null when no queue was named.",
+  }),
   duplicates: Schema.Array(
     Schema.Struct({ socialAccountId: Schema.String, postId: Schema.String }),
-  ),
-  /** True when scheduling this post would hold it for workspace approval. */
-  awaitsApproval: Schema.Boolean,
+  ).annotate({
+    description: "Existing posts sending the same content to a target within 23 hours.",
+  }),
+  awaitsApproval: Schema.Boolean.annotate({
+    description: "True when scheduling this post would hold it for workspace approval.",
+  }),
 }).annotate({ identifier: "PostValidation" });
 
 export const ValidatePostLengthSchema = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(maxTextLength)).annotate({
     description: "The text to measure against each platform's character rules.",
   }),
-  /** Platforms to check; all supported platforms are measured when omitted. */
   platforms: Schema.Array(PlatformSchema)
     .check(Schema.isMinLength(1), Schema.isMaxLength(15))
+    .annotate({
+      description: "Platforms to check; all supported platforms are measured when omitted.",
+    })
     .pipe(Schema.optionalKey),
-  /** Whether the post part carries media (affects platforms whose caption limit differs, such as Telegram). */
-  hasMedia: Schema.optionalKey(Schema.Boolean),
-  /** Optional platform-specific options keyed by platform name (for format or counted-text rules). */
-  options: Schema.optionalKey(Schema.Record(Schema.String, TargetOptionsSchema)),
+  hasMedia: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Whether the post part carries media (affects platforms whose caption limit differs, such as Telegram).",
+    }),
+  ),
+  options: Schema.optionalKey(
+    Schema.Record(Schema.String, TargetOptionsSchema).annotate({
+      description:
+        "Optional platform-specific options keyed by platform name (for format or counted-text rules).",
+    }),
+  ),
 }).annotate({ identifier: "ValidatePostLength" });
 
 export const TextLimitCheckSchema = Schema.Struct({
@@ -163,28 +188,55 @@ export const PostLengthValidationSchema = Schema.Struct({
 }).annotate({ identifier: "PostLengthValidation" });
 
 export const ValidateMediaSchema = Schema.Struct({
-  /** An uploaded workspace media id to validate using its probed metadata. */
-  mediaId: Schema.optionalKey(Schema.String),
-  /** A public HTTPS URL to fetch and inspect without storing it. */
-  url: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+  mediaId: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "An uploaded workspace media id to validate using its probed metadata.",
+    }),
+  ),
+  url: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2048)).annotate({
+      description: "A public HTTPS URL to fetch and inspect without storing it.",
+    }),
+  ),
   /** Inline MIME type when checking metadata directly without an uploaded asset or URL. */
   contentType: Schema.optionalKey(MediaContentTypeSchema),
-  /** Inline size in bytes when checking metadata directly. */
-  byteSize: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-  /** Optional width in pixels. */
-  width: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-  /** Optional height in pixels. */
-  height: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-  /** Optional duration in milliseconds (for videos). */
-  durationMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  /** Optional alt text to check against each platform's alt-text limit. */
-  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
-  /** Platforms to check; all supported platforms are checked when omitted. */
+  byteSize: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThan(0)).annotate({
+      description: "Inline size in bytes when checking metadata directly.",
+    }),
+  ),
+  width: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThan(0)).annotate({
+      description: "Optional width in pixels.",
+    }),
+  ),
+  height: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThan(0)).annotate({
+      description: "Optional height in pixels.",
+    }),
+  ),
+  durationMs: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+      description: "Optional duration in milliseconds (for videos).",
+    }),
+  ),
+  altText: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(5000)).annotate({
+      description: "Optional alt text to check against each platform's alt-text limit.",
+    }),
+  ),
   platforms: Schema.Array(PlatformSchema)
     .check(Schema.isMinLength(1), Schema.isMaxLength(15))
+    .annotate({
+      description: "Platforms to check; all supported platforms are checked when omitted.",
+    })
     .pipe(Schema.optionalKey),
-  /** Post format for platforms whose rules differ by format (Instagram/Facebook story or reel). */
-  format: Schema.optionalKey(Schema.Literals(["feed", "story", "reel"])),
+  format: Schema.optionalKey(
+    Schema.Literals(["feed", "story", "reel"]).annotate({
+      description:
+        "Post format for platforms whose rules differ by format (Instagram/Facebook story or reel).",
+    }),
+  ),
 }).annotate({ identifier: "ValidateMedia" });
 
 export const InspectedMediaSchema = Schema.Struct({
@@ -209,6 +261,8 @@ export const MediaValidationSchema = Schema.Struct({
 }).annotate({ identifier: "MediaValidation" });
 
 const validateDocs = OpenApi.annotations({
+  description:
+    "Check post text lengths, media attachments and per-platform rules without saving or scheduling anything.",
   externalDocs: docsLink("/peal-api/posting#validate", "Pre-flight validation"),
   override: tagLabel("Validate"),
 });

@@ -50,12 +50,18 @@ export class ConnectRateLimited extends Schema.TaggedError<ConnectRateLimited>()
 
 export const ConnectPlatformInfoSchema = Schema.Struct({
   platform: Schema.String,
-  /** `oauth` for browser redirect OAuth flows; `secret` for app-password / bot-token / webhook sign-ins. */
-  signIn: Schema.Literals(["oauth", "secret"]),
-  /** True when the platform requires a server/instance host (e.g. Mastodon, self-hosted WordPress). */
-  serverRequired: Schema.Boolean,
-  /** Available login variants when a platform offers more than one (e.g. `linkedinProfile`, `linkedinPage`). */
-  logins: Schema.Array(Schema.String),
+  signIn: Schema.Literals(["oauth", "secret"]).annotate({
+    description:
+      "`oauth` for browser redirect OAuth flows; `secret` for app-password / bot-token / webhook sign-ins.",
+  }),
+  serverRequired: Schema.Boolean.annotate({
+    description:
+      "True when the platform requires a server/instance host (e.g. Mastodon, self-hosted WordPress).",
+  }),
+  logins: Schema.Array(Schema.String).annotate({
+    description:
+      "Available login variants when a platform offers more than one (e.g. `linkedinProfile`, `linkedinPage`).",
+  }),
   capabilities: Schema.Struct({
     posts: Schema.Boolean,
     threads: Schema.Boolean,
@@ -70,73 +76,110 @@ export const ConnectPlatformInfoSchema = Schema.Struct({
 }).annotate({ identifier: "ConnectPlatformInfo" });
 
 export const StartConnectSchema = Schema.Struct({
-  /** Custom OAuth callback URL your app will handle. Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Defaults to the BYO app's redirect URI or Peal's hosted callback URL. */
   redirectUrl: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).annotate({
+      description:
+        "Custom OAuth callback URL your app will handle. Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Defaults to the BYO app's redirect URI or Peal's hosted callback URL.",
+    }),
   ),
-  /** Optional custom OAuth scopes to request instead of the platform defaults. */
   scopes: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
     .check(Schema.isMaxLength(50))
+    .annotate({
+      description: "Optional custom OAuth scopes to request instead of the platform defaults.",
+    })
     .pipe(Schema.optionalKey),
-  /** Existing Peal social account id to reconnect (refreshes credentials on the same account). */
   reconnectAccountId: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
+      description:
+        "Existing Peal social account id to reconnect (refreshes credentials on the same account).",
+    }),
   ),
-  /** Platform instance or server host (required for Mastodon). */
-  server: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(253))),
-  /** Login variant where the platform supports multiple (e.g. `linkedinPage`, `instagramLogin`). */
-  login: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
-  /** Optional workspace BYO OAuth app id registered under `/api/v1/oauth-apps`. */
+  server: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(253)).annotate({
+      description: "Platform instance or server host (required for Mastodon).",
+    }),
+  ),
+  login: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).annotate({
+      description:
+        "Login variant where the platform supports multiple (e.g. `linkedinPage`, `instagramLogin`).",
+    }),
+  ),
   oauthAppId: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
+      description: "Optional workspace BYO OAuth app id registered under `/api/v1/oauth-apps`.",
+    }),
   ),
 }).annotate({ identifier: "StartConnect" });
 
 export const StartedConnectSchema = Schema.Struct({
-  /** Platform authorization URL to redirect the user's browser to. */
-  url: Schema.String,
-  /** When the OAuth state expires (15 minutes from start). */
-  expiresAt: Schema.DateTimeUtc,
-  /** Exact `redirect_uri` bound to this authorization attempt. */
-  redirectUri: Schema.String,
+  url: Schema.String.annotate({
+    description: "Platform authorization URL to redirect the user's browser to.",
+  }),
+  expiresAt: Schema.DateTimeUtc.annotate({
+    description: "When the OAuth state expires (15 minutes from start).",
+  }),
+  redirectUri: Schema.String.annotate({
+    description: "Exact `redirect_uri` bound to this authorization attempt.",
+  }),
 }).annotate({ identifier: "StartedConnect" });
 
 export const ConnectCallbackSchema = Schema.Struct({
-  /** OAuth `state` parameter returned to your callback URL. */
-  state: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
-  /** OAuth authorization `code` returned by the platform. */
-  code: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
-  /** OAuth `error` code if the platform reported one. */
-  error: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
-  /** Optional RFC 9207 authorization server `iss` returned by platforms such as Bluesky. */
-  iss: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+  state: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)).annotate({
+    description: "OAuth `state` parameter returned to your callback URL.",
+  }),
+  code: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2048)).annotate({
+      description: "OAuth authorization `code` returned by the platform.",
+    }),
+  ),
+  error: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(256)).annotate({
+      description: "OAuth `error` code if the platform reported one.",
+    }),
+  ),
+  iss: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2048)).annotate({
+      description:
+        "Optional RFC 9207 authorization server `iss` returned by platforms such as Bluesky.",
+    }),
+  ),
 }).annotate({ identifier: "ConnectCallback" });
 
 export const ConnectChooseSchema = Schema.Struct({
-  /** Selection token returned by `callback` when multiple accounts were reached. */
-  selection: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
-  /** Platform account ids chosen from the `options` list. */
-  picked: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(200),
-  ),
+  selection: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)).annotate({
+    description: "Selection token returned by `callback` when multiple accounts were reached.",
+  }),
+  picked: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)))
+    .check(Schema.isMinLength(1), Schema.isMaxLength(200))
+    .annotate({ description: "Platform account ids chosen from the `options` list." }),
 }).annotate({ identifier: "ConnectChoose" });
 
 export const ConnectSecretSchema = Schema.Struct({
-  /** Account identifier beside the secret (Bluesky handle, Telegram chat id/username, etc.). */
   identifier: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)).annotate({
+      description:
+        "Account identifier beside the secret (Bluesky handle, Telegram chat id/username, etc.).",
+    }),
   ),
-  /** Platform secret (app password, bot token, Discord webhook URL, or API key). */
-  secret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
-  /** Optional server URL for self-hosted platforms. */
-  server: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048))),
-  /** Existing social account id to reconnect with new credentials. */
+  secret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)).annotate({
+    description: "Platform secret (app password, bot token, Discord webhook URL, or API key).",
+  }),
+  server: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).annotate({
+      description: "Optional server URL for self-hosted platforms.",
+    }),
+  ),
   reconnectAccountId: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
+      description: "Existing social account id to reconnect with new credentials.",
+    }),
   ),
-  /** Login variant where applicable. */
-  login: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
+  login: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).annotate({
+      description: "Login variant where applicable.",
+    }),
+  ),
 }).annotate({ identifier: "ConnectSecret" });
 
 export const ConnectedAccountSchema = Schema.Struct({
@@ -153,8 +196,10 @@ export const ConnectOutcomeSchema = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("choose"),
-    /** Opaque selection token to submit to `POST /api/v1/connect/{platform}/accounts`. */
-    selection: Schema.String,
+    selection: Schema.String.annotate({
+      description:
+        "Opaque selection token to submit to `POST /api/v1/connect/{platform}/accounts`.",
+    }),
     expiresAt: Schema.DateTimeUtc,
     options: Schema.Array(
       Schema.Struct({
@@ -178,6 +223,8 @@ const connectErrors = [
   PlatformUnreachable,
 ];
 const docs = OpenApi.annotations({
+  description:
+    "Connect a social account from your own interface without sending users to the Peal dashboard. Start platform sign-in, then pass the callback back to Peal.",
   externalDocs: docsLink("/peal-creative/channels", "Programmatic connect"),
   override: tagLabel("Connect"),
 });

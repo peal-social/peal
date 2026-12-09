@@ -9,21 +9,33 @@
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"]
     },
+    "doctor": {
+      "command": "DOCS_SITE_URL=${DOCS_SITE_URL:-https://docs.peal.social} blume doctor",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["peal-contract:generate"],
+      "cache": false
+    },
     "validate": {
       "command": "DOCS_SITE_URL=${DOCS_SITE_URL:-https://docs.peal.social} blume validate --strict",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"],
       "cache": false
     },
+    "audit": {
+      "command": "DOCS_SITE_URL=${DOCS_SITE_URL:-https://docs.peal.social} blume audit --fail-on warning --skip llms_txt_page_missing",
+      "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["build"],
+      "cache": false
+    },
     "scripts": {
-      "command": "bun test scripts && bun scripts/generate-llms.ts --check --site https://docs.peal.social && bun scripts/generate-references.ts --check && bun scripts/sync-changelog.ts --check",
+      "command": "bun test scripts && bun scripts/generate-llms.ts --check --site https://docs.peal.social && bun scripts/generate-references.ts --check && bun scripts/generate-overlays.ts --check && bun scripts/sync-changelog.ts --check",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"],
       "cache": false
     },
     "test": {
       "executor": "nx:noop",
-      "dependsOn": ["validate", "scripts"]
+      "dependsOn": ["doctor", "validate", "scripts"]
     },
     "build": {
       "command": "blume build",
@@ -31,6 +43,7 @@
       "dependsOn": ["...", "peal-contract:generate"],
       "inputs": [
         "...",
+        { "env": "DOCS_DEPLOY_TARGET" },
         { "env": "DOCS_SITE_URL" },
         { "env": "DOCS_APP_URL" },
         { "env": "DOCS_ASSISTANT_MODEL" },

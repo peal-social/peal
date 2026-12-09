@@ -1041,6 +1041,8 @@ export class AutomationsGroup extends HttpApiGroup.make("automations")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Rules that react to incoming comments, messages, reviews, mentions, or post milestones automatically.",
       externalDocs: docsLink("/peal-api/automations", "Automations"),
       override: tagLabel("Automations"),
     }),

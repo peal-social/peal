@@ -59,21 +59,21 @@ export const ReviewOutgoingReplyStatusSchema = Schema.Literals([
 });
 
 export const ReviewOutgoingReplySchema = Schema.Struct({
-  /** Peal reply identifier. */
-  id: Schema.String,
-  /** The reply text written in Peal. */
-  text: Schema.String,
+  id: Schema.String.annotate({ description: "Peal reply identifier." }),
+  text: Schema.String.annotate({ description: "The reply text written in Peal." }),
   status: ReviewOutgoingReplyStatusSchema.annotateKey({
     description: "Current delivery status of this reply.",
   }),
-  /** When the reply was written in Peal. */
-  writtenAt: Schema.DateTimeUtc,
-  /** When delivery settled (`sent`, `failed`, or `unconfirmed`); null while pending. */
-  settledAt: Schema.NullOr(Schema.DateTimeUtc),
-  /** Machine-readable failure reason when `status` is `failed`; null otherwise. */
-  failureReason: Schema.NullOr(Schema.String),
-  /** Machine-readable doubt reason when `status` is `unconfirmed`; null otherwise. */
-  unconfirmedReason: Schema.NullOr(Schema.String),
+  writtenAt: Schema.DateTimeUtc.annotate({ description: "When the reply was written in Peal." }),
+  settledAt: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When delivery settled (`sent`, `failed`, or `unconfirmed`); null while pending.",
+  }),
+  failureReason: Schema.NullOr(Schema.String).annotate({
+    description: "Machine-readable failure reason when `status` is `failed`; null otherwise.",
+  }),
+  unconfirmedReason: Schema.NullOr(Schema.String).annotate({
+    description: "Machine-readable doubt reason when `status` is `unconfirmed`; null otherwise.",
+  }),
 }).annotate({
   identifier: "ReviewOutgoingReply",
   description: "A reply to a review initiated through Peal and its delivery status.",
@@ -83,50 +83,68 @@ export const ReviewWithdrawalSchema = Schema.Struct({
   status: Schema.Literals(["pending", "done", "failed"]).annotate({
     description: "Status of the latest request to delete the review's reply.",
   }),
-  /** When the withdrawal finished (`done` or `failed`); null while pending. */
-  at: Schema.NullOr(Schema.DateTimeUtc),
-  /** Machine-readable failure reason when `status` is `failed`; null otherwise. */
-  failureReason: Schema.NullOr(Schema.String),
+  at: Schema.NullOr(Schema.DateTimeUtc).annotate({
+    description: "When the withdrawal finished (`done` or `failed`); null while pending.",
+  }),
+  failureReason: Schema.NullOr(Schema.String).annotate({
+    description: "Machine-readable failure reason when `status` is `failed`; null otherwise.",
+  }),
 }).annotate({
   identifier: "ReviewWithdrawal",
   description: "State of the latest request to remove the business's reply from a review.",
 });
 
 export const ReviewSchema = Schema.Struct({
-  /** URL-safe review identifier for Peal API routes. */
-  id: Schema.String,
-  /** The review's raw identifier on the platform. */
-  platformReviewId: Schema.String,
-  /** The connected social account (GBP location or Facebook Page) that received the review. */
-  socialAccountId: Schema.String,
+  id: Schema.String.annotate({ description: "URL-safe review identifier for Peal API routes." }),
+  platformReviewId: Schema.String.annotate({
+    description: "The review's raw identifier on the platform.",
+  }),
+  socialAccountId: Schema.String.annotate({
+    description:
+      "The connected social account (GBP location or Facebook Page) that received the review.",
+  }),
   platform: ReviewPlatformSchema.annotateKey({
     description: "The platform the review came from (`googleBusiness` or `facebook`).",
   }),
-  /** Public display name of the reviewer, or null when anonymous / unavailable. */
-  reviewer: Schema.NullOr(Schema.String),
-  /** Numeric star rating (1–5), or null for Facebook Page recommendations without a star rating. */
-  rating: Schema.NullOr(Schema.Int),
-  /** Recommendation polarity (`positive` or `negative`) on Facebook Pages; null otherwise. */
-  recommendationType: Schema.NullOr(ReviewRecommendationTypeSchema),
-  /** Review comment text (empty when rating/recommendation only). */
-  text: Schema.String,
-  /** Number of photos attached to the review on the platform. */
-  photoCount: Schema.Int,
-  /** When the review was last updated on the platform. */
-  updatedAt: Schema.DateTimeUtc,
-  /** Current owner/page reply text shown on the platform; null if none. */
-  locationReply: Schema.NullOr(Schema.String),
-  /** True when the platform shows a reply or Peal has a non-failed reply after the latest withdrawal. */
-  hasReply: Schema.Boolean,
+  reviewer: Schema.NullOr(Schema.String).annotate({
+    description: "Public display name of the reviewer, or null when anonymous / unavailable.",
+  }),
+  rating: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "Numeric star rating (1–5), or null for Facebook Page recommendations without a star rating.",
+  }),
+  recommendationType: Schema.NullOr(ReviewRecommendationTypeSchema).annotate({
+    description:
+      "Recommendation polarity (`positive` or `negative`) on Facebook Pages; null otherwise.",
+  }),
+  text: Schema.String.annotate({
+    description: "Review comment text (empty when rating/recommendation only).",
+  }),
+  photoCount: Schema.Int.annotate({
+    description: "Number of photos attached to the review on the platform.",
+  }),
+  updatedAt: Schema.DateTimeUtc.annotate({
+    description: "When the review was last updated on the platform.",
+  }),
+  locationReply: Schema.NullOr(Schema.String).annotate({
+    description: "Current owner/page reply text shown on the platform; null if none.",
+  }),
+  hasReply: Schema.Boolean.annotate({
+    description:
+      "True when the platform shows a reply or Peal has a non-failed reply after the latest withdrawal.",
+  }),
   status: ReviewStatusSchema.annotateKey({
     description: "Whether the review is `active` or `archived` in Peal.",
   }),
-  /** True when the review is active and still awaits a reply. */
-  waiting: Schema.Boolean,
-  /** Replies initiated through Peal for this review and their delivery states. */
-  replies: Schema.Array(ReviewOutgoingReplySchema),
-  /** Latest reply-withdrawal request, if any. */
-  withdrawal: Schema.NullOr(ReviewWithdrawalSchema),
+  waiting: Schema.Boolean.annotate({
+    description: "True when the review is active and still awaits a reply.",
+  }),
+  replies: Schema.Array(ReviewOutgoingReplySchema).annotate({
+    description: "Replies initiated through Peal for this review and their delivery states.",
+  }),
+  withdrawal: Schema.NullOr(ReviewWithdrawalSchema).annotate({
+    description: "Latest reply-withdrawal request, if any.",
+  }),
 }).annotate({
   identifier: "Review",
   description:
@@ -134,8 +152,9 @@ export const ReviewSchema = Schema.Struct({
 });
 
 export const ReviewPageSchema = Schema.Struct({
-  /** Reviews on this page, most recently updated first. */
-  items: Schema.Array(ReviewSchema),
+  items: Schema.Array(ReviewSchema).annotate({
+    description: "Reviews on this page, most recently updated first.",
+  }),
   nextCursor,
 }).annotate({
   identifier: "ReviewPage",
@@ -143,18 +162,18 @@ export const ReviewPageSchema = Schema.Struct({
 });
 
 export const ReplyToReviewRequestSchema = Schema.Struct({
-  /** Reply text (non-empty, up to 4,096 UTF-8 bytes). */
-  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxReviewReplyBytes)),
+  text: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxReviewReplyBytes),
+  ).annotate({ description: "Reply text (non-empty, up to 4,096 UTF-8 bytes)." }),
 }).annotate({
   identifier: "ReplyToReviewRequest",
   description: "Request body for replying to a customer review.",
 });
 
 export const ReviewReplyAcceptedSchema = Schema.Struct({
-  /** URL-safe review identifier. */
-  reviewId: Schema.String,
-  /** Peal reply identifier. */
-  replyId: Schema.String,
+  reviewId: Schema.String.annotate({ description: "URL-safe review identifier." }),
+  replyId: Schema.String.annotate({ description: "Peal reply identifier." }),
   status: ReviewOutgoingReplyStatusSchema.annotateKey({
     description: "Current delivery status of the reply.",
   }),
@@ -164,13 +183,13 @@ export const ReviewReplyAcceptedSchema = Schema.Struct({
 });
 
 export const ReviewWithdrawalAcceptedSchema = Schema.Struct({
-  /** URL-safe review identifier. */
-  reviewId: Schema.String,
+  reviewId: Schema.String.annotate({ description: "URL-safe review identifier." }),
   status: Schema.Literals(["pending", "done", "failed"]).annotate({
     description: "Current status of the reply withdrawal request.",
   }),
-  /** Machine-readable failure reason when `status` is `failed`; null otherwise. */
-  failureReason: Schema.NullOr(Schema.String),
+  failureReason: Schema.NullOr(Schema.String).annotate({
+    description: "Machine-readable failure reason when `status` is `failed`; null otherwise.",
+  }),
 }).annotate({
   identifier: "ReviewWithdrawalAccepted",
   description: "Receipt for removing the business's reply from a review.",

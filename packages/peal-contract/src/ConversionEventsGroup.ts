@@ -25,6 +25,8 @@ const networkErrors = [
 ] as const;
 
 const docs = OpenApi.annotations({
+  description:
+    "Send deduplicated server-side conversion events (purchases, sign-ups, leads) to connected ad networks.",
   externalDocs: docsLink("/peal-api/ads#conversions-api", "Server-Side Conversions API"),
   override: tagLabel("Conversion events"),
 });

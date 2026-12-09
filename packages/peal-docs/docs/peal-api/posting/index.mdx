@@ -16,7 +16,7 @@ Manage posts across up to 50 connected social accounts per post under `/api/v1/p
 | Edit live or unpublish target         | `POST /api/v1/posts/{postId}/targets/{targetId}/{edit,unpublish}` | `post:publish`                                 |
 | Confirm or retry `unconfirmed` target | `POST /api/v1/posts/{postId}/targets/{targetId}/{confirm,retry}`  | `post:schedule`                                |
 
-## Pre-flight validation [#validate]
+## Check a post before saving it [#validate]
 
 Check text lengths, media attachments, and per-platform rules without creating a post using `POST /api/v1/validate/post` (`peal.validate.post`), `POST /api/v1/validate/post-length` (`peal.validate.postLength`), or `POST /api/v1/validate/media` (`peal.validate.media`).
 

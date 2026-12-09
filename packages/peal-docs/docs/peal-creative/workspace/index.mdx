@@ -45,7 +45,7 @@ Under **PealAPI -> Build -> API keys**, Owners and Admins create scoped `peal_` 
 
 Under **PealAPI -> Build -> Webhooks**, configure up to **10 HTTPS webhook endpoints** per workspace, inspect 30-day delivery logs, rotate secrets, and resend deliveries ([Webhooks](/peal-api/webhooks)).
 
-## BYO AI & Shotstack providers [#providers]
+## Connect your own AI and video providers [#providers]
 
 Under **Settings -> Assistant**, Owners and Admins (or keys with `assistant:configure`) connect workspace-owned provider keys for text, images, video, voice-overs, transcription, and Studio renders:
 
@@ -79,6 +79,6 @@ To delete a workspace, an Owner opens **Settings -> Workspace -> Danger zone** a
   first on **Billing**). Download Stripe invoices before deleting.
 </Callout>
 
-## Programmatic workspace reads [#api]
+## Read workspace data from code [#api]
 
 `GET /api/v1/workspace` returns workspace metadata and `GET /api/v1/members` lists workspace members and roles. Workspace creation, renaming, membership changes, and deletion require interactive sessions.

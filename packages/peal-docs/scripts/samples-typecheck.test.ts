@@ -9,6 +9,7 @@ import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { sdkSamples } from "./lib/overlays.ts";
 import { blocksOf } from "./samples.ts";
 
 const packages = path.join(import.meta.dirname, "..", "..");
@@ -62,14 +63,22 @@ const samples = await Promise.all(
   })
 ).then((each) => each.flat());
 
+const generatedSamples = sdkSamples().map(({ operationId, source }) => ({
+  body: source,
+  name: `overlay_${operationId.replaceAll(/[^\w]+/gu, "_")}.ts`,
+}));
+
+const allSamples = [...samples, ...generatedSamples];
+
 describe("the docs' TypeScript samples", () => {
   it("compile against the SDK", () => {
     expect(samples.length).toBeGreaterThan(20);
+    expect(generatedSamples.length).toBeGreaterThanOrEqual(400);
 
     const folder = mkdtempSync(path.join(tmpdir(), "peal-docs-samples-"));
 
     try {
-      for (const { body, name } of samples) {
+      for (const { body, name } of allSamples) {
         writeFileSync(path.join(folder, name), body);
       }
 

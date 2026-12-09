@@ -32,8 +32,9 @@ const name = (maximum: number) =>
   });
 
 const doc = (summary: string, description: string) => OpenApi.annotations({ summary, description });
-const organiseDocs = (label: string) =>
+const organiseDocs = (label: string, description: string) =>
   OpenApi.annotations({
+    description,
     externalDocs: docsLink("/peal-creative/posts/organise", "Organising posts"),
     override: tagLabel(label),
   });
@@ -50,19 +51,26 @@ export const WeekdaySchema = Schema.Literals([
 
 export const QueueTimeSchema = Schema.Struct({
   day: WeekdaySchema,
-  /** `09:30`, on the queue's time zone's wall clock. */
-  time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)),
+  time: Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/u)).annotate({
+    description: "`09:30`, on the queue's time zone's wall clock.",
+  }),
 }).annotate({ identifier: "QueueTime" });
 
 export const WriteQueueSchema = Schema.Struct({
   name: name(60),
-  /** The times of the week its posts go out at, each once, 100 at most. */
-  week: Schema.Array(QueueTimeSchema).check(Schema.isMaxLength(100)),
+  week: Schema.Array(QueueTimeSchema).check(Schema.isMaxLength(100)).annotate({
+    description: "The times of the week its posts go out at, each once, 100 at most.",
+  }),
   timeZone: Schema.String,
-  /** The social accounts it is for, each once, 50 at most. */
-  socialAccountIds: Schema.Array(Schema.String).check(Schema.isMaxLength(50)),
-  /** Make it the queue a post added to no queue in particular takes; the first queue is. */
-  isDefault: Schema.optionalKey(Schema.Boolean),
+  socialAccountIds: Schema.Array(Schema.String)
+    .check(Schema.isMaxLength(50))
+    .annotate({ description: "The social accounts it is for, each once, 50 at most." }),
+  isDefault: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Make it the queue a post added to no queue in particular takes; the first queue is.",
+    }),
+  ),
 }).annotate({ identifier: "WriteQueue" });
 
 export const QueueSchema = Schema.Struct({
@@ -71,10 +79,13 @@ export const QueueSchema = Schema.Struct({
   week: Schema.Array(QueueTimeSchema),
   timeZone: Schema.String,
   socialAccountIds: Schema.Array(Schema.String),
-  /** Whether this is the workspace's default queue, used when `{ type: "nextSlot" }` omits `queueId`. */
-  isDefault: Schema.Boolean,
-  /** The times posts hold from now on, one post a time. */
-  held: Schema.Array(Schema.Struct({ at: Schema.DateTimeUtc, postId: Schema.String })),
+  isDefault: Schema.Boolean.annotate({
+    description:
+      'Whether this is the workspace\'s default queue, used when `{ type: "nextSlot" }` omits `queueId`.',
+  }),
+  held: Schema.Array(Schema.Struct({ at: Schema.DateTimeUtc, postId: Schema.String })).annotate({
+    description: "The times posts hold from now on, one post a time.",
+  }),
 }).annotate({ identifier: "Queue" });
 
 export const maxQueuePreviewCount = 100;
@@ -82,48 +93,57 @@ export const defaultQueuePreviewCount = 10;
 
 export const QueueNextSlotSchema = Schema.Struct({
   queueId: Schema.String,
-  /** The next available UTC instant; read-only and never locks the slot. */
-  at: Schema.DateTimeUtc,
-  /** The calendar date on the queue's wall clock (`YYYY-MM-DD`). */
-  date: Schema.String,
-  /** The time of day on the queue's wall clock (`HH:MM`). */
-  time: Schema.String,
+  at: Schema.DateTimeUtc.annotate({
+    description: "The next available UTC instant; read-only and never locks the slot.",
+  }),
+  date: Schema.String.annotate({
+    description: "The calendar date on the queue's wall clock (`YYYY-MM-DD`).",
+  }),
+  time: Schema.String.annotate({
+    description: "The time of day on the queue's wall clock (`HH:MM`).",
+  }),
   /** The weekday on the queue's wall clock. */
   day: WeekdaySchema,
-  /** The queue's IANA time zone. */
-  timeZone: Schema.String,
+  timeZone: Schema.String.annotate({ description: "The queue's IANA time zone." }),
 }).annotate({ identifier: "QueueNextSlot" });
 
 export const QueueSlotSchema = Schema.Struct({
-  /** The slot's UTC instant. */
-  at: Schema.DateTimeUtc,
-  /** The calendar date on the queue's wall clock (`YYYY-MM-DD`). */
-  date: Schema.String,
-  /** The time of day on the queue's wall clock (`HH:MM`). */
-  time: Schema.String,
+  at: Schema.DateTimeUtc.annotate({ description: "The slot's UTC instant." }),
+  date: Schema.String.annotate({
+    description: "The calendar date on the queue's wall clock (`YYYY-MM-DD`).",
+  }),
+  time: Schema.String.annotate({
+    description: "The time of day on the queue's wall clock (`HH:MM`).",
+  }),
   /** The weekday on the queue's wall clock. */
   day: WeekdaySchema,
-  /** Whether a post currently holds this slot (`occupied`) or it is open (`free`). */
-  status: Schema.Literals(["free", "occupied"]),
-  /** The post holding this slot when `status` is `occupied`; `null` when `free`. */
-  postId: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["free", "occupied"]).annotate({
+    description: "Whether a post currently holds this slot (`occupied`) or it is open (`free`).",
+  }),
+  postId: Schema.NullOr(Schema.String).annotate({
+    description: "The post holding this slot when `status` is `occupied`; `null` when `free`.",
+  }),
 }).annotate({ identifier: "QueueSlot" });
 
 export const QueuePreviewSchema = Schema.Struct({
   queueId: Schema.String,
-  /** The queue's IANA time zone. */
-  timeZone: Schema.String,
-  /** Chronological timeline combining the next free slots and any occupied slots within that window. */
-  slots: Schema.Array(QueueSlotSchema),
-  /** The next free slots available on this queue, up to `count` within a year. */
-  free: Schema.Array(QueueSlotSchema),
-  /** All currently occupied future slots held on this queue. */
-  occupied: Schema.Array(QueueSlotSchema),
+  timeZone: Schema.String.annotate({ description: "The queue's IANA time zone." }),
+  slots: Schema.Array(QueueSlotSchema).annotate({
+    description:
+      "Chronological timeline combining the next free slots and any occupied slots within that window.",
+  }),
+  free: Schema.Array(QueueSlotSchema).annotate({
+    description: "The next free slots available on this queue, up to `count` within a year.",
+  }),
+  occupied: Schema.Array(QueueSlotSchema).annotate({
+    description: "All currently occupied future slots held on this queue.",
+  }),
 }).annotate({ identifier: "QueuePreview" });
 
 export const QueueReshuffleResultSchema = Schema.Struct({
-  /** How many waiting posts moved onto the queue's current weekly slots. */
-  moved: Schema.Int,
+  moved: Schema.Int.annotate({
+    description: "How many waiting posts moved onto the queue's current weekly slots.",
+  }),
   /** The queue after reshuffling. */
   queue: QueueSchema,
 }).annotate({ identifier: "QueueReshuffleResult" });
@@ -243,6 +263,8 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
   )
   .annotateMerge(
     OpenApi.annotations({
+      description:
+        "Weekly time-slot schedules that automatically pick the next free publishing time for queued posts.",
       externalDocs: docsLink("/peal-api/posting/queues", "Queues"),
       override: tagLabel("Queues"),
     }),
@@ -338,7 +360,12 @@ export class TagsGroup extends HttpApiGroup.make("tags")
       ),
     ),
   )
-  .annotateMerge(organiseDocs("Tags"))
+  .annotateMerge(
+    organiseDocs(
+      "Tags",
+      "Labels attached to posts to group campaigns, filter the calendar, and break down analytics.",
+    ),
+  )
   .prefix("/api/v1/tags") {}
 
 export const SignatureScopeSchema = Schema.Union([
@@ -349,11 +376,15 @@ export const SignatureScopeSchema = Schema.Union([
 
 export const WriteSignatureSchema = Schema.Struct({
   name: name(60),
-  /** 1 to 2,000 characters, without spaces around them. */
-  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)).annotate({
+    description: "1 to 2,000 characters, without spaces around them.",
+  }),
   scope: SignatureScopeSchema,
-  /** Make it its scope's default, added to new posts that ask for defaults. */
-  isDefault: Schema.optionalKey(Schema.Boolean),
+  isDefault: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "Make it its scope's default, added to new posts that ask for defaults.",
+    }),
+  ),
 }).annotate({ identifier: "WriteSignature" });
 
 export const SignatureSchema = Schema.Struct({
@@ -426,21 +457,23 @@ export class SignaturesGroup extends HttpApiGroup.make("signatures")
       ),
     ),
   )
-  .annotateMerge(organiseDocs("Signatures"))
+  .annotateMerge(
+    organiseDocs(
+      "Signatures",
+      "Reusable closing lines, hashtag blocks or disclaimers you can append to posts.",
+    ),
+  )
   .prefix("/api/v1/signatures") {}
 
 export const WriteSocialAccountSetSchema = Schema.Struct({
   name: name(60),
-  /** 1 to 50 of the workspace's social accounts, each once. */
-  socialAccountIds: Schema.Array(Schema.String).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(50),
-  ),
-  /** The options posts take on some of them; they may name no file. */
+  socialAccountIds: Schema.Array(Schema.String)
+    .check(Schema.isMinLength(1), Schema.isMaxLength(50))
+    .annotate({ description: "1 to 50 of the workspace's social accounts, each once." }),
   options: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({ socialAccountId: Schema.String, options: TargetOptionsSchema }),
-    ).check(Schema.isMaxLength(50)),
+    Schema.Array(Schema.Struct({ socialAccountId: Schema.String, options: TargetOptionsSchema }))
+      .check(Schema.isMaxLength(50))
+      .annotate({ description: "The options posts take on some of them; they may name no file." }),
   ),
 }).annotate({ identifier: "WriteSocialAccountSet" });
 
@@ -531,5 +564,10 @@ export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets
       ),
     ),
   )
-  .annotateMerge(organiseDocs("Social account sets"))
+  .annotateMerge(
+    organiseDocs(
+      "Social account sets",
+      "Named groups of connected accounts you can target together when scheduling posts.",
+    ),
+  )
   .prefix("/api/v1/social-account-sets") {}

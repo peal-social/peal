@@ -59,20 +59,21 @@ const timeZoneParam = Schema.optionalKey(
 );
 
 export const InboxVolumeBucketSchema = Schema.Struct({
-  /** Calendar date (`YYYY-MM-DD`) in the requested time zone. */
-  date: Schema.String,
-  /** Direct messages received from contacts. */
-  inbound: Schema.Int,
-  /** Direct messages sent by connected social accounts. */
-  outbound: Schema.Int,
-  /** Public comments synced across posts and ads. */
-  comments: Schema.Int,
-  /** Reviews synced across Google Business Profile and Facebook Pages. */
-  reviews: Schema.Int,
-  /** Brand mentions and tags synced across social accounts. */
-  mentions: Schema.Int,
-  /** Combined inbox items for this date. */
-  total: Schema.Int,
+  date: Schema.String.annotate({
+    description: "Calendar date (`YYYY-MM-DD`) in the requested time zone.",
+  }),
+  inbound: Schema.Int.annotate({ description: "Direct messages received from contacts." }),
+  outbound: Schema.Int.annotate({
+    description: "Direct messages sent by connected social accounts.",
+  }),
+  comments: Schema.Int.annotate({ description: "Public comments synced across posts and ads." }),
+  reviews: Schema.Int.annotate({
+    description: "Reviews synced across Google Business Profile and Facebook Pages.",
+  }),
+  mentions: Schema.Int.annotate({
+    description: "Brand mentions and tags synced across social accounts.",
+  }),
+  total: Schema.Int.annotate({ description: "Combined inbox items for this date." }),
 }).annotate({
   identifier: "InboxVolumeBucket",
   description: "Daily inbox activity counts across DMs, comments, reviews, and mentions.",
@@ -92,8 +93,7 @@ export const InboxVolumeTotalsSchema = Schema.Struct({
 
 export const InboxVolumeResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
-  /** IANA time zone used to bucket days. */
-  timeZone: Schema.String,
+  timeZone: Schema.String.annotate({ description: "IANA time zone used to bucket days." }),
   totals: InboxVolumeTotalsSchema,
   days: Schema.Array(InboxVolumeBucketSchema),
 }).annotate({
@@ -102,12 +102,13 @@ export const InboxVolumeResponseSchema = Schema.Struct({
 });
 
 export const InboxHeatmapCellSchema = Schema.Struct({
-  /** Day of week in the requested time zone (`0` = Sunday .. `6` = Saturday). */
-  dayOfWeek: Schema.Int,
-  /** Hour of day in the requested time zone (`0`..`23`). */
-  hour: Schema.Int,
-  /** Combined inbox items in this day-of-week × hour cell. */
-  count: Schema.Int,
+  dayOfWeek: Schema.Int.annotate({
+    description: "Day of week in the requested time zone (`0` = Sunday .. `6` = Saturday).",
+  }),
+  hour: Schema.Int.annotate({ description: "Hour of day in the requested time zone (`0`..`23`)." }),
+  count: Schema.Int.annotate({
+    description: "Combined inbox items in this day-of-week × hour cell.",
+  }),
   inbound: Schema.Int,
   outbound: Schema.Int,
   comments: Schema.Int,
@@ -120,12 +121,15 @@ export const InboxHeatmapCellSchema = Schema.Struct({
 
 export const InboxHeatmapResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
-  /** IANA time zone used to compute weekday and hour buckets. */
-  timeZone: Schema.String,
-  /** Total inbox items counted across all 168 heatmap cells. */
-  total: Schema.Int,
-  /** All 168 day-of-week × hour cells (`0..6` × `0..23`), ordered by day then hour. */
-  cells: Schema.Array(InboxHeatmapCellSchema),
+  timeZone: Schema.String.annotate({
+    description: "IANA time zone used to compute weekday and hour buckets.",
+  }),
+  total: Schema.Int.annotate({
+    description: "Total inbox items counted across all 168 heatmap cells.",
+  }),
+  cells: Schema.Array(InboxHeatmapCellSchema).annotate({
+    description: "All 168 day-of-week × hour cells (`0..6` × `0..23`), ordered by day then hour.",
+  }),
 }).annotate({
   identifier: "InboxHeatmapResponse",
   description: "7 × 24 day-of-week by hour inbox activity heatmap.",
@@ -144,8 +148,7 @@ export const InboxSourceKindSchema = Schema.Literals([
 export const InboxSourceKindRowSchema = Schema.Struct({
   kind: InboxSourceKindSchema,
   count: Schema.Int,
-  /** Share of total inbox items (`0` to `1`). */
-  share: Schema.Number,
+  share: Schema.Number.annotate({ description: "Share of total inbox items (`0` to `1`)." }),
 }).annotate({
   identifier: "InboxSourceKindRow",
   description: "Activity count and share for one inbox channel kind.",
@@ -159,8 +162,7 @@ export const InboxSourcePlatformRowSchema = Schema.Struct({
   reviews: Schema.Int,
   mentions: Schema.Int,
   total: Schema.Int,
-  /** Share of total inbox items (`0` to `1`). */
-  share: Schema.Number,
+  share: Schema.Number.annotate({ description: "Share of total inbox items (`0` to `1`)." }),
 }).annotate({
   identifier: "InboxSourcePlatformRow",
   description: "Activity counts and share for one platform across all inbox channels.",
@@ -178,24 +180,39 @@ export const InboxSourceBreakdownResponseSchema = Schema.Struct({
 
 export const InboxResponseTimeResponseSchema = Schema.Struct({
   period: AnalyticsPeriodSchema,
-  /** Total conversations with activity in the requested period. */
-  conversationsAnalyzed: Schema.Int,
-  /** Conversations that received an outbound reply after their first inbound message. */
-  respondedCount: Schema.Int,
-  /** Median seconds from first inbound message to first outbound reply, or null when no samples exist. */
-  medianFirstResponseSeconds: Schema.NullOr(Schema.Int),
-  /** 95th-percentile seconds from first inbound message to first outbound reply, or null when no samples exist. */
-  p95FirstResponseSeconds: Schema.NullOr(Schema.Int),
-  /** Mean seconds from first inbound message to first outbound reply, or null when no samples exist. */
-  avgFirstResponseSeconds: Schema.NullOr(Schema.Int),
-  /** Archived conversations with an inbound message included in resolution time calculations. */
-  resolvedCount: Schema.Int,
-  /** Median seconds from first inbound message to resolution for archived conversations, or null when none exist. */
-  medianResolutionSeconds: Schema.NullOr(Schema.Int),
-  /** 95th-percentile seconds from first inbound message to resolution, or null when none exist. */
-  p95ResolutionSeconds: Schema.NullOr(Schema.Int),
-  /** Mean seconds from first inbound message to resolution, or null when none exist. */
-  avgResolutionSeconds: Schema.NullOr(Schema.Int),
+  conversationsAnalyzed: Schema.Int.annotate({
+    description: "Total conversations with activity in the requested period.",
+  }),
+  respondedCount: Schema.Int.annotate({
+    description: "Conversations that received an outbound reply after their first inbound message.",
+  }),
+  medianFirstResponseSeconds: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "Median seconds from first inbound message to first outbound reply, or null when no samples exist.",
+  }),
+  p95FirstResponseSeconds: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "95th-percentile seconds from first inbound message to first outbound reply, or null when no samples exist.",
+  }),
+  avgFirstResponseSeconds: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "Mean seconds from first inbound message to first outbound reply, or null when no samples exist.",
+  }),
+  resolvedCount: Schema.Int.annotate({
+    description:
+      "Archived conversations with an inbound message included in resolution time calculations.",
+  }),
+  medianResolutionSeconds: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "Median seconds from first inbound message to resolution for archived conversations, or null when none exist.",
+  }),
+  p95ResolutionSeconds: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "95th-percentile seconds from first inbound message to resolution, or null when none exist.",
+  }),
+  avgResolutionSeconds: Schema.NullOr(Schema.Int).annotate({
+    description: "Mean seconds from first inbound message to resolution, or null when none exist.",
+  }),
 }).annotate({
   identifier: "InboxResponseTimeResponse",
   description: "First-response and resolution SLA metrics across workspace conversations.",
@@ -210,8 +227,9 @@ export const InboxTopAccountRowSchema = Schema.Struct({
   reviews: Schema.Int,
   mentions: Schema.Int,
   total: Schema.Int,
-  /** Median first-response time in seconds for this account's conversations, or null. */
-  medianFirstResponseSeconds: Schema.NullOr(Schema.Int),
+  medianFirstResponseSeconds: Schema.NullOr(Schema.Int).annotate({
+    description: "Median first-response time in seconds for this account's conversations, or null.",
+  }),
 }).annotate({
   identifier: "InboxTopAccountRow",
   description: "Inbox activity and median response time for one connected social account.",
@@ -226,8 +244,9 @@ export const InboxTopAccountsResponseSchema = Schema.Struct({
 });
 
 export const InboxConversationAnalyticsSchema = Schema.Struct({
-  /** URL-safe public conversation identifier (`conv_...`). */
-  conversationId: Schema.String,
+  conversationId: Schema.String.annotate({
+    description: "URL-safe public conversation identifier (`conv_...`).",
+  }),
   socialAccountId: Schema.String,
   platform: InboxPlatformSchema,
   status: ConversationStatusSchema,
@@ -245,8 +264,9 @@ export const InboxConversationAnalyticsSchema = Schema.Struct({
 });
 
 export const InboxConversationAnalyticsDetailSchema = Schema.Struct({
-  /** URL-safe public conversation identifier (`conv_...`). */
-  conversationId: Schema.String,
+  conversationId: Schema.String.annotate({
+    description: "URL-safe public conversation identifier (`conv_...`).",
+  }),
   socialAccountId: Schema.String,
   platform: InboxPlatformSchema,
   status: ConversationStatusSchema,
@@ -257,10 +277,12 @@ export const InboxConversationAnalyticsDetailSchema = Schema.Struct({
   firstOutboundAt: Schema.NullOr(Schema.DateTimeUtc),
   firstResponseSeconds: Schema.NullOr(Schema.Int),
   resolutionSeconds: Schema.NullOr(Schema.Int),
-  /** Number of consecutive sender-direction turns in the conversation. */
-  turnCount: Schema.Int,
-  /** Mean seconds between each customer message burst and the next reply, or null. */
-  averageReplyGapSeconds: Schema.NullOr(Schema.Int),
+  turnCount: Schema.Int.annotate({
+    description: "Number of consecutive sender-direction turns in the conversation.",
+  }),
+  averageReplyGapSeconds: Schema.NullOr(Schema.Int).annotate({
+    description: "Mean seconds between each customer message burst and the next reply, or null.",
+  }),
   lastMessageAt: Schema.DateTimeUtc,
 }).annotate({
   identifier: "InboxConversationAnalyticsDetail",

@@ -1,3 +1,6 @@
 # Vendored upstream reference repositories (git subtrees): collapse in diffs
 # and exclude from GitHub language statistics.
 .repos/** linguist-vendored
+
+# The OpenAPI overlays the docs generate: collapsed in diffs.
+packages/peal-docs/overlays/generated/** linguist-generated

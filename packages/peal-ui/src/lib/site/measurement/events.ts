@@ -71,17 +71,19 @@ export const pricingUsed = (detail: PricingDetail): Measured | undefined => {
     : { event: "pricing_calculator_used", properties: { accounts, band } };
 };
 
-/** What Blume's `blume:track` says, read no further than these numbers. */
+/** What Blume's `blume:track` says, read no further than these values. */
 export interface BlumeTrack {
   readonly event: string;
+  readonly helpful: "no" | "yes" | undefined;
   readonly position: number | undefined;
   readonly queryChars: number | undefined;
   readonly results: number | undefined;
 }
 
 /**
- * Blume's `blume:track`, read: its name and the three numbers measured,
- * never its query, address, question or answer.
+ * Blume's `blume:track`, read: its name, the three numbers measured and a
+ * page's rating (yes or no), never its query, address, question, answer or
+ * comment.
  */
 export const blumeTrackOf = (event: Event): BlumeTrack | undefined => {
   const detail: unknown = event instanceof CustomEvent ? event.detail : null;
@@ -106,14 +108,29 @@ export const blumeTrackOf = (event: Event): BlumeTrack | undefined => {
     },
   );
 
-  return { event: String(detail.event), position, queryChars, results };
+  const rating: unknown =
+    props instanceof Object && "helpful" in props
+      ? Object.getOwnPropertyDescriptor(props, "helpful")?.value
+      : null;
+
+  const helpful = rating === "yes" || rating === "no" ? rating : undefined;
+
+  return { event: String(detail.event), helpful, position, queryChars, results };
 };
 
-/** The docs' search and assistant, as Peal's events. */
+/** The docs' search, assistant and page ratings, as Peal's events. */
 export const docsTracked = (track: BlumeTrack): Measured | undefined => {
   switch (track.event) {
     case "ask": {
       return { event: "docs_assistant_asked", properties: {} };
+    }
+
+    // "Was this page helpful?": the answer alone. The page is the one the
+    // event is counted on, as for every event.
+    case "feedback": {
+      return track.helpful === undefined
+        ? undefined
+        : { event: "docs_page_rated", properties: { helpful: track.helpful } };
     }
 
     case "search": {
