@@ -7,7 +7,7 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## Overview
 
-- [Changelog](https://docs.peal.social/changelog.md): Every PealCreative and PealAPI product and API release, newest first.
+- [Changelog](https://docs.peal.social/changelog.md): Every PealCreative and PealAPI product, SDK, CLI, and HTTP API release, newest first, with an RSS feed for updates.
 
 ## Releases
 

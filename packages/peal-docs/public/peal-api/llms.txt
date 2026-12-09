@@ -37,11 +37,11 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## Embedding
 
-- [Embedding & multi-tenant](https://docs.peal.social/peal-api/embedding.md): Provision isolated customer workspaces with partner keys, register BYO OAuth apps, launch hosted or headless social account connect flows, and operate per tenant.
+- [Embedding & multi-tenant](https://docs.peal.social/peal-api/embedding.md): Provision isolated tenant workspaces with partner keys, register BYO OAuth apps, and launch hosted or headless social account connect flows.
 
 ## Inbox
 
-- [Inbox, CRM & broadcasts](https://docs.peal.social/peal-api/inbox.md): Read and reply to direct messages across 9 platforms, moderate comments, answer reviews and mentions, manage contacts, and send broadcasts via 89 /api/v1 operations.
+- [Inbox, CRM & broadcasts](https://docs.peal.social/peal-api/inbox.md): Read and reply to direct messages across 9 platforms, moderate comments, answer reviews and mentions, manage contacts, and send broadcasts via /api/v1.
 
 ## MCP
 
@@ -50,7 +50,7 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 ## Posting
 
 - [Posting through the API](https://docs.peal.social/peal-api/posting.md): Validate, create, schedule, bulk-import CSVs, manage threads and polls, and edit or unpublish live posts under /api/v1/posts.
-- [Queues, recycling & feeds](https://docs.peal.social/peal-api/posting/queues.md): Manage weekly queues, preview and reshuffle slots, automate evergreen recycling, and ingest RSS/Atom/JSON feeds via /api/v1.
+- [Queues, recycling & feeds API](https://docs.peal.social/peal-api/posting/queues.md): Manage weekly queues, preview and reshuffle slots, automate evergreen recycling, and ingest RSS/Atom/JSON feeds via /api/v1.
 
 ## SDKs
 
@@ -58,21 +58,21 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## Self-hosting
 
-- [Self-hosting](https://docs.peal.social/peal-api/self-hosting.md): How a self-hosted Peal runs, what it needs, and how to deploy it with Docker Compose.
-- [Ads](https://docs.peal.social/peal-api/self-hosting/ads.md): Enable paid-media integrations across up to 9 ad networks on a self-hosted server, including Meta App Review and Google Ads access setup.
-- [Writing assistant](https://docs.peal.social/peal-api/self-hosting/assistant.md): Turn on the writing assistant and its images with a provider Peal knows by name or any OpenAI-compatible endpoint.
-- [Database](https://docs.peal.social/peal-api/self-hosting/database.md): The Postgres database the App stack deploys for Peal, how it's backed up, and how to restore it.
-- [Email](https://docs.peal.social/peal-api/self-hosting/email.md): How a self-hosted Peal sends its emails, through Resend or any SMTP server.
+- [Self-hosting](https://docs.peal.social/peal-api/self-hosting.md): How a self-hosted Peal instance runs, what external services it requires, and how to deploy it with Docker Compose and prebuilt images.
+- [Self-hosted ad networks](https://docs.peal.social/peal-api/self-hosting/ads.md): Enable paid-media integrations across up to 9 ad networks on a self-hosted server, including Meta App Review and Google Ads access setup.
+- [Self-hosted writing assistant](https://docs.peal.social/peal-api/self-hosting/assistant.md): Turn on the writing assistant and its images with a provider Peal knows by name or any OpenAI-compatible endpoint.
+- [Database](https://docs.peal.social/peal-api/self-hosting/database.md): How the App stack deploys Postgres for a self-hosted Peal instance, archives WAL segments with pgBackRest, and restores backups.
+- [Email](https://docs.peal.social/peal-api/self-hosting/email.md): Configure transactional email delivery for a self-hosted Peal instance through Resend or any standard SMTP server with TLS.
 - [Environment variables](https://docs.peal.social/peal-api/self-hosting/environment-variables.md): Every environment variable the Peal server, the web app, the command line and the stacks read, whether it is required, its default, and what it does.
 - [Monitoring](https://docs.peal.social/peal-api/self-hosting/monitoring.md): Send a self-hosted Peal's logs, metrics and traces to your own OTLP endpoint, alert on them, and watch it from outside.
-- [Billing, captcha and sign-up](https://docs.peal.social/peal-api/self-hosting/options.md): Turn on billing with Stripe and a captcha with Turnstile, and choose who may sign up.
-- [Platform apps](https://docs.peal.social/peal-api/self-hosting/platforms.md): Register Peal's app on each platform a self-hosted server offers, with the addresses to give each one.
-- [Data and privacy](https://docs.peal.social/peal-api/self-hosting/privacy.md): What a self-hosted Peal keeps for the law, and what a restored backup brings back.
+- [Billing, captcha and sign-up](https://docs.peal.social/peal-api/self-hosting/options.md): Configure optional Stripe billing, Cloudflare Turnstile bot protection, and public or invite-only sign-up rules on self-hosted Peal.
+- [Platform apps](https://docs.peal.social/peal-api/self-hosting/platforms.md): Register Peal OAuth apps on every social, chat, and blog platform your self-hosted server offers, with exact callback URLs.
+- [Data and privacy](https://docs.peal.social/peal-api/self-hosting/privacy.md): Retention windows a self-hosted Peal instance keeps for legal compliance, personal data erasure behavior, and restored backup rules.
 - [Single sign-on](https://docs.peal.social/peal-api/self-hosting/single-sign-on.md): Let people sign in to your server with your OpenID Connect identity provider, or with Google, beside their password.
-- [Staff console](https://docs.peal.social/peal-api/self-hosting/staff.md): Give the people who run your server the staff role, and what they do from the staff console.
-- [Media storage](https://docs.peal.social/peal-api/self-hosting/storage.md): The S3-compatible store where a self-hosted Peal keeps images and videos, and the upload rule browsers need.
+- [Staff console](https://docs.peal.social/peal-api/self-hosting/staff.md): Grant the staff role to instance operators on a self-hosted Peal deployment and manage workspaces and settings from the staff console.
+- [Media storage](https://docs.peal.social/peal-api/self-hosting/storage.md): Configure an S3-compatible object store for self-hosted Peal images and videos, including the CORS rules browser uploads require.
 
 ## Webhooks
 
 - [Webhooks](https://docs.peal.social/peal-api/webhooks.md): Receive signed HTTPS event deliveries, verify Standard Webhooks HMAC-SHA256 signatures, rotate secrets safely, and handle retries.
-- [Webhook events](https://docs.peal.social/peal-api/webhooks/events.md): Complete auto-generated catalog of all 48 webhook event types, live emitter status, and data payload fields.
+- [Webhook events](https://docs.peal.social/peal-api/webhooks/events.md): Complete auto-generated catalog of all 48 Peal webhook event types, live server emitter status, and structured data payload fields.

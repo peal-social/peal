@@ -8,10 +8,14 @@
 
 ## Workspace
 
+The workspace a request acts in, and its members. Start here to check that an API key works.
+
 - [GET /api/v1/workspace](https://docs.peal.social/reference/workspace/workspace-get.md): Get the workspace
 - [GET /api/v1/members](https://docs.peal.social/reference/workspace/workspace-members.md): List the members
 
 ## Social accounts
+
+The accounts a workspace has connected on each platform. List them to get the ids a post targets, check that each can still publish, and rename, turn off or disconnect one.
 
 - [GET /api/v1/social-accounts](https://docs.peal.social/reference/social-accounts/social-accounts-list.md): List the social accounts
 - [GET /api/v1/social-accounts/health](https://docs.peal.social/reference/social-accounts/social-accounts-health-summary.md): Get health of all social accounts
@@ -29,6 +33,8 @@
 
 ## Lookups
 
+Platform-specific lists that post options refer to, such as Pinterest boards, YouTube playlists, and TikTok creator settings.
+
 - [GET /api/v1/social-accounts/{socialAccountId}/lookups](https://docs.peal.social/reference/lookups/lookups-list.md): List a social account's lookups
 - [GET /api/v1/social-accounts/{socialAccountId}/lookups/{name}](https://docs.peal.social/reference/lookups/lookups-run.md): Run a social account's lookup
 - [GET /api/v1/social-accounts/{socialAccountId}/tiktok-creator](https://docs.peal.social/reference/lookups/lookups-tiktok-creator.md): Read a TikTok creator's settings
@@ -36,6 +42,8 @@
 - [POST /api/v1/social-accounts/{socialAccountId}/pinterest-boards](https://docs.peal.social/reference/lookups/lookups-create-pinterest-board.md): Create a Pinterest board
 
 ## Connect
+
+Connect a social account from your own interface without sending users to the Peal dashboard. Start platform sign-in, then pass the callback back to Peal.
 
 - [GET /api/v1/connect/platforms](https://docs.peal.social/reference/connect/connect-platforms.md): List connectable platforms and capabilities
 - [POST /api/v1/connect/{platform}](https://docs.peal.social/reference/connect/connect-start.md): Start a programmatic OAuth connection
@@ -45,6 +53,8 @@
 
 ## OAuth apps
 
+Your own platform OAuth apps (client id and secret) so users see your product name when they connect accounts.
+
 - [GET /api/v1/oauth-apps](https://docs.peal.social/reference/oauth-apps/oauth-apps-list.md): List custom OAuth applications
 - [POST /api/v1/oauth-apps](https://docs.peal.social/reference/oauth-apps/oauth-apps-create.md): Register a custom OAuth application
 - [GET /api/v1/oauth-apps/{oauthAppId}](https://docs.peal.social/reference/oauth-apps/oauth-apps-get.md): Get a custom OAuth application
@@ -53,12 +63,16 @@
 
 ## Connect links
 
+Short-lived links you can send to a client or teammate so they connect their own social account without signing in to Peal.
+
 - [GET /api/v1/connect-links](https://docs.peal.social/reference/connect-links/connect-links-list.md): List the connect links
 - [POST /api/v1/connect-links](https://docs.peal.social/reference/connect-links/connect-links-create.md): Create a connect link
 - [GET /api/v1/connect-links/{connectLinkId}](https://docs.peal.social/reference/connect-links/connect-links-get.md): Get a connect link
 - [DELETE /api/v1/connect-links/{connectLinkId}](https://docs.peal.social/reference/connect-links/connect-links-revoke.md): Revoke a connect link
 
 ## Media
+
+Images, videos and documents in the workspace library. Declare an upload, send the bytes to the signed URL, complete it, and attach the media id to posts.
 
 - [GET /api/v1/media](https://docs.peal.social/reference/media/media-list.md): List the media
 - [POST /api/v1/media](https://docs.peal.social/reference/media/media-create.md): Create a file
@@ -71,6 +85,8 @@
 - [POST /api/v1/media/{mediaId}/prepare](https://docs.peal.social/reference/media/media-prepare.md): Prepare a file for target platforms
 
 ## Posts
+
+Draft, schedule, publish, edit, unpublish and bulk-import posts across connected social accounts.
 
 - [GET /api/v1/posts](https://docs.peal.social/reference/posts/posts-list.md): List the posts
 - [POST /api/v1/posts](https://docs.peal.social/reference/posts/posts-create.md): Create a post
@@ -101,20 +117,28 @@
 
 ## Validate
 
+Check post text lengths, media attachments and per-platform rules without saving or scheduling anything.
+
 - [POST /api/v1/validate/post](https://docs.peal.social/reference/validate/validate-post.md): Validate a post
 - [POST /api/v1/validate/post-length](https://docs.peal.social/reference/validate/validate-post-length.md): Measure post length per platform
 - [POST /api/v1/validate/media](https://docs.peal.social/reference/validate/validate-media.md): Validate media fit per platform
 
 ## Approvals
 
+Workspace approval policy: which posts wait for review before publishing.
+
 - [GET /api/v1/approval-settings](https://docs.peal.social/reference/approvals/approvals-get.md): Get the approval settings
 - [PUT /api/v1/approval-settings](https://docs.peal.social/reference/approvals/approvals-set.md): Set the approval settings
 
 ## Pending approvals
 
+Posts currently waiting for an approval decision. Approve or reject each through the Posts endpoints.
+
 - [GET /api/v1/approvals](https://docs.peal.social/reference/pending-approvals/pending-approvals-list.md): List the posts waiting for an approval
 
 ## Queues
+
+Weekly time-slot schedules that automatically pick the next free publishing time for queued posts.
 
 - [GET /api/v1/queues](https://docs.peal.social/reference/queues/queues-list.md): List the queues
 - [POST /api/v1/queues](https://docs.peal.social/reference/queues/queues-create.md): Create a queue
@@ -154,6 +178,8 @@ Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly a
 
 ## Tags
 
+Labels attached to posts to group campaigns, filter the calendar, and break down analytics.
+
 - [GET /api/v1/tags](https://docs.peal.social/reference/tags/tags-list.md): List the tags
 - [POST /api/v1/tags](https://docs.peal.social/reference/tags/tags-create.md): Create a tag
 - [GET /api/v1/tags/{tagId}](https://docs.peal.social/reference/tags/tags-get.md): Get a tag
@@ -161,6 +187,8 @@ Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly a
 - [DELETE /api/v1/tags/{tagId}](https://docs.peal.social/reference/tags/tags-remove.md): Remove a tag
 
 ## Signatures
+
+Reusable closing lines, hashtag blocks or disclaimers you can append to posts.
 
 - [GET /api/v1/signatures](https://docs.peal.social/reference/signatures/signatures-list.md): List the signatures
 - [POST /api/v1/signatures](https://docs.peal.social/reference/signatures/signatures-create.md): Create a signature
@@ -170,6 +198,8 @@ Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly a
 
 ## Social account sets
 
+Named groups of connected accounts you can target together when scheduling posts.
+
 - [GET /api/v1/social-account-sets](https://docs.peal.social/reference/social-account-sets/social-account-sets-list.md): List the social account sets
 - [POST /api/v1/social-account-sets](https://docs.peal.social/reference/social-account-sets/social-account-sets-create.md): Create a social account set
 - [GET /api/v1/social-account-sets/{socialAccountSetId}](https://docs.peal.social/reference/social-account-sets/social-account-sets-get.md): Get a social account set
@@ -178,9 +208,13 @@ Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly a
 
 ## Usage
 
+Monthly usage against your workspace's plan limits, for posts, connected accounts, storage, and AI actions.
+
 - [GET /api/v1/usage](https://docs.peal.social/reference/usage/usage-get.md): Get the usage and limits
 
 ## Short links
+
+Shortened links created for posts, with click counts and destination URLs.
 
 - [GET /api/v1/links/status](https://docs.peal.social/reference/links/links-status.md): Get the short links' status
 - [PUT /api/v1/links/settings](https://docs.peal.social/reference/links/links-set-default.md): Set the short links' default
@@ -188,6 +222,8 @@ Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly a
 - [GET /api/v1/links/{code}](https://docs.peal.social/reference/links/links-get.md): Get a short link
 
 ## Analytics
+
+Cross-platform performance metrics, best-time recommendations, demographics, and CSV or NDJSON exports.
 
 - [GET /api/v1/analytics/export](https://docs.peal.social/reference/analytics/analytics-export.md): Export the analytics
 - [GET /api/v1/analytics/posts](https://docs.peal.social/reference/analytics/analytics-posts.md): List post analytics
@@ -234,6 +270,8 @@ Support-desk performance analytics over unified inbox activity (DMs, comments, r
 
 ## Ads
 
+Ad accounts, spending limits, post boosts, campaigns, ad sets and ads across connected ad networks.
+
 - [GET /api/v1/ads/networks](https://docs.peal.social/reference/ads/ads-list-networks.md): List the ad networks
 - [GET /api/v1/ads/accounts](https://docs.peal.social/reference/ads/ads-list-accounts.md): List the ad accounts
 - [GET /api/v1/ads/accounts/{adAccountId}](https://docs.peal.social/reference/ads/ads-get-account.md): Get an ad account
@@ -278,6 +316,8 @@ Support-desk performance analytics over unified inbox activity (DMs, comments, r
 
 ## Ad creatives
 
+Ad creatives, ad media uploads, previews, breakdown insights, async reports, and staged changes.
+
 - [GET /api/v1/ads/campaigns/{campaignId}/analytics](https://docs.peal.social/reference/ads-creatives/ads-creatives-get-campaign-analytics.md): Get campaign granular analytics
 - [GET /api/v1/ads/creatives](https://docs.peal.social/reference/ads-creatives/ads-creatives-list-creatives.md): List ad creatives
 - [POST /api/v1/ads/creatives](https://docs.peal.social/reference/ads-creatives/ads-creatives-create-creative.md): Create an ad creative
@@ -307,6 +347,8 @@ Support-desk performance analytics over unified inbox activity (DMs, comments, r
 
 ## Ad targeting
 
+Targeting discovery (interests, locations, reach estimates, bid pricing) and custom or lookalike audiences.
+
 - [GET /api/v1/ads/interests](https://docs.peal.social/reference/ads-targeting/ads-targeting-search-interests.md): Search targeting interests
 - [GET /api/v1/ads/targeting/search](https://docs.peal.social/reference/ads-targeting/ads-targeting-search-targeting.md): Search targeting options
 - [GET /api/v1/ads/targeting/browse](https://docs.peal.social/reference/ads-targeting/ads-targeting-browse-targeting.md): Browse targeting taxonomy
@@ -323,6 +365,8 @@ Support-desk performance analytics over unified inbox activity (DMs, comments, r
 - [GET /api/v1/ads/saved-audiences](https://docs.peal.social/reference/ads-targeting/ads-targeting-list-saved-audiences.md): List saved audiences
 
 ## Ad leads
+
+Lead generation forms, captured leads, click-to-message and click-to-call ads, and product catalogues.
 
 - [GET /api/v1/ads/lead-forms](https://docs.peal.social/reference/ads-leads/ads-leads-list-lead-forms.md): List lead generation forms
 - [POST /api/v1/ads/lead-forms](https://docs.peal.social/reference/ads-leads/ads-leads-create-lead-form.md): Create a lead generation form
@@ -341,6 +385,8 @@ Support-desk performance analytics over unified inbox activity (DMs, comments, r
 
 ## Tracking tags
 
+Tracking pixels and tags on connected ad accounts, including diagnostics, stats, and recent events.
+
 - [GET /api/v1/social-accounts/{socialAccountId}/tracking-tags](https://docs.peal.social/reference/tracking-tags/tracking-tags-list-tracking-tags.md): List tracking tags for a social account
 - [POST /api/v1/social-accounts/{socialAccountId}/tracking-tags](https://docs.peal.social/reference/tracking-tags/tracking-tags-create-tracking-tag.md): Create a tracking tag
 - [PATCH /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}](https://docs.peal.social/reference/tracking-tags/tracking-tags-update-tracking-tag.md): Update a tracking tag
@@ -349,6 +395,8 @@ Support-desk performance analytics over unified inbox activity (DMs, comments, r
 - [GET /api/v1/social-accounts/{socialAccountId}/tracking-tags/{tagId}/events](https://docs.peal.social/reference/tracking-tags/tracking-tags-get-tracking-tag-events.md): Get recent events on a tracking tag
 
 ## Conversion events
+
+Send deduplicated server-side conversion events (purchases, sign-ups, leads) to connected ad networks.
 
 - [POST /api/v1/events](https://docs.peal.social/reference/conversion-events/conversion-events-send-conversion-events.md): Send server-side conversion events
 
@@ -401,6 +449,8 @@ Read, reply to, and delete comments on paid ad creatives (such as Meta ads) conn
 - [DELETE /api/v1/ads/{adId}/comments/{commentId}](https://docs.peal.social/reference/ad-comments/ad-comments-delete.md): Delete an ad comment
 
 ## Messages
+
+Direct message conversations across connected messaging networks: read threads, send replies, react, and manage assignments.
 
 - [GET /api/v1/inbox/conversations](https://docs.peal.social/reference/messages/messages-list.md): List direct conversations
 - [POST /api/v1/inbox/conversations](https://docs.peal.social/reference/messages/messages-create.md): Start an outbound conversation
@@ -492,6 +542,8 @@ Create, segment, schedule, cancel, and send consent-gated multi-recipient messag
 
 ## Automations
 
+Rules that react to incoming comments, messages, reviews, mentions, or post milestones automatically.
+
 - [GET /api/v1/automations/templates](https://docs.peal.social/reference/automations/automations-list-templates.md): List automation templates
 - [POST /api/v1/automations/templates](https://docs.peal.social/reference/automations/automations-create-template.md): Create a reusable automation template
 - [GET /api/v1/automations/templates/{templateId}](https://docs.peal.social/reference/automations/automations-get-template.md): Get an automation template
@@ -575,9 +627,13 @@ Scheduled automated ad rules evaluating campaign, ad-set, and ad metrics over lo
 
 ## Audit logs
 
+Chronological record of actions taken in the workspace by members, API keys, and connected apps.
+
 - [GET /api/v1/audit-logs](https://docs.peal.social/reference/audit-logs/audit-logs-list.md): List the workspace's audit logs
 
 ## Webhooks
+
+Manage HTTPS webhook endpoints, list event types, inspect delivery history, rotate signing secrets, and resend deliveries.
 
 - [GET /api/v1/webhooks/event-types](https://docs.peal.social/reference/webhooks/webhooks-event-types.md): List the event types
 - [GET /api/v1/webhooks](https://docs.peal.social/reference/webhooks/webhooks-list.md): List the webhook endpoints

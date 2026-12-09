@@ -1,6 +1,6 @@
 ---
 title: Embedding & multi-tenant
-description: Provision isolated customer workspaces with partner keys, register BYO OAuth apps, launch hosted or headless social account connect flows, and operate per tenant.
+description: "Provision isolated tenant workspaces with partner keys, register BYO OAuth apps, and launch hosted or headless social account connect flows."
 sidebar:
   icon: users
 ---
@@ -23,7 +23,7 @@ Create partner keys (`peal_partner_*`, shown once) with two permission sets:
 
 A partner key acts only inside customer workspaces owned by its partner account — never in the home workspace or another partner's workspaces.
 
-## Provision customer workspaces [#workspaces]
+## Create a workspace for each customer [#workspaces]
 
 <Callout type="info" title="/api/partner/* vs /api/v1/* routes">
   Workspace lifecycle routes live under `/api/partner/workspaces` (outside
@@ -46,7 +46,7 @@ curl https://app.peal.social/api/partner/workspaces \
 
 If a creation request times out, list `/api/partner/workspaces` and check for `externalId` before retrying.
 
-## Bring-your-own OAuth apps [#oauth-apps]
+## Use your own OAuth apps [#oauth-apps]
 
 Register white-label platform OAuth credentials per workspace under `/api/v1/oauth-apps` (`social-accounts:connect`). Client secrets are encrypted at rest and never returned by any endpoint.
 
@@ -101,7 +101,7 @@ Choose between two connection flows (both require `social-accounts:connect`):
 1. **Hosted connect links (`/api/v1/connect-links`):** Create a one-time branded link (`platforms`, `hours` `1–720`, `returnUrl` on an allowed return origin, or `socialAccountId` to reconnect). Poll `GET /api/v1/connect-links/{connectLinkId}` when the customer returns.
 2. **Headless programmatic connect (`/api/v1/connect`):** Call `GET /api/v1/connect/platforms`, start OAuth with `POST /api/v1/connect/{platform}` (optionally passing `oauthAppId`, custom `redirectUrl`, `scopes`, or `reconnectAccountId`), exchange `state` and `code` at `POST /api/v1/connect/{platform}/callback`, and submit `POST /api/v1/connect/{platform}/accounts` when multiple pages are returned. For secret-based platforms (Bluesky app password, Telegram bot token, Discord webhook), call `POST /api/v1/connect/{platform}/secret`.
 
-## Operate, route webhooks, and offboard [#operate]
+## Run, receive webhooks, and remove a customer [#operate]
 
 Pass `workspace: "<customerWorkspaceId>"` to `createPeal()` (or `Peal-Workspace` in HTTP) for every `/api/v1/*` call: posting, media, inbox, analytics, and per-tenant webhooks (`POST /api/v1/webhooks`).
 

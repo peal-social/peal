@@ -17,6 +17,9 @@ export const generated = [
   // contract's document (packages/peal-sdk/scripts/generate.ts).
   "packages/peal-sdk/src/generated/**",
   "packages/peal-sdk/types/**",
+  // The OpenAPI overlays the docs generate, as their script writes them
+  // and its --check compares them (packages/peal-docs/scripts/generate-overlays.ts).
+  "packages/peal-docs/overlays/generated/**",
   // The n8n node's ESLint config, the file n8n's CLI writes, which its lint
   // compares with its own in strict mode (packages/peal-n8n/AGENTS.md).
   "packages/peal-n8n/eslint.config.mjs",

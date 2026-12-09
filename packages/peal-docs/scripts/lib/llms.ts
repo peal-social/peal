@@ -316,7 +316,7 @@ const renderRootLlms = (
     `- [API catalog](${origin}/.well-known/api-catalog): RFC 9727 linkset of Peal APIs.`,
     `- [AI catalog](${origin}/.well-known/ai-catalog.json): Agentic Resource Discovery manifest.`,
     `- [Agent readability manifest](${origin}/agent-readability.json): Summary of machine-readable endpoints and content negotiation.`,
-    `- [Agent skill](${origin}/skill.md): Installable agent skill for Peal docs.`,
+    `- [Agent skills index](${origin}/.well-known/agent-skills/index.json): Agent Skills Discovery RFC index with SHA-256 digests.`,
     `- [Sitemap](${origin}/sitemap.xml): XML sitemap of all indexable pages.`,
     ""
   );

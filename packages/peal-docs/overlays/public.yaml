@@ -1,15 +1,30 @@
 # Changes the docs make to the contract's OpenAPI document before rendering
-# it. Each instance serves its own /openapi.json at its own origin, so the
-# placeholder origin lives here rather than in peal-contract.
+# it: summaries and descriptions tuned for the docs' pages, which live here
+# rather than in peal-contract.
 overlay: 1.1.0
 info:
   title: Peal docs
   version: 1.0.0
 actions:
-  # The origin that the API overview says stands for an instance's own, so
-  # code samples show full URLs.
-  - target: $
+  # Tighten terse descriptions and overlong summaries flagged by `blume audit`
+  # so every generated OpenAPI page meets title (10-60) and meta description
+  # (110-160) targets cleanly.
+  - target: $.paths['/api/v1/queues/{queueId}'].get
     update:
-      servers:
-        - url: https://api.example.com
-          description: Your instance's origin
+      description: Returns a single workspace posting queue, including its weekly slot schedule, time zone, and assigned social accounts. Needs post:read.
+
+  - target: $.paths['/api/v1/tags/{tagId}'].get
+    update:
+      description: Returns a single workspace tag by ID, including its label, color token, and metadata used to organize posts and analytics. Needs post:read.
+
+  - target: $.paths['/api/v1/analytics/platforms/google-business/{socialAccountId}/performance'].get
+    update:
+      summary: Google Business Profile live performance
+
+  - target: $.paths['/api/v1/analytics/inbox/volume'].get
+    update:
+      summary: Daily inbox volume across channels
+
+  - target: $.paths['/api/v1/analytics/inbox/response-time'].get
+    update:
+      summary: Inbox first-response and resolution times

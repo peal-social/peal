@@ -6,16 +6,18 @@ sidebar:
   order: 1
 ---
 
-Peal is an open-source social media platform for teams and developers. Write a post once, adapt it per network, publish across 15 social and chat platforms and 4 blog platforms, answer inbox messages across 9 messaging networks, edit video in the built-in Studio, manage campaigns across 9 ad networks, and automate everything over a 418-operation HTTP API.
+Peal is an open-source tool for publishing on social media. Write a post once, adjust it for each network, and Peal publishes it to 15 social and chat platforms and 4 blog platforms at the time you choose. The same workspace holds your inbox, a video editor, your analytics and your ads.
+
+There are two ways to use it. PealCreative is the web app, for the people who write and schedule posts. PealAPI gives developers and AI agents the same features from code.
 
 <Diagram
   variant="platform-architecture"
-  caption="PealCreative and PealAPI share one Effect-powered domain core, Postgres ledger, S3 media store, and platform connectors."
+  caption="PealCreative and PealAPI share one core, one database and one media store, so what you do in one shows up in the other."
 />
 
 <Prompt
   description="Using a coding agent? Point it at Peal's machine-readable docs."
-  actions={["copy"]}
+  actions={["copy", "cursor"]}
 >
   Read https://docs.peal.social/llms.txt first, then follow
   https://docs.peal.social/peal-api/quickstart.md. Read PEAL_API_KEY from the
@@ -27,42 +29,47 @@ Peal is an open-source social media platform for teams and developers. Write a p
 
 <CardGroup cols={2}>
   <Card title="PealCreative" href="/peal-creative" icon="sparkles">
-    Run workspaces in the web app: connect channels, compose and schedule posts,
-    edit video in Studio, reply in the inbox, and track analytics and ads.
+    Use the web app: connect your accounts, write and schedule posts, edit
+    video, reply to messages, and follow your results. No code needed.
   </Card>
   <Card title="PealAPI" href="/peal-api" icon="code-xml">
-    Build integrations with the `/api/v1` HTTP API, TypeScript SDK, CLI, MCP
-    server, n8n nodes, webhooks, partner embedding, and self-hosting.
+    Build on Peal from code with the HTTP API, the TypeScript SDK, the command
+    line, an MCP server for AI agents, n8n nodes and webhooks. You can also host
+    Peal yourself.
   </Card>
   <Card title="API Reference" href="/reference" icon="braces">
-    Browse all 418 OpenAPI 3.1 operations, request schemas, error envelopes, and
-    response examples.
+    All 418 operations, each with the fields it takes, an example request and
+    response, and its errors.
   </Card>
   <Card title="Changelog" href="/changelog" icon="history">
-    Follow product, API, SDK, CLI, and platform releases, or subscribe via RSS.
+    See what changed in the product, the API, the SDK and the CLI, or subscribe
+    by RSS.
   </Card>
 </CardGroup>
 
-## What Peal ships [#capabilities]
+## What you can do with Peal [#capabilities]
 
-| Area                | Included today                                                                                                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Publishing          | 15 social and chat platforms, 4 blog platforms (WordPress, WordPress.com, DEV, Hashnode), threads, polls, queues, evergreen recycling, RSS/Atom/JSON feeds, approvals, and external review links       |
-| Media & Studio      | S3-backed media library, Shotstack Studio timeline video editor, and BYO AI image, video, voice-over, and transcription providers                                                                      |
-| Inbox & Automations | Unified inbox across 13 adapters and 9 DM networks (including WhatsApp Business, Telegram, X, TikTok, and Slack), CRM contacts, labels, mentions, broadcasts, drip sequences, and multi-step workflows |
-| Analytics & Ads     | Cross-platform analytics, CSV/NDJSON exports, post boosts, and full campaign management across 9 ad networks (Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft)               |
-| Developers & AI     | 418-operation `/api/v1` REST API, zero-dependency TypeScript SDK (`@peal-social/sdk`), 240-command CLI, Streamable HTTP MCP server, n8n nodes, webhooks, and in-app workspace AI agent                 |
+| Area                | What is included                                                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publishing          | Post to 15 social and chat platforms and 4 blog platforms (WordPress, WordPress.com, DEV, Hashnode). Threads, polls, queues, reposting of evergreen posts, posts from RSS, Atom or JSON feeds, approvals, and review links for people outside your team. |
+| Media & Studio      | A media library, a timeline video editor (Studio), and AI images, video, voice-overs and transcripts from the AI providers you connect.                                                                                                                  |
+| Inbox & Automations | One inbox for comments, reviews, mentions and direct messages. Direct messages work on 9 networks, including WhatsApp Business, Telegram, X, TikTok and Slack. Contacts, labels, broadcasts, message sequences and multi-step workflows.                 |
+| Analytics & Ads     | Analytics across platforms with CSV and NDJSON exports, boosts of published posts, and campaigns on 9 ad networks (Meta, Google, LinkedIn, TikTok, Pinterest, X, Reddit, Snapchat, Microsoft).                                                           |
+| Developers & AI     | An HTTP API with 418 operations under `/api/v1`, a TypeScript SDK with no dependencies (`@peal-social/sdk`), a command line with 240 commands, an MCP server, n8n nodes, webhooks, and an AI agent inside the workspace.                                 |
 
-<Callout type="info" title="Peal never double-posts on an unconfirmed delivery">
-  When a platform times out after a publish request, Peal runs read-only checks.
-  If delivery remains unconfirmed, Peal marks the target `unconfirmed` instead
-  of retrying blindly so you can verify it on the network first.
+<Callout
+  type="info"
+  title="Peal does not post twice when a platform does not answer"
+>
+  When a platform times out after Peal sends a post, Peal checks whether the
+  post went live without sending it again. If it still cannot tell, it marks the
+  post `unconfirmed`, so you can look on the network before you retry.
 </Callout>
 
-## Start fast or self-host [#start]
+## Where to go next [#start]
 
 - Follow the [Quickstart](/quickstart) to publish your first post from the web app or the API.
-- Review [Security & privacy](/security) for authentication, RBAC, audit logs, webhook signing, and data retention.
-- Check [Platforms](/peal-creative/channels/platforms) for per-network limits and [API conventions](/peal-api/conventions#rate-limits) for rate limits.
-- Look up shared Peal terms in the [Glossary](/glossary).
-- Run Peal on your own Postgres, S3-compatible storage, and email stack with [Self-hosting](/peal-api/self-hosting). Source is published under the [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html) on [GitHub](https://github.com/peal-social/peal). The SDK, the API contract, and the agent skills are Apache 2.0, and `peal-n8n` is MIT.
+- Read [Security & privacy](/security) for sign-in, roles, audit logs, webhook signing, and how long data is kept.
+- Check [Platforms](/peal-creative/channels/platforms) for each network's limits, and [API conventions](/peal-api/conventions#rate-limits) for rate limits.
+- Look up Peal's terms in the [Glossary](/glossary).
+- Host Peal yourself with [Self-hosting](/peal-api/self-hosting). You bring Postgres, S3-compatible storage, and an email service. The source is on [GitHub](https://github.com/peal-social/peal) under the [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html). The SDK, the API contract, and the agent skills are Apache 2.0, and `peal-n8n` is MIT.

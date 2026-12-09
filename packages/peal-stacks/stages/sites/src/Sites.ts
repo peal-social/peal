@@ -187,6 +187,8 @@ const deployDocs = (
         "../../packages/peal-ui/src/**",
         "../../packages/peal-contract/out/**",
         "../../packages/peal-domain/publishing/src/**",
+        // The agent skill the docs publish at /.well-known/agent-skills.
+        "../../packages/peal-skills/skills/**",
       ],
       lockfile: true,
     };

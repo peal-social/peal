@@ -7,7 +7,7 @@ sidebar:
 
 Peal ships 114 paid-media endpoints across **9 ad networks** (`meta`, `google`, `linkedin`, `tiktok`, `pinterest`, `x`, `reddit`, `snapchat`, `microsoft`) covering full hierarchy CRUD, post boosts, creatives, targeting and custom audiences, lead forms, tracking tags, server-side conversion events, ad comments, and automated ad rules.
 
-## Network capabilities matrix [#networks]
+## What each ad network supports [#networks]
 
 Call `GET /api/v1/ads/networks` to inspect which networks and spend modes are enabled on your server (`PEAL_ADS` and `PEAL_ADS_NETWORKS`; Google Ads writes also require `PEAL_ADS_GOOGLE_WRITE=on`).
 
@@ -23,7 +23,7 @@ Call `GET /api/v1/ads/networks` to inspect which networks and spend modes are en
 | `snapchat`  |    Yes     |      Yes       |    Yes    |      Custom      |    No    |       Yes       |    No    |
 | `microsoft` |     No     |      Yes       |    No     |      Custom      |    No    |       Yes       |   Yes    |
 
-## Spending guardrails & hierarchy CRUD [#api]
+## Spending limits, campaigns, ad sets and ads [#api]
 
 <Callout
   type="warning"
