@@ -3,7 +3,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { type Endpoint, serverIllustrator, serverWriter } from "peal-ai/Models";
+import {
+  type Endpoint,
+  serverIllustrator,
+  serverWriter,
+  serverWriterFallback,
+} from "peal-ai/Models";
 
 /**
  * The server's own models and its daily quota: what the `Terms` middleware
@@ -20,6 +25,7 @@ export class ServerModels extends Context.Service<
   ServerModels,
   {
     readonly text: Option.Option<Endpoint>;
+    readonly textFallback?: Option.Option<Endpoint>;
     readonly image: Option.Option<Endpoint>;
     readonly dailyRequests: number;
     readonly imageCost: number;
@@ -31,15 +37,17 @@ export const ServerModelsFromConfig = Layer.effect(
   ServerModels,
   Effect.gen(function* () {
     const text = yield* serverWriter;
+    const textFallback = yield* serverWriterFallback;
     const image = yield* serverIllustrator;
     const dailyRequests = yield* Config.Int("PEAL_AI_DAILY_REQUESTS").pipe(Config.withDefault(100));
-    return { text, image, dailyRequests, imageCost: 5 };
+    return { text, textFallback, image, dailyRequests, imageCost: 5 };
   }),
 ).pipe(Layer.orDie);
 
 /** No model of the server's: every request is a workspace's own, or `Off`. */
 export const NoServerModels = Layer.succeed(ServerModels, {
   text: Option.none(),
+  textFallback: Option.none(),
   image: Option.none(),
   dailyRequests: 100,
   imageCost: 5,

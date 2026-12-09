@@ -39,6 +39,7 @@ import {
   uiWorkspaceSwitcher,
 } from "peal-ui/effect/workspace/sidebar";
 import type { WorkspaceOption } from "peal-ui/effect/workspace/sidebar";
+import { supportAttributes } from "peal-ui/lib/support/settings";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { newChat } from "#agent/panel-state.ts";
 import type { PanelState } from "#agent/panel-state.ts";
@@ -210,6 +211,7 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onStopImpersonating?: Msg;
   readonly stoppingImpersonation?: boolean;
   readonly supportUnread?: number;
+  readonly supportWebsiteId?: string | null;
   readonly theme?: ThemePreference;
   readonly onChangeTheme?: (preference: ThemePreference) => Msg;
   readonly actions?: View.Content<Msg, R>;
@@ -247,6 +249,9 @@ export const workspaceFrame = <Msg, R = never>(
   const otherMode = nav.mode === "studio" ? "api" : "studio";
   const otherModeHref = nav.modes[otherMode];
 
+  const supportWebsiteId =
+    options.user.impersonatedBy === null ? (options.supportWebsiteId ?? null) : null;
+
   const accountItems: MenuEntry[] = [
     {
       label: options.tr.t("WorkspaceShell.pages.account"),
@@ -273,13 +278,17 @@ export const workspaceFrame = <Msg, R = never>(
       shortcut: "?",
       value: "action:shortcuts",
     },
-    {
-      label:
-        (options.supportUnread ?? 0) > 0
-          ? `${options.tr.t("UserMenu.support")} (${String(options.supportUnread)})`
-          : options.tr.t("UserMenu.support"),
-      value: "action:support",
-    },
+    ...(supportWebsiteId !== null
+      ? [
+          {
+            label:
+              (options.supportUnread ?? 0) > 0
+                ? `${options.tr.t("UserMenu.support")} (${String(options.supportUnread)})`
+                : options.tr.t("UserMenu.support"),
+            value: "action:support",
+          },
+        ]
+      : []),
     {
       label: options.tr.t("WorkspaceShell.docs"),
       value: "external:docs",
@@ -661,6 +670,27 @@ export const workspaceFrame = <Msg, R = never>(
     label: pageLabelOf(options.tr, crumb),
   }));
 
+  const supportElement =
+    supportWebsiteId === null
+      ? false
+      : PealSupport(h).attrs(
+          Object.fromEntries(
+            Object.entries(
+              supportAttributes(supportWebsiteId, {
+                locale: options.locale,
+                person: {
+                  email: options.user.email,
+                  name: options.user.name || options.user.email,
+                  userId: options.user.id,
+                  workspaceId: options.workspaceId,
+                },
+                placement: "menu",
+                source: "app",
+              }),
+            ).filter((entry): entry is [string, string] => entry[1] !== undefined),
+          ),
+        );
+
   return uiWorkspaceShell(h, {
     ...(options.actions !== undefined ? { actions: options.actions } : {}),
     ...(banner !== undefined ? { banner } : {}),
@@ -681,7 +711,7 @@ export const workspaceFrame = <Msg, R = never>(
     onToggleCollapsed: options.onToggleSidebar,
     overlays: h.div
       .class("contents")
-      .children(agentFloatingPanel, PealSupport(h), options.overlays),
+      .children(agentFloatingPanel, supportElement, options.overlays),
     sidebar,
     sidebarBottom,
     title: activeTitle,

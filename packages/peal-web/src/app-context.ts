@@ -21,6 +21,11 @@ import { BrowserStorage } from "#browser/storage.ts";
 import { measurementOf, webMeasurementConfig } from "#measurement/settings.ts";
 import { tellTabsEffect } from "#measurement/tabs.ts";
 import type { Locale } from "#routes.ts";
+import {
+  browserSupportWebsiteId,
+  supportWebsiteIdFor,
+  webSupportWebsiteIdConfig,
+} from "#support/settings.ts";
 
 export { SessionLoadError } from "#api/session-load-error.ts";
 
@@ -50,6 +55,7 @@ export const SessionStateSchema = Schema.Struct({
   hasPassword: Schema.Boolean,
   measurement: MeasurementSettingsSchema.pipe(Schema.NullOr, Schema.optionalKey),
   origin: Schema.String,
+  supportWebsiteId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   user: Schema.NullOr(SessionUserSchema),
 });
 
@@ -148,6 +154,9 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
         const client = yield* HttpClient.HttpClient;
 
         const isServer = Option.isSome(request);
+        const configuredSupportWebsiteId = isServer
+          ? yield* webSupportWebsiteIdConfig.pipe(Effect.orDie)
+          : browserSupportWebsiteId();
 
         const cookie: string | undefined = Option.match(request, {
           onNone: () => undefined,
@@ -225,8 +234,11 @@ export class CurrentSessionQuery extends Query.Service<CurrentSessionQuery>()(
           impersonatedBy: user.impersonatedBy,
           userId: user.id,
         });
+        const supportWebsiteId = supportWebsiteIdFor(configuredSupportWebsiteId, {
+          impersonatedBy: user.impersonatedBy,
+        });
 
-        return { hasPassword: meInfo.hasPassword, measurement, origin, user };
+        return { hasPassword: meInfo.hasPassword, measurement, origin, supportWebsiteId, user };
       }).pipe(Effect.provide(FetchHttpClient.layer)),
     ),
   );

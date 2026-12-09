@@ -77,6 +77,8 @@ export interface SlackSettings {
   readonly settle?: Duration.Duration;
   /** The waits before posting again a message whose images Slack refused (`invalid_blocks`, most likely not scanned yet). */
   readonly notReadyWaits?: ReadonlyArray<Duration.Duration>;
+  /** When true (`PEAL_INBOX_MESSAGES` includes `slack`), OAuth install also requests Slack inbox bot scopes. */
+  readonly inbox?: boolean;
 }
 
 export const defaultSlackApi = "https://slack.com/api";
@@ -93,6 +95,21 @@ export const slackScopes: ReadonlyArray<string> = [
   "chat:write",
   "chat:write.public",
   "files:write",
+];
+
+/** Additional bot scopes requested when Slack inbox (`PEAL_INBOX_MESSAGES` naming `slack`) is enabled. */
+export const slackInboxScopes: ReadonlyArray<string> = [
+  "app_mentions:read",
+  "channels:history",
+  "im:history",
+  "im:read",
+  "im:write",
+  "mpim:history",
+  "mpim:read",
+  "mpim:write",
+  "reactions:write",
+  "users:read",
+  "users:read.email",
 ];
 
 // What `oauth.v2.access` answers when it gives a bot token. The webhook's
@@ -250,8 +267,9 @@ export const slackAdapter = (settings: SlackSettings) =>
     }) =>
       Effect.sync(() => {
         const url = new URL("/oauth/v2/authorize", new URL(api).origin);
+        const defaultScopes = settings.inbox ? [...slackScopes, ...slackInboxScopes] : slackScopes;
         const requestedScopes =
-          scopes !== undefined && scopes !== null && scopes.length > 0 ? scopes : slackScopes;
+          scopes !== undefined && scopes !== null && scopes.length > 0 ? scopes : defaultScopes;
         url.search = new URLSearchParams({
           client_id: client?.clientId ?? settings.clientId,
           redirect_uri: redirectUri,

@@ -96,8 +96,91 @@ export const routeSpecsOf = (
 const sitePulseEntry = fileURLToPath(new URL("./SitePulseWorker.ts", import.meta.url));
 const docsStaticEntry = fileURLToPath(new URL("./DocsStaticEntry.ts", import.meta.url));
 
-const deployDocs = (settings: SiteStageSettings, inputs: SitesInputs, docsDir: string) =>
+export interface SurfaceExtras {
+  readonly posthogKey: Option.Option<string>;
+  readonly crispWebsiteId: Option.Option<string>;
+  readonly discordUrl: Option.Option<string>;
+}
+
+const presentOption = (value: Option.Option<string>): string | undefined => {
+  if (Option.isNone(value)) return undefined;
+  const trimmed = value.value.trim();
+  return trimmed === "" ? undefined : trimmed;
+};
+
+/** Optional measurement, support chat, and Discord env vars for the marketing site. */
+export const siteSurfaceEnv = (
+  settings: SiteStageSettings,
+  extras: SurfaceExtras,
+): Readonly<Record<string, string>> => {
+  const posthogKey = settings.siteMeasurement ? presentOption(extras.posthogKey) : undefined;
+  const crispId = presentOption(extras.crispWebsiteId);
+  const discordUrl = presentOption(extras.discordUrl);
+  return {
+    ...(discordUrl === undefined ? {} : { SITE_DISCORD_URL: discordUrl }),
+    ...(crispId === undefined ? {} : { SITE_CRISP_WEBSITE_ID: crispId }),
+    ...(posthogKey === undefined
+      ? {}
+      : {
+          SITE_POSTHOG_KEY: posthogKey,
+          SITE_POSTHOG_HOST: "/pulse/site",
+          SITE_POSTHOG_COOKIE_DOMAIN: settings.domain,
+          SITE_POSTHOG_ENVIRONMENT: settings.environment,
+        }),
+  };
+};
+
+/** Optional measurement, privacy link, and support chat env vars for the docs site. */
+export const docsSurfaceEnv = (
+  settings: SiteStageSettings,
+  extras: SurfaceExtras,
+): Readonly<Record<string, string>> => {
+  const posthogKey = settings.siteMeasurement ? presentOption(extras.posthogKey) : undefined;
+  const crispId = presentOption(extras.crispWebsiteId);
+  return {
+    ...(crispId === undefined ? {} : { DOCS_CRISP_WEBSITE_ID: crispId }),
+    ...(posthogKey === undefined
+      ? {}
+      : {
+          DOCS_POSTHOG_KEY: posthogKey,
+          DOCS_POSTHOG_HOST: "/pulse/site",
+          DOCS_POSTHOG_COOKIE_DOMAIN: settings.domain,
+          DOCS_POSTHOG_ENVIRONMENT: settings.environment,
+          DOCS_PRIVACY_URL: `${settings.siteUrl}/privacy/`,
+        }),
+  };
+};
+
+/** Optional measurement, support chat, and Discord env vars for the blog Worker. */
+export const blogSurfaceEnv = (
+  settings: SiteStageSettings,
+  extras: SurfaceExtras,
+): Readonly<Record<string, string>> => {
+  const posthogKey = settings.siteMeasurement ? presentOption(extras.posthogKey) : undefined;
+  const crispId = presentOption(extras.crispWebsiteId);
+  const discordUrl = presentOption(extras.discordUrl);
+  return {
+    ...(discordUrl === undefined ? {} : { BLOG_DISCORD_URL: discordUrl }),
+    ...(crispId === undefined ? {} : { BLOG_CRISP_WEBSITE_ID: crispId }),
+    ...(posthogKey === undefined
+      ? {}
+      : {
+          BLOG_POSTHOG_KEY: posthogKey,
+          BLOG_POSTHOG_HOST: "/pulse/site",
+          BLOG_POSTHOG_COOKIE_DOMAIN: settings.domain,
+          BLOG_POSTHOG_ENVIRONMENT: settings.environment,
+        }),
+  };
+};
+
+const deployDocs = (
+  settings: SiteStageSettings,
+  inputs: SitesInputs,
+  extras: SurfaceExtras,
+  docsDir: string,
+) =>
   Effect.gen(function* () {
+    const surfaceEnv = docsSurfaceEnv(settings, extras);
     const memo = {
       include: [
         "**/*",
@@ -132,6 +215,7 @@ const deployDocs = (settings: SiteStageSettings, inputs: SitesInputs, docsDir: s
           DOCS_ASSISTANT_MODEL: model,
           DOCS_SITE_URL: settings.docsUrl,
           DOCS_APP_URL: settings.appUrl,
+          ...surfaceEnv,
           DOCS_TURNSTILE_SITE_KEY: turnstileSiteKey,
           DOCS_ANTHROPIC_API_KEY: apiKey,
           TURNSTILE_SECRET_KEY: turnstileSecretKey,
@@ -161,6 +245,7 @@ const deployDocs = (settings: SiteStageSettings, inputs: SitesInputs, docsDir: s
         DOCS_DEPLOY_TARGET: "cloudflare",
         DOCS_SITE_URL: settings.docsUrl,
         DOCS_APP_URL: settings.appUrl,
+        ...surfaceEnv,
       },
       memo,
       assets: {
@@ -172,7 +257,12 @@ const deployDocs = (settings: SiteStageSettings, inputs: SitesInputs, docsDir: s
     });
   });
 
-const deployBlog = (settings: SiteStageSettings, inputs: SitesInputs, blogDir: string) =>
+const deployBlog = (
+  settings: SiteStageSettings,
+  inputs: SitesInputs,
+  extras: SurfaceExtras,
+  blogDir: string,
+) =>
   Effect.gen(function* () {
     const blogDb = yield* Cloudflare.D1.Database("BlogDatabase", {
       name: `peal-${settings.environment}-blog`,
@@ -208,6 +298,7 @@ const deployBlog = (settings: SiteStageSettings, inputs: SitesInputs, blogDir: s
       BLOG_SITE_URL: settings.siteUrl,
       BLOG_APP_URL: settings.appUrl,
       BLOG_DOCS_URL: settings.docsUrl,
+      ...blogSurfaceEnv(settings, extras),
       EMDASH_SITE_URL: settings.siteUrl,
       EMDASH_ENCRYPTION_KEY: encryptionKey,
       EMDASH_TRUSTED_PROXY_HEADERS: "cf-connecting-ip",
@@ -261,6 +352,11 @@ export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
     const blogDir = join(repoRoot, "packages/peal-blog");
 
     const posthogHost = yield* Config.option(Config.NonEmptyString("PEAL_POSTHOG_HOST"));
+    const extras: SurfaceExtras = {
+      posthogKey: yield* Config.option(Config.NonEmptyString("PEAL_POSTHOG_KEY")),
+      crispWebsiteId: yield* Config.option(Config.NonEmptyString("PEAL_CRISP_WEBSITE_ID")),
+      discordUrl: yield* Config.option(Config.NonEmptyString("PEAL_DISCORD_URL")),
+    };
     const sitePulseBaseEnv = {
       PEAL_POSTHOG_SITE: settings.siteMeasurement ? "on" : "off",
     };
@@ -285,6 +381,7 @@ export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
         SITE_URL: settings.siteUrl,
         SITE_APP_URL: settings.appUrl,
         SITE_DOCS_URL: settings.docsUrl,
+        ...siteSurfaceEnv(settings, extras),
       },
       memo: {
         include: ["**/*", "../../packages/peal-ui/src/**", "../../packages/peal-contract/out/**"],
@@ -297,8 +394,10 @@ export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
       },
     });
 
-    const docs = yield* deployDocs(settings, inputs, docsDir);
-    const blog = settings.blogOnWorkers ? yield* deployBlog(settings, inputs, blogDir) : undefined;
+    const docs = yield* deployDocs(settings, inputs, extras, docsDir);
+    const blog = settings.blogOnWorkers
+      ? yield* deployBlog(settings, inputs, extras, blogDir)
+      : undefined;
     const cli =
       settings.cliHost === undefined
         ? undefined

@@ -31,6 +31,11 @@ export const publicCallbackRoutes: ReadonlyArray<Route> = [
     to: "server",
   },
   {
+    prefixes: ["api/stripe/events"],
+    pattern: "^/+api/+stripe/+events(/+thin)?/*$",
+    to: "server",
+  },
+  {
     prefixes: ["api/auth/stripe/webhook"],
     pattern: "^/+api/+auth/+stripe/+webhook/*$",
     to: "server",

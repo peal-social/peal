@@ -45,6 +45,7 @@ describe("the sandbox's routes", () => {
     assert.deepStrictEqual(ingressRules(sandbox, audiences).map(compact), [
       // The SSH name is SSH's own tunnel's (`sshTunnel: serving`).
       ["sandbox.peal.social", "^/+api/+channels/+oauth/", "http://api:3000", "-"],
+      ["sandbox.peal.social", "^/+api/+stripe/+events(/+thin)?/*$", "http://api:3000", "-"],
       ["sandbox.peal.social", "^/+api/+auth/+stripe/+webhook/*$", "http://api:3000", "-"],
       ["sandbox.peal.social", "^/+api/+stripe/+meter-errors/*$", "http://api:3000", "-"],
       [
@@ -105,6 +106,8 @@ describe("the routes Access treats apart", () => {
 
     for (const path of [
       "/api/channels/oauth/bluesky/client-metadata.json",
+      "/api/stripe/events",
+      "/api/stripe/events/thin",
       "/api/auth/stripe/webhook",
       "/api/stripe/meter-errors",
       "/api/data-deletion/facebook",
