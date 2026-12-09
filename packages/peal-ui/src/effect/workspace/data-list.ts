@@ -77,7 +77,7 @@ export const uiDataRow = <Msg, R = never>(
   const row = h.div
     .key(options.rowKey)
     .attrs({
-      "aria-selected": isSelected ? "true" : isActive ? "true" : "false",
+      "aria-selected": isSelected ? "true" : "false",
       "data-active": isActive ? "true" : "false",
       "data-selected": isSelected ? "true" : "false",
       "data-slot": "data-row",
@@ -86,7 +86,7 @@ export const uiDataRow = <Msg, R = never>(
     })
     .class(
       cx(
-        "group/row relative mx-1.5 flex items-center justify-between gap-2 rounded-lg border-0 px-3 text-ui outline-none select-none transition-colors duration-150 ease-ui focus-visible:ring-1 focus-visible:ring-brand-focus",
+        "group/row relative mx-1.5 flex items-center justify-between gap-2 rounded-lg border-0 px-3 text-ui outline-none select-none transition-[color] duration-150 ease-ui focus-visible:ring-1 focus-visible:ring-brand-focus",
         isInbox ? "h-13.75" : "h-11",
         isSelected
           ? "bg-brand-tint text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
@@ -115,14 +115,29 @@ export const uiDataRow = <Msg, R = never>(
         })
         .class(
           cx(
-            "inline-grid size-3 shrink-0 cursor-pointer place-items-center rounded-sm text-[9px] leading-none transition-opacity",
+            "inline-grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-sm outline-none transition-opacity focus-visible:ring-1 focus-visible:ring-brand-focus",
             isSelected
               ? "border border-brand bg-brand text-white opacity-100"
               : "hairline-strong bg-surface-1 text-transparent opacity-0 group-hover/row:border-ink-tertiary group-hover/row:opacity-100 group-data-[modality=keyboard]/list:group-hover/row:opacity-0 group-focus-within/row:opacity-100",
           ),
         )
         .on("click", () => options.onToggleSelect)
-        .children(isSelected ? "✓" : ""),
+        .children(
+          isSelected
+            ? h.svg
+                .class("size-2.5")
+                .attrs({
+                  "aria-hidden": "true",
+                  fill: "none",
+                  stroke: "currentColor",
+                  "stroke-linecap": "round",
+                  "stroke-linejoin": "round",
+                  "stroke-width": "3",
+                  viewBox: "0 0 24 24",
+                })
+                .children(h.path.attr("d", "M20 6 9 17l-5-5"))
+            : false,
+        ),
     h.div
       .class("flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-1")
       .on("click", () => options.onOpen ?? options.onActivate)

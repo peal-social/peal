@@ -75,8 +75,8 @@ export const uiWorkspaceShell = <Msg, R = never>(
             })
             .class(
               cx(
-                "hidden shrink-0 flex-col overflow-hidden px-3 transition-[width] duration-100 md:flex",
-                isCollapsed ? "w-13 px-2" : "w-61",
+                "hidden shrink-0 flex-col overflow-hidden transition-[width] duration-100 md:flex",
+                isCollapsed ? "w-13 px-2" : "w-61 px-3",
               ),
             )
             .children(
@@ -153,7 +153,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
                               .children("›"),
                           ]),
                           h.h1
-                            .class("truncate text-ui font-medium text-ink-muted")
+                            .class("truncate text-ui font-medium text-foreground")
                             .children(options.title),
                         ),
                     ),
@@ -165,7 +165,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
                   ),
                 h.main
                   .attr("data-slot", "workspace-main")
-                  .class("relative min-h-0 flex-1 overflow-y-auto")
+                  .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto")
                   .children(options.main),
               ),
             options.bottomTray !== undefined &&

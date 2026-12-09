@@ -29,6 +29,9 @@ import { buttonClasses, inputClasses, uiKbd } from "./primitives";
 // Dialog & AlertDialog
 // ---------------------------------------------------------------------------
 
+const modalBackdropClass =
+  "fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0";
+
 /**
  * Styled modal dialog built over `effect/ui/kit`'s `Dialog`
  * using Peal's hairline + floating overlay elevation (`DESIGN.md`, `12px` radius).
@@ -56,11 +59,7 @@ const uiDialog = <Msg>(
     props: { open: options.open },
     view: (d) =>
       d.portal(h.div)?.children(
-        d.backdrop(
-          h.div
-            .attr("data-slot", "dialog-backdrop")
-            .class("fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity"),
-        ),
+        d.backdrop(h.div.attr("data-slot", "dialog-backdrop").class(modalBackdropClass)),
         d
           .viewport(
             h.div
@@ -155,11 +154,7 @@ const uiAlertDialog = <Msg>(
     props: { open: options.open },
     view: (d) =>
       d.portal(h.div)?.children(
-        d.backdrop(
-          h.div
-            .attr("data-slot", "alert-dialog-backdrop")
-            .class("fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity"),
-        ),
+        d.backdrop(h.div.attr("data-slot", "alert-dialog-backdrop").class(modalBackdropClass)),
         d
           .viewport(
             h.div
@@ -265,11 +260,7 @@ const uiDrawer = <Msg>(
     },
     view: (drawer) =>
       drawer.portal(h.div)?.children(
-        drawer.backdrop(
-          h.div
-            .attr("data-slot", "drawer-backdrop")
-            .class("fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"),
-        ),
+        drawer.backdrop(h.div.attr("data-slot", "drawer-backdrop").class(modalBackdropClass)),
         drawer
           .viewport(h.div.attr("data-slot", "drawer-viewport").class(drawerViewportClasses[side]))
           .children(
@@ -308,7 +299,7 @@ const uiDrawer = <Msg>(
                           "data-slot": "drawer-close",
                         })
                         .class(
-                          "inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus outline-none",
+                          "inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus outline-none",
                         ),
                     )
                     .children(icon(h, X, "size-4")),
@@ -590,18 +581,41 @@ const uiContextMenu = <Msg>(
                 item.separatorBefore === true
                   ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
                   : null,
-                menu
-                  .item({
-                    element: h.div
-                      .key(item.value)
-                      .attr("data-slot", "context-menu-item")
-                      .class(menuItemClass(item.destructive)),
-                    value: item.value,
-                  })
-                  .children(
-                    h.span.class("truncate").children(item.label),
-                    item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                  ),
+                item.checked === undefined
+                  ? menu
+                      .item({
+                        element: h.div
+                          .key(item.value)
+                          .attr("data-slot", "context-menu-item")
+                          .class(menuItemClass(item.destructive)),
+                        value: item.value,
+                      })
+                      .children(
+                        h.span.class("truncate").children(item.label),
+                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
+                      )
+                  : menu
+                      .checkboxItem({
+                        element: h.div
+                          .key(item.value)
+                          .attr("data-slot", "context-menu-checkbox-item")
+                          .class(menuItemClass(item.destructive)),
+                        value: item.value,
+                      })
+                      .children(
+                        h.span.class("inline-flex items-center gap-2").children(
+                          h.span.class("inline-flex size-3.5 items-center justify-center").children(
+                            menu
+                              .checkboxItemIndicator({
+                                element: h.span.class("text-brand-text"),
+                                value: item.value,
+                              })
+                              ?.children(icon(h, Check, "size-3.5")) ?? null,
+                          ),
+                          item.label,
+                        ),
+                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
+                      ),
               ]),
             ),
         ) ?? null,
@@ -734,7 +748,7 @@ const uiSelect = <Msg>(
         .attrs({ "data-size": size, "data-slot": "select-trigger" })
         .class(
           cx(
-            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 data-[size=default]:h-8 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[size=xs]:h-6 data-[size=xs]:px-2 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 data-[size=default]:h-8 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[size=xs]:h-6 data-[size=xs]:px-2 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             options.className,
           ),
         );
@@ -973,10 +987,10 @@ const uiTabs = <Msg, R = never>(
                 .attrs({ "data-slot": "tabs-list", "data-variant": variant })
                 .class(
                   cx(
-                    "group/tabs-list text-muted-foreground inline-flex h-8 w-fit items-center justify-center rounded-lg p-[3px]",
+                    "group/tabs-list text-muted-foreground inline-flex h-8 w-fit items-center justify-center",
                     variant === "line"
                       ? "hairline-b gap-1 rounded-none bg-transparent p-0"
-                      : "bg-muted",
+                      : "rounded-lg bg-surface-2/60 p-[3px]",
                   ),
                 ),
             )
@@ -988,10 +1002,10 @@ const uiTabs = <Msg, R = never>(
                       .attr("data-slot", "tabs-trigger")
                       .class(
                         cx(
-                          "text-muted-foreground hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus/40 relative inline-flex h-[calc(100%-1px)] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-ui font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50",
+                          "text-muted-foreground hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus relative inline-flex h-[calc(100%-1px)] flex-1 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-0.5 text-ui font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50",
                           variant === "line"
-                            ? "data-[active]:border-b-brand data-[active]:text-foreground rounded-none border-b-2 border-b-transparent"
-                            : "data-[active]:bg-card data-[active]:text-foreground data-[active]:shadow-xs",
+                            ? "rounded-none border-b-2 border-b-transparent data-[active]:border-b-brand data-[active]:text-foreground"
+                            : "rounded-md data-[active]:bg-surface-3 data-[active]:text-foreground data-[active]:shadow-control",
                         ),
                       ),
                     value: t.value,
@@ -1073,7 +1087,7 @@ const uiAccordion = <Msg>(
                             h.button
                               .attr("data-slot", "accordion-trigger")
                               .class(
-                                "group/acc focus-visible:ring-brand-focus/40 flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left text-ui font-medium text-foreground transition-colors duration-150 outline-none hover:text-foreground/85 focus-visible:ring-1",
+                                "group/acc focus-visible:ring-brand-focus flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left text-ui font-medium text-foreground transition-colors duration-150 outline-none hover:text-foreground/85 focus-visible:ring-1",
                               ),
                           )
                           .children(

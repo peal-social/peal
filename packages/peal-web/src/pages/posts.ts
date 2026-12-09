@@ -1124,8 +1124,8 @@ export const PostsPage = Html.component({
 
                 return uiButton(h, {
                   className: selected
-                    ? "h-6 rounded-full bg-surface-1 px-2.5 text-ui-xs font-medium text-foreground shadow-xs"
-                    : "h-6 rounded-full px-2.5 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
+                    ? "bg-surface-3 text-foreground shadow-control"
+                    : "text-ink-tertiary hover:text-foreground",
                   onPress: PostsListMsg.ChangedTab({ tab: item.value }),
                   size: "xs",
                   ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
@@ -1142,10 +1142,10 @@ export const PostsPage = Html.component({
             ),
           uiInput(h, {
             ariaLabel: tr.t("Lists.filter"),
-            className: "h-7 w-44 shrink-0 rounded-full",
+            className: "w-44 shrink-0 rounded-full",
             onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
-            size: "search",
+            size: "xs",
             type: "search",
             value: model.search,
           }),

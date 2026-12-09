@@ -38,7 +38,7 @@ const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R
                 role: "region",
               })
               .class(
-                "pointer-events-none fixed right-4 bottom-14 z-50 flex w-full max-w-sm flex-col gap-2",
+                "pointer-events-none fixed inset-auto right-4 bottom-14 z-50 flex w-full max-w-sm flex-col gap-2",
               ),
           )
           .children(

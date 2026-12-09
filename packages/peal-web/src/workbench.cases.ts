@@ -421,6 +421,47 @@ export const PrimitivesWorkbench = Html.component({
                   label: "Search",
                 }),
               ),
+              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-3").children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children("Input SM (30px)"),
+                  uiInput(h, {
+                    ariaLabel: "Compact input sm",
+                    onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
+                    placeholder: "30px small input…",
+                    size: "sm",
+                    value: model.search,
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children("Input XS (28px)"),
+                  uiInput(h, {
+                    ariaLabel: "Compact input xs",
+                    onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
+                    placeholder: "28px xs input…",
+                    size: "xs",
+                    value: model.search,
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children("Input plain (borderless)"),
+                  h.div.class("hairline rounded-lg bg-surface-1 px-2.5").children(
+                    uiInput(h, {
+                      ariaLabel: "Plain input",
+                      className: "h-8 text-ui",
+                      onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
+                      placeholder: "Borderless input…",
+                      value: model.search,
+                      variant: "plain",
+                    }),
+                  ),
+                ),
+              ),
               h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-3").children(
                 h.div.class("flex flex-col gap-1.5").children(
                   h.span.class("text-ui font-medium").children("Native select (32px)"),
@@ -507,6 +548,17 @@ export const PrimitivesWorkbench = Html.component({
                       size: "sm",
                     }),
                     "Switch 22×14",
+                  ),
+                  h.label.class("flex items-center gap-2 text-ui").children(
+                    uiSwitch(h, {
+                      ariaLabel: "Unchecked switch (30x20)",
+                      checked: !model.switchDefault,
+                      id: "wb-switch-unchecked",
+                      onToggle: (checked) =>
+                        PrimitivesMsg.ToggledSwitchDefault({ checked: !checked }),
+                      size: "default",
+                    }),
+                    "Switch unchecked",
                   ),
                 ),
                 uiRadioGroup(h, {
@@ -820,7 +872,20 @@ export const DataDisplayWorkbench = Html.component({
               ),
             ),
           ),
+          uiCard(h, undefined, "sm").children(
+            uiCardHeader(h).children(
+              uiCardTitle(h).children("Compact card (size=sm)"),
+              uiCardDescription(h).children(
+                "Verifies 12px padding and 8px gap without cascade override.",
+              ),
+            ),
+          ),
           h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+            uiAlert(h, {
+              description: "Workspace defaults apply to all newly created campaigns.",
+              title: "Workspace defaults",
+              variant: "default",
+            }),
             uiAlert(h, {
               description: "All publishing queues are processing within SLA.",
               title: "Publishing operational",
@@ -830,6 +895,11 @@ export const DataDisplayWorkbench = Html.component({
               description: "Reconnect LinkedIn token before Dec 14 to keep auto-publishing active.",
               title: "Token expiring soon",
               variant: "warning",
+            }),
+            uiAlert(h, {
+              description: "Webhook endpoint returned HTTP 500 three times in a row.",
+              title: "Delivery failed",
+              variant: "destructive",
             }),
           ),
           uiSeparator(h, "horizontal"),
@@ -1268,6 +1338,8 @@ export const OverlaysWorkbench = Html.component({
                 uiContextMenu(h, {
                   items: [
                     { label: "Copy link", shortcut: "L", value: "copy" },
+                    { checked: true, label: "Pin to top", value: "pin" },
+                    { checked: false, label: "Mute thread", value: "mute" },
                     { label: "Move to draft", value: "draft" },
                     { destructive: true, label: "Delete", separatorBefore: true, value: "delete" },
                   ],
@@ -1296,6 +1368,19 @@ export const OverlaysWorkbench = Html.component({
                       { label: "Activity", value: "activity" },
                     ],
                     value: model.tab,
+                  }),
+                  uiTabs(h, {
+                    key: "wb-tabs-line",
+                    onChange: (value) => OverlaysMsg.ChangedTab({ value }),
+                    panel: (active) =>
+                      h.p.class("text-ui text-ink-muted").children(`Line tab: ${active}`),
+                    tabs: [
+                      { label: "Overview", value: "overview" },
+                      { count: 4, label: "Approvals", value: "approvals" },
+                      { label: "Activity", value: "activity" },
+                    ],
+                    value: model.tab,
+                    variant: "line",
                   }),
                   uiAccordion(h, {
                     items: [
@@ -1345,22 +1430,29 @@ export const OverlaysWorkbench = Html.component({
               title: "Workspace settings",
             }),
             uiDialog(h, {
-              content: h.div
-                .class("flex flex-col gap-4")
-                .children(
-                  h.p
-                    .class("text-ui-lg text-ink-muted")
-                    .children(
-                      "Draft multi-channel post copy, attach media, and pick a schedule slot.",
-                    ),
-                  h.div
-                    .class("flex flex-wrap items-center gap-1.5")
-                    .children(
-                      uiFilterChip(h, { label: "Status", tone: "brand", value: "Scheduled" }),
-                      uiFilterChip(h, { label: "Channel", value: "LinkedIn" }),
-                      uiFilterChip(h, { label: "Tag", tone: "success", value: "Launch" }),
-                    ),
-                ),
+              content: h.div.class("flex flex-col gap-4").children(
+                uiInput(h, {
+                  ariaLabel: "Post title",
+                  autoFocus: true,
+                  className: "text-ui-lg font-medium",
+                  onUpdate: (query) => OverlaysMsg.ChangedCommandQuery({ query }),
+                  placeholder: "Post title…",
+                  value: model.commandQuery,
+                  variant: "plain",
+                }),
+                h.p
+                  .class("text-ui-lg text-ink-muted")
+                  .children(
+                    "Draft multi-channel post copy, attach media, and pick a schedule slot.",
+                  ),
+                h.div
+                  .class("flex flex-wrap items-center gap-1.5")
+                  .children(
+                    uiFilterChip(h, { label: "Status", tone: "brand", value: "Scheduled" }),
+                    uiFilterChip(h, { label: "Channel", value: "LinkedIn" }),
+                    uiFilterChip(h, { label: "Tag", tone: "success", value: "Launch" }),
+                  ),
+              ),
               footer: [
                 h.label
                   .class("mr-auto flex items-center gap-2 text-ui-xs text-ink-tertiary")
@@ -1473,6 +1565,11 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
   composerDialogOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedComposerDialog()],
+    props: {},
+  },
+  contextMenuOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedContextMenu()],
     props: {},
   },
   datePickerOpen: {

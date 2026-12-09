@@ -70,7 +70,7 @@ export const uiInspectorPane = <Msg, R = never>(
     })
     .class(
       cx(
-        "flex min-h-0 w-full shrink-0 flex-col hairline-t bg-surface-1 lg:w-96 lg:border-t-0 lg:hairline-l",
+        "flex min-h-0 w-full shrink-0 flex-col hairline-t bg-surface-1 lg:w-95 lg:border-t-0 lg:hairline-l",
         options.className,
       ),
     )

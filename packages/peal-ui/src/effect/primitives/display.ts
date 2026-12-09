@@ -167,7 +167,7 @@ export const uiCopyButton = <Msg>(
       })
       .class(
         cx(
-          "hairline inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-[background-color,color] duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-1 focus-visible:ring-brand-focus/40",
+          "hairline inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-[background-color,color] duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-1 focus-visible:ring-brand-focus",
           options.className,
         ),
       ),

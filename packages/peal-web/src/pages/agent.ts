@@ -989,16 +989,16 @@ export const AgentPage = Html.component({
           .children(
             uiInput(h, {
               ariaLabel: tr.t("Agent.composerLabel"),
-              className:
-                "h-8 flex-1 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0",
+              className: "h-8 flex-1 text-ui",
               onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
               placeholder: isCompact ? tr.t("Agent.panelPlaceholder") : tr.t("Agent.placeholder"),
               type: "text",
               value: model.prompt,
+              variant: "plain",
             }),
             uiButton(h, {
               ariaLabel: tr.t("Agent.send"),
-              className: "size-6 shrink-0 p-0",
+              className: "shrink-0",
               corners: "round",
               disabled: model.sending || !canSubmit,
               size: "icon-xs",
