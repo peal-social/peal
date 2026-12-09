@@ -43,7 +43,10 @@ export interface ServedApi {
  * a session ended stops a live read within a minute. Calls are judged on
  * every request, which this changes nothing for.
  */
-export const SessionLive = (apis: ReadonlyArray<ServedApi>) =>
+export const SessionLive = (
+  apis: ReadonlyArray<ServedApi>,
+  staffApis: ReadonlyArray<ServedApi> = [],
+) =>
   Layer.effect(
     Session,
     Effect.gen(function* () {
@@ -54,9 +57,15 @@ export const SessionLive = (apis: ReadonlyArray<ServedApi>) =>
       const reads = new Set<unknown>(
         apis.flatMap((api) => [...api.group.requests.values()].filter((rpc) => !commands.has(rpc))),
       );
+      const staffRpcs = new Set<unknown>(
+        staffApis.flatMap((api) => [...api.group.requests.values()]),
+      );
       return (effect, { headers, rpc }) =>
         Effect.gen(function* () {
-          const actor = yield* authenticator.authenticate(headers, { write: !reads.has(rpc) });
+          const actor = yield* authenticator.authenticate(headers, {
+            write: !reads.has(rpc),
+            staff: staffRpcs.has(rpc),
+          });
           yield* Domain.setExpiry((yield* Clock.currentTimeMillis) + liveVerdictMillis);
           const sessionId = Option.getOrUndefined(parsePostHogSessionId(headers));
           const transportSurface = Option.getOrUndefined(Headers.get(headers, surfaceHeader));

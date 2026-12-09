@@ -23,7 +23,16 @@ import { hostLegal } from "../src/Legal/LegalLive.ts";
 import { LegalMemoryStores } from "../src/Legal/Stores.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
-import { browser, join, keyOf, openWorkspace, origin, type Person, signUp } from "./accounts.ts";
+import {
+  browser,
+  join,
+  keyOf,
+  openWorkspace,
+  origin,
+  type Person,
+  signUp,
+  slugOf,
+} from "./accounts.ts";
 import { databaseMissing, databaseUrl, unique } from "./stores/support.ts";
 import { actingAs, ports } from "./support.ts";
 
@@ -515,6 +524,33 @@ for (const [name, auth, available] of auths) {
       );
 
       it.live(
+        "staff in their own session act as a person on member APIs: they can create and list workspaces",
+        () =>
+          Effect.gen(function* () {
+            const desk = yield* signUp(`staff-ws-${unique()}`);
+            yield* updateUser(desk.userId, { role: "admin" });
+            const workspace = ws();
+            const { client, headers } = yield* access(desk);
+            yield* client.CreateWorkspace(
+              {
+                workspaceId: WorkspaceId.make(workspace),
+                name: "Staff Workspace",
+                slug: slugOf(workspace),
+              },
+              { headers, consistency: "strong" },
+            );
+            const listed = yield* client.Workspaces({}, { headers });
+            assert.deepStrictEqual(
+              listed.workspaces.map((w) => ({ workspaceId: w.workspaceId, role: w.role })),
+              [{ workspaceId: WorkspaceId.make(workspace), role: "owner" }],
+            );
+            // Staff routes still authenticate the same session as Staff.
+            const health = yield* call(HttpClientRequest.get("/staff/health"), browser(desk));
+            assert.strictEqual(health.status, 200);
+          }).pipe(Effect.provide(served(auth()))),
+      );
+
+      it.live(
         "staff holding several roles are staff, and the legal role among them makes them an officer",
         () =>
           Effect.gen(function* () {
@@ -531,13 +567,23 @@ for (const [name, auth, available] of auths) {
             );
             assert.notStrictEqual(disabled.status, 401);
             assert.notStrictEqual(disabled.status, 403);
-            const actor = yield* Effect.gen(function* () {
+            const [staffActor, personActor] = yield* Effect.gen(function* () {
               const authenticator = yield* Authenticator;
-              return yield* authenticator.authenticate(Headers.fromInput(browser(officer)), {
-                write: false,
-              });
+              const headers = Headers.fromInput(browser(officer));
+              return [
+                yield* authenticator.authenticate(headers, { write: false, staff: true }),
+                yield* authenticator.authenticate(headers, { write: false }),
+              ] as const;
             }).pipe(Effect.provide(AuthenticatorLive));
-            assert.deepStrictEqual(actor, { _tag: "Staff", staffId: UserId.make(officer.userId) });
+            assert.deepStrictEqual(staffActor, {
+              _tag: "Staff",
+              staffId: UserId.make(officer.userId),
+            });
+            assert.deepStrictEqual(personActor, {
+              _tag: "Person",
+              userId: UserId.make(officer.userId),
+              via: { _tag: "Session", secondFactor: false },
+            });
             // The legal model's Officer, over the same Better Auth, answers them.
             const auth = yield* Auth;
             const legal = hostLegal(
@@ -549,7 +595,7 @@ for (const [name, auth, available] of auths) {
                 Domain.protocolInProcess,
                 Layer.build,
                 Effect.flatMap((protocol) => Effect.provide(LegalStaffApi.client, protocol)),
-                Effect.provide(actingAs(actor)),
+                Effect.provide(actingAs(staffActor)),
               );
               return yield* client.Standing({});
             }).pipe(Effect.scoped, Effect.provide(legal));

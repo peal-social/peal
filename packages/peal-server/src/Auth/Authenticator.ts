@@ -79,14 +79,18 @@ export class Authenticator extends Context.Service<
      * fresh from storage, never from a cookie cache. `write` says the
      * request changes something: a cookie then needs a trusted `Origin`.
      * A cookie read that names an origin, or opens a WebSocket, needs a
-     * trusted one too. A workspace the request names that does not exist,
+     * trusted one too. `staff` says the request reaches a staff surface:
+     * only then does a staff member naming no workspace act as `Staff`
+     * (with their second step when the server requires it); everywhere
+     * else they act as a `Person`, so they can list and create their own
+     * workspaces. A workspace the request names that does not exist,
      * or that the caller is not in, is WorkspaceNotFound either way; a
      * member whose account lacks the second step the workspace (or, for
-     * staff, the server) requires is SecondStepRequired.
+     * staff on a staff surface, the server) requires is SecondStepRequired.
      */
     readonly authenticate: (
       headers: Headers.Headers,
-      options: { readonly write: boolean },
+      options: { readonly write: boolean; readonly staff?: boolean | undefined },
     ) => Effect.Effect<Actor, Refusal>;
     /**
      * The partner key a request presents, for the partner's own routes:
@@ -351,6 +355,7 @@ export const AuthenticatorLive = Layer.effect(
     const byCookie = Effect.fn("Peal.authenticate.session")(function* (
       headers: Headers.Headers,
       write: boolean,
+      staff: boolean,
     ) {
       const origin = headers["origin"];
       const opensSocket = headers["upgrade"]?.toLowerCase() === "websocket";
@@ -379,9 +384,9 @@ export const AuthenticatorLive = Layer.effect(
       const userId = UserId.make(session.user.id);
       const named = headers[workspaceHeader];
       if (named === undefined || named === "") {
-        // Staff in their own session, when they name no workspace; with
-        // PEAL_STAFF_TWO_STEP, only with their second step on.
-        if (holdsStaffRole(user.role) && !impersonatedBy) {
+        // Staff in their own session on a staff surface, when they name no
+        // workspace; with PEAL_STAFF_TWO_STEP, only with their second step on.
+        if (staff && holdsStaffRole(user.role) && !impersonatedBy) {
           if (auth.settings.staffTwoStep && !secondFactor) return yield* secondStep;
           return { _tag: "Staff", staffId: userId } satisfies Actor;
         }
@@ -396,7 +401,7 @@ export const AuthenticatorLive = Layer.effect(
     });
 
     return {
-      authenticate: (headers, { write }) => {
+      authenticate: (headers, { write, staff = false }) => {
         const presented = presentedBy(headers);
         switch (presented._tag) {
           case "Bearer": {
@@ -408,7 +413,7 @@ export const AuthenticatorLive = Layer.effect(
             return byAccessToken(presented.token, named, headers[surfaceHeader]);
           }
           case "Cookie":
-            return byCookie(headers, write);
+            return byCookie(headers, write, staff);
           case "None":
             return refused;
         }
