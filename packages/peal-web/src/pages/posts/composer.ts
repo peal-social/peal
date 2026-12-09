@@ -2645,7 +2645,11 @@ export const PostComposerPage = Html.component({
                     id: "composer-default-signatures",
                     onToggle: (enabled) => ComposerMsg.ToggledDefaultSignatures({ enabled }),
                   }),
-                  h.span(tr.t("Signatures.addDefault")),
+                  h.span(
+                    tr.t("Signatures.addDefault", {
+                      count: Math.max(1, model.selectedChannels.length),
+                    }),
+                  ),
                 ),
             ),
             h.p
@@ -2754,6 +2758,7 @@ export const PostComposerPage = Html.component({
                   h.p.class("text-ink-tertiary").children(
                     tr.t("Posts.Composer.publishNowSkipped", {
                       channels: where.skipped.join(", "),
+                      count: where.skipped.length,
                     }),
                   ),
               );

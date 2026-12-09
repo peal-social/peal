@@ -1,10 +1,11 @@
 // Keeps packages/peal-web/messages/en.json and fr.json in exact key and ICU
 // argument parity so translations never drift silently.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 
 const messagesDir = path.join(import.meta.dirname, "../messages");
+const srcDir = path.join(import.meta.dirname, "../src");
 
 const flatten = (
   value: unknown,
@@ -89,6 +90,141 @@ const icuArgumentsOf = (message: string): ReadonlyArray<string> => {
   return [...args].toSorted();
 };
 
+/**
+ * Extracts only top-level ICU placeholder names (ignoring placeholders that
+ * appear solely inside conditional `select` / `plural` branches).
+ */
+const topLevelIcuArgumentsOf = (message: string): ReadonlyArray<string> => {
+  const args = new Set<string>();
+  let i = 0;
+
+  while (i < message.length) {
+    if (message[i] === "'" && (message[i + 1] === "{" || message[i + 1] === "}")) {
+      i += 2;
+      while (i < message.length && message[i] !== "'") i += 1;
+      i += 1;
+      continue;
+    }
+    if (message[i] !== "{") {
+      i += 1;
+      continue;
+    }
+
+    let depth = 1;
+    let j = i + 1;
+    while (j < message.length && depth > 0) {
+      if (message[j] === "{") depth += 1;
+      else if (message[j] === "}") depth -= 1;
+      j += 1;
+    }
+    const inner = message.slice(i + 1, j - 1);
+    const argMatch = /^\s*(?<name>[a-zA-Z0-9_]+)\s*(?:,|$)/u.exec(inner);
+
+    if (argMatch?.groups?.["name"]) {
+      args.add(argMatch.groups["name"]);
+    }
+
+    i = j;
+  }
+
+  return [...args].toSorted();
+};
+
+const listTsFiles = (dir: string, out: Array<string> = []): Array<string> => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      listTsFiles(full, out);
+    } else if (entry.name.endsWith(".ts")) {
+      out.push(full);
+    }
+  }
+  return out;
+};
+
+/**
+ * Extracts top-level property keys from an inline object literal starting at
+ * `openBraceIdx`, returning `null` if a spread property makes keys dynamic.
+ */
+const extractObjectLiteralKeys = (
+  source: string,
+  openBraceIdx: number,
+): ReadonlyArray<string> | null => {
+  let i = openBraceIdx + 1;
+  const keys: Array<string> = [];
+  let depth = 1;
+  let expectingKey = true;
+
+  while (i < source.length && depth > 0) {
+    const ch = source[i];
+    if (ch === "/" && source[i + 1] === "/") {
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      if (depth === 1 && expectingKey) {
+        let j = i + 1;
+        while (j < source.length && source[j] !== quote) {
+          j += source[j] === "\\" ? 2 : 1;
+        }
+        keys.push(source.slice(i + 1, j));
+        expectingKey = false;
+        i = j + 1;
+        continue;
+      }
+      i += 1;
+      while (i < source.length && source[i] !== quote) {
+        i += source[i] === "\\" ? 2 : 1;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" || ch === ")" || ch === "]") {
+      depth -= 1;
+      i += 1;
+      continue;
+    }
+    if (depth === 1) {
+      if (ch === ",") {
+        expectingKey = true;
+        i += 1;
+        continue;
+      }
+      if (expectingKey && ch !== undefined) {
+        if (/\s/u.test(ch)) {
+          i += 1;
+          continue;
+        }
+        if (source.slice(i, i + 3) === "...") {
+          return null;
+        }
+        const idMatch = /^[A-Za-z_$][A-Za-z0-9_$]*/u.exec(source.slice(i));
+        if (idMatch !== null) {
+          keys.push(idMatch[0]);
+          expectingKey = false;
+          i += idMatch[0].length;
+          continue;
+        }
+      }
+    }
+    i += 1;
+  }
+
+  return keys;
+};
+
 // Keys where one locale legitimately omits a grammatical-plural-only argument
 // needed by the other locale's grammar.
 const allowedFrOmittedArgs: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -135,6 +271,62 @@ describe("peal-web i18n message parity", () => {
       for (const [key, value] of Object.entries(dict)) {
         if (pricePattern.test(value)) {
           violations.push(`${locale}:${key} = ${value}`);
+        }
+      }
+    }
+
+    expect(violations).toStrictEqual([]);
+  });
+
+  it("validates every literal translator .t() call in src references an existing key and supplies required ICU parameters", () => {
+    const violations: Array<string> = [];
+    const callPattern = /(?:\b(?:tr|translator)|\))\.t\(\s*(?:"([^"]+)"|'([^']+)')\s*(,|\))/gu;
+
+    for (const file of listTsFiles(srcDir)) {
+      const source = readFileSync(file, "utf8");
+      const rel = path.relative(path.join(srcDir, ".."), file);
+
+      for (const match of source.matchAll(callPattern)) {
+        const key = match[1] ?? match[2];
+        const separator = match[3];
+        if (key === undefined) continue;
+
+        const line = source.slice(0, match.index).split("\n").length;
+        const enMsg = en[key];
+        const frMsg = fr[key];
+
+        if (enMsg === undefined) {
+          violations.push(`${rel}:${String(line)} missing key "${key}"`);
+          continue;
+        }
+
+        const required = new Set([
+          ...topLevelIcuArgumentsOf(enMsg),
+          ...(frMsg !== undefined ? topLevelIcuArgumentsOf(frMsg) : []),
+        ]);
+        if (required.size === 0) continue;
+
+        if (separator === ")") {
+          violations.push(
+            `${rel}:${String(line)} "${key}" missing required params [${[...required].join(", ")}]`,
+          );
+          continue;
+        }
+
+        let pos = match.index + match[0].length;
+        while (pos < source.length && /\s/u.test(source[pos] ?? "")) pos += 1;
+
+        if (source[pos] === "{") {
+          const provided = extractObjectLiteralKeys(source, pos);
+          if (provided !== null) {
+            const providedSet = new Set(provided);
+            const missing = [...required].filter((name) => !providedSet.has(name));
+            if (missing.length > 0) {
+              violations.push(
+                `${rel}:${String(line)} "${key}" missing params [${missing.join(", ")}]`,
+              );
+            }
+          }
         }
       }
     }

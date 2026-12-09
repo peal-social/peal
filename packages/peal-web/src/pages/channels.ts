@@ -573,7 +573,7 @@ export const ChannelsPage = Html.component({
         cancelLabel: tr.t("ChannelsPage.cancel"),
         confirmLabel: tr.t("ChannelsPage.disconnect"),
         description: tr.t("ChannelsPage.disconnectDescription", {
-          channel: disconnectTarget !== null ? channelTitle(disconnectTarget) : "",
+          platform: disconnectTarget?.platform ?? "",
         }),
         destructive: true,
         key: "channel-disconnect-confirm",
@@ -581,7 +581,7 @@ export const ChannelsPage = Html.component({
         onConfirm: () => ChannelsMsg.ClickedConfirmDisconnect(),
         open: model.confirmDisconnectId !== null,
         title: tr.t("ChannelsPage.disconnectTitle", {
-          channel: disconnectTarget !== null ? channelTitle(disconnectTarget) : "",
+          handle: disconnectTarget !== null ? channelTitle(disconnectTarget) : "",
         }),
       }),
     );
