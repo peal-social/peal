@@ -40,52 +40,16 @@ runs:
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
         bun-version-file: .bun-version
-    # Exact pinned Bun canary (required for `bun test`'s Vitest 5 compat:
-    # TestContext, TestRunner, --timings). Installed beside stable Bun at
-    # /usr/local/bin/bun-canary so `bun install` always uses stable .bun-version.
-    - if: inputs.bun-canary == 'true'
-      id: bun-canary-cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.cache/bun-canary
-        key: bun-canary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-canary-version') }}
-    - if: inputs.bun-canary == 'true'
-      name: Install pinned Bun canary
-      shell: bash
-      env:
-        BUN_CANARY_SHA256_ARM64: f33ef0f28482eaba4a1544cff970e9adac457cd4e2a90b9cdaef1bc42e560af7
-        BUN_CANARY_SHA256_X64: f3b6d67fa8cc100028bf6163a91d56e3c412c4b22c5de23915aadcb30bee8ce8
-        BUN_CANARY_VERSION: 1.4.5-canary.20261203.1
-        RUNNER_ARCH: ${{ runner.arch }}
-      run: |
-        bin_dir="$HOME/.cache/bun-canary/bin"
-        if [ ! -x "$bin_dir/bun" ] || [ "$(cat "$HOME/.cache/bun-canary/version" 2>/dev/null || true)" != "$BUN_CANARY_VERSION" ]; then
-          mkdir -p "$bin_dir"
-          if [ "$RUNNER_ARCH" = "ARM64" ]; then
-            pkg="bun-linux-aarch64"
-            sha="$BUN_CANARY_SHA256_ARM64"
-          else
-            pkg="bun-linux-x64"
-            sha="$BUN_CANARY_SHA256_X64"
-          fi
-          tarball="$RUNNER_TEMP/${pkg}-${BUN_CANARY_VERSION}.tgz"
-          curl --fail --silent --show-error --location --connect-timeout 15 --max-time 60 --output "$tarball" \
-            "https://registry.npmjs.org/@oven/${pkg}/-/${pkg}-${BUN_CANARY_VERSION}.tgz"
-          echo "$sha  $tarball" | sha256sum --check --strict
-          tar --extract --gzip --file "$tarball" --directory "$bin_dir" --strip-components=2 package/bin/bun
-          chmod +x "$bin_dir/bun"
-          printf '%s\n' "$BUN_CANARY_VERSION" > "$HOME/.cache/bun-canary/version"
-        fi
-        sudo install -m 0755 "$bin_dir/bun" /usr/local/bin/bun-canary
     # Seeded on every push to main (nx-cache.yml): root node_modules (including
-    # effect-tsgo patches) is packed as a single SquashFS image and mounted via
-    # OverlayFS alongside a small tar of workspace node_modules symlinks,
-    # avoiding 30-55s of single-threaded tar extraction across ~60k files.
+    # effect-tsgo patches and the pinned Bun canary binary) is packed as a
+    # single SquashFS image and mounted via OverlayFS alongside a small tar of
+    # workspace node_modules symlinks, avoiding 30-55s of single-threaded tar
+    # extraction across ~60k files and a separate bun-canary cache restore.
     - id: node-modules
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/nm-sqsh
-        key: nm-sqsh-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+        key: nm-sqsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', '.bun-canary-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
     - if: steps.node-modules.outputs.cache-hit == 'true'
       name: Mount SquashFS node_modules and restore workspace links
       shell: bash
@@ -103,8 +67,44 @@ runs:
         key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-cache-${{ runner.os }}-${{ runner.arch }}-
     - if: steps.node-modules.outputs.cache-hit != 'true'
-      run: bun install --frozen-lockfile --prefer-offline --network-concurrency=16
+      name: Install dependencies (cache miss fallback)
+      run: |
+        bun install --frozen-lockfile --prefer-offline --network-concurrency=16 \
+          || bun install --frozen-lockfile --prefer-offline --network-concurrency=16
       shell: bash
+    # Exact pinned Bun canary (required for `bun test`'s Vitest 5 compat:
+    # TestContext, TestRunner, --timings). Packed inside nm-sqsh-v2 under
+    # node_modules/.cache/bun-canary/ so test shards symlink it in milliseconds
+    # without a separate cache restore; downloads with SHA-256 verification on
+    # a cold cache miss (and in nx-cache.yml before mksquashfs runs).
+    - if: inputs.bun-canary == 'true'
+      name: Install pinned Bun canary
+      shell: bash
+      env:
+        BUN_CANARY_SHA256_ARM64: f33ef0f28482eaba4a1544cff970e9adac457cd4e2a90b9cdaef1bc42e560af7
+        BUN_CANARY_SHA256_X64: f3b6d67fa8cc100028bf6163a91d56e3c412c4b22c5de23915aadcb30bee8ce8
+        BUN_CANARY_VERSION: 1.4.5-canary.20261203.1
+        RUNNER_ARCH: ${{ runner.arch }}
+      run: |
+        bin_dir="$PWD/node_modules/.cache/bun-canary"
+        if [ ! -x "$bin_dir/bun" ] || [ "$(cat "$bin_dir/version" 2>/dev/null || true)" != "$BUN_CANARY_VERSION" ]; then
+          mkdir -p "$bin_dir"
+          if [ "$RUNNER_ARCH" = "ARM64" ]; then
+            pkg="bun-linux-aarch64"
+            sha="$BUN_CANARY_SHA256_ARM64"
+          else
+            pkg="bun-linux-x64"
+            sha="$BUN_CANARY_SHA256_X64"
+          fi
+          tarball="$RUNNER_TEMP/${pkg}-${BUN_CANARY_VERSION}.tgz"
+          curl --fail --silent --show-error --location --connect-timeout 15 --max-time 60 --output "$tarball" \
+            "https://registry.npmjs.org/@oven/${pkg}/-/${pkg}-${BUN_CANARY_VERSION}.tgz"
+          echo "$sha  $tarball" | sha256sum --check --strict
+          tar --extract --gzip --file "$tarball" --directory "$bin_dir" --strip-components=2 package/bin/bun
+          chmod +x "$bin_dir/bun"
+          printf '%s\n' "$BUN_CANARY_VERSION" > "$bin_dir/version"
+        fi
+        sudo ln -sf "$bin_dir/bun" /usr/local/bin/bun-canary
     # Nx hashes every input of a cached target, so an entry restored from an
     # earlier commit is reused only where nothing it reads has changed. Tests
     # are never cached (nx.json). Nx reuses only the entries its database in

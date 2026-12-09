@@ -42,12 +42,7 @@ jobs:
         with:
           bun-canary: "true"
           node: "false"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        continue-on-error: true
-        with:
-          path: ~/.cache/bun-canary
-          key: bun-canary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-canary-version') }}
-      - name: Pack node_modules as SquashFS + workspace links
+      - name: Pack node_modules and bun-canary as SquashFS + workspace links
         run: |
           if [ ! -f "$HOME/.cache/nm-sqsh/nm.sqsh" ]; then
             command -v mksquashfs >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq squashfs-tools; }
@@ -59,7 +54,7 @@ jobs:
         continue-on-error: true
         with:
           path: ~/.cache/nm-sqsh
-          key: nm-sqsh-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+          key: nm-sqsh-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', '.bun-canary-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:

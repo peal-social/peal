@@ -876,11 +876,28 @@ jobs:
         env:
           CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
           CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
+      # Overlap the ~500 MB n8nio/n8n image pull with workspace/cache setup so
+      # peal-n8n:e2e starts with the image already cached in dockerd.
+      - if: steps.plan.outputs.n8n == 'true'
+        name: Pre-pull n8n image
+        run: |
+          img="$(bun -e 'const s = await Bun.file("packages/peal-n8n/e2e/runtime.mts").text(); const m = s.match(/n8nio\/n8n:[^\s"'\'']+/); if (!m) process.exit(1); console.log(m[0]);')"
+          nohup docker pull --quiet "$img" </dev/null >"$RUNNER_TEMP/n8n-pull.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/n8n-pull.pid"
       - if: steps.plan.outputs.n8n == 'true'
         uses: ./.github/actions/setup
         with:
           bun: "false"
           nx-cache: build
+      - if: steps.plan.outputs.n8n == 'true'
+        name: Wait for n8n image pull
+        run: |
+          if [ -f "$RUNNER_TEMP/n8n-pull.pid" ]; then
+            pid="$(cat "$RUNNER_TEMP/n8n-pull.pid")"
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 0.25
+            done
+          fi
       - if: steps.plan.outputs.n8n == 'true'
         run: bun scripts/ci-budget.ts --job="n8n" --budget=75 -- bun nx run peal-n8n:e2e
 
