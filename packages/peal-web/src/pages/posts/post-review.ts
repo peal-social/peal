@@ -235,7 +235,18 @@ const PostReviewMsg = UiSchema.TaggedEnum({
   SubmittedComment: {},
 });
 
-const createReviewLinkCmd = Command.make(
+const reviewLinkOrigin = (): string =>
+  typeof globalThis.location === "undefined" || globalThis.location.origin === "null"
+    ? ""
+    : globalThis.location.origin;
+
+export const reviewLinkUrl = (
+  locale: "en" | "fr",
+  token: Redacted.Redacted<string>,
+  origin = reviewLinkOrigin(),
+): string => `${origin}${localizePath("/review", locale)}#${Redacted.value(token)}`;
+
+export const createReviewLinkCmd = Command.make(
   "PostReview/CreateLink",
   {
     args: Schema.Struct({
@@ -283,13 +294,13 @@ const createReviewLinkCmd = Command.make(
   },
 );
 
-const invalidateLinksCmd = Command.make(
+export const invalidateLinksCmd = Command.make(
   "PostReview/InvalidateLinks",
   { args: Schema.Struct({ postId: Schema.String }) },
   ({ postId }) => PublishingUI.PostLinkList.invalidate({ key: PostId.make(postId) }),
 );
 
-const copyReviewUrlCmd = Command.make(
+export const copyReviewUrlCmd = Command.make(
   "PostReview/CopyUrl",
   { args: Schema.Struct({ url: Schema.String }) },
   ({ url }) =>
@@ -371,8 +382,7 @@ export const PostReviewSection = Html.component({
         return $.model;
       }
 
-      const origin = typeof globalThis.location === "undefined" ? "" : globalThis.location.origin;
-      const href = `${origin}${localizePath("/review", $.props.locale)}#${Redacted.value($.model.madeLink.token)}`;
+      const href = reviewLinkUrl($.props.locale, $.model.madeLink.token);
 
       return $.run(
         copyReviewUrlCmd.make({ url: href }).pipe(Command.asNoop),
@@ -497,9 +507,7 @@ export const PostReviewSection = Html.component({
                 h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                   h.code
                     .class("truncate font-mono text-ui-xs text-foreground")
-                    .children(
-                      `${localizePath("/review", h.props.locale)}#${Redacted.value(model.madeLink.token)}`,
-                    ),
+                    .children(reviewLinkUrl(h.props.locale, model.madeLink.token)),
                   uiButton(h, {
                     onPress: PostReviewMsg.ClickedCopyMadeLink(),
                     size: "xs",

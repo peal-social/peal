@@ -190,6 +190,50 @@ describe("ReviewPage & ReviewVisitView", () => {
       assert.strictEqual(submitted[0]?.text, "Ready to ship!");
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
+
+  it("shows the missing-token message and localized review page title when opened without a #token fragment", async () => {
+    await Effect.gen(function* () {
+      const layer = Layer.mergeAll(
+        ReviewVisitorUI.Visit.toLayer(Effect.succeed(unexpected)),
+        ReviewVisitorUI.AddVisitorComment.toLayer(Effect.succeed(unexpected)),
+        ReviewVisitorUI.DecideThroughLink.toLayer(Effect.succeed(unexpected)),
+        Layer.succeed(NewEntitySuffix, Effect.succeed("synthetic_0001")),
+        ReadRouterHashCommand.layer.pipe(
+          Layer.provide(Router.static({ routes: AppRoute, url: "/review" })),
+        ),
+      ).pipe(Layer.provideMerge(Query.layer()));
+
+      const enPlay = yield* HtmlPlay.make(Component.provide(ReviewPage, layer), {
+        initialLinkId: null,
+        locale: "en",
+      });
+
+      yield* enPlay.expect(Locator.text("Review a post")).toExist();
+      yield* enPlay.expect(Locator.text("This link is incomplete")).toExist();
+      yield* enPlay
+        .expect(
+          Locator.text(
+            "Open the whole link you were sent: its end, after the # sign, is what opens the post.",
+          ),
+        )
+        .toExist();
+      yield* enPlay
+        .expect(
+          Locator.text(
+            "What each channel will receive. This is not how the platform will lay it out.",
+          ),
+        )
+        .toBeAbsent();
+
+      const frPlay = yield* HtmlPlay.make(Component.provide(ReviewPage, layer), {
+        initialLinkId: null,
+        locale: "fr",
+      });
+
+      yield* frPlay.expect(Locator.text("Relire une publication")).toExist();
+      yield* frPlay.expect(Locator.text("Ce lien est incomplet")).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
 });
 
 describe("PlatformConnectCallbackPage hosted connect-link frame", () => {
