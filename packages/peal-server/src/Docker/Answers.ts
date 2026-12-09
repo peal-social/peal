@@ -1,5 +1,7 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as HttpServerError from "effect/http/HttpServerError";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
@@ -105,30 +107,29 @@ export const answering = <E, R>(
       yield* Effect.annotateCurrentSpan(spanAttrs);
     }
     const started = yield* Clock.currentTimeMillis;
-    const response = yield* fetch.pipe(
+    const recordAndLog = (response: HttpServerResponse.HttpServerResponse) =>
+      Effect.gen(function* () {
+        const ended = yield* Clock.currentTimeMillis;
+        const durationMs = Math.max(0, ended - started);
+        yield* recordHttpRequest({
+          method: request.method,
+          rawPath: path,
+          status: response.status,
+          durationMs,
+        });
+        yield* logAnswer(request, response, durationMs, sessionId);
+      });
+    return yield* fetch.pipe(
       withCorrelation({
         ...(sessionId === undefined ? {} : { sessionId }),
         surface: productSurface,
       }),
-      Effect.tapCause(() =>
-        Effect.flatMap(Clock.currentTimeMillis, (ended) =>
-          recordHttpRequest({
-            method: request.method,
-            rawPath: path,
-            status: 500,
-            durationMs: Math.max(0, ended - started),
-          }),
-        ),
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit)
+          ? recordAndLog(exit.value)
+          : Effect.flatMap(HttpServerError.causeResponse(exit.cause), ([derived]) =>
+              recordAndLog(derived),
+            ),
       ),
     );
-    const ended = yield* Clock.currentTimeMillis;
-    const durationMs = Math.max(0, ended - started);
-    yield* recordHttpRequest({
-      method: request.method,
-      rawPath: path,
-      status: response.status,
-      durationMs,
-    });
-    yield* logAnswer(request, response, durationMs, sessionId);
-    return response;
   }).pipe(withStdoutLine);

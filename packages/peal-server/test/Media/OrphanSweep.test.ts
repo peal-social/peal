@@ -3,7 +3,9 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Scope from "effect/Scope";
 import {
   AssetIndex,
   type Listed as Status,
@@ -11,6 +13,7 @@ import {
 } from "peal-domain-media/Asset/AssetIndex";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { cronRuns } from "../../src/Jobs.ts";
 import { memoryFolderRecord } from "../../src/Media/FolderRecord.ts";
 import {
   type Listed,
@@ -20,6 +23,7 @@ import {
   orphanSweep,
   type SweepSettings,
 } from "../../src/Media/OrphanSweep.ts";
+import { runOrphanSweep } from "../../src/Media/OrphanSweepCron.ts";
 import { type Marker, memoryMarkerStore } from "../../src/Media/OwnerMarker.ts";
 import { OwnershipLive } from "../../src/Media/Ownership.ts";
 
@@ -195,5 +199,53 @@ describe("the orphan sweep", () => {
       assert.deepStrictEqual(yield* run, { swept: 0, bytes: 0, stopped: Option.none() });
       assert.deepStrictEqual(folder.keys(), ["media/ws-sweep/gone.png"]);
     }),
+  );
+
+  it.live(
+    "cron runner builds its scoped layer per run so the layer's scope stays open during sweep.run",
+    () =>
+      Effect.gen(function* () {
+        let runs = 0;
+        // Mirrors `sharedDrizzle`: captures the Layer's scope at build time and
+        // runs every operation under that scope; a closed scope fails with
+        // InterruptError.
+        const scopedSweep = Layer.effect(
+          OrphanSweep,
+          Effect.gen(function* () {
+            const scope = yield* Effect.scope;
+            return OrphanSweep.of({
+              run: Effect.sync(() => {
+                runs += 1;
+                return { swept: 0, bytes: 0, stopped: Option.none() };
+              }).pipe(Scope.provide(scope)),
+            });
+          }),
+        );
+        const okMetric = Metric.withAttributes(cronRuns, {
+          cron: "mediaOrphanSweep",
+          outcome: "ok",
+        });
+        const failedMetric = Metric.withAttributes(cronRuns, {
+          cron: "mediaOrphanSweep",
+          outcome: "failed",
+        });
+        const beforeOk = (yield* Metric.value(okMetric)).count;
+        const beforeFailed = (yield* Metric.value(failedMetric)).count;
+
+        const job = runOrphanSweep(scopedSweep);
+        yield* job;
+        yield* job;
+
+        assert.strictEqual(runs, 2);
+        assert.strictEqual((yield* Metric.value(okMetric)).count - beforeOk, 2);
+        assert.strictEqual((yield* Metric.value(failedMetric)).count - beforeFailed, 0);
+
+        const failing = Layer.succeed(
+          OrphanSweep,
+          OrphanSweep.of({ run: Effect.die(new Error("synthetic sweep failure")) }),
+        );
+        yield* runOrphanSweep(failing);
+        assert.strictEqual((yield* Metric.value(failedMetric)).count - beforeFailed, 1);
+      }),
   );
 });

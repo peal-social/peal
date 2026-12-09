@@ -1,9 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
+import * as References from "effect/References";
 import { answering } from "../src/Docker/Answers.ts";
 import { boundHttpMethod, httpRequestDuration, httpRequests } from "../src/HttpMetrics.ts";
 
@@ -48,7 +51,7 @@ describe("HTTP RED metrics", () => {
     }),
   );
 
-  it.effect("records status 500 on unhandled handler failures", () =>
+  it.effect("records status 500 and logs answered on unhandled handler defects", () =>
     Effect.gen(function* () {
       const attrs = {
         "http.request.method": "POST",
@@ -57,6 +60,12 @@ describe("HTTP RED metrics", () => {
         "peal.surface": "domain",
       } as const;
       const before = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs))).count;
+      const logged: Array<Readonly<Record<string, unknown>>> = [];
+      const collector = Logger.make(({ message, fiber }) => {
+        if (JSON.stringify(message).includes("answered")) {
+          logged.push(fiber.getRef(References.CurrentLogAnnotations));
+        }
+      });
 
       yield* Effect.exit(
         Effect.die(new Error("boom")).pipe(
@@ -68,12 +77,86 @@ describe("HTTP RED metrics", () => {
               "POST",
             ),
           ),
-          Effect.provideService(Logger.CurrentLoggers, new Set()),
+          Effect.provideService(Logger.CurrentLoggers, new Set([collector])),
         ),
       );
 
       const after = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs))).count;
       assert.strictEqual(after - before, 1);
+      assert.strictEqual(logged.at(-1)?.["http.status"], 500);
+    }),
+  );
+
+  it.effect("records 404 (not 500) on RouteNotFound and logs answered", () =>
+    Effect.gen(function* () {
+      const req = request("http://api.test/api/missing-route", "GET");
+      const attrs404 = {
+        "http.request.method": "GET",
+        "http.route": "/api/missing-route",
+        "http.response.status_code": "404",
+        "peal.surface": "internal",
+      } as const;
+      const attrs500 = { ...attrs404, "http.response.status_code": "500" } as const;
+      const before404 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs404))).count;
+      const before500 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs500))).count;
+      const logged: Array<Readonly<Record<string, unknown>>> = [];
+      const collector = Logger.make(({ message, fiber }) => {
+        if (JSON.stringify(message).includes("answered")) {
+          logged.push(fiber.getRef(References.CurrentLogAnnotations));
+        }
+      });
+
+      const routeNotFound = new HttpServerError.HttpServerError({
+        reason: new HttpServerError.RouteNotFound({ request: req }),
+      });
+      yield* Effect.fail(routeNotFound).pipe(
+        answering,
+        Effect.provideService(HttpServerRequest.HttpServerRequest, req),
+        Effect.provideService(Logger.CurrentLoggers, new Set([collector])),
+        Effect.exit,
+      );
+
+      const after404 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs404))).count;
+      const after500 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs500))).count;
+      assert.strictEqual(after404 - before404, 1);
+      assert.strictEqual(after500 - before500, 0);
+      assert.strictEqual(logged.at(-1)?.["http.status"], 404);
+    }),
+  );
+
+  it.effect("records 499 (not 500) on client-aborted requests and logs answered", () =>
+    Effect.gen(function* () {
+      const req = request("http://api.test/rpc/access", "POST");
+      const attrs499 = {
+        "http.request.method": "POST",
+        "http.route": "/rpc/access",
+        "http.response.status_code": "499",
+        "peal.surface": "domain",
+      } as const;
+      const attrs500 = { ...attrs499, "http.response.status_code": "500" } as const;
+      const before499 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs499))).count;
+      const before500 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs500))).count;
+      const logged: Array<Readonly<Record<string, unknown>>> = [];
+      const collector = Logger.make(({ message, fiber }) => {
+        if (JSON.stringify(message).includes("answered")) {
+          logged.push(fiber.getRef(References.CurrentLogAnnotations));
+        }
+      });
+
+      const clientAbort = Cause.annotate(Cause.interrupt(), HttpServerError.ClientAbort.annotation);
+      yield* clientAbort.pipe(
+        Effect.failCause,
+        answering,
+        Effect.provideService(HttpServerRequest.HttpServerRequest, req),
+        Effect.provideService(Logger.CurrentLoggers, new Set([collector])),
+        Effect.exit,
+      );
+
+      const after499 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs499))).count;
+      const after500 = (yield* Metric.value(Metric.withAttributes(httpRequests, attrs500))).count;
+      assert.strictEqual(after499 - before499, 1);
+      assert.strictEqual(after500 - before500, 0);
+      assert.strictEqual(logged.at(-1)?.["http.status"], 499);
     }),
   );
 
