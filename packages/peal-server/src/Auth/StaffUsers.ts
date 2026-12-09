@@ -37,7 +37,7 @@ const staffOnly = <E, R>(read: Effect.Effect<HttpServerResponse.HttpServerRespon
     const request = yield* HttpServerRequest;
     const authenticator = yield* Authenticator;
     const actor = yield* authenticator
-      .authenticate(request.headers, { write: false })
+      .authenticate(request.headers, { write: false, staff: true })
       .pipe(Effect.option);
     if (actor._tag === "None") return answer(401, { _tag: "Unauthorized" });
     if (actor.value._tag !== "Staff") return answer(403, { _tag: "StaffOnly" });

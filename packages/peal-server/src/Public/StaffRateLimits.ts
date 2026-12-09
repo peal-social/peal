@@ -52,7 +52,9 @@ const staffOf = (write: boolean) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
     const authenticator = yield* Authenticator;
-    const actor = yield* authenticator.authenticate(request.headers, { write }).pipe(Effect.option);
+    const actor = yield* authenticator
+      .authenticate(request.headers, { write, staff: true })
+      .pipe(Effect.option);
     if (actor._tag === "None") return Result.fail(answer(401, { _tag: "Unauthorized" }));
     if (actor.value._tag !== "Staff") return Result.fail(answer(403, { _tag: "StaffOnly" }));
     const staffId: string = actor.value.staffId;

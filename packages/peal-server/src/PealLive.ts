@@ -198,6 +198,17 @@ const socialAccountsModel = SocialAccounts.layer(SocialAccountsHandlers);
 const mediaModel = Media.layer(MediaHandlers);
 const publishingModel = Publishing.layer(PublishingHandlers);
 
+/** Every staff Api the session judges as a staff surface. */
+export const staffApis = [
+  ShortLinksStaffApi,
+  AuditLogsStaffApi,
+  AccessStaffApi,
+  BillingStaffApi,
+  PublishingStaffApi,
+  webhooksApis.staff,
+  LegalStaffApi,
+] as const;
+
 /**
  * Every Api the session judges: their views and queries are reads, anything
  * else a change. A new model's Apis join it. No `-internal` Api is served,
@@ -206,30 +217,24 @@ const publishingModel = Publishing.layer(PublishingHandlers);
  */
 export const servedApis = [
   ShortLinksApi,
-  ShortLinksStaffApi,
   AuditLogsApi,
-  AuditLogsStaffApi,
   AccessApi,
-  AccessStaffApi,
   BillingApi,
-  BillingStaffApi,
   SocialAccountsApi,
   SocialAccountsInternalApi,
   MediaApi,
   PublishingApi,
-  PublishingStaffApi,
   InboxApi,
   AnalyticsApi,
   AdsApi,
   AutomationsApi,
   BlogsApi,
   webhooksApis.member,
-  webhooksApis.staff,
   NotificationsApi,
   LegalApi,
-  LegalStaffApi,
   assistantApis.member,
   agentApis.member,
+  ...staffApis,
 ] as const;
 
 /**
@@ -372,7 +377,7 @@ export const hostPeal = <RP = never, RS = never>(
     Layer.provide(accessReads),
     Layer.provideMerge(signIn),
   );
-  const session = SessionLive(servedApis).pipe(Layer.provideMerge(authenticator));
+  const session = SessionLive(servedApis, staffApis).pipe(Layer.provideMerge(authenticator));
 
   // The legal model: before `Audited`, whose journal lines it keeps.
   const legal = hostLegal(session, shared);
