@@ -10,6 +10,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
+import { emptyAnalyticsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiDialog, uiDrawer, uiDropdownMenu, uiPopover } from "peal-ui/effect/overlays";
 import {
@@ -1787,6 +1788,7 @@ export const AnalyticsPage = Html.component({
                       variant: "brand",
                     }).children(icon(h, Plus, "size-3.5"), tr.t("Analytics.widgets.add")),
                     description: tr.t("Analytics.widgets.emptyText"),
+                    illustration: emptyAnalyticsIllustration(h),
                     title: tr.t("Analytics.widgets.emptyTitle"),
                   })
                 : h.div

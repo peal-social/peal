@@ -27,6 +27,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import { emptyPostsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   clearSelection,
@@ -1291,6 +1292,7 @@ export const PostsPage = Html.component({
                       variant: "brand",
                     }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
                     description: tr.t("Posts.List.empty"),
+                    illustration: emptyPostsIllustration(h),
                     title: tr.t("Posts.List.emptyTitle"),
                   }),
             );

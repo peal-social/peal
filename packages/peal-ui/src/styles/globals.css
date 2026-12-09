@@ -279,6 +279,114 @@
   }
 }
 
+/* Empty-state architectural SVG illustrations: calm rest, crisp spring dock
+   toward the slot, brief hold, then lift back; magnetic dock on hover; still
+   under reduced motion. */
+@theme {
+  --animate-empty-dock: empty-dock 6.4s infinite;
+  --animate-empty-dock-tilt: empty-dock-tilt 6.4s infinite;
+  --animate-empty-dock-pulse: empty-dock-pulse 6.4s infinite;
+
+  @keyframes empty-dock {
+    0%,
+    32% {
+      transform: translate3d(0, 0, 0);
+      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    46% {
+      transform: translate3d(0, 5.5px, 0);
+      animation-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+    51%,
+    63% {
+      transform: translate3d(0, 4.5px, 0);
+      animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    79%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes empty-dock-tilt {
+    0%,
+    32% {
+      transform: translate3d(0, 0, 0) rotate(5deg);
+      animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    46% {
+      transform: translate3d(0, 5.5px, 0) rotate(-0.6deg);
+      animation-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+    51%,
+    63% {
+      transform: translate3d(0, 4.5px, 0) rotate(0deg);
+      animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    79%,
+    100% {
+      transform: translate3d(0, 0, 0) rotate(5deg);
+    }
+  }
+
+  @keyframes empty-dock-pulse {
+    0%,
+    32%,
+    79%,
+    100% {
+      opacity: 0.55;
+    }
+    48%,
+    63% {
+      opacity: 1;
+    }
+  }
+}
+
+@utility empty-dock {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--animate-empty-dock);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility empty-dock-tilt {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--animate-empty-dock-tilt);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility empty-dock-pulse {
+  animation: var(--animate-empty-dock-pulse);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility empty-hover-dock {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  [data-slot="empty-state"]:hover & {
+    transform: translate3d(0, 3.5px, 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    [data-slot="empty-state"]:hover & {
+      transform: none;
+    }
+  }
+}
+
 /* A block that waits, a skeleton: muted grey with the same light passing
    across it, as where a dragged widget will land; with reduced motion,
    still. */

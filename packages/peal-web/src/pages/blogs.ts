@@ -15,6 +15,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SitePlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import { emptyBlogsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
@@ -145,6 +146,7 @@ export const BlogsPage = Html.component({
                     variant: "brand",
                   }).children(tr.t("Articles.blogs.connect")),
                   description: tr.t("Articles.blogs.empty"),
+                  illustration: emptyBlogsIllustration(h),
                   title: tr.t("Articles.blogs.emptyTitle"),
                 })
               : uiListFrame(
@@ -300,6 +302,7 @@ export const BlogChannelPage = Html.component({
                     size: "sm",
                     variant: "brand",
                   }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
+                  illustration: emptyBlogsIllustration(h),
                   title: tr.t("Articles.list.emptyTitle"),
                 })
               : uiListFrame(
