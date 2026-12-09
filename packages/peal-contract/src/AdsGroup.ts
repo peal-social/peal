@@ -30,7 +30,7 @@ import {
   UpdateAdSetSchema,
   UpdateCampaignSchema,
 } from "./AdsSchemas.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
@@ -60,6 +60,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 // A workspace's ad accounts, their monthly spending ceilings, and what ad
 // networks this server offers (`/api/v1/ads`). Connecting an ad account goes
@@ -766,6 +767,7 @@ const spendErrors = [
 
 const adsDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#api", "Ads"),
+  override: tagLabel("Ads"),
 });
 
 export class AdsGroup extends HttpApiGroup.make("ads")
@@ -1426,4 +1428,5 @@ export class AdsGroup extends HttpApiGroup.make("ads")
     ),
   )
   .annotateMerge(adsDocs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/ads") {}

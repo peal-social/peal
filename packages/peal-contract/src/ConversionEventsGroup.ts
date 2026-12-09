@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import { SendConversionEventsResultSchema, SendConversionEventsSchema } from "./AdsSchemasC2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AdAccountNotFound,
   AdNetworkRefused,
@@ -13,6 +13,7 @@ import {
   commandHeaders,
   workspaceErrors,
 } from "./Errors.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const networkErrors = [
   AdAccountNotFound,
@@ -25,6 +26,7 @@ const networkErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#conversions-api", "Server-Side Conversions API"),
+  override: tagLabel("Conversion events"),
 });
 
 /**
@@ -46,4 +48,5 @@ export class ConversionEventsGroup extends HttpApiGroup.make("conversionEvents")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/events") {}

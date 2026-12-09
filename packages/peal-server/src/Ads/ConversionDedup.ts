@@ -22,6 +22,16 @@ export class ConversionDedup extends Context.Service<
       readonly eventIds: ReadonlyArray<string>;
       readonly recordedAt: DateTime.Utc;
     }) => Effect.Effect<ReadonlySet<string>>;
+    /**
+     * Forgets `eventId`s this request claimed but could not forward, so the
+     * same events sent again are forwarded, not counted as duplicates.
+     */
+    readonly releaseEvents: (options: {
+      readonly workspaceId: WorkspaceId;
+      readonly adAccountId: string;
+      readonly tagId: string;
+      readonly eventIds: ReadonlyArray<string>;
+    }) => Effect.Effect<void>;
     readonly getAdTrackingTags: (
       workspaceId: WorkspaceId,
       adAccountId: string,
@@ -56,6 +66,11 @@ export const MemoryConversionDedup = Layer.sync(ConversionDedup, () => {
           }
         }
         return fresh;
+      }),
+    releaseEvents: ({ workspaceId, adAccountId, tagId, eventIds }) =>
+      Effect.sync(() => {
+        for (const eventId of eventIds)
+          seen.delete(dedupKey(workspaceId, adAccountId, tagId, eventId));
       }),
     getAdTrackingTags: (workspaceId, adAccountId, adId) =>
       Effect.sync(() => [...(adTags.get(adKey(workspaceId, adAccountId, adId)) ?? [])]),

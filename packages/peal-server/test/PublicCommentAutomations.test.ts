@@ -1,15 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  commentAutomationsCreate,
-  commentAutomationsDelete,
-  commentAutomationsGet,
-  commentAutomationsList,
-  commentAutomationsLogs,
-  commentAutomationsPause,
-  commentAutomationsResume,
-  commentAutomationsUpdate,
-} from "@peal-social/sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -100,19 +90,9 @@ const connectAccount = (
 
 describe("public REST API /api/v1/comment-automations", () => {
   it.live(
-    "supports full CRUD, pause/resume, platform compliance 400s, execution logs & misses, and exports SDK methods",
+    "supports full CRUD, pause/resume, platform compliance 400s and execution logs & misses",
     () =>
       Effect.gen(function* () {
-        // Confirm generated SDK exports every comment-automations operation.
-        assert.strictEqual(typeof commentAutomationsList, "function");
-        assert.strictEqual(typeof commentAutomationsCreate, "function");
-        assert.strictEqual(typeof commentAutomationsGet, "function");
-        assert.strictEqual(typeof commentAutomationsUpdate, "function");
-        assert.strictEqual(typeof commentAutomationsDelete, "function");
-        assert.strictEqual(typeof commentAutomationsPause, "function");
-        assert.strictEqual(typeof commentAutomationsResume, "function");
-        assert.strictEqual(typeof commentAutomationsLogs, "function");
-
         const workspaceId = WorkspaceId.make("ws-pub-auto");
         const owner = yield* openWorkspace(workspaceId);
         const ownerHeaders = browser(owner, workspaceId);

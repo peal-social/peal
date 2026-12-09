@@ -306,14 +306,14 @@ The web app reads its own settings, apart from the server's:
 
 The `peal` [command line](/peal-api/cli) reads these settings:
 
-| Variable          | Default                 | What it does                                                                                                                                                     |
-| ----------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PEAL_URL`        | `http://localhost:8787` | The address of the server that the command line built on the domain models calls, such as `https://peal.example.com`. `peal login` signs this terminal in there. |
-| `PEAL_API_KEY`    | unset                   | A workspace API key to run with instead of a saved sign-in, for runs nobody attends.                                                                             |
-| `PEAL_WORKSPACE`  | unset                   | The workspace a sign-in acts in, by id. An API key acts in its own, and the server refuses a key from another.                                                   |
-| `PEAL_CONFIG_DIR` | unset                   | The folder where sign-ins are saved, in `credentials.json`.                                                                                                      |
-| `XDG_CONFIG_HOME` | unset                   | Without `PEAL_CONFIG_DIR`, sign-ins go in its `peal` folder.                                                                                                     |
-| `HOME`            | the system sets it      | Otherwise, sign-ins go in `~/.config/peal`.                                                                                                                      |
+| Variable          | Default                 | What it does                                                                                                                                                                            |
+| ----------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PEAL_URL`        | `http://localhost:8787` | The address of the server that the command line built on the domain models calls, such as `https://peal.example.com`. `peal login` signs this terminal in there.                        |
+| `PEAL_API_KEY`    | unset                   | A workspace API key to run with instead of a saved sign-in, for runs nobody attends. The [TypeScript SDK](/peal-api/sdks#install) reads it too, when `createPeal` is given no `apiKey`. |
+| `PEAL_WORKSPACE`  | unset                   | The workspace a sign-in acts in, by id. An API key acts in its own, and the server refuses a key from another.                                                                          |
+| `PEAL_CONFIG_DIR` | unset                   | The folder where sign-ins are saved, in `credentials.json`.                                                                                                                             |
+| `XDG_CONFIG_HOME` | unset                   | Without `PEAL_CONFIG_DIR`, sign-ins go in its `peal` folder.                                                                                                                            |
+| `HOME`            | the system sets it      | Otherwise, sign-ins go in `~/.config/peal`.                                                                                                                                             |
 
 ## Site and docs [#site-and-docs]
 

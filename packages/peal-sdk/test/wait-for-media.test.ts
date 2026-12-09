@@ -1,6 +1,14 @@
+import { once } from "node:events";
+
 import { describe, expect, it } from "vitest";
 
-import { createPeal, MediaWaitError, waitForMedia } from "../src/index.ts";
+import { abortErrorOf } from "../src/abortable.ts";
+import {
+  createPeal,
+  MediaWaitError,
+  PealApiError,
+  waitForMedia,
+} from "../src/index.ts";
 import type { Media } from "../src/index.ts";
 
 interface ApiErrorPayload {
@@ -52,7 +60,7 @@ describe("waitForMedia", () => {
     let calls = 0;
     const ready = makeMedia({ status: "ready" });
 
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => {
@@ -63,7 +71,7 @@ describe("waitForMedia", () => {
     });
 
     const result = await waitForMedia({
-      client,
+      peal,
       intervalMs: 1,
       mediaId: ready.id,
       timeoutMs: 1000,
@@ -84,7 +92,7 @@ describe("waitForMedia", () => {
 
     let index = 0;
 
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => {
@@ -97,13 +105,48 @@ describe("waitForMedia", () => {
     });
 
     const result = await waitForMedia({
-      client,
+      peal,
       intervalMs: 1,
       mediaId: "0190f3a0-0000-7000-8000-00000000m001",
       timeoutMs: 1000,
     });
 
     expect(index).toBe(3);
+    expect(result.status).toBe("ready");
+  });
+
+  it("goes on waiting when the client sends a read again after 500s", async () => {
+    const ready = makeMedia({ status: "ready" });
+    let calls = 0;
+
+    const peal = createPeal({
+      apiKey: "peal_synthetic_test",
+      baseUrl: "http://localhost:8787",
+      fetch: mockFetch(() => {
+        calls += 1;
+
+        return calls <= 2
+          ? Response.json(
+              {
+                _tag: "InternalError",
+                code: "internal_error",
+                message: "The server failed to answer.",
+                requestId: "req-synthetic-500",
+              },
+              { headers: { "retry-after": "0" }, status: 500 }
+            )
+          : jsonResponse(ready);
+      }),
+    });
+
+    const result = await waitForMedia({
+      peal,
+      intervalMs: 1,
+      mediaId: ready.id,
+      timeoutMs: 1000,
+    });
+
+    expect(calls).toBe(3);
     expect(result.status).toBe("ready");
   });
 
@@ -114,14 +157,14 @@ describe("waitForMedia", () => {
       status: "rejected",
     });
 
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => jsonResponse(rejected)),
     });
 
     await expect(
-      waitForMedia({ client, intervalMs: 1, mediaId: rejected.id })
+      waitForMedia({ peal, intervalMs: 1, mediaId: rejected.id })
     ).rejects.toMatchObject({
       code: "media_rejected",
       mediaId: rejected.id,
@@ -138,14 +181,14 @@ describe("waitForMedia", () => {
       status: "uploaded",
     });
 
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => jsonResponse(failedProbe)),
     });
 
     await expect(
-      waitForMedia({ client, intervalMs: 1, mediaId: failedProbe.id })
+      waitForMedia({ peal, intervalMs: 1, mediaId: failedProbe.id })
     ).rejects.toMatchObject({
       code: "probe_failed",
       mediaId: failedProbe.id,
@@ -155,8 +198,8 @@ describe("waitForMedia", () => {
     });
   });
 
-  it("throws MediaWaitError with API details when mediaGet returns an error", async () => {
-    const client = createPeal({
+  it("throws MediaWaitError with API details when peal.media.get returns an error", async () => {
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() =>
@@ -175,7 +218,7 @@ describe("waitForMedia", () => {
     let caught: unknown;
 
     try {
-      await waitForMedia({ client, intervalMs: 1, mediaId: "missing-id" });
+      await waitForMedia({ peal, intervalMs: 1, mediaId: "missing-id" });
     } catch (error) {
       caught = error;
     }
@@ -187,12 +230,53 @@ describe("waitForMedia", () => {
       mediaId: "missing-id",
       requestId: "req-synthetic-404",
     });
+    expect(caught instanceof MediaWaitError && caught.cause).toBeInstanceOf(
+      PealApiError
+    );
+  });
+
+  it("rejects with the abort reason when the signal fires while peal.media.get is in flight", async () => {
+    const controller = new AbortController();
+    let fetchCalls = 0;
+
+    // A fetch that answers only when its request is aborted, as fetch does.
+    const impl = async (
+      input: RequestInfo | URL,
+      init?: RequestInit
+    ): Promise<Response> => {
+      const request = new Request(input, init);
+      fetchCalls += 1;
+
+      await once(request.signal, "abort");
+
+      throw abortErrorOf(request.signal);
+    };
+
+    const peal = createPeal({
+      apiKey: "peal_synthetic_test",
+      baseUrl: "http://localhost:8787",
+      fetch: Object.assign(impl, { preconnect: globalThis.fetch.preconnect }),
+    });
+
+    const promise = waitForMedia({
+      peal,
+      mediaId: "m-abort-in-flight",
+      signal: controller.signal,
+    });
+
+    setTimeout(() => {
+      controller.abort(new Error("aborted-in-flight"));
+    }, 5);
+
+    await expect(promise).rejects.toThrow("aborted-in-flight");
+    await expect(promise).rejects.not.toBeInstanceOf(MediaWaitError);
+    expect(fetchCalls).toBe(1);
   });
 
   it("throws MediaWaitError with code timeout when timeoutMs elapses", async () => {
     const pending = makeMedia({ metadata: null, status: "uploaded" });
 
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => jsonResponse(pending)),
@@ -200,7 +284,7 @@ describe("waitForMedia", () => {
 
     await expect(
       waitForMedia({
-        client,
+        peal,
         intervalMs: 10,
         mediaId: pending.id,
         timeoutMs: 25,
@@ -219,7 +303,7 @@ describe("waitForMedia", () => {
 
     let fetchCalls = 0;
 
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => {
@@ -231,7 +315,7 @@ describe("waitForMedia", () => {
 
     await expect(
       waitForMedia({
-        client,
+        peal,
         mediaId: "m-abort-1",
         signal: preAborted.signal,
       })
@@ -241,7 +325,7 @@ describe("waitForMedia", () => {
     const midSleep = new AbortController();
 
     const promise = waitForMedia({
-      client,
+      peal,
       intervalMs: 5000,
       mediaId: "m-abort-2",
       signal: midSleep.signal,
@@ -257,17 +341,17 @@ describe("waitForMedia", () => {
   });
 
   it("rejects negative intervalMs or timeoutMs", async () => {
-    const client = createPeal({
+    const peal = createPeal({
       apiKey: "peal_synthetic_test",
       baseUrl: "http://localhost:8787",
       fetch: mockFetch(() => jsonResponse(makeMedia())),
     });
 
     await expect(
-      waitForMedia({ client, intervalMs: -1, mediaId: "m-1" })
+      waitForMedia({ peal, intervalMs: -1, mediaId: "m-1" })
     ).rejects.toBeInstanceOf(RangeError);
     await expect(
-      waitForMedia({ client, mediaId: "m-1", timeoutMs: -1 })
+      waitForMedia({ peal, mediaId: "m-1", timeoutMs: -1 })
     ).rejects.toBeInstanceOf(RangeError);
   });
 });

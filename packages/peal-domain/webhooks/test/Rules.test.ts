@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Delivery } from "peal-domain-shared/WebhookEvents";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { statusAfter } from "../src/Delivery/Attempt.ts";
 import {
@@ -237,5 +238,40 @@ describe("a body", () => {
     );
     expect(bodyOf({ ...event, sample: true }).endsWith(',"sample":true}')).toBe(true);
     expect(bodyOf(event)).toBe(bodyOf(event));
+  });
+
+  it("names the event's own workspace, whatever the payload's data holds", () => {
+    const payload = sampleOf("post.unscheduled", at("2026-11-30T09:00:00Z"));
+    // A payload built in memory can carry a key its type does not list.
+    Object.assign(payload.data, { workspaceId: "ws-other" });
+    const event = {
+      eventId: EventId.make("Post/post-1:7"),
+      workspaceId: WorkspaceId.make("ws-1"),
+      occurredAt: at("2026-11-30T09:00:00Z"),
+      payload,
+      sample: false,
+    };
+    expect(bodyOf(event)).toContain('"data":{"workspaceId":"ws-1",');
+  });
+
+  it("writes every type's sample, and the test event, through the documented body", () => {
+    const when = at("2026-11-30T09:00:00Z");
+    const read = Schema.decodeUnknownSync(Schema.toCodecJson(Delivery));
+    const payloads: ReadonlyArray<Payload> = [
+      ...SubscribableType.literals.map((type) => sampleOf(type, when)),
+      { type: "webhook.test", data: { endpointId: "ep-synthetic" } },
+    ];
+    for (const payload of payloads) {
+      const body = bodyOf({
+        eventId: EventId.make(`Post/post-1:${payload.type}`),
+        workspaceId: WorkspaceId.make("ws-1"),
+        occurredAt: when,
+        payload,
+        sample: payload.type !== "webhook.test",
+      });
+      const decoded = read(JSON.parse(body), { onExcessProperty: "error" });
+      expect(decoded.type).toBe(payload.type);
+      expect(decoded.data.workspaceId).toBe("ws-1");
+    }
   });
 });

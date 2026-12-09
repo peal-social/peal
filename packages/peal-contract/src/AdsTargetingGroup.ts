@@ -22,7 +22,7 @@ import {
   UpdateAdAudienceSchema,
   UploadAdAudienceCompaniesSchema,
 } from "./AdsSchemasC1.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AdAccountNotFound,
   AdNetworkRefused,
@@ -36,6 +36,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const adAccountQuery = {
   adAccountId: Schema.String.annotate({
@@ -58,6 +59,7 @@ const networkErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#targeting-and-audiences", "Ads Targeting & Audiences"),
+  override: tagLabel("Ad targeting"),
 });
 
 /**
@@ -300,4 +302,5 @@ export class AdsTargetingGroup extends HttpApiGroup.make("adsTargeting")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/ads") {}

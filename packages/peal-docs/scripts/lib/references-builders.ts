@@ -52,7 +52,7 @@ export const buildWebhookEventsReference = (): string => {
 
   return [
     generatedHeader(
-      "peal-contract/src/WebhooksGroup.ts + peal-domain/webhooks/src/Event/Catalogue.ts + peal-server emitters"
+      "peal-contract/src/WebhooksGroup.ts + peal-domain/shared/src/WebhookEvents.ts + peal-server emitters"
     ),
     "",
     intro,

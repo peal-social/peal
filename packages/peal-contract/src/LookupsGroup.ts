@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   errorEnvelope,
@@ -10,6 +10,7 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import { notResent } from "./Replay.ts";
 
 // What a social account's platform tells about the account that a post's
 // options refer to, read from the platform when asked:
@@ -344,6 +345,11 @@ export class PlatformRateLimited extends Schema.TaggedError<PlatformRateLimited>
 const socialAccountId = { socialAccountId: Schema.String };
 const platformErrors = [SocialAccountCannotPost, PlatformUnreachable, PlatformRateLimited];
 
+/** What a create on the platform carries: it may have made the object before a failure. */
+const platformCreates = notResent(
+  "the platform may have created it before the failure, and sending it again could create a second one.",
+);
+
 export class LookupsGroup extends HttpApiGroup.make("lookups")
   .add(
     HttpApiEndpoint.get("list", "/:socialAccountId/lookups", {
@@ -403,13 +409,15 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
       payload: CreateYouTubePlaylistSchema,
       success: YouTubePlaylistSchema,
       error: [...workspaceErrors, SocialAccountNotFound, LookupInputInvalid, ...platformErrors],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a YouTube playlist",
-        description:
-          "Creates a new playlist on a connected YouTube channel so videos can be filed under it. A social account that is not YouTube's is SocialAccountNotFound. Requires a YouTube token with playlist write permission (`youtube.force-ssl` or `youtube`). Needs post:create.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a YouTube playlist",
+          description:
+            "Creates a new playlist on a connected YouTube channel so videos can be filed under it. A social account that is not YouTube's is SocialAccountNotFound. Requires a YouTube token with playlist write permission (`youtube.force-ssl` or `youtube`). Needs post:create.",
+        }),
+      )
+      .annotateMerge(platformCreates),
   )
   .add(
     HttpApiEndpoint.post("createPinterestBoard", "/:socialAccountId/pinterest-boards", {
@@ -418,15 +426,20 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
       payload: CreatePinterestBoardSchema,
       success: PinterestBoardSchema,
       error: [...workspaceErrors, SocialAccountNotFound, LookupInputInvalid, ...platformErrors],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a Pinterest board",
-        description:
-          "Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a Pinterest board",
+          description:
+            "Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.",
+        }),
+      )
+      .annotateMerge(platformCreates),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/channels", "Social accounts") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
+      override: tagLabel("Lookups"),
+    }),
   )
   .prefix("/api/v1/social-accounts") {}

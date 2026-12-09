@@ -35,12 +35,18 @@ export interface Releasable {
   readonly directory: string;
   readonly manifest?: string;
   readonly mirrorJsonManifests?: readonly string[];
+  /** Source files that hold the version as a quoted string, rewritten with the manifest. */
+  readonly mirrorSources?: readonly string[];
   readonly mirrorFrontmatter?: readonly string[];
   readonly syncWellKnownSkills?: boolean;
 }
 
 export const releasables: readonly Releasable[] = [
-  { directory: "packages/peal-sdk", name: "peal-sdk" },
+  {
+    directory: "packages/peal-sdk",
+    mirrorSources: ["src/version.ts", "types/version.d.ts"],
+    name: "peal-sdk",
+  },
   { directory: "packages/peal-cli", name: "peal-cli" },
   { directory: "packages/peal-n8n", name: "peal-n8n" },
   {
@@ -265,6 +271,15 @@ const version = async (releasable: Releasable, spec: string): Promise<void> => {
         file,
         text.replace(`"version": "${current}"`, `"version": "${next}"`)
       );
+    })
+  );
+
+  await Promise.all(
+    (releasable.mirrorSources ?? []).map(async (relative) => {
+      const file = path.join(root, releasable.directory, relative);
+      const text = await readFile(file, "utf-8");
+
+      await writeFile(file, text.replace(`"${current}"`, `"${next}"`));
     })
   );
 

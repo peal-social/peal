@@ -12,3 +12,10 @@ export const docsLink = (page: string, description: string): OpenApi.OpenAPISpec
   description,
   url: `${docsSite}${page}`,
 });
+
+/**
+ * A namespace's readable label, for its tag's `override`: the tag-label
+ * extension the docs renderer reads. The tag's name stays the group
+ * identifier, which is also each operationId's prefix.
+ */
+export const tagLabel = (label: string): Record<string, unknown> => ({ "x-displayName": label });

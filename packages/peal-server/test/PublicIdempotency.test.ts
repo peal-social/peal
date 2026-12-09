@@ -55,6 +55,7 @@ const served = () => {
 interface Answer {
   readonly status: number;
   readonly body: any;
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 const call = (
@@ -71,6 +72,7 @@ const call = (
     return {
       status: response.status,
       body: text === "" ? undefined : JSON.parse(text),
+      headers: response.headers,
     } satisfies Answer;
   }).pipe(Effect.orDie);
 
@@ -177,7 +179,7 @@ describe("public API Idempotency-Key conflict detection", () => {
   });
 
   it.effect(
-    "preserves the completed fingerprint when a Claimed request fails 5xx while a concurrent Matched request succeeds 2xx",
+    "keeps the payload guard when the first request fails 5xx while the same one, sent meanwhile, is refused as in flight",
     () =>
       Effect.gen(function* () {
         const store = yield* IdempotencyKeys;
@@ -188,6 +190,12 @@ describe("public API Idempotency-Key conflict detection", () => {
           permissions: ["post:create"],
           via: { _tag: "ApiKey", keyId: "key-idem-race" },
         };
+        const postsRoute = {
+          method: "POST",
+          path: "/api/v1/posts",
+          params: {},
+          rule: undefined,
+        } as const;
         const makeReq = (body: unknown) =>
           HttpServerRequest.fromWeb(
             new Request("http://localhost/api/v1/posts", {
@@ -199,65 +207,86 @@ describe("public API Idempotency-Key conflict detection", () => {
               body: JSON.stringify(body),
             }),
           );
+        let runs = 0;
+        const counted = (status: number) =>
+          Effect.sync(() => {
+            runs += 1;
+            return HttpServerResponse.jsonUnsafe({ run: runs }, { status });
+          });
 
         const reqAClaimed = yield* Deferred.make<void>();
-        const reqBClaimed = yield* Deferred.make<void>();
-        const releaseReqB = yield* Deferred.make<void>();
+        const releaseReqA = yield* Deferred.make<void>();
 
-        // Req A claims the slot, waits until Req B has matched pending, then fails 500.
+        // Req A claims the slot, and fails 500 once released.
         const fiberA = yield* Effect.forkChild(
           withIdempotencyGuard(
             store,
             actor,
             makeReq({ text: "payload-1" }),
+            postsRoute,
             Effect.gen(function* () {
+              runs += 1;
               yield* Deferred.succeed(reqAClaimed, undefined);
-              yield* Deferred.await(reqBClaimed);
+              yield* Deferred.await(releaseReqA);
               return HttpServerResponse.jsonUnsafe({ error: "transient" }, { status: 500 });
             }),
           ),
         );
-
         yield* Deferred.await(reqAClaimed);
 
-        // Concurrent identical Req B matches the pending slot, waits until Req A finishes 500, then succeeds 200.
-        const fiberB = yield* Effect.forkChild(
-          withIdempotencyGuard(
-            store,
-            actor,
-            makeReq({ text: "payload-1" }),
-            Effect.gen(function* () {
-              yield* Deferred.succeed(reqBClaimed, undefined);
-              yield* Deferred.await(releaseReqB);
-              return HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 });
-            }),
-          ),
+        // The identical Req B, while Req A runs, is refused as in flight, and does not run.
+        const resB = yield* withIdempotencyGuard(
+          store,
+          actor,
+          makeReq({ text: "payload-1" }),
+          postsRoute,
+          counted(200),
         );
+        assert.strictEqual(resB.status, 409);
+        assert.strictEqual(resB.headers["retry-after"], "2");
+        assert.strictEqual(runs, 1);
 
-        const resA = yield* Fiber.join(fiberA);
-        assert.strictEqual(resA.status, 500);
-
-        // Even while Req B is still in flight after Req A's 500, a conflicting payload MUST get 409.
+        // A conflicting payload meanwhile MUST get 409 IdempotencyKeyReused.
         const midFlightConflict = yield* withIdempotencyGuard(
           store,
           actor,
           makeReq({ text: "payload-2" }),
-          Effect.succeed(HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
+          postsRoute,
+          counted(200),
         );
         assert.strictEqual(midFlightConflict.status, 409);
+        assert.include(
+          new TextDecoder().decode(
+            midFlightConflict.body._tag === "Uint8Array" ? midFlightConflict.body.body : undefined,
+          ),
+          "IdempotencyKeyReused",
+        );
 
-        yield* Deferred.succeed(releaseReqB, undefined);
-        const resB = yield* Fiber.join(fiberB);
-        assert.strictEqual(resB.status, 200);
+        yield* Deferred.succeed(releaseReqA, undefined);
+        const resA = yield* Fiber.join(fiberA);
+        assert.strictEqual(resA.status, 500);
 
-        // After Req B succeeds 200, a subsequent conflicting payload MUST STILL get 409.
+        // Req A failed, so the key is free: Req B, sent again, runs and succeeds.
+        const resBAgain = yield* withIdempotencyGuard(
+          store,
+          actor,
+          makeReq({ text: "payload-1" }),
+          postsRoute,
+          counted(200),
+        );
+        assert.strictEqual(resBAgain.status, 200);
+        assert.strictEqual(runs, 2);
+
+        // After Req B succeeds 200, a conflicting payload MUST STILL get 409.
         const postCommitConflict = yield* withIdempotencyGuard(
           store,
           actor,
           makeReq({ text: "payload-2" }),
-          Effect.succeed(HttpServerResponse.jsonUnsafe({ ok: true }, { status: 200 })),
+          postsRoute,
+          counted(200),
         );
         assert.strictEqual(postCommitConflict.status, 409);
+        assert.strictEqual(runs, 2);
       }).pipe(Effect.provide(MemoryIdempotencyKeys)),
   );
 
@@ -296,7 +325,9 @@ describe("public API Idempotency-Key conflict detection", () => {
           draft(accountId, "First synthetic revision"),
         );
         assert.strictEqual(editReplay.status, 200, JSON.stringify(editReplay.body));
-        assert.strictEqual(editReplay.body.targets[0].id, editFirst.body.targets[0].id);
+        assert.strictEqual(editReplay.headers["peal-idempotent-replay"], "true");
+        assert.deepStrictEqual(editReplay.body, editFirst.body);
+        assert.isUndefined(editFirst.headers["peal-idempotent-replay"]);
 
         // Same Idempotency-Key with a DIFFERENT payload returns 409 and does NOT apply the second payload.
         const editConflict = yield* call(
@@ -333,6 +364,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           tagIds: [tagA.body.id],
         });
         assert.strictEqual(tagReplay.status, 200);
+        assert.strictEqual(tagReplay.headers["peal-idempotent-replay"], "true");
         assert.deepStrictEqual(tagReplay.body, { tagIds: [tagA.body.id] });
 
         // Same key with DIFFERENT tagIds returns 409 and leaves tags unchanged.
@@ -358,6 +390,21 @@ describe("public API Idempotency-Key conflict detection", () => {
         assert.strictEqual(webhook.status, 200, JSON.stringify(webhook.body));
         const webhookId: string = webhook.body.webhook.id;
 
+        // Creating an endpoint under a key gives its secret once: sent again, it runs again and is refused.
+        const createHeaders = { ...key, "idempotency-key": "synthetic-webhook-create-1" };
+        const createBody = {
+          url: "https://receiver.fake.invalid/idem/keyed",
+          eventTypes: ["post.published"],
+        };
+        const created1 = yield* call("POST", "/api/v1/webhooks", createHeaders, createBody);
+        assert.strictEqual(created1.status, 200, JSON.stringify(created1.body));
+        assert.isString(created1.body.secret);
+        const created2 = yield* call("POST", "/api/v1/webhooks", createHeaders, createBody);
+        assert.isUndefined(created2.headers["peal-idempotent-replay"]);
+        assert.strictEqual(created2.status, 409, JSON.stringify(created2.body));
+        assert.strictEqual(created2.body._tag, "WebhookAlreadyCreated");
+        assert.notInclude(JSON.stringify(created2.body), created1.body.secret);
+
         const patchHeaders = { ...key, "idempotency-key": "synthetic-webhook-patch-1" };
         const patchFirst = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, patchHeaders, {
           description: "First updated description",
@@ -369,7 +416,8 @@ describe("public API Idempotency-Key conflict detection", () => {
           description: "First updated description",
         });
         assert.strictEqual(patchReplay.status, 200);
-        assert.strictEqual(patchReplay.body.description, "First updated description");
+        assert.strictEqual(patchReplay.headers["peal-idempotent-replay"], "true");
+        assert.deepStrictEqual(patchReplay.body, patchFirst.body);
 
         const patchConflict = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, patchHeaders, {
           description: "Second conflicting description",
@@ -399,6 +447,7 @@ describe("public API Idempotency-Key conflict detection", () => {
           testHeaders,
         );
         assert.strictEqual(testReplay.status, 200);
+        assert.strictEqual(testReplay.headers["peal-idempotent-replay"], "true");
         assert.strictEqual(testReplay.body.eventId, testFirst.body.eventId);
 
         const testConflict = yield* call(
@@ -461,6 +510,82 @@ describe("public API Idempotency-Key conflict detection", () => {
           _tag: "IdempotencyKeyReused",
           code: "idempotency_key_reused",
         });
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
+  it.live(
+    "keeps one record and one rule per route, whatever spelling of its path the router takes",
+    () =>
+      Effect.gen(function* () {
+        const owner = yield* signUp("spelling");
+        const workspaceId = WorkspaceId.make("ws-idem-spelling");
+        const access = yield* AccessApi.Client;
+        yield* access
+          .CreateWorkspace(
+            { workspaceId, name: "Synthetic idempotency workspace", slug: slugOf("idem-spelling") },
+            { headers: browser(owner), consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        const key = { authorization: `Bearer ${yield* secretOf(owner, workspaceId, permissions)}` };
+        const endpoint = {
+          url: "https://receiver.fake.invalid/spelling",
+          eventTypes: ["post.published"],
+        };
+
+        // A webhook's creation keeps no answer, its signing secret in it, under any spelling.
+        let webhookId = "";
+        for (const [index, path] of [
+          "/api/v1//webhooks",
+          "/api/v1/Webhooks",
+          "/api/v1/%77ebhooks",
+          "/API/V1/WEBHOOKS",
+        ].entries()) {
+          const keyed = { ...key, "idempotency-key": `spelling-create-${String(index)}` };
+          const created = yield* call("POST", path, keyed, endpoint);
+          assert.strictEqual(created.status, 200, `${path} ${JSON.stringify(created.body)}`);
+          webhookId = created.body.webhook.id;
+          const again = yield* call("POST", path, keyed, endpoint);
+          assert.strictEqual(again.status, 409, path);
+          assert.strictEqual(again.body._tag, "WebhookAlreadyCreated", path);
+          assert.isUndefined(again.headers["peal-idempotent-replay"], path);
+        }
+
+        // A rotation under one key rotates each time.
+        const rotateOnce = { ...key, "idempotency-key": "spelling-rotate" };
+        const rotatePath = `/api/v1/Webhooks/${webhookId}/Rotate-Secret`;
+        const rotated = yield* call("POST", rotatePath, rotateOnce);
+        const rotatedAgain = yield* call("POST", rotatePath, rotateOnce);
+        assert.strictEqual(rotated.status, 200, JSON.stringify(rotated.body));
+        assert.strictEqual(rotatedAgain.status, 200, JSON.stringify(rotatedAgain.body));
+        assert.notStrictEqual(rotatedAgain.body.secret, rotated.body.secret);
+
+        // One key sent through two spellings of one route: one record, the first answer back.
+        const describeOnce = { ...key, "idempotency-key": "spelling-describe" };
+        const described = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, describeOnce, {
+          description: "Spelled once",
+        });
+        assert.strictEqual(described.status, 200, JSON.stringify(described.body));
+        const respelled = yield* call("PATCH", `/api/v1//Webhooks/${webhookId}`, describeOnce, {
+          description: "Spelled once",
+        });
+        assert.strictEqual(respelled.status, 200, JSON.stringify(respelled.body));
+        assert.strictEqual(respelled.headers["peal-idempotent-replay"], "true");
+
+        // A browser session's write needs a trusted origin, replayed or not.
+        const session = { ...browser(owner, workspaceId), "idempotency-key": "spelling-session" };
+        const byBrowser = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, session, {
+          description: "From the browser",
+        });
+        assert.strictEqual(byBrowser.status, 200, JSON.stringify(byBrowser.body));
+        const noOrigin = Object.fromEntries(
+          Object.entries(session).filter(([name]) => name !== "origin"),
+        );
+        const withoutOrigin = yield* call("PATCH", `/api/v1/webhooks/${webhookId}`, noOrigin, {
+          description: "From the browser",
+        });
+        assert.strictEqual(withoutOrigin.status, 401, JSON.stringify(withoutOrigin.body));
+        assert.isUndefined(withoutOrigin.headers["peal-idempotent-replay"]);
       }).pipe(Effect.provide(served())),
     60_000,
   );

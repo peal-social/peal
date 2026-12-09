@@ -351,4 +351,55 @@ describe("pre-flight validation, copy and defaults", () => {
       assert.strictEqual(missing.status, 404);
     }).pipe(Effect.provide(served())),
   );
+
+  it.live("keeps unfinished options on a draft and refuses options of the wrong shape", () =>
+    Effect.gen(function* () {
+      const { workspaceId, key } = yield* opened("target-options");
+      const mastoId = yield* connected("masto3", workspaceId, key, "mastodon");
+      const draftWith = (options: unknown) =>
+        call("POST", "/api/v1/posts", key, {
+          content: { parts: [{ text: "Synthetic draft" }] },
+          targets: [{ socialAccountId: "synthetic-account", options }],
+        });
+
+      // A draft keeps options a schedule would refuse (YouTube needs a title),
+      // and drops the keys no platform knows.
+      const draft = yield* draftWith({ platform: "youtube", privacy: "unlisted", extra: 1 });
+      assert.strictEqual(draft.status, 200, JSON.stringify(draft.body));
+      assert.strictEqual(draft.body.status, "draft");
+      const read = yield* call("GET", `/api/v1/posts/${draft.body.id}`, key);
+      assert.strictEqual(read.status, 200, JSON.stringify(read.body));
+      assert.deepStrictEqual(read.body.targets[0].options, {
+        platform: "youtube",
+        privacy: "unlisted",
+      });
+
+      // A field of the wrong type is named down to the field.
+      const wrongType = yield* draftWith({ platform: "youtube", madeForKids: "yes" });
+      assert.strictEqual(wrongType.status, 400, JSON.stringify(wrongType.body));
+      assert.strictEqual(wrongType.body._tag, "InvalidRequest");
+      assert.strictEqual(wrongType.body.field, "body.targets.0.options.madeForKids");
+      assert.deepStrictEqual(wrongType.body.issues[0].path, [
+        "body",
+        "targets",
+        0,
+        "options",
+        "madeForKids",
+      ]);
+
+      // A platform without options is refused at the options themselves.
+      const unknownPlatform = yield* draftWith({ platform: "myspace" });
+      assert.strictEqual(unknownPlatform.status, 400, JSON.stringify(unknownPlatform.body));
+      assert.strictEqual(unknownPlatform.body._tag, "InvalidRequest");
+      assert.strictEqual(unknownPlatform.body.field, "body.targets.0.options");
+
+      // A social account's defaults are checked the same way.
+      const wrongDefault = yield* call("PUT", `/api/v1/social-accounts/${mastoId}/defaults`, key, {
+        options: { platform: "mastodon", visibility: "everyone" },
+      });
+      assert.strictEqual(wrongDefault.status, 400, JSON.stringify(wrongDefault.body));
+      assert.strictEqual(wrongDefault.body._tag, "InvalidRequest");
+      assert.strictEqual(wrongDefault.body.field, "body.options.visibility");
+    }).pipe(Effect.provide(served())),
+  );
 });

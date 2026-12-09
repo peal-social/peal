@@ -168,4 +168,34 @@ describe("the released packages", () => {
       expect(releasableNamed(name).directory).toBe(directory);
     }
   });
+
+  it("keep each source that names their version in step with it", async () => {
+    const root = path.resolve(import.meta.dirname, "..");
+
+    const read = async (directory: string, file: string) =>
+      await readFile(path.join(root, directory, file), "utf-8");
+
+    const mirrored = releasables.filter(
+      ({ mirrorSources }) => (mirrorSources ?? []).length > 0
+    );
+
+    expect(mirrored.map(({ name }) => name)).toContain("peal-sdk");
+
+    const sources = await Promise.all(
+      mirrored.flatMap(({ directory, manifest, mirrorSources, name }) =>
+        (mirrorSources ?? []).map(async (relative) => ({
+          label: `${name} ${relative}`,
+          manifest: await read(directory, manifest ?? "package.json"),
+          source: await read(directory, relative),
+        }))
+      )
+    );
+
+    for (const { label, manifest, source } of sources) {
+      const version = /"version": "(?<version>[^"]+)"/u.exec(manifest)
+        ?.groups?.["version"];
+
+      expect(source, label).toContain(`"${version}"`);
+    }
+  });
 });

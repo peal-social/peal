@@ -3,7 +3,8 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { TargetOptionsSchema } from "peal-domain-shared/TargetOptions";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   ConnectLinkNotFound,
@@ -23,7 +24,7 @@ import {
   SocialAccountCannotPost,
 } from "./LookupsGroup.ts";
 import { pageOf, pageQuery } from "./Page.ts";
-import { TargetOptionsSchema } from "./PostsGroup.ts";
+import { notReplayed } from "./Replay.ts";
 
 // The social accounts a workspace connected, `/api/v1/social-accounts`, and
 // its connect links, `/api/v1/connect-links`. Connecting through a sign-in
@@ -183,9 +184,11 @@ export const ExternalPostsQuerySchema = Schema.Struct({
 
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
-const accountsDocs = OpenApi.annotations({
-  externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
-});
+const accountsDocs = (label: string) =>
+  OpenApi.annotations({
+    externalDocs: docsLink("/peal-creative/channels", "Social accounts"),
+    override: tagLabel(label),
+  });
 
 export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
   .add(
@@ -378,7 +381,7 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
       }),
     ),
   )
-  .annotateMerge(accountsDocs)
+  .annotateMerge(accountsDocs("Social accounts"))
   .prefix("/api/v1/social-accounts") {}
 
 export const ConnectLinkStatusSchema = Schema.Literals([
@@ -455,13 +458,20 @@ export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
       payload: NewConnectLinkSchema,
       success: CreatedConnectLinkSchema,
       error: [...workspaceErrors, TooManyConnectLinks, PlatformNotSupported, SocialAccountNotFound],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a connect link",
-        description:
-          "Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a connect link",
+          description:
+            "Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "Its answer's address holds the link's token, which Peal never keeps; the same key draws the same address again.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:connectLinkId", {
@@ -491,5 +501,5 @@ export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
       }),
     ),
   )
-  .annotateMerge(accountsDocs)
+  .annotateMerge(accountsDocs("Connect links"))
   .prefix("/api/v1/connect-links") {}

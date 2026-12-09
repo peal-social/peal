@@ -1,5 +1,6 @@
 // Collector for webhook event types combining `peal-contract/WebhooksGroup`,
-// `peal-domain/webhooks/src/Event/{Catalogue,Samples}.ts`, and live server emitters.
+// `peal-domain/shared/src/WebhookEvents.ts` (the event catalogue),
+// `peal-domain/webhooks/src/Event/Samples.ts`, and live server emitters.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -226,7 +227,7 @@ const extractSampledTypes = (samplesSource: string): ReadonlySet<string> =>
 
 export const collectWebhookEvents = (): readonly WebhookEventRecord[] => {
   const catalogueSource = readPackageFile(
-    "peal-domain/webhooks/src/Event/Catalogue.ts"
+    "peal-domain/shared/src/WebhookEvents.ts"
   );
 
   const samplesSource = readPackageFile(

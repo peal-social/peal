@@ -43,28 +43,21 @@ Call `GET /api/v1/ads/networks` to inspect which networks and spend modes are en
 <CodeGroup>
 
 ```ts TypeScript SDK
-import {
-  adsListNetworks,
-  adsCreateCampaign,
-  createPeal,
-} from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: networks } = await adsListNetworks({
-  client,
+const { data: networks } = await peal.ads.listNetworks({
   throwOnError: true,
 });
 console.log(networks);
 
-const { data: campaign, error } = await adsCreateCampaign({
-  client,
-  headers: { "idempotency-key": crypto.randomUUID() },
+const { data: campaign, error } = await peal.ads.createCampaign({
   body: {
     adAccountId: "0190f3a0-0000-7000-8000-00000000f101",
     name: "Spring Launch",
-    objective: "TRAFFIC",
-    status: "PAUSED",
+    objective: "traffic",
+    status: "paused",
     budget: { type: "daily", amount: 2500 },
     currency: "EUR",
   },
@@ -88,8 +81,8 @@ curl -X POST https://app.peal.social/api/v1/ads/campaigns \
   -d '{
     "adAccountId": "0190f3a0-0000-7000-8000-00000000f101",
     "name": "Spring Launch",
-    "objective": "TRAFFIC",
-    "status": "PAUSED",
+    "objective": "traffic",
+    "status": "paused",
     "budget": { "type": "daily", "amount": 2500 },
     "currency": "EUR"
   }'
@@ -108,7 +101,7 @@ Manage pixels and tags per social account under `/api/v1/social-accounts/{social
 
 ### Send conversion events [#conversions-api]
 
-Stream server-side conversions to any of the 9 ad networks via `POST /api/v1/events` (`conversionEventsSendConversionEvents`):
+Stream server-side conversions to any of the 9 ad networks via `POST /api/v1/events` (`peal.conversionEvents.sendConversionEvents`):
 
 ```bash
 curl -X POST https://app.peal.social/api/v1/events \

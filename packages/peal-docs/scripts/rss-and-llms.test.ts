@@ -19,6 +19,7 @@ import {
 } from "../components/diagram-data.ts";
 import { readSourceChangelog } from "./lib/changelog-source.ts";
 import { buildChangelogFiles } from "./lib/changelog.ts";
+import { scanOpenApiOperations } from "./lib/llms-scan.ts";
 import { generateLlmsFiles } from "./lib/llms.ts";
 import {
   buildCliReference,
@@ -84,6 +85,62 @@ const hasRssAutodiscovery = (html: string): boolean =>
   );
 
 describe("hierarchical llms.txt generator", () => {
+  it("heads an API reference group with its tag's label, and routes it by the tag's name", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "peal-llms-scan-"));
+
+    try {
+      const openApiPath = path.join(directory, "openapi.json");
+      writeFileSync(
+        openApiPath,
+        JSON.stringify({
+          paths: {
+            "/api/v1/ads/rules": {
+              get: {
+                operationId: "adRules.list",
+                summary: "List rules",
+                tags: ["adRules"],
+              },
+            },
+            "/api/v1/webhooks": {
+              get: {
+                operationId: "webhooks.list",
+                summary: "List webhooks",
+                tags: ["webhooks"],
+              },
+            },
+          },
+          tags: [
+            { name: "adRules", "x-displayName": "Ad rules" },
+            { name: "webhooks" },
+          ],
+        })
+      );
+
+      const groups = scanOpenApiOperations(openApiPath);
+
+      expect(
+        groups.map(({ tag, tagSlug, operations }) => ({
+          tag,
+          tagSlug,
+          routes: operations.map((operation) => operation.route),
+        }))
+      ).toStrictEqual([
+        {
+          tag: "Ad rules",
+          tagSlug: "ad-rules",
+          routes: ["/reference/ad-rules/ad-rules-list"],
+        },
+        {
+          tag: "webhooks",
+          tagSlug: "webhooks",
+          routes: ["/reference/webhooks/webhooks-list"],
+        },
+      ]);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
   it("emits a concise root index of indexes and section-level llms.txt files for the live repo", () => {
     const files = generateLlmsFiles({ siteOrigin: "https://docs.peal.social" });
 

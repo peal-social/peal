@@ -4,7 +4,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { AnalyticsPeriodSchema } from "./AnalyticsGroup.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   ConversationNotFound,
   InvalidCursor,
@@ -408,9 +408,9 @@ export const InboxAnalyticsGroup = HttpApiGroup.make("inboxAnalytics")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Inbox Analytics",
       description:
         "Support-desk performance analytics over unified inbox activity (DMs, comments, reviews, mentions): daily volume, 7 × 24 activity heatmap, source breakdown, first-response and resolution SLAs, top accounts, and per-conversation metrics. Requires `inbox:read` (and `messages:read` for conversation-level details); reads never consume outbound message quota.",
       externalDocs: docsLink("/peal-api/analytics#exports", "Inbox Analytics API"),
+      override: tagLabel("Inbox analytics"),
     }),
   );

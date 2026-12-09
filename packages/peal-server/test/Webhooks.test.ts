@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
+import { signWebhook, verifyWebhook } from "@peal-social/sdk";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -14,12 +15,14 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Delivery } from "peal-domain-shared/WebhookEvents";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Announcements as WebhooksAnnouncements } from "peal-domain-webhooks/Announcements";
 import { TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
@@ -285,6 +288,12 @@ const signedWith = (exchange: Exchange, secret: string): boolean => {
   return (headerOf(exchange, "webhook-signature") ?? "").split(" ").includes(`v1,${expected}`);
 };
 
+/** The event the SDK's `verifyWebhook` reads from the exchange under `secret`, as a receiver would. */
+const verifiedWith = (exchange: Exchange, secret: string) =>
+  Effect.promise(() =>
+    verifyWebhook({ secret, headers: exchange.headers, body: exchange.body ?? new Uint8Array() }),
+  );
+
 describe("the webhooks model, hosted", () => {
   it.live(
     "an endpoint is created with a secret shown once, and each delivery is signed and sent to the address checked",
@@ -324,6 +333,23 @@ describe("the webhooks model, hosted", () => {
           assert.strictEqual(headerOf(exchange, "content-type"), "application/json");
           assert.strictEqual(headerOf(exchange, "user-agent"), "Peal-Webhooks");
           assert.isTrue(signedWith(exchange, Redacted.value(secret)));
+          // The SDK's test signer gives the very signature the server sent.
+          const resigned = yield* Effect.promise(() =>
+            signWebhook({
+              secret: Redacted.value(secret),
+              id: headerOf(exchange, "webhook-id") ?? "",
+              timestamp: new Date(Number(headerOf(exchange, "webhook-timestamp")) * 1000),
+              body: exchange.body ?? new Uint8Array(),
+            }),
+          );
+          assert.strictEqual(
+            resigned["webhook-signature"],
+            headerOf(exchange, "webhook-signature"),
+          );
+          const verified = yield* verifiedWith(exchange, Redacted.value(secret));
+          assert.strictEqual(verified.id, eventId);
+          assert.strictEqual(verified.type, "post.published");
+          assert.strictEqual(verified.data.workspaceId, ws);
           assert.strictEqual(exchange.maxBytes, 1_048_576);
 
           const log = yield* eventually(
@@ -455,7 +481,7 @@ describe("the webhooks model, hosted", () => {
           Effect.provide(asMember(manager)),
         );
         assert.notStrictEqual(Redacted.value(rotated.secret), Redacted.value(created.secret));
-        yield* publish(5);
+        const eventId = yield* publish(5);
         yield* eventually(
           Effect.sync(() => receiver.sent.length),
           (n) => n === 1,
@@ -465,6 +491,15 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual((headerOf(exchange, "webhook-signature") ?? "").split(" ").length, 2);
         assert.isTrue(signedWith(exchange, Redacted.value(rotated.secret)));
         assert.isTrue(signedWith(exchange, Redacted.value(created.secret)));
+        // The SDK's verifier accepts the delivery under either secret.
+        const verified = yield* Effect.all([
+          verifiedWith(exchange, Redacted.value(rotated.secret)),
+          verifiedWith(exchange, Redacted.value(created.secret)),
+        ]);
+        assert.deepStrictEqual(
+          verified.map(({ id }) => id),
+          [eventId, eventId],
+        );
         // A reader cannot rotate it, and nothing it drew is kept.
         const refused = yield* Effect.exit(
           rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(
@@ -996,6 +1031,48 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual(tagOf(yield* test(31)), "TooManySends");
       }),
     ),
+  );
+
+  it.live(
+    "a test, with a type or without, and a told event are sent as the documented body of their type",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const receiver = yield* Receiver;
+          const created = yield* create("https://receiver.example/hooks");
+          const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+          const members = yield* membersAs(manager);
+          yield* members.SendTest({
+            workspaceId: ws,
+            endpointId,
+            eventId: EventId.make("test-plain"),
+          });
+          yield* members.SendTest({
+            workspaceId: ws,
+            endpointId,
+            eventId: EventId.make("test-typed"),
+            type: "post.finished",
+          });
+          yield* publish(3);
+          yield* eventually(
+            Effect.sync(() => receiver.sent.length),
+            (n) => n === 3,
+          );
+          const read = Schema.decodeUnknownSync(Schema.toCodecJson(Delivery));
+          const sent = receiver.sent.map((exchange) =>
+            read(JSON.parse(new TextDecoder().decode(exchange.body ?? new Uint8Array())), {
+              onExcessProperty: "error",
+            }),
+          );
+          assert.deepStrictEqual(
+            sent
+              .map((body) => `${body.type}:${body.sample === true}`)
+              .sort((a, b) => a.localeCompare(b)),
+            ["post.finished:true", "post.published:false", "webhook.test:false"],
+          );
+          for (const body of sent) assert.strictEqual(body.data.workspaceId, ws);
+        }),
+      ),
   );
 
   it.live("staff read endpoints by host and deliveries without answers; members do not", () =>

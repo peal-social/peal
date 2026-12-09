@@ -10,8 +10,8 @@ This file is the root index of Peal's documentation. Every page is served as cle
 - [Quickstart](https://docs.peal.social/quickstart.md): Publish your first scheduled post in PealCreative or automate it through PealAPI in five minutes.
 - [PealCreative](https://docs.peal.social/peal-creative.md): Run your workspace in Peal's web app: connect channels, write and schedule posts, edit video in Studio, reply in the inbox, and manage analytics and ads.
 - [PealAPI](https://docs.peal.social/peal-api.md): Build integrations with Peal's 418-operation HTTP API, TypeScript SDK, CLI, MCP server, webhooks, and self-hosting stack.
-- [API quickstart](https://docs.peal.social/peal-api/quickstart.md): Authenticate with an API key, upload an image with waitForMedia, schedule a post on a wall clock, and read its status back.
-- [TypeScript SDK](https://docs.peal.social/peal-api/sdks.md): Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with waitForMedia, paginate with numeric limit, and handle typed errors.
+- [API quickstart](https://docs.peal.social/peal-api/quickstart.md): Authenticate with an API key, upload an image with uploadMedia, schedule a post on a wall clock, and read its status back.
+- [TypeScript SDK](https://docs.peal.social/peal-api/sdks.md): Install @peal-social/sdk on Node.js, Bun, Deno, or bundlers, upload media with uploadMedia, paginate with numeric limit, retry safely, and handle typed errors.
 - [API Reference](https://docs.peal.social/reference.md): OpenAPI 3.1 endpoint reference for every `/api/v1/*` route.
 - [Changelog](https://docs.peal.social/changelog.md): Latest PealCreative and PealAPI product and API releases.
 

@@ -32,7 +32,7 @@ import {
   UploadAdImageSchema,
   UploadAdVideoSchema,
 } from "./AdsSchemasB2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
@@ -57,6 +57,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { notReplayed, adNetworkWrites } from "./Replay.ts";
 
 const adAccountQuery = {
   adAccountId: Schema.String.annotate({
@@ -114,6 +115,7 @@ const spendErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#api", "Ads Creatives, Insights & Staged Changes"),
+  override: tagLabel("Ad creatives"),
 });
 
 /**
@@ -301,13 +303,20 @@ export class AdsCreativesGroup extends HttpApiGroup.make("adsCreatives")
       payload: GenerateAdPreviewSchema,
       success: AdPreviewSchema,
       error: [...workspaceErrors, ...networkErrors],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Generate an ad preview",
-        description:
-          "Generates a placement preview for a creative specification before launching an ad. Needs ads:read.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Generate an ad preview",
+          description:
+            "Generates a placement preview for a creative specification before launching an ad. Needs ads:read.",
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "The ad network's preview address expires, and a preview changes nothing.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("getAdsPerformance", "/performance", {
@@ -551,4 +560,5 @@ export class AdsCreativesGroup extends HttpApiGroup.make("adsCreatives")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/ads") {}

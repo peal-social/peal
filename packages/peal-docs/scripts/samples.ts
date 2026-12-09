@@ -1,6 +1,6 @@
 // What the docs' code samples may name, read from the generated files of
-// the packages they describe: the SDK's functions and types
-// (peal-sdk/src/generated), the public API's operations
+// the packages they describe: what the SDK exports (peal-sdk/src/index.ts)
+// and its client's methods, the public API's operations
 // (peal-contract/out/openapi.json), the command line's commands and flags
 // (peal-cli/out/help.txt) and the MCP tools (peal-mcp/out/tools.json).
 // scripts/samples.test.ts checks every page against them.
@@ -32,21 +32,66 @@ export const blocksOf = (text: string): readonly Block[] =>
     language: match.groups?.["language"] ?? "",
   }));
 
-/** The names `@peal-social/sdk` exports: its functions, its types and `createPeal`. */
-export const sdkExports = (): ReadonlySet<string> =>
-  new Set(
-    [
-      read("peal-sdk/src/generated/sdk.gen.ts"),
-      read("peal-sdk/src/generated/types.gen.ts"),
-      read("peal-sdk/src/index.ts"),
-    ].flatMap((source) =>
-      [
-        ...source.matchAll(
-          /^export (?:const|type|interface|class|function) (?<name>\w+)/gmu
-        ),
-      ].map((match) => match.groups?.["name"] ?? "")
+const listed = (names: string): readonly string[] =>
+  names
+    .split(",")
+    .map(
+      (name) =>
+        name
+          .replace(/^\s*type\s+/u, "")
+          .split(/\s+as\s+/u)
+          .at(-1)
+          ?.trim() ?? ""
     )
+    .filter((name) => name !== "");
+
+/**
+ * The names `@peal-social/sdk` exports: each name its index lists, and every
+ * type of a module it re-exports whole (the generated types).
+ */
+export const sdkExports = (): ReadonlySet<string> => {
+  const index = read("peal-sdk/src/index.ts");
+
+  const named = [
+    ...index.matchAll(/^export\s+(?:type\s+)?\{(?<names>[^}]*)\}\s+from/gmu),
+  ].flatMap((match) => listed(match.groups?.["names"] ?? ""));
+
+  const whole = [
+    ...index.matchAll(
+      /^export\s+(?:type\s+)?\*\s+from\s+"\.\/(?<file>[^"]+)"/gmu
+    ),
+  ].flatMap((match) =>
+    [
+      ...read(`peal-sdk/src/${match.groups?.["file"] ?? ""}`).matchAll(
+        /^export (?:const|type|interface|class|function) (?<name>\w+)/gmu
+      ),
+    ].map((exported) => exported.groups?.["name"] ?? "")
   );
+
+  return new Set([...named, ...whole]);
+};
+
+/** An SDK method a page names, as an operation id (`posts.create`). */
+export interface SdkMethod {
+  readonly id: string;
+  /** Called in a sample (`peal.posts.create(`), or named in prose (`` `peal.posts.create` ``). */
+  readonly called: boolean;
+}
+
+/**
+ * The SDK methods a text names: the client has one method per operation,
+ * at its id. A name in prose may also be something else (a log event's
+ * `peal.web.release`), so only a call is surely a method.
+ */
+export const sdkMethods = (text: string): readonly SdkMethod[] =>
+  [
+    ...text.matchAll(
+      /(?<![\w.])peal\.(?<called>[a-zA-Z]\w*\.[a-zA-Z]\w*)\(|`peal\.(?<named>[a-zA-Z][a-zA-Z\d]*\.[a-zA-Z][a-zA-Z\d]*)`/gu
+    ),
+  ].map((match) => ({
+    called: match.groups?.["called"] !== undefined,
+    id: match.groups?.["called"] ?? match.groups?.["named"] ?? "",
+  }));
 
 /** The names a TypeScript sample imports from `@peal-social/sdk`. */
 export const sdkImports = (body: string): readonly string[] =>
@@ -76,15 +121,33 @@ const OpenApiDocument = Schema.Struct({
 
 const methods = new Set(["get", "put", "post", "delete", "patch"]);
 
+const Operation = Schema.Struct({ operationId: Schema.String });
+
+const documentOf = () =>
+  Schema.decodeUnknownSync(Schema.fromJsonString(OpenApiDocument))(
+    read("peal-contract/out/openapi.json")
+  );
+
+/** The ids of the public API's operations (`posts.create`). */
+export const operationIds = (): ReadonlySet<string> =>
+  new Set(
+    Object.values(documentOf().paths).flatMap((item) =>
+      Object.entries(item)
+        .filter(([method]) => methods.has(method))
+        .map(
+          ([, operation]) =>
+            Schema.decodeUnknownSync(Operation)(operation).operationId
+        )
+    )
+  );
+
 /** The public API's operations, as `METHOD /api/v1/…` with `{name}` placeholders. */
 export const operations = (): readonly {
   readonly method: string;
   readonly pattern: RegExp;
   readonly path: string;
 }[] => {
-  const document = Schema.decodeUnknownSync(
-    Schema.fromJsonString(OpenApiDocument)
-  )(read("peal-contract/out/openapi.json"));
+  const document = documentOf();
 
   // The document itself, which the server serves beside the operations
   // (peal-server's `PublicApiLive`, `openapiPath`).

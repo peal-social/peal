@@ -1,6 +1,6 @@
 # peal-contract
 
-The public HTTP API over the domain models, `PublicApi` (`src/PublicApi.ts`): hand-shaped, one group per resource outside developers use, under `/api/v1`. Its OpenAPI document, `out/openapi.json`, is what the TypeScript SDK (`packages/peal-sdk`) is generated from and what the docs' reference renders. It depends on `peal-domain-shared` and `effect` only.
+The public HTTP API over the domain models, `PublicApi` (`src/PublicApi.ts`): hand-shaped, one group per resource outside developers use, under `/api/v1`. Its OpenAPI document, `out/openapi.json`, is what the TypeScript SDK (`packages/peal-sdk`) is generated from and what the docs' reference renders. It depends on `peal-domain-shared` and `effect` only. A target's options are the publishing model's own schemas, which live in `peal-domain-shared/TargetOptions` so that the contract can take and answer them.
 
 | Group | Path | File |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ The public HTTP API over the domain models, `PublicApi` (`src/PublicApi.ts`): ha
 What every endpoint shares:
 
 - **Who and where.** A bearer credential (`Authentication.ts` declares the scheme), and the workspace from `Peal-Workspace`, else the API key's own. A workspace the caller is not in is `WorkspaceNotFound` (404), as one that does not exist.
-- **Errors.** One envelope (`Errors.ts`): `_tag`, `code` (the tag in snake case), `message`, `requestId`, then the error's own fields. `ErrorCatalogue.ts` reads every error the API declares, with the general ones the server writes itself; the server fills the envelope from it. A request that does not decode is `InvalidRequest`, with its `issues` (`RequestValidation`).
+- **Errors.** One envelope (`Errors.ts`): `_tag`, `code` (the tag in snake case), `message`, `requestId`, then the error's own fields. `ErrorCodes.ts` turns a tag into its code and lists the general errors the server writes itself. `ErrorCatalogue.ts` reads every error the API declares, with those general ones; the server fills the envelope from it. The OpenAPI document names each error after its tag and requires `code`, `message` and `requestId`, with `code` as its literal (`ErrorDocument.ts`). A request that does not decode is `InvalidRequest`, with its `issues` (`RequestValidation`).
 - **Idempotency.** A changing request may send `Idempotency-Key`: the server derives the command's id from it, so a retry applies once, and the id of what it creates, so the same key with another request is `IdempotencyKeyReused`.
 - **Pages.** `cursor` and `limit` in, `items` and `nextCursor` out (`Page.ts`).
 - **Version.** `Version.ts`: the version is the release's day, sent back as `Peal-Version`. `Deprecation.ts` marks an endpoint deprecated; the server then answers with `Deprecation`, `Sunset` and `Link`. `PathSpelling.ts` is the paths the server refuses before routing.

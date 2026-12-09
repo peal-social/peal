@@ -1,4 +1,5 @@
-import { index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import type { StoredAnswer } from "./Idempotency.ts";
 
 // The public API's own store, in a Postgres schema of its own: the
 // requests each caller sent in each minute, which its rate limit counts,
@@ -34,12 +35,21 @@ export const workspaceLimits = apiSchema.table("workspace_limits", {
 });
 
 /**
- * Request payload fingerprints recorded per workspace, method, path and
- * `Idempotency-Key` for mutating public API requests. Kept for 30 days
- * (matching `@alchemy.run/domain`'s receipt retention) so reusing a key with
- * a different request payload is refused (`409 IdempotencyKeyReused`) across
- * aggregates, decisions, and store-backed mutations, while identical retries
- * proceed idempotently.
+ * One record per workspace, method, path and `Idempotency-Key` of a public
+ * API request that changes something (`Idempotency.ts`): the request's
+ * fingerprint (`request_hash`, a digest of its query and body), whether it
+ * is `pending` (running, its lease renewed while it runs) or `completed`,
+ * and, for a request that succeeded, its `answer`: status, content type,
+ * body and a digest of who sent it, given back to the same request sent
+ * again until `answer_expires_at`. A request that failed leaves no record.
+ * The record is kept 30 days from the answer, so another payload under the
+ * key stays refused that long, and its answer 24 hours: the hourly purge
+ * removes the answer past `answer_expires_at` and deletes the record past
+ * `expires_at`, and both go with the workspace (`workspace_id`) when it is
+ * erased. No answer is kept for an endpoint whose answer holds a secret
+ * Peal issues (`peal-contract/Replay`). Records written before answers were
+ * kept have no `workspace_id` and no `answer`: the purge deletes them; a
+ * `pending_shared` status from then reads as `pending`.
  */
 export const idempotencyKeys = apiSchema.table(
   "idempotency_keys",
@@ -49,6 +59,13 @@ export const idempotencyKeys = apiSchema.table(
     status: text("status").notNull(),
     claimToken: text("claim_token").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    workspaceId: text("workspace_id"),
+    answer: jsonb("answer").$type<StoredAnswer>(),
+    answerExpiresAt: timestamp("answer_expires_at", { withTimezone: true, mode: "date" }),
   },
-  (table) => [index("idempotency_keys_expires_at").on(table.expiresAt)],
+  (table) => [
+    index("idempotency_keys_expires_at").on(table.expiresAt),
+    index("idempotency_keys_workspace_id").on(table.workspaceId),
+    index("idempotency_keys_answer_expires_at").on(table.answerExpiresAt),
+  ],
 );

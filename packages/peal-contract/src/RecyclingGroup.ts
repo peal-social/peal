@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   IdempotencyKeyReused,
@@ -264,9 +264,9 @@ export class RecyclingGroup extends HttpApiGroup.make("recycling")
   .prefix("/api/v1/recycling")
   .annotateMerge(
     OpenApi.annotations({
-      title: "Recycling",
       description:
         "Evergreen recycling rules that repeat scheduled or published posts on a DST-safe wall-clock cadence with optional text variants and queue placement.",
       externalDocs: docsLink("/peal-creative/posts", "Evergreen recycling"),
+      override: tagLabel("Recycling"),
     }),
   ) {}

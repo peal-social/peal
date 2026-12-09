@@ -3,7 +3,8 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { TargetOptionsSchema } from "peal-domain-shared/TargetOptions";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   FeedAddressRefused,
@@ -15,7 +16,6 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
-import { TargetOptionsSchema } from "./PostsGroup.ts";
 
 // Automated web feeds (RSS 2.0, Atom 1.0, JSON Feed 1.1) under `/api/v1/feeds`:
 // poll feeds hourly and turn newly appearing items into drafts or queued posts.
@@ -325,9 +325,9 @@ export class FeedsGroup extends HttpApiGroup.make("feeds")
   .prefix("/api/v1/feeds")
   .annotateMerge(
     OpenApi.annotations({
-      title: "Feeds",
       description:
         "Automated RSS, Atom, and JSON feeds that poll public HTTPS URLs and turn newly appearing items into drafts or queued posts.",
       externalDocs: docsLink("/peal-creative/posts", "Automated feeds"),
+      override: tagLabel("Feeds"),
     }),
   ) {}

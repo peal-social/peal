@@ -776,6 +776,21 @@ export const DrizzleConversionDedup = <E, R>(url: Url<E, R>) =>
             );
             return new Set(inserted.map((r) => r.eventId));
           }),
+        releaseEvents: ({ workspaceId, adAccountId, tagId, eventIds }) =>
+          eventIds.length === 0
+            ? Effect.void
+            : run(
+                db
+                  .delete(conversionDedup)
+                  .where(
+                    and(
+                      eq(conversionDedup.workspaceId, workspaceId),
+                      eq(conversionDedup.adAccountId, adAccountId),
+                      eq(conversionDedup.tagId, tagId),
+                      inArray(conversionDedup.eventId, [...eventIds]),
+                    ),
+                  ),
+              ).pipe(Effect.asVoid),
         getAdTrackingTags: (workspaceId, adAccountId, adId) =>
           run(
             db

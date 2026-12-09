@@ -16,6 +16,7 @@ import { ConnectGroup } from "./ConnectGroup.ts";
 import { ContactsGroup, CustomFieldsGroup } from "./ContactsGroup.ts";
 import { ConversionEventsGroup } from "./ConversionEventsGroup.ts";
 import { docsLink } from "./docs-link.ts";
+import { applyErrorEnvelope } from "./ErrorDocument.ts";
 import { FeedsGroup } from "./FeedsGroup.ts";
 import { InboxAnalyticsGroup } from "./InboxAnalyticsGroup.ts";
 import { LabelsGroup } from "./LabelsGroup.ts";
@@ -30,9 +31,11 @@ import { MediaGroup } from "./MediaGroup.ts";
 import { MentionsGroup } from "./MentionsGroup.ts";
 import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
+import { foldAnnotationMembers, plainNonEmptyArrays } from "./OpenApiShape.ts";
 import { applyNumericLimitSchemas } from "./Page.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
+import { applyReplayExceptions } from "./Replay.ts";
 import { ReviewsGroup } from "./ReviewsGroup.ts";
 import { SequencesGroup } from "./SequencesGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
@@ -40,6 +43,7 @@ import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts
 import { TrackingTagsGroup } from "./TrackingTagsGroup.ts";
 import { ValidateGroup } from "./ValidateGroup.ts";
 import { apiVersion } from "./Version.ts";
+import { WebhookEventSchema } from "./WebhookEvents.ts";
 import { WebhooksGroup } from "./WebhooksGroup.ts";
 import { WorkflowsGroup } from "./WorkflowsGroup.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
@@ -101,18 +105,27 @@ const PublicApiBase = HttpApi.make("PealPublic")
   .middleware(RequestValidation)
   .middleware(Authentication)
   .middleware(RateLimit)
+  .annotate(HttpApi.AdditionalSchemas, [WebhookEventSchema])
   .annotateMerge(
     OpenApi.annotations({
       title: "Peal API",
       version: apiVersion,
       description:
-        "Schedule posts across social networks, upload their media, read what went out, and have Peal send your server the workspace's events. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key's workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`.",
+        'Schedule posts across social networks, upload their media, read what went out, and have Peal send your server the workspace\'s events. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key\'s workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`. An answer of a status an operation does not declare carries `_tag: "HttpError"` and `code: "http_<status>"`, so code that switches on `code` needs a default branch.',
       license: { name: "Apache-2.0", url: "https://www.apache.org/licenses/LICENSE-2.0" },
       externalDocs: docsLink("/peal-api", "PealAPI developer docs"),
       servers: [{ url: "https://app.peal.social", description: "Peal Cloud" }],
     }),
   );
 
+// An API holds one OpenAPI transform: each step of the document is composed
+// into this one function, innermost first, the error envelope last.
 export class PublicApi extends PublicApiBase.annotate(OpenApi.Transform, (spec) =>
-  applyNumericLimitSchemas(PublicApiBase, spec),
+  applyErrorEnvelope(
+    plainNonEmptyArrays(
+      foldAnnotationMembers(
+        applyReplayExceptions(PublicApiBase, applyNumericLimitSchemas(PublicApiBase, spec)),
+      ),
+    ),
+  ),
 ) {}

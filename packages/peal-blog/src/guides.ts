@@ -131,17 +131,25 @@ const buyerGuideEn: EditorialGuide = Schema.decodeUnknownSync(
 // Endpoint: https://app.peal.social/api/mcp
 // Grant workspace:write (without workspace:publish) for human-approved drafts.
 
-import { PealClient } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const peal = new PealClient({ apiKey: process.env.PEAL_API_KEY! });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const draft = await peal.posts.create({
-  idempotencyKey: "release-2026-q2-announcement",
-  mode: "draft",
-  targets: [
-    { socialAccountId: "sa_linkedin_01", content: "Shipping our Q2 developer release today." },
-    { socialAccountId: "sa_bluesky_01", content: "Q2 developer release is live." },
-  ],
+// Without a schedule, the post stays a draft until a person publishes it.
+const { data: draft } = await peal.posts.create({
+  throwOnError: true,
+  headers: { "idempotency-key": "release-2026-q2-announcement" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Shipping our Q2 developer release today.",
+          overrides: [{ socialAccountId: "sa_bluesky_01", text: "Q2 developer release is live." }],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "sa_linkedin_01" }, { socialAccountId: "sa_bluesky_01" }],
+  },
 });`,
     language: "typescript",
     title: "Draft-Safe Cross-Platform Publishing via SDK or Remote MCP",
@@ -331,7 +339,7 @@ const technicalGuideEn: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Pass a stable Idempotency-Key header on POST /api/v1/posts and other mutations. Retrying with the same key and payload safely replays the original result instead of double-posting, while reusing a key with a different payload returns 409 IdempotencyKeyReused.",
+        "Pass a stable Idempotency-Key header on POST /api/v1/posts and other mutations. Sent again with the same key and payload within 24 hours of a success, the request gets its first answer back and creates nothing, so a retry does not double-post. While the first request still runs, the copy is refused with 409 IdempotencyKeyInUse, and reusing a key with a different payload returns 409 IdempotencyKeyReused.",
       question:
         "How do I prevent duplicate social posts when a network retry occurs?",
     },
@@ -371,27 +379,39 @@ const technicalGuideEn: EditorialGuide = Schema.decodeUnknownSync(
   ],
   slug: "social-media-scheduling-api-rate-limits-and-webhooks-2026",
   snippet: {
-    code: `import { createHmac, timingSafeEqual } from "node:crypto";
-import { PealClient } from "@peal-social/sdk";
+    code: `import { createPeal, verifyWebhook } from "@peal-social/sdk";
 
-const peal = new PealClient({ apiKey: process.env.PEAL_API_KEY! });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
 // 1. Schedule with Idempotency-Key so retries never double-post
 await peal.posts.create({
-  idempotencyKey: "campaign-42-launch-post",
-  scheduledAt: "2026-06-15T15:00:00Z",
-  targets: [
-    { socialAccountId: "sa_instagram_01", content: "Behind the scenes of our 2026 release." },
-    { socialAccountId: "sa_x_01", content: "2026 release is live — read the changelog." },
-  ],
+  throwOnError: true,
+  headers: { "idempotency-key": "campaign-42-launch-post" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Behind the scenes of our 2026 release.",
+          overrides: [{ socialAccountId: "sa_x_01", text: "2026 release is live. Read the changelog." }],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "sa_instagram_01" }, { socialAccountId: "sa_x_01" }],
+    schedule: { type: "at", at: "2027-06-15T15:00:00Z" },
+  },
 });
 
-// 2. Verify signed webhook payloads (post.published / post.failed / post.unconfirmed)
-export const verifyWebhook = (rawBody: string, signatureHex: string, secret: string): boolean => {
-  const expected = createHmac("sha256", secret).update(rawBody).digest();
-  const actual = Buffer.from(signatureHex, "hex");
+// 2. Verify signed webhook deliveries (post.published / post.failed / post.unconfirmed)
+export const handleDelivery = async (request: Request): Promise<Response> => {
+  const event = await verifyWebhook({
+    secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+    headers: request.headers,
+    body: await request.text(),
+  });
 
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
+  console.log(event.type, event.data.workspaceId);
+
+  return new Response(null, { status: 204 });
 };`,
     language: "typescript",
     title: "Idempotent Scheduling & HMAC-SHA256 Webhook Verification",
@@ -464,7 +484,7 @@ const technicalGuideFr: EditorialGuide = Schema.decodeUnknownSync(
     },
     {
       answer:
-        "Transmettez un en-tête Idempotency-Key stable sur POST /api/v1/posts. Une nouvelle tentative avec la même clé et le même corps renvoie le résultat initial sans publier en double.",
+        "Transmettez un en-tête Idempotency-Key stable sur POST /api/v1/posts. Dans les 24 heures qui suivent un succès, une nouvelle tentative avec la même clé et le même corps renvoie la réponse initiale sans publier en double. Tant que la première requête s'exécute, la copie est refusée avec une 409 IdempotencyKeyInUse, et une clé réutilisée avec un autre corps renvoie une 409 IdempotencyKeyReused.",
       question:
         "Comment éviter les doublons en cas de nouvelle tentative réseau ?",
     },

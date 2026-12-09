@@ -51,6 +51,7 @@ describe.skipIf(databaseUrl === "")(
             file: `FileMarker${tag}`,
             article: `ArticleMarker${tag}`,
             endpoint: `EndpointMarker${tag}`,
+            tag: `TagMarker${tag}`,
           };
           const owner = yield* signUp(`owner-${tag}`);
           const workspaceId = WorkspaceId.make(`ws-erase-${tag}`);
@@ -69,6 +70,7 @@ describe.skipIf(databaseUrl === "")(
             "post:read",
             "post:create",
             "post:schedule",
+            "post:update",
             "post:delete",
             "webhooks:read",
             "webhooks:manage",
@@ -225,10 +227,22 @@ describe.skipIf(databaseUrl === "")(
             (page) => page.entries.some((row) => row.workspaceId === workspaceId),
           );
 
+          // A tag saved through the public API under an idempotency key: its answer, the marker in it, is kept to give back.
+          const saved = yield* post(
+            "/api/v1/tags",
+            { ...headers, "idempotency-key": `erase-tag-${tag}` },
+            { name: markers.tag, colour: "teal" },
+          );
+          assert.strictEqual(saved.status, 200);
+
           const planted = Object.values(markers);
           // What was planted is on Postgres before (the post's text lives in the event log, in memory here).
           const before = yield* scan(planted);
           assert.isAbove(before.length, 0, "the markers were stored");
+          assert.isTrue(
+            before.some((hit) => hit.startsWith(`api.idempotency_keys.answer: ${markers.tag}`)),
+            "the tag's answer was kept under its idempotency key",
+          );
 
           // The owner deletes the workspace, in person, typing its name.
           yield* access.DeleteWorkspace(

@@ -4,7 +4,7 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   InvalidCursor,
@@ -2005,6 +2005,9 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-api/analytics#overview", "Analytics") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-api/analytics#overview", "Analytics"),
+      override: tagLabel("Analytics"),
+    }),
   )
   .prefix("/api/v1/analytics") {}

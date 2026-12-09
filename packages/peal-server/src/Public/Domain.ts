@@ -215,9 +215,11 @@ const uuidOf = (hex: string): string =>
   `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 
 /**
- * Decodes what a request sent with a model's own schema (a time zone, a
- * platform's options), which the contract keeps loose: a value the model
- * refuses is the contract's `InvalidRequest`, with its place under `body`.
+ * Decodes what a request sent with a model's own schema, where the contract
+ * keeps it loose (a time zone): a value the model refuses is the contract's
+ * `InvalidRequest`, with its place under `body`. A platform's options already
+ * decode with the model's own union in the contract; decoding them again here
+ * changes nothing and gives the handler the model's type.
  */
 export const decodeWith =
   <S extends Schema.Top>(schema: S, path: ReadonlyArray<string | number> = ["body"]) =>

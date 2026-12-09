@@ -28,13 +28,11 @@ Manage endpoints under `/api/v1/webhooks` (`webhooks:read` to list/read, `webhoo
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { createPeal, webhooksCreate, webhooksTest } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data: created, error } = await webhooksCreate({
-  client,
-  headers: { "idempotency-key": crypto.randomUUID() },
+const { data: created, error } = await peal.webhooks.create({
   body: {
     url: "https://hooks.example.com/peal",
     description: "Publishing alerts",
@@ -53,8 +51,7 @@ if (error !== undefined) {
 // Shown once — store in your secret manager immediately.
 const secret = created.secret;
 
-await webhooksTest({
-  client,
+await peal.webhooks.test({
   path: { webhookId: created.webhook.id },
   query: { type: "post.published" },
 });
@@ -84,7 +81,7 @@ curl -X POST "https://app.peal.social/api/v1/webhooks/0190f3a0-0000-7000-8000-00
 
 ## Payload shape and thin-payload hydration [#payload]
 
-Every JSON body contains `id`, `type`, `timestamp` (UTC ISO 8601), `version` (`1`), `data` (always including `workspaceId`), and `workspaceExternalId` (currently `null` — route partner deliveries using `data.workspaceId`). Sample test deliveries also include `"sample": true`.
+Every JSON body contains `id`, `type`, `timestamp` (UTC ISO 8601), `version` (`1`), `data` (always including `workspaceId`), and `workspaceExternalId` (currently `null` — route partner deliveries using `data.workspaceId`). Sample test deliveries also include `"sample": true`. Peal adds event types and fields over time without changing `version`, so ignore a type or a field you do not know.
 
 Payloads intentionally omit post copy, media URLs, and message text so sensitive content remains gated behind API credentials. Hydrate details by calling `GET /api/v1/posts/{postId}` (or the relevant resource) with your API key.
 
@@ -101,48 +98,92 @@ Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec: `we
   from your clock.
 </Callout>
 
-```ts
-import { createHmac, timingSafeEqual } from "node:crypto";
+The TypeScript SDK checks a delivery with `verifyWebhook`. It reads the three headers, refuses a timestamp more than 5 minutes from your clock, accepts any matching `v1` signature, and returns the parsed event. It uses only the Web Crypto API, so it runs on Node.js, Bun, Deno and edge workers. Pass the body exactly as received, as text or as bytes.
 
-const toleranceSeconds = 5 * 60;
+The event is typed by its `type`, so a `switch` on it narrows `data` to that type's fields. A newer server can send a type the SDK does not list yet, so keep a `default:` branch, where the event reads as an `AnyWebhookEvent`.
 
-export const verifyWebhook = (
-  secret: string,
-  headers: Record<string, string | undefined>,
-  rawBody: string | Buffer
-): boolean => {
-  const id = headers["webhook-id"];
-  const timestamp = headers["webhook-timestamp"];
-  const signatures = headers["webhook-signature"];
+<CodeGroup>
 
-  if (!id || !timestamp || !signatures) {
-    return false;
+```ts Fetch handler
+import {
+  type AnyWebhookEvent,
+  verifyWebhook,
+  WebhookVerificationError,
+} from "@peal-social/sdk";
+
+export const handleDelivery = async (request: Request): Promise<Response> => {
+  try {
+    const event = await verifyWebhook({
+      secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+      headers: request.headers,
+      body: await request.text(),
+    });
+
+    if (event.sample === true) {
+      return new Response(null, { status: 204 });
+    }
+
+    switch (event.type) {
+      case "post.published":
+        console.log(event.data.postId, event.data.permalink);
+        break;
+      case "post.failed":
+        console.log(event.data.postId, event.data.reason);
+        break;
+      default: {
+        const other: AnyWebhookEvent = event;
+        console.log(other.id, other.type);
+      }
+    }
+
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      return new Response(error.code, { status: 400 });
+    }
+
+    throw error;
   }
-
-  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > toleranceSeconds) {
-    return false;
-  }
-
-  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-  const expected = createHmac("sha256", key)
-    .update(`${id}.${timestamp}.`)
-    .update(rawBody)
-    .digest();
-
-  return signatures.split(" ").some((entry) => {
-    const [version, mac = ""] = entry.split(",");
-    const given = Buffer.from(mac, "base64");
-
-    return (
-      version === "v1" &&
-      given.length === expected.length &&
-      timingSafeEqual(given, expected)
-    );
-  });
 };
 ```
 
-You can also use the `standardwebhooks` npm package (`new Webhook(secret).verify(rawBody, headers)`).
+```ts Express
+import { verifyWebhook, WebhookVerificationError } from "@peal-social/sdk";
+import express from "express";
+
+const app = express();
+
+// express.raw keeps the body as the bytes received, a Buffer.
+app.post(
+  "/peal",
+  express.raw({ type: "application/json" }),
+  async (request, response) => {
+    try {
+      const event = await verifyWebhook({
+        secret: process.env.PEAL_WEBHOOK_SECRET ?? "",
+        headers: request.headers,
+        body: request.body,
+      });
+
+      console.log(event.id, event.type);
+      response.sendStatus(204);
+    } catch (error) {
+      if (error instanceof WebhookVerificationError) {
+        response.status(400).send(error.code);
+        return;
+      }
+
+      throw error;
+    }
+  }
+);
+```
+
+</CodeGroup>
+
+`verifyWebhook` throws a `WebhookVerificationError` whose `code` is `missing_header`, `invalid_timestamp`, `timestamp_out_of_range`, `invalid_secret`, `invalid_signature` or `invalid_payload`. In another language, any Standard Webhooks library verifies Peal's deliveries.
+
+To test your handler, the SDK's `signWebhook` signs a made-up delivery the way Peal does; see [the TypeScript SDK](/peal-api/sdks#webhooks).
 
 ### Secret rotation [#secret]
 

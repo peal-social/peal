@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AutomationExists,
   AutomationNotFound,
@@ -610,9 +610,9 @@ export class CommentAutomationsGroup extends HttpApiGroup.make("commentAutomatio
   .prefix("/api/v1/comment-automations")
   .annotateMerge(
     OpenApi.annotations({
-      title: "Comment Automations",
       description:
         "Keyword-driven Comments-to-DM and public auto-reply rules, with execution logs, keyword miss samples, and short-link click tracking.",
       externalDocs: docsLink("/peal-api/inbox#comments", "Comments and automations API"),
+      override: tagLabel("Comment automations"),
     }),
   ) {}

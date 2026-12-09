@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
  * replies and messages, the webhooks' deliveries; then the social
  * accounts, whose tokens are deleted and revoked at their platforms; then
  * what only keeps (files, figures, notices, the assistant, the agent, the
- * audit log, short links); billing last, which ends the subscription.
+ * audit log, short links, the public API's idempotency records and the
+ * answers they keep); billing last, which ends the subscription.
  * The legal model is never reached: what the law has it keep stays, under
  * its own keys. Persisted: add, never rename.
  */
@@ -26,6 +27,7 @@ export const WorkspaceStep = Schema.Literals([
   "agent",
   "auditLogs",
   "shortLinks",
+  "idempotency",
   "billing",
 ]);
 export type WorkspaceStep = typeof WorkspaceStep.Type;

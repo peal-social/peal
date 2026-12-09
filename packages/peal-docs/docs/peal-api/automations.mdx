@@ -9,7 +9,7 @@ Peal runs four built-in automation engines directly on the server — event/sche
 
 ## Catalog, permissions, and concurrency [#catalog]
 
-Inspect supported triggers, condition operators, facts, and step schemas with `GET /api/v1/automations/catalog` (`automationsCatalog`).
+Inspect supported triggers, condition operators, facts, and step schemas with `GET /api/v1/automations/catalog` (`peal.automations.catalog`).
 
 | Permission           | Roles                   | Scope                                                                   |
 | -------------------- | ----------------------- | ----------------------------------------------------------------------- |
@@ -26,15 +26,14 @@ Event automations subscribe to domain events (`post.failed`, `post.published`, `
 <CodeGroup>
 
 ```ts TypeScript SDK
-import { automationsCreate, createPeal } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-const { data, error } = await automationsCreate({
-  client,
-  headers: { "idempotency-key": crypto.randomUUID() },
+const { data, error } = await peal.automations.create({
   body: {
     name: "Failed post alert",
+    kind: "event",
     trigger: { type: "event", event: "post.failed" },
     steps: [
       {
@@ -61,6 +60,7 @@ curl -X POST https://app.peal.social/api/v1/automations \
   -H "Idempotency-Key: 5d7f9a1c-3e5b-4d7f-9a1c-3e5b7d9f1a3c" \
   -d '{
     "name": "Failed post alert",
+    "kind": "event",
     "trigger": { "type": "event", "event": "post.failed" },
     "steps": [
       {

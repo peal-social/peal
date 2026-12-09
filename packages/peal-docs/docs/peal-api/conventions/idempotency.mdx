@@ -5,7 +5,7 @@ sidebar:
   icon: repeat
 ---
 
-Networks drop between request and response. Peal pairs `Idempotency-Key` request fingerprinting with a 23-hour duplicate guard and an explicit `unconfirmed` state so retries never silently double-post.
+Networks drop between request and response. Peal gives the first answer back to a request sent again under its `Idempotency-Key`, refuses a duplicate post within 23 hours, and marks a publish it could not confirm `unconfirmed` instead of trying it again.
 
 <Diagram
   variant="post-lifecycle"
@@ -14,30 +14,55 @@ Networks drop between request and response. Peal pairs `Idempotency-Key` request
 
 ## Idempotency-Key contract [#idempotency]
 
-Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/api/v1/*` request (`POST`, `PUT`, `PATCH`, `DELETE`). Generate one key per intended mutation and reuse that exact key across retries.
+Send `Idempotency-Key` (1–255 characters, such as a UUID) on every mutating `/api/v1/*` request (`POST`, `PUT`, `PATCH`, `DELETE`). Generate one key per intended mutation and reuse that exact key across retries. A server that answers `Peal-Version: 2026-12-08` or later behaves as this page says.
 
-| Request sent                                                         | Within 30 days | API behavior                                          |
-| -------------------------------------------------------------------- | -------------- | ----------------------------------------------------- |
-| Same key + same payload & operation                                  | Yes            | Applies once and replays the original outcome         |
-| Same key + different payload on the same workspace, method, and path | Yes            | Returns `409 idempotency_key_reused`; applies nothing |
-| No `Idempotency-Key` header                                          | —              | Applies the mutation every time it arrives            |
+The same request is the same key, workspace, method, path, query and body. Sent again within 24 hours of a success, it does not run again: Peal gives back the first answer, with its status, body and content type, and the header `Peal-Idempotent-Replay: true`. Only the caller who sent it gets that answer: the same member, through the same API key or app, with the same permissions. A request from anyone else runs.
 
-In-flight claims hold a 60-second pending lease; completed keys stay recorded for 30 days per workspace and operation.
+Peal keeps the answer of a request that succeeded (`2xx`) when it is empty, or JSON or text of 256 KiB at most, and sets no cookie. Any other answer keeps nothing, and the key is free again: after a `4xx` or a `5xx`, the same request runs as new. A request cut off before its answer keeps its key in use for up to a minute, since it may already have acted, and the same request then runs as new. After a success, Peal keeps a record of the key for 30 days, so another payload under it is refused for that long. Where the answer was not kept, the same request runs again.
+
+| Request sent                              | When                                                                       | API behavior                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Same key and same request, same caller    | Within 24 hours of a `2xx`                                                 | Gives back the first answer with `Peal-Idempotent-Replay: true`; runs nothing |
+| Same key and same request                 | While the first request still runs, or up to a minute after it was cut off | Returns `409 idempotency_key_in_use` with `Retry-After`; runs nothing         |
+| Same key and same request                 | After a `4xx` or a `5xx`, or a minute after a cut-off request              | Runs as new                                                                   |
+| Same key and a different payload          | Within 30 days of a `2xx`                                                  | Returns `409 idempotency_key_reused`; applies nothing                         |
+| Same key and same request, another caller | Within 24 hours of a `2xx`                                                 | Runs                                                                          |
+| Same key and same request                 | After 24 hours                                                             | Runs again; applies once within 30 days where the operation reads the key     |
+| No `Idempotency-Key` header               | Any time                                                                   | Applies the mutation every time it arrives                                    |
+
+The first request holds the key for 60 seconds and renews that hold every 20 seconds while it runs, however long it takes. If the client closes the connection or the server stops in the middle of a request, the hold lasts up to a minute more and then lapses, and the same request then runs as new. For an operation that does not read the key, read the resource to see what the first one did before you send it again.
+
+After 24 hours the key's answer is gone. The operations that read the key, such as `posts.create` or `posts.edit`, still apply the change once within 30 days and answer from the post's current state. Others apply it again: sending `contacts.create` or `labels.create` twice under one key more than 24 hours apart can make two.
+
+Peal deletes a stored answer within the hour after its 24 hours are over, and the key's record within the hour after its 30 days. It deletes both with their workspace when the workspace is deleted.
+
+The [TypeScript SDK](/peal-api/sdks#idempotency) adds a random key to every `POST`, `PUT` and `PATCH` you send without one, except `POST /api/v1/posts/bulk-import`, whose `importKey` is its key. It sends a keyed `POST`, `PUT` or `PATCH` again by itself after a dropped connection, a time limit or a `408`, `500`, `502`, `503` or `504` answer, with the same key and body. It sends once the operations in [the exceptions](#exceptions) and the writes that may have acted outside Peal before failing: every `POST`, `PUT` and `PATCH` under `/api/v1/ads` but those of ad rules and ad comments, the tracking tag writes, `POST /api/v1/events`, a mention reply, a Messenger label create, a direct message request's accept, a reaction added to a direct message, a direct message's edit, a Meta thread control call, a workflow trigger, and a YouTube playlist or Pinterest board create. Each one's reference page says so. To send a call again after the SDK gave up, pass your own key, or read the one the SDK sent from the result's `request`, or from the error's `request` when the call used `throwOnError: true`.
 
 ### Route-specific exceptions [#exceptions]
 
-- **`POST /api/v1/webhooks`:** Because signing secrets are shown once, replaying a key that already created a webhook returns `409 webhook_already_created` (naming `webhookId`), and the key never expires. If that endpoint is later deleted, reusing the key returns `409 idempotency_key_reused`.
-- **`POST /api/v1/posts/bulk-import`:** Deduplicates using the body's `importKey` (`409 import_key_reused` on different CSV content).
-- **Dry-run calls** (`validateOnly: true` on ads endpoints) and **webhook secret rotation** (`POST /api/v1/webhooks/{webhookId}/rotate-secret`) always execute fresh.
+These operations never give back their first answer. Each operation's reference page says so too.
+
+| Operation                                                                                   | Sent again under the same key                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/webhooks`                                                                     | Refused with `409 webhook_already_created`, naming `webhookId`, since the signing secret is shown once. The key never expires; once that endpoint is deleted, the key answers `409 idempotency_key_reused`. |
+| `POST /api/v1/webhooks/{webhookId}/rotate-secret`                                           | Runs again and draws a new secret. Peal keeps nothing for the key.                                                                                                                                          |
+| `POST /api/v1/posts/bulk-import`                                                            | Known by the body's `importKey` instead, or by the `Idempotency-Key` when the body has none (`409 import_key_reused` on different CSV content). Peal keeps no answer for the key.                           |
+| `POST /api/v1/media`                                                                        | Runs again and answers the same file with new upload addresses, since the old ones expire.                                                                                                                  |
+| `POST /api/v1/connect-links`                                                                | Runs again and draws the same address, whose token Peal never keeps.                                                                                                                                        |
+| `POST /api/v1/connect/{platform}`, `/callback`, `/accounts` and `/secret`                   | Runs again, since the answer holds a sign-in state or a selection token that works once.                                                                                                                    |
+| `POST /api/v1/ads/preview`                                                                  | Runs again, since the preview address expires.                                                                                                                                                              |
+| Ads calls with `validateOnly: true`                                                         | Runs each time. Peal keeps nothing for the key.                                                                                                                                                             |
+| A request sent as `multipart/form-data`, or by someone who is not a member of the workspace | Runs each time. Peal keeps nothing for the key.                                                                                                                                                             |
+
+Except where the table says Peal keeps nothing, these operations still hold the key while the first request runs and refuse another payload under it.
 
 ```ts
-import { createPeal, postsCreate } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
 
-const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 const key = crypto.randomUUID();
 
-const { data: post, error } = await postsCreate({
-  client,
+const { data: post, error } = await peal.posts.create({
   headers: { "idempotency-key": key },
   body: {
     content: { parts: [{ text: "Doors open at 9 tomorrow." }] },
@@ -47,7 +72,7 @@ const { data: post, error } = await postsCreate({
 });
 
 if (error !== undefined) {
-  throw new Error(`${error.code}: ${error.message}`);
+  throw error;
 }
 
 console.log(post.id);
@@ -55,9 +80,13 @@ console.log(post.id);
 
 ## When to retry [#retry]
 
-- **Network timeout, `500`, `502`, `503`:** Retry with backoff under the **same** `Idempotency-Key`.
+- **Network timeout, `500`, `502`, `503`:** Retry with backoff under the **same** `Idempotency-Key`. If the first request succeeded, you get its answer back. If it failed, the request runs again: for an operation that does not read the key, read the resource first when a failure could have left part of the change applied.
+- **`409 idempotency_key_in_use`:** The first request still runs, or was cut off less than a minute ago. Wait `Retry-After`, then send the same request again under the same key.
+- **A write that acts outside Peal, after a timeout or a `5xx`:** Do not send it again until you have read what is there, under its key or not: the ad network or the platform may have acted. For an ads write, list the ad account's campaigns first. Each such write's reference page says so.
 - **`429 rate_limited`:** Wait `Retry-After` (`retryAfterSeconds`), then retry under the **same** `Idempotency-Key`.
 - **`400`, `401`, `403`, `404`, `422`:** Fix the request or credentials first; retrying unchanged returns the same error.
+
+The [TypeScript SDK](/peal-api/sdks#idempotency) does part of this for you. It waits out a `429`'s `Retry-After` of 60 seconds or less and sends the call again, whatever its method. It sends a `GET`, `HEAD`, `OPTIONS` or `DELETE`, and a `POST`, `PUT` or `PATCH` that carries a key, again after a timeout, a dropped connection or a `408`, `500`, `502`, `503` or `504` answer, and it sends again a call refused with `409 idempotency_key_in_use` once its `Retry-After` has passed. A write its time limit or a dropped connection cut off keeps its key in use for up to a minute, so its next attempts get that `409`, and the SDK gives it back once they are spent. The operations in [the exceptions](#exceptions) and the writes that act outside Peal are sent once, unless the call sets `meta: { idempotent: true }`. `meta: { idempotent: false }` stops these retries for any call, though the SDK still waits out a `429`.
 
 ## 23-hour duplicate guard [#duplicates]
 

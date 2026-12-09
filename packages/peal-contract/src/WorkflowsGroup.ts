@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   IdempotencyKeyReused,
@@ -17,6 +17,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { notResent } from "./Replay.ts";
 
 // Chat Workflows graph engine API (`/api/v1/workflows`), also surfaced in `/api/v1/automations?kind=workflow`.
 
@@ -413,13 +414,19 @@ export class WorkflowsGroup extends HttpApiGroup.make("workflows")
       payload: WorkflowRunInputSchema,
       success: WorkflowExecutionSummarySchema.pipe(HttpApiSchema.status(201)),
       error: [...workspaceErrors, WorkflowNotFound],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Trigger a workflow via API",
-        description:
-          "Starts a live execution of a chat workflow (intended for `api_call` workflows), metering under `automationRuns` and emitting `workflow.run.*` webhooks. Needs automations:manage.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Trigger a workflow via API",
+          description:
+            "Starts a live execution of a chat workflow (intended for `api_call` workflows), metering under `automationRuns` and emitting `workflow.run.*` webhooks. Needs automations:manage.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "the run may have started and sent messages or called webhooks before the failure, and sending it again could start a second run.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("listExecutions", "/:workflowId/executions", {
@@ -452,10 +459,10 @@ export class WorkflowsGroup extends HttpApiGroup.make("workflows")
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Workflows",
       description:
         "Directed graph chat workflows supporting 8 triggers, 16 core node types, variable interpolation, version history, dry-run testing, API triggers, and execution timelines.",
       externalDocs: docsLink("/peal-api/automations#workflows", "Chat workflows reference"),
+      override: tagLabel("Workflows"),
     }),
   )
   .prefix("/api/v1/workflows") {}

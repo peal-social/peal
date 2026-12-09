@@ -36,7 +36,8 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { createPeal, postsCreate } from "@peal-social/sdk";
+import { createPeal } from "@peal-social/sdk";
+import type { Peal } from "@peal-social/sdk";
 import { Option, Schema } from "effect";
 
 /** The repository the app's releases are on. */
@@ -94,7 +95,7 @@ const maxKeyLength = 255;
  * entry and the account, as `main`'s release named it, so every request
  * for that post, from any run, makes one post. Peal draws the post's id
  * from the key, so the same key never makes a second post, even past the
- * 30 days it keeps the first answer. A key too long for Peal is a digest.
+ * 30 days it remembers the key. A key too long for Peal is a digest.
  */
 export const idempotencyKey = (
   slug: string,
@@ -142,19 +143,47 @@ export const postsOf = (
 
 /** What became of one post. */
 export type Outcome =
-  /** Peal took it and sends it now. */
+  /**
+   * Peal took it and sends it now. A request sent again more than a day
+   * after the first gets this answer too, for the post made then.
+   */
   | { readonly kind: "posted"; readonly postId: string }
   /** Peal took it, and holds it for an approval in its workspace. */
   | { readonly kind: "waiting"; readonly postId: string }
-  /** An earlier request under its key made it. */
-  | { readonly kind: "madeBefore" }
+  /**
+   * An earlier request under its key made it: the post's id, when Peal
+   * gives that request's answer back.
+   */
+  | { readonly kind: "madeBefore"; readonly postId?: string }
   /** Peal refused it: its answer's status and code. */
   | { readonly kind: "refused"; readonly status: number; readonly code: string }
-  /** No answer, or Peal's own failure, each time: it may have been made. */
+  /**
+   * No answer, Peal's own failure, or its key still held by a request that
+   * has not finished, each time: it may have been made.
+   */
   | { readonly kind: "unconfirmed"; readonly status: number };
 
 /** The waits between the tries of a post whose answer did not come. */
 export const retryDelays: readonly number[] = [2000, 10_000];
+
+/**
+ * The wait after Peal says the post's key is still held. A request cut off
+ * before its answer keeps its key for a minute, so the next try goes once
+ * that minute has passed.
+ */
+export const keyHeldDelay = 65_000;
+
+/**
+ * The header Peal sets on an answer it kept from the first request under a
+ * key and gives back to a later one, without making the post again.
+ */
+const replayHeader = "peal-idempotent-replay";
+
+/**
+ * The refusal of a request whose key is held by another that has not
+ * finished, or that was cut off less than a minute ago.
+ */
+const keyInUse = "IdempotencyKeyInUse";
 
 /** The code of a refusal, as the API's envelope names it (`_tag`). */
 const decodeRefusal = Schema.decodeUnknownOption(
@@ -163,40 +192,59 @@ const decodeRefusal = Schema.decodeUnknownOption(
 
 /** How a post is sent: the SDK's client, and how to wait between tries. */
 export interface Sender {
-  readonly client: ReturnType<typeof createPeal>;
+  readonly peal: Peal;
   readonly sleep: (milliseconds: number) => Promise<void>;
+}
+
+/** A try to repeat: its status, and whether Peal said the key is held. */
+interface Retry {
+  readonly kind: "retry";
+  readonly status: number;
+  readonly keyHeld: boolean;
 }
 
 const sendOnce = async (
   sender: Sender,
   post: Post
-): Promise<Outcome | { readonly kind: "retry"; readonly status: number }> => {
-  const result = await postsCreate({
+): Promise<Outcome | Retry> => {
+  const result = await sender.peal.posts.create({
     body: {
       content: { parts: [{ text: post.text }] },
       schedule: { type: "now" },
       targets: [{ socialAccountId: post.socialAccountId }],
     },
-    client: sender.client,
     headers: { "idempotency-key": post.key },
+    // `sendPost` sends it again itself after a failure, with its own
+    // waits: the client does not send it again as well.
+    meta: { idempotent: false },
   });
 
   if (result.error === undefined) {
-    return result.data.status === "pendingApproval"
-      ? { kind: "waiting", postId: result.data.id }
+    // An approval it still waits for is said either way: the post does not
+    // go out without it.
+    if (result.data.status === "pendingApproval") {
+      return { kind: "waiting", postId: result.data.id };
+    }
+
+    return result.response?.headers.get(replayHeader) === "true"
+      ? { kind: "madeBefore", postId: result.data.id }
       : { kind: "posted", postId: result.data.id };
   }
 
   const status = result.response?.status ?? -1;
 
   if (status < 0 || status >= 500) {
-    return { kind: "retry", status };
+    return { keyHeld: false, kind: "retry", status };
   }
 
   const code = Option.match(decodeRefusal(result.error), {
     onNone: () => "unknown",
     onSome: ({ _tag }) => _tag,
   });
+
+  if (code === keyInUse) {
+    return { keyHeld: true, kind: "retry", status };
+  }
 
   return code === "IdempotencyKeyReused"
     ? { kind: "madeBefore" }
@@ -205,8 +253,9 @@ const sendOnce = async (
 
 /**
  * Sends one post, under its key, and again under the same key while no
- * answer comes or Peal fails (5xx): however many requests reach Peal, it
- * makes one post.
+ * answer comes, Peal fails (5xx), or an earlier request still holds the
+ * key, which it waits out: however many requests reach Peal, it makes one
+ * post.
  */
 export const sendPost = async (
   sender: Sender,
@@ -225,7 +274,7 @@ export const sendPost = async (
       return { kind: "unconfirmed", status: sent.status };
     }
 
-    await sender.sleep(delay);
+    await sender.sleep(sent.keyHeld ? Math.max(delay, keyHeldDelay) : delay);
 
     return await attempt(tries + 1);
   };
@@ -454,7 +503,10 @@ export const outcomeLine = (post: Post, outcome: Outcome): string => {
   }
 
   if (outcome.kind === "madeBefore") {
-    return `${what} was made by an earlier request (Idempotency-Key ${post.key}): nothing new.`;
+    const which =
+      outcome.postId === undefined ? "" : `, post ${outcome.postId}`;
+
+    return `${what} was made by an earlier request (Idempotency-Key ${post.key})${which}: nothing new.`;
   }
 
   if (outcome.kind === "refused") {
@@ -490,7 +542,7 @@ const sendPosts = async (
   }
 
   const sender: Sender = {
-    client: createPeal({
+    peal: createPeal({
       apiKey: settings.apiKey,
       baseUrl: settings.apiUrl,
       fetch: context.fetch,

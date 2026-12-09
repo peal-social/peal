@@ -449,6 +449,28 @@ describe("Phase C2 — Lead Gen, Messaging/Call Ads, Tracking Tags & Conversions
         );
         assert.strictEqual(tagEvents.status, 200);
         assert.strictEqual(tagEvents.body.events[0].eventName, "Purchase");
+
+        // A batch the ad network did not take is not counted as sent: sent again, it is forwarded.
+        const later = {
+          adAccountId,
+          tagId,
+          events: [
+            {
+              eventId: "evt-purchase-2",
+              eventName: "Purchase",
+              eventTime: nowIso,
+              userData: { email: "buyer.synthetic@example.invalid" },
+            },
+          ],
+        };
+        yield* fake.next({ op: "create" }, { _tag: "unavailable" });
+        const refused = yield* call("POST", "/api/v1/events", key, later);
+        assert.strictEqual(refused.status, 503, JSON.stringify(refused.body));
+        const resent = yield* call("POST", "/api/v1/events", key, later);
+        assert.strictEqual(resent.status, 200, JSON.stringify(resent.body));
+        assert.strictEqual(resent.body.forwardedCount, 1);
+        assert.strictEqual(resent.body.deduplicatedCount, 0);
+        assert.strictEqual((yield* fake.conversionEvents(tagId)).length, 2);
       }).pipe(Effect.provide(served())),
   );
 });

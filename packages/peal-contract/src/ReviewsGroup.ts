@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   IdempotencyKeyReused,
@@ -227,10 +227,10 @@ const reviewParams = {
 };
 
 const reviewsDocs = OpenApi.annotations({
-  title: "Reviews",
   description:
     "Read and manage customer reviews and recommendations from Google Business Profile locations and Facebook Pages.",
   externalDocs: docsLink("/peal-api/inbox#reviews-mentions", "Reviews API"),
+  override: tagLabel("Reviews"),
 });
 
 export class ReviewsGroup extends HttpApiGroup.make("reviews")

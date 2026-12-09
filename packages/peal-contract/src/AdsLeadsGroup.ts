@@ -19,7 +19,7 @@ import {
   UpdateAdLeadSchema,
   UpdateAdTrackingTagsSchema,
 } from "./AdsSchemasC2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AccountUnusable,
   AdAccountNotFound,
@@ -43,6 +43,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageQuery } from "./Page.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const adAccountQuery = {
   adAccountId: Schema.String.annotate({
@@ -88,6 +89,7 @@ const spendErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#targeting-and-audiences", "Ads Leads, Messaging & Calls"),
+  override: tagLabel("Ad leads"),
 });
 
 /**
@@ -310,4 +312,5 @@ export class AdsLeadsGroup extends HttpApiGroup.make("adsLeads")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/ads") {}

@@ -226,6 +226,7 @@ const OpenApiSpecSchema = Schema.Struct({
       Schema.Struct({
         description: Schema.optional(Schema.String),
         name: Schema.String,
+        "x-displayName": Schema.optional(Schema.String),
       })
     )
   ),
@@ -292,6 +293,12 @@ export const scanOpenApiOperations = (
     tags.map((tag) => [tag.name, tag.description ?? ""])
   );
 
+  // A tag's label comes from the tag-label extension the docs renderer reads;
+  // its routes still come from its name.
+  const tagLabels = new Map(
+    tags.map((tag) => [tag.name, tag["x-displayName"] ?? tag.name])
+  );
+
   const tagOrder = tags.map((tag) => tag.name);
   const grouped = new Map<string, OpenApiOperationSummary[]>();
 
@@ -307,7 +314,7 @@ export const scanOpenApiOperations = (
   return orderedTags.map((tag) => ({
     description: tagDescriptions.get(tag) ?? "",
     operations: grouped.get(tag) ?? [],
-    tag,
+    tag: tagLabels.get(tag) ?? tag,
     tagSlug: slugOf(tag),
   }));
 };

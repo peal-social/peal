@@ -38,6 +38,9 @@ export const publishedManifest = (source: string) => {
     repository: manifest.repository,
     type: "module",
     sideEffects: false,
+    // Each call's time limit needs `AbortSignal.any`, which Node.js has
+    // from 20.3.
+    engines: { node: ">=20.3.0" },
     main: "./index.js",
     types: "./index.d.ts",
     exports: {

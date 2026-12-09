@@ -6,7 +6,7 @@ import type { TextUnit } from "peal-domain-publishing/Rules/PostText";
 import { platformCounts } from "peal-ui/lib/site/facts";
 import { siteEntries } from "peal-ui/lib/site/platforms";
 
-import { idempotencyKey, socialAccountIds } from "./code/snippets.ts";
+import { socialAccountIds } from "./code/snippets.ts";
 import type { Locale } from "./i18n/locales.ts";
 import { platformLimitsSummary, platformProfiles } from "./platform-pages.ts";
 
@@ -247,26 +247,27 @@ const buildMetrics = (
   ];
 };
 
-const validationSnippet = `import { PealClient } from "@peal-social/sdk";
+const validationSnippet = `import { createPeal } from "@peal-social/sdk";
 
-const peal = new PealClient({ apiKey: process.env.PEAL_API_KEY! });
+const peal = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-// Peal validates every target's exact counting unit (weighted, graphemes,
-// UTF-16, code points, LinkedIn escaped UTF-16, UTF-8 bytes) before queuing.
-const post = await peal.posts.create({
-  idempotencyKey: "${idempotencyKey}",
-  scheduledAt: "2026-06-01T14:00:00Z",
-  targets: [
-    {
-      socialAccountId: "${socialAccountIds[0]}",
-      content: "Launch day: 15 platforms validated against live counting rules.",
+// Peal counts the text in each target's own unit (weighted, graphemes,
+// UTF-16, code points, LinkedIn escaped UTF-16, UTF-8 bytes), without
+// creating the post.
+const { data: report } = await peal.validate.post({
+  throwOnError: true,
+  body: {
+    content: {
+      parts: [{ text: "Launch day: 15 platforms validated against live counting rules." }],
     },
-    {
-      socialAccountId: "${socialAccountIds[1]}",
-      content: "Full technical breakdown of how we validate character counting schemes across social APIs.",
-    },
-  ],
-});`;
+    targets: [
+      { socialAccountId: "${socialAccountIds[0]}" },
+      { socialAccountId: "${socialAccountIds[1]}" },
+    ],
+  },
+});
+
+console.log(report);`;
 
 const buildFaqs = (
   locale: Locale,

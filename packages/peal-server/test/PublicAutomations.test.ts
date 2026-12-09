@@ -1,23 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  automationsActions,
-  automationsActivate,
-  automationsCatalog,
-  automationsCreate,
-  automationsGet,
-  automationsGetRun,
-  automationsList,
-  automationsListChecks,
-  automationsListRuns,
-  automationsPause,
-  automationsPreview,
-  automationsPreviewSpec,
-  automationsRemove,
-  automationsTest,
-  automationsTestSample,
-  automationsUpdate,
-} from "@peal-social/sdk";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -50,31 +32,9 @@ const call = (request: HttpClientRequest.HttpClientRequest, headers?: Record<str
 
 describe("public REST API /api/v1/automations", () => {
   it.live(
-    "supports catalog, CRUD with If-Match concurrency, lifecycle, preview/test, event dispatch, and SDK exports",
+    "supports catalog, CRUD with If-Match concurrency, lifecycle, preview/test and event dispatch",
     () =>
       Effect.gen(function* () {
-        // Confirm generated SDK exports every automations operation.
-        for (const fn of [
-          automationsCatalog,
-          automationsList,
-          automationsCreate,
-          automationsGet,
-          automationsUpdate,
-          automationsRemove,
-          automationsActivate,
-          automationsPause,
-          automationsListRuns,
-          automationsGetRun,
-          automationsListChecks,
-          automationsActions,
-          automationsTestSample,
-          automationsTest,
-          automationsPreviewSpec,
-          automationsPreview,
-        ]) {
-          assert.strictEqual(typeof fn, "function");
-        }
-
         const workspaceId = WorkspaceId.make("ws-pub-automations");
         const owner = yield* openWorkspace(workspaceId);
         const readOnlyAuth = yield* keyOf(owner, workspaceId, ["automations:read"]);

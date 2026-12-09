@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import { workspaceErrors, workspaceHeaders } from "./Errors.ts";
 
 // The workspace a request acts in, its members, and what its plan uses and
@@ -62,7 +62,10 @@ export class WorkspaceGroup extends HttpApiGroup.make("workspace")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/workspace", "Workspace") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/workspace", "Workspace"),
+      override: tagLabel("Workspace"),
+    }),
   )
   .prefix("/api/v1") {}
 
@@ -131,6 +134,7 @@ export class UsageGroup extends HttpApiGroup.make("usage")
   .annotateMerge(
     OpenApi.annotations({
       externalDocs: docsLink("/peal-creative/workspace/billing", "Plans and billing"),
+      override: tagLabel("Usage"),
     }),
   )
   .prefix("/api/v1/usage") {}

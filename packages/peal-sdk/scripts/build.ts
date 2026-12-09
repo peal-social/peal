@@ -16,9 +16,24 @@ import {
 } from "../src/index.ts";
 import { publishedManifest } from "./manifest.ts";
 
+// The client sends to Peal Cloud by default: a stub fetch records where.
+const sentTo: string[] = [];
+
+const recordingFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  sentTo.push(new Request(input, init).url);
+
+  return await Promise.resolve(Response.json({}));
+};
+
+// Bun's `typeof fetch` adds `preconnect`: the global one is attached.
+const fetch: typeof globalThis.fetch = Object.assign(recordingFetch, {
+  preconnect: globalThis.fetch.preconnect,
+});
+
+await createPeal({ apiKey: "peal_synthetic_build", fetch }).workspace.get();
+
 const exportedSurface = [
-  createPeal({ apiKey: "peal_synthetic_build" }).getConfig().baseUrl ===
-    defaultBaseUrl,
+  sentTo.length === 1 && sentTo[0]?.startsWith(defaultBaseUrl) === true,
   new MediaWaitError("synthetic", {
     code: "timeout",
     mediaId: "m-1",

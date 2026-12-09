@@ -1,6 +1,6 @@
 import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSecurity from "effect/http-api/HttpApiSecurity";
-import { InvalidRequest, RateLimited } from "./Errors.ts";
+import { IdempotencyKeyInUse, InvalidRequest, RateLimited } from "./Errors.ts";
 
 /**
  * How a caller proves who it is: an API key, or an OAuth access token, as
@@ -30,7 +30,13 @@ export class RequestValidation extends HttpApiMiddleware.Service<RequestValidati
  * and per application on the server's database: past it, `RateLimited`
  * (429) with `Retry-After`; every answer says where the caller stands
  * (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`).
+ *
+ * Within the limit, a request that changes something under an
+ * `Idempotency-Key` is checked against the key before the endpoint runs
+ * (`Replay.ts`): the same request again gets the first answer back, and
+ * while the first still runs, `IdempotencyKeyInUse` (409) with
+ * `Retry-After`.
  */
 export class RateLimit extends HttpApiMiddleware.Service<RateLimit>()("peal-contract/RateLimit", {
-  error: RateLimited,
+  error: [RateLimited, IdempotencyKeyInUse],
 }) {}

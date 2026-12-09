@@ -11,7 +11,7 @@ import {
   TrackingTagStatsSchema,
   UpdateTrackingTagSchema,
 } from "./AdsSchemasC2.ts";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AdAccountNotFound,
   AdNetworkRefused,
@@ -23,6 +23,7 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import { adNetworkWrites } from "./Replay.ts";
 
 const socialAccountIdParam = {
   socialAccountId: Schema.String.annotate({
@@ -51,6 +52,7 @@ const networkErrors = [
 
 const docs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/ads#pixels-and-conversions", "Tracking Tags & Pixels"),
+  override: tagLabel("Tracking tags"),
 });
 
 /**
@@ -152,4 +154,5 @@ export class TrackingTagsGroup extends HttpApiGroup.make("trackingTags")
     ),
   )
   .annotateMerge(docs)
+  .annotateMerge(adNetworkWrites)
   .prefix("/api/v1/social-accounts") {}

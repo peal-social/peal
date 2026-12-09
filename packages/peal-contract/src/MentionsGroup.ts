@@ -2,7 +2,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   InvalidCursor,
@@ -17,6 +17,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
+import { notResent } from "./Replay.ts";
 
 // Public brand mentions and tags inbox (`/api/v1/inbox/mentions`): list
 // Instagram, Facebook Page, and LinkedIn Organization Page mentions and reply
@@ -180,7 +181,6 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
       error: [InvalidCursor, SocialAccountNotFound, PlatformNotSupported, ...workspaceErrors],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "mentionsList",
         summary: "List inbox mentions",
         description:
           "Returns a cursor-paginated list of public brand mentions and tags across connected Instagram, Facebook Page, and LinkedIn Organization Page accounts. Pass `refresh=true` to pull fresh mentions from the platforms first. Reading mentions never meters outbound messages.",
@@ -202,20 +202,25 @@ export class MentionsGroup extends HttpApiGroup.make("mentions")
         MentionReplyUnavailable,
         ...workspaceErrors,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "mentionsReply",
-        summary: "Reply to an inbox mention",
-        description:
-          "Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Reply to an inbox mention",
+          description:
+            "Publishes a public reply to a brand mention on Instagram, Facebook Pages, or LinkedIn Organization Pages. Supply either a stored `mentionId` or an explicit `socialAccountId` with `mediaId`/`commentId`. Returns `400 PlatformNotSupported` on unsupported platforms.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "the platform may have published the reply before the failure, and sending it again could publish it twice.",
+        ),
+      ),
   )
   .annotateMerge(
     OpenApi.annotations({
-      title: "Mentions",
       description:
         "List and reply to public brand mentions and tags across Instagram, Facebook Pages, and LinkedIn Organization Pages.",
       externalDocs: docsLink("/peal-api/inbox#reviews-mentions", "Mentions inbox reference"),
+      override: tagLabel("Mentions"),
     }),
   ) {}

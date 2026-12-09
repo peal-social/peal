@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AdNetworkSchema } from "peal-contract/ad-network";
 import * as AdRules from "peal-contract/AdRulesGroup";
@@ -13,6 +15,7 @@ import * as Posts from "peal-contract/PostsGroup";
 import * as Sequences from "peal-contract/SequencesGroup";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Validate from "peal-contract/ValidateGroup";
+import { WebhookEventSchema } from "peal-contract/WebhookEvents";
 import * as Webhooks from "peal-contract/WebhooksGroup";
 import * as Workflows from "peal-contract/WorkflowsGroup";
 import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
@@ -47,12 +50,16 @@ import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.comma
 import { maxFilterIds } from "peal-domain-publishing/Post/List.query";
 import { TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
 import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
 import * as ShortLinkList from "peal-domain-short-links/Clicks/List.query";
 import { maxHeaderNameLength, maxHeaderValueLength } from "peal-domain-webhooks/Endpoint/Headers";
 import { DisabledReason } from "peal-domain-webhooks/Endpoint/Listing";
 import { maxUrlLength } from "peal-domain-webhooks/Endpoint/Url";
-import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+import { bodyOf } from "peal-domain-webhooks/Event/Body";
+import { type Payload, SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
+import { sampleOf } from "peal-domain-webhooks/Event/Samples";
 import * as WebhookLimits from "peal-domain-webhooks/Limits";
 import {
   defaultExternalSyncMaxPosts,
@@ -163,6 +170,27 @@ describe("the contract keeps the models' promises", () => {
     for (const actor of actors) {
       const encoded = Schema.encodeSync(EntryActor)(actor);
       expect(Schema.decodeSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
+    }
+  });
+
+  it("writes each event's body as the document describes it", () => {
+    const at = DateTime.makeUnsafe("2026-11-30T09:00:00Z");
+    const read = Schema.decodeUnknownSync(Schema.toCodecJson(WebhookEventSchema));
+    const payloads: ReadonlyArray<Payload> = [
+      ...SubscribableType.literals.map((type) => sampleOf(type, at)),
+      { type: "webhook.test", data: { endpointId: "ep-synthetic" } },
+    ];
+    for (const payload of payloads) {
+      const body = Effect.runSync(
+        bodyOf({
+          eventId: EventId.make(`Post/post-synthetic:${payload.type}`),
+          workspaceId: WorkspaceId.make("ws-synthetic"),
+          occurredAt: at,
+          payload,
+          sample: payload.type !== "webhook.test",
+        }),
+      );
+      expect(read(JSON.parse(body), { onExcessProperty: "error" }).type).toBe(payload.type);
     }
   });
 

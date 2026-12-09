@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AttachmentNotFound,
   commandHeaders,
@@ -26,6 +26,7 @@ import {
 } from "./Errors.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
 import { InboxPlatformSchema } from "./platform.ts";
+import { notResent } from "./Replay.ts";
 
 // The workspace's direct messaging inbox, `/api/v1/inbox`: list conversations,
 // read conversation details and messages, send messages with at-most-once
@@ -709,6 +710,7 @@ const attachmentParams = {
 
 const messagesDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/inbox#conversations", "Direct messaging API"),
+  override: tagLabel("Messages"),
 });
 
 export class MessagesGroup extends HttpApiGroup.make("messages")
@@ -834,13 +836,19 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
         MessagesUnavailable,
         IdempotencyKeyReused,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Accept a message request",
-        description:
-          "Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Accept a message request",
+          description:
+            "Accepts a direct message request conversation, moving it from `requests` to `inbox` (and notifying the platform where supported). Needs `messages:send`.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "where the platform takes part, it may have accepted the request before the failure, and sending it again asks it a second time.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.post("typing", "/conversations/:conversationId/typing", {
@@ -876,13 +884,19 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
         MessagesUnavailable,
         PayloadNotSupported,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Pass or take Meta thread control",
-        description:
-          "Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Pass or take Meta thread control",
+          description:
+            "Invokes Meta's Handover Protocol (`pass` or `take` thread control) for an Instagram or Facebook Messenger conversation. Needs `messages:send`.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "Meta may have passed or taken the thread before the failure, and sending it again asks it a second time.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("listMessages", "/conversations/:conversationId/messages", {
@@ -996,13 +1010,19 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
           PayloadNotSupported,
         ],
       },
-    ).annotateMerge(
-      OpenApi.annotations({
-        summary: "Add a reaction to a message",
-        description:
-          "Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.",
-      }),
-    ),
+    )
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Add a reaction to a message",
+          description:
+            "Adds an emoji reaction to a direct message where the platform supports live reactions (Instagram, Facebook, Telegram, Slack). Needs `messages:send`.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "the platform may have added the reaction before the failure, and sending it again asks it a second time.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.delete(
@@ -1042,13 +1062,19 @@ export class MessagesGroup extends HttpApiGroup.make("messages")
         MessagesUnavailable,
         PayloadNotSupported,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Edit a direct message",
-        description:
-          "Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.",
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Edit a direct message",
+          description:
+            "Edits a sent direct message's text in place where the platform supports message editing (for example, Mastodon, Telegram, Slack). Needs `messages:send`.",
+        }),
+      )
+      .annotateMerge(
+        notResent(
+          "the platform may have edited the message before the failure, and sending it again asks it to edit it a second time.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.delete("deleteMessage", "/conversations/:conversationId/messages/:messageId", {

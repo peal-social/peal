@@ -62,7 +62,7 @@ const call = (
     const response = yield* HttpClient.execute(request);
     const text = yield* response.text;
     const json: any = text === "" ? undefined : JSON.parse(text);
-    return { status: response.status, body: json };
+    return { status: response.status, body: json, headers: response.headers };
   }).pipe(Effect.orDie);
 
 /** Whether one of the delivery's signatures is the HMAC-SHA256 of `<id>.<timestamp>.<body>` under the secret. */
@@ -474,9 +474,10 @@ describe("the public API's webhooks group", () => {
       assert.strictEqual(first.status, 200);
       assert.strictEqual(replay.status, 200);
       assert.strictEqual(replay.body.eventId, first.body.eventId);
+      assert.strictEqual(replay.headers["peal-idempotent-replay"], "true");
 
-      // Thirty tests an hour per workspace: three were asked, the replay included (the budget is taken before the model finds the receipt).
-      for (let n = 4; n <= 30; n += 1) {
+      // Thirty tests an hour per workspace: two ran; the replay gave back the first answer and took nothing.
+      for (let n = 3; n <= 30; n += 1) {
         const sent = yield* call("POST", `/api/v1/webhooks/${id}/test`, manager);
         assert.strictEqual(sent.status, 200, `test ${n}: ${JSON.stringify(sent.body)}`);
       }

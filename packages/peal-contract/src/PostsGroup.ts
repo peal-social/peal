@@ -3,7 +3,8 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { TargetOptionsSchema } from "peal-domain-shared/TargetOptions";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   AltTextTooLong,
   ApprovalChanged,
@@ -49,6 +50,7 @@ import {
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
 import { InlineRecyclingSchema } from "./RecyclingGroup.ts";
+import { notReplayed } from "./Replay.ts";
 
 // A workspace's posts, `/api/v1/posts`: written, given a time or sent now,
 // taken back, cancelled or deleted; what went out on each social account,
@@ -116,11 +118,6 @@ export const ContentSchema = Schema.Struct({
   /** A poll the first part asks, on the platforms that take one. */
   poll: Schema.optionalKey(PollSchema),
 }).annotate({ identifier: "PostContent" });
-
-/** What only one platform knows: a video's title, a board, a privacy. Each platform's rules check it. */
-export const TargetOptionsSchema = Schema.Record(Schema.String, Schema.Unknown).annotate({
-  identifier: "TargetOptions",
-});
 
 const timeZone = Schema.String.annotate({
   description: "An IANA time zone, such as `Europe/Paris`.",
@@ -492,6 +489,7 @@ const scheduling = [
 
 const postsDocs = OpenApi.annotations({
   externalDocs: docsLink("/peal-api/posting", "Posting through the API"),
+  override: tagLabel("Posts"),
 });
 const doc = (summary: string, description: string, page?: string) =>
   OpenApi.annotations({
@@ -551,12 +549,19 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       payload: BulkImportSchema,
       success: BulkImportResultSchema,
       error: [...workspaceErrors, ImportUnreadable, RowsUnreadable, RowsRepeat, ImportKeyReused],
-    }).annotateMerge(
-      doc(
-        "Bulk import posts from CSV",
-        "Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.",
+    })
+      .annotateMerge(
+        doc(
+          "Bulk import posts from CSV",
+          "Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.",
+        ),
+      )
+      .annotateMerge(
+        notReplayed(
+          "unguarded",
+          "The import is known by its `importKey`, which the `Idempotency-Key` gives when the body has none.",
+        ),
       ),
-    ),
   )
   .add(
     HttpApiEndpoint.get("getBulkImport", "/bulk-import/:importId", {
@@ -916,7 +921,10 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/posts/review", "Approvals") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/posts/review", "Approvals"),
+      override: tagLabel("Approvals"),
+    }),
   )
   .prefix("/api/v1/approval-settings") {}
 
@@ -937,6 +945,9 @@ export class PendingApprovalsGroup extends HttpApiGroup.make("pendingApprovals")
     ),
   )
   .annotateMerge(
-    OpenApi.annotations({ externalDocs: docsLink("/peal-creative/posts/review", "Approvals") }),
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-creative/posts/review", "Approvals"),
+      override: tagLabel("Pending approvals"),
+    }),
   )
   .prefix("/api/v1/approvals") {}

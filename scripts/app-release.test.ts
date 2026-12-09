@@ -14,6 +14,8 @@ import {
   discussionCategory,
   failedOutcomesOf,
   idempotencyKey,
+  keyHeldDelay,
+  outcomeLine,
   postAgain,
   postsOf,
   publish,
@@ -229,6 +231,27 @@ const json = (status: number, body: Readonly<Record<string, string>>) => () =>
 const created = (status = "scheduled") =>
   json(200, { id: crypto.randomUUID(), status });
 
+/** The answer Peal kept from the first request under a key, given back. */
+const replayed =
+  (status = "scheduled") =>
+  () =>
+    Response.json(
+      { id: "post-synthetic-1", status },
+      { headers: { "peal-idempotent-replay": "true" }, status: 200 }
+    );
+
+/** Peal's refusal while an earlier request holds the key. */
+const inUse = () =>
+  Response.json(
+    {
+      _tag: "IdempotencyKeyInUse",
+      code: "idempotency_key_in_use",
+      message: "Synthetic",
+      requestId: "r",
+    },
+    { headers: { "retry-after": "2" }, status: 409 }
+  );
+
 const noAnswer = () => {
   throw new TypeError("fetch failed");
 };
@@ -346,7 +369,7 @@ describe("sending a post", () => {
     const waits: number[] = [];
 
     const sender = {
-      client: createPeal({
+      peal: createPeal({
         apiKey: "peal_synthetic_key",
         baseUrl: "https://peal.example",
         fetch: api.fetch,
@@ -410,6 +433,41 @@ describe("sending a post", () => {
 
     expect(await send()).toEqual({ kind: "unconfirmed", status: -1 });
     expect(api.received).toHaveLength(retryDelays.length + 1);
+  });
+
+  it("takes the first answer, given back under its key, as a post made before", async () => {
+    const { api, send } = sending([replayed()]);
+
+    const outcome = await send();
+
+    expect(outcome).toEqual({ kind: "madeBefore", postId: "post-synthetic-1" });
+    expect(outcomeLine(post, outcome)).toContain("post post-synthetic-1");
+    expect(api.received).toHaveLength(1);
+  });
+
+  it("still says a post given back waits for an approval", async () => {
+    const { send } = sending([replayed("pendingApproval")]);
+
+    expect(await send()).toEqual({
+      kind: "waiting",
+      postId: "post-synthetic-1",
+    });
+  });
+
+  it("tries again while an earlier request still holds its key", async () => {
+    // The first request was cut off: Peal holds its key for a minute, so
+    // the next try waits that minute out.
+    const freed = sending([noAnswer, inUse, created()]);
+
+    expect(await freed.kind()).toBe("posted");
+    expect(freed.api.received).toHaveLength(3);
+    expect(freed.waits).toEqual([...retryDelays.slice(0, 1), keyHeldDelay]);
+
+    const held = sending([inUse]);
+
+    expect(await held.send()).toEqual({ kind: "unconfirmed", status: 409 });
+    expect(held.api.received).toHaveLength(retryDelays.length + 1);
+    expect(held.waits).toEqual(retryDelays.map(() => keyHeldDelay));
   });
 
   it("takes a key Peal knows as a post made before, and never tries again", async () => {
@@ -505,13 +563,6 @@ describe("the release after a deploy", () => {
     const folder = synthetic();
     const github = gitHub();
 
-    const reused = json(409, {
-      _tag: "IdempotencyKeyReused",
-      code: "idempotency_key_reused",
-      message: "Synthetic",
-      requestId: "r",
-    });
-
     // Run 1: post 1 succeeds, post 2 fails all retries (503 -> unconfirmed),
     // post 3 is refused (422), post 4 succeeds.
     const run1Api = peal([
@@ -541,9 +592,9 @@ describe("the release after a deploy", () => {
     expect(dryApi.received).toHaveLength(0);
 
     // Run 3 (recovery re-run of `publish`): GitHub release already exists, so
-    // `gh release create` is skipped, posts 1 & 4 return madeBefore (409 IdempotencyKeyReused),
+    // `gh release create` is skipped, posts 1 & 4 get their first answers back (made before),
     // and previously failed posts 2 & 3 succeed under their original Idempotency-Keys!
-    const run2Api = peal([reused, created(), created(), reused]);
+    const run2Api = peal([replayed(), created(), created(), replayed()]);
     const run2 = contextOf(folder, github, run2Api.fetch);
 
     expect(await runCli(["publish"], run2.context)).toBe(0);
@@ -557,10 +608,10 @@ describe("the release after a deploy", () => {
 
     // `post <tag>` also fails (non-zero exit) when any post fails.
     const failPostApi = peal([
-      reused,
+      replayed(),
       json(422, { _tag: "ContentRejected" }),
-      reused,
-      reused,
+      replayed(),
+      replayed(),
     ]);
 
     const failPost = contextOf(folder, github, failPostApi.fetch);

@@ -3,7 +3,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
-import { docsLink } from "./docs-link.ts";
+import { docsLink, tagLabel } from "./docs-link.ts";
 import {
   commandHeaders,
   IdempotencyKeyReused,
@@ -21,11 +21,13 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { notReplayed } from "./Replay.ts";
 
 // A workspace's webhook endpoints, `/api/v1/webhooks`: the addresses Peal
 // sends the workspace's events to, signed with each one's secret. The
 // secret is drawn by the server and answered once, by the create and the
-// rotate routes. What a delivery looks like is in the docs' Webhooks pages.
+// rotate routes. What a delivery's body holds is the `WebhookEvent` schema
+// of each type (`WebhookEvents.ts`), and the docs' Webhooks pages.
 
 /** How many endpoints a workspace may have: the webhooks model's own `maxEndpoints`. */
 export const maxWebhooks = 10;
@@ -67,7 +69,7 @@ export const webhookEventTypes = [
   },
   {
     type: "post.finished",
-    description: "Every social account of a post has its result. Not sent yet.",
+    description: "Every social account of a post has its result.",
   },
   { type: "post.unpublished", description: "A post was deleted from a social account's platform." },
   {
@@ -113,7 +115,7 @@ export const webhookEventTypes = [
   },
   {
     type: "message.received",
-    description: "Someone sent a direct message to a social account. Not sent yet.",
+    description: "Someone sent a direct message to a social account.",
   },
   { type: "message.sent", description: "A direct message went out from Peal." },
   {
@@ -129,8 +131,8 @@ export const webhookEventTypes = [
     description: "A direct message queued in Peal failed to deliver.",
   },
   { type: "boost.started", description: "A boost was made and runs." },
-  { type: "boost.paused", description: "A boost was paused. Not sent yet." },
-  { type: "boost.resumed", description: "A paused boost runs again. Not sent yet." },
+  { type: "boost.paused", description: "A boost was paused." },
+  { type: "boost.resumed", description: "A paused boost runs again." },
   { type: "boost.stopped", description: "A boost was stopped for good." },
   { type: "boost.ended", description: "A boost reached its end date." },
   { type: "boost.failed", description: "A boost could not be made, and nothing ran." },
@@ -167,9 +169,17 @@ export const webhookEventTypes = [
   },
 ] as const satisfies ReadonlyArray<{ readonly type: string; readonly description: string }>;
 
+/** The name of an event type, built from {@link webhookEventTypes}, never written out apart. */
+export const WebhookEventNameSchema = Schema.Literals(
+  webhookEventTypes.map(({ type }) => type),
+).annotate({
+  identifier: "WebhookEventName",
+  description: "A type of event an endpoint can be sent.",
+});
+
 export const WebhookEventTypeSchema = Schema.Struct({
   /** The type, as an endpoint's `eventTypes` and a delivery's `type` name it. */
-  type: Schema.String,
+  type: WebhookEventNameSchema,
   /** When Peal sends it, in one sentence of English. */
   description: Schema.String,
 }).annotate({ identifier: "WebhookEventType" });
@@ -227,7 +237,7 @@ const HeaderName = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(maxWebhookHeaderNameLength),
 );
-const eventTypesField = Schema.NonEmptyArray(Schema.String).annotate({
+const eventTypesField = Schema.NonEmptyArray(WebhookEventNameSchema).annotate({
   description:
     "The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.",
 });
@@ -343,12 +353,19 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
         WebhookAlreadyCreated,
         IdempotencyKeyReused,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Create a webhook endpoint",
-        description: `Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has ${maxWebhooks} endpoints at most. Under an \`Idempotency-Key\`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with \`WebhookAlreadyCreated\`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with \`IdempotencyKeyReused\`. ${signing} Needs webhooks:manage.`,
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Create a webhook endpoint",
+          description: `Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has ${maxWebhooks} endpoints at most. Under an \`Idempotency-Key\`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with \`WebhookAlreadyCreated\`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with \`IdempotencyKeyReused\`. ${signing} Needs webhooks:manage.`,
+        }),
+      )
+      .annotateMerge(
+        notReplayed(
+          "runsAgain",
+          "Its answer holds the endpoint's signing secret, which Peal never keeps: sent again, the request is refused with `WebhookAlreadyCreated`.",
+        ),
+      ),
   )
   .add(
     HttpApiEndpoint.get("get", "/:webhookId", {
@@ -413,12 +430,19 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       params: webhookId,
       success: WebhookWithSecretSchema,
       error: webhookErrors,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: "Rotate a webhook endpoint's secret",
-        description: `Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, \`Idempotency-Key\` or not. ${signing} Needs webhooks:manage.`,
-      }),
-    ),
+    })
+      .annotateMerge(
+        OpenApi.annotations({
+          summary: "Rotate a webhook endpoint's secret",
+          description: `Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, \`Idempotency-Key\` or not. ${signing} Needs webhooks:manage.`,
+        }),
+      )
+      .annotateMerge(notReplayed("unguarded", "Each call draws a new signing secret.")),
   )
-  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/peal-api/webhooks", "Webhooks") }))
+  .annotateMerge(
+    OpenApi.annotations({
+      externalDocs: docsLink("/peal-api/webhooks", "Webhooks"),
+      override: tagLabel("Webhooks"),
+    }),
+  )
   .prefix("/api/v1/webhooks") {}
