@@ -553,6 +553,7 @@
       "name": "peal-stacks-account",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-stacks-topology": "workspace:*",
@@ -560,9 +561,7 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
       },
     },
     "packages/peal-stacks/global/github": {
@@ -584,6 +583,7 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@alchemy.run/docker": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-server": "workspace:*",
@@ -595,15 +595,14 @@
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
       },
     },
     "packages/peal-stacks/global/workspace": {
       "name": "peal-stacks-workspace",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-stacks-providers": "workspace:*",
@@ -612,9 +611,7 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
       },
     },
     "packages/peal-stacks/lib/providers": {
@@ -646,6 +643,7 @@
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@alchemy.run/docker": "2.0.0-beta.88",
         "@alchemy.run/effect-cluster": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-server": "workspace:*",
@@ -659,9 +657,7 @@
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
         "vitest": "5.1.1",
       },
     },
@@ -689,6 +685,7 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@alchemy.run/hetzner": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "@distilled.cloud/scaleway": "1.0.0-rc.23",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
@@ -697,15 +694,14 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
       },
     },
     "packages/peal-stacks/stages/sites": {
       "name": "peal-stacks-sites",
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-stacks-account": "workspace:*",
@@ -715,9 +711,7 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
       },
     },
     "packages/peal-stacks/stages/telemetry": {
@@ -725,6 +719,7 @@
       "dependencies": {
         "@alchemy.run/axiom": "2.0.0-beta.88",
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
+        "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.0",
         "peal-contract": "workspace:*",
@@ -733,10 +728,7 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
-        "@varlock/effect-plugin": "0.1.0",
-        "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
-        "varlock": "1.25.0",
       },
     },
     "packages/peal-stacks/tooling/app-images": {
@@ -896,6 +888,8 @@
     "@alchemy.run/node-utils": ["@alchemy.run/node-utils@2.0.0-beta.88", "", { "dependencies": { "chokidar": "^5.0.0", "rolldown": "1.2.16" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-0E47MUF4WMUVf7QFlTyGRXLnKcc6+dwQCmi11pyWnTX6nGwp+utWsoFJtzlrHWoiaqpsQZ9DaBsI3YyA1fvqwg=="],
 
     "@alchemy.run/pi": ["@alchemy.run/pi@2.0.0-beta.88", "", { "dependencies": { "@alchemy.run/ai": "2.0.0-beta.88", "@earendil-works/chord": "1.5.0", "@earendil-works/pi-ai": "1.5.0", "@earendil-works/pi-codemode": "1.5.0", "@earendil-works/pi-durable": "1.5.0", "@earendil-works/pi-env": "1.5.0", "@earendil-works/pi-schema": "1.5.0" }, "peerDependencies": { "@alchemy.run/cloudflare": "2.0.0-beta.88", "alchemy": "2.0.0-beta.88", "effect": "~4.2.0" }, "optionalPeers": ["@alchemy.run/cloudflare"] }, "sha512-5OZkgX54gGo5gb1jajvliAq8YmHECM5I3ksJFQfOywpj0d5OEU1d338N5BuC9LXFY29esqA4boLMtPVbfRcVYQ=="],
+
+    "@alchemy.run/proton-pass": ["@alchemy.run/proton-pass@../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz", { "peerDependencies": { "alchemy": "2.0.0-beta.88", "effect": "~4.2.0" } }, "sha512-hnl6X+8hhiuHZeiQTsDqPYiXcDQ7gI0FalQbqyYGeXQ0eQ/wh5iD+xciLKrhQ19RsHK+dJxcc/2/1hMdkFMOOQ=="],
 
     "@alchemy.run/sigil": ["@alchemy.run/sigil@0.1.0-alpha.5", "", { "peerDependencies": { "@types/react": ">=19.2.0", "react-devtools-core": ">=6.1.2" }, "optionalPeers": ["@types/react", "react-devtools-core"] }, "sha512-cd8fLeGVMfSK+8aptKcfRJ8Wop30FotAMU5EYi2wED5j5r3Paqni1DiJxivenSDRbhw+O4XIn5QAlA0Eyi1roQ=="],
 
@@ -2552,8 +2546,6 @@
     "@unrs/resolver-binding-win32-x64-msvc": ["@unrs/resolver-binding-win32-x64-msvc@1.13.0", "", { "os": "win32", "cpu": "x64" }, "sha512-DpLMlAqlrk4zBVK3DiDjwKD0oq7pZNy+8BiIBRuByqb6dm5jsdoLMhIiyh/xR7+WejaW/1Ui+XgbgMNa4+zWJg=="],
 
     "@upsetjs/venn.js": ["@upsetjs/venn.js@2.0.0", "", { "optionalDependencies": { "d3-selection": "^3.0.0", "d3-transition": "^3.0.1" } }, "sha512-WbBhLrooyePuQ1VZxrJjtLvTc4NVfpOyKx0sKqioq9bX1C1m7Jgykkn8gLrtwumBioXIqam8DLxp88Adbue6Hw=="],
-
-    "@varlock/effect-plugin": ["@varlock/effect-plugin@0.1.0", "", { "peerDependencies": { "effect": ">=3.22.1 <4 || >=4.0.0-rc.113 <5", "varlock": "^1.21.0" } }, "sha512-M1xMMdoUEiw1mgyeGTsNaCTTde0PTmswNZZuEKWCgdGU6oso9maK6WdkZLSwJhXhXHiXucIWjRY3Kh90xAVriw=="],
 
     "@varlock/native-helper-darwin": ["@varlock/native-helper-darwin@1.24.0", "", { "os": "darwin" }, "sha512-/uMRBzTZxdtlwyszdPbamFojDfRQYTNY0l20SoX8UoTXrI+Kq7B3tt2ZDP0WfOhb9EAP1egAewBuGLj8NzemMQ=="],
 

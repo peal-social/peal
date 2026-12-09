@@ -177,11 +177,7 @@ jobs:
           if [ "$FULL" != "true" ] && [ -n "$AFFECTED" ]; then
             projects_flag="--projects=$AFFECTED"
           fi
-          if [ "$batch" = "stacks" ]; then
-            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- sh -eu -c 'bun nx run peal-stacks-telemetry:typegen && exec bun scripts/lint-effect.ts --skip-format --batch=stacks "$@"' -- ${projects_flag:+"$projects_flag"}
-          else
-            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- bun scripts/lint-effect.ts --skip-format --batch="$batch" ${projects_flag:+"$projects_flag"}
-          fi
+          bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- bun scripts/lint-effect.ts --skip-format --batch="$batch" ${projects_flag:+"$projects_flag"}
 
   # Typechecking across bounded-memory shards so heavy Effect projects
   # (`peal-server`, `peal-web`, `peal-stacks-app`) run in parallel without

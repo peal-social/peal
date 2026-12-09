@@ -4,7 +4,15 @@
 //
 // Usage:
 //   bun scripts/stacks-plan.ts [--only=<stack>] [--stage=<stage>] [--allow-diff] [--dry-run]
-import { existsSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const repoRoot = path.join(import.meta.dirname, "..");
@@ -15,10 +23,6 @@ interface StackTarget {
   readonly name: string;
   readonly script?: string;
   readonly stage: "peal" | "production" | "sandbox";
-  readonly varlock: boolean;
-  readonly varlockFilter?: string;
-  readonly varlockPath?: string;
-  readonly varlockStage?: string;
 }
 
 export const liveStackTargets: readonly StackTarget[] = [
@@ -26,88 +30,74 @@ export const liveStackTargets: readonly StackTarget[] = [
     dir: "packages/peal-stacks/global/account",
     name: "account",
     stage: "peal",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/global/github",
     githubToken: true,
     name: "github",
     stage: "peal",
-    varlock: false,
   },
   {
     dir: "packages/peal-stacks/global/workspace",
     name: "workspace",
     stage: "peal",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/servers",
     name: "servers",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/servers",
     name: "servers",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/environment",
     name: "environment",
     stage: "sandbox",
-    varlock: false,
   },
   {
     dir: "packages/peal-stacks/stages/environment",
     name: "environment",
     stage: "production",
-    varlock: false,
   },
   {
     dir: "packages/peal-stacks/stages/telemetry",
     name: "telemetry",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/telemetry",
     name: "telemetry",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/sites",
     name: "sites",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/sites",
     name: "sites",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/app",
     name: "app",
     script: "scripts/sandbox.sh",
     stage: "sandbox",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/stages/app",
     name: "app",
     script: "scripts/production.sh",
     stage: "production",
-    varlock: true,
   },
   {
     dir: "packages/peal-stacks/global/uptime",
     name: "uptime",
     stage: "peal",
-    varlock: true,
   },
 ];
 
@@ -131,30 +121,7 @@ const commandFor = (target: StackTarget): readonly string[] => {
     return ["sh", target.script, "plan"];
   }
 
-  const alchemyCmd = [
-    "alchemy",
-    "plan",
-    "--stage",
-    target.stage,
-    "--profile",
-    "peal",
-  ];
-
-  if (!target.varlock) {
-    return alchemyCmd;
-  }
-
-  const varlockCmd = ["varlock", "run", "--inject", "vars"];
-
-  if (target.varlockPath !== undefined) {
-    varlockCmd.push("--path", target.varlockPath);
-  }
-
-  if (target.varlockFilter !== undefined) {
-    varlockCmd.push("--filter", target.varlockFilter);
-  }
-
-  return [...varlockCmd, "--", ...alchemyCmd];
+  return ["alchemy", "plan", "--stage", target.stage, "--profile", "peal"];
 };
 
 const flagValue = (name: string): string | undefined =>
@@ -184,16 +151,13 @@ const resolveGithubToken = (): string | undefined => {
 };
 
 const envFor = (target: StackTarget, cwd: string) => {
-  const binDirs = [path.join(cwd, "node_modules", ".bin")];
-
-  if (target.varlockPath !== undefined) {
-    binDirs.push(path.join(cwd, target.varlockPath, "node_modules", ".bin"));
-  }
-
   const baseEnv = {
     ...process.env,
-    ALCHEMY_STAGE: target.varlockStage ?? target.stage,
-    PATH: [...binDirs, process.env["PATH"] ?? ""].join(":"),
+    ALCHEMY_STAGE: target.stage,
+    PATH: [
+      path.join(cwd, "node_modules", ".bin"),
+      process.env["PATH"] ?? "",
+    ].join(":"),
   };
 
   if (target.githubToken === true) {
@@ -210,6 +174,41 @@ const envFor = (target: StackTarget, cwd: string) => {
   return baseEnv;
 };
 
+// The command writes to files, not to pipes this process reads. The alchemy
+// CLI leaves a pipe it inherits unusable when it exits, so a script that runs
+// anything after it (the App's production plan, then the release's dry run)
+// would lose that output and fail on its first write.
+const capture = (
+  cmd: readonly string[],
+  cwd: string,
+  env: Record<string, string | undefined>
+) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "stacks-plan-"));
+  const outPath = path.join(dir, "stdout");
+  const errPath = path.join(dir, "stderr");
+  const out = openSync(outPath, "w");
+  const err = openSync(errPath, "w");
+
+  try {
+    const result = Bun.spawnSync([...cmd], {
+      cwd,
+      env,
+      stderr: err,
+      stdout: out,
+    });
+
+    return {
+      exitCode: result.exitCode,
+      stderr: readFileSync(errPath, "utf-8"),
+      stdout: readFileSync(outPath, "utf-8"),
+    };
+  } finally {
+    closeSync(out);
+    closeSync(err);
+    rmSync(dir, { force: true, recursive: true });
+  }
+};
+
 const runTarget = (target: StackTarget, allowDiff: boolean): string | null => {
   const cwd = path.join(repoRoot, target.dir);
   const label = `${target.name}/${target.stage}`;
@@ -221,15 +220,7 @@ const runTarget = (target: StackTarget, allowDiff: boolean): string | null => {
   const cmd = commandFor(target);
   process.stdout.write(`\n=== Planning ${label} (${target.dir}) ===\n`);
 
-  const result = Bun.spawnSync([...cmd], {
-    cwd,
-    env: envFor(target, cwd),
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-
-  const stdout = result.stdout.toString("utf-8");
-  const stderr = result.stderr.toString("utf-8");
+  const { exitCode, stderr, stdout } = capture(cmd, cwd, envFor(target, cwd));
 
   if (stdout !== "") {
     process.stdout.write(stdout);
@@ -239,8 +230,8 @@ const runTarget = (target: StackTarget, allowDiff: boolean): string | null => {
     process.stderr.write(stderr);
   }
 
-  if (result.exitCode !== 0) {
-    return `${label}: exited with code ${result.exitCode}`;
+  if (exitCode !== 0) {
+    return `${label}: exited with code ${exitCode}`;
   }
 
   if (!allowDiff && hasPlannedChanges(stdout)) {

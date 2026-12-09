@@ -18,6 +18,7 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@alchemy.run/hetzner": "2.0.0-beta.88",
+    "@alchemy.run/proton-pass": "../../vendor/alchemy.run-proton-pass-2.0.0-beta.88.tgz",
     "@distilled.cloud/scaleway": "1.0.0-rc.23",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0",
@@ -26,8 +27,6 @@
   "devDependencies": {
     "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
-    "@varlock/proton-pass-plugin": "2.0.3",
-    "typescript": "7.0.2",
-    "varlock": "1.25.0"
+    "typescript": "7.0.2"
   }
 }

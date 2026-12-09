@@ -39,7 +39,7 @@ sh packages/peal-stacks/scripts/stack.sh stages/servers production plan
 
 Production is a dedicated server, the sandbox a cloud server, both in Europe, on Ubuntu LTS, with security updates every day, an admin account that signs in with a key, and a firewall that refuses every connection it does not need. The Servers stack (`stages/servers`) configures both. Each is reached only through Cloudflare Tunnels it dials out to, SSH included, and Cloudflare Access guards SSH, the admin and the whole sandbox (`stages/environment`).
 
-Secrets a stack makes stay in its encrypted state, with a copy in the owner's Proton Pass vault where losing the state would lose data; credentials outside services issue come from Proton Pass through Varlock, from each stack's `.env.<stage>` of references.
+Secrets a stack makes stay in its encrypted state, with a copy in the owner's Proton Pass vault where losing the state would lose data; credentials outside services issue come from Proton Pass: each stack lists Alchemy's Proton Pass provider in its `secrets` and names its references in its `src/Secrets.ts` (the Account stack reads its item whole).
 
 ## Releases
 

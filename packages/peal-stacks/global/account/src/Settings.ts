@@ -93,9 +93,9 @@ const Ipv4Schema = Schema.String.check(Schema.makeFilter((address) => isIPv4(add
 const Ipv6Schema = Schema.String.check(Schema.makeFilter((address) => isIPv6(address)));
 
 /**
- * The secrets, from the stack's `secrets` providers: `.env` (Git-ignored)
- * or the process environment, which the password manager's command line
- * fills. `PEAL_UPTIME_IPV6` is optional: set it when the uptime server's
+ * The secrets, from the stack's `secrets` provider: the fields of the
+ * stage's item in Proton Pass, each named after its variable.
+ * `PEAL_UPTIME_IPV6` is optional: add the field when the uptime server's
  * web server answers on it.
  */
 export const readAccountSecrets = Effect.gen(function* () {

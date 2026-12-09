@@ -5,13 +5,15 @@
 #   sh scripts/production.sh deploy
 #
 # Run from this package (`PEAL_TUNNEL_CONNECTOR=off` in front keeps the
-# connector out, as CUTOVER.md says). Varlock (`varlock run`,
-# `.env.schema`) resolves `.env.production`'s references into Proton Pass
-# into alchemy's environment, each command getting only its own settings
-# (`--filter`, by the schema's tags), and the media bucket's key comes from
-# the Environment stack's outputs into this shell's variables: no value is
-# written to a file or printed (`varlock run` also redacts any it sees in
-# a command's piped output).
+# connector out, as CUTOVER.md says). The stack's `secrets`
+# (`src/Secrets.ts`) name where the stage's are kept in Proton Pass, and
+# Alchemy's Proton Pass provider reads them through `pass-cli` into the
+# stack's config; the media bucket's key comes from the Environment
+# stack's outputs. The commands that are not alchemy's (the release, the
+# smoke test, the deploy's marker) each get only their own settings, in
+# their environment alone, by `pass-cli run`, which resolves the references
+# given in front of it and masks their values in what the command prints.
+# No value is written to a file or printed.
 #
 # A deploy that serves (the connector on) is also the app's release, by
 # the repository's `scripts/app-release.ts`: before the deploy it checks
@@ -19,7 +21,7 @@
 # commit; after it, GitHub gets the commit's release, tagged after the day,
 # with the changelog entries it ships, and each entry's post goes out once
 # on Peal's own accounts through Peal's API, with the key and the accounts
-# the schema's `#release` settings name. A plan says what the release would be.
+# `release` below names. A plan says what the release would be.
 # `PEAL_PUBLISH_RELEASE=off` in front leaves the release out, as a deploy
 # with the connector off does.
 #
@@ -27,8 +29,8 @@
 #   sh scripts/production.sh post <tag>   a release's posts again, under
 #                                         the same keys: made once each
 #   sh scripts/production.sh smoke        the smoke test, at production's
-#                                         public names, with the key
-#                                         the schema's `#smoke` names (deploys
+#                                         public names, with the
+#                                         workspace "Smoke"'s key (deploys
 #                                         nothing)
 set -eu
 # What the deploy writes for an image is readable by every user, whatever
@@ -51,12 +53,8 @@ esac
 cd "$(dirname "$0")/.."
 export PATH="$PWD/node_modules/.bin:$PATH"
 root=$(cd ../../../.. && pwd)
-# Varlock's environment flag: loads `.env.production`.
+# The stage, for what reads it from the environment.
 export ALCHEMY_STAGE=production
-# The deploy's settings: every one but the release's and the smoke test's.
-# `--inject vars` leaves out Varlock's blob of them all, which every
-# process a command starts would otherwise inherit.
-deploy_settings='!#release,!#smoke'
 
 if ! pass-cli info >/dev/null 2>&1; then
   echo "pass-cli is not signed in: run pass-cli login first." >&2
@@ -64,11 +62,17 @@ if ! pass-cli info >/dev/null 2>&1; then
 fi
 
 # The app's release, with the posting key and accounts from Proton Pass in
-# its environment alone, never in alchemy's, and none of the deploy's: the
-# filter also strips the schema's other settings (the media key among
-# them) from the environment it is given.
+# its environment alone, never in alchemy's, and none of the deploy's: a
+# key of Peal's own workspace, made in production's app (Settings, API
+# keys) with post:create and post:schedule, and the ids of the social
+# accounts each changelog entry's post goes to, separated by commas:
+# accounts that take text alone (X, Bluesky, Mastodon, Threads, LinkedIn),
+# never one that needs media. The workspace must not hold posts for
+# approval, or the posts wait for one.
 release() {
-  varlock run --inject vars --filter '#release' -- bun "$root/scripts/app-release.ts" "$@"
+  PEAL_CHANGELOG_API_KEY='pass://Peal/Changelog posts · production/PEAL_CHANGELOG_API_KEY' \
+    PEAL_CHANGELOG_TARGETS='pass://Peal/Changelog posts · production/PEAL_CHANGELOG_TARGETS' \
+    pass-cli run -- bun "$root/scripts/app-release.ts" "$@"
 }
 
 releases=yes
@@ -99,11 +103,16 @@ fi
 
 # The smoke test (`packages/peal-server/scripts/smoke.ts`): a made-up person
 # signs up at Resend's address that reaches no one, then the Smoke
-# workspace's key (the schema's `#smoke`) sends one image through the public API
-# and deletes it, checked in the bucket with the media key read from
-# Environment stack outputs. Unknown short links are looked for at production's
-# own name. (During plan/deploy, alchemy.run.ts reads Environment.stage.production
-# directly without shell scraping.)
+# workspace's key sends one image through the public API and deletes it,
+# checked in the bucket with the media key read from Environment stack
+# outputs. Unknown short links are looked for at production's own name.
+# (During plan/deploy, alchemy.run.ts reads Environment.stage.production
+# directly without shell scraping.) The key is of the workspace "Smoke",
+# kept for this by an account of its own on Resend's address that reaches
+# no one, with no social account, with the permissions the smoke test's
+# steps need (`smokeKeyPermissions` in
+# `packages/peal-server/scripts/smoke-settings.ts`). Never a key of Peal's
+# own workspace.
 if [ "$command" = smoke ]; then
   output() {
     alchemy state read "$1" --reveal --profile peal --backend cloudflare --no-input 2>/dev/null |
@@ -117,21 +126,31 @@ if [ "$command" = smoke ]; then
   PEAL_S3_REGION=auto
   PEAL_S3_KEY_PREFIX=app-stack-production/
   export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX
-  SHORT_LINK_BASE=https://peal.link/ varlock run --inject vars --filter '#smoke,PEAL_S3_*' -- \
-    bun "$root/packages/peal-server/scripts/smoke.ts" https://app.peal.social
+  SHORT_LINK_BASE=https://peal.link/ \
+    PEAL_SMOKE_KEY='pass://Peal/Smoke test · production/PEAL_SMOKE_KEY' \
+    pass-cli run -- bun "$root/packages/peal-server/scripts/smoke.ts" https://app.peal.social
   exit
 fi
 
 if [ "$command" = deploy ]; then
-  varlock run --inject vars --filter "$deploy_settings" -- alchemy deploy --stage production --profile peal --yes
+  # The web image's build uploads its source maps to PostHog with a key
+  # BuildKit reads from the build's environment (`src/Web.ts`,
+  # `--secret …,env=POSTHOG_CLI_API_KEY`), which is alchemy's: the one
+  # secret a deploy is given there, so it stays out of the image and of
+  # Alchemy's state. Without it the build uploads nothing.
+  POSTHOG_CLI_API_KEY='pass://Peal/PostHog · production/POSTHOG_CLI_API_KEY' \
+    pass-cli run -- alchemy deploy --stage production --profile peal --yes
   sha=$(git rev-parse --short=12 HEAD)
-  varlock run --path ../telemetry --inject vars --filter AXIOM_TOKEN -- bun scripts/deploy-marker.ts production "$sha" || true
+  # The deploy's marker at Axiom, with the stage's token in that command's
+  # environment alone.
+  AXIOM_TOKEN='pass://Peal/Axiom · production/AXIOM_TOKEN' \
+    pass-cli run -- bun scripts/deploy-marker.ts production "$sha" || true
   if [ "$releases" = yes ]; then
     release publish
   fi
   exit
 fi
-varlock run --inject vars --filter "$deploy_settings" -- alchemy plan --stage production --profile peal
+alchemy plan --stage production --profile peal
 if [ "$releases" = yes ]; then
   release publish --dry-run
 fi

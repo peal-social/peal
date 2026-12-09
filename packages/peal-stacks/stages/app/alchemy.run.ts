@@ -22,7 +22,7 @@ import { app } from "./src/App.ts";
 import { AxiomIngest } from "./src/Collector.ts";
 import { engineMemory } from "./src/EngineMemory.ts";
 import { withoutImageSettings } from "./src/ImageSettings.ts";
-import { StageSettings } from "./src/Secrets.ts";
+import { ProtonPassSecrets, StageSettings } from "./src/Secrets.ts";
 import { serverStageSettings } from "./src/Settings.ts";
 import { App } from "./src/Stack.ts";
 
@@ -69,7 +69,12 @@ export default App.make(
       SteadyBuilds,
     ),
     state,
-    secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+    secrets: [
+      StageSettings,
+      Alchemy.Secrets.DotEnv(),
+      ProtonPassSecrets,
+      Alchemy.Secrets.ProcessEnv(),
+    ],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;

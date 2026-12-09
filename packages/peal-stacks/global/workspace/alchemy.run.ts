@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as GoogleWorkspace from "peal-stacks-providers/GoogleWorkspace/Providers";
+import { PlainSettings, ProtonPassSecrets } from "./src/Secrets.ts";
 import { readWorkspaceSecrets, workspaceSettings } from "./src/Settings.ts";
 import { WorkspaceStack, workspaceStage } from "./src/Stack.ts";
 import { workspace } from "./src/Workspace.ts";
@@ -16,7 +17,12 @@ export default WorkspaceStack.make(
   {
     providers: GoogleWorkspace.providers(),
     state: Cloudflare.state(),
-    secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+    secrets: [
+      PlainSettings,
+      Alchemy.Secrets.DotEnv(),
+      ProtonPassSecrets,
+      Alchemy.Secrets.ProcessEnv(),
+    ],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;

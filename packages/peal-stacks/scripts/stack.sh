@@ -51,12 +51,7 @@ else
   set -- alchemy plan --stage "$stage" --profile peal
 fi
 
-if [ -f ".env.schema" ]; then
-  if ! pass-cli info >/dev/null 2>&1; then
-    echo "pass-cli is not signed in: run pass-cli login first." >&2
-    exit 2
-  fi
-  exec varlock run --inject vars -- "$@"
-fi
-
+# A stack that keeps secrets in Proton Pass lists Alchemy's Proton Pass
+# provider in its `secrets`, which reads them through `pass-cli` and says
+# so when it is not signed in (`pass-cli login`).
 exec "$@"

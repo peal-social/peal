@@ -4,13 +4,13 @@
 #   sh scripts/sandbox.sh plan
 #   sh scripts/sandbox.sh deploy
 #
-# Run from this package. Varlock (`varlock run`, `.env.schema`) resolves
-# `.env.sandbox`'s references into Proton Pass (Peal's own secrets, given
-# so a deploy never makes new ones) into alchemy's environment, and the
-# media bucket's key comes from the Environment stack's outputs into this
-# shell's variables: no value is written to a file or printed (`varlock
-# run` also redacts any it sees in alchemy's piped output). The sandbox
-# never releases (AGENTS.md, "The release").
+# Run from this package. The stack's `secrets` (`src/Secrets.ts`) name
+# where the stage's are kept in Proton Pass (Peal's own secrets, given so a
+# deploy never makes new ones), and Alchemy's Proton Pass provider reads
+# them through `pass-cli` into the stack's config; the media bucket's key
+# comes from the Environment stack's outputs. No value is written to a
+# file, printed, or put in alchemy's environment. The sandbox never
+# releases (AGENTS.md, "The release").
 set -eu
 # What the deploy writes for an image is readable by every user, whatever
 # the operator's umask (alchemy.run.ts says why).
@@ -25,7 +25,7 @@ case "$command" in
 esac
 cd "$(dirname "$0")/.."
 export PATH="$PWD/node_modules/.bin:$PATH"
-# Varlock's environment flag: loads `.env.sandbox`.
+# The stage, for what reads it from the environment.
 export ALCHEMY_STAGE=sandbox
 
 if ! pass-cli info >/dev/null 2>&1; then
@@ -33,16 +33,16 @@ if ! pass-cli info >/dev/null 2>&1; then
   exit 2
 fi
 
-# The deploy's settings: every one but the release's and the smoke test's.
 # Media bucket credentials (PEAL_S3_*) are read directly from
 # Environment.stage.sandbox inside alchemy.run.ts.
-# `--inject vars` leaves out Varlock's blob of them all, which every
-# process alchemy starts would otherwise inherit.
-deploy_settings='!#release,!#smoke'
 if [ "$command" = deploy ]; then
-  varlock run --inject vars --filter "$deploy_settings" -- alchemy deploy --stage sandbox --profile peal --yes
+  alchemy deploy --stage sandbox --profile peal --yes
   sha=$(git rev-parse --short=12 HEAD)
-  varlock run --path ../telemetry --inject vars --filter AXIOM_TOKEN -- bun scripts/deploy-marker.ts sandbox "$sha" || true
+  # The deploy's marker at Axiom, with the stage's deploy token in that
+  # command's environment alone: `pass-cli run` resolves the reference and
+  # masks the value in what the command prints.
+  AXIOM_TOKEN='pass://Peal/Axiom deploy · sandbox/AXIOM_TOKEN' \
+    pass-cli run -- bun scripts/deploy-marker.ts sandbox "$sha" || true
   exit
 fi
-exec varlock run --inject vars --filter "$deploy_settings" -- alchemy plan --stage sandbox --profile peal
+exec alchemy plan --stage sandbox --profile peal

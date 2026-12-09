@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Account, accountStage } from "peal-stacks-account/Stack";
 import { Environment } from "peal-stacks-environment/Stack";
+import { PlainSettings, ProtonPassSecrets } from "./src/Secrets.ts";
 import { isSiteStage, siteSettings, siteStages } from "./src/Settings.ts";
 import { sites } from "./src/Sites.ts";
 import { Sites } from "./src/Stack.ts";
@@ -19,7 +20,12 @@ export default Sites.make(
   {
     providers: Layer.mergeAll(Cloudflare.providers(), Command.providers()),
     state: Cloudflare.state(),
-    secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
+    secrets: [
+      PlainSettings,
+      Alchemy.Secrets.DotEnv(),
+      ProtonPassSecrets,
+      Alchemy.Secrets.ProcessEnv(),
+    ],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
