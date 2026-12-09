@@ -7,6 +7,7 @@ import { Copy } from "lucide";
 import { KeyId } from "peal-domain-access/Key/Key.id";
 import { PartnerName } from "peal-domain-access/Partner/Details";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { emptySecurityIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -575,7 +576,10 @@ export const ApiKeysSettingsPage = Html.component({
             });
 
             return entries.length === 0
-              ? uiEmptyState(h, { title: tr.t("WorkspaceSettings.apiKeys.empty") })
+              ? uiEmptyState(h, {
+                  illustration: emptySecurityIllustration(h),
+                  title: tr.t("WorkspaceSettings.apiKeys.empty"),
+                })
               : uiListFrame(
                   h,
                   ...entries.map(([keyId, item]) => {

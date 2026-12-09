@@ -17,6 +17,10 @@ import { SignatureId } from "peal-domain-publishing/Signature/Signature.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import {
+  emptyBlogsIllustration,
+  emptyChannelsIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -964,7 +968,10 @@ export const SignaturesSettingsPage = Html.component({
             const ids = shelf === null ? [] : shelf.signature;
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: tr.t("Signatures.empty") })
+              ? uiEmptyState(h, {
+                  illustration: emptyBlogsIllustration(h),
+                  title: tr.t("Signatures.empty"),
+                })
               : uiListFrame(
                   h,
                   ...ids.map((signatureId) =>
@@ -1620,7 +1627,10 @@ export const ChannelSetsSettingsPage = Html.component({
             const ids = Option.match(snap.state, { onNone: () => [], onSome: (s) => s.set });
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: tr.t("ChannelSets.empty") })
+              ? uiEmptyState(h, {
+                  illustration: emptyChannelsIllustration(h),
+                  title: tr.t("ChannelSets.empty"),
+                })
               : uiListFrame(
                   h,
                   ...ids.map((setId) =>

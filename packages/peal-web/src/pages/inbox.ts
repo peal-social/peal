@@ -28,7 +28,12 @@ import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import { emptyInboxIllustration } from "peal-ui/effect/empty-illustrations";
+import {
+  emptyInboxIllustration,
+  emptyMessagesIllustration,
+  emptyReviewsIllustration,
+  emptySearchIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiTabs } from "peal-ui/effect/overlays";
 import {
@@ -1072,7 +1077,10 @@ export const InboxThreadDetail = Html.component({
           const ordered = oldestFirst([value.items]);
 
           if (ordered.length === 0) {
-            return uiEmptyState(h, { title: tr.t("Inbox.thread.empty") });
+            return uiEmptyState(h, {
+              illustration: emptyInboxIllustration(h),
+              title: tr.t("Inbox.thread.empty"),
+            });
           }
 
           const branches = nestComments(h.props.threadId, ordered);
@@ -2460,7 +2468,7 @@ export const InboxPage = Html.component({
                     })
                   : uiEmptyState(h, {
                       description: tr.t("InboxList.nothingOpenHint"),
-                      illustration: emptyInboxIllustration(h),
+                      illustration: emptyReviewsIllustration(h),
                       title: tr.t("InboxReviews.thread.title"),
                     }),
         ),
@@ -2485,6 +2493,9 @@ export const InboxPage = Html.component({
                     items.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.reviewsKept", { days: 30 }),
+                          illustration: emptyReviewsIllustration(h, {
+                            className: "h-20 w-22.5",
+                          }),
                           title: tr.t("InboxList.noReviews"),
                         })
                       : h.div.class("flex flex-col gap-0.5").children(
@@ -2568,6 +2579,9 @@ export const InboxPage = Html.component({
                     items.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.messagesKept", { days: 30 }),
+                          illustration: emptyMessagesIllustration(h, {
+                            className: "h-20 w-22.5",
+                          }),
                           title: tr.t("InboxList.noMessages"),
                         })
                       : h.div.class("flex flex-col gap-0.5").children(
@@ -2672,6 +2686,9 @@ export const InboxPage = Html.component({
                 onSome: ({ items, more }) =>
                   items.length === 0
                     ? uiEmptyState(h, {
+                        illustration: hasCommentFilters
+                          ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
+                          : emptyInboxIllustration(h, { className: "h-20 w-22.5" }),
                         title: hasCommentFilters
                           ? tr.t("InboxList.noMatch")
                           : tr.t("InboxList.noComments"),

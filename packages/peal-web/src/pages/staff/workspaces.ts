@@ -8,6 +8,11 @@ import { StaffReason } from "peal-domain-shared/StaffReason";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import {
+  emptyLinksIllustration,
+  emptyMembersIllustration,
+  emptyWebhooksIllustration,
+} from "peal-ui/effect/empty-illustrations";
+import {
   labelClasses,
   uiAlert,
   uiBadge,
@@ -113,7 +118,10 @@ const StaffWorkspaceWebhooksPanel = Html.component({
             );
 
             return list.length === 0
-              ? uiEmptyState(h, { title: tr.t("Staff.workspace.noWebhook") })
+              ? uiEmptyState(h, {
+                  illustration: emptyWebhooksIllustration(h),
+                  title: tr.t("Staff.workspace.noWebhook"),
+                })
               : uiListFrame(
                   h,
                   ...list.map((ep) =>
@@ -142,7 +150,10 @@ const StaffWorkspaceWebhooksPanel = Html.component({
             AsyncResult.isFailure(h.queries.deliveries) ? null : uiSkeleton(h, "h-16 w-full"),
           onSome: (page) =>
             page.items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Staff.workspace.noDelivery") })
+              ? uiEmptyState(h, {
+                  illustration: emptyWebhooksIllustration(h),
+                  title: tr.t("Staff.workspace.noDelivery"),
+                })
               : h.div.class("flex flex-col gap-3").children(
                   uiListFrame(
                     h,
@@ -566,10 +577,17 @@ const StaffShortLinkDetail = Html.component({
             : uiSkeleton(h, "h-24 w-full"),
         onSome: (snap) =>
           Option.match(snap.state, {
-            onNone: () => uiEmptyState(h, { title: tr.t("Staff.errors.linkGone") }),
+            onNone: () =>
+              uiEmptyState(h, {
+                illustration: emptyLinksIllustration(h),
+                title: tr.t("Staff.errors.linkGone"),
+              }),
             onSome: (state) =>
               state._tag === "Unknown"
-                ? uiEmptyState(h, { title: tr.t("Staff.errors.linkGone") })
+                ? uiEmptyState(h, {
+                    illustration: emptyLinksIllustration(h),
+                    title: tr.t("Staff.errors.linkGone"),
+                  })
                 : uiCard(h).children(
                     h.div
                       .class("flex items-center justify-between gap-2")
@@ -1058,7 +1076,10 @@ export const StaffUsersPage = Html.component({
             : uiSkeleton(h, "h-24 w-full"),
         onSome: (page) =>
           page.items.length === 0
-            ? uiEmptyState(h, { title: tr.t("Staff.users.none") })
+            ? uiEmptyState(h, {
+                illustration: emptyMembersIllustration(h),
+                title: tr.t("Staff.users.none"),
+              })
             : h.div.class("flex flex-col gap-3").children(
                 uiListFrame(
                   h,

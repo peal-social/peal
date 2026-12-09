@@ -10,7 +10,12 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
-import { emptyAnalyticsIllustration } from "peal-ui/effect/empty-illustrations";
+import {
+  emptyAnalyticsIllustration,
+  emptyChannelsIllustration,
+  emptyPostsIllustration,
+  emptySearchIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiDialog, uiDrawer, uiDropdownMenu, uiPopover } from "peal-ui/effect/overlays";
 import {
@@ -412,7 +417,10 @@ const BestTimesWidgetBody = Html.component({
     const tr = createTranslator(h.props.locale, { timeZone: h.props.timeZone });
 
     if (h.props.channelId === null) {
-      return uiEmptyState(h, { title: tr.t("Analytics.widgets.noChannel") });
+      return uiEmptyState(h, {
+        illustration: emptyChannelsIllustration(h, { className: "h-20 w-22.5" }),
+        title: tr.t("Analytics.widgets.noChannel"),
+      });
     }
 
     const channelId = h.props.channelId;
@@ -592,7 +600,10 @@ const renderTopPosts = <Msg>(
   tr: Translator,
 ) => {
   if (dashboard.topPosts.length === 0) {
-    return uiEmptyState(h, { title: tr.t("Analytics.top.empty") });
+    return uiEmptyState(h, {
+      illustration: emptyPostsIllustration(h, { className: "h-20 w-22.5" }),
+      title: tr.t("Analytics.top.empty"),
+    });
   }
 
   return h.div.class("flex min-w-0 flex-col gap-2").children(
@@ -769,7 +780,10 @@ const renderChannelsTable = <Msg>(
   tr: Translator,
 ) => {
   if (dashboard.channels.length === 0) {
-    return uiEmptyState(h, { title: tr.t("Analytics.page.empty") });
+    return uiEmptyState(h, {
+      illustration: emptyChannelsIllustration(h, { className: "h-20 w-22.5" }),
+      title: tr.t("Analytics.page.empty"),
+    });
   }
 
   return uiTable(
@@ -826,7 +840,10 @@ const renderPlatformsTable = <Msg>(
   tr: Translator,
 ) => {
   if (dashboard.platforms.length === 0) {
-    return uiEmptyState(h, { title: tr.t("Analytics.page.empty") });
+    return uiEmptyState(h, {
+      illustration: emptyAnalyticsIllustration(h, { className: "h-20 w-22.5" }),
+      title: tr.t("Analytics.page.empty"),
+    });
   }
 
   const totalEngagement = dashboard.totals.engagement;
@@ -926,7 +943,10 @@ const renderActivity = (
       }),
     ),
     figures.days.length === 0
-      ? uiEmptyState(h, { title: tr.t("Analytics.widgets.noDays") })
+      ? uiEmptyState(h, {
+          illustration: emptyAnalyticsIllustration(h, { className: "h-20 w-22.5" }),
+          title: tr.t("Analytics.widgets.noDays"),
+        })
       : mode === "table"
         ? uiTable(
             h,
@@ -1988,6 +2008,7 @@ export const AnalyticsPage = Html.component({
 
             if (matchingKinds.length === 0) {
               return uiEmptyState(h, {
+                illustration: emptySearchIllustration(h, { className: "h-20 w-22.5" }),
                 title: tr.t("Analytics.widgets.noMatch", { query: model.widgetSearch.trim() }),
               });
             }

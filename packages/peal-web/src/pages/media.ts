@@ -24,7 +24,10 @@ import {
 import type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { emptyMediaIllustration } from "peal-ui/effect/empty-illustrations";
+import {
+  emptyMediaIllustration,
+  emptySearchIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
@@ -1229,6 +1232,7 @@ export const MediaPage = Html.component({
                       variant: "outline",
                     }).children(tr.t("Media.library.clearSearch")),
                     description: tr.t("Media.library.noMatchHint"),
+                    illustration: emptySearchIllustration(h),
                     title: tr.t("Media.library.noMatchTitle"),
                   })
                 : uiEmptyState(h, {

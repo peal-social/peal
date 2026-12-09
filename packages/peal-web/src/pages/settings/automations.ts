@@ -17,6 +17,7 @@ import { Weekday } from "peal-domain-publishing/Schedule/Week";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import { emptyAutomationsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   labelClasses,
@@ -1090,7 +1091,10 @@ export const QueuesSettingsPage = Html.component({
             const defaultQueueId = shelf === null ? null : shelf.defaultQueue;
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: tr.t("Queues.empty") })
+              ? uiEmptyState(h, {
+                  illustration: emptyAutomationsIllustration(h),
+                  title: tr.t("Queues.empty"),
+                })
               : uiListFrame(
                   h,
                   ...ids.map((queueId) =>
@@ -1251,7 +1255,10 @@ export const RecyclingSettingsPage = Html.component({
             });
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: "No active recycling rules" })
+              ? uiEmptyState(h, {
+                  illustration: emptyAutomationsIllustration(h),
+                  title: "No active recycling rules",
+                })
               : uiListFrame(
                   h,
                   ...ids.map((ruleId) =>
@@ -1862,7 +1869,10 @@ export const FollowUpsSettingsPage = Html.component({
             const ids = snap.state.pipe(Option.getOrNull, rulesOnShelf);
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: tr.t("FollowUps.empty") })
+              ? uiEmptyState(h, {
+                  illustration: emptyAutomationsIllustration(h),
+                  title: tr.t("FollowUps.empty"),
+                })
               : uiListFrame(
                   h,
                   ...ids.map((ruleId) =>
@@ -2029,7 +2039,10 @@ export const CommentRulesSettingsPage = Html.component({
               : uiSkeleton(h, "h-16 w-full"),
           onSome: (rows) =>
             rows.length === 0
-              ? uiEmptyState(h, { title: "No comment automations" })
+              ? uiEmptyState(h, {
+                  illustration: emptyAutomationsIllustration(h),
+                  title: "No comment automations",
+                })
               : uiListFrame(
                   h,
                   ...rows.map((row) =>
@@ -2210,7 +2223,10 @@ export const FeedsSettingsPage = Html.component({
             const ids = Option.match(snap.state, { onNone: () => [], onSome: (s) => s.feed });
 
             return ids.length === 0
-              ? uiEmptyState(h, { title: "No RSS / Atom feeds followed" })
+              ? uiEmptyState(h, {
+                  illustration: emptyAutomationsIllustration(h),
+                  title: "No RSS / Atom feeds followed",
+                })
               : uiListFrame(
                   h,
                   ...ids.map((feedId) =>

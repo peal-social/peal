@@ -21,12 +21,24 @@ import { uiEmojiPicker } from "peal-ui/effect/emoji-picker";
 import {
   emptyAdsIllustration,
   emptyAnalyticsIllustration,
+  emptyAssistantIllustration,
+  emptyAuditIllustration,
+  emptyAutomationsIllustration,
+  emptyBillingIllustration,
   emptyBlogsIllustration,
   emptyChannelsIllustration,
   emptyInboxIllustration,
+  emptyLinksIllustration,
   emptyMediaIllustration,
+  emptyMembersIllustration,
+  emptyMessagesIllustration,
   emptyNotificationsIllustration,
   emptyPostsIllustration,
+  emptyReviewsIllustration,
+  emptySearchIllustration,
+  emptySecurityIllustration,
+  emptyTagsIllustration,
+  emptyWebhooksIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
@@ -854,6 +866,66 @@ export const DataDisplayWorkbench = Html.component({
             description: "Connect an ad account to boost posts.",
             illustration: emptyAdsIllustration(h),
             title: "No ad accounts yet",
+          }),
+          uiEmptyState(h, {
+            description: "Reviews from connected locations will appear here.",
+            illustration: emptyReviewsIllustration(h),
+            title: "No reviews",
+          }),
+          uiEmptyState(h, {
+            description: "Direct conversations will appear here.",
+            illustration: emptyMessagesIllustration(h),
+            title: "No messages",
+          }),
+          uiEmptyState(h, {
+            description: "Try clearing a filter or searching another term.",
+            illustration: emptySearchIllustration(h),
+            title: "No matches",
+          }),
+          uiEmptyState(h, {
+            description: "Build queues, follow-ups, and automated workflows.",
+            illustration: emptyAutomationsIllustration(h),
+            title: "No automations",
+          }),
+          uiEmptyState(h, {
+            description: "Add provider connections and agent skills.",
+            illustration: emptyAssistantIllustration(h),
+            title: "No skills yet",
+          }),
+          uiEmptyState(h, {
+            description: "Create an API key to authenticate scripts and apps.",
+            illustration: emptySecurityIllustration(h),
+            title: "No API keys",
+          }),
+          uiEmptyState(h, {
+            description: "Subscribe an endpoint to receive workspace events.",
+            illustration: emptyWebhooksIllustration(h),
+            title: "No webhooks",
+          }),
+          uiEmptyState(h, {
+            description: "Shortened links appear here once shared in posts.",
+            illustration: emptyLinksIllustration(h),
+            title: "No short links",
+          }),
+          uiEmptyState(h, {
+            description: "Invite teammates to collaborate in this workspace.",
+            illustration: emptyMembersIllustration(h),
+            title: "No members",
+          }),
+          uiEmptyState(h, {
+            description: "Workspace activity entries will be recorded here.",
+            illustration: emptyAuditIllustration(h),
+            title: "No audit events",
+          }),
+          uiEmptyState(h, {
+            description: "Organize posts and assets with reusable tags.",
+            illustration: emptyTagsIllustration(h),
+            title: "No tags",
+          }),
+          uiEmptyState(h, {
+            description: "Account billing records and contracts appear here.",
+            illustration: emptyBillingIllustration(h),
+            title: "No billing records",
           }),
         );
     }
