@@ -14,14 +14,23 @@ import {
   AuthOAuthContinueCommand,
   AuthRequestPasswordResetCommand,
   AuthResetPasswordCommand,
+  AuthSignInCommand,
   AuthSignInProviderCommand,
   AuthSignUpCommand,
+  AuthVerifyTotpCommand,
+  TakeSignedOutNoticeCommand,
 } from "#auth/commands.ts";
 import { AuthError } from "#auth/service.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { RememberConnectLinkCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { ForgotPasswordPage, InvitationPage, ResetPasswordPage, SignupPage } from "#pages/auth.ts";
+import {
+  ForgotPasswordPage,
+  InvitationPage,
+  LoginPage,
+  ResetPasswordPage,
+  SignupPage,
+} from "#pages/auth.ts";
 import {
   ConnectLinkPage,
   DevicePage,
@@ -546,6 +555,88 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
         yield* cancelPlay
           .expect(HtmlLocator.role("link", { name: "Français" }))
           .toHaveAttribute("href", "/fr/cancel");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "LoginPage and SignupPage show a clear password-and-code guidance notice and hide OAuth buttons on two_step_password refusal",
+    () =>
+      Effect.gen(function* () {
+        const googleSettings = SignInSettingsQuery.toLayer(
+          Effect.succeed(() =>
+            Effect.succeed({
+              signInProviders: [{ id: "google" as const, name: "Google" }],
+              signUp: "open" as const,
+              turnstileSiteKey: null,
+            }),
+          ),
+        );
+
+        const trFr = createTranslator("fr");
+        const loginPlay = yield* HtmlPlay.make(LoginPage, {
+          from: "provider",
+          initialError: "two_step_password",
+          locale: "fr",
+          next: null,
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              TestHost.layer(),
+              Query.layer(),
+              googleSettings,
+              noopToast,
+              TakeSignedOutNoticeCommand.toLayer(Effect.succeed(() => Effect.succeed(null))),
+              AuthSignInCommand.toLayer(Effect.succeed(unexpected)),
+              AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
+              AuthVerifyTotpCommand.toLayer(Effect.succeed(unexpected)),
+            ),
+          ),
+        );
+
+        yield* loginPlay
+          .expect(Locator.text(trFr.t("Auth.errors.PROVIDER_TWO_STEP_PASSWORD_TITLE")))
+          .toExist();
+        yield* loginPlay
+          .expect(Locator.text(trFr.t("Auth.errors.PROVIDER_TWO_STEP_PASSWORD")))
+          .toExist();
+        yield* loginPlay
+          .expect(
+            HtmlLocator.role("button", {
+              name: trFr.t("Auth.providers.continueWith", { name: "Google" }),
+            }),
+          )
+          .toBeAbsent();
+        yield* loginPlay.expect(HtmlLocator.label(trFr.t("Auth.email"))).toExist();
+        yield* loginPlay.expect(HtmlLocator.label(trFr.t("Auth.password"))).toExist();
+
+        const trEn = createTranslator("en");
+        const signupPlay = yield* HtmlPlay.make(SignupPage, {
+          from: "provider",
+          initialEmail: null,
+          initialError: "two_step_password",
+          locale: "en",
+          next: null,
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              TestHost.layer(),
+              Query.layer(),
+              googleSettings,
+              AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
+              AuthSignUpCommand.toLayer(Effect.succeed(unexpected)),
+            ),
+          ),
+        );
+
+        yield* signupPlay
+          .expect(Locator.text(trEn.t("Auth.errors.PROVIDER_TWO_STEP_PASSWORD_TITLE")))
+          .toExist();
+        yield* signupPlay
+          .expect(HtmlLocator.role("link", { name: trEn.t("SignInPage.submit") }))
+          .toHaveAttribute("href", "/login?error=two_step_password&from=provider");
+        yield* signupPlay
+          .expect(HtmlLocator.role("button", { name: trEn.t("SignUpPage.submit") }))
+          .toBeAbsent();
       }).pipe(Effect.scoped),
   );
 });

@@ -39,9 +39,10 @@ import type { SessionUser } from "#app-context.ts";
 import { SetActiveWorkspaceCommand } from "#auth/commands.ts";
 import { landingOf, nextPathOf } from "#auth/next-path.ts";
 import { browserTabSide, mountOtherTabsSync, reconcileTabSession } from "#auth/other-tabs.ts";
-import { cameFromProvider } from "#auth/provider-return.ts";
+import { cameFromProvider, signUpLanding } from "#auth/provider-return.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { takeSignIn } from "#auth/sign-in-arrival.ts";
+import { invitationOf } from "#auth/sign-up-mode.ts";
 import { tabStorage } from "#auth/signed-out-notice.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
 import { LoadAgentPanelCommand, SaveAgentPanelCommand } from "#browser/storage-commands.ts";
@@ -1697,6 +1698,33 @@ export const providerReturnTargetOf = (
   );
 };
 
+export const signupTwoStepLoginTargetOf = (
+  route: AppRouteValue,
+  locale: Locale,
+): AppRouteValue | null => {
+  if (
+    route._tag !== "Signup" ||
+    !cameFromProvider(route.search.from) ||
+    route.search.error !== "two_step_password"
+  ) {
+    return null;
+  }
+
+  const inviteId = invitationOf(route.search.invitation);
+  const next = route.search.next ?? (inviteId !== null ? signUpLanding(inviteId) : undefined);
+
+  return localizedRouteOf(
+    AppRoute.Login({
+      search: {
+        error: "two_step_password",
+        from: "provider",
+        ...(next === undefined ? {} : { next }),
+      },
+    }),
+    locale,
+  );
+};
+
 export const workspaceIdOf = (route: typeof AppRoute.Type): string | null =>
   "params" in route &&
   typeof route.params === "object" &&
@@ -1754,8 +1782,10 @@ export const App = Html.component({
     const wsId = workspaceIdOf(route);
 
     const providerReturnTarget = providerReturnTargetOf(route, urlLocale, user);
+    const signupTwoStepTarget = signupTwoStepLoginTargetOf(route, locale);
     const canonicalTarget =
       providerReturnTarget ??
+      signupTwoStepTarget ??
       (route._tag === "Home" && user !== null && user.activeWorkspaceId !== null
         ? localizedRouteOf(
             AppRoute.WorkspaceHome({ params: { workspaceId: user.activeWorkspaceId } }),
@@ -1843,6 +1873,24 @@ export const App = Html.component({
         }
 
         case "Signup": {
+          const twoStepTarget = signupTwoStepLoginTargetOf(route, locale);
+
+          if (twoStepTarget !== null) {
+            const loginRoute = unwrapLocaleRoute(twoStepTarget).route;
+
+            if (loginRoute._tag === "Login") {
+              return LoginPage(h, {
+                key: "login",
+                props: {
+                  from: loginRoute.search.from ?? null,
+                  initialError: loginRoute.search.error ?? null,
+                  locale,
+                  next: loginRoute.search.next ?? null,
+                },
+              });
+            }
+          }
+
           return SignupPage(h, {
             key: "signup",
             props: {
