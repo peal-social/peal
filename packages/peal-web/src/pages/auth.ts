@@ -2,7 +2,14 @@ import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { labelClasses, uiAlert, uiButton, uiCheckbox, uiInput } from "peal-ui/effect/primitives";
+import {
+  labelClasses,
+  uiAlert,
+  uiButton,
+  uiCheckbox,
+  uiInput,
+  uiLinkButton,
+} from "peal-ui/effect/primitives";
 import { loadAnew, ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
 import {
   AuthAcceptInvitationCommand,
@@ -38,6 +45,23 @@ const navigateAuthCmd = Command.make(
       loadAnew(href);
     }),
 );
+
+const authErrorAlert = <Msg>(
+  h: Html.H<Msg>,
+  tr: ReturnType<typeof createTranslator>,
+  activeError: string,
+  errorText: string,
+) =>
+  activeError === "PROVIDER_TWO_STEP_PASSWORD"
+    ? uiAlert(h, {
+        description: errorText,
+        title: tr.t("Auth.errors.PROVIDER_TWO_STEP_PASSWORD_TITLE"),
+        variant: "warning",
+      })
+    : uiAlert(h, {
+        description: errorText,
+        variant: "destructive",
+      });
 
 // ---------------------------------------------------------------------------
 // Login Page
@@ -209,20 +233,24 @@ export const LoginPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const settings = Option.getOrElse(AsyncResult.value(h.queries.settings), () => ({
+    const settingsValue = AsyncResult.value(h.queries.settings);
+    const settings = Option.getOrElse(settingsValue, () => ({
       signInProviders: [] as readonly { readonly id: "google" | "oidc"; readonly name: string }[],
       signUp: "open" as const,
       turnstileSiteKey: null as string | null,
     }));
     const signUpOffered = offersSignUp(settings.signUp);
-    const initialErrorKey = Option.getOrNull(
-      providerErrorKey(h.props.initialError ?? undefined, {
-        fromProvider: cameFromProvider(h.props.from ?? undefined),
-        providersOffered: settings.signInProviders.length > 0,
-        signUpOffered,
-      }),
-    );
+    const initialErrorKey = Option.isSome(settingsValue)
+      ? Option.getOrNull(
+          providerErrorKey(h.props.initialError ?? undefined, {
+            fromProvider: cameFromProvider(h.props.from ?? undefined),
+            providersOffered: settings.signInProviders.length > 0,
+            signUpOffered,
+          }),
+        )
+      : null;
     const activeError = model.error ?? initialErrorKey;
+    const isTwoStepPasswordNotice = activeError === "PROVIDER_TWO_STEP_PASSWORD";
     const errorText =
       activeError === null
         ? null
@@ -284,12 +312,11 @@ export const LoginPage = Html.component({
             .on("submit", () => LoginMsg.Submitted(), { preventDefault: true })
             .class("flex flex-col gap-4")
             .children(
-              errorText !== null &&
-                uiAlert(h, {
-                  description: errorText,
-                  variant: "destructive",
-                }),
+              activeError !== null &&
+                errorText !== null &&
+                authErrorAlert(h, tr, activeError, errorText),
               settings.signInProviders.length > 0 &&
+                !isTwoStepPasswordNotice &&
                 h.div.class("flex flex-col gap-2").children(
                   ...settings.signInProviders.map((provider) =>
                     uiButton(h, {
@@ -501,27 +528,42 @@ export const SignupPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const settings = Option.getOrElse(AsyncResult.value(h.queries.settings), () => ({
+    const settingsValue = AsyncResult.value(h.queries.settings);
+    const settings = Option.getOrElse(settingsValue, () => ({
       signInProviders: [] as readonly { readonly id: "google" | "oidc"; readonly name: string }[],
       signUp: "open" as const,
       turnstileSiteKey: null as string | null,
     }));
     const inviteId = invitationOf(h.props.invitation ?? undefined);
     const formShown = signUpFormShown(settings.signUp, h.props.invitation ?? undefined);
-    const initialErrorKey = Option.getOrNull(
-      providerErrorKey(h.props.initialError ?? undefined, {
-        fromProvider: cameFromProvider(h.props.from ?? undefined),
-        providersOffered: settings.signInProviders.length > 0,
-        signUpOffered: formShown,
-      }),
-    );
+    const initialErrorKey = Option.isSome(settingsValue)
+      ? Option.getOrNull(
+          providerErrorKey(h.props.initialError ?? undefined, {
+            fromProvider: cameFromProvider(h.props.from ?? undefined),
+            providersOffered: settings.signInProviders.length > 0,
+            signUpOffered: formShown,
+          }),
+        )
+      : null;
     const activeError = model.error ?? initialErrorKey;
+    const isTwoStepPasswordNotice = activeError === "PROVIDER_TWO_STEP_PASSWORD";
     const errorText =
       activeError === null
         ? null
         : tr.has(`Auth.errors.${activeError}`)
           ? tr.t(`Auth.errors.${activeError}`)
           : activeError;
+    const loginParams = new URLSearchParams({
+      error: "two_step_password",
+      from: "provider",
+    });
+    const loginNext = h.props.next ?? (inviteId !== null ? signUpLanding(inviteId) : null);
+
+    if (loginNext !== null) {
+      loginParams.set("next", loginNext);
+    }
+
+    const twoStepLoginHref = localizePath(`/login?${loginParams.toString()}`, h.props.locale);
 
     return plainFrame(
       h,
@@ -537,106 +579,20 @@ export const SignupPage = Html.component({
             }),
             title: tr.t("SignUpPage.checkInbox"),
           })
-        : !formShown
+        : isTwoStepPasswordNotice && errorText !== null
           ? h.div.class("flex flex-col gap-4").children(
-              uiAlert(h, {
-                description: tr.t("SignUpPage.byInvitationDescription"),
-                title: tr.t("SignUpPage.byInvitation"),
-              }),
-              h.p
-                .class("text-center text-xs text-muted-foreground")
-                .children(
-                  tr.t("SignUpPage.haveAccount"),
-                  " ",
-                  h.a
-                    .attr("href", localizePath("/login", h.props.locale))
-                    .class("font-medium text-foreground underline underline-offset-4")
-                    .children(tr.t("SignUpPage.signIn")),
-                ),
+              authErrorAlert(h, tr, activeError, errorText),
+              uiLinkButton(h, {
+                className: "w-full",
+                href: twoStepLoginHref,
+              }).children(tr.t("SignInPage.submit")),
             )
-          : h.form
-              .on("submit", () => SignupMsg.Submitted(), { preventDefault: true })
-              .class("flex flex-col gap-4")
-              .children(
-                errorText !== null &&
-                  uiAlert(h, {
-                    description: errorText,
-                    variant: "destructive",
-                  }),
-                settings.signInProviders.length > 0 &&
-                  h.div.class("flex flex-col gap-2").children(
-                    ...settings.signInProviders.map((provider) =>
-                      uiButton(h, {
-                        className: "w-full",
-                        disabled: model.submitting,
-                        onPress: SignupMsg.ClickedProvider({
-                          invitationId: inviteId,
-                          providerId: provider.id,
-                        }),
-                        variant: "outline",
-                      })
-                        .key(provider.id)
-                        .children(tr.t("Auth.providers.continueWith", { name: provider.name })),
-                    ),
-                  ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "signup-name")
-                    .class(labelClasses)
-                    .children(tr.t("Auth.name")),
-                  uiInput(h, {
-                    autocomplete: "name",
-                    id: "signup-name",
-                    name: "name",
-                    onUpdate: (value) => SignupMsg.ChangedName({ value }),
-                    required: true,
-                    type: "text",
-                    value: model.name,
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "signup-email")
-                    .class(labelClasses)
-                    .children(tr.t("Auth.email")),
-                  uiInput(h, {
-                    autocomplete: "email",
-                    id: "signup-email",
-                    name: "email",
-                    onUpdate: (value) => SignupMsg.ChangedEmail({ value }),
-                    required: true,
-                    type: "email",
-                    value: model.email,
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "signup-password")
-                    .class(labelClasses)
-                    .children(tr.t("Auth.password")),
-                  uiInput(h, {
-                    autocomplete: "new-password",
-                    id: "signup-password",
-                    minLength: 12,
-                    name: "password",
-                    onUpdate: (value) => SignupMsg.ChangedPassword({ value: Redacted.make(value) }),
-                    required: true,
-                    type: "password",
-                    value: Redacted.value(model.password),
-                  }),
-                  h.p.class("text-xs text-muted-foreground").children(tr.t("Auth.passwordHint")),
-                ),
-                settings.turnstileSiteKey !== null &&
-                  PealTurnstile(h)
-                    .siteKey(settings.turnstileSiteKey)
-                    .on("turnstile-token", ({ token }) => SignupMsg.ChangedCaptcha({ token })),
-                uiButton(h, {
-                  className: "w-full",
-                  disabled: model.submitting,
-                  type: "submit",
-                }).children(
-                  model.submitting ? tr.t("SignUpPage.submitting") : tr.t("SignUpPage.submit"),
-                ),
+          : !formShown
+            ? h.div.class("flex flex-col gap-4").children(
+                uiAlert(h, {
+                  description: tr.t("SignUpPage.byInvitationDescription"),
+                  title: tr.t("SignUpPage.byInvitation"),
+                }),
                 h.p
                   .class("text-center text-xs text-muted-foreground")
                   .children(
@@ -647,7 +603,100 @@ export const SignupPage = Html.component({
                       .class("font-medium text-foreground underline underline-offset-4")
                       .children(tr.t("SignUpPage.signIn")),
                   ),
-              ),
+              )
+            : h.form
+                .on("submit", () => SignupMsg.Submitted(), { preventDefault: true })
+                .class("flex flex-col gap-4")
+                .children(
+                  activeError !== null &&
+                    errorText !== null &&
+                    authErrorAlert(h, tr, activeError, errorText),
+                  settings.signInProviders.length > 0 &&
+                    h.div.class("flex flex-col gap-2").children(
+                      ...settings.signInProviders.map((provider) =>
+                        uiButton(h, {
+                          className: "w-full",
+                          disabled: model.submitting,
+                          onPress: SignupMsg.ClickedProvider({
+                            invitationId: inviteId,
+                            providerId: provider.id,
+                          }),
+                          variant: "outline",
+                        })
+                          .key(provider.id)
+                          .children(tr.t("Auth.providers.continueWith", { name: provider.name })),
+                      ),
+                    ),
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.label
+                      .attr("for", "signup-name")
+                      .class(labelClasses)
+                      .children(tr.t("Auth.name")),
+                    uiInput(h, {
+                      autocomplete: "name",
+                      id: "signup-name",
+                      name: "name",
+                      onUpdate: (value) => SignupMsg.ChangedName({ value }),
+                      required: true,
+                      type: "text",
+                      value: model.name,
+                    }),
+                  ),
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.label
+                      .attr("for", "signup-email")
+                      .class(labelClasses)
+                      .children(tr.t("Auth.email")),
+                    uiInput(h, {
+                      autocomplete: "email",
+                      id: "signup-email",
+                      name: "email",
+                      onUpdate: (value) => SignupMsg.ChangedEmail({ value }),
+                      required: true,
+                      type: "email",
+                      value: model.email,
+                    }),
+                  ),
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.label
+                      .attr("for", "signup-password")
+                      .class(labelClasses)
+                      .children(tr.t("Auth.password")),
+                    uiInput(h, {
+                      autocomplete: "new-password",
+                      id: "signup-password",
+                      minLength: 12,
+                      name: "password",
+                      onUpdate: (value) =>
+                        SignupMsg.ChangedPassword({ value: Redacted.make(value) }),
+                      required: true,
+                      type: "password",
+                      value: Redacted.value(model.password),
+                    }),
+                    h.p.class("text-xs text-muted-foreground").children(tr.t("Auth.passwordHint")),
+                  ),
+                  settings.turnstileSiteKey !== null &&
+                    PealTurnstile(h)
+                      .siteKey(settings.turnstileSiteKey)
+                      .on("turnstile-token", ({ token }) => SignupMsg.ChangedCaptcha({ token })),
+                  uiButton(h, {
+                    className: "w-full",
+                    disabled: model.submitting,
+                    type: "submit",
+                  }).children(
+                    model.submitting ? tr.t("SignUpPage.submitting") : tr.t("SignUpPage.submit"),
+                  ),
+                  h.p
+                    .class("text-center text-xs text-muted-foreground")
+                    .children(
+                      tr.t("SignUpPage.haveAccount"),
+                      " ",
+                      h.a
+                        .attr("href", localizePath("/login", h.props.locale))
+                        .class("font-medium text-foreground underline underline-offset-4")
+                        .children(tr.t("SignUpPage.signIn")),
+                    ),
+                ),
     );
   },
 });

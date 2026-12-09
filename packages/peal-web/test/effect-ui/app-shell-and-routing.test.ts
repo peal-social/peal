@@ -26,7 +26,7 @@ import {
   SignInSettingsQuery,
   SignOutCommand,
 } from "#app-context.ts";
-import { App, WorkspaceArea } from "#App.ts";
+import { App, signupTwoStepLoginTargetOf, WorkspaceArea } from "#App.ts";
 import { SetActiveWorkspaceCommand, TakeSignedOutNoticeCommand } from "#auth/commands.ts";
 import { AuthService } from "#auth/service.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
@@ -363,5 +363,41 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
     expect(statusOf("/fr/login")).toBe(200);
     expect(statusOf("/cancel")).toBe(200);
     expect(statusOf("/fr/cancel")).toBe(200);
+  });
+
+  it("redirects /signup?from=provider&error=two_step_password to localized /login preserving next or invitation", () => {
+    const frTarget = signupTwoStepLoginTargetOf(
+      AppRoute.Signup({ search: { error: "two_step_password", from: "provider" } }),
+      "fr",
+    );
+
+    expect(frTarget !== null ? AppRoute.print(frTarget) : null).toBe(
+      "/fr/login?error=two_step_password&from=provider",
+    );
+
+    const inviteTarget = signupTwoStepLoginTargetOf(
+      AppRoute.Signup({
+        search: {
+          error: "two_step_password",
+          from: "provider",
+          invitation: "inv_0123456789abcdef0123456789abcdef",
+        },
+      }),
+      "en",
+    );
+
+    expect(inviteTarget !== null ? AppRoute.print(inviteTarget) : null).toBe(
+      "/login?error=two_step_password&from=provider&next=%2Finvitations%2Finv_0123456789abcdef0123456789abcdef",
+    );
+
+    expect(
+      signupTwoStepLoginTargetOf(
+        AppRoute.Signup({ search: { error: "access_denied", from: "provider" } }),
+        "en",
+      ),
+    ).toBeNull();
+    expect(
+      signupTwoStepLoginTargetOf(AppRoute.Signup({ search: { error: "two_step_password" } }), "en"),
+    ).toBeNull();
   });
 });
