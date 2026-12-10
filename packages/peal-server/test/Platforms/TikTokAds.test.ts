@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as TestClock from "effect/testing/TestClock";
+import { NetworkAccountId } from "peal-domain-ads/Network";
 import { PlatformHttp } from "../../src/Platforms/PlatformHttp.ts";
 import { makeTikTokAdsAdapter } from "../../src/Platforms/TikTok/TikTokAdsNetwork.ts";
 
@@ -36,5 +38,41 @@ describe("Phase D3 — TikTok Ads network adapter & operator settings", () => {
         assert.strictEqual(typeof adapter.management?.listTrackingTags, "function");
         assert.strictEqual(typeof adapter.management?.sendConversionEvents, "function");
       }),
+  );
+
+  it.effect("uses Effect Clock for getTrackingTagStats 7-day window", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.UTC(2026, 6, 15, 12, 0, 0));
+      let capturedUrl = "";
+      const http = PlatformHttp.of({
+        send: (req) => {
+          capturedUrl = req.url.href;
+          return Effect.succeed({
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(
+              JSON.stringify({ code: 0, message: "OK", data: { list: [] } }),
+            ),
+            truncated: false,
+          });
+        },
+      });
+      const adapter = makeTikTokAdsAdapter(
+        { appId: "tt-app-id", appSecret: Redacted.make("tt-app-secret") },
+        http,
+      );
+
+      yield* adapter.management!.getTrackingTagStats!({
+        networkAccountId: NetworkAccountId.make("tiktok:12345"),
+        token: Redacted.make("synthetic-token"),
+        tagId: "pixel-1",
+      });
+
+      const parsed = new URL(capturedUrl);
+      assert.strictEqual(
+        parsed.searchParams.get("date_range"),
+        JSON.stringify({ start_date: "2026-07-08", end_date: "2026-07-15" }),
+      );
+    }),
   );
 });
