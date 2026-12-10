@@ -34,7 +34,7 @@ export class InternalApi extends Domain.Api(
     ],
     views: ["Payer", "Pool", "TiedSenders"],
     streams: [],
-    queries: ["Limits", "Room", "RequestDetails"],
+    queries: ["Limits", "Room", "RequestDetails", "CustomerSubscriptions"],
   },
   { description: "Billing as the server and the other models reach it, in process." },
 ) {}

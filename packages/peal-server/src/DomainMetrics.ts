@@ -214,6 +214,15 @@ export const billingMetering = Metric.counter("peal.billing.metering", {
   incremental: true,
 });
 
+export const billingReconciliationRuns = Metric.counter("peal.billing.reconciliation.runs", {
+  description: "Scheduled Stripe-PostHog-Billing reconciliation runs by outcome",
+  incremental: true,
+});
+
+export const billingReconciliationDrift = Metric.gauge("peal.billing.reconciliation.drift", {
+  description: "Latest Stripe-PostHog-Billing reconciliation drift values by kind",
+});
+
 export const webhookDeliveries = Metric.counter("peal.webhooks.deliveries", {
   description: "Outbound customer webhook deliveries by outcome",
   incremental: true,

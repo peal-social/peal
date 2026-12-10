@@ -49,7 +49,12 @@ export const publishingConsumers = ["Dispatch", "SendTarget"] as const;
  * runs at least every hour (including `mediaOrphanSweep`). A new cron is
  * watched hourly unless it joins this list.
  */
-export const dailyCrons = ["analyticsPurge", "adsPurge", "webhooksSettle"] as const;
+export const dailyCrons = [
+  "analyticsPurge",
+  "adsPurge",
+  "webhooksSettle",
+  "billingReconciliation",
+] as const;
 
 /** Server-error HTTP status codes matched as string labels on `peal.http.requests`. */
 export const serverErrorStatuses = [
@@ -738,7 +743,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       description: describeMonitor({
         severity: "warning",
         summary:
-          "A daily cron (analyticsPurge, adsPurge, webhooksSettle) completed 0 successful runs in the last 26 hours (peal.cron.runs).",
+          "A daily cron (analyticsPurge, adsPurge, webhooksSettle, billingReconciliation) completed 0 successful runs in the last 26 hours (peal.cron.runs).",
         action:
           "Check runner logs for `The job <cron> failed` and trigger the job manually if safe after fixing the cause.",
         startQuery: `${logsDs} | where ['service.name'] == "peal-runner" and body contains "The job " | project _time, ['service.version'], body, trace_id | take 30`,

@@ -21,6 +21,10 @@ import {
 } from "./Customer/AccountDaysReporting.policy.ts";
 import { Closing, ClosingLive } from "./Customer/Closing.policy.ts";
 import { Customer } from "./Customer/Customer.aggregate.ts";
+import {
+  CustomerSubscriptions,
+  CustomerSubscriptionsLive,
+} from "./Customer/CustomerSubscriptions.query.ts";
 import { DayStart, DayStartLive } from "./Customer/DayStart.policy.ts";
 import { DuplicateEnding, DuplicateEndingLive } from "./Customer/DuplicateEnding.policy.ts";
 import { Oversight, OversightLive } from "./Customer/Oversight.view.ts";
@@ -85,7 +89,7 @@ export class Billing extends Domain.Model(
       RequestTelling,
       SenderRetention,
     ],
-    queries: [Limits, Room, Prices, RequestDetails, Senders],
+    queries: [Limits, Room, Prices, RequestDetails, Senders, CustomerSubscriptions],
     rewrites: [DropPeriod],
   },
   {
@@ -123,4 +127,5 @@ export const BillingHandlers = Layer.mergeAll(
   RequestDetailsLive,
   SenderRetentionLive,
   SendersLive,
+  CustomerSubscriptionsLive,
 );
