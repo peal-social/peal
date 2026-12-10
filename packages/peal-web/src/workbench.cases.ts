@@ -4,13 +4,16 @@ import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
 import {
+  ArrowRightLeft,
   Bell,
   Calendar as CalendarIcon,
+  Copy,
   HelpCircle,
   Inbox,
   LayoutList,
   MessageSquare,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
@@ -1142,8 +1145,10 @@ const OverlaysMsg = UiSchema.TaggedEnum({
   ChangedComboboxValue: { value: Schema.NullOr(Schema.String) },
   ChangedCommandQuery: { query: Schema.String },
   ChangedDisplaySort: { value: Schema.String },
+  ChangedSelect: { value: Schema.String },
   ChangedTab: { value: Schema.String },
   ClosedAll: {},
+  ClosedDropdownSubmenu: {},
   OpenedAlertDialog: {},
   OpenedCombobox: {},
   OpenedCommand: {},
@@ -1154,9 +1159,13 @@ const OverlaysMsg = UiSchema.TaggedEnum({
   OpenedDisplaySort: {},
   OpenedDrawer: {},
   OpenedDropdown: {},
+  OpenedDropdownByKeyboard: {},
+  OpenedDropdownSubmenu: { value: Schema.String },
   OpenedPopover: {},
+  OpenedSelect: {},
   OpenedShortcutSheet: {},
   OpenedTooltip: {},
+  OpenedTooltipPlain: {},
   PickedDate: { date: Schema.NullOr(Schema.String) },
   PoppedCommandSubpage: {},
   SelectedCommand: { id: Schema.String },
@@ -1183,12 +1192,17 @@ const OverlaysModel = Schema.Struct({
   displaySort: Schema.String,
   displaySortOpen: Schema.Boolean,
   drawerOpen: Schema.Boolean,
+  dropdownByKeyboard: Schema.Boolean,
   dropdownOpen: Schema.Boolean,
+  dropdownSubmenu: Schema.NullOr(Schema.String),
   monthIso: Schema.String,
   popoverOpen: Schema.Boolean,
+  selectOpen: Schema.Boolean,
+  selectValue: Schema.String,
   shortcutSheetOpen: Schema.Boolean,
   tab: Schema.String,
   tooltipOpen: Schema.Boolean,
+  tooltipPlainOpen: Schema.Boolean,
 });
 
 const overlayCommands: readonly CommandItem[] = [
@@ -1232,12 +1246,17 @@ export const OverlaysWorkbench = Html.component({
     displaySort: "manual",
     displaySortOpen: false,
     drawerOpen: false,
+    dropdownByKeyboard: false,
     dropdownOpen: false,
+    dropdownSubmenu: null,
     monthIso: "2026-12-01T00:00:00Z",
     popoverOpen: false,
+    selectOpen: false,
+    selectValue: "weekly",
     shortcutSheetOpen: false,
     tab: "overview",
     tooltipOpen: false,
+    tooltipPlainOpen: false,
   }),
   update: {
     ChangedAccordion: ($, { open }) => $.evolve({ accordion: [...open] }),
@@ -1246,6 +1265,7 @@ export const OverlaysWorkbench = Html.component({
     ChangedComboboxValue: ($, { value }) => $.evolve({ comboboxOpen: false, comboboxValue: value }),
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
     ChangedDisplaySort: ($, { value }) => $.evolve({ displaySort: value, displaySortOpen: false }),
+    ChangedSelect: ($, { value }) => $.evolve({ selectOpen: false, selectValue: value }),
     ChangedTab: ($, { value }) => $.evolve({ tab: value }),
     ClosedAll: ($) =>
       $.evolve({
@@ -1258,11 +1278,16 @@ export const OverlaysWorkbench = Html.component({
         dialogOpen: false,
         displaySortOpen: false,
         drawerOpen: false,
+        dropdownByKeyboard: false,
         dropdownOpen: false,
+        dropdownSubmenu: null,
         popoverOpen: false,
+        selectOpen: false,
         shortcutSheetOpen: false,
         tooltipOpen: false,
+        tooltipPlainOpen: false,
       }),
+    ClosedDropdownSubmenu: ($) => $.evolve({ dropdownSubmenu: null }),
     OpenedAlertDialog: ($) => $.evolve({ alertOpen: true }),
     OpenedCombobox: ($) => $.evolve({ comboboxOpen: true }),
     OpenedCommand: ($) => $.evolve({ commandOpen: true, commandQuery: "", commandSubpage: null }),
@@ -1273,16 +1298,26 @@ export const OverlaysWorkbench = Html.component({
     OpenedDisplaySort: ($) => $.evolve({ displaySortOpen: true }),
     OpenedDrawer: ($) => $.evolve({ drawerOpen: true }),
     OpenedDropdown: ($) => $.evolve({ dropdownOpen: true }),
+    OpenedDropdownByKeyboard: ($) => $.evolve({ dropdownByKeyboard: true, dropdownOpen: true }),
+    OpenedDropdownSubmenu: ($, { value }) => $.evolve({ dropdownSubmenu: value }),
     OpenedPopover: ($) => $.evolve({ popoverOpen: true }),
+    OpenedSelect: ($) => $.evolve({ selectOpen: true }),
     OpenedShortcutSheet: ($) => $.evolve({ shortcutSheetOpen: true }),
     OpenedTooltip: ($) => $.evolve({ tooltipOpen: true }),
+    OpenedTooltipPlain: ($) => $.evolve({ tooltipPlainOpen: true }),
     PickedDate: ($, { date }) => $.evolve({ dateIso: date, datePickerOpen: false }),
     PoppedCommandSubpage: ($) => $.evolve({ commandQuery: "", commandSubpage: null }),
     SelectedCommand: ($, { id }) =>
       id === "sub:theme"
         ? $.evolve({ commandQuery: "", commandSubpage: { id: "theme", title: "Theme" } })
         : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
-    SelectedMenuItem: ($) => $.evolve({ contextMenuOpen: false, dropdownOpen: false }),
+    SelectedMenuItem: ($) =>
+      $.evolve({
+        contextMenuOpen: false,
+        dropdownByKeyboard: false,
+        dropdownOpen: false,
+        dropdownSubmenu: null,
+      }),
     ToggledCreateMore: ($, { checked }) => $.evolve({ createMore: checked }),
     TriggeredToast: ($) =>
       $.run(
@@ -1367,7 +1402,7 @@ export const OverlaysWorkbench = Html.component({
                     ),
                     h.p
                       .class("text-ui-xs text-ink-tertiary")
-                      .children("12px radius, 0.5px border, 3-layer shadow."),
+                      .children("12px radius, 1px hairline border, overlay shadow."),
                   ),
                   key: "wb-popover",
                   onClose: () => OverlaysMsg.ClosedAll(),
@@ -1377,16 +1412,55 @@ export const OverlaysWorkbench = Html.component({
                 }),
                 uiDropdownMenu(h, {
                   items: [
-                    { label: "Duplicate", shortcut: "D", value: "duplicate" },
+                    { icon: Copy, label: "Duplicate", shortcut: "D", value: "duplicate" },
                     { checked: true, label: "Pin to top", value: "pin" },
+                    { disabled: true, label: "Archive", shortcut: ["G", "A"], value: "archive" },
+                    {
+                      checked: true,
+                      label: "List",
+                      radioGroup: "layout",
+                      separatorBefore: true,
+                      value: "layout:list",
+                    },
+                    { checked: false, label: "Board", radioGroup: "layout", value: "layout:board" },
+                    {
+                      icon: ArrowRightLeft,
+                      label: "Move to",
+                      separatorBefore: true,
+                      submenu: [
+                        { label: "Drafts", value: "move:drafts" },
+                        { label: "Scheduled", value: "move:scheduled" },
+                      ],
+                      value: "move",
+                    },
                     { destructive: true, label: "Delete", separatorBefore: true, value: "delete" },
                   ],
                   key: "wb-dropdown",
                   onClose: () => OverlaysMsg.ClosedAll(),
                   onOpen: () => OverlaysMsg.OpenedDropdown(),
                   onSelect: (value) => OverlaysMsg.SelectedMenuItem({ value }),
+                  onSubmenuClose: () => OverlaysMsg.ClosedDropdownSubmenu(),
+                  onSubmenuOpen: (value) => OverlaysMsg.OpenedDropdownSubmenu({ value }),
                   open: model.dropdownOpen,
+                  openedByKeyboard: model.dropdownByKeyboard,
+                  submenuOpen: model.dropdownSubmenu,
                   trigger: "Actions menu",
+                }),
+                uiSelect(h, {
+                  ariaLabel: "Digest cadence",
+                  className: "w-32",
+                  items: [
+                    { label: "Daily", value: "daily" },
+                    { label: "Weekly", value: "weekly" },
+                    { label: "Monthly", value: "monthly" },
+                    { disabled: true, label: "Hourly", value: "hourly" },
+                  ],
+                  key: "wb-select",
+                  onChange: (value) => OverlaysMsg.ChangedSelect({ value }),
+                  onClose: () => OverlaysMsg.ClosedAll(),
+                  onOpen: () => OverlaysMsg.OpenedSelect(),
+                  open: model.selectOpen,
+                  value: model.selectValue,
                 }),
                 uiTooltip(h, {
                   key: "wb-tooltip",
@@ -1394,10 +1468,28 @@ export const OverlaysWorkbench = Html.component({
                   onClose: () => OverlaysMsg.ClosedAll(),
                   onOpen: () => OverlaysMsg.OpenedTooltip(),
                   open: model.tooltipOpen,
-                  shortcut: "⌘K",
+                  shortcut: ["⌘", "K"],
                   trigger: icon(h, HelpCircle, "size-4 text-ink-tertiary"),
                 }),
+                uiTooltip(h, {
+                  key: "wb-tooltip-plain",
+                  label: "Refresh",
+                  onClose: () => OverlaysMsg.ClosedAll(),
+                  onOpen: () => OverlaysMsg.OpenedTooltipPlain(),
+                  open: model.tooltipPlainOpen,
+                  trigger: icon(h, RefreshCw, "size-4 text-ink-tertiary"),
+                }),
               ),
+              h.div
+                .attr("data-slot", "workbench-keycaps")
+                .class("flex flex-wrap items-center gap-3 text-ui text-ink-muted")
+                .children(
+                  h.span.children("Keycaps:"),
+                  uiKbd(h, "K"),
+                  uiKbd(h, "Esc"),
+                  uiKbdSequence(h, ["⌘", "K"]),
+                  uiKbdSequence(h, ["G", "P"]),
+                ),
               h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
                 h.div.class("hairline rounded-card bg-card p-4 flex flex-col gap-3").children(
                   h.span.class("text-ui font-medium").children("Combobox & DatePicker"),
@@ -1659,9 +1751,19 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
     messages: [OverlaysMsg.OpenedCombobox()],
     props: {},
   },
+  commandNoResults: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedCommand(), OverlaysMsg.ChangedCommandQuery({ query: "zzz" })],
+    props: {},
+  },
   commandOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedCommand()],
+    props: {},
+  },
+  commandResults: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedCommand(), OverlaysMsg.ChangedCommandQuery({ query: "post" })],
     props: {},
   },
   composerDialogOpen: {
@@ -1693,14 +1795,38 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
     messages: [OverlaysMsg.OpenedDrawer()],
     props: {},
   },
+  dropdownHighlighted: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedDropdownByKeyboard()],
+    props: {},
+  },
   dropdownOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedDropdown()],
     props: {},
   },
+  dropdownSubmenu: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedDropdown(), OverlaysMsg.OpenedDropdownSubmenu({ value: "move" })],
+    props: {},
+  },
+  keycaps: {
+    layer: WorkbenchServicesLayer,
+    props: {},
+  },
   popoverOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedPopover()],
+    props: {},
+  },
+  selectOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedSelect()],
+    props: {},
+  },
+  selectSelected: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.ChangedSelect({ value: "monthly" })],
     props: {},
   },
   shortcutSheetOpen: {
@@ -1716,6 +1842,11 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
   tooltipOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedTooltip()],
+    props: {},
+  },
+  tooltipPlainOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedTooltipPlain()],
     props: {},
   },
 });

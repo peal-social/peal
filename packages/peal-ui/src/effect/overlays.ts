@@ -1,5 +1,5 @@
 import { DateTime, Schema } from "effect";
-import type { View } from "effect/ui";
+import type { Component, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import {
   Accordion,
@@ -19,11 +19,13 @@ import {
   TooltipProvider,
 } from "effect/ui/kit";
 import { Calendar as CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide";
+import type { IconNode } from "lucide";
+import { motionMs, overlayPlacementPx } from "../lib/design-tokens";
 import { cx } from "./cx";
 import { icon } from "./icon";
 import { uiCommand } from "./overlays/command";
 import type { CommandItem, CommandSubpage } from "./overlays/command";
-import { buttonClasses, inputClasses, uiKbd } from "./primitives";
+import { buttonClasses, inputClasses, uiKbdSequence } from "./primitives";
 
 // ---------------------------------------------------------------------------
 // Dialog & AlertDialog
@@ -326,6 +328,25 @@ const uiDrawer = <Msg>(
 const uiSheet = uiDrawer;
 
 // ---------------------------------------------------------------------------
+// Shared overlay surfaces (DESIGN.md, Workspace Geometry: Menus, Selects,
+// Tooltips; Overlay placement). Popovers, menus, selects, comboboxes and
+// tooltips open and close with no animation: only dialogs and drawers use
+// `overlay-motion`.
+// ---------------------------------------------------------------------------
+
+/** Pixels an overlay keeps from the viewport's edges when it flips or shifts. */
+const overlayCollisionPadding = 8;
+
+const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
+
+/** A popover, menu, select or combobox list: radius 12, 1px hairline, opaque, overlay shadow. */
+const overlaySurfaceClass =
+  "rounded-overlay border border-hairline bg-popover text-popover-foreground shadow-overlay outline-none";
+
+const shortcutKeys = (shortcut: string | readonly string[]): readonly string[] =>
+  typeof shortcut === "string" ? [shortcut] : shortcut;
+
+// ---------------------------------------------------------------------------
 // Popover
 // ---------------------------------------------------------------------------
 
@@ -361,9 +382,10 @@ const uiPopover = <Msg>(
     },
     props: {
       align: options.align ?? "start",
+      collisionPadding: overlayCollisionPadding,
       open: options.open,
       side: options.side ?? "bottom",
-      sideOffset: options.sideOffset ?? 6,
+      sideOffset: options.sideOffset ?? overlayPlacementPx.popoverOffset,
     },
     view: (popover) => {
       const triggerEl = h.button
@@ -394,7 +416,8 @@ const uiPopover = <Msg>(
                         .attr("data-slot", "popover-popup")
                         .class(
                           cx(
-                            "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay w-72 rounded-xl p-3 text-ui leading-copy backdrop-blur-xl outline-none",
+                            overlaySurfaceClass,
+                            "w-72 p-3 text-ui leading-copy",
                             options.className,
                           ),
                         ),
@@ -410,32 +433,282 @@ const uiPopover = <Msg>(
 // DropdownMenu & ContextMenu
 // ---------------------------------------------------------------------------
 
+/**
+ * One row of a `uiDropdownMenu` or `uiContextMenu`. `checked` makes it a
+ * checkbox item, or with `radioGroup` a radio item of that group (adjacent
+ * entries of one group share a `role="group"`). `submenu` opens a nested menu
+ * to the side, whose open state the caller owns through `submenuOpen`.
+ */
 interface MenuEntry {
   readonly value: string;
   readonly label: string;
-  readonly shortcut?: string;
+  readonly icon?: IconNode;
+  readonly shortcut?: string | readonly string[];
   readonly destructive?: boolean;
   readonly disabled?: boolean;
   readonly checked?: boolean;
+  readonly radioGroup?: string;
   readonly separatorBefore?: boolean;
+  readonly submenu?: readonly MenuEntry[];
 }
 
-const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
+/** The open submenu of a menu: which entry's submenu shows, and how it asks to change. */
+interface MenuSubmenuState<Msg> {
+  readonly submenuOpen?: string | null;
+  readonly onSubmenuOpen?: (value: string) => Msg;
+  readonly onSubmenuClose?: () => Msg;
+}
 
-const menuPopupClass =
-  "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay min-w-44 rounded-xl p-1.5 text-ui backdrop-blur-xl outline-none";
+type MenuParts = Component.Headless.Parts<typeof Menu>;
 
+type MenuEntryParts = Pick<
+  MenuParts,
+  | "checkboxItem"
+  | "checkboxItemIndicator"
+  | "item"
+  | "radioGroup"
+  | "radioItem"
+  | "radioItemIndicator"
+  | "separator"
+>;
+
+/** A menu's popup: list padding 6 0 0, rows full width with their highlight inset 4. */
+const menuPopupClass = cx(overlaySurfaceClass, "min-w-44 pt-1.5 text-ui");
+
+/** A menu row: 32 tall, padding 0 18 0 14, small 450, 16px icon, gap 8. */
 const menuItemClass = (destructive?: boolean): string =>
   cx(
-    "data-[highlighted]:bg-foreground/8 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex min-h-8 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-ui transition-colors duration-100 outline-none select-none",
+    "overlay-row data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex h-8 cursor-pointer items-center gap-2 pr-4.5 pl-3.5 text-ui font-normal outline-none select-none",
     destructive === true
-      ? "text-destructive-text data-[highlighted]:bg-destructive-tint"
+      ? "text-destructive-text [--overlay-row-fill:var(--destructive-tint)]"
       : "text-ink-muted data-[highlighted]:text-foreground",
   );
 
+/** A 1px hairline centred in the 12px gap between sections (globals.css sets the gap). */
+const menuSeparatorClass = "h-px bg-hairline";
+
+const menuItemsOf = (entries: readonly MenuEntry[]) =>
+  entries.map((entry) => ({
+    checked: entry.checked,
+    disabled: entry.disabled,
+    label: entry.label,
+    value: entry.value,
+  }));
+
+/** The leading 16px slot of a row: its icon, or a check while a checkbox or radio item is checked. */
+const menuLeading = <Msg>(h: Html.H<Msg>, entry: MenuEntry, indicator: View.Input<Msg>) =>
+  entry.icon !== undefined
+    ? icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary")
+    : entry.checked !== undefined &&
+      h.span.class("inline-flex size-4 shrink-0 items-center justify-center").children(indicator);
+
+const menuTrailing = <Msg>(h: Html.H<Msg>, entry: MenuEntry, indicator: View.Input<Msg>) => [
+  entry.icon !== undefined && entry.checked !== undefined
+    ? h.span
+        .class("ml-auto inline-flex size-4 shrink-0 items-center justify-center")
+        .children(indicator)
+    : null,
+  entry.shortcut !== undefined ? uiKbdSequence(h, shortcutKeys(entry.shortcut), "ml-auto") : null,
+];
+
+/**
+ * Draws a menu's entries with the kit's parts: plain, checkbox and radio
+ * items, separators, and one level of submenus.
+ */
+const menuEntries = <Msg>(
+  h: Html.H<Msg>,
+  menu: MenuEntryParts,
+  options: MenuSubmenuState<Msg> & {
+    readonly entries: readonly MenuEntry[];
+    readonly slot: "context-menu" | "dropdown-menu";
+    readonly keyPrefix: string;
+    readonly onSelect: (value: string) => Msg;
+  },
+): readonly View.Input<Msg>[] => {
+  const { entries, slot } = options;
+
+  const row = (entry: MenuEntry): View.Input<Msg> => {
+    if (entry.submenu !== undefined) {
+      const submenuEntries = entry.submenu;
+
+      return Menu(h, {
+        key: `${options.keyPrefix}-sub-${entry.value}`,
+        onEmit: (event) => {
+          let result: Msg | undefined;
+
+          if (event._tag === "Picked") {
+            result = options.onSelect(event.value);
+          } else if (event._tag === "RequestedOpen") {
+            result = options.onSubmenuOpen?.(entry.value);
+          } else if (event._tag === "RequestedClose") {
+            result = options.onSubmenuClose?.();
+          }
+
+          return result;
+        },
+        props: {
+          collisionPadding: overlayCollisionPadding,
+          items: menuItemsOf(submenuEntries),
+          open: options.submenuOpen === entry.value,
+          parentItem: entry.value,
+          side: "right",
+          sideOffset: overlayPlacementPx.popoverOffset,
+        },
+        view: (submenu) =>
+          h.div.class("contents").children(
+            menu
+              .item({
+                element: submenu.submenuTrigger(
+                  h.div
+                    .attr("data-slot", `${slot}-submenu-trigger`)
+                    .class(
+                      cx(menuItemClass(entry.destructive), "data-[popup-open]:text-foreground"),
+                    ),
+                ),
+                value: entry.value,
+              })
+              .children(
+                entry.icon !== undefined &&
+                  icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary"),
+                h.span.class("min-w-0 flex-1 truncate").children(entry.label),
+                icon(h, ChevronRight, "size-4 shrink-0 text-ink-tertiary"),
+              ),
+            submenu
+              .positioner(
+                h.div.attr("data-slot", `${slot}-positioner`).class(popoverPositionerClass),
+              )
+              ?.children(
+                submenu
+                  .popup(h.div.attr("data-slot", `${slot}-content`).class(menuPopupClass))
+                  .children(
+                    ...menuEntries(h, submenu, {
+                      entries: submenuEntries,
+                      keyPrefix: `${options.keyPrefix}-${entry.value}`,
+                      onSelect: options.onSelect,
+                      slot,
+                    }),
+                  ),
+              ) ?? null,
+          ),
+      });
+    }
+
+    if (entry.checked === undefined) {
+      return menu
+        .item({
+          element: h.div
+            .key(entry.value)
+            .attr("data-slot", `${slot}-item`)
+            .class(menuItemClass(entry.destructive)),
+          value: entry.value,
+        })
+        .children(
+          entry.icon !== undefined && icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary"),
+          h.span.class("min-w-0 flex-1 truncate").children(entry.label),
+          entry.shortcut !== undefined && uiKbdSequence(h, shortcutKeys(entry.shortcut)),
+        );
+    }
+
+    if (entry.radioGroup !== undefined) {
+      const indicator =
+        menu
+          .radioItemIndicator({ element: h.span.class("inline-flex"), value: entry.value })
+          ?.children(icon(h, Check, "size-4")) ?? null;
+
+      return menu
+        .radioItem({
+          element: h.div
+            .key(entry.value)
+            .attr("data-slot", `${slot}-radio-item`)
+            .class(menuItemClass(entry.destructive)),
+          value: entry.value,
+        })
+        .children(
+          menuLeading(h, entry, indicator),
+          h.span.class("min-w-0 flex-1 truncate").children(entry.label),
+          ...menuTrailing(h, entry, indicator),
+        );
+    }
+
+    const indicator =
+      menu
+        .checkboxItemIndicator({ element: h.span.class("inline-flex"), value: entry.value })
+        ?.children(icon(h, Check, "size-4")) ?? null;
+
+    return menu
+      .checkboxItem({
+        element: h.div
+          .key(entry.value)
+          .attr("data-slot", `${slot}-checkbox-item`)
+          .class(menuItemClass(entry.destructive)),
+        value: entry.value,
+      })
+      .children(
+        menuLeading(h, entry, indicator),
+        h.span.class("min-w-0 flex-1 truncate").children(entry.label),
+        ...menuTrailing(h, entry, indicator),
+      );
+  };
+
+  const children: View.Input<Msg>[] = [];
+  let index = 0;
+
+  while (index < entries.length) {
+    const entry = entries[index];
+
+    if (entry === undefined) {
+      break;
+    }
+
+    if (entry.separatorBefore === true && index > 0) {
+      children.push(
+        menu.separator(
+          h.div
+            .key(`sep-${entry.value}`)
+            .attr("data-slot", `${slot}-separator`)
+            .class(menuSeparatorClass),
+        ),
+      );
+    }
+
+    const group = entry.checked !== undefined ? entry.radioGroup : undefined;
+
+    if (group === undefined) {
+      children.push(row(entry));
+      index += 1;
+    } else {
+      const members: MenuEntry[] = [];
+
+      while (index < entries.length) {
+        const member = entries[index];
+
+        if (
+          member === undefined ||
+          member.radioGroup !== group ||
+          member.checked === undefined ||
+          (members.length > 0 && member.separatorBefore === true)
+        ) {
+          break;
+        }
+
+        members.push(member);
+        index += 1;
+      }
+
+      children.push(
+        menu
+          .radioGroup(h.div.key(`group-${group}`).attr("data-slot", `${slot}-radio-group`))
+          .children(...members.map(row)),
+      );
+    }
+  }
+
+  return children;
+};
+
 const uiDropdownMenu = <Msg>(
   h: Html.H<Msg>,
-  options: {
+  options: MenuSubmenuState<Msg> & {
     readonly key: string;
     readonly open: boolean;
     readonly items: readonly MenuEntry[];
@@ -445,6 +718,11 @@ const uiDropdownMenu = <Msg>(
     readonly wrapperClassName?: string;
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly align?: "center" | "end" | "start";
+    /**
+     * The menu was opened from the keyboard elsewhere (a shortcut), so it
+     * highlights its first item as a keyboard open on its trigger does.
+     */
+    readonly openedByKeyboard?: boolean;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg;
@@ -466,16 +744,13 @@ const uiDropdownMenu = <Msg>(
       return result;
     },
     props: {
-      align: options.align ?? "end",
-      items: options.items.map((item) => ({
-        checked: item.checked,
-        disabled: item.disabled,
-        label: item.label,
-        value: item.value,
-      })),
+      align: options.align ?? "start",
+      collisionPadding: overlayCollisionPadding,
+      items: menuItemsOf(options.items),
       open: options.open,
+      ...(options.openedByKeyboard === true ? { openMethod: "keyboard" as const } : {}),
       side: options.side ?? "bottom",
-      sideOffset: 6,
+      sideOffset: overlayPlacementPx.popoverOffset,
     },
     view: (menu) => {
       const btn = h.button
@@ -496,48 +771,21 @@ const uiDropdownMenu = <Msg>(
             menu
               .popup(h.div.attr("data-slot", "dropdown-menu-content").class(menuPopupClass))
               .children(
-                ...options.items.flatMap((item) => [
-                  item.separatorBefore === true
-                    ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
-                    : null,
-                  item.checked === undefined
-                    ? menu
-                        .item({
-                          element: h.div
-                            .key(item.value)
-                            .attr("data-slot", "dropdown-menu-item")
-                            .class(menuItemClass(item.destructive)),
-                          value: item.value,
-                        })
-                        .children(
-                          h.span.class("truncate").children(item.label),
-                          item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                        )
-                    : menu
-                        .checkboxItem({
-                          element: h.div
-                            .key(item.value)
-                            .attr("data-slot", "dropdown-menu-checkbox-item")
-                            .class(menuItemClass(item.destructive)),
-                          value: item.value,
-                        })
-                        .children(
-                          h.span.class("inline-flex items-center gap-2").children(
-                            h.span
-                              .class("inline-flex size-3.5 items-center justify-center")
-                              .children(
-                                menu
-                                  .checkboxItemIndicator({
-                                    element: h.span.class("text-brand-text"),
-                                    value: item.value,
-                                  })
-                                  ?.children(icon(h, Check, "size-3.5")) ?? null,
-                              ),
-                            item.label,
-                          ),
-                          item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                        ),
-                ]),
+                ...menuEntries(h, menu, {
+                  entries: options.items,
+                  keyPrefix: options.key,
+                  onSelect: options.onSelect,
+                  slot: "dropdown-menu",
+                  ...(options.submenuOpen !== undefined
+                    ? { submenuOpen: options.submenuOpen }
+                    : {}),
+                  ...(options.onSubmenuOpen !== undefined
+                    ? { onSubmenuOpen: options.onSubmenuOpen }
+                    : {}),
+                  ...(options.onSubmenuClose !== undefined
+                    ? { onSubmenuClose: options.onSubmenuClose }
+                    : {}),
+                }),
               ),
           ) ?? null,
       );
@@ -546,7 +794,7 @@ const uiDropdownMenu = <Msg>(
 
 const uiContextMenu = <Msg>(
   h: Html.H<Msg>,
-  options: {
+  options: MenuSubmenuState<Msg> & {
     readonly key: string;
     readonly open: boolean;
     readonly items: readonly MenuEntry[];
@@ -573,63 +821,41 @@ const uiContextMenu = <Msg>(
       return result;
     },
     props: {
-      items: options.items.map((item) => ({
-        checked: item.checked,
-        disabled: item.disabled,
-        label: item.label,
-        value: item.value,
-      })),
+      // At the pointer: the popup's corner 4px right of it, level with it.
+      alignOffset: overlayPlacementPx.contextMenuOffsetX,
+      collisionPadding: overlayCollisionPadding,
+      items: menuItemsOf(options.items),
       open: options.open,
+      sideOffset: 0,
     },
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
         menu.trigger(h.div.attr("data-slot", "context-menu-trigger")).children(options.target),
-        menu.positioner(h.div.class(popoverPositionerClass))?.children(
-          menu
-            .popup(h.div.attr("data-slot", "context-menu-content").class(menuPopupClass))
-            .children(
-              ...options.items.flatMap((item) => [
-                item.separatorBefore === true
-                  ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
-                  : null,
-                item.checked === undefined
-                  ? menu
-                      .item({
-                        element: h.div
-                          .key(item.value)
-                          .attr("data-slot", "context-menu-item")
-                          .class(menuItemClass(item.destructive)),
-                        value: item.value,
-                      })
-                      .children(
-                        h.span.class("truncate").children(item.label),
-                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                      )
-                  : menu
-                      .checkboxItem({
-                        element: h.div
-                          .key(item.value)
-                          .attr("data-slot", "context-menu-checkbox-item")
-                          .class(menuItemClass(item.destructive)),
-                        value: item.value,
-                      })
-                      .children(
-                        h.span.class("inline-flex items-center gap-2").children(
-                          h.span.class("inline-flex size-3.5 items-center justify-center").children(
-                            menu
-                              .checkboxItemIndicator({
-                                element: h.span.class("text-brand-text"),
-                                value: item.value,
-                              })
-                              ?.children(icon(h, Check, "size-3.5")) ?? null,
-                          ),
-                          item.label,
-                        ),
-                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                      ),
-              ]),
-            ),
-        ) ?? null,
+        menu
+          .positioner(
+            h.div.attr("data-slot", "context-menu-positioner").class(popoverPositionerClass),
+          )
+          ?.children(
+            menu
+              .popup(h.div.attr("data-slot", "context-menu-content").class(menuPopupClass))
+              .children(
+                ...menuEntries(h, menu, {
+                  entries: options.items,
+                  keyPrefix: options.key,
+                  onSelect: options.onSelect,
+                  slot: "context-menu",
+                  ...(options.submenuOpen !== undefined
+                    ? { submenuOpen: options.submenuOpen }
+                    : {}),
+                  ...(options.onSubmenuOpen !== undefined
+                    ? { onSubmenuOpen: options.onSubmenuOpen }
+                    : {}),
+                  ...(options.onSubmenuClose !== undefined
+                    ? { onSubmenuClose: options.onSubmenuClose }
+                    : {}),
+                }),
+              ),
+          ) ?? null,
       ),
   });
 
@@ -643,17 +869,33 @@ const withTooltips = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg,
     view: () => content,
   });
 
+/**
+ * A tooltip on a button or a link (`href`): `--popover` surface, 1px hairline,
+ * radius 8, `--shadow-tooltip`, mini text, keycaps after an 8px gap. It shows
+ * `500ms` after the pointer rests on the trigger (at once on keyboard focus),
+ * `8px` below it and centred, with no animation. The open state is the
+ * caller's; `TooltipTrigger` (overlays/tooltip-trigger.ts) keeps it itself.
+ */
 const uiTooltip = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
     readonly open: boolean;
     readonly label: string;
-    readonly shortcut?: string;
+    readonly shortcut?: string | readonly string[];
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly trigger: View.Input<Msg>;
     readonly triggerAriaLabel?: string;
     readonly triggerClassName?: string;
+    /** The trigger's `data-slot`, `tooltip-trigger` when left out. */
+    readonly triggerSlot?: string;
+    /** More attributes for the trigger, such as `aria-current` or `data-active`. */
+    readonly triggerAttrs?: Readonly<Record<string, string>>;
+    /** The class of the span around the trigger, `inline-flex` when left out. */
+    readonly wrapperClassName?: string;
+    /** Draws the trigger as a link to `href` instead of a button. */
+    readonly href?: string;
+    readonly onPress?: () => Msg | undefined;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
   },
@@ -668,37 +910,55 @@ const uiTooltip = <Msg>(
       RequestedOpen: () => options.onOpen(),
     },
     props: {
+      collisionPadding: overlayCollisionPadding,
+      delay: motionMs.tooltipDelay,
       open: options.open,
-      side: options.side ?? "top",
-      sideOffset: 6,
+      side: options.side ?? "bottom",
+      sideOffset: overlayPlacementPx.tooltipOffset,
     },
     view: (tooltip) => {
-      let triggerButton = h.button
-        .attr("type", "button")
-        .class(options.triggerClassName ?? "inline-flex items-center justify-center");
+      const attrs: Record<string, string> = {
+        ...options.triggerAttrs,
+        "data-slot": options.triggerSlot ?? "tooltip-trigger",
+        ...(triggerAriaLabel !== undefined ? { "aria-label": triggerAriaLabel } : {}),
+      };
+      const triggerClass = options.triggerClassName ?? "inline-flex items-center justify-center";
+      const onPress = options.onPress;
 
-      if (triggerAriaLabel !== undefined) {
-        triggerButton = triggerButton.attr("aria-label", triggerAriaLabel);
-      }
+      const trigger =
+        options.href === undefined
+          ? tooltip.trigger(
+              h.button
+                .attrs({ ...attrs, type: "button" })
+                .class(triggerClass)
+                .on("click", () => onPress?.()),
+            )
+          : tooltip.trigger(
+              h.a
+                .attrs({ ...attrs, href: options.href })
+                .class(triggerClass)
+                .on("click", () => onPress?.()),
+            );
 
       return h.span
-        .class("inline-flex")
+        .class(options.wrapperClassName ?? "inline-flex")
         .children(
-          tooltip.trigger(triggerButton).children(options.trigger),
+          trigger.children(options.trigger),
           tooltip
-            .positioner(h.div.class(popoverPositionerClass))
+            .positioner(h.div.attr("data-slot", "tooltip-positioner").class(popoverPositionerClass))
             ?.children(
               tooltip
                 .popup(
                   h.div
                     .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
                     .class(
-                      "overlay-motion hairline bg-popover text-popover-foreground shadow-overlay inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ui-xs font-medium whitespace-nowrap",
+                      "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal whitespace-nowrap",
                     ),
                 )
                 .children(
                   options.label,
-                  options.shortcut !== undefined && uiKbd(h, options.shortcut),
+                  options.shortcut !== undefined &&
+                    uiKbdSequence(h, shortcutKeys(options.shortcut)),
                 ),
             ) ?? null,
         );
@@ -715,6 +975,15 @@ interface SelectOption {
   readonly label: string;
   readonly disabled?: boolean;
 }
+
+/** A select or combobox list: padding 4 0 (globals.css makes it the trigger's width plus 24). */
+const selectPopupClass = cx(overlaySurfaceClass, "max-h-64 overflow-y-auto py-1 text-ui");
+
+/** A select or combobox option: 32 tall, padding 0 35 0 12, small 450, a 16px check at the end. */
+const selectItemClass =
+  "overlay-row data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex h-8 cursor-pointer items-center pr-8.75 pl-3 text-ui font-normal text-ink-muted outline-none select-none";
+
+const selectCheckClass = "absolute inset-y-0 right-3 inline-flex items-center text-foreground";
 
 const uiSelect = <Msg>(
   h: Html.H<Msg>,
@@ -752,6 +1021,10 @@ const uiSelect = <Msg>(
       return result;
     },
     props: {
+      // Item-aligned: the selected option opens over the trigger. When there
+      // isn't room, the list opens below the trigger instead.
+      alignItemWithTrigger: true,
+      collisionPadding: overlayCollisionPadding,
       disabled: options.disabled,
       items: options.items.map((item) => ({
         disabled: item.disabled,
@@ -760,6 +1033,7 @@ const uiSelect = <Msg>(
       })),
       name: options.name,
       open: options.open,
+      sideOffset: overlayPlacementPx.popoverOffset,
       value: options.value,
     },
     view: (select) => {
@@ -767,7 +1041,7 @@ const uiSelect = <Msg>(
         .attrs({ "data-size": size, "data-slot": "select-trigger" })
         .class(
           cx(
-            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 data-[size=default]:h-8 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[size=xs]:h-6 data-[size=xs]:px-2 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus aria-expanded:bg-surface-3 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-(--speed-control-fade) ease-control outline-none focus-visible:ring-1 data-[size=default]:h-8 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[size=xs]:h-6 data-[size=xs]:px-2 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             options.className,
           ),
         );
@@ -786,39 +1060,38 @@ const uiSelect = <Msg>(
               .icon(h.span.class("text-muted-foreground"))
               .children(icon(h, ChevronDown, "size-3.5")),
           ),
-        select.positioner(h.div.class(popoverPositionerClass))?.children(
-          select
-            .popup(
-              h.div
-                .attr("data-slot", "select-content")
-                .class(
-                  "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,12rem)] overflow-y-auto rounded-xl p-1.5 text-ui backdrop-blur-xl outline-none",
+        select
+          .positioner(
+            // The aligned list keeps 8px from the viewport's top and bottom.
+            h.div
+              .attr("data-slot", "select-positioner")
+              .class("z-50 my-2 overflow-visible border-0 bg-transparent p-0"),
+          )
+          ?.children(
+            select
+              .popup(h.div.attr("data-slot", "select-content").class(selectPopupClass))
+              .children(
+                ...options.items.map((item) =>
+                  select
+                    .item({
+                      element: h.div
+                        .key(item.value)
+                        .attr("data-slot", "select-item")
+                        .class(selectItemClass),
+                      value: item.value,
+                    })
+                    .children(
+                      select.itemText(h.div.class("truncate")).children(item.label),
+                      select
+                        .itemIndicator({
+                          element: h.span.class(selectCheckClass),
+                          value: item.value,
+                        })
+                        ?.children(icon(h, Check, "size-4")) ?? null,
+                    ),
                 ),
-            )
-            .children(
-              ...options.items.map((item) =>
-                select
-                  .item({
-                    element: h.div
-                      .key(item.value)
-                      .attr("data-slot", "select-item")
-                      .class(
-                        "data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 relative flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-ui text-ink-muted outline-none select-none",
-                      ),
-                    value: item.value,
-                  })
-                  .children(
-                    select.itemText(h.div.class("truncate")).children(item.label),
-                    select
-                      .itemIndicator({
-                        element: h.span.class("text-brand-text"),
-                        value: item.value,
-                      })
-                      ?.children(icon(h, Check, "size-3.5")) ?? null,
-                  ),
               ),
-            ),
-        ) ?? null,
+          ) ?? null,
       );
     },
   });
@@ -870,6 +1143,8 @@ const uiCombobox = <Msg>(
       return result;
     },
     props: {
+      align: "start",
+      collisionPadding: overlayCollisionPadding,
       disabled: options.disabled,
       inputValue: options.inputValue,
       items: options.items.map((item) => ({
@@ -879,6 +1154,7 @@ const uiCombobox = <Msg>(
       })),
       name: options.name,
       open: options.open,
+      sideOffset: overlayPlacementPx.popoverOffset,
       value: options.value,
     },
     view: (combo) => {
@@ -915,45 +1191,39 @@ const uiCombobox = <Msg>(
             )
             .children(icon(h, ChevronDown, "size-3.5")),
         ),
-        combo.positioner(h.div.class(popoverPositionerClass))?.children(
-          combo
-            .popup(
-              h.div
-                .attr("data-slot", "combobox-content")
-                .class(
-                  "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay max-h-64 min-w-[var(--anchor-width,14rem)] overflow-y-auto rounded-xl p-1.5 text-ui backdrop-blur-xl outline-none",
-                ),
-            )
-            .children(
-              filtered.length === 0
-                ? h.div
-                    .class("px-2.5 py-4 text-center text-xs text-muted-foreground")
-                    .children(options.emptyText ?? "No matches")
-                : h.div.class("contents").children(
-                    ...filtered.map((item) =>
-                      combo
-                        .item({
-                          element: h.div
-                            .key(item.value)
-                            .attr("data-slot", "combobox-item")
-                            .class(
-                              "data-[highlighted]:bg-foreground/8 data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-ui text-ink-muted outline-none select-none",
-                            ),
-                          value: item.value,
-                        })
-                        .children(
-                          h.span.class("truncate").children(item.label),
-                          combo
-                            .itemIndicator({
-                              element: h.span.class("text-brand-text"),
-                              value: item.value,
-                            })
-                            ?.children(icon(h, Check, "size-3.5")) ?? null,
-                        ),
+        combo
+          .positioner(h.div.attr("data-slot", "combobox-positioner").class(popoverPositionerClass))
+          ?.children(
+            combo
+              .popup(h.div.attr("data-slot", "combobox-content").class(selectPopupClass))
+              .children(
+                filtered.length === 0
+                  ? h.div
+                      .class("px-3 py-4 text-center text-ui text-ink-tertiary")
+                      .children(options.emptyText ?? "No matches")
+                  : h.div.class("contents").children(
+                      ...filtered.map((item) =>
+                        combo
+                          .item({
+                            element: h.div
+                              .key(item.value)
+                              .attr("data-slot", "combobox-item")
+                              .class(selectItemClass),
+                            value: item.value,
+                          })
+                          .children(
+                            h.span.class("truncate").children(item.label),
+                            combo
+                              .itemIndicator({
+                                element: h.span.class(selectCheckClass),
+                                value: item.value,
+                              })
+                              ?.children(icon(h, Check, "size-4")) ?? null,
+                          ),
+                      ),
                     ),
-                  ),
-            ),
-        ) ?? null,
+              ),
+          ) ?? null,
       );
     },
   });
@@ -1280,11 +1550,14 @@ const uiDatePicker = <Msg>(
       RequestedOpen: () => options.onOpen(),
     },
     props: {
+      align: "start",
+      collisionPadding: overlayCollisionPadding,
       disabled: options.disabled,
       locale: options.locale ?? "en-US",
       month: options.month,
       name: options.name ?? options.key,
       open: options.open,
+      sideOffset: overlayPlacementPx.popoverOffset,
       today: options.today,
       value: options.value,
     },
@@ -1314,11 +1587,7 @@ const uiDatePicker = <Msg>(
           picker.positioner(h.div.class(popoverPositionerClass))?.children(
             picker
               .popup(
-                h.div
-                  .attr("aria-label", options.ariaLabel)
-                  .class(
-                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay rounded-xl p-3 backdrop-blur-xl outline-none",
-                  ),
+                h.div.attr("aria-label", options.ariaLabel).class(cx(overlaySurfaceClass, "p-3")),
               )
               .children(
                 ...picker.months.map((month, mi) =>

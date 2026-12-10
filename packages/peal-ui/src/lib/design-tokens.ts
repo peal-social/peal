@@ -350,18 +350,46 @@ export const overlayPlacementPx = {
   tooltipOffset: 8,
 } as const;
 
+/** The command palette (DESIGN.md, Workspace Geometry: Command palette). */
 export const commandPalettePx = {
   groupLabel: 30,
   input: 40,
+  maxHeight: 450,
+  padding: 6,
   row: 46,
+  rowHighlightInset: 2,
   topVh: 13,
   width: 720,
 } as const;
 
+/** Menu and context menu lists (DESIGN.md, Workspace Geometry: Menus). */
 export const menuPx = {
+  gap: 8,
+  highlightInset: 4,
+  icon: 16,
   listPaddingTop: 6,
+  paddingLeft: 14,
+  paddingRight: 18,
   row: 32,
   sectionGap: 12,
+} as const;
+
+/** Select and combobox lists (DESIGN.md, Workspace Geometry: Selects). */
+export const selectPx = {
+  check: 16,
+  extraWidth: 24,
+  listPaddingY: 4,
+  paddingLeft: 12,
+  paddingRight: 35,
+} as const;
+
+/** Tooltips (DESIGN.md, Workspace Geometry: Tooltips). */
+export const tooltipPx = {
+  gap: 8,
+  lineHeight: 18,
+  paddingX: 8,
+  paddingY: 5,
+  radius: 8,
 } as const;
 
 export const motionMs = {
@@ -436,10 +464,12 @@ export const designTokens = {
   overlayPlacementPx,
   radiiPx,
   radiusPx,
+  selectPx,
   semantic,
   shadows,
   stateDots,
   textUtilitiesScale,
+  tooltipPx,
   typeScalePx,
   workspaceGeometryPx,
 } as const;

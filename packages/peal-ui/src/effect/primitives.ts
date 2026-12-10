@@ -41,7 +41,7 @@ type ButtonSize = "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" 
 type ButtonCorners = "default" | "round";
 
 const buttonBaseClass =
-  "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-150 ease-ui outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-(--speed-control-fade) ease-control outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
   brand:
@@ -752,7 +752,7 @@ const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string) =>
     .attr("data-slot", "kbd")
     .class(
       cx(
-        "hairline-strong bg-surface-2 text-ink-muted pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-[11px] leading-none font-normal select-none",
+        "border-hairline text-ink-subtle pointer-events-none inline-flex h-(--keycap-height) w-fit min-w-5 shrink-0 items-center justify-center gap-1 rounded-keycap border p-1 font-sans text-ui-xs leading-[13.2px] font-normal select-none",
         className,
       ),
     )
@@ -767,7 +767,7 @@ const uiKbdSequence = <Msg>(h: Html.H<Msg>, keys: readonly string[], className?:
     .children(
       ...keys.flatMap((key, index) => [
         index > 0 && !modifierKeySymbols.has(keys[index - 1] ?? "")
-          ? h.span.class("font-sans text-[11px] text-ink-tertiary").children("then")
+          ? h.span.class("text-ui-xs text-ink-tertiary").children("then")
           : undefined,
         uiKbd(h, key),
       ]),
