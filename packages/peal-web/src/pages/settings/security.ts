@@ -8,6 +8,7 @@ import { KeyId } from "peal-domain-access/Key/Key.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { emptySecurityIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -230,9 +231,11 @@ const ApiKeyCreateEvents = UiSchema.TaggedEnum({
 });
 
 const ApiKeysMsg = UiSchema.TaggedEnum({
+  ClickedConfirmRevoke: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClickedRevoke: { keyId: KeyId },
+  ClosedRevokeConfirm: {},
   KeyCreated: {},
   RevokeFailed: { error: AccessUI.RevokeKey.error },
   Revoked: {},
@@ -472,6 +475,8 @@ const ApiKeyCreateForm = Html.component({
 export const ApiKeysSettingsPage = Html.component({
   message: ApiKeysMsg,
   model: Schema.Struct({
+    // The key a Revoke press asks about, until the member answers.
+    confirmRevokeId: Schema.NullOr(KeyId),
     lastRevokeId: Schema.NullOr(KeyId),
     revokeFailure: Schema.NullOr(AccessUI.RevokeKey.error),
     submitting: Schema.Boolean,
@@ -486,11 +491,33 @@ export const ApiKeysSettingsPage = Html.component({
   },
 }).make({
   init: () => ({
+    confirmRevokeId: null,
     lastRevokeId: null,
     revokeFailure: null,
     submitting: false,
   }),
   update: {
+    // Revoking is final: Revoke asks first (DESIGN.md, Dialogs), and only
+    // the confirm runs the command.
+    ClickedConfirmRevoke: ($) => {
+      const keyId = $.model.confirmRevokeId;
+
+      return keyId === null || $.model.submitting
+        ? $.evolve({ confirmRevokeId: null })
+        : $.evolve({
+            confirmRevokeId: null,
+            lastRevokeId: keyId,
+            revokeFailure: null,
+            submitting: true,
+          }).run(
+            AccessUI.RevokeKey.make({ input: { keyId } }).pipe(
+              Command.match({
+                onFailure: (error) => ApiKeysMsg.RevokeFailed({ error }),
+                onSuccess: () => ApiKeysMsg.Revoked(),
+              }),
+            ),
+          );
+    },
     ClickedRetryCommand: ($, { commandId }) =>
       $.model.lastRevokeId === null
         ? $.model
@@ -508,16 +535,8 @@ export const ApiKeysSettingsPage = Html.component({
     ClickedRetryRead: ($) =>
       $.run(retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     ClickedRevoke: ($, { keyId }) =>
-      $.model.submitting
-        ? $.model
-        : $.evolve({ lastRevokeId: keyId, revokeFailure: null, submitting: true }).run(
-            AccessUI.RevokeKey.make({ input: { keyId } }).pipe(
-              Command.match({
-                onFailure: (error) => ApiKeysMsg.RevokeFailed({ error }),
-                onSuccess: () => ApiKeysMsg.Revoked(),
-              }),
-            ),
-          ),
+      $.model.submitting ? $.model : $.evolve({ confirmRevokeId: keyId }),
+    ClosedRevokeConfirm: ($) => $.evolve({ confirmRevokeId: null }),
     KeyCreated: ($) =>
       $.run(retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     Revoked: ($) =>
@@ -532,9 +551,32 @@ export const ApiKeysSettingsPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const revokeName =
+      model.confirmRevokeId === null
+        ? ""
+        : Option.match(AsyncResult.value(h.queries.keys), {
+            onNone: () => "",
+            onSome: (snap) =>
+              Option.match(snap.state, {
+                onNone: () => "",
+                onSome: (s) =>
+                  model.confirmRevokeId === null ? "" : (s.keys[model.confirmRevokeId]?.name ?? ""),
+              }),
+          });
 
     return uiSettingsPage(
       h,
+      uiAlertDialog(h, {
+        cancelLabel: tr.t("WorkspaceSettings.apiKeys.keep"),
+        confirmLabel: tr.t("WorkspaceSettings.apiKeys.revoke"),
+        description: tr.t("WorkspaceSettings.apiKeys.revokeDescription"),
+        destructive: true,
+        key: "api-key-revoke-confirm",
+        onCancel: () => ApiKeysMsg.ClosedRevokeConfirm(),
+        onConfirm: () => ApiKeysMsg.ClickedConfirmRevoke(),
+        open: model.confirmRevokeId !== null,
+        title: tr.t("WorkspaceSettings.apiKeys.revokeTitle", { name: revokeName }),
+      }),
       model.revokeFailure !== null &&
         commandFailureAlert(h, model.revokeFailure, {
           locale: h.props.locale,

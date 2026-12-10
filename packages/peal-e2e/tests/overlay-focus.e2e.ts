@@ -4,6 +4,7 @@ import { describe, test } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
 
 import { confirmedAccount } from "./support/accounts.ts";
+import { seedChannel } from "./support/channels.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // Where focus goes when an overlay opens and closes (INTERACTIONS.md,
@@ -19,6 +20,9 @@ const address = () =>
 
 // Synthetic, like the address.
 const password = "synthetic overlay focus password";
+
+// The workspace the first journey opens, for the later ones.
+let workspaceId = "";
 
 describe("overlay focus", { serial: true }, () => {
   test("a member opens their workspace", async ({ app, browser, screen }) => {
@@ -36,6 +40,7 @@ describe("overlay focus", { serial: true }, () => {
 
     const { id } = await openedWorkspace(browser);
     expect(id).not.toBe("");
+    workspaceId = id;
   });
 
   test("the workspace switcher opened from the keyboard highlights its first row and gives focus back to its trigger on Escape", async ({
@@ -60,5 +65,95 @@ describe("overlay focus", { serial: true }, () => {
     await browser.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
+  });
+
+  test("revoking an API key asks first, opening on the safe answer, and Escape gives focus back to Revoke", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const keyName = "Synthetic overlay key";
+
+    await app.open(`/${workspaceId}/settings/api-keys`);
+    await browser.locator("#api-key-name").fill(keyName);
+    await screen.getByRole("button", "Create the key").tap();
+    // The secret shows once; the key's row follows in the list.
+    await screen.getByRole("button", "I saved it").tap();
+
+    const revoke = screen.getByRole("button", `Revoke the key ${keyName}`);
+
+    const confirm = screen.getByRole(
+      "alertdialog",
+      `Revoke the key ${keyName}?`
+    );
+
+    await expect(revoke).toBeVisible({ timeout: 15_000 });
+    await revoke.tap();
+
+    // Nothing is revoked yet: the dialog asks, its focus on Keep it, never
+    // on the destructive answer.
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", "Keep it")).toBeFocused();
+
+    await browser.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(revoke).toBeFocused();
+    await expect(revoke).toBeVisible();
+
+    // Confirmed, the key is revoked and a toast says so.
+    await revoke.tap();
+    await confirm.getByRole("button", "Revoke").tap();
+    await expect(confirm).toBeHidden();
+    await expect(screen.getByText("API key revoked.")).toBeVisible();
+    await expect(revoke).toBeHidden();
+  });
+
+  test("a confirm opened from a post's row menu opens on Keep it and gives focus back to the row on Escape", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const handle = `@overlay-${run.slice(0, 8)}@example.test`;
+    const text = "Synthetic draft for the overlay journey.";
+
+    await seedChannel(browser, app.baseUrl, workspaceId, handle);
+    await app.open(`/${workspaceId}/posts/new`);
+    await screen.getByLabel(handle).tap();
+    await screen.getByRole("textbox", "Text for all channels").fill(text);
+    await screen.getByRole("button", "Save as draft").tap();
+    await expect(screen.getByText("Draft saved.")).toBeVisible();
+
+    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+
+    // The list reads the posts once they are recorded, a moment after the
+    // save: open it again until the draft shows.
+    await expect
+      .poll(
+        async () => {
+          await app.open(`/${workspaceId}/posts`);
+
+          return await row.count();
+        },
+        { timeout: 30_000 }
+      )
+      .toBeGreaterThan(0);
+    // Closed, the rows keep no menu in the page.
+    await expect(
+      browser.locator('[data-slot="context-menu-content"]')
+    ).toHaveCount(0);
+
+    await row.focus();
+    await row.press("Shift+F10");
+    await screen.getByRole("menuitem", "Discard the draft").tap();
+
+    const confirm = screen.getByRole("alertdialog", "Discard this draft?");
+
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", "Keep it")).toBeFocused();
+
+    // The menu item that opened it is gone; focus goes back to the row.
+    await browser.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(row).toBeFocused();
   });
 });

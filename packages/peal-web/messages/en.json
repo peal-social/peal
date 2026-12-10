@@ -3535,6 +3535,7 @@
       "revoke": "Revoke",
       "revoking": "Revoking…",
       "revokeKey": "Revoke the key {name}",
+      "keep": "Keep it",
       "revokeTitle": "Revoke the key {name}?",
       "revokeDescription": "Whatever uses it is refused from now on. This cannot be undone.",
       "revoked": "The key {name} is revoked.",

@@ -18,6 +18,7 @@ import {
   Tooltip,
   TooltipProvider,
 } from "effect/ui/kit";
+import type { AlertDialogParts as DialogParts } from "effect/ui/kit";
 import { Calendar as CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide";
 import type { IconNode } from "lucide";
 import { motionMs, overlayPlacementPx } from "../lib/design-tokens";
@@ -31,12 +32,36 @@ import { ariaKeyShortcutsOf, buttonClasses, inputClasses, uiKbdSequence } from "
 // Dialog & AlertDialog
 // ---------------------------------------------------------------------------
 
-const modalBackdropClass =
-  "fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0";
+// DESIGN.md, Dialogs: the backdrop and the surface. A composer-size dialog
+// carries data-size="composer", which the motion utilities read for its
+// longer timings.
+const modalBackdropClass = "modal-backdrop z-50";
+
+const dialogSurfaceClass =
+  "overlay-motion border border-hairline bg-popover text-popover-foreground shadow-dialog relative max-h-full w-full overflow-y-auto outline-none";
+
+/** A confirm or form dialog's viewport: its top edge at --dialog-top from `sm` up. */
+const dialogViewportClass =
+  "fixed inset-0 z-50 flex items-center justify-center p-4 sm:items-start sm:pt-(--dialog-top)";
+
+const dialogTitleClass = "px-6 pt-6 text-regular leading-5.75 font-semibold text-foreground";
+
+/** Wrapping copy: regular at weight 450 on a 25.5px line, paragraphs 12px apart. */
+const dialogBodyClass = "flex flex-col gap-3 px-6 py-1";
+
+const dialogCopyClass = "text-regular leading-[25.5px] font-normal text-muted-foreground";
+
+/** Buttons 8px apart at the end; a tertiary action, when there is one, at the start. */
+const dialogFooterClass = "flex flex-wrap items-center justify-end gap-2 px-6 pt-4 pb-6";
+
+const dialogCloseClass = buttonClasses("ghost", "icon");
 
 /**
- * Styled modal dialog built over `effect/ui/kit`'s `Dialog`
- * using Peal's hairline + floating overlay elevation (`DESIGN.md`, `12px` radius).
+ * Styled modal dialog built over `effect/ui/kit`'s `Dialog` (DESIGN.md,
+ * Dialogs): `480px` wide, its top at `21vh`, radius 12, a 1px hairline,
+ * opaque `--popover`, `--shadow-dialog`, fading on the spring over the modal
+ * backdrop. `size: "composer"` is the 750px fast-create modal: radius 21 and
+ * the longer composer timings.
  */
 const uiDialog = <Msg>(
   h: Html.H<Msg>,
@@ -54,88 +79,132 @@ const uiDialog = <Msg>(
   },
 ) => {
   const isComposer = options.size === "composer";
+  const size = isComposer ? "composer" : undefined;
+
+  const close = (d: DialogParts) =>
+    d
+      .close(
+        h.button
+          .attrs({
+            "aria-label": options.closeLabel ?? "Close",
+            "data-slot": "dialog-close",
+          })
+          .class(cx(dialogCloseClass, !isComposer && "absolute end-5 top-5")),
+      )
+      .children(icon(h, X, "size-4"));
 
   return Dialog(h, {
     key: options.key,
     onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
     props: { open: options.open },
     view: (d) =>
-      d.portal(h.div)?.children(
-        d.backdrop(h.div.attr("data-slot", "dialog-backdrop").class(modalBackdropClass)),
-        d
-          .viewport(
+      d
+        .portal(h.div)
+        ?.children(
+          d.backdrop(
             h.div
-              .attr("data-slot", "dialog-viewport")
-              .class(
-                isComposer
-                  ? "fixed inset-0 z-50 flex items-start justify-center px-3 pt-6 pb-4 sm:px-4 sm:pt-29.25"
-                  : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4",
-              ),
-          )
-          .children(
-            d
-              .popup(
-                h.div
-                  .attr("data-slot", "dialog-popup")
-                  .class(
-                    cx(
-                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative max-h-full w-full overflow-y-auto p-4 text-ui leading-copy backdrop-blur-xl outline-none sm:p-5",
-                      isComposer ? "max-w-187.5" : "max-w-md",
-                      options.className,
-                    ),
-                  ),
-              )
-              .children(
-                h.div.class("flex items-start justify-between gap-3").children(
-                  h.div
-                    .class("flex flex-col gap-1")
-                    .children(
-                      d
-                        .title(
-                          h.h2
-                            .attr("data-slot", "dialog-title")
-                            .class(
-                              isComposer
-                                ? "text-modal-title text-foreground"
-                                : "text-[15px] font-semibold tracking-tight text-foreground",
-                            ),
-                        )
-                        .children(options.title),
-                      options.description !== undefined &&
-                        d
-                          .description(
-                            h.p
-                              .attr("data-slot", "dialog-description")
-                              .class("text-xs text-muted-foreground"),
-                          )
-                          .children(options.description),
-                    ),
-                  d
-                    .close(
-                      h.button
-                        .attrs({
-                          "aria-label": options.closeLabel ?? "Close",
-                          "data-slot": "dialog-close",
-                        })
-                        .class(
-                          "inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus outline-none",
-                        ),
-                    )
-                    .children(icon(h, X, "size-4")),
-                ),
-                h.div.class("mt-4").children(options.content),
-                options.footer !== undefined &&
-                  h.div
-                    .class("mt-5 flex flex-wrap items-center justify-end gap-2")
-                    .children(options.footer),
-              ),
+              .attrs({ "data-size": size, "data-slot": "dialog-backdrop" })
+              .class(modalBackdropClass),
           ),
-      ) ?? h.div.class("hidden"),
+          d
+            .viewport(
+              h.div
+                .attr("data-slot", "dialog-viewport")
+                .class(
+                  isComposer
+                    ? "fixed inset-0 z-50 flex items-start justify-center px-3 pt-6 pb-4 sm:px-4 sm:pt-29.25"
+                    : dialogViewportClass,
+                ),
+            )
+            .children(
+              d
+                .popup(
+                  h.div
+                    .attrs({ "data-size": size, "data-slot": "dialog-popup" })
+                    .class(
+                      cx(
+                        dialogSurfaceClass,
+                        isComposer
+                          ? "rounded-composer max-w-187.5 p-4 text-ui leading-copy sm:p-5"
+                          : "rounded-overlay flex max-w-(--dialog-width) flex-col",
+                        options.className,
+                      ),
+                    ),
+                )
+                .children(
+                  isComposer
+                    ? [
+                        h.div
+                          .class("flex items-start justify-between gap-3")
+                          .children(
+                            h.div
+                              .class("flex flex-col gap-1")
+                              .children(
+                                d
+                                  .title(
+                                    h.h2
+                                      .attr("data-slot", "dialog-title")
+                                      .class("text-modal-title text-foreground"),
+                                  )
+                                  .children(options.title),
+                                options.description !== undefined &&
+                                  d
+                                    .description(
+                                      h.p
+                                        .attr("data-slot", "dialog-description")
+                                        .class("text-ui-xs text-muted-foreground"),
+                                    )
+                                    .children(options.description),
+                              ),
+                            close(d),
+                          ),
+                        h.div.class("mt-4").children(options.content),
+                        options.footer !== undefined &&
+                          h.div
+                            .class("mt-5 flex flex-wrap items-center justify-end gap-2")
+                            .children(options.footer),
+                      ]
+                    : [
+                        d
+                          .title(
+                            h.h2
+                              .attr("data-slot", "dialog-title")
+                              .class(cx(dialogTitleClass, "pe-14")),
+                          )
+                          .children(options.title),
+                        h.div
+                          .class(cx(dialogBodyClass, options.footer === undefined && "pb-6"))
+                          .children(
+                            options.description !== undefined &&
+                              d
+                                .description(
+                                  h.p
+                                    .attr("data-slot", "dialog-description")
+                                    .class(dialogCopyClass),
+                                )
+                                .children(options.description),
+                            h.div.class("text-ui leading-copy").children(options.content),
+                          ),
+                        options.footer !== undefined &&
+                          h.div.class(dialogFooterClass).children(options.footer),
+                        close(d),
+                      ],
+                ),
+            ),
+        ) ?? h.div.class("hidden"),
   });
 };
 
 /**
- * Destructive or high-stakes confirmation dialog over `effect/ui/kit`'s `AlertDialog`.
+ * Destructive or high-stakes confirmation dialog over `effect/ui/kit`'s
+ * `AlertDialog` (DESIGN.md, Dialogs). Focus opens on the first field of
+ * `body` when one is given, or else on the safe answer (Cancel), never on the
+ * destructive one; Escape closes it and focus goes back to what opened it.
+ * A destructive confirm is a filled `--destructive` button with white text.
+ * `tertiary` puts a third, non-destructive answer at the start of the footer.
+ * A dialog a menu item opens loses that item when the menu closes: give it
+ * an `id` and mark the menu's trigger with it (`uiContextMenu`'s
+ * `finalFocusFor`) so focus goes back there.
  */
 const uiAlertDialog = <Msg>(
   h: Html.H<Msg>,
@@ -150,66 +219,85 @@ const uiAlertDialog = <Msg>(
     readonly onCancel: () => Msg;
     readonly onConfirm: () => Msg;
     readonly body?: View.Input<Msg>;
+    readonly tertiary?: { readonly label: string; readonly onPress: Msg };
+    /**
+     * The popup's `id`. An element marked with `finalFocusFor` set to it
+     * (a context menu's row) takes focus back when the dialog closes.
+     */
+    readonly id?: string;
   },
 ) =>
   AlertDialog(h, {
     key: options.key,
     onEmit: (event) => (event._tag === "RequestedClose" ? options.onCancel() : undefined),
-    props: { open: options.open },
-    view: (d) =>
-      d.portal(h.div)?.children(
-        d.backdrop(h.div.attr("data-slot", "alert-dialog-backdrop").class(modalBackdropClass)),
-        d
-          .viewport(
-            h.div
-              .attr("data-slot", "alert-dialog-viewport")
-              .class("fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"),
-          )
-          .children(
-            d
-              .popup(
-                h.div
-                  .attr("data-slot", "alert-dialog-popup")
-                  .class(
-                    "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative max-h-full w-full max-w-md overflow-y-auto p-4 text-ui backdrop-blur-xl outline-none sm:p-5",
-                  ),
-              )
-              .children(
-                d
-                  .title(
-                    h.h2
-                      .attr("data-slot", "alert-dialog-title")
-                      .class("text-[15px] font-semibold tracking-tight text-foreground"),
-                  )
-                  .children(options.title),
-                d
-                  .description(
-                    h.p
-                      .attr("data-slot", "alert-dialog-description")
-                      .class("mt-1.5 text-sm text-muted-foreground"),
-                  )
-                  .children(options.description),
-                options.body !== undefined && h.div.class("mt-3").children(options.body),
-                h.div.class("mt-5 flex flex-wrap items-center justify-end gap-2").children(
-                  d
-                    .close(
-                      h.button.attr("type", "button").class(buttonClasses("outline", "default")),
-                    )
-                    .children(options.cancelLabel ?? "Cancel"),
-                  h.button
-                    .attr("type", "button")
+    props: { open: options.open, ...(options.id === undefined ? {} : { id: options.id }) },
+    view: (d) => {
+      const cancel = d.close(
+        h.button
+          .attrs({ "data-slot": "alert-dialog-cancel", type: "button" })
+          .class(buttonClasses("outline", "default")),
+      );
+
+      return (
+        d.portal(h.div)?.children(
+          d.backdrop(h.div.attr("data-slot", "alert-dialog-backdrop").class(modalBackdropClass)),
+          d
+            .viewport(h.div.attr("data-slot", "alert-dialog-viewport").class(dialogViewportClass))
+            .children(
+              d
+                .popup(
+                  h.div
+                    .attr("data-slot", "alert-dialog-popup")
                     .class(
-                      buttonClasses(
-                        options.destructive === true ? "destructive" : "default",
-                        "default",
+                      cx(
+                        dialogSurfaceClass,
+                        "rounded-overlay flex max-w-(--dialog-width) flex-col",
                       ),
-                    )
-                    .on("click", () => options.onConfirm())
-                    .children(options.confirmLabel),
+                    ),
+                )
+                .children(
+                  d
+                    .title(h.h2.attr("data-slot", "alert-dialog-title").class(dialogTitleClass))
+                    .children(options.title),
+                  h.div
+                    .class(dialogBodyClass)
+                    .children(
+                      d
+                        .description(
+                          h.p.attr("data-slot", "alert-dialog-description").class(dialogCopyClass),
+                        )
+                        .children(options.description),
+                      options.body,
+                    ),
+                  h.div
+                    .attr("data-slot", "alert-dialog-footer")
+                    .class(dialogFooterClass)
+                    .children(
+                      options.tertiary !== undefined &&
+                        h.button
+                          .attrs({ "data-slot": "alert-dialog-tertiary", type: "button" })
+                          .class(buttonClasses("outline", "default", "me-auto"))
+                          .on("click", () => options.tertiary?.onPress)
+                          .children(options.tertiary.label),
+                      (options.body === undefined ? d.initialFocus(cancel) : cancel).children(
+                        options.cancelLabel ?? "Cancel",
+                      ),
+                      h.button
+                        .attrs({ "data-slot": "alert-dialog-confirm", type: "button" })
+                        .class(
+                          buttonClasses(
+                            options.destructive === true ? "destructive-solid" : "default",
+                            "default",
+                          ),
+                        )
+                        .on("click", () => options.onConfirm())
+                        .children(options.confirmLabel),
+                    ),
                 ),
-              ),
-          ),
-      ) ?? h.div.class("hidden"),
+            ),
+        ) ?? h.div.class("hidden")
+      );
+    },
   });
 
 // ---------------------------------------------------------------------------
@@ -224,12 +312,14 @@ const drawerViewportClasses: Readonly<Record<DrawerSide, string>> = {
   right: "fixed inset-0 z-50 flex items-stretch justify-end",
 };
 
+// Drawers take the dialog's surface (DESIGN.md, Dialogs): opaque --popover,
+// --shadow-dialog and a 1px --hairline on the edge that faces the page.
 const drawerPopupClasses: Readonly<Record<DrawerSide, string>> = {
   bottom:
-    "overlay-motion hairline-t bg-popover/98 text-popover-foreground shadow-dialog relative flex max-h-[85dvh] w-full flex-col rounded-t-xl p-4 backdrop-blur-xl outline-none sm:p-5",
-  left: "overlay-motion hairline-r bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-5/6 max-w-sm flex-col p-4 backdrop-blur-xl outline-none sm:p-5",
+    "overlay-motion border-t border-hairline bg-popover text-popover-foreground shadow-dialog relative flex max-h-[85dvh] w-full flex-col rounded-t-overlay p-4 outline-none sm:p-5",
+  left: "overlay-motion border-r border-hairline bg-popover text-popover-foreground shadow-dialog relative flex h-full w-5/6 max-w-sm flex-col p-4 outline-none sm:p-5",
   right:
-    "overlay-motion hairline-l bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-11/12 max-w-md flex-col p-4 backdrop-blur-xl outline-none sm:p-5",
+    "overlay-motion border-l border-hairline bg-popover text-popover-foreground shadow-dialog relative flex h-full w-11/12 max-w-md flex-col p-4 outline-none sm:p-5",
 };
 
 const drawerSwipeDirection: Readonly<Record<DrawerSide, "down" | "left" | "right">> = {
@@ -283,7 +373,7 @@ const uiDrawer = <Msg>(
                         .title(
                           h.h2
                             .attr("data-slot", "drawer-title")
-                            .class("text-[15px] font-semibold tracking-tight text-foreground"),
+                            .class("text-regular leading-5.75 font-semibold text-foreground"),
                         )
                         .children(options.title),
                       options.description !== undefined &&
@@ -291,7 +381,7 @@ const uiDrawer = <Msg>(
                           .description(
                             h.p
                               .attr("data-slot", "drawer-description")
-                              .class("text-xs text-muted-foreground"),
+                              .class("text-ui-xs text-muted-foreground"),
                           )
                           .children(options.description),
                     ),
@@ -302,9 +392,7 @@ const uiDrawer = <Msg>(
                           "aria-label": options.closeLabel ?? "Close",
                           "data-slot": "drawer-close",
                         })
-                        .class(
-                          "inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus outline-none",
-                        ),
+                        .class(dialogCloseClass),
                     )
                     .children(icon(h, X, "size-4")),
                 ),
@@ -317,7 +405,7 @@ const uiDrawer = <Msg>(
                   .children(options.content),
                 options.footer !== undefined &&
                   h.div
-                    .class("hairline-t mt-4 flex items-center justify-end gap-2 pt-4")
+                    .class("mt-4 flex items-center justify-end gap-2 border-t border-hairline pt-4")
                     .children(options.footer),
               ),
           ),
@@ -331,7 +419,7 @@ const uiSheet = uiDrawer;
 // Shared overlay surfaces (DESIGN.md, Workspace Geometry: Menus, Selects,
 // Tooltips; Overlay placement). Popovers, menus, selects, comboboxes and
 // tooltips open and close with no animation: only dialogs and drawers use
-// `overlay-motion`.
+// `overlay-motion` (and `modal-backdrop`).
 // ---------------------------------------------------------------------------
 
 /** Pixels an overlay keeps from the viewport's edges when it flips or shifts. */
@@ -858,6 +946,8 @@ const uiContextMenu = <Msg>(
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg;
     readonly className?: string;
+    /** The `id` of a dialog this menu opened: closing, it gives focus back to the target. */
+    readonly finalFocusFor?: string;
   },
 ) =>
   ContextMenu(h, {
@@ -883,34 +973,46 @@ const uiContextMenu = <Msg>(
       open: options.open,
       sideOffset: 0,
     },
+    // The positioner (and every row in it) is drawn only while the menu is
+    // open: a list of rows each with a context menu keeps no hidden menus in
+    // the page. Context menus don't animate, so nothing waits on a close.
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
-        menu.trigger(h.div.attr("data-slot", "context-menu-trigger")).children(options.target),
         menu
-          .positioner(
-            h.div.attr("data-slot", "context-menu-positioner").class(popoverPositionerClass),
+          .trigger(
+            h.div.attrs({
+              "data-final-focus": options.finalFocusFor,
+              "data-slot": "context-menu-trigger",
+            }),
           )
-          ?.children(
-            menu
-              .popup(h.div.attr("data-slot", "context-menu-content").class(menuPopupClass))
-              .children(
-                ...menuEntries(h, menu, {
-                  entries: options.items,
-                  keyPrefix: options.key,
-                  onSelect: options.onSelect,
-                  slot: "context-menu",
-                  ...(options.submenuOpen !== undefined
-                    ? { submenuOpen: options.submenuOpen }
-                    : {}),
-                  ...(options.onSubmenuOpen !== undefined
-                    ? { onSubmenuOpen: options.onSubmenuOpen }
-                    : {}),
-                  ...(options.onSubmenuClose !== undefined
-                    ? { onSubmenuClose: options.onSubmenuClose }
-                    : {}),
-                }),
-              ),
-          ) ?? null,
+          .children(options.target),
+        options.open
+          ? (menu
+              .positioner(
+                h.div.attr("data-slot", "context-menu-positioner").class(popoverPositionerClass),
+              )
+              ?.children(
+                menu
+                  .popup(h.div.attr("data-slot", "context-menu-content").class(menuPopupClass))
+                  .children(
+                    ...menuEntries(h, menu, {
+                      entries: options.items,
+                      keyPrefix: options.key,
+                      onSelect: options.onSelect,
+                      slot: "context-menu",
+                      ...(options.submenuOpen !== undefined
+                        ? { submenuOpen: options.submenuOpen }
+                        : {}),
+                      ...(options.onSubmenuOpen !== undefined
+                        ? { onSubmenuOpen: options.onSubmenuOpen }
+                        : {}),
+                      ...(options.onSubmenuClose !== undefined
+                        ? { onSubmenuClose: options.onSubmenuClose }
+                        : {}),
+                    }),
+                  ),
+              ) ?? null)
+          : null,
       ),
   });
 

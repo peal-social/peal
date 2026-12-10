@@ -121,6 +121,7 @@
   --color-control-pressed: var(--control-pressed);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
   --color-destructive-text: var(--destructive-text);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -497,29 +498,110 @@
   }
 }
 
-/* Dialog and drawer entrance/exit transitions driven by data-starting-style /
-   data-ending-style. Popovers, menus, selects, tooltips and the command
-   palette don't animate (DESIGN.md, Motion). */
+/* Dialogs and drawers fade in and out on the spring (DESIGN.md, Motion),
+   driven by data-starting-style / data-ending-style: over
+   --speed-dialog-confirm, or --speed-dialog for a composer-size dialog
+   (data-size="composer"), with no scale. Popovers, menus, selects, tooltips
+   and the command palette don't animate. Reduced motion drops the fade. */
 @utility overlay-motion {
-  transition-property: opacity, transform;
-  transition-duration: var(--speed-quick);
-  transition-timing-function: var(--ease-out-quad);
+  transition-property: opacity;
+  transition-duration: var(--speed-dialog-confirm);
+  transition-timing-function: var(--ease-spring);
 
   &[data-starting-style],
   &[data-ending-style] {
     opacity: 0;
-    transform: scale(0.97);
+  }
+
+  &[data-size="composer"] {
+    transition-duration: var(--speed-dialog);
   }
 
   &[data-instant] {
-    transition-duration: 0ms;
+    transition-property: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    transition-duration: 0ms;
-    &[data-starting-style],
-    &[data-ending-style] {
-      transform: none;
+    transition-property: none;
+  }
+}
+
+/* The modal backdrop of dialogs and drawers (DESIGN.md, Elevation &
+   Shadows): a flat --backdrop-modal scrim at --backdrop-modal-opacity, no
+   blur, fading on the spring with the surface; a composer-size dialog's
+   backdrop fades in over --speed-backdrop-in and out over
+   --speed-backdrop-out. */
+@utility modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: var(--backdrop-modal);
+  opacity: var(--backdrop-modal-opacity);
+  transition-property: opacity;
+  transition-duration: var(--speed-dialog-confirm);
+  transition-timing-function: var(--ease-spring);
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+
+  &[data-size="composer"] {
+    transition-duration: var(--speed-backdrop-in);
+  }
+
+  &[data-size="composer"][data-ending-style] {
+    transition-duration: var(--speed-backdrop-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: none;
+  }
+}
+
+/* The switch (DESIGN.md, Switches and checkboxes): the track fades its
+   colour over --speed-control-fade on ease-out; its thumb sits
+   --switch-inset in and travels --switch-travel. */
+@utility switch-track {
+  position: relative;
+  --switch-inset: 3px;
+  --switch-travel: 10px;
+  transition-property: background-color, opacity;
+  transition-duration: var(--speed-control-fade);
+  transition-timing-function: var(--ease-toggle);
+
+  &[data-size="sm"] {
+    --switch-inset: 2px;
+    --switch-travel: 8px;
+  }
+}
+
+/* The thumb's two edges each move over --speed-quick on ease-out, the
+   trailing one --speed-switch-stretch after the leading one, so it
+   stretches as it goes. Reduced motion moves it at once. */
+@utility switch-thumb {
+  position: absolute;
+  top: var(--switch-inset);
+  bottom: var(--switch-inset);
+  left: var(--switch-inset);
+  right: calc(var(--switch-inset) + var(--switch-travel));
+  border-radius: 9999px;
+  background-color: #ffffff;
+  transition:
+    left var(--speed-quick) var(--ease-toggle),
+    right var(--speed-quick) var(--ease-toggle) var(--speed-switch-stretch);
+
+  &[data-checked] {
+    left: calc(var(--switch-inset) + var(--switch-travel));
+    right: var(--switch-inset);
+    transition:
+      right var(--speed-quick) var(--ease-toggle),
+      left var(--speed-quick) var(--ease-toggle) var(--speed-switch-stretch);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-checked] {
+      transition: none;
     }
   }
 }
@@ -840,4 +922,10 @@
   background-color: var(--card);
   color: var(--foreground);
   border-color: var(--border);
+}
+
+/* Toasts sit above the selection bar while it shows (DESIGN.md, Toasts).
+   Unlayered, so it wins over the viewport's bottom utilities. */
+html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
+  bottom: var(--toast-raised-bottom);
 }

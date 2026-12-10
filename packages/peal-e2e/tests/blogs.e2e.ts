@@ -71,7 +71,7 @@ describe("Blogs", () => {
     await browser.keyboard.type("A first paragraph, written in Peal.");
     await editor.getByRole("button", "Save").tap();
     await expect(
-      screen.getByRole("region", "Notifications").getByText("Saved.")
+      screen.getByRole("region", "Notifications (F6)").getByText("Saved.")
     ).toBeVisible();
 
     const articlePage = new RegExp(

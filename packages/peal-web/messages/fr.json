@@ -3535,6 +3535,7 @@
       "revoke": "Révoquer",
       "revoking": "Révocation…",
       "revokeKey": "Révoquer la clé {name}",
+      "keep": "La garder",
       "revokeTitle": "Révoquer la clé {name} ?",
       "revokeDescription": "Ce qui l’utilise est refusé dès maintenant. C’est définitif.",
       "revoked": "La clé {name} est révoquée.",

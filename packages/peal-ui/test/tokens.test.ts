@@ -301,3 +301,51 @@ describe("control tints over every surface", () => {
     },
   );
 });
+
+describe("dialog answers, toggles and toast icons", () => {
+  it.each([
+    ["light", lightTokens, designTokens.destructive],
+    ["dark", darkTokens, designTokens.darkDestructive],
+  ] as const)(
+    "keeps the destructive ramp in lockstep and white text on its fills over 4.5:1 in %s mode",
+    (_mode, tokens, ramp) => {
+      for (const [name, value] of Object.entries(ramp)) {
+        expect(tokens.get(name), name).toBe(value);
+      }
+
+      for (const fill of ["destructive", "destructive-hover"]) {
+        expect(contrast("#ffffff", tokens.get(fill) ?? ""), fill).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each([
+    ["light", lightTokens],
+    ["dark", darkTokens],
+  ] as const)(
+    "draws the unchecked checkbox border and the toast icons over 3:1 on every surface they sit on in %s mode",
+    (_mode, tokens) => {
+      // A checkbox sits on a card, a popover, the canvas or a selected row
+      // (--brand-tint); WCAG 1.4.11 asks 3:1 for its border.
+      for (const surface of ["card", "popover", "background", "brand-tint"]) {
+        expect(
+          contrast(tokens.get("ink-tertiary") ?? "", tokens.get(surface) ?? ""),
+          `checkbox border on ${surface}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+
+      // A checked checkbox: its --brand fill against the card, and its white check.
+      expect(contrast(tokens.get("brand") ?? "", tokens.get("card") ?? "")).toBeGreaterThanOrEqual(
+        3,
+      );
+      expect(contrast("#ffffff", tokens.get("brand") ?? "")).toBeGreaterThanOrEqual(3);
+
+      for (const icon of ["success-text", "destructive-text", "ink-tertiary"]) {
+        expect(
+          contrast(tokens.get(icon) ?? "", tokens.get("popover") ?? ""),
+          `${icon} toast icon`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+});
