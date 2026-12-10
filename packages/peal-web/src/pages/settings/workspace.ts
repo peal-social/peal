@@ -149,9 +149,9 @@ export const GeneralSettingsPage = Html.component({
           uiSettingsRow(
             h,
             { htmlFor: "ws-rename", label: tr.t("WorkspaceSettings.general.name") },
-            h.div.class("flex items-center gap-2").children(
+            h.div.class("flex w-full flex-wrap items-center gap-2 sm:w-auto").children(
               uiInput(h, {
-                className: "w-56",
+                className: "w-full sm:w-56",
                 id: "ws-rename",
                 onUpdate: (value) => GeneralSettingsMsg.ChangedName({ value }),
                 type: "text",

@@ -2248,7 +2248,6 @@ const BoostComposerDialog = Html.component({
           ];
 
     return uiDialog(h, {
-      className: "max-h-dvh overflow-y-auto",
       closeLabel: tr.t("Ads.boost.closeDialog"),
       content: model.step === "edit" ? editContent : reviewContent,
       ...(model.step === "edit" ? { description: tr.t("Ads.boost.description") } : {}),

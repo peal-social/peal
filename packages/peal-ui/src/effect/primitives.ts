@@ -107,7 +107,7 @@ const uiButton = <Msg>(
       type: options.type ?? "button",
     },
   })
-    .attr("data-slot", "button")
+    .attrs({ "data-size": options.size ?? "default", "data-slot": "button" })
     .class(buttonClasses(options.variant, options.size, options.className, options.corners));
 
   const withLabel =
@@ -130,7 +130,7 @@ const uiLinkButton = <Msg>(
   },
 ) => {
   let link = h.a
-    .attr("data-slot", "button")
+    .attrs({ "data-size": options.size ?? "default", "data-slot": "button" })
     .attr("href", options.href)
     .class(buttonClasses(options.variant, options.size, options.className, options.corners));
 
@@ -1305,6 +1305,7 @@ const uiThemeToggle = <Msg>(
             "aria-label": item.label,
             "aria-pressed": active ? "true" : "false",
             "data-active": active ? "" : undefined,
+            "data-slot": "theme-toggle-item",
             title: item.label,
           })
           .class(
@@ -1452,7 +1453,7 @@ const uiSelectionBar = <Msg, R = never>(
     })
     .class(
       cx(
-        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-ui backdrop-blur-xl",
+        "hairline-strong bg-popover/96 text-popover-foreground shadow-overlay fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full px-3 py-1.5 text-ui backdrop-blur-xl",
         options.className,
       ),
     )
@@ -1479,7 +1480,7 @@ const uiSettingsPage = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "settings-page")
-    .class("w-full px-6 py-10")
+    .class("w-full px-4 py-6 sm:px-6 sm:py-10")
     .children(h.div.class("mx-auto flex w-full max-w-160 flex-col gap-7").children(...children));
 
 const uiSettingsGroup = <Msg, R = never>(

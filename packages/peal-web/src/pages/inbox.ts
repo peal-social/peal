@@ -2400,8 +2400,8 @@ export const InboxPage = Html.component({
       detail: h.div
         .class(
           h.props.activeId === null
-            ? "flex min-h-full flex-1 flex-col items-center justify-center p-6"
-            : "flex flex-col p-6",
+            ? "flex min-h-full flex-1 flex-col items-center justify-center p-4 sm:p-6"
+            : "flex flex-col p-4 sm:p-6",
         )
         .children(
           h.props.activeId === null

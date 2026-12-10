@@ -117,206 +117,216 @@ export const WorkspaceHomePage = Html.component({
     const genericConfig = genericSetupOf(mcpUrl);
     const agentCopyKey = `agent:${model.selectedAgent}`;
 
-    return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 px-6 py-8").children(
-      AsyncResult.isFailure(h.queries.roster) &&
-        readFailureAlert(h, rosterFailure, {
-          fallbackKey: "ChannelsPage.loadFailed",
-          locale: h.props.locale,
-          onRetry: HomeMsg.ClickedRetry(),
-          tr,
-          workspaceId: ws,
-        }),
-      // Quickstart cards
-      h.div.class("grid min-w-0 gap-3.5 sm:grid-cols-3").children(
-        uiCard(
-          h,
-          "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
-        ).children(
-          h.div.class("flex min-w-0 flex-col gap-1.5").children(
-            h.h2
-              .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
-              .children(
-                icon(h, Radio, "size-3.5 shrink-0 text-brand"),
-                Option.isSome(accounts) && accounts.value.length === 0
-                  ? tr.t("WorkspaceHome.channels.title")
-                  : tr.t("WorkspaceShell.pages.channels"),
-              ),
-            h.p.class("text-xs tabular-nums text-ink-tertiary").children(
-              Option.match(accounts, {
-                onNone: () => tr.t("WorkspaceHome.channels.title"),
-                onSome: (list) =>
-                  tr.t("ChannelsPage.catalogue.connected", {
-                    count: list.length,
-                  }),
-              }),
-            ),
-          ),
-          h.div.class("pt-1").children(
-            uiLinkButton(h, {
-              href: href("/channels/new"),
-              size: "sm",
-              variant: "outline",
-            }).children(tr.t("WorkspaceHome.channels.connect")),
-          ),
-        ),
-        uiCard(
-          h,
-          "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
-        ).children(
-          h.div
-            .class("flex min-w-0 flex-col gap-1.5")
-            .children(
-              h.div
+    return h.div
+      .class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8")
+      .children(
+        AsyncResult.isFailure(h.queries.roster) &&
+          readFailureAlert(h, rosterFailure, {
+            fallbackKey: "ChannelsPage.loadFailed",
+            locale: h.props.locale,
+            onRetry: HomeMsg.ClickedRetry(),
+            tr,
+            workspaceId: ws,
+          }),
+        // Quickstart cards
+        h.div.class("grid min-w-0 gap-3.5 sm:grid-cols-3").children(
+          uiCard(
+            h,
+            "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
+          ).children(
+            h.div.class("flex min-w-0 flex-col gap-1.5").children(
+              h.h2
                 .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
                 .children(
-                  icon(h, PenSquare, "size-3.5 shrink-0 text-brand"),
-                  tr.t("WorkspaceShell.pages.newPost"),
+                  icon(h, Radio, "size-3.5 shrink-0 text-brand"),
+                  Option.isSome(accounts) && accounts.value.length === 0
+                    ? tr.t("WorkspaceHome.channels.title")
+                    : tr.t("WorkspaceShell.pages.channels"),
                 ),
-              h.p.class("text-xs text-ink-tertiary").children(tr.t("WorkspaceHome.subtitle")),
-            ),
-          h.div.class("pt-1").children(
-            uiLinkButton(h, {
-              href: href("/posts/new"),
-              size: "sm",
-              variant: "brand",
-            }).children(tr.t("WorkspaceShell.pages.newPost")),
-          ),
-        ),
-        uiCard(
-          h,
-          "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
-        ).children(
-          h.div
-            .class("flex min-w-0 flex-col gap-1.5")
-            .children(
-              h.div
-                .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
-                .children(
-                  icon(h, Bot, "size-3.5 shrink-0 text-brand"),
-                  tr.t("WorkspaceShell.pages.agent"),
-                ),
-              h.p.class("text-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
-            ),
-          h.div.class("pt-1").children(
-            uiLinkButton(h, {
-              href: href("/agent"),
-              size: "sm",
-              variant: "outline",
-            }).children(tr.t("Agent.newChat")),
-          ),
-        ),
-      ),
-      // MCP assistant setup card
-      uiCard(h, "min-w-0 gap-4").children(
-        h.div
-          .class("flex items-center justify-between gap-2")
-          .children(
-            h.div
-              .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
-              .children(
-                icon(h, Sparkles, "size-3.5 shrink-0 text-brand"),
-                tr.t("WorkspaceHome.quickstart.agent.connect"),
-              ),
-            uiBadge(h, "MCP · OAuth", "secondary"),
-          ),
-        h.p
-          .class("text-xs leading-relaxed text-ink-tertiary")
-          .children(tr.t("WorkspaceHome.agents.description")),
-        // Assistant selector pills
-        h.div
-          .class("flex flex-wrap gap-1.5")
-          .attrs({ "aria-label": tr.t("WorkspaceHome.quickstart.agent.which"), role: "group" })
-          .children(
-            ...agents.map((agent) =>
-              uiButton(h, {
-                onPress: HomeMsg.SelectedAgent({ agent }),
-                size: "xs",
-                variant: model.selectedAgent === agent ? "brand" : "outline",
-              })
-                .key(agent)
-                .children(tr.t(`WorkspaceHome.agents.list.${agent}.name`)),
-            ),
-          ),
-        // Selected assistant instruction & copyable snippet
-        h.div.class("flex flex-col gap-2").children(
-          h.p.class("text-xs text-ink-secondary").children(agentHow),
-          h.div.class("flex min-w-0 items-center justify-between gap-2").children(
-            h.pre
-              .class(
-                "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
-              )
-              .children(agentSetup.text),
-            uiCopyButton(h, {
-              copied: model.copiedKey === agentCopyKey,
-              copiedLabel: tr.t("WorkspaceHome.copied"),
-              label: tr.t("WorkspaceHome.agents.copy", { agent: agentName }),
-              onCopy: HomeMsg.ClickedCopy({ key: agentCopyKey, text: agentSetup.text }),
-            }),
-          ),
-          h.p
-            .class("text-xs text-ink-tertiary")
-            .children(tr.t("WorkspaceHome.quickstart.agent.signIn")),
-        ),
-        // Other MCP clients expandable generic configuration
-        h.div.class("border-t border-border/60 pt-3").children(
-          uiButton(h, {
-            onPress: HomeMsg.ToggledOtherConfig(),
-            size: "xs",
-            variant: "ghost",
-          }).children(tr.t("WorkspaceHome.quickstart.agent.other")),
-          model.showOtherConfig &&
-            h.div.class("mt-2 flex min-w-0 items-start justify-between gap-2").children(
-              h.pre
-                .class(
-                  "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-2 font-mono text-xs text-code-foreground",
-                )
-                .children(genericConfig),
-              uiCopyButton(h, {
-                copied: model.copiedKey === "generic",
-                copiedLabel: tr.t("WorkspaceHome.copied"),
-                label: tr.t("WorkspaceHome.copy"),
-                onCopy: HomeMsg.ClickedCopy({ key: "generic", text: genericConfig }),
-              }),
-            ),
-        ),
-        // Try-it sample prompts
-        h.div.class("flex flex-col gap-2 border-t border-border/60 pt-3").children(
-          h.span
-            .class("text-xs font-medium text-ink-secondary")
-            .children(tr.t("WorkspaceHome.quickstart.agent.try")),
-          h.div.class("grid gap-2 sm:grid-cols-3").children(
-            ...promptKeys.map((promptKey) => {
-              const promptText = tr.t(`WorkspaceHome.quickstart.agent.prompts.${promptKey}.text`);
-              const copyKey = `prompt:${promptKey}`;
-
-              return h.div
-                .key(promptKey)
-                .class("hairline flex flex-col justify-between gap-2 rounded-lg bg-surface-1 p-2.5")
-                .children(
-                  h.div
-                    .class("flex flex-col gap-1")
-                    .children(
-                      h.span
-                        .class("text-xs font-medium text-foreground")
-                        .children(
-                          tr.t(`WorkspaceHome.quickstart.agent.prompts.${promptKey}.label`),
-                        ),
-                      h.p.class("text-xs leading-relaxed text-ink-tertiary").children(promptText),
-                    ),
-                  h.div.class("flex justify-end").children(
-                    uiCopyButton(h, {
-                      copied: model.copiedKey === copyKey,
-                      copiedLabel: tr.t("WorkspaceHome.copied"),
-                      label: tr.t("WorkspaceHome.copy"),
-                      onCopy: HomeMsg.ClickedCopy({ key: copyKey, text: promptText }),
+              h.p.class("text-xs tabular-nums text-ink-tertiary").children(
+                Option.match(accounts, {
+                  onNone: () => tr.t("WorkspaceHome.channels.title"),
+                  onSome: (list) =>
+                    tr.t("ChannelsPage.catalogue.connected", {
+                      count: list.length,
                     }),
+                }),
+              ),
+            ),
+            h.div.class("pt-1").children(
+              uiLinkButton(h, {
+                href: href("/channels/new"),
+                size: "sm",
+                variant: "outline",
+              }).children(tr.t("WorkspaceHome.channels.connect")),
+            ),
+          ),
+          uiCard(
+            h,
+            "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
+          ).children(
+            h.div
+              .class("flex min-w-0 flex-col gap-1.5")
+              .children(
+                h.div
+                  .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                  .children(
+                    icon(h, PenSquare, "size-3.5 shrink-0 text-brand"),
+                    tr.t("WorkspaceShell.pages.newPost"),
                   ),
-                );
-            }),
+                h.p.class("text-xs text-ink-tertiary").children(tr.t("WorkspaceHome.subtitle")),
+              ),
+            h.div.class("pt-1").children(
+              uiLinkButton(h, {
+                href: href("/posts/new"),
+                size: "sm",
+                variant: "brand",
+              }).children(tr.t("WorkspaceShell.pages.newPost")),
+            ),
+          ),
+          uiCard(
+            h,
+            "min-w-0 justify-between gap-3 transition-colors duration-150 hover:bg-surface-2/75",
+          ).children(
+            h.div
+              .class("flex min-w-0 flex-col gap-1.5")
+              .children(
+                h.div
+                  .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                  .children(
+                    icon(h, Bot, "size-3.5 shrink-0 text-brand"),
+                    tr.t("WorkspaceShell.pages.agent"),
+                  ),
+                h.p.class("text-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
+              ),
+            h.div.class("pt-1").children(
+              uiLinkButton(h, {
+                href: href("/agent"),
+                size: "sm",
+                variant: "outline",
+              }).children(tr.t("Agent.newChat")),
+            ),
           ),
         ),
-      ),
-    );
+        // MCP assistant setup card
+        uiCard(h, "min-w-0 gap-4").children(
+          h.div
+            .class("flex items-center justify-between gap-2")
+            .children(
+              h.div
+                .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                .children(
+                  icon(h, Sparkles, "size-3.5 shrink-0 text-brand"),
+                  tr.t("WorkspaceHome.quickstart.agent.connect"),
+                ),
+              uiBadge(h, "MCP · OAuth", "secondary"),
+            ),
+          h.p
+            .class("text-xs leading-relaxed text-ink-tertiary")
+            .children(tr.t("WorkspaceHome.agents.description")),
+          // Assistant selector pills
+          h.div
+            .class("flex flex-wrap gap-1.5")
+            .attrs({ "aria-label": tr.t("WorkspaceHome.quickstart.agent.which"), role: "group" })
+            .children(
+              ...agents.map((agent) =>
+                uiButton(h, {
+                  onPress: HomeMsg.SelectedAgent({ agent }),
+                  size: "xs",
+                  variant: model.selectedAgent === agent ? "brand" : "outline",
+                })
+                  .key(agent)
+                  .children(tr.t(`WorkspaceHome.agents.list.${agent}.name`)),
+              ),
+            ),
+          // Selected assistant instruction & copyable snippet
+          h.div.class("flex flex-col gap-2").children(
+            h.p.class("text-xs text-ink-secondary").children(agentHow),
+            h.div
+              .class("flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between")
+              .children(
+                h.pre
+                  .class(
+                    "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-1.5 font-mono text-xs text-code-foreground",
+                  )
+                  .children(agentSetup.text),
+                uiCopyButton(h, {
+                  copied: model.copiedKey === agentCopyKey,
+                  copiedLabel: tr.t("WorkspaceHome.copied"),
+                  label: tr.t("WorkspaceHome.agents.copy", { agent: agentName }),
+                  onCopy: HomeMsg.ClickedCopy({ key: agentCopyKey, text: agentSetup.text }),
+                }),
+              ),
+            h.p
+              .class("text-xs text-ink-tertiary")
+              .children(tr.t("WorkspaceHome.quickstart.agent.signIn")),
+          ),
+          // Other MCP clients expandable generic configuration
+          h.div.class("border-t border-border/60 pt-3").children(
+            uiButton(h, {
+              onPress: HomeMsg.ToggledOtherConfig(),
+              size: "xs",
+              variant: "ghost",
+            }).children(tr.t("WorkspaceHome.quickstart.agent.other")),
+            model.showOtherConfig &&
+              h.div
+                .class(
+                  "mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between",
+                )
+                .children(
+                  h.pre
+                    .class(
+                      "hairline min-w-0 flex-1 overflow-x-auto rounded-lg bg-surface-1 px-3 py-2 font-mono text-xs text-code-foreground",
+                    )
+                    .children(genericConfig),
+                  uiCopyButton(h, {
+                    copied: model.copiedKey === "generic",
+                    copiedLabel: tr.t("WorkspaceHome.copied"),
+                    label: tr.t("WorkspaceHome.copy"),
+                    onCopy: HomeMsg.ClickedCopy({ key: "generic", text: genericConfig }),
+                  }),
+                ),
+          ),
+          // Try-it sample prompts
+          h.div.class("flex flex-col gap-2 border-t border-border/60 pt-3").children(
+            h.span
+              .class("text-xs font-medium text-ink-secondary")
+              .children(tr.t("WorkspaceHome.quickstart.agent.try")),
+            h.div.class("grid gap-2 sm:grid-cols-3").children(
+              ...promptKeys.map((promptKey) => {
+                const promptText = tr.t(`WorkspaceHome.quickstart.agent.prompts.${promptKey}.text`);
+                const copyKey = `prompt:${promptKey}`;
+
+                return h.div
+                  .key(promptKey)
+                  .class(
+                    "hairline flex flex-col justify-between gap-2 rounded-lg bg-surface-1 p-2.5",
+                  )
+                  .children(
+                    h.div
+                      .class("flex flex-col gap-1")
+                      .children(
+                        h.span
+                          .class("text-xs font-medium text-foreground")
+                          .children(
+                            tr.t(`WorkspaceHome.quickstart.agent.prompts.${promptKey}.label`),
+                          ),
+                        h.p.class("text-xs leading-relaxed text-ink-tertiary").children(promptText),
+                      ),
+                    h.div.class("flex justify-end").children(
+                      uiCopyButton(h, {
+                        copied: model.copiedKey === copyKey,
+                        copiedLabel: tr.t("WorkspaceHome.copied"),
+                        label: tr.t("WorkspaceHome.copy"),
+                        onCopy: HomeMsg.ClickedCopy({ key: copyKey, text: promptText }),
+                      }),
+                    ),
+                  );
+              }),
+            ),
+          ),
+        ),
+      );
   },
 });
 
@@ -360,7 +370,7 @@ export const PlatformsPage = Html.component({
     const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
     const failure = readFailureOf(h.queries.roster);
 
-    return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6").children(
+    return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-4 sm:p-6").children(
       h.div.class("flex flex-wrap items-center justify-between gap-3").children(
         h.p
           .class("min-w-0 flex-1 text-xs leading-relaxed text-ink-tertiary")

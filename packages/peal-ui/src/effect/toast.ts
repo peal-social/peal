@@ -38,7 +38,7 @@ const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R
                 role: "region",
               })
               .class(
-                "pointer-events-none fixed inset-auto right-4 bottom-14 z-50 flex w-full max-w-sm flex-col gap-2",
+                "pointer-events-none fixed top-auto inset-x-3 bottom-14 z-50 flex flex-col gap-2 sm:left-auto sm:right-4 sm:w-full sm:max-w-sm",
               ),
           )
           .children(
@@ -76,9 +76,13 @@ const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R
                     tp
                       .close({
                         element: h.button
-                          .attr("aria-label", "Close")
+                          .attrs({
+                            "aria-label": "Close",
+                            "data-slot": "toast-close",
+                            type: "button",
+                          })
                           .class(
-                            "cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                            "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
                           ),
                         toast,
                       })

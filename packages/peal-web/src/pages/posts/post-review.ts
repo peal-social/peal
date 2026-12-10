@@ -506,7 +506,7 @@ export const PostReviewSection = Html.component({
                 ),
                 h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                   h.code
-                    .class("truncate font-mono text-ui-xs text-foreground")
+                    .class("min-w-0 max-w-full truncate font-mono text-ui-xs text-foreground")
                     .children(reviewLinkUrl(h.props.locale, model.madeLink.token)),
                   uiButton(h, {
                     onPress: PostReviewMsg.ClickedCopyMadeLink(),

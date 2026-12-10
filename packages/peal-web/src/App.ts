@@ -145,7 +145,6 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
   ChosenMeasurement: { choice: Schema.Literals(["granted", "refused"]) },
-  ClickedSignOut: {},
   ClickedStopImpersonating: {},
   ClosedAccountMenu: {},
   ClosedAgentPanel: {},
@@ -501,8 +500,6 @@ export const WorkspaceArea = Html.component({
               ),
             ),
           ),
-    ClickedSignOut: ($) =>
-      $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
     ClickedStopImpersonating: ($) =>
       $.model.stoppingImpersonation
         ? $.model
@@ -537,7 +534,8 @@ export const WorkspaceArea = Html.component({
     },
     ClosedCommandMenu: ($) =>
       $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
-    ClosedMobileMenu: ($) => $.evolve({ mobileMenuOpen: false }),
+    ClosedMobileMenu: ($) =>
+      $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }),
     ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
@@ -570,18 +568,29 @@ export const WorkspaceArea = Html.component({
             .run(cmd)
             .viewTransition(["nav"]);
     },
-    OpenedAccountMenu: ($) => $.evolve({ accountMenuOpen: true }),
+    OpenedAccountMenu: ($) => $.evolve({ accountMenuOpen: true, switcherOpen: false }),
     OpenedCommandMenu: ($) =>
       $.evolve({
+        accountMenuOpen: false,
         commandOpen: true,
         commandQuery: "",
         commandSubpage: null,
+        mobileMenuOpen: false,
         shortcutsOpen: false,
+        switcherOpen: false,
       }),
-    OpenedMobileMenu: ($) => $.evolve({ mobileMenuOpen: true }),
+    OpenedMobileMenu: ($) =>
+      $.evolve({ accountMenuOpen: false, mobileMenuOpen: true, switcherOpen: false }),
     OpenedShortcuts: ($) =>
-      $.evolve({ commandOpen: false, commandSubpage: null, shortcutsOpen: true }),
-    OpenedSwitcher: ($) => $.evolve({ switcherOpen: true }),
+      $.evolve({
+        accountMenuOpen: false,
+        commandOpen: false,
+        commandSubpage: null,
+        mobileMenuOpen: false,
+        shortcutsOpen: true,
+        switcherOpen: false,
+      }),
+    OpenedSwitcher: ($) => $.evolve({ accountMenuOpen: false, switcherOpen: true }),
     PoppedCommandSubpage: ($) => $.evolve({ commandQuery: "", commandSubpage: null }),
     PressedAgentTab: ($, { chatId }) => {
       const next = pressTab($.model.agentPanel, chatId);
@@ -596,33 +605,19 @@ export const WorkspaceArea = Html.component({
     },
     RanAccountAction: ($, { action }) => {
       if (action === "action:signout") {
-        return $.evolve({ accountMenuOpen: false }).run(
+        return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
           SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop),
         );
       }
 
-      if (action === "action:shortcuts") {
-        return $.evolve({ accountMenuOpen: false, shortcutsOpen: true });
-      }
-
-      if (action === "action:agent") {
-        const next = toggleAgent($.model.agentPanel);
-
-        return $.evolve({ accountMenuOpen: false, agentPanel: next }).run(
-          SaveAgentPanelCommand.make({
-            state: next,
-            userId: $.props.user.id,
-            workspaceId: $.props.workspaceId,
-          }).pipe(Command.asNoop),
+      if (action === "action:support") {
+        return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
+          OpenSupportChatCmd.make({}),
         );
       }
 
-      if (action === "action:support") {
-        return $.evolve({ accountMenuOpen: false }).run(OpenSupportChatCmd.make({}));
-      }
-
       if (action === "external:docs") {
-        return $.evolve({ accountMenuOpen: false }).run(
+        return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
           OpenExternalUrlCmd.make({ url: "https://peal.social/docs" }),
         );
       }
@@ -631,11 +626,13 @@ export const WorkspaceArea = Html.component({
         const cmd = pushRouteForPath(action.slice(4), $.props.locale);
 
         return cmd === null
-          ? $.evolve({ accountMenuOpen: false })
-          : $.evolve({ accountMenuOpen: false }).run(cmd).viewTransition(["nav"]);
+          ? $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
+          : $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
+              .run(cmd)
+              .viewTransition(["nav"]);
       }
 
-      return $.evolve({ accountMenuOpen: false });
+      return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false });
     },
     RanCommandItem: ($, { value }) => {
       if (value === "sub:theme" || value === "sub:workspaces" || value === "sub:post-filters") {
@@ -657,6 +654,7 @@ export const WorkspaceArea = Html.component({
           commandOpen: false,
           commandQuery: "",
           commandSubpage: null,
+          mobileMenuOpen: false,
           theme: preference,
         }).run(ApplyWorkspaceThemeCmd.make({ preference }));
       }
@@ -666,6 +664,7 @@ export const WorkspaceArea = Html.component({
           commandOpen: false,
           commandQuery: "",
           commandSubpage: null,
+          mobileMenuOpen: false,
           shortcutsOpen: true,
         });
       }
@@ -674,13 +673,28 @@ export const WorkspaceArea = Html.component({
         const cmd = pushRouteForPath(value.slice(4), $.props.locale);
 
         return cmd === null
-          ? $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null })
-          : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null })
+          ? $.evolve({
+              commandOpen: false,
+              commandQuery: "",
+              commandSubpage: null,
+              mobileMenuOpen: false,
+            })
+          : $.evolve({
+              commandOpen: false,
+              commandQuery: "",
+              commandSubpage: null,
+              mobileMenuOpen: false,
+            })
               .run(cmd)
               .viewTransition(["nav"]);
       }
 
-      return $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null });
+      return $.evolve({
+        commandOpen: false,
+        commandQuery: "",
+        commandSubpage: null,
+        mobileMenuOpen: false,
+      });
     },
     StopImpersonatingFailed: ($) => {
       const tr = createTranslator($.props.locale);
@@ -1008,7 +1022,6 @@ export const WorkspaceArea = Html.component({
                 onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),
                 onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
                 onSelectWorkspace: (nextId) => WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
-                onSignOut: WorkspaceMsg.ClickedSignOut(),
                 onStopImpersonating: WorkspaceMsg.ClickedStopImpersonating(),
                 ...(canAskAgent ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() } : {}),
                 onToggleSidebar: WorkspaceMsg.ToggledSidebar(),

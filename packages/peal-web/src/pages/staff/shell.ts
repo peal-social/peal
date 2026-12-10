@@ -88,30 +88,35 @@ export const staffShell = <Msg, R = never>(
     .attr("data-slot", "staff-shell")
     .class("flex h-dvh flex-col overflow-hidden bg-canvas text-foreground")
     .children(
-      h.div.class("flex min-h-0 flex-1 overflow-hidden p-2").children(
+      h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row md:p-2").children(
         h.aside
           .attrs({
             "aria-label": tr.t("Staff.nav.label"),
             "data-slot": "workspace-rail",
           })
-          .class("flex w-61 shrink-0 flex-col justify-between gap-3 overflow-y-auto pr-2")
+          .class(
+            "hairline-b flex shrink-0 flex-col justify-between gap-2 overflow-y-auto px-3 py-2 md:w-61 md:border-b-0 md:px-0 md:py-0 md:pr-2",
+          )
           .children(
             h.div.class("flex flex-col gap-2").children(
               h.div
                 .class("flex h-9 items-center gap-2 px-2 text-sm font-semibold text-foreground")
                 .children(icon(h, Shield, "size-4 text-brand"), tr.t("Staff.title")),
-              h.nav.attr("aria-label", tr.t("Staff.nav.label")).children(
-                uiSidebarSection(h, {
-                  children: staffNav.map(([href, key]) =>
-                    uiSidebarItem(h, {
-                      active: options.pathname === href,
-                      href: localizePath(href, options.locale),
-                      label: tr.t(key),
-                    }),
-                  ),
-                  title: tr.t("Staff.nav.label"),
-                }),
-              ),
+              h.nav
+                .attr("aria-label", tr.t("Staff.nav.label"))
+                .class("max-h-36 overflow-y-auto md:max-h-none")
+                .children(
+                  uiSidebarSection(h, {
+                    children: staffNav.map(([href, key]) =>
+                      uiSidebarItem(h, {
+                        active: options.pathname === href,
+                        href: localizePath(href, options.locale),
+                        label: tr.t(key),
+                      }),
+                    ),
+                    title: tr.t("Staff.nav.label"),
+                  }),
+                ),
             ),
             h.div.class("hairline-t flex flex-col gap-1.5 px-1 pt-2").children(
               h.p
@@ -139,18 +144,20 @@ export const staffShell = <Msg, R = never>(
         h.div
           .attr("data-slot", "workspace-panel")
           .class(
-            "hairline flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+            "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card md:hairline md:rounded-xl md:shadow-panel",
           )
           .children(
             h.header
               .attr("data-slot", "workspace-header")
-              .class("hairline-b flex h-11 shrink-0 items-center justify-between gap-3 px-3.5")
+              .class(
+                "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-3 px-3.5 md:h-11 md:min-h-11",
+              )
               .children(
                 h.h1.class("truncate text-ui font-medium text-foreground").children(options.title),
               ),
             h.main
               .attr("data-slot", "workspace-main")
-              .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto p-6")
+              .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6")
               .children(h.div.class("mx-auto flex max-w-4xl flex-col gap-4").children(...children)),
           ),
       ),

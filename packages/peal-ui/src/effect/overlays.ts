@@ -66,8 +66,8 @@ const uiDialog = <Msg>(
               .attr("data-slot", "dialog-viewport")
               .class(
                 isComposer
-                  ? "fixed inset-0 z-50 flex items-start justify-center px-4 pt-29.25 pb-4"
-                  : "fixed inset-0 z-50 flex items-center justify-center p-4",
+                  ? "fixed inset-0 z-50 flex items-start justify-center px-3 pt-6 pb-4 sm:px-4 sm:pt-29.25"
+                  : "fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4",
               ),
           )
           .children(
@@ -77,7 +77,7 @@ const uiDialog = <Msg>(
                   .attr("data-slot", "dialog-popup")
                   .class(
                     cx(
-                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative w-full p-5 text-ui backdrop-blur-xl outline-none",
+                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative max-h-full w-full overflow-y-auto p-4 text-ui backdrop-blur-xl outline-none sm:p-5",
                       isComposer ? "max-w-187.5" : "max-w-md",
                       options.className,
                     ),
@@ -123,7 +123,9 @@ const uiDialog = <Msg>(
                 ),
                 h.div.class("mt-4").children(options.content),
                 options.footer !== undefined &&
-                  h.div.class("mt-5 flex items-center justify-end gap-2").children(options.footer),
+                  h.div
+                    .class("mt-5 flex flex-wrap items-center justify-end gap-2")
+                    .children(options.footer),
               ),
           ),
       ) ?? h.div.class("hidden"),
@@ -159,7 +161,7 @@ const uiAlertDialog = <Msg>(
           .viewport(
             h.div
               .attr("data-slot", "alert-dialog-viewport")
-              .class("fixed inset-0 z-50 flex items-center justify-center p-4"),
+              .class("fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"),
           )
           .children(
             d
@@ -167,7 +169,7 @@ const uiAlertDialog = <Msg>(
                 h.div
                   .attr("data-slot", "alert-dialog-popup")
                   .class(
-                    "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative w-full max-w-md p-5 text-ui backdrop-blur-xl outline-none",
+                    "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative max-h-full w-full max-w-md overflow-y-auto p-4 text-ui backdrop-blur-xl outline-none sm:p-5",
                   ),
               )
               .children(
@@ -186,7 +188,7 @@ const uiAlertDialog = <Msg>(
                   )
                   .children(options.description),
                 options.body !== undefined && h.div.class("mt-3").children(options.body),
-                h.div.class("mt-5 flex items-center justify-end gap-2").children(
+                h.div.class("mt-5 flex flex-wrap items-center justify-end gap-2").children(
                   d
                     .close(
                       h.button.attr("type", "button").class(buttonClasses("outline", "default")),
@@ -222,10 +224,10 @@ const drawerViewportClasses: Readonly<Record<DrawerSide, string>> = {
 
 const drawerPopupClasses: Readonly<Record<DrawerSide, string>> = {
   bottom:
-    "overlay-motion hairline-t bg-popover/98 text-popover-foreground shadow-dialog relative flex max-h-[85dvh] w-full flex-col rounded-t-xl p-5 backdrop-blur-xl outline-none",
-  left: "overlay-motion hairline-r bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-full max-w-sm flex-col p-5 backdrop-blur-xl outline-none",
+    "overlay-motion hairline-t bg-popover/98 text-popover-foreground shadow-dialog relative flex max-h-[85dvh] w-full flex-col rounded-t-xl p-4 backdrop-blur-xl outline-none sm:p-5",
+  left: "overlay-motion hairline-r bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-5/6 max-w-sm flex-col p-4 backdrop-blur-xl outline-none sm:p-5",
   right:
-    "overlay-motion hairline-l bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-full max-w-md flex-col p-5 backdrop-blur-xl outline-none",
+    "overlay-motion hairline-l bg-popover/98 text-popover-foreground shadow-dialog relative flex h-full w-11/12 max-w-md flex-col p-4 backdrop-blur-xl outline-none sm:p-5",
 };
 
 const drawerSwipeDirection: Readonly<Record<DrawerSide, "down" | "left" | "right">> = {
@@ -306,7 +308,9 @@ const uiDrawer = <Msg>(
                 ),
                 drawer
                   .content(
-                    h.div.attr("data-slot", "drawer-content").class("mt-4 flex-1 overflow-y-auto"),
+                    h.div
+                      .attr("data-slot", "drawer-content")
+                      .class("mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto"),
                   )
                   .children(options.content),
                 options.footer !== undefined &&
@@ -380,7 +384,9 @@ const uiPopover = <Msg>(
             .portal(h.div)
             ?.children(
               popover
-                .positioner(h.div.class("z-50"))
+                .positioner(
+                  h.div.attr("data-slot", "popover-positioner").class(popoverPositionerClass),
+                )
                 .children(
                   popover
                     .popup(
@@ -436,6 +442,7 @@ const uiDropdownMenu = <Msg>(
     readonly trigger: View.Input<Msg>;
     readonly triggerClassName?: string;
     readonly triggerAriaLabel?: string;
+    readonly wrapperClassName?: string;
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly align?: "center" | "end" | "start";
     readonly onOpen: () => Msg;
@@ -481,54 +488,58 @@ const uiDropdownMenu = <Msg>(
           ? btn
           : btn.attr("aria-label", options.triggerAriaLabel);
 
-      return h.div.class("inline-block").children(
+      return h.div.class(options.wrapperClassName ?? "inline-block").children(
         menu.trigger({ element: labeledBtn }).children(options.trigger),
-        menu.positioner(h.div.class(popoverPositionerClass))?.children(
-          menu
-            .popup(h.div.attr("data-slot", "dropdown-menu-content").class(menuPopupClass))
-            .children(
-              ...options.items.flatMap((item) => [
-                item.separatorBefore === true
-                  ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
-                  : null,
-                item.checked === undefined
-                  ? menu
-                      .item({
-                        element: h.div
-                          .key(item.value)
-                          .attr("data-slot", "dropdown-menu-item")
-                          .class(menuItemClass(item.destructive)),
-                        value: item.value,
-                      })
-                      .children(
-                        h.span.class("truncate").children(item.label),
-                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                      )
-                  : menu
-                      .checkboxItem({
-                        element: h.div
-                          .key(item.value)
-                          .attr("data-slot", "dropdown-menu-checkbox-item")
-                          .class(menuItemClass(item.destructive)),
-                        value: item.value,
-                      })
-                      .children(
-                        h.span.class("inline-flex items-center gap-2").children(
-                          h.span.class("inline-flex size-3.5 items-center justify-center").children(
-                            menu
-                              .checkboxItemIndicator({
-                                element: h.span.class("text-brand-text"),
-                                value: item.value,
-                              })
-                              ?.children(icon(h, Check, "size-3.5")) ?? null,
+        menu
+          .positioner(h.div.attr("data-slot", "menu-positioner").class(popoverPositionerClass))
+          ?.children(
+            menu
+              .popup(h.div.attr("data-slot", "dropdown-menu-content").class(menuPopupClass))
+              .children(
+                ...options.items.flatMap((item) => [
+                  item.separatorBefore === true
+                    ? menu.separator(h.div.key(`sep-${item.value}`).class("hairline-t my-1"))
+                    : null,
+                  item.checked === undefined
+                    ? menu
+                        .item({
+                          element: h.div
+                            .key(item.value)
+                            .attr("data-slot", "dropdown-menu-item")
+                            .class(menuItemClass(item.destructive)),
+                          value: item.value,
+                        })
+                        .children(
+                          h.span.class("truncate").children(item.label),
+                          item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
+                        )
+                    : menu
+                        .checkboxItem({
+                          element: h.div
+                            .key(item.value)
+                            .attr("data-slot", "dropdown-menu-checkbox-item")
+                            .class(menuItemClass(item.destructive)),
+                          value: item.value,
+                        })
+                        .children(
+                          h.span.class("inline-flex items-center gap-2").children(
+                            h.span
+                              .class("inline-flex size-3.5 items-center justify-center")
+                              .children(
+                                menu
+                                  .checkboxItemIndicator({
+                                    element: h.span.class("text-brand-text"),
+                                    value: item.value,
+                                  })
+                                  ?.children(icon(h, Check, "size-3.5")) ?? null,
+                              ),
+                            item.label,
                           ),
-                          item.label,
+                          item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
                         ),
-                        item.shortcut !== undefined && uiKbd(h, item.shortcut, "ml-auto"),
-                      ),
-              ]),
-            ),
-        ) ?? null,
+                ]),
+              ),
+          ) ?? null,
       );
     },
   });
@@ -987,7 +998,7 @@ const uiTabs = <Msg, R = never>(
                 .attrs({ "data-slot": "tabs-list", "data-variant": variant })
                 .class(
                   cx(
-                    "group/tabs-list text-muted-foreground inline-flex h-8 w-fit items-center justify-center",
+                    "group/tabs-list text-muted-foreground inline-flex h-8 w-fit max-w-full items-center justify-start overflow-x-auto sm:justify-center",
                     variant === "line"
                       ? "hairline-b gap-1 rounded-none bg-transparent p-0"
                       : "rounded-lg bg-surface-2/60 p-[3px]",
@@ -1147,7 +1158,10 @@ const uiCalendar = <Msg>(
           h.div
             .attr("data-slot", "calendar")
             .class(
-              cx("hairline bg-card w-fit rounded-xl p-3 text-ui tabular-nums", options.className),
+              cx(
+                "hairline bg-card w-fit max-w-full overflow-x-auto rounded-xl p-3 text-ui tabular-nums",
+                options.className,
+              ),
             ),
         )
         .children(
@@ -1212,7 +1226,7 @@ const uiCalendar = <Msg>(
                                 .day({
                                   date,
                                   element: h.button
-                                    .attr("type", "button")
+                                    .attrs({ "data-slot": "calendar-day", type: "button" })
                                     .class(
                                       "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40",
                                     ),
@@ -1354,7 +1368,7 @@ const uiDatePicker = <Msg>(
                                       .day({
                                         date,
                                         element: h.button
-                                          .attr("type", "button")
+                                          .attrs({ "data-slot": "calendar-day", type: "button" })
                                           .class(
                                             "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1",
                                           ),

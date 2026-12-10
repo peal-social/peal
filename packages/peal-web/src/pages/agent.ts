@@ -1281,49 +1281,51 @@ export const AgentPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiSplitPane(h, {
         className: "h-full",
-        detail: h.div.class("flex min-h-0 flex-1 flex-col justify-between px-6 py-5").children(
-          h.div
-            .class(
-              activeChatId === null
-                ? "flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto py-8"
-                : "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1",
-            )
-            .children(
-              model.failure !== null &&
-                commandFailureAlert(h, model.failure.error, {
-                  locale: h.props.locale,
-                  onRetry: (commandId) => AgentMsg.ClickedRetryCommand({ commandId }),
-                  tr,
-                  workspaceId: ws,
-                }),
-              activeChatId === null
-                ? h.div
-                    .class("flex w-full max-w-178 flex-col gap-6")
-                    .children(
-                      h.div
-                        .class("flex flex-col items-center gap-1.5 text-center")
-                        .children(
-                          h.div
-                            .class(
-                              "hairline rounded-card mb-1 inline-grid size-9 place-items-center bg-surface-2/70 shadow-card",
-                            )
-                            .children(icon(h, Bot, "size-4 text-brand")),
-                          h.h2
-                            .class(
-                              "text-[20px] leading-snug font-medium tracking-[-0.16px] text-foreground",
-                            )
-                            .children(tr.t("Agent.welcome")),
-                          h.p
-                            .class("text-[13px] text-ink-tertiary")
-                            .children(tr.t("Agent.welcomeLine")),
-                        ),
-                      composerForm,
-                      starterExamples,
-                    )
-                : renderTranscriptAndApprovals(),
-            ),
-          activeChatId !== null && h.div.class("pt-3").children(composerForm),
-        ),
+        detail: h.div
+          .class("flex min-h-0 flex-1 flex-col justify-between px-4 py-4 sm:px-6 sm:py-5")
+          .children(
+            h.div
+              .class(
+                activeChatId === null
+                  ? "flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto py-8"
+                  : "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1",
+              )
+              .children(
+                model.failure !== null &&
+                  commandFailureAlert(h, model.failure.error, {
+                    locale: h.props.locale,
+                    onRetry: (commandId) => AgentMsg.ClickedRetryCommand({ commandId }),
+                    tr,
+                    workspaceId: ws,
+                  }),
+                activeChatId === null
+                  ? h.div
+                      .class("flex w-full max-w-178 flex-col gap-6")
+                      .children(
+                        h.div
+                          .class("flex flex-col items-center gap-1.5 text-center")
+                          .children(
+                            h.div
+                              .class(
+                                "hairline rounded-card mb-1 inline-grid size-9 place-items-center bg-surface-2/70 shadow-card",
+                              )
+                              .children(icon(h, Bot, "size-4 text-brand")),
+                            h.h2
+                              .class(
+                                "text-[20px] leading-snug font-medium tracking-[-0.16px] text-foreground",
+                              )
+                              .children(tr.t("Agent.welcome")),
+                            h.p
+                              .class("text-[13px] text-ink-tertiary")
+                              .children(tr.t("Agent.welcomeLine")),
+                          ),
+                        composerForm,
+                        starterExamples,
+                      )
+                  : renderTranscriptAndApprovals(),
+              ),
+            activeChatId !== null && h.div.class("pt-3").children(composerForm),
+          ),
         listClassName: "md:w-64",
         list: h.div.class("flex flex-col gap-1.5 p-2.5").children(
           uiSidebarItem(h, {
@@ -1426,12 +1428,11 @@ export const AgentPage = Html.component({
                             ),
                             h.div
                               .class(
-                                "flex shrink-0 items-center gap-0.5 pl-1 opacity-0 transition-opacity duration-150 group-hover/chat:opacity-100 group-focus-within/chat:opacity-100",
+                                "flex shrink-0 items-center gap-0.5 pl-1 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/chat:opacity-100 group-focus-within/chat:opacity-100",
                               )
                               .children(
                                 uiButton(h, {
                                   ariaLabel: tr.t("Agent.menu.star"),
-                                  className: "size-6",
                                   onPress: AgentMsg.ClickedStar({
                                     conversationId: c.conversationId,
                                     starred: !c.starred,
@@ -1447,7 +1448,6 @@ export const AgentPage = Html.component({
                                 ),
                                 uiButton(h, {
                                   ariaLabel: tr.t("Agent.menu.rename"),
-                                  className: "size-6",
                                   onPress: AgentMsg.OpenedRename({
                                     conversationId: c.conversationId,
                                     currentTitle: title,
@@ -1457,7 +1457,6 @@ export const AgentPage = Html.component({
                                 }).children(icon(h, Pencil, "size-3 text-ink-tertiary")),
                                 uiButton(h, {
                                   ariaLabel: tr.t("Agent.menu.delete"),
-                                  className: "size-6",
                                   onPress: AgentMsg.OpenedDeleteConfirm({
                                     conversationId: c.conversationId,
                                   }),

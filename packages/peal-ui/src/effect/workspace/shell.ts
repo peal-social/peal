@@ -39,6 +39,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
     readonly sidebar: View.Input<Msg>;
     readonly mobileSidebar?: View.Input<Msg>;
     readonly sidebarBottom?: View.Input<Msg, R>;
+    readonly mobileSidebarBottom?: View.Input<Msg>;
     readonly actions?: View.Input<Msg, R>;
     readonly main: View.Input<Msg, R>;
     readonly bottomTray?: View.Input<Msg, R>;
@@ -60,10 +61,10 @@ export const uiWorkspaceShell = <Msg, R = never>(
       h.div
         .class(
           cx(
-            "flex min-h-0 flex-1 overflow-hidden pl-2 pr-2 pt-2 gap-0 md:pl-0",
+            "flex min-h-0 flex-1 overflow-hidden gap-0 md:pr-2 md:pt-2",
             options.bottomTray !== undefined || options.sidebarBottom !== undefined
               ? "pb-0"
-              : "pb-2",
+              : "md:pb-2",
           ),
         )
         .children(
@@ -90,9 +91,12 @@ export const uiWorkspaceShell = <Msg, R = never>(
           uiDrawer(h, {
             content: options.mobileOpen
               ? h.div
-                  .class("flex flex-col gap-2")
+                  .class("flex min-h-0 flex-1 flex-col gap-2")
                   .children(options.mobileSidebar ?? options.sidebar)
               : false,
+            ...(options.mobileSidebarBottom !== undefined
+              ? { footer: options.mobileSidebarBottom }
+              : {}),
             key: options.drawerKey,
             onClose: () => options.onCloseMobile,
             open: options.mobileOpen,
@@ -103,19 +107,21 @@ export const uiWorkspaceShell = <Msg, R = never>(
             h.div
               .attr("data-slot", "workspace-panel")
               .class(
-                "hairline flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card md:hairline md:rounded-xl md:shadow-panel",
               )
               .children(
                 h.header
                   .attr("data-slot", "workspace-header")
-                  .class("hairline-b flex h-11 shrink-0 items-center justify-between gap-3 px-3.5")
+                  .class(
+                    "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-2 px-3 md:h-11 md:min-h-11 md:gap-3 md:px-3.5",
+                  )
                   .children(
                     h.div.class("flex min-w-0 items-center gap-1.5").children(
                       uiButton(h, {
                         ariaLabel: options.mobileMenuLabel ?? "Open navigation menu",
                         className: "md:hidden",
                         onPress: options.onOpenMobile,
-                        size: "icon-xs",
+                        size: "icon-sm",
                         variant: "ghost",
                       }).children(icon(h, MenuIcon, "size-4")),
                       options.onToggleCollapsed !== undefined &&
@@ -141,11 +147,13 @@ export const uiWorkspaceShell = <Msg, R = never>(
                               ? h.a
                                   .attr("href", crumb.href)
                                   .class(
-                                    "truncate rounded-md px-1 py-0.5 text-ui font-medium text-ink-tertiary transition-colors duration-150 hover:bg-surface-2 hover:text-foreground",
+                                    "max-w-24 truncate rounded-md px-1 py-0.5 text-ui font-medium text-ink-tertiary transition-colors duration-150 hover:bg-surface-2 hover:text-foreground sm:max-w-none",
                                   )
                                   .children(crumb.label)
                               : h.span
-                                  .class("truncate text-ui font-medium text-ink-tertiary")
+                                  .class(
+                                    "max-w-24 truncate text-ui font-medium text-ink-tertiary sm:max-w-none",
+                                  )
                                   .children(crumb.label),
                             h.span
                               .attr("aria-hidden", "true")
@@ -171,7 +179,9 @@ export const uiWorkspaceShell = <Msg, R = never>(
             options.bottomTray !== undefined &&
               h.div
                 .attr("data-slot", "workspace-bottom-tray")
-                .class("flex h-9 shrink-0 items-center justify-end gap-1 px-1")
+                .class(
+                  "hairline-t flex h-9 shrink-0 items-center justify-end gap-1 px-2 md:border-t-0 md:px-1",
+                )
                 .children(options.bottomTray),
           ),
         ),

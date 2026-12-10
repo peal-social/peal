@@ -1103,6 +1103,7 @@ export const MediaPage = Html.component({
             variant: "pill",
           }),
           h.label
+            .attr("data-slot", "button")
             .class(
               "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-3 text-ui-xs font-medium text-white transition-colors duration-150 hover:bg-brand-hover surface-highlight",
             )
@@ -1222,7 +1223,7 @@ export const MediaPage = Html.component({
           const { items } = value;
 
           if (items.length === 0) {
-            return h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-4 p-6").children(
+            return h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 sm:p-6").children(
               hasFilter
                 ? uiEmptyState(h, {
                     action: uiButton(h, {
@@ -1266,7 +1267,7 @@ export const MediaPage = Html.component({
               }).children(icon(h, Upload, "size-3"), tr.t("Media.uploader.title")),
             );
 
-          return h.div.class("flex min-h-0 flex-1").children(
+          return h.div.class("flex min-h-0 flex-1 flex-col lg:flex-row").children(
             h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
               countLine,
               model.layout === "grid"

@@ -1262,7 +1262,7 @@ export const PostsPage = Html.component({
           }
 
           if (items.length === 0) {
-            return h.div.class("p-6").children(
+            return h.div.class("p-4 sm:p-6").children(
               hasExtraFilter
                 ? uiEmptyState(h, {
                     action: uiButton(h, {
@@ -1351,7 +1351,7 @@ export const PostsPage = Html.component({
 
           return h.div
             .attr("data-list-key", listKey)
-            .class("flex min-h-0 flex-1")
+            .class("flex min-h-0 flex-1 flex-col lg:flex-row")
             .children(
               h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
                 uiDataList(h, {
@@ -1471,7 +1471,7 @@ export const PostsPage = Html.component({
                               )
                               .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
                               .class(
-                                "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
+                                "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
                               )
                               .children(icon(h, ExternalLink, "size-3")),
                           ],

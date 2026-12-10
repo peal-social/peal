@@ -2,7 +2,7 @@ import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide";
+import { LoaderCircle, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
@@ -339,7 +339,7 @@ export const ChannelsPage = Html.component({
           variant: "brand",
         }).children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
       }),
-      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-6").children(
+      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
         model.failure !== null &&
           commandFailureAlert(h, model.failure, {
             locale: h.props.locale,
@@ -437,7 +437,7 @@ export const ChannelsPage = Html.component({
                       return h.div
                         .key(acc.socialAccountId)
                         .class(
-                          "flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-surface-2/60",
+                          "flex flex-col gap-3 px-4 py-3 transition-colors duration-150 hover:bg-surface-2/60 sm:flex-row sm:items-center sm:justify-between",
                         )
                         .children(
                           h.div
@@ -468,21 +468,17 @@ export const ChannelsPage = Html.component({
                                   .class("truncate text-ui-xs text-ink-tertiary")
                                   .children(acc.handle),
                             ),
-                          h.div.class("flex shrink-0 items-center gap-1.5").children(
+                          h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
                             !isPending &&
-                              h.a
-                                .attr("href", reconnectHref)
-                                .attr(
-                                  "aria-label",
-                                  `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
-                                )
-                                .class(
-                                  "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2/70 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
-                                )
-                                .children(
-                                  icon(h, RefreshCw, "size-3"),
-                                  tr.t("ChannelsPage.reconnect"),
-                                ),
+                              uiLinkButton(h, {
+                                ariaLabel: `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
+                                href: reconnectHref,
+                                size: "xs",
+                                variant: "outline",
+                              }).children(
+                                icon(h, RefreshCw, "size-3"),
+                                tr.t("ChannelsPage.reconnect"),
+                              ),
                             uiButton(h, {
                               ariaLabel: tr.t("ChannelsPage.rename.account", {
                                 handle: acc.handle,
@@ -655,7 +651,7 @@ const navigateChannelExternalCmd = Command.make(
     }),
 );
 
-const loadConnectablesCmd = Command.make(
+export const loadConnectablesCmd = Command.make(
   "NewChannel/LoadConnectables",
   { args: Schema.Struct({ locale: Schema.Literals(["en", "fr"]) }) },
   ({ locale }) => {
@@ -737,6 +733,10 @@ const connectButtonLabel = (
     return tr.t("InstagramChannels.connect", { connection: login });
   }
 
+  if (platform === "linkedin" && login !== null) {
+    return tr.t("LinkedInChannels.connect", { connection: login });
+  }
+
   if (platform === "facebook" || platform === "instagram" || platform === "threads") {
     return tr.t("MetaChannels.connect", { platform });
   }
@@ -748,6 +748,37 @@ const connectButtonLabel = (
   return tr.t("ChannelsPage.catalogue.connect", {
     platform: tr.t("ChannelsPage.platform", { platform }),
   });
+};
+
+const connectingButtonLabel = (
+  tr: ReturnType<typeof createTranslator>,
+  platform: ChannelPlatform,
+): string => {
+  if (platform === "linkedin") {
+    return tr.t("LinkedInChannels.connecting");
+  }
+
+  if (platform === "instagram") {
+    return tr.t("InstagramChannels.connecting");
+  }
+
+  return tr.t("PlatformConnect.connecting");
+};
+
+const loginCardDescription = (
+  tr: ReturnType<typeof createTranslator>,
+  platform: ChannelPlatform,
+  login: string,
+): string | null => {
+  if (platform === "instagram") {
+    return tr.t("InstagramChannels.description", { connection: login });
+  }
+
+  if (platform === "linkedin") {
+    return tr.t("LinkedInChannels.description", { connection: login });
+  }
+
+  return null;
 };
 
 const connectPlatformDescription = (
@@ -887,6 +918,7 @@ const NewChannelSecretForm = Html.component({
               type: "submit",
               variant: "brand",
             }).children(
+              model.connecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
               model.connecting
                 ? tr.t("ChannelsPage.connecting")
                 : tr.t("ChannelsPage.catalogue.connect", {
@@ -904,7 +936,7 @@ export const NewChannelPage = Html.component({
   model: Schema.Struct({
     connectables: Schema.Array(ConnectableSchema),
     connectablesLoaded: Schema.Boolean,
-    connecting: Schema.Boolean,
+    connectingLogin: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
     query: Schema.String,
     server: Schema.String,
@@ -921,7 +953,7 @@ export const NewChannelPage = Html.component({
     $.set({
       connectables: [],
       connectablesLoaded: false,
-      connecting: false,
+      connectingLogin: null,
       error: null,
       query: "",
       server: "",
@@ -930,11 +962,11 @@ export const NewChannelPage = Html.component({
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
     ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
     ClickedOAuthConnect: ($, { login }) => {
-      if ($.model.connecting || $.props.platform === null) {
+      if ($.model.connectingLogin !== null || $.props.platform === null) {
         return $.model;
       }
 
-      return $.evolve({ connecting: true, error: null }).run(
+      return $.evolve({ connectingLogin: login ?? "", error: null }).run(
         StartChannelConnectCommand.make({
           locale: $.props.locale,
           login,
@@ -956,7 +988,7 @@ export const NewChannelPage = Html.component({
       $.evolve({ connectables, connectablesLoaded: true }),
     ConnectFailed: ($, { message }) =>
       $.evolve({
-        connecting: message === "",
+        connectingLogin: null,
         error: message === "" ? null : message,
       }),
     RedirectReady: ($, { url }) =>
@@ -971,7 +1003,7 @@ export const NewChannelPage = Html.component({
       );
 
       if (Option.isNone(parsedPlatform)) {
-        return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
+        return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-4 sm:p-6").children(
           uiAlert(h, {
             description: tr.t("ChannelsPage.catalogue.unknown"),
             variant: "destructive",
@@ -985,15 +1017,14 @@ export const NewChannelPage = Html.component({
       const logins = connectable?.logins ?? [];
       const isSecret = connectable?.signIn === "secret";
       const needsServer = connectable?.server === true;
+      const isConnecting = model.connectingLogin !== null;
 
-      return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
+      return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-4 sm:p-6").children(
         h.div
           .class("flex items-center gap-2.5")
           .children(
             platformMark(h, platform, "size-6 shrink-0"),
-            h.h2
-              .class("text-base font-semibold capitalize text-foreground")
-              .children(h.props.platform),
+            h.h2.class("text-base font-semibold text-foreground").children(platformDisplayName),
           ),
         h.p
           .class("text-sm text-muted-foreground")
@@ -1038,45 +1069,48 @@ export const NewChannelPage = Html.component({
                 ),
               logins.length > 1
                 ? h.div.class("flex flex-col gap-3").children(
-                    ...logins.map((login) =>
-                      h.div
+                    ...logins.map((login) => {
+                      const description = loginCardDescription(tr, platform, login);
+                      const isThisConnecting = model.connectingLogin === login;
+
+                      return h.div
                         .key(login)
                         .class(
-                          "hairline rounded-card flex flex-col gap-2 bg-surface-2/45 p-4 shadow-card",
+                          "hairline rounded-card flex flex-col gap-2.5 bg-surface-2/45 p-4 shadow-card",
                         )
                         .children(
-                          platform === "instagram" &&
+                          description !== null &&
                             h.p
-                              .class("text-xs text-muted-foreground")
-                              .children(
-                                tr.t("InstagramChannels.description", { connection: login }),
-                              ),
+                              .class("text-xs leading-relaxed text-muted-foreground")
+                              .children(description),
                           h.div.children(
                             uiButton(h, {
                               className: "rounded-full",
-                              disabled: model.connecting,
+                              disabled: isConnecting,
                               onPress: NewChannelMsg.ClickedOAuthConnect({ login }),
                               size: "sm",
                               variant: "brand",
                             }).children(
-                              model.connecting
-                                ? tr.t("PlatformConnect.connecting")
+                              isThisConnecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
+                              isThisConnecting
+                                ? connectingButtonLabel(tr, platform)
                                 : connectButtonLabel(tr, platform, login, true),
                             ),
                           ),
-                        ),
-                    ),
+                        );
+                    }),
                   )
                 : h.div.children(
                     uiButton(h, {
                       className: "rounded-full",
-                      disabled: model.connecting,
+                      disabled: isConnecting,
                       onPress: NewChannelMsg.ClickedOAuthConnect({ login: logins[0] ?? null }),
                       size: "sm",
                       variant: "brand",
                     }).children(
-                      model.connecting
-                        ? tr.t("PlatformConnect.connecting")
+                      isConnecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
+                      isConnecting
+                        ? connectingButtonLabel(tr, platform)
                         : connectButtonLabel(tr, platform, logins[0] ?? null, false),
                     ),
                   ),
@@ -1099,10 +1133,10 @@ export const NewChannelPage = Html.component({
             );
           });
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
+    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
       uiInput(h, {
         ariaLabel: tr.t("ChannelsPage.catalogue.search"),
-        className: "max-w-xs",
+        className: "w-full sm:max-w-xs",
         onUpdate: (value) => NewChannelMsg.ChangedQuery({ value }),
         placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
         size: "search",
@@ -1126,12 +1160,15 @@ export const NewChannelPage = Html.component({
                   localizePath(`/${h.props.workspaceId}/channels/new/${p.id}`, h.props.locale),
                 )
                 .class(
-                  "hairline rounded-card flex items-center justify-between gap-2 bg-surface-2/45 px-4 py-3 text-ui font-medium text-foreground shadow-card transition-colors duration-150 hover:bg-surface-2/75",
+                  "hairline rounded-card flex min-h-12 flex-wrap items-center justify-between gap-2 bg-surface-2/45 px-4 py-3 text-ui font-medium text-foreground shadow-card transition-colors duration-150 hover:bg-surface-2/75",
                 )
                 .children(
                   h.span
-                    .class("inline-flex items-center gap-2.5")
-                    .children(platformMark(h, p.id, "size-4 shrink-0"), label),
+                    .class("inline-flex min-w-0 items-center gap-2.5")
+                    .children(
+                      platformMark(h, p.id, "size-4 shrink-0"),
+                      h.span.class("truncate").children(label),
+                    ),
                   uiBadge(
                     h,
                     tr.t("ChannelsPage.catalogue.connect", { platform: label }),

@@ -16,17 +16,21 @@ export const uiViewBar = <Msg, R = never>(
   },
 ) =>
   h.div
-    .attr("data-slot", "view-bar")
+    .attrs({ "data-hide-scrollbar": "", "data-slot": "view-bar" })
     .class(
       cx(
-        "flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto px-3.5",
+        "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-1.5 md:h-11 md:flex-nowrap md:overflow-x-auto md:px-3.5 md:py-0",
         options.bordered === true && "hairline-b",
         options.className,
       ),
     )
     .children(
       options.left !== undefined &&
-        h.div.class("flex shrink-0 items-center gap-1.5").children(options.left),
+        h.div
+          .class("flex min-w-0 flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap")
+          .children(options.left),
       options.right !== undefined &&
-        h.div.class("flex shrink-0 items-center gap-1.5").children(options.right),
+        h.div
+          .class("flex shrink-0 flex-wrap items-center gap-1.5 md:flex-nowrap")
+          .children(options.right),
     );

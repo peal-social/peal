@@ -688,6 +688,7 @@ const ContractPage = Html.component({
     receivedAt: Schema.NullOr(Schema.String),
     step: Schema.Literals(["form", "summary", "done"]),
     submitting: Schema.Boolean,
+    submittingWorkspaceId: Schema.NullOr(Schema.String),
   }),
   name: "ContractPage",
   props: Schema.Struct({
@@ -709,6 +710,7 @@ const ContractPage = Html.component({
       receivedAt: null,
       step: "form" as const,
       submitting: false,
+      submittingWorkspaceId: null,
     };
 
     if ($.props.kind === "request") {
@@ -729,7 +731,7 @@ const ContractPage = Html.component({
     ClickedConfirmContract: ($, { workspaceId }) =>
       $.model.submitting || $.props.token === null
         ? $.model
-        : $.evolve({ errorKey: null, submitting: true }).run(
+        : $.evolve({ errorKey: null, submitting: true, submittingWorkspaceId: workspaceId }).run(
             confirmContractTokenCmd.make({ token: $.props.token, workspaceId }),
           ),
     ClickedContinue: ($) => {
@@ -750,8 +752,10 @@ const ContractPage = Html.component({
         errorKey: null,
         step: "done" as const,
         submitting: false,
+        submittingWorkspaceId: null,
       }),
-    Failed: ($, { errorKey }) => $.evolve({ errorKey, submitting: false }),
+    Failed: ($, { errorKey }) =>
+      $.evolve({ errorKey, submitting: false, submittingWorkspaceId: null }),
     LoadedEnabled: ($, { enabled }) => $.evolve({ enabled }),
     LoadedPreview: ($, preview) => $.evolve({ errorKey: null, preview }),
     Sent: ($, { receivedAt }) =>
@@ -812,15 +816,19 @@ const ContractPage = Html.component({
                         ...model.preview.contracts.map((c) =>
                           h.div
                             .key(c.workspaceId)
-                            .class("flex min-h-15 items-center justify-between gap-3 px-4 py-3")
+                            .class(
+                              "flex min-h-15 flex-wrap items-center justify-between gap-3 px-4 py-3",
+                            )
                             .children(
-                              h.span.class("text-ui font-medium text-foreground").children(
-                                tr.t("Contract.confirmation.contract", {
-                                  plan: tr.t("Billing.plan", { plan: c.plan }),
-                                  trial: "false",
-                                  workspace: c.workspaceName,
-                                }),
-                              ),
+                              h.span
+                                .class("min-w-0 flex-1 text-ui font-medium text-foreground")
+                                .children(
+                                  tr.t("Contract.confirmation.contract", {
+                                    plan: tr.t("Billing.plan", { plan: c.plan }),
+                                    trial: "false",
+                                    workspace: c.workspaceName,
+                                  }),
+                                ),
                               uiButton(h, {
                                 disabled: model.submitting,
                                 onPress: ContractPageMsg.ClickedConfirmContract({
@@ -829,7 +837,7 @@ const ContractPage = Html.component({
                                 size: "sm",
                                 variant: "brand",
                               }).children(
-                                model.submitting
+                                model.submittingWorkspaceId === c.workspaceId
                                   ? tr.t("Contract.confirmation.applying")
                                   : tr.t("Contract.confirmation.apply", {
                                       kind: model.preview?.kind ?? "cancellation",
