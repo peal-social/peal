@@ -3,12 +3,14 @@ import * as DateTime from "effect/DateTime";
 import { type CustomerState, initialCustomer } from "../src/Customer/CustomerState.ts";
 import {
   billedAsOf,
+  billsMeter,
   billsUsage,
   entitlementOf,
   planOf,
   standingOf,
 } from "../src/Customer/Entitlements.ts";
 import type { Subscription } from "../src/Customer/Subscription.ts";
+import { Meter, isExternalPartnerMeter } from "../src/Meter.ts";
 import { chargeOf, type MeterTerms } from "../src/RateCard.ts";
 
 // The functions the billing proofs take as opaque, held to what the proofs
@@ -51,6 +53,12 @@ describe("the parts of an entitlement", () => {
       expect(planOf(customer)).toBe(entitlement.plan);
       expect(billsUsage(customer)).toBe(entitlement.billedAs !== undefined);
       expect(billedAsOf(customer)).toBe(entitlement.billedAs ?? "");
+      for (const meter of Meter.literals) {
+        expect(billsMeter(customer, meter)).toBe(entitlement.billedAs !== undefined);
+        expect(billsMeter({ ...customer, limitOverride: true }, meter)).toBe(
+          entitlement.billedAs !== undefined && isExternalPartnerMeter(meter),
+        );
+      }
     }
   });
 });

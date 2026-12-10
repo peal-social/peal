@@ -71,10 +71,12 @@ export const billsUsage = (customer: CustomerState): boolean =>
 /**
  * Whether `meter` is billed to the payment provider for this customer: under a
  * staff limit override only external-partner meters (X, Peal's hosted assistant)
- * remain billable.
+ * remain billable. Calls `entitlementOf` directly so the prover treats it as
+ * one pure boolean (tested in `test/Entitlements.test.ts`).
  */
 export const billsMeter = (customer: CustomerState, meter: Meter): boolean =>
-  billsUsage(customer) && (customer.limitOverride !== true || isExternalPartnerMeter(meter));
+  entitlementOf(customer).billedAs !== undefined &&
+  (customer.limitOverride !== true || isExternalPartnerMeter(meter));
 
 /** The customer's id at the payment provider, for one that `billsUsage`; empty otherwise. */
 export const billedAsOf = (customer: CustomerState): string =>
