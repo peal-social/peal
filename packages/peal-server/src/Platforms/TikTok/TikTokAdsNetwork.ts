@@ -199,11 +199,6 @@ const runSdkWrite = <A, E>(
 const formatDateTime = (dt: DateTime.Utc): string =>
   DateTime.formatIso(dt).replace("T", " ").slice(0, 19);
 
-const todayStr = (): string => new Date().toISOString().slice(0, 10);
-
-const daysAgoStr = (days: number): string =>
-  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-
 const md5Hex = (data: Uint8Array): Effect.Effect<string> =>
   Effect.flatMap(Digest.Digest, (d) => d.digestHex(Digest.md5, data)).pipe(
     Effect.provide(Digest.layerWebCrypto),
@@ -1322,23 +1317,26 @@ export const makeTikTokAdsAdapter = (
       ),
 
     getTrackingTagStats: ({ token, networkAccountId, tagId }) =>
-      runSdkRead(
-        http,
-        token,
-        TikTokBusiness.pixelEventStats({
-          advertiser_id: rawAdvertiserId(networkAccountId),
-          pixel_ids: [tagId],
-          date_range: { start_date: daysAgoStr(7), end_date: todayStr() },
-        }),
-      ).pipe(
-        Effect.map((res) =>
-          asArray(asRecord(res.data)["list"]).map((row): ManagedTrackingTagStat => ({
-            event: strOf(row["event_type"], "PageView"),
-            count: Math.round(numOf(row["total_count"])),
-            period: "last_7d",
-          })),
-        ),
-      ),
+      Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const res = yield* runSdkRead(
+          http,
+          token,
+          TikTokBusiness.pixelEventStats({
+            advertiser_id: rawAdvertiserId(networkAccountId),
+            pixel_ids: [tagId],
+            date_range: {
+              start_date: DateTime.formatIsoDateUtc(DateTime.subtract(now, { days: 7 })),
+              end_date: DateTime.formatIsoDateUtc(now),
+            },
+          }),
+        );
+        return asArray(asRecord(res.data)["list"]).map((row): ManagedTrackingTagStat => ({
+          event: strOf(row["event_type"], "PageView"),
+          count: Math.round(numOf(row["total_count"])),
+          period: "last_7d",
+        }));
+      }),
 
     sendConversionEvents: ({ token, tagId, testEventCode, events }) =>
       callApiJsonRead("POST", "/event/track/", token, {

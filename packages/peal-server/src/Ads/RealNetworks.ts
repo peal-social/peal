@@ -23,9 +23,7 @@ import { type NetworkAdapter, NetworkAdapters } from "./NetworkAdapter.ts";
 export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = Layer.effect(
   NetworkAdapters,
   Effect.gen(function* () {
-    const adapters: Partial<Record<Network, NetworkAdapter>> = yield* Effect.all({
-      // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
-    });
+    const adapters: Partial<Record<Network, NetworkAdapter>> = {};
     // Google Ads, read only, where its client is set.
     Object.assign(adapters, yield* googleNetworks);
     // Meta's, where the operator offers it and the main app is set.
