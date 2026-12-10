@@ -33,6 +33,7 @@ import { MessagesGroup } from "./MessagesGroup.ts";
 import { OAuthAppsGroup } from "./OAuthAppsGroup.ts";
 import { foldAnnotationMembers, plainNonEmptyArrays } from "./OpenApiShape.ts";
 import { applyNumericLimitSchemas } from "./Page.ts";
+import { PartnerWorkspacesGroup } from "./PartnerWorkspacesGroup.ts";
 import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { RecyclingGroup } from "./RecyclingGroup.ts";
 import { applyReplayExceptions } from "./Replay.ts";
@@ -59,6 +60,7 @@ import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
  */
 const PublicApiBase = HttpApi.make("PealPublic")
   .add(WorkspaceGroup)
+  .add(PartnerWorkspacesGroup)
   .add(SocialAccountsGroup)
   .add(LookupsGroup)
   .add(ConnectGroup)

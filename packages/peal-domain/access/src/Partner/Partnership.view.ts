@@ -22,6 +22,7 @@ export const PartnershipState = Schema.Union([
     logoUrl: Schema.NullOr(Schema.String),
     accentColor: Schema.NullOr(Schema.String),
     returnOrigins: Schema.Array(Schema.String),
+    connectOrigin: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     customers: Schema.Record(Schema.String, Customer),
   }),
   Schema.TaggedStruct("Closed", {}),
@@ -63,6 +64,7 @@ export class Partnership extends Domain.View(
           logoUrl: e.logoUrl,
           accentColor: e.accentColor,
           returnOrigins: e.returnOrigins,
+          ...(e.connectOrigin === undefined ? {} : { connectOrigin: e.connectOrigin }),
         })),
       PartnerClosed: () => ({ _tag: "Closed" as const }),
       CustomerAdded: (v, e, { at }) =>

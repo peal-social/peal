@@ -472,8 +472,9 @@ export const hostPeal = <RP = never, RS = never>(
     sharedWithEvents,
     Layer.mergeAll(sharedWithEvents, webhooksTelling.port),
   );
-  const webhooksClient = Layer.merge(
+  const webhooksClient = Layer.mergeAll(
     webhooksApis.internal.layerClientInProcess.pipe(Layer.provide(webhooks)),
+    accessReads,
     productAnalyticsLayer,
   );
 
@@ -747,7 +748,9 @@ export const hostPeal = <RP = never, RS = never>(
     fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(mediaClient, shared))),
   );
 
-  const connectFlow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, oauthApps)));
+  const connectFlow = ConnectFlowLive.pipe(
+    Layer.provide(Layer.mergeAll(shared, vault, oauthApps, accessReads)),
+  );
   const externalSync = ExternalSyncLive.pipe(
     Layer.provide(
       Layer.mergeAll(

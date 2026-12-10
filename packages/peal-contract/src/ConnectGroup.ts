@@ -79,7 +79,19 @@ export const StartConnectSchema = Schema.Struct({
   redirectUrl: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).annotate({
       description:
-        "Custom OAuth callback URL your app will handle. Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Defaults to the BYO app's redirect URI or Peal's hosted callback URL.",
+        "Custom OAuth callback URL your app will handle directly (requires a BYO OAuth app whose developer portal whitelists this URL). Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Cannot be combined with `returnUrl`.",
+    }),
+  ),
+  returnUrl: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)).annotate({
+      description:
+        "HTTPS URL on one of your partner account's registered return origins. When set, Peal brokers the OAuth callback on its own whitelisted callback URL (no BYO OAuth app required), connects the account, and redirects the browser back here with `?status=connected&platform=...&accountIds=...` (or `?status=choose&platform=...&selection=...` when `headless: true`, or `?status=error&platform=...&reason=...`). Cannot be combined with `redirectUrl`.",
+    }),
+  ),
+  headless: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "When `returnUrl` is set and OAuth authorizes multiple pages or accounts, `true` redirects straight to `returnUrl` with `?status=choose&selection=...` so your own UI fetches options from `GET /api/v1/connect/{platform}/selections/{selection}` and submits them to `POST /api/v1/connect/{platform}/accounts`. When `false` (default), Peal renders a partner-branded page picker before redirecting back.",
     }),
   ),
   scopes: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)))
@@ -188,6 +200,21 @@ export const ConnectedAccountSchema = Schema.Struct({
   displayName: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "ConnectedAccount" });
 
+export const ConnectSelectionOptionSchema = Schema.Struct({
+  platformAccountId: Schema.String,
+  handle: Schema.String,
+  displayName: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ConnectSelectionOption" });
+
+export const ConnectSelectionSchema = Schema.Struct({
+  selection: Schema.String.annotate({
+    description: "Opaque selection token to submit to `POST /api/v1/connect/{platform}/accounts`.",
+  }),
+  platform: Schema.String,
+  expiresAt: Schema.DateTimeUtc,
+  options: Schema.Array(ConnectSelectionOptionSchema),
+}).annotate({ identifier: "ConnectSelection" });
+
 export const ConnectOutcomeSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("connected"),
@@ -201,17 +228,12 @@ export const ConnectOutcomeSchema = Schema.Union([
         "Opaque selection token to submit to `POST /api/v1/connect/{platform}/accounts`.",
     }),
     expiresAt: Schema.DateTimeUtc,
-    options: Schema.Array(
-      Schema.Struct({
-        platformAccountId: Schema.String,
-        handle: Schema.String,
-        displayName: Schema.NullOr(Schema.String),
-      }),
-    ),
+    options: Schema.Array(ConnectSelectionOptionSchema),
   }),
 ]).annotate({ identifier: "ConnectOutcome" });
 
 const platformParam = { platform: Schema.String };
+const selectionParams = { platform: Schema.String, selection: Schema.String };
 const connectErrors = [
   ...workspaceErrors,
   PlatformNotSupported,
@@ -285,6 +307,20 @@ export class ConnectGroup extends HttpApiGroup.make("connect")
       .annotateMerge(
         notReplayed("runsAgain", "Its answer may hold a selection token, which works once."),
       ),
+  )
+  .add(
+    HttpApiEndpoint.get("getSelection", "/:platform/selections/:selection", {
+      headers: workspaceHeaders,
+      params: selectionParams,
+      success: ConnectSelectionSchema,
+      error: [...workspaceErrors, PlatformNotSupported, ConnectFailed],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Read pending accounts for a headless connect selection",
+        description:
+          "Returns the selectable pages or accounts for a `selection` token returned after a headless brokered OAuth redirect (`returnUrl` + `headless: true`). Scoped strictly to the workspace that started the connection. Submit the user's pick to `POST /api/v1/connect/{platform}/accounts`. Needs social-accounts:connect.",
+      }),
+    ),
   )
   .add(
     HttpApiEndpoint.post("choose", "/:platform/accounts", {

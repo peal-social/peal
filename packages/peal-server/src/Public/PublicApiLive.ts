@@ -34,6 +34,7 @@ import { MentionsGroupLive } from "./MentionsGroupLive.ts";
 import { MessagesGroupLive } from "./MessagesGroupLive.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
 import { OAuthAppsGroupLive } from "./OAuthAppsGroupLive.ts";
+import { PartnerWorkspacesGroupLive } from "./PartnerWorkspacesGroupLive.ts";
 import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
 import { RecyclingGroupLive } from "./RecyclingGroupLive.ts";
 import { ReviewsGroupLive } from "./ReviewsGroupLive.ts";
@@ -49,6 +50,7 @@ import { UsageGroupLive, WorkspaceGroupLive } from "./WorkspaceGroupsLive.ts";
 /** Every group of the public API, with the middlewares it declares. */
 export const PublicGroupsLive = Layer.mergeAll(
   WorkspaceGroupLive,
+  PartnerWorkspacesGroupLive,
   SocialAccountsGroupLive,
   LookupsGroupLive,
   ConnectGroupLive,

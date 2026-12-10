@@ -21,6 +21,7 @@ import { DropKey } from "./Key/DropKey.rewrite.ts";
 import { Issuance } from "./Key/Issuance.decision.ts";
 import { Key } from "./Key/Key.aggregate.ts";
 import { Keys, KeysLive } from "./Key/Keys.view.ts";
+import { ConnectDomain } from "./Partner/ConnectDomain.view.ts";
 import { Offboarding, OffboardingLive } from "./Partner/Offboarding.policy.ts";
 import { Onboarding } from "./Partner/Onboarding.decision.ts";
 import { Partner } from "./Partner/Partner.aggregate.ts";
@@ -83,6 +84,7 @@ export class Access extends Domain.Model(
       Partnership,
       PartnerKeys,
       PartnerBearer,
+      ConnectDomain,
     ],
     policies: [Inviting, Lapsing, Erasing, Closing, Offboarding],
     queries: [

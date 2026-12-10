@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { statusAfter } from "../src/Delivery/Attempt.ts";
 import { DeliveryCreated } from "../src/Delivery/CreateDelivery.command.ts";
 import {
@@ -22,7 +23,7 @@ import {
 import { SecretRotated } from "../src/Endpoint/RotateSecret.command.ts";
 import { EndpointUpdated } from "../src/Endpoint/UpdateEndpoint.command.ts";
 import { bodyOf as writeBody, type Published } from "../src/Event/Body.ts";
-import { EventPublished } from "../src/Event/PublishEvent.command.ts";
+import { EventPublished, PublishEvent } from "../src/Event/PublishEvent.command.ts";
 import { NotConfigured, type Outcome, Receivers } from "../src/Receivers.external.ts";
 import { headers1, told as warned } from "./fixtures.ts";
 import {
@@ -146,6 +147,67 @@ describe("publishing an event", () => {
       Story.when(publish()),
       Story.then(event1),
     ),
+  );
+
+  it.effect(
+    "a partner fan-out event delivers customer workspaceId and workspaceExternalId to the partner home endpoint",
+    () => {
+      const customerWs = WorkspaceId.make("ws-customer-42");
+      const partnerBody = bodyOf({
+        eventId: evt1,
+        workspaceId: customerWs,
+        workspaceExternalId: "ext-customer-42",
+        occurredAt: at(t0),
+        payload: published,
+        sample: false,
+      });
+      return story(
+        ...registered(),
+        Story.clock(t0),
+        Story.when(
+          PublishEvent.make({
+            eventId: evt1,
+            workspaceId: ws,
+            sourceWorkspaceId: customerWs,
+            workspaceExternalId: "ext-customer-42",
+            occurredAt: at(t0),
+            resourceId: postId,
+            socialAccountIds: null,
+            payload: published,
+          }),
+        ),
+        Story.then(
+          event1,
+          EventPublished.make({
+            workspaceId: ws,
+            sourceWorkspaceId: customerWs,
+            workspaceExternalId: "ext-customer-42",
+            occurredAt: at(t0),
+            resourceId: postId,
+            payload: published,
+            sample: false,
+            endpointIds: [ep1],
+          }),
+        ),
+        Story.then(delivery1, created),
+        Story.call(Receivers.send, {
+          endpointId: ep1,
+          url: url1,
+          eventId: evt1,
+          body: partnerBody,
+          secret: { current: secret1, previous: null },
+          headerSetId: null,
+        }),
+        Story.succeed(Receivers.send, { at: at(t0), durationMs: 90, outcome: answered(204) }),
+        Story.then(
+          delivery1,
+          AttemptRecorded.make({
+            attempt: { run: 1, number: 1, at: at(t0), durationMs: 90, outcome: answered(204) },
+            status: statusAfter(1, at(t0), answered(204)),
+          }),
+        ),
+      );
+    },
   );
 });
 

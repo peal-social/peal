@@ -12,6 +12,24 @@ actions:
         - label: TypeScript SDK
           lang: typescript
           source: "import { createPeal } from \"@peal-social/sdk\";\n\nconst peal = createPeal();\n\nconst { data, error } = await peal.workspace.members();\n\nif (error !== undefined) {\n  throw error;\n}\n\nconsole.log(data);\n"
+  - target: "$.paths['/api/v1/partner/workspaces'].get"
+    update:
+      x-codeSamples:
+        - label: TypeScript SDK
+          lang: typescript
+          source: "import { createPeal } from \"@peal-social/sdk\";\n\nconst peal = createPeal();\n\nconst { data, error } = await peal.partnerWorkspaces.list();\n\nif (error !== undefined) {\n  throw error;\n}\n\nconsole.log(data);\n"
+  - target: "$.paths['/api/v1/partner/workspaces'].post"
+    update:
+      x-codeSamples:
+        - label: TypeScript SDK
+          lang: typescript
+          source: "import { createPeal } from \"@peal-social/sdk\";\n\nconst peal = createPeal();\n\nconst { data, error } = await peal.partnerWorkspaces.create({\n  body: {\n    name: \"example\",\n  },\n});\n\nif (error !== undefined) {\n  throw error;\n}\n\nconsole.log(data);\n"
+  - target: "$.paths['/api/v1/partner/workspaces/{workspaceId}'].delete"
+    update:
+      x-codeSamples:
+        - label: TypeScript SDK
+          lang: typescript
+          source: "import { createPeal } from \"@peal-social/sdk\";\n\nconst peal = createPeal();\n\nconst { data, error } = await peal.partnerWorkspaces.remove({\n  path: {\n    workspaceId: \"0190f3a0-0000-7000-8000-000000000001\",\n  },\n});\n\nif (error !== undefined) {\n  throw error;\n}\n\nconsole.log(data);\n"
   - target: "$.paths['/api/v1/social-accounts'].get"
     update:
       x-codeSamples:
@@ -138,6 +156,12 @@ actions:
         - label: TypeScript SDK
           lang: typescript
           source: "import { createPeal } from \"@peal-social/sdk\";\n\nconst peal = createPeal();\n\nconst { data, error } = await peal.connect.callback({\n  path: {\n    platform: \"example\",\n  },\n  body: {\n    state: \"example\",\n  },\n});\n\nif (error !== undefined) {\n  throw error;\n}\n\nconsole.log(data);\n"
+  - target: "$.paths['/api/v1/connect/{platform}/selections/{selection}'].get"
+    update:
+      x-codeSamples:
+        - label: TypeScript SDK
+          lang: typescript
+          source: "import { createPeal } from \"@peal-social/sdk\";\n\nconst peal = createPeal();\n\nconst { data, error } = await peal.connect.getSelection({\n  path: {\n    platform: \"example\",\n    selection: \"example\",\n  },\n});\n\nif (error !== undefined) {\n  throw error;\n}\n\nconsole.log(data);\n"
   - target: "$.paths['/api/v1/connect/{platform}/accounts'].post"
     update:
       x-codeSamples:

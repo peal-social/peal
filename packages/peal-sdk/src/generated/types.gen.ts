@@ -12398,11 +12398,13 @@ export type ConnectOutcome = {
      */
     selection: string;
     expiresAt: string;
-    options: Array<{
-        platformAccountId: string;
-        handle: string;
-        displayName: string | null;
-    }>;
+    options: Array<ConnectSelectionOption>;
+};
+
+export type ConnectSelectionOption = {
+    platformAccountId: string;
+    handle: string;
+    displayName: string | null;
 };
 
 export type ConnectedAccount = {
@@ -12445,6 +12447,16 @@ export type ConnectChoose = {
     picked: Array<string>;
 };
 
+export type ConnectSelection = {
+    /**
+     * Opaque selection token to submit to `POST /api/v1/connect/{platform}/accounts`.
+     */
+    selection: string;
+    platform: string;
+    expiresAt: string;
+    options: Array<ConnectSelectionOption>;
+};
+
 export type ConnectCallback = {
     /**
      * OAuth `state` parameter returned to your callback URL.
@@ -12478,9 +12490,17 @@ export type StartedConnect = {
 
 export type StartConnect = {
     /**
-     * Custom OAuth callback URL your app will handle. Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Defaults to the BYO app's redirect URI or Peal's hosted callback URL.
+     * Custom OAuth callback URL your app will handle directly (requires a BYO OAuth app whose developer portal whitelists this URL). Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Cannot be combined with `returnUrl`.
      */
     redirectUrl?: string;
+    /**
+     * HTTPS URL on one of your partner account's registered return origins. When set, Peal brokers the OAuth callback on its own whitelisted callback URL (no BYO OAuth app required), connects the account, and redirects the browser back here with `?status=connected&platform=...&accountIds=...` (or `?status=choose&platform=...&selection=...` when `headless: true`, or `?status=error&platform=...&reason=...`). Cannot be combined with `redirectUrl`.
+     */
+    returnUrl?: string;
+    /**
+     * When `returnUrl` is set and OAuth authorizes multiple pages or accounts, `true` redirects straight to `returnUrl` with `?status=choose&selection=...` so your own UI fetches options from `GET /api/v1/connect/{platform}/selections/{selection}` and submits them to `POST /api/v1/connect/{platform}/accounts`. When `false` (default), Peal renders a partner-branded page picker before redirecting back.
+     */
+    headless?: boolean;
     /**
      * Optional custom OAuth scopes to request instead of the platform defaults.
      */
@@ -12924,6 +12944,72 @@ export type SocialAccount = {
     status: SocialAccountStatus;
 };
 
+export type CustomerWorkspaceNotFound = {
+    _tag: 'CustomerWorkspaceNotFound';
+    code: 'customer_workspace_not_found';
+    message: string;
+    requestId: string;
+    workspaceId?: string;
+};
+
+export type OffboardPartnerWorkspace = {
+    id: string;
+    /**
+     * True once offboarding has been accepted and workspace erasure has started.
+     */
+    offboarding: boolean;
+};
+
+export type SlugInUse = {
+    _tag: 'SlugInUse';
+    code: 'slug_in_use';
+    message: string;
+    requestId: string;
+};
+
+export type ExternalIdInUse = {
+    _tag: 'ExternalIdInUse';
+    code: 'external_id_in_use';
+    message: string;
+    requestId: string;
+    workspaceId?: string;
+};
+
+export type PartnerWorkspace = {
+    /**
+     * Peal workspace id. Send this in `Peal-Workspace` to act inside this customer's workspace.
+     */
+    id: string;
+    /**
+     * Your own identifier for this customer, if supplied when created.
+     */
+    externalId: string | null;
+    /**
+     * Display name of the customer workspace.
+     */
+    name: string;
+};
+
+export type CreatePartnerWorkspace = {
+    /**
+     * Display name for the customer's workspace.
+     */
+    name: string;
+    /**
+     * Optional unique identifier for this customer in your own database (up to 120 characters). Returned in webhook payloads as `workspaceExternalId`.
+     */
+    externalId?: string | null;
+    /**
+     * Optional URL-safe slug (lowercase letters, digits, hyphens). Generated automatically from `name` if omitted.
+     */
+    slug?: string;
+};
+
+export type PartnerWorkspaceList = {
+    items: Array<PartnerWorkspace>;
+    nextCursor: string | null;
+};
+
 export type Members = {
     items: Array<Member>;
 };
@@ -13094,6 +13180,194 @@ export type WorkspaceMembersResponses = {
 };
 
 export type WorkspaceMembersResponse = WorkspaceMembersResponses[keyof WorkspaceMembersResponses];
+
+export type PartnerWorkspacesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * How many items a page holds, 1 to 100.
+         */
+        limit?: number;
+    };
+    url: '/api/v1/partner/workspaces';
+};
+
+export type PartnerWorkspacesListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
+     */
+    400: InvalidCursor | InvalidRequest | BadRequest;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: Unauthenticated;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: Forbidden;
+    /**
+     * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
+     */
+    429: RateLimited;
+    /**
+     * The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.
+     */
+    500: InternalError;
+    /**
+     * The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.
+     */
+    503: ServiceUnavailable;
+};
+
+export type PartnerWorkspacesListError = PartnerWorkspacesListErrors[keyof PartnerWorkspacesListErrors];
+
+export type PartnerWorkspacesListResponses = {
+    /**
+     * PartnerWorkspaceList
+     */
+    200: PartnerWorkspaceList;
+};
+
+export type PartnerWorkspacesListResponse = PartnerWorkspacesListResponses[keyof PartnerWorkspacesListResponses];
+
+export type PartnerWorkspacesCreateData = {
+    body: CreatePartnerWorkspace;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused within 30 days with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/partner/workspaces';
+};
+
+export type PartnerWorkspacesCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
+     */
+    400: InvalidRequest | BadRequest;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: Unauthenticated;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: Forbidden;
+    /**
+     * A customer workspace with this `externalId` already exists (`workspaceId`). Call `GET /api/v1/partner/workspaces` to list your workspaces. | A workspace with this slug already exists. Choose a different slug or omit `slug` to generate one automatically. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
+     */
+    409: ExternalIdInUse | SlugInUse | IdempotencyKeyReused | IdempotencyKeyInUse;
+    /**
+     * The request's body is larger than this endpoint takes.
+     */
+    413: PayloadTooLarge;
+    /**
+     * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
+     */
+    429: RateLimited;
+    /**
+     * The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.
+     */
+    500: InternalError;
+    /**
+     * The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.
+     */
+    503: ServiceUnavailable;
+};
+
+export type PartnerWorkspacesCreateError = PartnerWorkspacesCreateErrors[keyof PartnerWorkspacesCreateErrors];
+
+export type PartnerWorkspacesCreateResponses = {
+    /**
+     * PartnerWorkspace
+     */
+    201: PartnerWorkspace;
+};
+
+export type PartnerWorkspacesCreateResponse = PartnerWorkspacesCreateResponses[keyof PartnerWorkspacesCreateResponses];
+
+export type PartnerWorkspacesRemoveData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused within 30 days with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        workspaceId: string;
+    };
+    query?: never;
+    url: '/api/v1/partner/workspaces/{workspaceId}';
+};
+
+export type PartnerWorkspacesRemoveErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
+     */
+    400: InvalidRequest | BadRequest;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: Unauthenticated;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: Forbidden;
+    /**
+     * No customer workspace with this id belongs to this partner account.
+     */
+    404: CustomerWorkspaceNotFound;
+    /**
+     * This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.
+     */
+    409: IdempotencyKeyReused | IdempotencyKeyInUse;
+    /**
+     * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
+     */
+    429: RateLimited;
+    /**
+     * The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.
+     */
+    500: InternalError;
+    /**
+     * The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.
+     */
+    503: ServiceUnavailable;
+};
+
+export type PartnerWorkspacesRemoveError = PartnerWorkspacesRemoveErrors[keyof PartnerWorkspacesRemoveErrors];
+
+export type PartnerWorkspacesRemoveResponses = {
+    /**
+     * OffboardPartnerWorkspace
+     */
+    202: OffboardPartnerWorkspace;
+};
+
+export type PartnerWorkspacesRemoveResponse = PartnerWorkspacesRemoveResponses[keyof PartnerWorkspacesRemoveResponses];
 
 export type SocialAccountsListData = {
     body?: never;
@@ -14509,6 +14783,68 @@ export type ConnectCallbackResponses = {
 };
 
 export type ConnectCallbackResponse = ConnectCallbackResponses[keyof ConnectCallbackResponses];
+
+export type ConnectGetSelectionData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        platform: string;
+        selection: string;
+    };
+    query?: never;
+    url: '/api/v1/connect/{platform}/selections/{selection}';
+};
+
+export type ConnectGetSelectionErrors = {
+    /**
+     * This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.
+     */
+    400: WorkspaceHeaderRequired | PlatformNotSupported | InvalidRequest | BadRequest;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: Unauthenticated;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: Forbidden;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFound;
+    /**
+     * The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.
+     */
+    422: ConnectFailed;
+    /**
+     * Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.
+     */
+    429: RateLimited;
+    /**
+     * The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.
+     */
+    500: InternalError;
+    /**
+     * The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.
+     */
+    503: ServiceUnavailable;
+};
+
+export type ConnectGetSelectionError = ConnectGetSelectionErrors[keyof ConnectGetSelectionErrors];
+
+export type ConnectGetSelectionResponses = {
+    /**
+     * ConnectSelection
+     */
+    200: ConnectSelection;
+};
+
+export type ConnectGetSelectionResponse = ConnectGetSelectionResponses[keyof ConnectGetSelectionResponses];
 
 export type ConnectChooseData = {
     body: ConnectChoose;

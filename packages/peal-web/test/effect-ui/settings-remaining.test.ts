@@ -409,7 +409,7 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
   );
 
   it.effect(
-    "PartnerSettingsPage shows Open Partner form even when Partnership stream is empty (Option.none) and revokes active partner keys",
+    "PartnerSettingsPage respects SelfService, opens partner accounts, edits branding/return origins, issues & revokes keys, lists customers, and closes partner accounts",
     () =>
       Effect.gen(function* () {
         const tr = createTranslator("en");
@@ -417,16 +417,48 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
           [];
         let openAttempts = 0;
 
-        // Regression test: brand-new workspace emits Option.none() on Partnership view before first event.
-        const freshLayers = Layer.mergeAll(
+        // 1. Staff-only mode (SelfService.canOpen === false): shows askOperator instead of open form.
+        const staffOnlyLayers = Layer.mergeAll(
           TestHost.layer(),
           Query.layer(),
+          noopToast,
           AccessUI.Partnership.toLayer(
             Effect.succeed(() => Stream.make({ cursor: 0, state: Option.none() })),
           ),
           AccessUI.PartnerKeys.toLayer(
             Effect.succeed(() => Stream.make({ cursor: 0, state: Option.none() })),
           ),
+          AccessUI.SelfService.toLayer(Effect.succeed(() => Effect.succeed({ canOpen: false }))),
+          AccessUI.OpenPartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.UpdatePartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.ClosePartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.RevokePartnerKey.toLayer(Effect.succeed(unexpected)),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(PartnerSettingsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          yield* play.expect(Locator.text(tr.t("WorkspaceSettings.partner.askOperator"))).toExist();
+          yield* play.expect(Locator.tag("form")).toBeAbsent();
+        }).pipe(Effect.provide(staffOnlyLayers));
+
+        // 2. Self-service mode: shows Open Partner form even when Partnership stream is empty (Option.none) and preserves commandId on retry.
+        const freshLayers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          noopToast,
+          AccessUI.Partnership.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 0, state: Option.none() })),
+          ),
+          AccessUI.PartnerKeys.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 0, state: Option.none() })),
+          ),
+          AccessUI.SelfService.toLayer(Effect.succeed(() => Effect.succeed({ canOpen: true }))),
+          AccessUI.UpdatePartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.ClosePartner.toLayer(Effect.succeed(unexpected)),
           AccessUI.RevokePartnerKey.toLayer(Effect.succeed(unexpected)),
           AccessUI.OpenPartner.toLayer(
             Effect.succeed((args) => {
@@ -456,7 +488,10 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
             workspaceId: wsId,
           });
 
-          yield* play.type(HtmlLocator.label("Partner display name"), "Maple Agency");
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.name")),
+            "Maple Agency",
+          );
           yield* play.submit(Locator.tag("form"));
           yield* play.expect(HtmlLocator.role("alert")).toExist();
           yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
@@ -467,11 +502,113 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
           ]);
         }).pipe(Effect.provide(freshLayers));
 
-        // Open partner with an active partner key can revoke that key.
+        // 3. Open partner: update branding & return origins, issue & revoke keys, and close account.
+        const updatedInputs: Array<{
+          readonly accentColor: string | null | undefined;
+          readonly commandId: string | undefined;
+          readonly connectOrigin: string | null | undefined;
+          readonly logoUrl: string | null | undefined;
+          readonly name: string | undefined;
+          readonly returnOrigins: readonly string[] | undefined;
+        }> = [];
+        let updateAttempts = 0;
         const revokedKeyIds: string[] = [];
+        const closedWorkspaceIds: string[] = [];
+        const issuedRequests: Array<{ readonly body: unknown; readonly workspace: string | null }> =
+          [];
+        const oauthAppRequests: Array<{
+          readonly method: string;
+          readonly body: unknown;
+          readonly url: string;
+        }> = [];
+
+        const originalFetch = globalThis.fetch;
+        const originalLocation = globalThis.location;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            Object.defineProperty(globalThis, "location", {
+              configurable: true,
+              value: { origin: "http://app.test" },
+            });
+            globalThis.fetch = (async (input, init) => {
+              const url =
+                typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+              const method = (
+                init?.method ?? (input instanceof Request ? input.method : "GET")
+              ).toUpperCase();
+
+              if (url.endsWith("/api/v1/oauth-apps") && method === "GET") {
+                return Response.json({ items: [] }, { status: 200 });
+              }
+
+              if (url.endsWith("/api/v1/oauth-apps") && method === "POST") {
+                const bodyText =
+                  typeof init?.body === "string"
+                    ? init.body
+                    : init?.body instanceof Uint8Array
+                      ? new TextDecoder().decode(init.body)
+                      : input instanceof Request
+                        ? await input.clone().text()
+                        : "{}";
+                const parsed = JSON.parse(bodyText) as {
+                  readonly clientId: string;
+                  readonly name: string;
+                  readonly platform: string;
+                };
+                oauthAppRequests.push({ body: parsed, method: "POST", url });
+
+                return Response.json(
+                  {
+                    clientId: parsed.clientId,
+                    id: "oa_syn_partner_1",
+                    name: parsed.name,
+                    platform: parsed.platform,
+                  },
+                  { status: 200 },
+                );
+              }
+
+              if (url.includes("/api/v1/oauth-apps/") && method === "DELETE") {
+                oauthAppRequests.push({ body: null, method: "DELETE", url });
+
+                return new Response(null, { status: 204 });
+              }
+
+              if (url.endsWith("/api/partner/keys")) {
+                const headers = new Headers(init?.headers);
+                const bodyText = typeof init?.body === "string" ? init.body : "{}";
+                issuedRequests.push({
+                  body: JSON.parse(bodyText),
+                  workspace: headers.get("peal-workspace"),
+                });
+
+                return Response.json(
+                  {
+                    key: "peal_partner_syn_secret_value_999",
+                    keyId: "key_new_syn",
+                    start: "peal_partner_syn_",
+                  },
+                  { status: 201 },
+                );
+              }
+
+              return new Response("not mocked", { status: 404 });
+            }) as typeof fetch;
+          }),
+          () =>
+            Effect.sync(() => {
+              globalThis.fetch = originalFetch;
+              Object.defineProperty(globalThis, "location", {
+                configurable: true,
+                value: originalLocation,
+              });
+            }),
+        );
+
         const openLayers = Layer.mergeAll(
           TestHost.layer(),
           Query.layer(),
+          noopToast,
           AccessUI.Partnership.toLayer(
             Effect.succeed(() =>
               Stream.make({
@@ -498,9 +635,9 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
                       expiresAt: null,
                       makerId: userId,
                       name: "Partner Deploy Key",
-                      permissions: [],
+                      permissions: ["post:read"],
                       revokedAt: null,
-                      scopes: [],
+                      scopes: ["workspaces:read" as const],
                       start: "peal_pk_syn",
                     },
                   },
@@ -508,7 +645,47 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
               }),
             ),
           ),
+          AccessUI.SelfService.toLayer(Effect.succeed(() => Effect.succeed({ canOpen: false }))),
           AccessUI.OpenPartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.UpdatePartner.toLayer(
+            Effect.succeed((args) => {
+              updateAttempts += 1;
+              updatedInputs.push({
+                accentColor: args.input.accentColor,
+                commandId: args.commandId,
+                connectOrigin: args.input.connectOrigin,
+                logoUrl: args.input.logoUrl,
+                name: args.input.name,
+                returnOrigins: args.input.returnOrigins,
+              });
+
+              if (updateAttempts === 1) {
+                return Effect.fail({
+                  _tag: "Unknown" as const,
+                  commandId: "cmd-update-partner-77",
+                });
+              }
+
+              return Effect.succeed({
+                commandId: args.commandId ?? "cmd-update-partner-77",
+                commits: [],
+                receipt: { stream: "access", version: 2 },
+                reply: undefined,
+              });
+            }),
+          ),
+          AccessUI.ClosePartner.toLayer(
+            Effect.succeed(({ input }) => {
+              closedWorkspaceIds.push(input.workspaceId);
+
+              return Effect.succeed({
+                commandId: "cmd-close-partner-1",
+                commits: [],
+                receipt: { stream: "access", version: 3 },
+                reply: undefined,
+              });
+            }),
+          ),
           AccessUI.RevokePartnerKey.toLayer(
             Effect.succeed(({ input }) => {
               revokedKeyIds.push(input.keyId);
@@ -531,8 +708,117 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
 
           yield* play.expect(Locator.text("Maple Agency")).toExist();
           yield* play.expect(Locator.text("Partner Deploy Key (peal_pk_syn…)")).toExist();
-          yield* play.click(HtmlLocator.role("button", { name: "Revoke" }));
+
+          // Invalid low-contrast accent is refused client-side before calling UpdatePartner
+          yield* play.type(HtmlLocator.label(tr.t("WorkspaceSettings.partner.accent")), "#FAFAFA");
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.save") }),
+          );
+          yield* play
+            .expect(Locator.text(tr.t("WorkspaceSettings.partner.refusals.accentColor")))
+            .toExist();
+          expect(updatedInputs).toHaveLength(0);
+
+          // Valid branding + custom connect domain + return origins submits UpdatePartner and retries Unknown with same commandId
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.logo")),
+            "https://cdn.example.com/maple.svg",
+          );
+          yield* play.type(HtmlLocator.label(tr.t("WorkspaceSettings.partner.accent")), "#1d4ed8");
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.connectOrigin")),
+            "https://connect.maple.example",
+          );
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.origins")),
+            "https://app.example.com\nhttp://localhost:3000",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.save") }),
+          );
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(updatedInputs).toEqual([
+            {
+              accentColor: "#1D4ED8",
+              commandId: undefined,
+              connectOrigin: "https://connect.maple.example",
+              logoUrl: "https://cdn.example.com/maple.svg",
+              name: "Maple Agency",
+              returnOrigins: ["https://app.example.com", "http://localhost:3000"],
+            },
+            {
+              accentColor: "#1D4ED8",
+              commandId: "cmd-update-partner-77",
+              connectOrigin: "https://connect.maple.example",
+              logoUrl: "https://cdn.example.com/maple.svg",
+              name: "Maple Agency",
+              returnOrigins: ["https://app.example.com", "http://localhost:3000"],
+            },
+          ]);
+
+          // Issue a new partner key via PartnerKeyCreateForm and keep its secret out of MessageLog
+          yield* play.type(HtmlLocator.placeholder("Production backend"), "Staging Backend");
+          yield* play.click(HtmlLocator.role("button", { name: "workspaces:delete" }));
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.createKey") }),
+          );
+
+          yield* play.expect(Locator.text("peal_partner_syn_secret_value_999")).toExist();
+          expect(JSON.stringify(play.root.log())).not.toContain(
+            "peal_partner_syn_secret_value_999",
+          );
+          expect(issuedRequests).toHaveLength(1);
+          expect(issuedRequests[0]?.workspace).toBe(wsId);
+
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.apiKeys.done") }),
+          );
+          yield* play.expect(Locator.text("peal_partner_syn_secret_value_999")).toBeAbsent();
+
+          // Revoke existing partner key
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: tr.t("WorkspaceSettings.partner.revokeKey", { name: "Partner Deploy Key" }),
+            }),
+          );
           expect(revokedKeyIds).toEqual([partnerKeyId]);
+
+          // Register and remove a partner BYO OAuth app on the home workspace without leaking its secret
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.oauthAppName")),
+            "Maple Instagram App",
+          );
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.oauthAppClientId")),
+            "maple_ig_client_id",
+          );
+          yield* play.type(
+            HtmlLocator.label(tr.t("WorkspaceSettings.partner.oauthAppClientSecret")),
+            "maple_ig_secret_value",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.oauthAppAdd") }),
+          );
+          yield* play.expect(Locator.text("Maple Instagram App")).toExist();
+          yield* play.expect(Locator.text("maple_ig_client_id")).toExist();
+          expect(JSON.stringify(play.root.log())).not.toContain("maple_ig_secret_value");
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.oauthAppRemove") }),
+          );
+          yield* play.expect(Locator.text("Maple Instagram App")).toBeAbsent();
+          expect(oauthAppRequests).toHaveLength(2);
+          expect(oauthAppRequests[0]?.method).toBe("POST");
+          expect(oauthAppRequests[1]?.method).toBe("DELETE");
+
+          // Close partner account (two-step confirmation)
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.close") }),
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("WorkspaceSettings.partner.close") }),
+          );
+          expect(closedWorkspaceIds).toEqual([wsId]);
         }).pipe(Effect.provide(openLayers));
       }).pipe(Effect.scoped),
   );

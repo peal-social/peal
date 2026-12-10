@@ -246,6 +246,443 @@
         "summary": "List the members"
       }
     },
+    "/api/v1/partner/workspaces": {
+      "get": {
+        "tags": [
+          "partnerWorkspaces"
+        ],
+        "operationId": "partnerWorkspaces.list",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "How many items a page holds, 1 to 100."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PartnerWorkspaceList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerWorkspaceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursor"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unauthenticated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forbidden"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimited"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists customer workspaces owned by the partner key's account, sorted by id, with cursor pagination (`cursor`, `limit` 1–100, default 50). Each item holds its Peal `id`, your `externalId`, and its display `name`. Requires a partner key with `workspaces:read`.",
+        "summary": "List customer workspaces"
+      },
+      "post": {
+        "tags": [
+          "partnerWorkspaces"
+        ],
+        "operationId": "partnerWorkspaces.create",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused within 30 days with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "PartnerWorkspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unauthenticated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forbidden"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A customer workspace with this `externalId` already exists (`workspaceId`). Call `GET /api/v1/partner/workspaces` to list your workspaces. | A workspace with this slug already exists. Choose a different slug or omit `slug` to generate one automatically. | This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ExternalIdInUse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlugInUse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyInUse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request's body is larger than this endpoint takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayloadTooLarge"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimited"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          }
+        },
+        "description": "Creates an isolated customer workspace billed under the partner's home workspace plan. Pass the returned `id` as `Peal-Workspace` on subsequent API calls. Requires a partner key with `workspaces:write`.",
+        "summary": "Create a customer workspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartnerWorkspace"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/partner/workspaces/{workspaceId}": {
+      "delete": {
+        "tags": [
+          "partnerWorkspaces"
+        ],
+        "operationId": "partnerWorkspaces.remove",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 24 hours of a success (2xx), the operation does not run again: the first answer comes back, status and body, with the header `Peal-Idempotent-Replay: true`, and only to the caller who sent it: the same member, through the same API key or app, with the same permissions. Any other caller's request runs. While the first request still runs, the same one is refused (`409 idempotency_key_in_use`, with `Retry-After`). An answer other than 2xx keeps nothing, so the same request then runs as new. After 24 hours the operation runs again: one that reads the key, such as creating or editing a post, still applies the change once within 30 days, and answers from what is there now. Reused within 30 days with a different request payload on the same operation, it is refused (`409 idempotency_key_reused`). The operations whose answer holds a secret, a value that works once or an address that expires run again rather than give their first answer back, and a few keep nothing for the key: their descriptions say so."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "OffboardPartnerWorkspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardPartnerWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unauthenticated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No customer workspace with this id belongs to this partner account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerWorkspaceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This `Idempotency-Key` was already used with a different request payload; nothing was applied. Send the exact same payload under this key, or generate a new `Idempotency-Key` for a different request. | A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyInUse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimited"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          }
+        },
+        "description": "Detaches and erases a customer workspace owned by the partner account (scheduled posts, connected social accounts, media, and webhooks). Requires a partner key with `workspaces:delete`.",
+        "summary": "Offboard a customer workspace"
+      }
+    },
     "/api/v1/social-accounts": {
       "get": {
         "tags": [
@@ -3725,6 +4162,153 @@
           "required": true
         },
         "x-peal-replay": "runsAgain"
+      }
+    },
+    "/api/v1/connect/{platform}/selections/{selection}": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "operationId": "connect.getSelection",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "selection",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConnectSelection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectSelection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "This credential is not bound to a single workspace: send the `Peal-Workspace: <workspaceId>` header to choose which workspace the request acts in. | Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done. | The request could not be read as sent, because of a path spelled in a way Peal refuses (an encoded slash, a semicolon, a dot segment) or a body that could not be read whole. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceHeaderRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlatformNotSupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unauthenticated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forbidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The connection step did not complete: the user denied consent, the state expired, the credentials were refused, or the platform returned an error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectFailed"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded for this credential; nothing was done. Wait `retryAfterSeconds` seconds (matching the `Retry-After` header) before retrying, reusing the same `Idempotency-Key` for mutating requests. Check `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers on responses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimited"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed to answer, and the failure was recorded. Quote `requestId` when reporting it. A request that changes something may or may not have been applied: read before sending it again. Unless the operation's description asks you to read first, you can instead send it again under the same idempotency key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server cannot answer for now. Try again shortly, under the same idempotency key where you sent one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns the selectable pages or accounts for a `selection` token returned after a headless brokered OAuth redirect (`returnUrl` + `headless: true`). Scoped strictly to the workspace that started the connection. Submit the user's pick to `POST /api/v1/connect/{platform}/accounts`. Needs social-accounts:connect.",
+        "summary": "Read pending accounts for a headless connect selection"
       }
     },
     "/api/v1/connect/{platform}/accounts": {
@@ -111228,31 +111812,7 @@
               "options": {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "platformAccountId": {
-                      "type": "string"
-                    },
-                    "handle": {
-                      "type": "string"
-                    },
-                    "displayName": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "platformAccountId",
-                    "handle",
-                    "displayName"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ConnectSelectionOption"
                 }
               }
             },
@@ -111265,6 +111825,33 @@
             "additionalProperties": false
           }
         ]
+      },
+      "ConnectSelectionOption": {
+        "type": "object",
+        "properties": {
+          "platformAccountId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "platformAccountId",
+          "handle",
+          "displayName"
+        ],
+        "additionalProperties": false
       },
       "ConnectedAccount": {
         "type": "object",
@@ -111359,6 +111946,34 @@
         ],
         "additionalProperties": false
       },
+      "ConnectSelection": {
+        "type": "object",
+        "properties": {
+          "selection": {
+            "type": "string",
+            "description": "Opaque selection token to submit to `POST /api/v1/connect/{platform}/accounts`."
+          },
+          "platform": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectSelectionOption"
+            }
+          }
+        },
+        "required": [
+          "selection",
+          "platform",
+          "expiresAt",
+          "options"
+        ],
+        "additionalProperties": false
+      },
       "ConnectCallback": {
         "type": "object",
         "properties": {
@@ -111418,7 +112033,17 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "Custom OAuth callback URL your app will handle. Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Defaults to the BYO app's redirect URI or Peal's hosted callback URL."
+            "description": "Custom OAuth callback URL your app will handle directly (requires a BYO OAuth app whose developer portal whitelists this URL). Must be `https://` (or `http://localhost` / `http://127.0.0.1` in development). Cannot be combined with `returnUrl`."
+          },
+          "returnUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "HTTPS URL on one of your partner account's registered return origins. When set, Peal brokers the OAuth callback on its own whitelisted callback URL (no BYO OAuth app required), connects the account, and redirects the browser back here with `?status=connected&platform=...&accountIds=...` (or `?status=choose&platform=...&selection=...` when `headless: true`, or `?status=error&platform=...&reason=...`). Cannot be combined with `redirectUrl`."
+          },
+          "headless": {
+            "type": "boolean",
+            "description": "When `returnUrl` is set and OAuth authorizes multiple pages or accounts, `true` redirects straight to `returnUrl` with `?status=choose&selection=...` so your own UI fetches options from `GET /api/v1/connect/{platform}/selections/{selection}` and submits them to `POST /api/v1/connect/{platform}/accounts`. When `false` (default), Peal renders a partner-branded page picker before redirecting back."
           },
           "scopes": {
             "type": "array",
@@ -112896,6 +113521,211 @@
         ],
         "additionalProperties": false
       },
+      "CustomerWorkspaceNotFound": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CustomerWorkspaceNotFound"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "customer_workspace_not_found"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "code",
+          "message",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "OffboardPartnerWorkspace": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "offboarding": {
+            "type": "boolean",
+            "description": "True once offboarding has been accepted and workspace erasure has started."
+          }
+        },
+        "required": [
+          "id",
+          "offboarding"
+        ],
+        "additionalProperties": false
+      },
+      "SlugInUse": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SlugInUse"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "slug_in_use"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "code",
+          "message",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "ExternalIdInUse": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExternalIdInUse"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "external_id_in_use"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "code",
+          "message",
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "PartnerWorkspace": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Peal workspace id. Send this in `Peal-Workspace` to act inside this customer's workspace."
+          },
+          "externalId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your own identifier for this customer, if supplied when created."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name of the customer workspace."
+          }
+        },
+        "required": [
+          "id",
+          "externalId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CreatePartnerWorkspace": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Display name for the customer's workspace."
+          },
+          "externalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional unique identifier for this customer in your own database (up to 120 characters). Returned in webhook payloads as `workspaceExternalId`."
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$",
+            "description": "Optional URL-safe slug (lowercase letters, digits, hyphens). Generated automatically from `name` if omitted."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "PartnerWorkspaceList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerWorkspace"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
       "Members": {
         "type": "object",
         "properties": {
@@ -113098,6 +113928,15 @@
         "url": "https://docs.peal.social/peal-creative/workspace"
       },
       "x-displayName": "Workspace"
+    },
+    {
+      "name": "partnerWorkspaces",
+      "description": "Create, list, and offboard isolated customer workspaces under your partner account using a partner API key (`peal_partner_...`).",
+      "externalDocs": {
+        "description": "Partner embedding",
+        "url": "https://docs.peal.social/peal-api/embedding"
+      },
+      "x-displayName": "Partner workspaces"
     },
     {
       "name": "socialAccounts",

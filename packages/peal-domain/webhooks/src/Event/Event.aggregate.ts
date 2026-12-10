@@ -11,6 +11,8 @@ import { EventRetained, RetainEvent } from "./RetainEvent.command.ts";
 
 export const Published = Schema.TaggedStruct("Published", {
   workspaceId: WorkspaceId,
+  sourceWorkspaceId: Schema.optionalKey(WorkspaceId),
+  workspaceExternalId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   occurredAt: Schema.DateTimeUtc,
   resourceId: Schema.String,
   payload: Payload,
@@ -54,6 +56,10 @@ export class Event extends Domain.Aggregate(
       EventPublished: (_, e, { at }) => ({
         _tag: "Published" as const,
         workspaceId: e.workspaceId,
+        ...(e.sourceWorkspaceId === undefined ? {} : { sourceWorkspaceId: e.sourceWorkspaceId }),
+        ...(e.workspaceExternalId === undefined
+          ? {}
+          : { workspaceExternalId: e.workspaceExternalId }),
         occurredAt: e.occurredAt,
         resourceId: e.resourceId,
         payload: e.payload,

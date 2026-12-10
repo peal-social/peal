@@ -14,6 +14,8 @@ export class PartnerChanged extends Domain.Event("PartnerChanged", {
   logoUrl: Schema.NullOr(Schema.String),
   accentColor: Schema.NullOr(Schema.String),
   returnOrigins: Schema.Array(Schema.String),
+  connectOrigin: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  previousConnectOrigin: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 }) {}
 
 /**
@@ -41,6 +43,10 @@ export class UpdatePartner extends Domain.Command(
         Schema.Array(Schema.String.check(Schema.isMaxLength(maxLogoUrlLength))).check(
           Schema.isMaxLength(maxReturnOrigins * 2),
         ),
+      ),
+      connectOrigin: Schema.String.check(Schema.isMaxLength(maxLogoUrlLength)).pipe(
+        Schema.NullOr,
+        Schema.optionalKey,
       ),
     },
     events: [PartnerChanged],

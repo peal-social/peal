@@ -59,6 +59,7 @@ export const AccessUI = DomainEffectUI.make(AccessApi, {
       consistency: "strong",
       invalidates: (_, q) => [q.Workspaces],
     },
+    ClosePartner: { consistency: "strong" },
     CreateWorkspace: {
       consistency: "strong",
       invalidates: (_, q) => [q.Workspaces],
@@ -67,10 +68,13 @@ export const AccessUI = DomainEffectUI.make(AccessApi, {
       consistency: "strong",
       invalidates: (_, q) => [q.Workspaces],
     },
+    OpenPartner: { consistency: "strong" },
     RenameWorkspace: {
       consistency: "strong",
       invalidates: (_, q) => [q.Workspaces],
     },
+    RevokePartnerKey: { consistency: "strong" },
+    UpdatePartner: { consistency: "strong" },
     RequireTwoStep: {
       consistency: "strong",
       invalidates: (_, q) => [q.Workspaces],

@@ -92,7 +92,8 @@ export const DeliverLive = Deliver.toLayer(
         }
         const body = yield* bodyOf({
           eventId: delivery.eventId,
-          workspaceId: event.workspaceId,
+          workspaceId: event.sourceWorkspaceId ?? event.workspaceId,
+          workspaceExternalId: event.workspaceExternalId ?? null,
           occurredAt: event.occurredAt,
           payload: event.payload,
           sample: event.sample,

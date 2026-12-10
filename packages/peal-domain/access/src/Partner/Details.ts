@@ -25,7 +25,7 @@ export const ExternalId = Schema.String.check(
 
 /** Which value was refused, and why. */
 export const Problem = Schema.Struct({
-  field: Schema.Literals(["logoUrl", "accentColor", "returnOrigins"]),
+  field: Schema.Literals(["logoUrl", "accentColor", "returnOrigins", "connectOrigin"]),
   reason: Schema.Literals([
     "malformed",
     "notHttps",
@@ -117,6 +117,20 @@ export const originsOf = (
     ? Result.fail({ field: "returnOrigins", reason: "tooMany" })
     : Result.succeed(kept);
 };
+
+/** A partner's custom connect domain origin: an HTTPS origin (or loopback in dev), with no path, query, hash, or credentials. */
+export const connectOriginOf = (input: string): Result.Result<string, Problem> => {
+  const parsed = urlOf(input.trim(), "connectOrigin");
+  if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
+  const { pathname, search, hash, origin } = parsed.success;
+  if ((pathname !== "/" && pathname !== "") || search !== "" || hash !== "") {
+    return Result.fail({ field: "connectOrigin", reason: "notAnOrigin" });
+  }
+  return Result.succeed(origin);
+};
+
+/** Normalized lowercase hostname of a validated connect origin (e.g. `connect.example.com`). */
+export const connectHostOf = (origin: string): string => new URL(origin).hostname.toLowerCase();
 
 /** Whether `returnUrl` goes to one of the origins registered, exactly. */
 export const allowsReturnTo = (registered: ReadonlyArray<string>, returnUrl: string): boolean =>

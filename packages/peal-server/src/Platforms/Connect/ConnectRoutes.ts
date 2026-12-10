@@ -64,6 +64,20 @@ const LinkSecret = Schema.Struct({
   identifier: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 256))),
   secret: Schema.String.check(Schema.isBetweenLength(1, 512)),
 });
+const HandoffCallback = Schema.Struct({
+  platform: Platform,
+  state: Schema.String.check(Schema.isBetweenLength(1, 256)),
+  code: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+  error: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
+  iss: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+});
+const HandoffChoose = Schema.Struct({
+  platform: Platform,
+  selection: Schema.String.check(Schema.isBetweenLength(1, 256)),
+  picked: Schema.Array(Schema.String.check(Schema.isBetweenLength(1, 512))).check(
+    Schema.isBetweenLength(1, 200),
+  ),
+});
 
 /**
  * What a platform's adapter does, for the connect forms and the platforms
@@ -295,10 +309,25 @@ export const LinkRoutes = Layer.mergeAll(
       }
       const access = yield* AccessInternalApi.Client;
       const workspace = yield* access.Standing.get(hosted.workspaceId, { atLeast: [] });
+      const ownerPartnerId = yield* access
+        .CustomerOf({ workspaceId: hosted.workspaceId })
+        .pipe(Effect.orDie);
+      const tenancy = yield* access
+        .Tenancy({ partnerId: ownerPartnerId ?? hosted.workspaceId })
+        .pipe(Effect.orDie);
+      const partner =
+        tenancy._tag === "Open"
+          ? {
+              name: tenancy.name,
+              logoUrl: tenancy.logoUrl,
+              accentColor: tenancy.accentColor,
+            }
+          : null;
       const adapters = yield* PlatformAdapters;
       return yield* HttpServerResponse.json({
         status: "open",
         workspaceName: workspace?.name ?? "",
+        partner,
         platforms: hosted.platforms,
         waiting: hosted.waiting,
         reconnecting: hosted.accountId !== null,
@@ -342,6 +371,7 @@ export const LinkRoutes = Layer.mergeAll(
         accountId: hosted.accountId,
         // Connecting an account again keeps the way in the link names; else the holder's choice.
         login: hosted.login ?? body.login ?? null,
+        useServerCallback: true,
       });
       const secure = new URL(request.url, "http://localhost").protocol === "https:";
       return yield* HttpServerResponse.json(started).pipe(
@@ -429,6 +459,59 @@ export const LinkRoutes = Layer.mergeAll(
         }
       }
       return yield* answered(ended);
+    }).pipe(
+      Effect.scoped,
+      Effect.catch((failure) => refused(failure)),
+    ),
+  ),
+  HttpRouter.add(
+    "POST",
+    "/api/connect/handoff",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const body = yield* Schema.decodeUnknownEffect(HandoffCallback)(yield* request.json);
+      const flow = yield* ConnectFlow;
+      const linkClients = yield* LinkClients;
+      const outcome = yield* flow.handoffCallback(linkClients.asActor, {
+        platform: body.platform,
+        state: body.state,
+        code: body.code ?? null,
+        error: body.error ?? null,
+        issuer: body.iss ?? null,
+      });
+      return yield* HttpServerResponse.json(
+        outcome._tag === "Redirect"
+          ? { status: "redirect", url: outcome.url }
+          : {
+              status: "choose",
+              selection: outcome.selection,
+              expiresAt: outcome.expiresAt,
+              options: outcome.options,
+              partner: outcome.partner,
+              returnUrl: outcome.returnUrl,
+            },
+      ).pipe(Effect.orDie);
+    }).pipe(
+      Effect.scoped,
+      Effect.catch((failure) => refused(failure)),
+    ),
+  ),
+  HttpRouter.add(
+    "POST",
+    "/api/connect/handoff/accounts",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const body = yield* Schema.decodeUnknownEffect(HandoffChoose)(yield* request.json);
+      const flow = yield* ConnectFlow;
+      const linkClients = yield* LinkClients;
+      const outcome = yield* flow.handoffChoose(linkClients.asActor, {
+        platform: body.platform,
+        selection: body.selection,
+        picked: body.picked,
+      });
+      return yield* HttpServerResponse.json({ status: "redirect", url: outcome.url }).pipe(
+        Effect.orDie,
+      );
     }).pipe(
       Effect.scoped,
       Effect.catch((failure) => refused(failure)),
