@@ -31,4 +31,4 @@ touches:
 ## In the code:
 
 - `packages/peal-web/src/pages/settings/partner.ts`: `PartnerDetailsForm` mounted with `key: \`partner-details-${h.props.workspaceId}\``
-- `packages/peal-e2e/tests/partner-embedding.e2e.ts`: real browser E2E verifying the save toast renders after `UpdatePartner`
+- `packages/peal-e2e/tests/connect-link.e2e.ts`: real browser E2E verifying the save toast renders after `UpdatePartner`
