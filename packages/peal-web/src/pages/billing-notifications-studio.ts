@@ -47,6 +47,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiTable,
   uiTableBody,
@@ -747,6 +748,7 @@ export const BillingPage = Html.component({
 
     return uiSettingsPage(
       h,
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.billing") }),
       Option.match(AsyncResult.value(h.queries.prices), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.prices)

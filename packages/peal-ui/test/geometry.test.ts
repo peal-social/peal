@@ -263,6 +263,18 @@ describe("workspace geometry and motion tokens", () => {
     expect(typeScalePx.title2.lineHeight).toBeLessThanOrEqual(settingsPx.titleHeight);
   });
 
+  it("sets a row side by side only when its label keeps room beside a field and a button", () => {
+    const { inputWidth, row, rowBreakpoint } = settingsPx;
+    // Tailwind's @lg container query is 32rem.
+    expect(rowBreakpoint).toBe(32 * 16);
+
+    // A 256px field, an 8px gap and a ~100px button beside the label still
+    // leave it over 100px, two lines for a long French label at most.
+    const besideControls = rowBreakpoint - row.padding * 2 - row.gap - inputWidth - 8 - 100;
+    expect(besideControls).toBeGreaterThanOrEqual(100);
+    expect(rowBreakpoint).toBeLessThanOrEqual(settingsPx.card.width);
+  });
+
   it("divides settings rows with a 1px hairline inset by the row padding", () => {
     const divider = /@utility divide-row-inset \{([\s\S]*?)\n\}/.exec(globalsCss)?.[1] ?? "";
 
@@ -309,6 +321,12 @@ describe("workspace geometry and motion tokens", () => {
       `at least \`${settingsPx.row.minHeight}px\` tall with a description, \`${settingsPx.row.minHeightSingleLine}px\` without, padding \`${settingsPx.row.padding}px\`, a \`${settingsPx.row.gap}px\` gap`,
     );
     expect(designDoc).toContain(`\`${settingsPx.inputWidth}px\` wide (\`w-64\`) by default`);
+    expect(designDoc).toContain(
+      `An alert at the top sits \`${settingsPx.alertGap}px\` above what follows it (\`settingsPx.alertGap\`), and the page title \`${settingsPx.titleGap}px\` above the first section's heading`,
+    );
+    expect(designDoc).toContain(
+      `once it is \`${settingsPx.rowBreakpoint}px\` wide (\`@lg\`, \`settingsPx.rowBreakpoint\`)`,
+    );
     expect(designDoc).toContain(`on a \`${settingsPx.titleHeight}px\` row`);
   });
 

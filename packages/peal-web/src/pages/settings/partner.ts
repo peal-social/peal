@@ -737,11 +737,10 @@ const PartnerKeyCreateForm = Html.component({
 
                     return uiButton(h, {
                       onPress: PartnerKeyCreateMsg.ToggledScope({ scope }),
+                      pressed: selected,
                       size: "xs",
-                      variant: selected ? "secondary" : "outline",
-                    })
-                      .attr("aria-pressed", selected ? "true" : "false")
-                      .children(scope);
+                      variant: "outline",
+                    }).children(scope);
                   }),
                 ),
               ),
@@ -756,11 +755,10 @@ const PartnerKeyCreateForm = Html.component({
 
                     return uiButton(h, {
                       onPress: PartnerKeyCreateMsg.ToggledPermission({ permission }),
+                      pressed: selected,
                       size: "xs",
-                      variant: selected ? "secondary" : "outline",
-                    })
-                      .attr("aria-pressed", selected ? "true" : "false")
-                      .children(permission);
+                      variant: "outline",
+                    }).children(permission);
                   }),
                 ),
               ),

@@ -405,7 +405,7 @@ export const StaffWorkspacesPage = Html.component({
                 value: model.draftLookup,
               }),
             ),
-            uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
+            uiButton(h, { type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
       ),
       model.activeLookup !== null &&
@@ -709,7 +709,7 @@ export const StaffShortLinksPage = Html.component({
                 value: model.draftCode,
               }),
             ),
-            uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
+            uiButton(h, { type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
       ),
       model.activeCode !== null &&
@@ -1058,7 +1058,7 @@ export const StaffUsersPage = Html.component({
               type: "text",
               value: model.reason,
             }),
-            uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
+            uiButton(h, { type: "submit" }).children(tr.t("Staff.search.submit")),
           ),
         h.p
           .class("mt-2 text-xs text-muted-foreground")

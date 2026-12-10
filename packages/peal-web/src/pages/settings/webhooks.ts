@@ -26,6 +26,7 @@ import {
   uiSettingsCardBody,
   uiSettingsGroup,
   uiSettingsPage,
+  uiSettingsTitle,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { WebhooksUI } from "#api/domain-ui.ts";
@@ -628,16 +629,18 @@ const WebhookCreateSection = Html.component({
                   h.span.class(labelClasses).children(tr.t("Webhooks.eventsLegend")),
                   uiButton(h, {
                     onPress: WebhookCreateMsg.ClickedToggleAllEvents(),
+                    pressed: everyTypeChosen(draft),
                     size: "xs",
-                    variant: everyTypeChosen(draft) ? "secondary" : "ghost",
+                    variant: "ghost",
                   }).children(tr.t("Webhooks.allEvents")),
                 ),
                 h.div.class("flex flex-wrap gap-1.5").children(
                   ...featuredWebhookEvents.map((eventType) =>
                     uiButton(h, {
                       onPress: WebhookCreateMsg.ToggledEventType({ eventType }),
+                      pressed: draft.eventTypes.has(eventType),
                       size: "xs",
-                      variant: draft.eventTypes.has(eventType) ? "secondary" : "outline",
+                      variant: "outline",
                     }).children(eventType),
                   ),
                 ),
@@ -924,16 +927,18 @@ const WebhookEditControl = Html.component({
             h.span.class(labelClasses).children(tr.t("Webhooks.eventsLegend")),
             uiButton(h, {
               onPress: WebhookEditMsg.ClickedToggleAllEvents(),
+              pressed: everyTypeChosen(draft),
               size: "xs",
-              variant: everyTypeChosen(draft) ? "secondary" : "ghost",
+              variant: "ghost",
             }).children(tr.t("Webhooks.allEvents")),
           ),
           h.div.class("flex flex-wrap gap-1.5").children(
             ...featuredWebhookEvents.map((eventType) =>
               uiButton(h, {
                 onPress: WebhookEditMsg.ToggledEventType({ eventType }),
+                pressed: draft.eventTypes.has(eventType),
                 size: "xs",
-                variant: draft.eventTypes.has(eventType) ? "secondary" : "outline",
+                variant: "outline",
               }).children(eventType),
             ),
           ),
@@ -1440,6 +1445,7 @@ export const WebhooksSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.webhooks") }),
       uiSettingsGroup(
         h,
         {

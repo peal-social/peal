@@ -444,8 +444,9 @@ export const BlogChannelPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: BlogChannelMsg.ChangedOrder({ order: opt.value }),
+                      pressed: model.order === opt.value,
                       size: "xs",
-                      variant: model.order === opt.value ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`blog-ord-${opt.value}`)
                       .children(opt.label),

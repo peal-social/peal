@@ -232,21 +232,21 @@ const workbenchButtonStates: readonly {
   { hover: "bg-brand-hover", label: "Brand", pressed: "bg-brand-pressed", variant: "brand" },
   { hover: "bg-primary/88", label: "Default", pressed: "bg-primary/88", variant: "default" },
   {
-    hover: "bg-surface-2 text-foreground",
+    hover: "bg-control-hover text-foreground",
     label: "Secondary",
-    pressed: "bg-surface-2 text-foreground shadow-control-ring-pressed",
+    pressed: "bg-control-hover text-foreground shadow-control-ring-pressed",
     variant: "secondary",
   },
   {
-    hover: "bg-surface-2 text-foreground",
+    hover: "bg-control-hover text-foreground",
     label: "Outline",
-    pressed: "bg-surface-2 text-foreground shadow-control-ring-pressed",
+    pressed: "bg-control-hover text-foreground shadow-control-ring-pressed",
     variant: "outline",
   },
   {
-    hover: "bg-surface-3 text-foreground",
+    hover: "bg-control-hover text-foreground",
     label: "Ghost",
-    pressed: "bg-surface-3 text-foreground",
+    pressed: "bg-control-hover text-foreground",
     variant: "ghost",
   },
   {
@@ -408,6 +408,11 @@ export const PrimitivesWorkbench = Html.component({
                         uiButton(h, { className: row.pressed, variant: row.variant }).children(
                           "Pressed",
                         ),
+                        // A toggle button that is on (aria-pressed).
+                        (row.variant === "secondary" ||
+                          row.variant === "outline" ||
+                          row.variant === "ghost") &&
+                          uiButton(h, { pressed: true, variant: row.variant }).children("On"),
                         uiButton(h, { disabled: true, variant: row.variant }).children("Disabled"),
                         uiButton(h, { disabled: true, variant: row.variant })
                           .attr("aria-busy", "true")
@@ -680,7 +685,7 @@ export const PrimitivesWorkbench = Html.component({
                   h.span.class("text-ui font-medium").children("Select trigger, hover"),
                   uiSelect(h, {
                     ariaLabel: "Timezone (hover)",
-                    className: "bg-surface-3",
+                    className: "bg-control-hover",
                     items: [{ label: "Europe/Paris", value: "paris" }],
                     key: "wb-select-hover",
                     onChange: () => PrimitivesMsg.ClosedSelectDefault(),
@@ -928,7 +933,7 @@ export const DataDisplayWorkbench = Html.component({
                   label: "Full name",
                 },
                 uiInput(h, {
-                  className: "w-full sm:w-64",
+                  className: "w-full @lg:w-64",
                   id: "wb-settings-name",
                   onUpdate: (value) => DataDisplayMsg.ChangedName({ value }),
                   value: model.fullName,
@@ -994,7 +999,7 @@ export const DataDisplayWorkbench = Html.component({
                   label: "Nom de l'espace de travail",
                 },
                 uiInput(h, {
-                  className: "w-full sm:w-64",
+                  className: "w-full @lg:w-64",
                   id: "wb-settings-name-fr",
                   onUpdate: (value) => DataDisplayMsg.ChangedName({ value }),
                   value: "Studio Nordvent",

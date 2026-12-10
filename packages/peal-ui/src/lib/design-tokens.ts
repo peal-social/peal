@@ -320,6 +320,17 @@ export const controlHeightsPx = {
 } as const;
 
 /**
+ * The ink tints that secondary, outline and ghost buttons and the select
+ * trigger take over whatever surface they sit on (DESIGN.md, Form controls):
+ * `--control-hover` and `--control-pressed` mix this percentage of
+ * `--foreground` with transparent.
+ */
+export const controlFillPercent = {
+  dark: { hover: 6, pressed: 10 },
+  light: { hover: 5, pressed: 8 },
+} as const;
+
+/**
  * Buttons, text fields, the select trigger and the search field
  * (DESIGN.md, Form controls).
  */
@@ -363,9 +374,18 @@ export const settingsPx = {
   groupGap: 44,
   /** From a heading (or the page title) to its card. */
   headingGap: 12,
-  /** The default width of a text input in a row. */
+  /** From an alert at the top of the page to what follows it (the title). */
+  alertGap: 12,
+  /** The default width of a text input in a row, once the card is `rowBreakpoint` wide. */
   inputWidth: 256,
   row: { dividerInset: 16, gap: 12, minHeight: 64, minHeightSingleLine: 60, padding: 16 },
+  /**
+   * The card width (a container query, `@lg`) from which a row sets its label
+   * and control side by side and a text input takes `inputWidth`.
+   */
+  rowBreakpoint: 512,
+  /** From the page title to the first section's heading. */
+  titleGap: 32,
   titleHeight: 32,
 } as const;
 
@@ -507,7 +527,7 @@ export const darkShadows = {
   "shadow-control-ring-pressed":
     "0 0 0 1px rgb(255 255 255 / 10%), 0 0.5px 1px 1px rgb(0 0 0 / 30%)",
   "shadow-panel": "0 0.5px 1px 1px rgb(0 0 0 / 30%)",
-  "shadow-settings-card": "0 0 0 1px #252836, 0 0.5px 1px 1px rgb(0 0 0 / 30%)",
+  "shadow-settings-card": "0 0 0 1px var(--hairline), 0 0.5px 1px 1px rgb(0 0 0 / 30%)",
   "shadow-tooltip": "0 0.5px 1px 1px rgb(0 0 0 / 30%)",
 } as const;
 
@@ -530,6 +550,7 @@ export const designTokens = {
   fieldGlows,
   fieldGrainOpacity,
   fieldOverlays,
+  controlFillPercent,
   fontWeights,
   formControlPx,
   keycapPx,

@@ -32,6 +32,7 @@ import {
   uiSettingsCardBody,
   uiSettingsGroup,
   uiSettingsPage,
+  uiSettingsTitle,
   uiSkeleton,
   uiSwitch,
   uiTextarea,
@@ -373,6 +374,7 @@ export const MessagesSettingsPage = Html.component({
 
     return uiSettingsPage(
       h,
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.messages") }),
       uiSettingsGroup(
         h,
         {
@@ -1265,6 +1267,7 @@ export const AssistantSettingsPage = Html.component({
               tr,
               workspaceId: h.props.workspaceId,
             }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.assistant") }),
       uiSettingsGroup(
         h,
         {

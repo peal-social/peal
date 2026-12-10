@@ -27,6 +27,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { closingOf } from "#account/closure.ts";
@@ -1285,6 +1286,7 @@ export const AccountSecurityPage = Html.component({
 
     return uiSettingsPage(
       h,
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.accountSecurity") }),
       h.div.class("contents").children(
         uiSettingsGroup(
           h,

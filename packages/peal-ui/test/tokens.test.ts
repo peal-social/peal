@@ -243,3 +243,61 @@ describe("text field borders on --card", () => {
     expect(contrast(tokens.get("brand-focus") ?? "", card)).toBeGreaterThanOrEqual(3);
   });
 });
+
+// A `color-mix(in oklab, var(--foreground) N%, transparent)` tint is
+// `--foreground` at N% opacity; the browser lays it over the surface below.
+const tintPercent = (value: string): number =>
+  Number(
+    /^color-mix\(in oklab, var\(--foreground\) (?<percent>[\d.]+)%, transparent\)$/u.exec(value)
+      ?.groups?.["percent"] ?? Number.NaN,
+  );
+
+const overlay = (ink: string, percent: number, surface: string): string => {
+  const channels = (hex: string) =>
+    [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+  const [inkChannels, surfaceChannels] = [channels(ink), channels(surface)];
+
+  return `#${surfaceChannels
+    .map((channel, index) =>
+      Math.round(channel + ((inkChannels[index] ?? 0) - channel) * (percent / 100))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+};
+
+describe("control tints over every surface", () => {
+  it.each([
+    ["light", lightTokens, designTokens.controlFillPercent.light],
+    ["dark", darkTokens, designTokens.controlFillPercent.dark],
+  ] as const)(
+    "shows hover and pressed on canvas, card and popover in %s mode",
+    (_mode, tokens, percent) => {
+      const ink = tokens.get("foreground") ?? "";
+      const hover = tintPercent(tokens.get("control-hover") ?? "");
+      const pressed = tintPercent(tokens.get("control-pressed") ?? "");
+
+      expect(hover).toBe(percent.hover);
+      expect(pressed).toBe(percent.pressed);
+
+      for (const name of ["canvas", "card", "popover"]) {
+        const surface = tokens.get(name) ?? "";
+        const hovered = overlay(ink, hover, surface);
+        const held = overlay(ink, pressed, surface);
+
+        // The tint is visible on the bare surface, pressed more than hovered,
+        // and the button's text stays readable on it.
+        expect(contrast(hovered, surface), `hover on ${name}`).toBeGreaterThanOrEqual(1.1);
+        expect(contrast(held, surface), `pressed on ${name}`).toBeGreaterThanOrEqual(1.18);
+        expect(contrast(held, surface)).toBeGreaterThan(contrast(hovered, surface));
+
+        for (const text of ["foreground", "ink-muted"]) {
+          expect(
+            contrast(tokens.get(text) ?? "", held),
+            `${text} on ${name}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    },
+  );
+});

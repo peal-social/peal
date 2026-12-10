@@ -33,6 +33,7 @@ import {
   uiSettingsCardBody,
   uiSettingsGroup,
   uiSettingsPage,
+  uiSettingsTitle,
   uiSkeleton,
   uiTextarea,
 } from "peal-ui/effect/primitives";
@@ -904,6 +905,7 @@ export const QueuesSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.queues") }),
       uiSettingsGroup(
         h,
         {
@@ -1753,6 +1755,7 @@ export const FollowUpsSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.followUps") }),
       uiSettingsGroup(
         h,
         {
@@ -1851,7 +1854,7 @@ export const FollowUpsSettingsPage = Html.component({
       ),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.followUps") },
+        { title: tr.t("FollowUps.listTitle") },
         Option.match(AsyncResult.value(h.queries.shelf), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.shelf)

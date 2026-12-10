@@ -285,8 +285,9 @@ export const renderPostsCalendar = <Msg>(
                 ...activeFilter,
                 channelIds: withChoice(activeFilter.channelIds, ch.id, !active),
               }),
+              pressed: active,
               size: "xs",
-              variant: active ? "secondary" : "outline",
+              variant: "outline",
             }).children(ch.label);
           }),
           filtering &&

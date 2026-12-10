@@ -561,8 +561,9 @@ export const ChannelsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: ChannelsMsg.ToggledCategory({ category }),
+                      pressed: model.categories.includes(category),
                       size: "xs",
-                      variant: model.categories.includes(category) ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`cat-${category}`)
                       .children(tr.t("ChannelsPage.list.category", { category })),
@@ -578,8 +579,9 @@ export const ChannelsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: ChannelsMsg.ToggledFeature({ feature }),
+                      pressed: model.features.includes(feature),
                       size: "xs",
-                      variant: model.features.includes(feature) ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`feat-${feature}`)
                       .children(tr.t("ChannelsPage.list.feature", { feature })),
@@ -596,8 +598,9 @@ export const ChannelsPage = Html.component({
                       uiButton(h, {
                         className: "rounded-full",
                         onPress: ChannelsMsg.ToggledPlatform({ platform }),
+                        pressed: model.platforms.includes(platform),
                         size: "xs",
-                        variant: model.platforms.includes(platform) ? "secondary" : "ghost",
+                        variant: "ghost",
                       })
                         .key(`plat-${platform}`)
                         .children(
@@ -686,8 +689,9 @@ export const ChannelsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: ChannelsMsg.ChangedOrder({ order }),
+                      pressed: model.order === order,
                       size: "xs",
-                      variant: model.order === order ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`ord-${order}`)
                       .children(tr.t("ChannelsPage.list.order", { order })),

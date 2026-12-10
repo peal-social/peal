@@ -2797,14 +2797,15 @@ export const PostComposerPage = Html.component({
                 uiButton(h, {
                   className: "h-7 shrink-0 rounded-full px-2.5",
                   onPress: ComposerMsg.ToggledAssistant(),
+                  pressed: model.assistantOpen,
                   size: "xs",
-                  variant: model.assistantOpen ? "secondary" : "ghost",
+                  variant: "ghost",
                 }).children(icon(h, Sparkles, "size-3.5"), tr.t("Assistant.trigger")),
                 uiButton(h, {
                   className: "h-7 shrink-0 rounded-full px-2.5",
                   onPress: ComposerMsg.ToggledPreviews(),
                   size: "xs",
-                  variant: model.showPreviews ? "secondary" : "ghost",
+                  variant: "ghost",
                 }).children(
                   icon(h, Eye, "size-3.5"),
                   model.showPreviews ? tr.t("Posts.Preview.close") : tr.t("Posts.Preview.open"),

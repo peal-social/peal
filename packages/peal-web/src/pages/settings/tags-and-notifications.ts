@@ -22,6 +22,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiSwitch,
   uiTag,
@@ -442,6 +443,7 @@ export const TagsSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.tags") }),
       uiSettingsGroup(
         h,
         {

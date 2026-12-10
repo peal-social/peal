@@ -42,6 +42,12 @@
   /* A text field's border under the pointer and while focused: --input mixed
      30% toward --ink-tertiary (DESIGN.md, Form controls). */
   --input-hover: #b8b4b1;
+  /* Control fills follow the surface they sit on (DESIGN.md, Form controls):
+     secondary, outline and ghost buttons and the select trigger are
+     transparent at rest, take this ink tint under the pointer, and a
+     stronger one while pressed (aria-pressed). */
+  --control-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --control-pressed: color-mix(in oklab, var(--foreground) 8%, transparent);
 
   /* Peal brand ramp (single chromatic UI accent; lavender & sun are art/fills only) */
   --brand: #415eee;
@@ -280,6 +286,8 @@
   --input: #35394b;
   --hairline-strong: #35394b;
   --input-hover: #515669;
+  --control-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --control-pressed: color-mix(in oklab, var(--foreground) 10%, transparent);
 
   /* Peal brand ramp (dark) */
   --brand: #415eee;
@@ -332,7 +340,7 @@
   /* A --card card on the --card panel: a 1px --hairline ring, since the dark
      panel shadow alone leaves its edge invisible. */
   --shadow-settings-card:
-    0 0 0 1px #252836, 0 0.5px 1px 1px rgb(0 0 0 / 30%);
+    0 0 0 1px var(--hairline), 0 0.5px 1px 1px rgb(0 0 0 / 30%);
   --shadow-overlay:
     0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%),
     0 1px 1px 0 rgb(0 0 0 / 12.5%);

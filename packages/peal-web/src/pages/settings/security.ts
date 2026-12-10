@@ -455,11 +455,10 @@ const ApiKeyCreateForm = Html.component({
 
                     return uiButton(h, {
                       onPress: ApiKeyCreateMsg.ToggledPermission({ permission }),
+                      pressed: selected,
                       size: "xs",
-                      variant: selected ? "secondary" : "outline",
-                    })
-                      .attr("aria-pressed", selected ? "true" : "false")
-                      .children(permission);
+                      variant: "outline",
+                    }).children(permission);
                   }),
                 ),
               ),

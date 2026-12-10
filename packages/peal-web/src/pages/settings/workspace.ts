@@ -32,6 +32,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiSwitch,
 } from "peal-ui/effect/primitives";
@@ -138,6 +139,7 @@ export const GeneralSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.general") }),
       uiSettingsGroup(
         h,
         {
@@ -149,9 +151,9 @@ export const GeneralSettingsPage = Html.component({
           uiSettingsRow(
             h,
             { htmlFor: "ws-rename", label: tr.t("WorkspaceSettings.general.name") },
-            h.div.class("flex w-full flex-wrap items-center gap-2 sm:w-auto").children(
+            h.div.class("flex w-full flex-wrap items-center gap-2 @lg:w-auto").children(
               uiInput(h, {
-                className: "w-full sm:w-64",
+                className: "w-full @lg:w-64",
                 id: "ws-rename",
                 onUpdate: (value) => GeneralSettingsMsg.ChangedName({ value }),
                 type: "text",
@@ -654,6 +656,7 @@ export const MembersSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.members") }),
       canInvite &&
         uiSettingsGroup(
           h,
@@ -715,7 +718,7 @@ export const MembersSettingsPage = Html.component({
         h,
         {
           description: tr.t("WorkspaceSettings.members.description"),
-          title: tr.t("WorkspaceShell.pages.members"),
+          title: tr.t("WorkspaceSettings.members.peopleTitle"),
         },
         Option.match(membersSnapshot, {
           onNone: () =>

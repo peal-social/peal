@@ -54,11 +54,20 @@ type ButtonCorners = "default" | "round";
 const buttonBaseClass =
   "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center bg-clip-padding whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-(--speed-control-fade) ease-control outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
-// Secondary and outline share one look: a --card fill whose edge is a 1px
-// ring drawn as a shadow over the panel shadow; hover fills --surface-2 and
-// pressing or opening strengthens the ring.
-const buttonRingClass =
-  "bg-card text-ink-muted shadow-control-ring hover:bg-surface-2 hover:text-foreground active:shadow-control-ring-pressed aria-expanded:bg-surface-2 aria-expanded:text-foreground aria-expanded:shadow-control-ring-pressed";
+// The pressed look of a toggle button (aria-pressed="true", or data-pressed):
+// the --control-pressed tint, the pressed ring and --foreground text. It comes
+// after hover in the compiled CSS, so it holds under the pointer.
+const buttonPressedClass =
+  "aria-pressed:bg-control-pressed aria-pressed:text-foreground aria-pressed:shadow-control-ring-pressed data-[pressed]:bg-control-pressed data-[pressed]:text-foreground data-[pressed]:shadow-control-ring-pressed";
+
+// Secondary and outline share one look: transparent, so the button takes the
+// surface it sits on (a card, a popover, a dialog), with its edge a 1px ring
+// drawn as a shadow over the panel shadow; hover lays the --control-hover tint
+// on that surface and pressing or opening strengthens the ring.
+const buttonRingClass = cx(
+  "bg-transparent text-ink-muted shadow-control-ring hover:bg-control-hover hover:text-foreground active:shadow-control-ring-pressed aria-expanded:bg-control-hover aria-expanded:text-foreground aria-expanded:shadow-control-ring-pressed",
+  buttonPressedClass,
+);
 
 const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
   brand:
@@ -67,8 +76,10 @@ const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
     "bg-primary text-primary-foreground shadow-button hover:bg-primary/88 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
   destructive:
     "hairline border-destructive/35 bg-destructive-tint text-destructive-text hover:bg-destructive/15 focus-visible:border-destructive/50 focus-visible:ring-destructive",
-  ghost:
-    "text-ink-tertiary hover:bg-surface-3 hover:text-foreground aria-expanded:bg-surface-3 aria-expanded:text-foreground",
+  ghost: cx(
+    "text-ink-tertiary hover:bg-control-hover hover:text-foreground aria-expanded:bg-control-hover aria-expanded:text-foreground",
+    buttonPressedClass,
+  ),
   link: "text-brand-text underline-offset-4 hover:underline",
   outline: buttonRingClass,
   secondary: buttonRingClass,
@@ -118,6 +129,12 @@ const uiButton = <Msg>(
     readonly onPress?: Msg;
     readonly ariaLabel?: string;
     readonly title?: string;
+    /**
+     * A toggle button's state: sets `aria-pressed` and the pressed look
+     * (secondary, outline and ghost). Keep one variant and one label for both
+     * states; the pressed look, not a variant switch, shows the state.
+     */
+    readonly pressed?: boolean;
   } = {},
 ) => {
   const btn = Button(h, {
@@ -131,8 +148,15 @@ const uiButton = <Msg>(
     .attrs({ "data-size": options.size ?? "default", "data-slot": "button" })
     .class(buttonClasses(options.variant, options.size, options.className, options.corners));
 
+  const withPressed =
+    options.pressed === undefined
+      ? btn
+      : btn.attr("aria-pressed", options.pressed ? "true" : "false");
+
   const withLabel =
-    options.ariaLabel === undefined ? btn : btn.attr("aria-label", options.ariaLabel);
+    options.ariaLabel === undefined
+      ? withPressed
+      : withPressed.attr("aria-label", options.ariaLabel);
 
   return options.title === undefined ? withLabel : withLabel.attr("title", options.title);
 };
@@ -174,12 +198,16 @@ const uiLinkButton = <Msg>(
 // Input, Textarea, Label, Field, Fieldset, Form
 // ---------------------------------------------------------------------------
 
-// DESIGN.md, Form controls: a 1px --input border on --card, the border one
-// step stronger (--input-hover) under the pointer and while focused, and a 1px
-// --brand-focus outline laid over the border on focus (--destructive when
-// invalid). The border fades over 150ms on plain ease.
+// DESIGN.md, Form controls: a 1px --input border on a transparent fill (the
+// field takes the surface it sits on), the border one step stronger
+// (--input-hover) under the pointer and while focused, and a 1px --brand-focus
+// outline laid over the border on focus. An invalid field has a --destructive
+// border, kept under the pointer and under the focus outline: the invalid rule
+// sets the border only, so the focus outline always wins. A read-only field
+// looks like one at rest and ignores the pointer. The border fades over 150ms
+// on plain ease.
 const fieldSurfaceClasses =
-  "border border-input bg-card text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:outline-1 aria-invalid:-outline-offset-1 aria-invalid:outline-destructive data-[invalid]:outline-1 data-[invalid]:-outline-offset-1 data-[invalid]:outline-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+  "border border-input bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
 
 const inputBaseClasses = cx(
   fieldSurfaceClasses,
@@ -204,7 +232,7 @@ const selectClasses = cx(fieldSurfaceClasses, "h-8 w-full rounded-lg px-3 text-u
 
 // The search field (DESIGN.md, Form controls): a 28px pill, padding 6 25 6 32,
 // its 14px icon 12px from the start.
-const searchFieldInputClasses = cx(
+const searchFieldClasses = cx(
   fieldSurfaceClasses,
   "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
 );
@@ -212,9 +240,8 @@ const searchFieldInputClasses = cx(
 const labelClasses =
   "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
-const inputSizeClasses: Readonly<Record<"default" | "search" | "sm" | "xs", string>> = {
+const inputSizeClasses: Readonly<Record<"default" | "sm" | "xs", string>> = {
   default: "h-8",
-  search: "h-9.5",
   sm: "h-7.5",
   xs: "h-7",
 };
@@ -242,7 +269,7 @@ const uiInput = <Msg>(
     readonly minLength?: number;
     readonly maxLength?: number;
     readonly className?: string;
-    readonly size?: "default" | "search" | "sm" | "xs";
+    readonly size?: "default" | "sm" | "xs";
     readonly variant?: "default" | "plain";
   },
 ) => {
@@ -352,7 +379,7 @@ const uiSearchField = <Msg>(
     },
   })
     .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
-    .class(searchFieldInputClasses);
+    .class(searchFieldClasses);
 
   if (options.placeholder !== undefined) {
     input = input.attr("placeholder", options.placeholder);
@@ -374,7 +401,14 @@ const uiSearchField = <Msg>(
     .attr("data-slot", "search-field")
     .class(cx("relative flex min-w-0 items-center", options.className))
     .children(
-      icon(h, Search, "pointer-events-none absolute left-3 size-3.5 text-ink-tertiary"),
+      icon(
+        h,
+        Search,
+        cx(
+          "pointer-events-none absolute left-3 size-3.5 text-ink-tertiary",
+          options.disabled === true && "opacity-50",
+        ),
+      ),
       input,
     );
 };
@@ -393,6 +427,7 @@ const uiTextarea = <Msg>(
     readonly rows?: number;
     readonly ariaLabel?: string;
     readonly invalid?: boolean;
+    readonly readOnly?: boolean;
     readonly variant?: "default" | "plain";
     readonly className?: string;
   },
@@ -439,6 +474,10 @@ const uiTextarea = <Msg>(
 
   if (options.invalid === true) {
     el = el.attr("aria-invalid", "true");
+  }
+
+  if (options.readOnly === true) {
+    el = el.attr("readonly", "");
   }
 
   return el;
@@ -1632,7 +1671,10 @@ const uiSelectionBar = <Msg, R = never>(
 
 // Settings layout primitives (DESIGN.md, Settings layout): a 608px column
 // whose 640px cards reach 16px past it on each side, so headings sit 16px in
-// from the card's edge, level with the row labels.
+// from the card's edge, level with the row labels. Sections are 44px apart; an
+// alert at the top sits 12px above what follows it (the title), and the page
+// title 32px above the first section's heading: their negative bottom margins
+// take 32px and 12px off the column's 44px gap.
 const uiSettingsPage = <Msg, R = never>(
   h: Html.H<Msg>,
   ...children: readonly View.Input<Msg, R>[]
@@ -1640,12 +1682,48 @@ const uiSettingsPage = <Msg, R = never>(
   h.div
     .attr("data-slot", "settings-page")
     .class("w-full px-4 py-6 sm:px-6 sm:py-10")
-    .children(h.div.class("mx-auto flex w-full max-w-160 flex-col gap-11").children(...children));
+    .children(
+      h.div
+        .class(
+          "mx-auto flex w-full max-w-160 flex-col gap-11 [&>[data-slot=alert]]:-mb-8 [&>[data-slot=settings-title]]:-mb-3",
+        )
+        .children(...children),
+    );
+
+// The page title: an h2 (the shell's location header holds the h1), title2 at
+// weight 500 on a 32px row, with an optional small description.
+const settingsTitleHeading = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly title: string; readonly description?: string },
+) =>
+  h.div
+    .class("flex flex-col gap-1 px-4")
+    .children(
+      h.h2
+        .class("flex min-h-8 items-center text-title2 font-medium text-foreground")
+        .children(options.title),
+      options.description !== undefined &&
+        h.p
+          .class("text-ui leading-copy font-normal text-muted-foreground")
+          .children(options.description),
+    );
 
 /**
- * A section of a settings page. `heading: "page"` makes its title the page's
- * title (title2, weight 500, on a 32px row), for the first section of a page
- * named after it; other sections have a small, weight 500 heading.
+ * A settings page's title (the page's name), first in `uiSettingsPage` after
+ * any alerts, for a page whose sections are not named after it. A page whose
+ * first section is named after it uses `uiSettingsGroup` with
+ * `heading: "page"` instead.
+ */
+const uiSettingsTitle = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly title: string; readonly description?: string },
+) => h.header.attr("data-slot", "settings-title").children(settingsTitleHeading(h, options));
+
+/**
+ * A section of a settings page, under an h3 heading (small, weight 500), one
+ * level below the page title. `heading: "page"` makes the section's title the
+ * page's title instead (an h2, title2 at weight 500 on a 32px row), for the
+ * first section of a page named after it.
  */
 const uiSettingsGroup = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -1663,42 +1741,43 @@ const uiSettingsGroup = <Msg, R = never>(
     .attrs({ "data-heading": isPage ? "page" : "section", "data-slot": "settings-section" })
     .class("flex flex-col gap-3")
     .children(
-      h.div
-        .class("flex flex-col gap-1 px-4")
-        .children(
-          h.h2
-            .class(
-              cx(
-                isPage
-                  ? "flex min-h-8 items-center text-title2 font-medium"
-                  : "text-ui font-medium",
-                options.danger === true ? "text-destructive-text" : "text-foreground",
-              ),
-            )
-            .children(options.title),
-          options.description !== undefined &&
-            h.p
-              .class(
-                cx(
-                  isPage ? "text-ui" : "text-ui-xs",
-                  "leading-copy font-normal text-muted-foreground",
-                ),
-              )
-              .children(options.description),
-        ),
+      isPage
+        ? settingsTitleHeading(h, options)
+        : h.div
+            .class("flex flex-col gap-1 px-4")
+            .children(
+              h.h3
+                .class(
+                  cx(
+                    "text-ui font-medium",
+                    options.danger === true ? "text-destructive-text" : "text-foreground",
+                  ),
+                )
+                .children(options.title),
+              options.description !== undefined &&
+                h.p
+                  .class("text-ui-xs leading-copy font-normal text-muted-foreground")
+                  .children(options.description),
+            ),
       ...children,
     );
 };
 
+// The card is a size container: its rows set label and control side by side
+// once it is 512px wide (@lg), whatever the viewport and the sidebar leave it.
 const uiSettingsCard = <Msg, R = never>(
   h: Html.H<Msg>,
   ...children: readonly View.Input<Msg, R>[]
 ) =>
   h.div
     .attr("data-slot", "settings-card")
-    .class("divide-row-inset rounded-card bg-card shadow-settings-card overflow-hidden")
+    .class("@container divide-row-inset rounded-card bg-card shadow-settings-card overflow-hidden")
     .children(...children);
 
+/**
+ * A settings row. Below a 512px card the control goes under the label; a text
+ * input in the row passes `w-full @lg:w-64` (256px once the card is 512px).
+ */
 const uiSettingsRow = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
@@ -1712,7 +1791,7 @@ const uiSettingsRow = <Msg, R = never>(
     .attr("data-slot", "settings-row")
     .class(
       cx(
-        "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 p-4 @lg:flex-row @lg:items-center @lg:justify-between",
         options.description === undefined ? "min-h-15" : "min-h-16",
       ),
     )
@@ -1728,7 +1807,7 @@ const uiSettingsRow = <Msg, R = never>(
         options.description !== undefined &&
           h.p.class("text-ui-xs font-normal text-muted-foreground").children(options.description),
       ),
-      h.div.class("flex shrink-0 flex-wrap items-center gap-2 sm:justify-end").children(control),
+      h.div.class("flex shrink-0 flex-wrap items-center gap-2 @lg:justify-end").children(control),
     );
 
 const uiSettingsCardBody = <Msg, R = never>(
@@ -1785,6 +1864,7 @@ export {
   buttonClasses,
   inputClasses,
   labelClasses,
+  searchFieldClasses,
   selectClasses,
   tagColours,
   textareaClasses,
@@ -1823,6 +1903,7 @@ export {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiSlider,
   uiSwitch,

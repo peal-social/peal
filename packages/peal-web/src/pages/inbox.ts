@@ -714,8 +714,9 @@ export const CommentItem = Html.component({
             uiButton(h, {
               disabled: model.submitting || hasPendingReply,
               onPress: CommentItemMsg.ClickedToggleReply(),
+              pressed: h.props.targeted === true,
               size: "xs",
-              variant: h.props.targeted === true ? "secondary" : "outline",
+              variant: "outline",
             }).children(icon(h, MessageSquare, "size-3"), tr.t("Inbox.action.reply")),
           h.props.canHide &&
             uiButton(h, {
@@ -1941,8 +1942,9 @@ export const InboxReviewDetail = Html.component({
                 uiButton(h, {
                   disabled: model.submitting || isPending,
                   onPress: ReviewDetailMsg.ClickedSelectReview({ reviewId: review.reviewId }),
+                  pressed: isTargeted,
                   size: "xs",
-                  variant: isTargeted ? "secondary" : "outline",
+                  variant: "outline",
                 }).children(icon(h, MessageSquare, "size-3"), tr.t("InboxReviews.review.answer")),
                 uiButton(h, {
                   disabled: model.submitting,

@@ -36,6 +36,7 @@ import {
   uiSettingsCardBody,
   uiSettingsGroup,
   uiSettingsPage,
+  uiSettingsTitle,
   uiSkeleton,
   uiTextarea,
 } from "peal-ui/effect/primitives";
@@ -821,6 +822,7 @@ export const SignaturesSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.signatures") }),
       uiSettingsGroup(
         h,
         {
@@ -1527,6 +1529,7 @@ export const ChannelSetsSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.channelSets") }),
       uiSettingsGroup(
         h,
         {
