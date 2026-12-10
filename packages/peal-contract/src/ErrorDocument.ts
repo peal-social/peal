@@ -1,4 +1,5 @@
 import { errorCodeOf, generalErrors } from "./ErrorCodes.ts";
+import { isRecord } from "./IsRecord.ts";
 
 // The errors of the OpenAPI document, as the server sends them. Effect names
 // an error's encoded schema `<Tag>Encoded` and keeps the envelope optional,
@@ -9,9 +10,6 @@ import { errorCodeOf, generalErrors } from "./ErrorCodes.ts";
 // gives `code` as the literal the server sends.
 
 type JsonObject = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const httpMethods = ["get", "put", "post", "patch", "delete"] as const;
 const envelope = ["code", "message", "requestId"] as const;

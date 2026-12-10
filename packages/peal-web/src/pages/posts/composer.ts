@@ -124,7 +124,7 @@ import type {
 } from "#posts/shapes.ts";
 import { isAhead, startAtOf, startChoiceOf, startTimeOn } from "#posts/start-time.ts";
 import { channelOptionsOf, mediaKindsOf, withValue } from "#posts/target-options.ts";
-import { instantOf, wallClockOf } from "#posts/zoned-time.ts";
+import { browserTimeZone, instantOf, wallClockOf } from "#posts/zoned-time.ts";
 import {
   countsOf,
   nowIn,
@@ -221,17 +221,6 @@ const PendingSubmit = Schema.Struct({
 const ComposerFailure = Schema.Union([PublishingUI.CreatePost.error, PublishingUI.SendPost.error]);
 
 const isPlatform = Schema.is(PlatformName);
-
-const browserTimeZone = (): string => {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const decoded = Schema.decodeOption(TimeZone)(tz);
-
-    return Option.isSome(decoded) ? decoded.value : "UTC";
-  } catch {
-    return "UTC";
-  }
-};
 
 const shortAddressesBase = (): string => {
   if (typeof globalThis.window !== "undefined" && globalThis.window.location?.origin) {

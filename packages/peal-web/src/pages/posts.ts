@@ -124,6 +124,7 @@ import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
 import { postOf } from "#posts/shapes.ts";
 import type { PostStatus } from "#posts/shapes.ts";
+import { browserTimeZone } from "#posts/zoned-time.ts";
 import { listPageKey } from "#publishing/listing.ts";
 import { statusOf as standingStatusOf } from "#publishing/standing.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -135,17 +136,6 @@ import {
 } from "#shell/post-filter-commands.ts";
 
 const isDetailPlatform = Schema.is(PlatformName);
-
-const browserTimeZone = (): string => {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const decoded = Schema.decodeOption(TimeZone)(tz);
-
-    return Option.isSome(decoded) ? decoded.value : "UTC";
-  } catch {
-    return "UTC";
-  }
-};
 
 const shortPostCode = (postId: string): string => {
   const tail = postId

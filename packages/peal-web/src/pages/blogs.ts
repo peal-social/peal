@@ -10,7 +10,6 @@ import type { Block, Inline, ListItem, Mark } from "peal-domain-blogs/Article/Bo
 import type { Content } from "peal-domain-blogs/Article/Content";
 import type { ArticleState } from "peal-domain-blogs/Article/State";
 import type { When } from "peal-domain-blogs/Schedule/Schedule";
-import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SitePlatform } from "peal-domain-social-accounts/Platform";
@@ -47,21 +46,11 @@ import type { ArticleDraft, ArticleFailure } from "#articles/article-draft.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { isWebAddress } from "#posts/permalink.ts";
+import { browserTimeZone } from "#posts/zoned-time.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import { PealTiptap } from "#ui/widgets.ts";
 
 const isSitePlatform = Schema.is(SitePlatform);
-
-const browserTimeZone = (): string => {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const decoded = Schema.decodeOption(TimeZone)(tz);
-
-    return Option.isSome(decoded) ? decoded.value : "UTC";
-  } catch {
-    return "UTC";
-  }
-};
 
 // ---------------------------------------------------------------------------
 // Blogs Websites List (/blogs)

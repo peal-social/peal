@@ -7,9 +7,9 @@ import { abortErrorOf, sleepWithSignal } from "./abortable.ts";
 import type { PealDebugEntry } from "./debug.ts";
 import { notResent } from "./generated/resend.ts";
 import { hasIdempotencyKey } from "./idempotency.ts";
+import { isRecord } from "./is-record.ts";
 import { PealConnectionError } from "./peal-connection-error.ts";
 import { PealTimeoutError } from "./peal-timeout-error.ts";
-import type { JsonValue } from "./webhooks.ts";
 
 /** How one call is attempted. */
 export interface AttemptSettings {
@@ -166,11 +166,6 @@ const mayBeKeyInUse = (
   settings.replaySafe &&
   response.status === 409 &&
   response.headers.has("retry-after");
-
-const isRecord = (
-  value: unknown
-): value is Readonly<Record<string, JsonValue>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The wait an answer read whole asks for when it says its key is in use, or `undefined`. */
 const waitWhileKeyInUse = async (

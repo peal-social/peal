@@ -5,10 +5,9 @@
 // schema. The SDK generator types such a property `unknown`, so the document
 // folds those members into the schema they annotate.
 
-type JsonObject = Record<string, unknown>;
+import { isRecord } from "./IsRecord.ts";
 
-const isRecord = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+type JsonObject = Record<string, unknown>;
 
 /** The keywords that say something about a schema without constraining a value. */
 const annotationKeywords = new Set([

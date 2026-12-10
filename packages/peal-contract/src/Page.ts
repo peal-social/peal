@@ -2,6 +2,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 import type * as SchemaAST from "effect/SchemaAST";
+import { isRecord } from "./IsRecord.ts";
 
 /**
  * The query of a list read a page at a time: `cursor` is the `nextCursor`
@@ -119,9 +120,6 @@ const extractLimitBounds = (ast: SchemaAST.AST): LimitBounds | undefined => {
 };
 
 const openApiPathOf = (path: string): string => path.replaceAll(/:([^/]+)/gu, "{$1}");
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const httpMethods = ["get", "post", "put", "patch", "delete"] as const;
 
