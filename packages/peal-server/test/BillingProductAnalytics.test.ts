@@ -15,11 +15,6 @@ import { customerKey } from "../src/Billing/ProviderEvent.ts";
 import { receiveEvent } from "../src/Billing/StripeEvents.ts";
 import { stripePayments } from "../src/Billing/StripePayments.ts";
 import { PostHogProductAnalytics } from "../src/ProductAnalytics/PostHogProductAnalytics.ts";
-import {
-  forbiddenHogQlIdentifiers,
-  reconcileBillingRevenue,
-  stripeHogQlViews,
-} from "../src/ProductAnalytics/StripeReconciliation.ts";
 import { fakeProvider } from "./Billing/fakeProvider.ts";
 import {
   billingWorld,
@@ -337,98 +332,6 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
       const span = tracer.spans.find((s) => s.name === "Peal.Billing.meterEvent");
       assert.isDefined(span);
       assert.strictEqual(span?.attributes.get("stripe.customer_id"), "cus_synthetic_meter");
-    }),
-  );
-
-  it.effect("enforces 0% revenue, subscription, meter, and customer-linkage drift", () =>
-    Effect.sync(() => {
-      const clean = reconcileBillingRevenue({
-        stripeCustomers: [{ stripeCustomerId: "cus_syn_1", pealCustomerId: "ws-syn-1" }],
-        posthogBillingAccountIds: ["ws-syn-1"],
-        stripePaidInvoices: [
-          { invoiceId: "in_1", billingAccountId: "ws-syn-1", amountCents: 2_400, currency: "usd" },
-        ],
-        posthogPaidInvoices: [
-          { invoiceId: "in_1", billingAccountId: "ws-syn-1", amountCents: 2_400, currency: "usd" },
-        ],
-        stripeActiveSubscriptions: [
-          { subscriptionId: "sub_1", billingAccountId: "ws-syn-1", status: "active" },
-        ],
-        domainActiveSubscriptions: [
-          { subscriptionId: "sub_1", billingAccountId: "ws-syn-1", status: "active" },
-        ],
-        stripeMeterUsage: [{ billingAccountId: "ws-syn-1", meter: "peal_accounts", totalValue: 7 }],
-        posthogMeterUsage: [
-          { billingAccountId: "ws-syn-1", meter: "peal_accounts", totalValue: 7 },
-        ],
-      });
-      assert.isTrue(clean.ok);
-      assert.strictEqual(clean.revenueDriftCents, 0);
-      assert.strictEqual(clean.subscriptionDriftCount, 0);
-      assert.strictEqual(clean.meterDriftTotal, 0);
-      assert.deepStrictEqual(clean.orphanedStripeCustomers, []);
-      assert.deepStrictEqual(clean.orphanedBillingAccounts, []);
-
-      // 1-cent revenue drift turns reconciliation red.
-      const drifted = reconcileBillingRevenue({
-        stripeCustomers: [{ stripeCustomerId: "cus_syn_1", pealCustomerId: "ws-syn-1" }],
-        posthogBillingAccountIds: ["ws-syn-1"],
-        stripePaidInvoices: [
-          { invoiceId: "in_1", billingAccountId: "ws-syn-1", amountCents: 2_400, currency: "usd" },
-        ],
-        posthogPaidInvoices: [
-          { invoiceId: "in_1", billingAccountId: "ws-syn-1", amountCents: 2_399, currency: "usd" },
-        ],
-        stripeActiveSubscriptions: [],
-        domainActiveSubscriptions: [],
-        stripeMeterUsage: [],
-        posthogMeterUsage: [],
-      });
-      assert.isFalse(drifted.ok);
-      assert.strictEqual(drifted.revenueDriftCents, 1);
-
-      // Orphaned Stripe customer (missing peal_customer) & orphaned PostHog billing account turn red.
-      const orphaned = reconcileBillingRevenue({
-        stripeCustomers: [{ stripeCustomerId: "cus_orphan", pealCustomerId: null }],
-        posthogBillingAccountIds: ["ws-unlinked"],
-        stripePaidInvoices: [
-          { invoiceId: "in_missing", billingAccountId: "ws-1", amountCents: 500, currency: "usd" },
-        ],
-        posthogPaidInvoices: [],
-        stripeActiveSubscriptions: [
-          { subscriptionId: "sub_extra", billingAccountId: "ws-1", status: "active" },
-        ],
-        domainActiveSubscriptions: [],
-        stripeMeterUsage: [{ billingAccountId: "ws-1", meter: "peal_accounts", totalValue: 3 }],
-        posthogMeterUsage: [{ billingAccountId: "ws-1", meter: "peal_accounts", totalValue: 1 }],
-      });
-      assert.isFalse(orphaned.ok);
-      assert.deepStrictEqual(orphaned.orphanedStripeCustomers, ["cus_orphan"]);
-      assert.deepStrictEqual(orphaned.orphanedBillingAccounts, ["ws-unlinked"]);
-      assert.deepStrictEqual(orphaned.missingPosthogInvoiceIds, ["in_missing"]);
-      assert.strictEqual(orphaned.subscriptionDriftCount, 1);
-      assert.strictEqual(orphaned.meterDriftTotal, 2);
-    }),
-  );
-
-  it.effect("canonical Stripe HogQL views select zero PII columns and join on peal_customer", () =>
-    Effect.sync(() => {
-      assert.strictEqual(stripeHogQlViews.length, 4);
-      for (const view of stripeHogQlViews) {
-        const lower = view.query.toLowerCase();
-        for (const forbidden of forbiddenHogQlIdentifiers) {
-          assert.isFalse(
-            lower.includes(forbidden),
-            `HogQL view ${view.name} must not reference ${forbidden}`,
-          );
-        }
-      }
-      const revenue = stripeHogQlViews.find((v) => v.name === "peal_billing_account_revenue");
-      assert.isDefined(revenue);
-      assert.isTrue(revenue?.query.includes(customerKey));
-      const recon = stripeHogQlViews.find((v) => v.name === "peal_stripe_posthog_reconciliation");
-      assert.isDefined(recon);
-      assert.isTrue(recon?.query.includes("billing_invoice_paid"));
     }),
   );
 });

@@ -32,11 +32,6 @@ import { emitProductEvents, eventForSettledRound } from "../src/ProductAnalytics
 import { PostHogProductAnalytics } from "../src/ProductAnalytics/PostHogProductAnalytics.ts";
 import { ProductAnalytics } from "../src/ProductAnalytics/ProductAnalytics.ts";
 import { billingAccountSubject, workspaceSubject } from "../src/ProductAnalytics/ProductEvent.ts";
-import {
-  forbiddenHogQlIdentifiers,
-  reconcileBillingRevenue,
-  stripeHogQlViews,
-} from "../src/ProductAnalytics/StripeReconciliation.ts";
 import { browser, signUp } from "./accounts.ts";
 import { settingsAt as stripeSettingsAt, signed, webhookSecret } from "./Billing/support.ts";
 import { type Answer, fakeHttp, type Received } from "./fakeHttp.ts";
@@ -460,45 +455,10 @@ describe("End-to-end correlated observability proof", () => {
         }
         assert.strictEqual(uniquePaid.size, 1);
         const [dedupedPaid] = [...uniquePaid.values()];
-        const asStr = (v: unknown) => (typeof v === "string" ? v : "");
-        const recon = reconcileBillingRevenue({
-          stripeCustomers: [{ stripeCustomerId, pealCustomerId: workspaceId }],
-          posthogBillingAccountIds: [workspaceId],
-          stripePaidInvoices: [
-            {
-              invoiceId: stripeInvoiceId,
-              billingAccountId: workspaceId,
-              amountCents: 3_600,
-              currency: "usd",
-            },
-          ],
-          posthogPaidInvoices: [
-            {
-              invoiceId: asStr(dedupedPaid?.["stripe_invoice_id"]),
-              billingAccountId: asStr(dedupedPaid?.["billing_account_id"]),
-              amountCents: Number(dedupedPaid?.["amount_cents"] ?? 0),
-              currency: asStr(dedupedPaid?.["currency"]),
-            },
-          ],
-          stripeActiveSubscriptions: [
-            {
-              subscriptionId: stripeSubscriptionId,
-              billingAccountId: workspaceId,
-              status: "active",
-            },
-          ],
-          domainActiveSubscriptions: [
-            {
-              subscriptionId: stripeSubscriptionId,
-              billingAccountId: workspaceId,
-              status: "active",
-            },
-          ],
-          stripeMeterUsage: [],
-          posthogMeterUsage: [],
-        });
-        assert.isTrue(recon.ok);
-        assert.strictEqual(recon.revenueDriftCents, 0);
+        assert.strictEqual(dedupedPaid?.["stripe_invoice_id"], stripeInvoiceId);
+        assert.strictEqual(dedupedPaid?.["billing_account_id"], workspaceId);
+        assert.strictEqual(Number(dedupedPaid?.["amount_cents"] ?? 0), 3_600);
+        assert.strictEqual(dedupedPaid?.["currency"], "usd");
 
         // G. Bulk erasure covered user, workspace:<id>, and billing_account:<id>.
         const deleteRequest = api.received.find(
@@ -584,12 +544,6 @@ describe("End-to-end correlated observability proof", () => {
             forbiddenMetricLabel.test(source),
             `${rel} passed a high-cardinality identifier into Metric.withAttributes`,
           );
-        }
-        for (const view of stripeHogQlViews) {
-          const lower = view.query.toLowerCase();
-          for (const token of forbiddenHogQlIdentifiers) {
-            assert.isFalse(lower.includes(token), `HogQL view ${view.name} referenced ${token}`);
-          }
         }
       }),
   );
