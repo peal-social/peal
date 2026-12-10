@@ -80,6 +80,7 @@ import {
 } from "#inbox/review-target.ts";
 import { nestComments, oldestFirst, pendingReplyOf, stateOf } from "#inbox/thread-tree.ts";
 import { unreadNow } from "#inbox/unread.ts";
+import { isWebAddress } from "#posts/permalink.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 const ComposerChoiceSchema = Schema.Struct({
@@ -95,9 +96,6 @@ const formatTimestamp = (at: DateTime.Utc, locale: "en" | "fr"): string =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(DateTime.toDateUtc(at));
-
-const isSafeExternalUrl = (url: string | null | undefined): url is string =>
-  typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"));
 
 const isKnownState = <S extends { readonly _tag: string }>(
   state: S,
@@ -579,7 +577,7 @@ export const CommentItem = Html.component({
               moderation.status._tag === "Failed" ? "destructive" : "secondary",
             ),
         ),
-        isSafeExternalUrl(h.props.permalink) &&
+        isWebAddress(h.props.permalink) &&
           h.a
             .attrs({
               href: h.props.permalink,
@@ -621,7 +619,7 @@ export const CommentItem = Html.component({
                     ? "unconfirmed"
                     : "failed";
             const permalink =
-              reply.status._tag === "Sent" && isSafeExternalUrl(reply.status.permalink)
+              reply.status._tag === "Sent" && isWebAddress(reply.status.permalink)
                 ? reply.status.permalink
                 : null;
 

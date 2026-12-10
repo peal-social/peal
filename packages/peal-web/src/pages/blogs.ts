@@ -46,13 +46,11 @@ import { articleFailureOf, contentOf, draftOf, whenOf } from "#articles/article-
 import type { ArticleDraft, ArticleFailure } from "#articles/article-draft.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { isWebAddress } from "#posts/permalink.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import { PealTiptap } from "#ui/widgets.ts";
 
 const isSitePlatform = Schema.is(SitePlatform);
-
-const isSafeExternalUrl = (url: string | null | undefined): url is string =>
-  typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"));
 
 const browserTimeZone = (): string => {
   try {
@@ -1687,7 +1685,7 @@ export const ArticleEditorPage = Html.component({
                   : "secondary",
             ),
             articleStatus._tag === "Published" &&
-              isSafeExternalUrl(articleStatus.permalink) &&
+              isWebAddress(articleStatus.permalink) &&
               h.a
                 .attrs({
                   href: articleStatus.permalink,

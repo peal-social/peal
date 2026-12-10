@@ -134,9 +134,6 @@ import {
   postFilterView,
 } from "#shell/post-filter-commands.ts";
 
-const isSafeExternalUrl = (url: string | null | undefined): url is string =>
-  typeof url === "string" && isWebAddress(url);
-
 const isDetailPlatform = Schema.is(PlatformName);
 
 const browserTimeZone = (): string => {
@@ -2682,7 +2679,7 @@ export const PostDetailPage = Html.component({
                                         at: DateTime.toDateUtc(target.status.publishedAt),
                                       }),
                                     ),
-                                    isSafeExternalUrl(target.status.permalink) &&
+                                    isWebAddress(target.status.permalink) &&
                                       h.a
                                         .attrs({
                                           href: target.status.permalink,
