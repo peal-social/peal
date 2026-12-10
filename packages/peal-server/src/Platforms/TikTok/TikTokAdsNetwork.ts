@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
 import * as TikTokCredentials from "@distilled.cloud/tiktok-business/Credentials";
 import { Retry as TikTokRetry } from "@distilled.cloud/tiktok-business/Retry";
 import * as TikTokBusiness from "@distilled.cloud/tiktok-business/tiktok-business";
 import * as Config from "effect/Config";
+import { Digest } from "effect/crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
@@ -49,6 +49,7 @@ import type {
 } from "../../Ads/ManagementTypes.ts";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn } from "../../Ads/NetworkAdapter.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
+import { randomUuid } from "../../RandomIds.ts";
 import { json } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { noAnswerOf, withSdk } from "../SdkHttp.ts";
@@ -240,7 +241,13 @@ const todayStr = (): string => new Date().toISOString().slice(0, 10);
 const daysAgoStr = (days: number): string =>
   new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
-const nextRequestId = (prefix: string): string => `${prefix}_${randomUUID()}`;
+const md5Hex = (data: Uint8Array): Effect.Effect<string> =>
+  Effect.flatMap(Digest.Digest, (d) => d.digestHex(Digest.md5, data)).pipe(
+    Effect.provide(Digest.layerWebCrypto),
+  );
+
+const nextRequestId = (prefix: string): Effect.Effect<string> =>
+  Effect.map(randomUuid, (id) => `${prefix}_${id}`);
 
 const parseUtc = (value: unknown): DateTime.Utc | null => {
   const s = strOf(value);
@@ -528,37 +535,37 @@ export const makeTikTokAdsAdapter = (
       ),
 
     createCampaign: ({ token, networkAccountId, name, objective, budget }) =>
-      runSdkWrite(
-        http,
-        token,
-        TikTokBusiness.createSmartPlusCampaign({
-          advertiser_id: rawAdvertiserId(networkAccountId),
-          campaign_name: name,
-          objective_type: toTikTokObjective(objective),
-          operation_status: "DISABLE",
-          budget_mode:
-            budget === undefined
-              ? "BUDGET_MODE_INFINITE"
-              : budget.type === "daily"
-                ? "BUDGET_MODE_DAY"
-                : "BUDGET_MODE_TOTAL",
-          budget: budget !== undefined ? decimalFromMinor(budget.amount) : undefined,
-          request_id: nextRequestId("peal_camp"),
-        }),
-      ).pipe(
-        Effect.map((res) => {
-          const data = asRecord(res.data);
-          return toManagedCampaign(
-            {
-              ...data,
-              campaign_name: name,
-              objective_type: toTikTokObjective(objective),
-              operation_status: "DISABLE",
-            },
-            strOf(data["campaign_id"]),
-          );
-        }),
-      ),
+      Effect.gen(function* () {
+        const requestId = yield* nextRequestId("peal_camp");
+        const res = yield* runSdkWrite(
+          http,
+          token,
+          TikTokBusiness.createSmartPlusCampaign({
+            advertiser_id: rawAdvertiserId(networkAccountId),
+            campaign_name: name,
+            objective_type: toTikTokObjective(objective),
+            operation_status: "DISABLE",
+            budget_mode:
+              budget === undefined
+                ? "BUDGET_MODE_INFINITE"
+                : budget.type === "daily"
+                  ? "BUDGET_MODE_DAY"
+                  : "BUDGET_MODE_TOTAL",
+            budget: budget !== undefined ? decimalFromMinor(budget.amount) : undefined,
+            request_id: requestId,
+          }),
+        );
+        const data = asRecord(res.data);
+        return toManagedCampaign(
+          {
+            ...data,
+            campaign_name: name,
+            objective_type: toTikTokObjective(objective),
+            operation_status: "DISABLE",
+          },
+          strOf(data["campaign_id"]),
+        );
+      }),
 
     updateCampaign: ({ token, networkAccountId, campaignId, name, budget }) =>
       runSdkWrite(
@@ -643,40 +650,40 @@ export const makeTikTokAdsAdapter = (
       endsAt,
       targeting,
     }) =>
-      runSdkWrite(
-        http,
-        token,
-        TikTokBusiness.createSmartPlusAdgroup({
-          advertiser_id: rawAdvertiserId(networkAccountId),
-          campaign_id: campaignId,
-          adgroup_name: name,
-          promotion_type: "WEBSITE",
-          optimization_goal: "CLICK",
-          billing_event: "CPC",
-          operation_status: "DISABLE",
-          budget_mode: budget.type === "daily" ? "BUDGET_MODE_DAY" : "BUDGET_MODE_TOTAL",
-          budget: decimalFromMinor(budget.amount),
-          bid_price: bidAmount !== undefined ? decimalFromMinor(bidAmount) : undefined,
-          schedule_type: "SCHEDULE_START_END",
-          schedule_start_time: formatDateTime(startsAt),
-          schedule_end_time: formatDateTime(endsAt),
-          targeting_spec: toTargetingSpecPayload(targeting),
-          request_id: nextRequestId("peal_adg"),
-        }),
-      ).pipe(
-        Effect.map((res) => {
-          const data = asRecord(res.data);
-          return toManagedAdSet(
-            {
-              ...data,
-              campaign_id: campaignId,
-              adgroup_name: name,
-              operation_status: "DISABLE",
-            },
-            strOf(data["adgroup_id"]),
-          );
-        }),
-      ),
+      Effect.gen(function* () {
+        const requestId = yield* nextRequestId("peal_adg");
+        const res = yield* runSdkWrite(
+          http,
+          token,
+          TikTokBusiness.createSmartPlusAdgroup({
+            advertiser_id: rawAdvertiserId(networkAccountId),
+            campaign_id: campaignId,
+            adgroup_name: name,
+            promotion_type: "WEBSITE",
+            optimization_goal: "CLICK",
+            billing_event: "CPC",
+            operation_status: "DISABLE",
+            budget_mode: budget.type === "daily" ? "BUDGET_MODE_DAY" : "BUDGET_MODE_TOTAL",
+            budget: decimalFromMinor(budget.amount),
+            bid_price: bidAmount !== undefined ? decimalFromMinor(bidAmount) : undefined,
+            schedule_type: "SCHEDULE_START_END",
+            schedule_start_time: formatDateTime(startsAt),
+            schedule_end_time: formatDateTime(endsAt),
+            targeting_spec: toTargetingSpecPayload(targeting),
+            request_id: requestId,
+          }),
+        );
+        const data = asRecord(res.data);
+        return toManagedAdSet(
+          {
+            ...data,
+            campaign_id: campaignId,
+            adgroup_name: name,
+            operation_status: "DISABLE",
+          },
+          strOf(data["adgroup_id"]),
+        );
+      }),
 
     updateAdSet: ({ token, networkAccountId, adSetId, name, budget, bidAmount, endsAt }) =>
       runSdkWrite(
@@ -1108,7 +1115,7 @@ export const makeTikTokAdsAdapter = (
       Effect.gen(function* () {
         const advertiserId = rawAdvertiserId(networkAccountId);
         const seed = new TextEncoder().encode("\n");
-        const md5 = createHash("md5").update(seed).digest("hex");
+        const md5 = yield* md5Hex(seed);
         const uploadRes = yield* runSdkWrite(
           http,
           token,
@@ -1186,7 +1193,7 @@ export const makeTikTokAdsAdapter = (
           .filter((h): h is string => typeof h === "string" && h.length > 0);
         if (hashes.length === 0) return { receivedCount: 0, sessionId: null };
         const payload = new TextEncoder().encode(`${hashes.join("\n")}\n`);
-        const md5 = createHash("md5").update(payload).digest("hex");
+        const md5 = yield* md5Hex(payload);
         const uploadRes = yield* runSdkWrite(
           http,
           token,
@@ -1219,7 +1226,7 @@ export const makeTikTokAdsAdapter = (
           .filter((h): h is string => typeof h === "string" && h.length > 0);
         if (hashes.length === 0) return { receivedCount: 0, sessionId: null };
         const payload = new TextEncoder().encode(`${hashes.join("\n")}\n`);
-        const md5 = createHash("md5").update(payload).digest("hex");
+        const md5 = yield* md5Hex(payload);
         const uploadRes = yield* runSdkWrite(
           http,
           token,
