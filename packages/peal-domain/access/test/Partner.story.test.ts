@@ -29,6 +29,7 @@ import {
   PartnerClosed,
   PartnerOwnsWorkspaces,
 } from "../src/Partner/ClosePartner.command.ts";
+import { ConnectDomain, ConnectHost } from "../src/Partner/ConnectDomain.view.ts";
 import { CreatePartnerKey, PartnerKeyCreated } from "../src/Partner/CreatePartnerKey.command.ts";
 import { accentOf, allowsReturnTo, originsOf } from "../src/Partner/Details.ts";
 import { GrantPartner } from "../src/Partner/GrantPartner.command.ts";
@@ -237,6 +238,13 @@ describe("what its customers see", () => {
             returnOrigins: ["https://app.example.com", "http://localhost:3000"],
           }),
         ),
+        Story.query(Tenancy, { partnerId: ws }, (tenant) => {
+          assert.strictEqual(tenant._tag, "Open");
+          if (tenant._tag === "Open") {
+            assert.strictEqual(tenant.logoUrl, "https://cdn.example.com/logo.png");
+            assert.strictEqual(tenant.accentColor, "#1D4ED8");
+          }
+        }),
         // The same again changes nothing; null removes the logo.
         Story.when(UpdatePartner.make({ workspaceId: ws, accentColor: "#1D4ED8" })),
         Story.then(partner),
@@ -252,6 +260,38 @@ describe("what its customers see", () => {
             returnOrigins: ["https://app.example.com", "http://localhost:3000"],
           }),
         ),
+        // Custom connect domain claims and releases the ConnectDomain view cleanly.
+        Story.when(
+          UpdatePartner.make({ workspaceId: ws, connectOrigin: "https://connect.example.com/" }),
+        ),
+        Story.then(
+          partner,
+          PartnerChanged.make({
+            name: "Embedding Company",
+            logoUrl: null,
+            accentColor: "#1D4ED8",
+            returnOrigins: ["https://app.example.com", "http://localhost:3000"],
+            connectOrigin: "https://connect.example.com",
+          }),
+        ),
+        Story.view(ConnectDomain, ConnectHost.make("connect.example.com"), {
+          _tag: "Active",
+          partnerId: ws,
+          origin: "https://connect.example.com",
+        }),
+        Story.when(UpdatePartner.make({ workspaceId: ws, connectOrigin: null })),
+        Story.then(
+          partner,
+          PartnerChanged.make({
+            name: "Embedding Company",
+            logoUrl: null,
+            accentColor: "#1D4ED8",
+            returnOrigins: ["https://app.example.com", "http://localhost:3000"],
+            connectOrigin: null,
+            previousConnectOrigin: "https://connect.example.com",
+          }),
+        ),
+        Story.view(ConnectDomain, ConnectHost.make("connect.example.com"), { _tag: "Absent" }),
       ),
   );
 

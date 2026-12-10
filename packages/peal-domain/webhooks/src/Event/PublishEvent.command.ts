@@ -13,6 +13,10 @@ import { EventId } from "./Event.id.ts";
  */
 export class EventPublished extends Domain.Event("EventPublished", {
   workspaceId: WorkspaceId,
+  /** When fanned out to a partner's home workspace, the customer workspace where the event occurred. */
+  sourceWorkspaceId: Schema.optionalKey(WorkspaceId),
+  /** The partner's own identifier for the customer workspace, if any. */
+  workspaceExternalId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   occurredAt: Schema.DateTimeUtc,
   resourceId: Schema.String,
   payload: Payload,
@@ -50,6 +54,8 @@ export class PublishEvent extends Domain.Command(
     input: {
       eventId: EventId,
       workspaceId: WorkspaceId,
+      sourceWorkspaceId: Schema.optionalKey(WorkspaceId),
+      workspaceExternalId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
       occurredAt: Schema.DateTimeUtc,
       resourceId: Schema.String,
       socialAccountIds: SocialAccountId.pipe(Schema.Array, Schema.NullOr),

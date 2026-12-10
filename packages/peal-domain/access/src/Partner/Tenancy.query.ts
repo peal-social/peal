@@ -13,7 +13,10 @@ export const Tenant = Schema.Union([
   Schema.TaggedStruct("Open", {
     generation: Schema.Int,
     name: Schema.String,
+    logoUrl: Schema.NullOr(Schema.String),
+    accentColor: Schema.NullOr(Schema.String),
     returnOrigins: Schema.Array(Schema.String),
+    connectOrigin: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     customers: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   }),
   Schema.TaggedStruct("NotOpen", {}),
@@ -44,7 +47,10 @@ export const TenancyLive = Tenancy.toLayer(
             _tag: "Open" as const,
             generation: state.generation,
             name: state.name,
+            logoUrl: state.logoUrl,
+            accentColor: state.accentColor,
             returnOrigins: state.returnOrigins,
+            ...(state.connectOrigin === undefined ? {} : { connectOrigin: state.connectOrigin }),
             customers: state.customers,
           }
         : { _tag: "NotOpen" as const };

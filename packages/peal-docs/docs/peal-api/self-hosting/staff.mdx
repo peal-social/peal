@@ -104,7 +104,7 @@ A partner account lets a product use Peal for its own customers, one workspace e
 
 Click **Grant a partner account** to open one for the workspace, named after it. It asks why, as every action does. The workspace's owners and admins then name it, create its keys and register where hosted pages send their customers back, under **Settings**, then **Partner**.
 
-With [`PEAL_PARTNER_SELF_SERVICE`](/peal-api/self-hosting/environment-variables#sign-in) set to `true`, they open one themselves. The audit log records each grant with the workspace.
+By default (`PEAL_PARTNER_SELF_SERVICE=true`), workspace owners and admins open a partner account themselves; set [`PEAL_PARTNER_SELF_SERVICE`](/peal-api/self-hosting/environment-variables#sign-in) to `false` to require staff grants. The audit log records each grant with the workspace.
 
 A workspace a partner owns has no members. Staff read it as any other workspace, and nobody can act as a member of it.
 

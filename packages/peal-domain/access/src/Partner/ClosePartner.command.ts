@@ -17,7 +17,9 @@ export class PartnerOwnsWorkspaces extends Domain.Rejection(
 ) {}
 
 /** The partner account is closed: its keys stop working. */
-export class PartnerClosed extends Domain.Event("PartnerClosed", {}) {}
+export class PartnerClosed extends Domain.Event("PartnerClosed", {
+  previousConnectOrigin: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+}) {}
 
 /**
  * Close the workspace's partner account, once it owns no workspace. Its

@@ -7,7 +7,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { managePartner } from "../Grants.ts";
 import { CustomerAdded } from "./AddCustomer.command.ts";
 import { ClosePartner, PartnerClosed, PartnerOwnsWorkspaces } from "./ClosePartner.command.ts";
-import { accentOf, logoOf, originsOf, type Problem } from "./Details.ts";
+import { accentOf, connectOriginOf, logoOf, originsOf, type Problem } from "./Details.ts";
 import { GrantPartner } from "./GrantPartner.command.ts";
 import {
   CustomerNotFound,
@@ -31,6 +31,7 @@ const Open = Schema.TaggedStruct("Open", {
   logoUrl: Schema.NullOr(Schema.String),
   accentColor: Schema.NullOr(Schema.String),
   returnOrigins: Schema.Array(Schema.String),
+  connectOrigin: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   /** The workspaces it owns, each with the partner's own id for it. */
   customers: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
 });
@@ -106,6 +107,12 @@ export class Partner extends Domain.Aggregate(
       UpdatePartner: Effect.fn(function* (s, cmd) {
         yield* memberWith(managePartner, cmd.workspaceId);
         const p = yield* opened(s);
+        const currentConnectOrigin = p.connectOrigin ?? null;
+        const nextConnectOrigin = yield* changed(
+          currentConnectOrigin,
+          cmd.connectOrigin,
+          connectOriginOf,
+        );
         const next = {
           name: cmd.name ?? p.name,
           logoUrl: yield* changed(p.logoUrl, cmd.logoUrl, logoOf),
@@ -114,11 +121,18 @@ export class Partner extends Domain.Aggregate(
             cmd.returnOrigins === undefined
               ? p.returnOrigins
               : yield* checked(originsOf(cmd.returnOrigins)),
+          ...(nextConnectOrigin === null && currentConnectOrigin === null
+            ? {}
+            : { connectOrigin: nextConnectOrigin }),
+          ...(currentConnectOrigin === nextConnectOrigin || currentConnectOrigin === null
+            ? {}
+            : { previousConnectOrigin: currentConnectOrigin }),
         };
         const same =
           next.name === p.name &&
           next.logoUrl === p.logoUrl &&
           next.accentColor === p.accentColor &&
+          nextConnectOrigin === currentConnectOrigin &&
           next.returnOrigins.join("\n") === p.returnOrigins.join("\n");
         return same ? [] : [PartnerChanged.make(next)];
       }),
@@ -127,7 +141,10 @@ export class Partner extends Domain.Aggregate(
         const p = yield* opened(s);
         const owned = Object.keys(p.customers).length;
         if (owned > 0) return yield* PartnerOwnsWorkspaces.make({ workspaces: owned });
-        return [PartnerClosed.make()];
+        const previousConnectOrigin = p.connectOrigin ?? null;
+        return [
+          PartnerClosed.make(previousConnectOrigin === null ? {} : { previousConnectOrigin }),
+        ];
       }),
       OffboardCustomer: Effect.fn(function* (s, cmd) {
         const p = yield* opened(s);
@@ -153,6 +170,7 @@ export class Partner extends Domain.Aggregate(
           logoUrl: e.logoUrl,
           accentColor: e.accentColor,
           returnOrigins: e.returnOrigins,
+          ...(e.connectOrigin === undefined ? {} : { connectOrigin: e.connectOrigin }),
         })),
       PartnerClosed: (s) => ({ _tag: "Closed" as const, generation: generationOf(s) }),
       CustomerAdded: (s, e) =>

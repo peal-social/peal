@@ -56,10 +56,19 @@ import { PealSupport } from "#ui/widgets.ts";
 
 export { pealMark } from "peal-ui/effect/peal-mark";
 
+export interface HostedBrand {
+  readonly accentColor: string | null;
+  readonly logoUrl: string | null;
+  readonly name: string;
+}
+
+const safeHexColor = /^#[0-9A-Fa-f]{6}$/u;
+
 /** Centered plain frame for auth, legal, OAuth, and public pages. */
 export const plainFrame = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
+    readonly brand?: HostedBrand;
     readonly locale: Locale;
     readonly path: string;
     readonly title?: string;
@@ -67,18 +76,41 @@ export const plainFrame = <Msg, R = never>(
     readonly wide?: boolean;
   },
   content: View.Content<Msg, R>,
-) =>
-  h.div
+) => {
+  const brand = options.brand;
+  const accent =
+    brand?.accentColor !== null &&
+    brand?.accentColor !== undefined &&
+    safeHexColor.test(brand.accentColor)
+      ? brand.accentColor
+      : null;
+
+  return h.div
     .class("flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10")
     .children(
       h.main.class(Html.classNames("w-full", options.wide ? "max-w-2xl" : "max-w-sm")).children(
         h.div
           .class("mb-6 flex flex-col items-center gap-2 text-center")
           .children(
-            h.a
-              .attr("href", localizePath("/", options.locale))
-              .class("inline-flex items-center gap-2 font-semibold text-foreground")
-              .children(pealMark(h, "size-7"), h.span("Peal")),
+            accent !== null &&
+              h.div
+                .attr("aria-hidden", "true")
+                .class("mb-1 h-1 w-16 rounded-full")
+                .style({ backgroundColor: accent }),
+            brand !== undefined
+              ? h.div
+                  .class("inline-flex items-center gap-2 font-semibold text-foreground")
+                  .children(
+                    brand.logoUrl !== null
+                      ? h.img
+                          .attrs({ alt: brand.name, src: brand.logoUrl })
+                          .class("h-8 max-w-44 object-contain")
+                      : h.span(brand.name),
+                  )
+              : h.a
+                  .attr("href", localizePath("/", options.locale))
+                  .class("inline-flex items-center gap-2 font-semibold text-foreground")
+                  .children(pealMark(h, "size-7"), h.span("Peal")),
             options.title !== undefined &&
               h.h1
                 .class("mt-2 text-xl font-semibold tracking-tight text-foreground")
@@ -88,9 +120,16 @@ export const plainFrame = <Msg, R = never>(
           ),
         h.div
           .class(
-            "hairline rounded-dialog bg-card p-5 text-sm text-card-foreground shadow-panel sm:p-6",
+            "hairline overflow-hidden rounded-dialog bg-card text-sm text-card-foreground shadow-panel",
           )
-          .children(content),
+          .children(
+            accent !== null &&
+              h.div
+                .attr("aria-hidden", "true")
+                .class("h-1 w-full")
+                .style({ backgroundColor: accent }),
+            h.div.class("p-5 sm:p-6").children(content),
+          ),
         h.div
           .class("mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground")
           .children(
@@ -116,6 +155,7 @@ export const plainFrame = <Msg, R = never>(
           ),
       ),
     );
+};
 
 /** Setup frame for `/` (first workspace) and `/create` (no sidebar, no bottom bar). */
 export const setupFrame = <Msg, R = never>(

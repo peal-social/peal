@@ -222,11 +222,25 @@ export const RateLimitLive = Layer.effect(
         // A write is judged as one here, as the endpoint would (a browser
         // session must name a trusted origin), so a kept answer goes back
         // only to a request the endpoint itself would take.
-        const actor = yield* authenticator
+        let actor = yield* authenticator
           .authenticate(request.headers, {
             write: request.method !== "GET" && request.method !== "HEAD",
           })
           .pipe(Effect.option);
+        // Partner-level routes (`/api/v1/partner/workspaces`) authenticate a partner key without
+        // naming a customer workspace; count and idempotency-guard them under the partner's key.
+        if (actor._tag === "None" && group.identifier === "partnerWorkspaces") {
+          actor = yield* authenticator.partnerKey(request.headers).pipe(
+            Effect.map((caller): Actor => ({
+              _tag: "Member",
+              userId: caller.makerId,
+              workspaceId: caller.partnerId,
+              permissions: caller.permissions,
+              via: { _tag: "PartnerKey", keyId: caller.keyId, partnerId: caller.partnerId },
+            })),
+            Effect.option,
+          );
+        }
         if (actor._tag === "None") return yield* httpEffect;
         const standing = yield* counter.count(actor.value);
         if (Option.isSome(standing) && standing.value.count > standing.value.limit) {

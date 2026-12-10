@@ -32,7 +32,8 @@ import {
 } from "#channels/pending-connection.ts";
 import {
   forgetLinkEffect,
-  pendingLinkEffect,
+  PendingBrandSchema,
+  pendingLinkEntryEffect,
   rememberLinkEffect,
 } from "#connect-link/pending-link.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -59,8 +60,26 @@ const LinkCallbackTagSchema = Schema.Struct({
   kind: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
 });
+const HandoffResponseSchema = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("redirect"),
+    url: Schema.String,
+  }),
+  Schema.Struct({
+    options: Schema.Array(ConnectOptionSchema),
+    partner: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
+    selection: Schema.String,
+    status: Schema.Literal("choose"),
+  }),
+]);
 const decodeLinkChoose = Schema.decodeUnknownOption(LinkCallbackChooseSchema);
 const decodeLinkTag = Schema.decodeUnknownOption(LinkCallbackTagSchema);
+const decodeHandoffResponse = Schema.decodeUnknownOption(HandoffResponseSchema);
+
+const callbackRouteUrl = (path: string): URL | null =>
+  typeof globalThis.location !== "undefined" && globalThis.location.origin !== ""
+    ? new URL(path, globalThis.location.origin)
+    : null;
 
 const normalizeRoutePlatform = (raw: string) =>
   decodePlatform(raw === "wordpress-com" ? "wordpressCom" : raw);
@@ -291,6 +310,7 @@ export class RememberConnectLinkCommand extends Command.Service<RememberConnectL
   "peal/ConnectLink/RememberPending",
   {
     args: Schema.Struct({
+      brand: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
       platform: Schema.String,
       token: Schema.Redacted(Schema.String),
     }),
@@ -301,7 +321,7 @@ export class RememberConnectLinkCommand extends Command.Service<RememberConnectL
     Effect.gen(function* layer() {
       const storage = yield* BrowserStorage;
 
-      return ({ platform, token }) => {
+      return ({ brand, platform, token }) => {
         const parsed = decodeLinkPlatform(platform === "wordpress-com" ? "wordpressCom" : platform);
 
         if (Option.isNone(parsed)) {
@@ -309,6 +329,7 @@ export class RememberConnectLinkCommand extends Command.Service<RememberConnectL
         }
 
         return rememberLinkEffect({
+          ...(brand === undefined ? {} : { brand }),
           platform: parsed.value,
           token: Redacted.value(token),
         }).pipe(Effect.provideService(BrowserStorage, storage));
@@ -325,14 +346,23 @@ export const PlatformCallbackOutcomeSchema = Schema.Union([
     workspaceId: Schema.String,
   }),
   Schema.TaggedStruct("LinkConnected", {
+    brand: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
     linkToken: Schema.Redacted(Schema.String),
   }),
   Schema.TaggedStruct("LinkChoiceLoaded", {
+    brand: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
     linkToken: Schema.Redacted(Schema.String),
     options: Schema.Array(ConnectOptionSchema),
     selection: Schema.String,
   }),
+  Schema.TaggedStruct("HandoffRedirect", { url: Schema.String }),
+  Schema.TaggedStruct("HandoffChoiceLoaded", {
+    brand: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
+    options: Schema.Array(ConnectOptionSchema),
+    selection: Schema.String,
+  }),
   Schema.TaggedStruct("Failed", {
+    brand: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
     hosted: Schema.optionalKey(Schema.Boolean),
     message: Schema.String,
     workspaceId: Schema.NullOr(Schema.String),
@@ -372,9 +402,11 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
           }
 
           const linkPlatform = decodeLinkPlatform(parsedPlatform.value);
-          const linkToken = Option.isSome(linkPlatform)
-            ? yield* pendingLinkEffect(linkPlatform.value)
+          const pendingEntry = Option.isSome(linkPlatform)
+            ? yield* pendingLinkEntryEffect(linkPlatform.value)
             : null;
+          const linkToken = pendingEntry === null ? null : pendingEntry.token;
+          const linkBrand = pendingEntry?.brand ?? null;
 
           if (linkToken !== null && Option.isSome(linkPlatform)) {
             if (state === null || state === "") {
@@ -382,6 +414,7 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
 
               return {
                 _tag: "Failed" as const,
+                brand: linkBrand,
                 hosted: true,
                 message: tr.t("ConnectLink.errors.invalidState"),
                 workspaceId: null,
@@ -422,6 +455,7 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
 
               return {
                 _tag: "Failed" as const,
+                brand: linkBrand,
                 hosted: true,
                 message: tr.has(`ConnectLink.errors.${key}`)
                   ? tr.t(`ConnectLink.errors.${key}`)
@@ -435,6 +469,7 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
             if (Option.isSome(choose)) {
               return {
                 _tag: "LinkChoiceLoaded" as const,
+                brand: linkBrand,
                 linkToken: Redacted.make(linkToken),
                 options: choose.value.options,
                 selection: choose.value.selection,
@@ -445,6 +480,7 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
 
             return {
               _tag: "LinkConnected" as const,
+              brand: linkBrand,
               linkToken: Redacted.make(linkToken),
             };
           }
@@ -452,6 +488,50 @@ export class CompletePlatformCallbackCommand extends Command.Service<CompletePla
           const wsId = yield* pendingWorkspaceEffect(parsedPlatform.value);
 
           if (wsId === null) {
+            const handoffUrl =
+              state !== null && state !== "" ? callbackRouteUrl("/api/connect/handoff") : null;
+
+            if (handoffUrl !== null && state !== null) {
+              const handoffOutcome = yield* Effect.gen(function* finishHandoff() {
+                const client = yield* HttpClient.HttpClient;
+                const req = HttpClientRequest.post(handoffUrl).pipe(
+                  HttpClientRequest.bodyJsonUnsafe({
+                    ...(code === null ? {} : { code }),
+                    ...(error === null ? {} : { error }),
+                    ...(iss === null ? {} : { iss }),
+                    platform: parsedPlatform.value,
+                    state,
+                  }),
+                );
+                const res = yield* client.execute(req);
+                const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+                return { raw, status: res.status };
+              }).pipe(
+                Effect.scoped,
+                Effect.provide(FetchHttpClient.layer),
+                Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
+                Effect.orElseSucceed(() => ({ raw: null as unknown, status: 500 })),
+              );
+
+              if (handoffOutcome.status >= 200 && handoffOutcome.status < 300) {
+                const parsed = decodeHandoffResponse(handoffOutcome.raw);
+
+                if (Option.isSome(parsed)) {
+                  if (parsed.value.status === "redirect") {
+                    return { _tag: "HandoffRedirect" as const, url: parsed.value.url };
+                  }
+
+                  return {
+                    _tag: "HandoffChoiceLoaded" as const,
+                    brand: parsed.value.partner ?? null,
+                    options: parsed.value.options,
+                    selection: parsed.value.selection,
+                  };
+                }
+              }
+            }
+
             return {
               _tag: "Failed" as const,
               message: tr.t("ConnectCallbackPage.lost"),
@@ -512,6 +592,7 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
   "peal/ConnectCallback/SubmitPlatformChoice",
   {
     args: Schema.Struct({
+      handoff: Schema.optionalKey(Schema.Boolean),
       linkToken: Schema.String.pipe(Schema.Redacted, Schema.NullOr, Schema.optionalKey),
       locale: LocaleSchema,
       picked: Schema.Array(Schema.String),
@@ -522,6 +603,7 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
     success: Schema.Union([
       Schema.TaggedStruct("Connected", { workspaceId: Schema.String }),
       Schema.TaggedStruct("LinkConnected", { linkToken: Schema.Redacted(Schema.String) }),
+      Schema.TaggedStruct("HandoffRedirect", { url: Schema.String }),
       Schema.TaggedStruct("Failed", {
         hosted: Schema.optionalKey(Schema.Boolean),
         message: Schema.String,
@@ -534,7 +616,7 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
     Effect.gen(function* layer() {
       const storage = yield* BrowserStorage;
 
-      return ({ linkToken, locale, picked, platform, selection, workspaceId }) =>
+      return ({ handoff, linkToken, locale, picked, platform, selection, workspaceId }) =>
         Effect.gen(function* run() {
           const tr = createTranslator(locale);
           const parsedPlatform = normalizeRoutePlatform(platform);
@@ -543,6 +625,54 @@ export class SubmitPlatformChoiceCommand extends Command.Service<SubmitPlatformC
             return {
               _tag: "Failed" as const,
               message: tr.t("ChannelsPage.errors.platformNotSupported"),
+              workspaceId,
+            };
+          }
+
+          if (handoff === true) {
+            const handoffUrl = callbackRouteUrl("/api/connect/handoff/accounts");
+
+            if (handoffUrl === null) {
+              return {
+                _tag: "Failed" as const,
+                hosted: true,
+                message: tr.t("ConnectLink.errors.authorizationFailed"),
+                workspaceId,
+              };
+            }
+
+            const outcome = yield* Effect.gen(function* submitHandoffChoice() {
+              const client = yield* HttpClient.HttpClient;
+              const req = HttpClientRequest.post(handoffUrl).pipe(
+                HttpClientRequest.bodyJsonUnsafe({
+                  picked,
+                  platform: parsedPlatform.value,
+                  selection,
+                }),
+              );
+              const res = yield* client.execute(req);
+              const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+
+              return { raw, status: res.status };
+            }).pipe(
+              Effect.scoped,
+              Effect.provide(FetchHttpClient.layer),
+              Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
+              Effect.orElseSucceed(() => ({ raw: null as unknown, status: 500 })),
+            );
+
+            if (outcome.status >= 200 && outcome.status < 300) {
+              const parsed = decodeHandoffResponse(outcome.raw);
+
+              if (Option.isSome(parsed) && parsed.value.status === "redirect") {
+                return { _tag: "HandoffRedirect" as const, url: parsed.value.url };
+              }
+            }
+
+            return {
+              _tag: "Failed" as const,
+              hosted: true,
+              message: tr.t("ConnectLink.errors.authorizationFailed"),
               workspaceId,
             };
           }

@@ -3,15 +3,19 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import type * as Headers from "effect/http/Headers";
+import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId, WorkspaceId as WorkspaceIdSchema } from "peal-domain-shared/Workspace.id";
 import { AttemptId } from "peal-domain-social-accounts/Attempt/Attempt.id";
+import { InvalidConnectState } from "peal-domain-social-accounts/Attempt/InvalidConnectState.rejection";
 import { ChoiceId } from "peal-domain-social-accounts/Choice/Choice.id";
-import { Login, type Platform } from "peal-domain-social-accounts/Platform";
+import { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { publicUrlConfig } from "../../PublicUrl.ts";
 import {
   claimOf,
@@ -100,6 +104,82 @@ const KeptReached = Schema.Struct({
   secret: Secret,
 }).pipe(Schema.toCodecJson, Schema.fromJsonString);
 
+/** Partner branding attached to a brokered connect handoff. */
+export const HandoffPartnerSchema = Schema.Struct({
+  name: Schema.String,
+  logoUrl: Schema.NullOr(Schema.String),
+  accentColor: Schema.NullOr(Schema.String),
+});
+export type HandoffPartner = typeof HandoffPartnerSchema.Type;
+
+/** Option offered during multi-account connect selection. */
+const ChoiceOptionSchema = Schema.Struct({
+  platformAccountId: Schema.String,
+  handle: Schema.String,
+  displayName: Schema.NullOr(Schema.String),
+});
+
+/** Non-secret preview kept alongside `choice:${choiceId}` for headless `GET /selections/:selection`. */
+const ChoicePreviewKept = Schema.fromJsonString(
+  Schema.Struct({
+    workspaceId: WorkspaceIdSchema,
+    platform: Platform,
+    expiresAt: Schema.DateTimeUtcFromString,
+    options: Schema.Array(ChoiceOptionSchema),
+  }),
+);
+
+/** Sealed brokered handoff metadata kept beside `attempt:${attemptId}` when `returnUrl` is set. */
+const HandoffAttemptKept = Schema.fromJsonString(
+  Schema.Struct({
+    workspaceId: WorkspaceIdSchema,
+    starterUserId: UserId,
+    returnUrl: Schema.String,
+    headless: Schema.Boolean,
+    partner: Schema.NullOr(HandoffPartnerSchema),
+  }),
+);
+
+/** Sealed brokered handoff metadata kept beside `choice:${choiceId}` for Peal-hosted branded picker. */
+const HandoffChoiceKept = Schema.fromJsonString(
+  Schema.Struct({
+    workspaceId: WorkspaceIdSchema,
+    starterUserId: UserId,
+    returnUrl: Schema.String,
+    partner: Schema.NullOr(HandoffPartnerSchema),
+  }),
+);
+
+/** Appends status parameters to a partner's validated `returnUrl` without dropping existing query params. */
+const handoffUrlWith = (
+  returnUrl: string,
+  params: Readonly<Record<string, string | undefined>>,
+): string => {
+  const url = new URL(returnUrl);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") url.searchParams.set(key, value);
+  }
+  return url.href;
+};
+
+/** Outcome of a brokered handoff callback: redirect straight back, or render a branded picker. */
+export type HandoffOutcome =
+  | { readonly _tag: "Redirect"; readonly url: string }
+  | {
+      readonly _tag: "Choose";
+      readonly selection: string;
+      readonly expiresAt: DateTime.Utc;
+      readonly options: ReadonlyArray<typeof ChoiceOptionSchema.Type>;
+      readonly partner: HandoffPartner | null;
+      readonly returnUrl: string;
+    };
+
+/** Factory building a scoped social-accounts client acting as the attempt's starter. */
+export type HandoffActorClient = (actor: {
+  readonly userId: UserId;
+  readonly workspaceId: WorkspaceId;
+}) => Effect.Effect<SocialAccountsClient, never, Scope.Scope>;
+
 /** Where a choice's picks go, kept with it. */
 const ChoiceKept = Schema.fromJsonString(
   Schema.Struct({ workspaceId: WorkspaceIdSchema, login: Schema.NullOr(Login) }),
@@ -186,8 +266,17 @@ export class ConnectFlow extends Context.Service<
         readonly redirectUrl?: string | null;
         /** Optional custom OAuth scopes to request; null or omitted uses the platform's defaults. */
         readonly scopes?: ReadonlyArray<string> | null;
-        /** Optional workspace BYO OAuth app id; null or omitted uses Peal's default app. */
+        /** Optional workspace BYO OAuth app id; null or omitted uses Peal's default app (or the owning partner's BYO app for customer workspaces). */
         readonly oauthAppId?: string | null;
+        /** Force Peal's own callback URI even when a BYO OAuth app declares a default redirectUri (used for hosted connect links and brokered returnUrl flows). */
+        readonly useServerCallback?: boolean;
+        /** Optional brokered handoff metadata when `returnUrl` was validated on start. */
+        readonly handoff?: {
+          readonly starterUserId: UserId;
+          readonly returnUrl: string;
+          readonly headless: boolean;
+          readonly partner: HandoffPartner | null;
+        } | null;
       },
     ) => Effect.Effect<
       { readonly url: string; readonly expiresAt: DateTime.Utc; readonly redirectUri: string },
@@ -214,6 +303,44 @@ export class ConnectFlow extends Context.Service<
         readonly picked: ReadonlyArray<string>;
       },
     ) => Effect.Effect<Ended, ConnectFailure>;
+    /** Reads the pending multi-account selection options for a headless connect flow, scoped to `workspaceId`. */
+    readonly getSelection: (request: {
+      readonly workspaceId: WorkspaceId;
+      readonly platform: Platform;
+      readonly selection: string;
+    }) => Effect.Effect<
+      {
+        readonly selection: string;
+        readonly platform: Platform;
+        readonly expiresAt: DateTime.Utc;
+        readonly options: ReadonlyArray<typeof ChoiceOptionSchema.Type>;
+      },
+      InvalidConnectState
+    >;
+    /** Completes a brokered `returnUrl` OAuth callback started via `/api/v1/connect/:platform`. */
+    readonly handoffCallback: (
+      asActor: HandoffActorClient,
+      request: {
+        readonly platform: Platform;
+        readonly state: string;
+        readonly code: string | null;
+        readonly error: string | null;
+        readonly issuer?: string | null;
+      },
+    ) => Effect.Effect<HandoffOutcome, InvalidConnectState, Scope.Scope>;
+    /** Completes a branded picker choice for a non-headless brokered `returnUrl` connect flow. */
+    readonly handoffChoose: (
+      asActor: HandoffActorClient,
+      request: {
+        readonly platform: Platform;
+        readonly selection: string;
+        readonly picked: ReadonlyArray<string>;
+      },
+    ) => Effect.Effect<
+      { readonly _tag: "Redirect"; readonly url: string },
+      InvalidConnectState,
+      Scope.Scope
+    >;
     readonly secret: (
       client: SocialAccountsClient,
       headers: Headers.Headers,
@@ -254,10 +381,69 @@ const ConnectFlowOverLedger = Layer.effect(
     const adapters = yield* PlatformAdapters;
     const store = yield* SignInStore;
     const oauthApps = yield* OAuthAppsStore;
+    const access = yield* Effect.serviceOption(AccessInternalApi.Client);
     const cipher = yield* TokenCipher;
     const vault = yield* TokenVault;
     const origin = yield* publicUrl;
     const redirectUriOf = (platform: Platform) => new URL(callbackPath(platform), origin).href;
+
+    const ownerPartnerOf = (workspaceId: WorkspaceId) =>
+      Option.isNone(access)
+        ? Effect.succeed<WorkspaceId | null>(null)
+        : access.value.CustomerOf({ workspaceId }).pipe(Effect.orElseSucceed(() => null));
+
+    /**
+     * Resolves BYO OAuth credentials for a workspace: explicit `oauthAppId` looks in the
+     * workspace first, then the owning partner's home workspace; when omitted for a partner's
+     * customer workspace, inherits a customer-level app first, then the partner's default app
+     * for `platform`. Non-partner workspaces without `oauthAppId` keep Peal's shared app.
+     */
+    const resolveByo = Effect.fn(function* (
+      workspaceId: WorkspaceId,
+      platform: Platform,
+      oauthAppId: string | null | undefined,
+    ) {
+      if (oauthAppId !== undefined && oauthAppId !== null) {
+        const own = yield* oauthApps.credentials(workspaceId, oauthAppId);
+        if (Option.isSome(own)) {
+          return own.value.platform === platform
+            ? own.value
+            : yield* SignInRefused.make({ reason: "failed" });
+        }
+        const partnerId = yield* ownerPartnerOf(workspaceId);
+        if (partnerId !== null) {
+          const inherited = yield* oauthApps.credentials(partnerId, oauthAppId);
+          if (Option.isSome(inherited) && inherited.value.platform === platform) {
+            return inherited.value;
+          }
+        }
+        return yield* SignInRefused.make({ reason: "failed" });
+      }
+      const partnerId = yield* ownerPartnerOf(workspaceId);
+      if (partnerId === null) return null;
+      const customerMatch = (yield* oauthApps.list(workspaceId)).find(
+        (app) => app.platform === platform,
+      );
+      if (customerMatch !== undefined) {
+        return Option.getOrNull(yield* oauthApps.credentials(workspaceId, customerMatch.id));
+      }
+      const partnerMatch = (yield* oauthApps.list(partnerId)).find(
+        (app) => app.platform === platform,
+      );
+      if (partnerMatch !== undefined) {
+        return Option.getOrNull(yield* oauthApps.credentials(partnerId, partnerMatch.id));
+      }
+      return null;
+    });
+
+    const loadByoById = Effect.fn(function* (workspaceId: WorkspaceId, oauthAppId: string) {
+      const own = yield* oauthApps.credentials(workspaceId, oauthAppId);
+      if (Option.isSome(own)) return own;
+      const partnerId = yield* ownerPartnerOf(workspaceId);
+      return partnerId === null
+        ? Option.none()
+        : yield* oauthApps.credentials(partnerId, oauthAppId);
+    });
 
     const redirectOf = (platform: Platform): Effect.Effect<RedirectSignIn, NotConnectable> => {
       const signIn = adapters.of(platform)?.signIn;
@@ -280,9 +466,9 @@ const ConnectFlowOverLedger = Layer.effect(
       return offered.includes(chosen) ? Effect.succeed(chosen) : Effect.fail(NotConnectable.make());
     };
 
-    const keep = (key: string, plain: string) =>
+    const keep = (key: string, plain: string, until?: DateTime.Utc) =>
       Effect.gen(function* () {
-        const expiresAt = DateTime.addDuration(yield* DateTime.now, keptFor);
+        const expiresAt = until ?? DateTime.addDuration(yield* DateTime.now, keptFor);
         yield* store.put({ key, sealed: yield* cipher.seal(plain, key), expiresAt });
       });
     const taken = (key: string) =>
@@ -365,17 +551,179 @@ const ConnectFlowOverLedger = Layer.effect(
           },
           { headers, consistency: "strong" },
         );
+        const options = reached.map((each) => ({
+          platformAccountId: each.platformAccountId,
+          handle: each.handle,
+          displayName: each.displayName,
+        }));
+        yield* keep(
+          `choice-preview:${choiceId}`,
+          yield* Schema.encodeEffect(ChoicePreviewKept)({
+            workspaceId: destination.workspaceId,
+            platform: destination.platform,
+            expiresAt: offered.reply.expiresAt,
+            options,
+          }).pipe(Effect.orDie),
+          offered.reply.expiresAt,
+        );
         return {
           _tag: "Choose" as const,
           selection: selection.value,
           expiresAt: offered.reply.expiresAt,
-          options: reached.map((each) => ({
-            platformAccountId: each.platformAccountId,
-            handle: each.handle,
-            displayName: each.displayName,
-          })),
+          options,
         };
       });
+
+    const runCallback = (
+      client: SocialAccountsClient,
+      headers: Headers.Headers,
+      {
+        platform,
+        state,
+        code,
+        error,
+        issuer,
+      }: {
+        readonly platform: Platform;
+        readonly state: string;
+        readonly code: string | null;
+        readonly error: string | null;
+        readonly issuer?: string | null;
+      },
+    ): Effect.Effect<Ended, ConnectFailure> =>
+      Effect.gen(function* () {
+        const signIn = yield* redirectOf(platform);
+        const attemptId = AttemptId.make(digestOf(state));
+        const attempt = yield* client.CompleteAttempt(
+          { attemptId, platform },
+          { headers, consistency: "strong" },
+        );
+        const kept = yield* taken(`attempt:${attemptId}`);
+        if (error !== null) return yield* refusedOnPage(platform, error);
+        if (code === null) return yield* SignInRefused.make({ reason: "denied" });
+        if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
+        const {
+          kept: value,
+          server,
+          redirectUri,
+          oauthAppId,
+        } = yield* Schema.decodeEffect(
+          Schema.fromJsonString(
+            Schema.Struct({
+              kept: Schema.String,
+              server: Schema.NullOr(Schema.String),
+              redirectUri: Schema.optionalKey(Schema.String),
+              oauthAppId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
+            }),
+          ),
+        )(kept.value).pipe(Effect.orDie);
+        const { reply } = attempt;
+        const byo =
+          oauthAppId === undefined || oauthAppId === null
+            ? null
+            : Option.getOrUndefined(yield* loadByoById(reply.workspaceId, oauthAppId));
+        if (oauthAppId !== undefined && oauthAppId !== null && byo === undefined) {
+          return yield* SignInRefused.make({ reason: "failed" });
+        }
+        const reached = yield* signIn.complete({
+          code,
+          redirectUri: redirectUri ?? redirectUriOf(platform),
+          kept: value,
+          server,
+          login: reply.login,
+          issuer: issuer ?? null,
+          ...(byo === null || byo === undefined
+            ? {}
+            : { client: { clientId: byo.clientId, clientSecret: byo.clientSecret } }),
+        });
+        const tagged =
+          byo === null || byo === undefined
+            ? reached
+            : reached.map((each) => ({
+                ...each,
+                secret: { ...each.secret, oauthAppId: byo.id },
+              }));
+        return yield* ended(
+          client,
+          headers,
+          {
+            workspaceId: reply.workspaceId,
+            platform: reply.platform,
+            login: reply.login,
+            accountId: reply.accountId,
+          },
+          tagged,
+        );
+      });
+
+    const runChoose = (
+      client: SocialAccountsClient,
+      headers: Headers.Headers,
+      {
+        platform,
+        selection,
+        picked,
+      }: {
+        readonly platform: Platform;
+        readonly selection: string;
+        readonly picked: ReadonlyArray<string>;
+      },
+    ): Effect.Effect<Ended, ConnectFailure> =>
+      Effect.gen(function* () {
+        const choiceId = ChoiceId.make(digestOf(selection));
+        const [first, ...others] = picked;
+        if (first === undefined) return yield* SignInRefused.make({ reason: "denied" });
+        const made = yield* client.MakeChoice(
+          { choiceId, platform, picked: [first, ...others] },
+          { headers, consistency: "strong" },
+        );
+        const kept = yield* taken(`choice:${choiceId}`);
+        yield* store.take(`choice-preview:${choiceId}`).pipe(Effect.asVoid);
+        if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
+        const { workspaceId, login } = yield* Schema.decodeEffect(ChoiceKept)(kept.value).pipe(
+          Effect.orDie,
+        );
+        const accounts: Array<ConnectedAccount> = [];
+        for (const option of made.reply.picked) {
+          const plain = yield* taken(`choice:${choiceId}:${digestOf(option.platformAccountId)}`);
+          if (Option.isNone(plain)) continue;
+          const each = yield* Schema.decodeEffect(KeptReached)(plain.value).pipe(Effect.orDie);
+          const id = yield* connectReached(
+            client,
+            headers,
+            { workspaceId, platform, login, accountId: null },
+            {
+              platformAccountId: each.platformAccountId,
+              handle: each.handle,
+              displayName: each.displayName,
+              avatarUrl: each.avatarUrl,
+              secret: each.secret,
+              lifetime: each.secret.lifetime ?? { _tag: "Lasting" },
+              scopes: each.secret.scopes ?? [],
+            },
+          ).pipe(Effect.provideService(TokenVault, vault));
+          accounts.push(connectedOf(id, each));
+        }
+        return endedWith(accounts);
+      });
+
+    const failureReasonOf = (failure: ConnectFailure): string => {
+      if ("reason" in failure && typeof failure.reason === "string") return failure.reason;
+      switch (failure._tag) {
+        case "AlreadyConnected":
+          return "alreadyConnected";
+        case "ReconnectMismatch":
+          return "reconnectMismatch";
+        case "InvalidConnectState":
+          return "invalidState";
+        case "NotOffered":
+          return "notOffered";
+        case "Unavailable":
+          return "platformUnreachable";
+        default:
+          return "failed";
+      }
+    };
 
     return ConnectFlow.of({
       start: (
@@ -390,21 +738,18 @@ const ConnectFlowOverLedger = Layer.effect(
           redirectUrl,
           scopes,
           oauthAppId,
+          useServerCallback,
+          handoff,
         },
       ) =>
         Effect.gen(function* () {
           const signIn = yield* redirectOf(platform);
           const login = yield* loginOf(platform, chosen ?? null);
-          const byo =
-            oauthAppId === undefined || oauthAppId === null
-              ? null
-              : Option.getOrUndefined(yield* oauthApps.credentials(workspaceId, oauthAppId));
-          if (oauthAppId !== undefined && oauthAppId !== null) {
-            if (byo === null || byo === undefined || byo.platform !== platform) {
-              return yield* SignInRefused.make({ reason: "failed" });
-            }
-          }
-          const resolvedRedirectUri = redirectUrl ?? byo?.redirectUri ?? redirectUriOf(platform);
+          const byo = yield* resolveByo(workspaceId, platform, oauthAppId);
+          const resolvedRedirectUri =
+            useServerCallback === true || (handoff !== undefined && handoff !== null)
+              ? redirectUriOf(platform)
+              : (redirectUrl ?? byo?.redirectUri ?? redirectUriOf(platform));
           const resolvedScopes =
             scopes !== undefined && scopes !== null && scopes.length > 0
               ? scopes
@@ -436,113 +781,155 @@ const ConnectFlowOverLedger = Layer.effect(
               oauthAppId: byo?.id ?? null,
             }),
           );
+          if (handoff !== undefined && handoff !== null) {
+            yield* keep(
+              `handoff-attempt:${attemptId}`,
+              yield* Schema.encodeEffect(HandoffAttemptKept)({
+                workspaceId,
+                starterUserId: handoff.starterUserId,
+                returnUrl: handoff.returnUrl,
+                headless: handoff.headless,
+                partner: handoff.partner,
+              }).pipe(Effect.orDie),
+              started.reply.expiresAt,
+            );
+          }
           return {
             url: answer.url,
             expiresAt: started.reply.expiresAt,
             redirectUri: resolvedRedirectUri,
           };
         }),
-      callback: (client, headers, { platform, state, code, error, issuer }) =>
-        Effect.gen(function* () {
-          const signIn = yield* redirectOf(platform);
-          const attemptId = AttemptId.make(digestOf(state));
-          const attempt = yield* client.CompleteAttempt(
-            { attemptId, platform },
-            { headers, consistency: "strong" },
-          );
-          const kept = yield* taken(`attempt:${attemptId}`);
-          if (error !== null) return yield* refusedOnPage(platform, error);
-          if (code === null) return yield* SignInRefused.make({ reason: "denied" });
-          if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
-          const {
-            kept: value,
-            server,
-            redirectUri,
-            oauthAppId,
-          } = yield* Schema.decodeEffect(
-            Schema.fromJsonString(
-              Schema.Struct({
-                kept: Schema.String,
-                server: Schema.NullOr(Schema.String),
-                redirectUri: Schema.optionalKey(Schema.String),
-                oauthAppId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
-              }),
-            ),
-          )(kept.value).pipe(Effect.orDie);
-          const { reply } = attempt;
-          const byo =
-            oauthAppId === undefined || oauthAppId === null
-              ? null
-              : Option.getOrUndefined(yield* oauthApps.credentials(reply.workspaceId, oauthAppId));
-          if (oauthAppId !== undefined && oauthAppId !== null && byo === undefined) {
-            return yield* SignInRefused.make({ reason: "failed" });
-          }
-          const reached = yield* signIn.complete({
-            code,
-            redirectUri: redirectUri ?? redirectUriOf(platform),
-            kept: value,
-            server,
-            login: reply.login,
-            issuer: issuer ?? null,
-            ...(byo === null || byo === undefined
-              ? {}
-              : { client: { clientId: byo.clientId, clientSecret: byo.clientSecret } }),
-          });
-          const tagged =
-            byo === null || byo === undefined
-              ? reached
-              : reached.map((each) => ({
-                  ...each,
-                  secret: { ...each.secret, oauthAppId: byo.id },
-                }));
-          return yield* ended(
-            client,
-            headers,
-            {
-              workspaceId: reply.workspaceId,
-              platform: reply.platform,
-              login: reply.login,
-              accountId: reply.accountId,
-            },
-            tagged,
-          );
-        }),
-      choose: (client, headers, { platform, selection, picked }) =>
+      callback: runCallback,
+      choose: runChoose,
+      getSelection: ({ workspaceId, platform, selection }) =>
         Effect.gen(function* () {
           const choiceId = ChoiceId.make(digestOf(selection));
-          const [first, ...others] = picked;
-          if (first === undefined) return yield* SignInRefused.make({ reason: "denied" });
-          const made = yield* client.MakeChoice(
-            { choiceId, platform, picked: [first, ...others] },
-            { headers, consistency: "strong" },
-          );
-          const kept = yield* taken(`choice:${choiceId}`);
-          if (Option.isNone(kept)) return yield* SignInRefused.make({ reason: "failed" });
-          const { workspaceId, login } = yield* Schema.decodeEffect(ChoiceKept)(kept.value).pipe(
+          const key = `choice-preview:${choiceId}`;
+          const kept = yield* taken(key);
+          if (Option.isNone(kept)) return yield* InvalidConnectState.make();
+          const preview = yield* Schema.decodeEffect(ChoicePreviewKept)(kept.value).pipe(
             Effect.orDie,
           );
-          const accounts: Array<ConnectedAccount> = [];
-          for (const option of made.reply.picked) {
-            const plain = yield* taken(`choice:${choiceId}:${digestOf(option.platformAccountId)}`);
-            if (Option.isNone(plain)) continue;
-            const each = yield* Schema.decodeEffect(KeptReached)(plain.value).pipe(Effect.orDie);
-            const id = yield* connectReached(
-              client,
-              headers,
-              { workspaceId, platform, login, accountId: null },
-              {
-                platformAccountId: each.platformAccountId,
-                handle: each.handle,
-                displayName: each.displayName,
-                avatarUrl: each.avatarUrl,
-                secret: each.secret,
-                lifetime: each.secret.lifetime ?? { _tag: "Lasting" },
-                scopes: each.secret.scopes ?? [],
-              },
-            ).pipe(Effect.provideService(TokenVault, vault));
-            accounts.push(connectedOf(id, each));
+          // Re-store the preview for its remaining TTL so page refreshes or retries stay idempotent,
+          // even when another workspace mistakenly called this route.
+          yield* keep(key, kept.value, preview.expiresAt);
+          if (preview.workspaceId !== workspaceId || preview.platform !== platform) {
+            return yield* InvalidConnectState.make();
           }
-          return endedWith(accounts);
+          return {
+            selection,
+            platform: preview.platform,
+            expiresAt: preview.expiresAt,
+            options: preview.options,
+          };
+        }),
+      handoffCallback: (asActor, { platform, state, code, error, issuer }) =>
+        Effect.gen(function* () {
+          const attemptId = AttemptId.make(digestOf(state));
+          const kept = yield* taken(`handoff-attempt:${attemptId}`);
+          if (Option.isNone(kept)) return yield* InvalidConnectState.make();
+          const meta = yield* Schema.decodeEffect(HandoffAttemptKept)(kept.value).pipe(
+            Effect.orDie,
+          );
+          const client = yield* asActor({
+            userId: meta.starterUserId,
+            workspaceId: meta.workspaceId,
+          });
+          const outcome = yield* runCallback(client, Headers.empty, {
+            platform,
+            state,
+            code,
+            error,
+            issuer: issuer ?? null,
+          }).pipe(Effect.result);
+          if (outcome._tag === "Failure") {
+            return {
+              _tag: "Redirect" as const,
+              url: handoffUrlWith(meta.returnUrl, {
+                status: "error",
+                platform,
+                reason: failureReasonOf(outcome.failure),
+              }),
+            };
+          }
+          const result = outcome.success;
+          if (result._tag === "Connected") {
+            return {
+              _tag: "Redirect" as const,
+              url: handoffUrlWith(meta.returnUrl, {
+                status: "connected",
+                platform,
+                accountIds: result.socialAccountIds.join(","),
+              }),
+            };
+          }
+          if (meta.headless) {
+            return {
+              _tag: "Redirect" as const,
+              url: handoffUrlWith(meta.returnUrl, {
+                status: "choose",
+                platform,
+                selection: result.selection,
+              }),
+            };
+          }
+          const choiceId = ChoiceId.make(digestOf(result.selection));
+          yield* keep(
+            `handoff-choice:${choiceId}`,
+            yield* Schema.encodeEffect(HandoffChoiceKept)({
+              workspaceId: meta.workspaceId,
+              starterUserId: meta.starterUserId,
+              returnUrl: meta.returnUrl,
+              partner: meta.partner,
+            }).pipe(Effect.orDie),
+            result.expiresAt,
+          );
+          return {
+            _tag: "Choose" as const,
+            selection: result.selection,
+            expiresAt: result.expiresAt,
+            options: result.options,
+            partner: meta.partner,
+            returnUrl: meta.returnUrl,
+          };
+        }),
+      handoffChoose: (asActor, { platform, selection, picked }) =>
+        Effect.gen(function* () {
+          const choiceId = ChoiceId.make(digestOf(selection));
+          const kept = yield* taken(`handoff-choice:${choiceId}`);
+          if (Option.isNone(kept)) return yield* InvalidConnectState.make();
+          const meta = yield* Schema.decodeEffect(HandoffChoiceKept)(kept.value).pipe(Effect.orDie);
+          const client = yield* asActor({
+            userId: meta.starterUserId,
+            workspaceId: meta.workspaceId,
+          });
+          const outcome = yield* runChoose(client, Headers.empty, {
+            platform,
+            selection,
+            picked,
+          }).pipe(Effect.result);
+          if (outcome._tag === "Failure") {
+            return {
+              _tag: "Redirect" as const,
+              url: handoffUrlWith(meta.returnUrl, {
+                status: "error",
+                platform,
+                reason: failureReasonOf(outcome.failure),
+              }),
+            };
+          }
+          return {
+            _tag: "Redirect" as const,
+            url: handoffUrlWith(meta.returnUrl, {
+              status: "connected",
+              platform,
+              accountIds:
+                outcome.success._tag === "Connected"
+                  ? outcome.success.socialAccountIds.join(",")
+                  : undefined,
+            }),
+          };
         }),
       secret: (
         client,

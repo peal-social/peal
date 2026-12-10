@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { ConnectHost } from "peal-domain-access/Partner/ConnectDomain.view";
 import { ExternalId } from "peal-domain-access/Partner/Details";
 import { PartnerScope } from "peal-domain-access/Partner/Scope";
 import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
@@ -120,17 +121,36 @@ const withScope = <E extends { readonly _tag: string }, R>(
     return yield* act(caller, request);
   }).pipe(Effect.catch((failure) => refused(failure)));
 
+/** Lists customer workspaces owned by a partner, sorted by id, with optional cursor pagination and bounded concurrency. */
+export const listPartnerWorkspaces = Effect.fn(function* (
+  caller: PartnerCaller,
+  page?: { readonly after?: string | undefined; readonly limit?: number | undefined },
+) {
+  const access = yield* AccessInternalApi.Client;
+  const all = Object.entries(caller.tenant.customers)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .filter(([id]) => page?.after === undefined || id > page.after);
+  const slice = page?.limit === undefined ? all : all.slice(0, page.limit);
+  const items = yield* Effect.forEach(
+    slice,
+    ([id, externalId]) =>
+      access.Standing.get(WorkspaceId.make(id)).pipe(
+        Effect.orDie,
+        Effect.map((standing) => ({ id, externalId, name: standing?.name ?? "" })),
+      ),
+    { concurrency: 16 },
+  );
+  const last = slice.at(-1);
+  return {
+    items,
+    nextAfter:
+      page?.limit !== undefined && all.length > page.limit && last !== undefined ? last[0] : null,
+  };
+});
+
 /** `GET /api/partner/workspaces`: the workspaces the key's partner owns, by id, with its own id for each and their names. */
 const list = withScope("workspaces:read", (caller) =>
-  Effect.gen(function* () {
-    const access = yield* AccessInternalApi.Client;
-    const workspaces = [];
-    for (const [id, externalId] of Object.entries(caller.tenant.customers)) {
-      const standing = yield* access.Standing.get(WorkspaceId.make(id)).pipe(Effect.orDie);
-      workspaces.push({ id, externalId, name: standing?.name ?? "" });
-    }
-    return answer(200, { workspaces });
-  }),
+  listPartnerWorkspaces(caller).pipe(Effect.map(({ items }) => answer(200, { workspaces: items }))),
 );
 
 const NewCustomer = Schema.Struct({
@@ -152,6 +172,55 @@ const slugOf = (name: string) => {
   return Slug.make(words.length >= 2 ? `${words}-${tail}` : `workspace-${tail}`);
 };
 
+/** Creates one customer workspace under the partner and ensures it pools with the partner's payer. */
+export const createPartnerWorkspace = Effect.fn(function* (
+  caller: PartnerCaller,
+  input: {
+    readonly name: string;
+    readonly externalId?: string | null | undefined;
+    readonly slug?: Slug | undefined;
+    readonly workspaceId?: WorkspaceId | undefined;
+    readonly commandId?: string | undefined;
+  },
+) {
+  const access = yield* AccessInternalApi.Client;
+  const workspaceId = input.workspaceId ?? WorkspaceId.make(yield* randomUuid);
+  yield* access.AddCustomer(
+    {
+      partnerId: caller.partnerId,
+      workspaceId,
+      name: input.name,
+      slug: input.slug ?? slugOf(input.name),
+      externalId: input.externalId ?? null,
+    },
+    {
+      consistency: "strong",
+      ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
+    },
+  );
+  // The customer pools with the partner: `payerOf` bills a customer's workspace to whoever pays
+  // for the partner's home. Something that counted for it first enrolled the same pair, so it is
+  // the partner's either way; a request that stopped here is billed so at the workspace's first use.
+  const billedTo = yield* payerOf(workspaceId);
+  const partnerPayer = yield* payerOf(caller.partnerId);
+  // Only a workspace billed before it was made for the partner (an id staff moved) can differ: it keeps its customer.
+  if (billedTo !== partnerPayer) {
+    yield* Effect.logError(
+      "A partner's new workspace is billed to another customer than the partner's",
+      {
+        workspaceId,
+        partnerCustomerId: partnerPayer,
+        billedTo,
+      },
+    );
+  }
+  return {
+    id: workspaceId,
+    externalId: input.externalId ?? null,
+    name: input.name,
+  };
+});
+
 /**
  * `POST /api/partner/workspaces` `{ name, externalId?, slug? }`: a
  * workspace for one of the partner's customers, with no member, billed
@@ -166,85 +235,82 @@ const create = withScope("workspaces:write", (caller, request) =>
     );
     if (Option.isNone(body))
       return answer(400, { _tag: "BadRequest", message: "Send { name, externalId?, slug? }." });
-    const access = yield* AccessInternalApi.Client;
-    const workspaceId = WorkspaceId.make(yield* randomUuid);
-    const conflict = yield* access
-      .AddCustomer(
-        {
-          partnerId: caller.partnerId,
-          workspaceId,
-          name: body.value.name,
-          slug: body.value.slug ?? slugOf(body.value.name),
-          externalId: body.value.externalId ?? null,
-        },
-        { consistency: "strong" },
-      )
-      .pipe(
-        Effect.as<HttpServerResponse.HttpServerResponse | undefined>(undefined),
-        Effect.catchTags({
-          ExternalIdTaken: (taken) =>
-            Effect.succeed(
-              answer(409, {
-                _tag: taken._tag,
-                code: "external_id_in_use",
-                message:
-                  "A customer workspace with this externalId already exists. Call GET /api/partner/workspaces to look up its id.",
-                workspaceId: taken.workspaceId,
-              }),
-            ),
-          SlugTaken: (taken) =>
-            Effect.succeed(
-              answer(409, {
-                _tag: taken._tag,
-                code: "slug_in_use",
-                message:
-                  "A workspace with this slug already exists. Choose a different slug or omit slug to generate one automatically.",
-              }),
-            ),
-        }),
-      );
-    if (conflict !== undefined) return conflict;
-    // The customer pools with the partner: `payerOf` bills a customer's workspace to whoever pays
-    // for the partner's home. Something that counted for it first enrolled the same pair, so it is
-    // the partner's either way; a request that stopped here is billed so at the workspace's first use.
-    const billedTo = yield* payerOf(workspaceId);
-    const partnerPayer = yield* payerOf(caller.partnerId);
-    // Only a workspace billed before it was made for the partner (an id staff moved) can differ: it keeps its customer.
-    if (billedTo !== partnerPayer) {
-      yield* Effect.logError(
-        "A partner's new workspace is billed to another customer than the partner's",
-        {
-          workspaceId,
-          partnerCustomerId: partnerPayer,
-          billedTo,
-        },
-      );
-    }
-    return answer(201, {
-      id: workspaceId,
-      externalId: body.value.externalId ?? null,
-      name: body.value.name,
-    });
+    return yield* createPartnerWorkspace(caller, body.value).pipe(
+      Effect.map((created) => answer(201, created)),
+      Effect.catchTags({
+        ExternalIdTaken: (taken) =>
+          Effect.succeed(
+            answer(409, {
+              _tag: taken._tag,
+              code: "external_id_in_use",
+              message:
+                "A customer workspace with this externalId already exists. Call GET /api/partner/workspaces to look up its id.",
+              workspaceId: taken.workspaceId,
+            }),
+          ),
+        SlugTaken: (taken) =>
+          Effect.succeed(
+            answer(409, {
+              _tag: taken._tag,
+              code: "slug_in_use",
+              message:
+                "A workspace with this slug already exists. Choose a different slug or omit slug to generate one automatically.",
+            }),
+          ),
+      }),
+    );
   }),
 );
+
+/** Offboards one customer workspace owned by the partner. */
+export const offboardPartnerWorkspace = Effect.fn(function* (
+  caller: PartnerCaller,
+  workspaceId: WorkspaceId,
+  commandId?: string,
+) {
+  const access = yield* AccessInternalApi.Client;
+  yield* access.OffboardCustomer(
+    { partnerId: caller.partnerId, workspaceId },
+    { consistency: "strong", ...(commandId === undefined ? {} : { commandId }) },
+  );
+  return { id: workspaceId, offboarding: true };
+});
 
 /** `DELETE /api/partner/workspaces/:workspaceId`: offboard a customer; its workspace is erased like any deleted one. */
 const offboard = withScope("workspaces:delete", (caller) =>
   Effect.gen(function* () {
     const params = yield* HttpRouter.params;
-    const access = yield* AccessInternalApi.Client;
     const workspaceId = WorkspaceId.make(params["workspaceId"] ?? "");
-    yield* access.OffboardCustomer(
-      { partnerId: caller.partnerId, workspaceId },
-      { consistency: "strong" },
-    );
-    return answer(202, { id: workspaceId, offboarding: true });
+    return answer(202, yield* offboardPartnerWorkspace(caller, workspaceId));
   }),
 );
+
+const validHostname =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/u;
+
+/**
+ * `GET /api/connect-domains/verify?domain=<host>`: on-demand TLS verification
+ * (`ask` endpoint for Caddy or reverse proxies). Answers 200 only when an open
+ * partner account registered `https://<host>` as its custom connect domain.
+ */
+const verifyConnectDomain = Effect.gen(function* () {
+  const request = yield* HttpServerRequest;
+  const parsed = URL.parse(request.url, "http://localhost");
+  const domain = parsed?.searchParams.get("domain")?.trim().toLowerCase() ?? "";
+  if (domain === "" || domain.length > 255 || !validHostname.test(domain)) {
+    return answer(404, { allowed: false });
+  }
+  const access = yield* AccessInternalApi.Client;
+  const record = yield* access.ConnectDomain.get(ConnectHost.make(domain)).pipe(Effect.orDie);
+  return record?._tag === "Active"
+    ? answer(200, { allowed: true, domain })
+    : answer(404, { allowed: false });
+});
 
 export const PartnerRoutes = Layer.mergeAll(
   HttpRouter.add("POST", "/api/partner/keys", issue),
   HttpRouter.add("GET", "/api/partner/workspaces", list),
   HttpRouter.add("POST", "/api/partner/workspaces", create),
   HttpRouter.add("DELETE", "/api/partner/workspaces/:workspaceId", offboard),
+  HttpRouter.add("GET", "/api/connect-domains/verify", verifyConnectDomain),
 );

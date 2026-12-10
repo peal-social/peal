@@ -19,6 +19,7 @@ import {
 } from "#browser/storage-commands.ts";
 import { ConnectOptionSchema } from "#channels/connect-api.ts";
 import { frameOf, isCallbackPage } from "#connect-link/frame.ts";
+import { PendingBrandSchema } from "#connect-link/pending-link.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame } from "#pages/shell.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -37,6 +38,15 @@ const redirectToConnectLinkCmd = Command.make(
     }),
 );
 
+const redirectToHandoffUrlCmd = Command.make(
+  "ConnectCallback/ReturnToHandoff",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) =>
+    Effect.sync(() => {
+      loadAnew(url);
+    }),
+);
+
 const PlatformCallbackMsg = UiSchema.TaggedEnum({
   ChoiceLoaded: {
     options: Schema.Array(ConnectOptionSchema),
@@ -45,16 +55,27 @@ const PlatformCallbackMsg = UiSchema.TaggedEnum({
   },
   Connected: { workspaceId: Schema.String },
   Failed: {
+    brand: Schema.NullOr(PendingBrandSchema),
     hosted: Schema.Boolean,
     message: Schema.String,
     workspaceId: Schema.NullOr(Schema.String),
   },
+  HandoffChoiceLoaded: {
+    brand: Schema.NullOr(PendingBrandSchema),
+    options: Schema.Array(ConnectOptionSchema),
+    selection: Schema.String,
+  },
+  HandoffRedirect: { url: Schema.String },
   LinkChoiceLoaded: {
+    brand: Schema.NullOr(PendingBrandSchema),
     linkToken: Schema.Redacted(Schema.String),
     options: Schema.Array(ConnectOptionSchema),
     selection: Schema.String,
   },
-  LinkConnected: { linkToken: Schema.Redacted(Schema.String) },
+  LinkConnected: {
+    brand: Schema.NullOr(PendingBrandSchema),
+    linkToken: Schema.Redacted(Schema.String),
+  },
   SubmittedChoice: {},
   ToggledOption: { checked: Schema.Boolean, platformAccountId: Schema.String },
 });
@@ -62,7 +83,9 @@ const PlatformCallbackMsg = UiSchema.TaggedEnum({
 export const PlatformConnectCallbackPage = Html.component({
   message: PlatformCallbackMsg,
   model: Schema.Struct({
+    brand: Schema.NullOr(PendingBrandSchema),
     error: Schema.NullOr(Schema.String),
+    handoff: Schema.Boolean,
     hosted: Schema.Boolean,
     linkToken: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     options: Schema.Array(ConnectOptionSchema),
@@ -83,7 +106,9 @@ export const PlatformConnectCallbackPage = Html.component({
 }).make({
   init: ($) =>
     $.set({
+      brand: null,
       error: null,
+      handoff: false,
       hosted: false,
       linkToken: null,
       options: [],
@@ -115,12 +140,28 @@ export const PlatformConnectCallbackPage = Html.component({
             }
 
             case "LinkConnected": {
-              return PlatformCallbackMsg.LinkConnected({ linkToken: outcome.linkToken });
+              return PlatformCallbackMsg.LinkConnected({
+                brand: outcome.brand ?? null,
+                linkToken: outcome.linkToken,
+              });
             }
 
             case "LinkChoiceLoaded": {
               return PlatformCallbackMsg.LinkChoiceLoaded({
+                brand: outcome.brand ?? null,
                 linkToken: outcome.linkToken,
+                options: outcome.options,
+                selection: outcome.selection,
+              });
+            }
+
+            case "HandoffRedirect": {
+              return PlatformCallbackMsg.HandoffRedirect({ url: outcome.url });
+            }
+
+            case "HandoffChoiceLoaded": {
+              return PlatformCallbackMsg.HandoffChoiceLoaded({
+                brand: outcome.brand ?? null,
                 options: outcome.options,
                 selection: outcome.selection,
               });
@@ -128,6 +169,7 @@ export const PlatformConnectCallbackPage = Html.component({
 
             case "Failed": {
               return PlatformCallbackMsg.Failed({
+                brand: outcome.brand ?? null,
                 hosted: outcome.hosted === true,
                 message: outcome.message,
                 workspaceId: outcome.workspaceId,
@@ -156,16 +198,34 @@ export const PlatformConnectCallbackPage = Html.component({
           localizedRouteOf(AppRoute.WorkspaceChannels({ params: { workspaceId } }), $.props.locale),
         ).pipe(Command.asNoop),
       ),
-    Failed: ($, { hosted, message, workspaceId }) =>
+    Failed: ($, { brand, hosted, message, workspaceId }) =>
       $.evolve({
+        brand: brand ?? $.model.brand,
         error: message,
         hosted: hosted || $.model.hosted,
         phase: "failed" as const,
         workspaceId: workspaceId ?? $.model.workspaceId,
       }),
-    LinkChoiceLoaded: ($, { linkToken, options, selection }) =>
+    HandoffChoiceLoaded: ($, { brand, options, selection }) =>
       $.evolve({
+        brand: brand ?? $.model.brand,
         error: null,
+        handoff: true,
+        hosted: true,
+        linkToken: null,
+        options,
+        phase: "choosing" as const,
+        picked: options.map((o) => o.platformAccountId),
+        selection,
+        workspaceId: null,
+      }),
+    HandoffRedirect: ($, { url }) =>
+      $.evolve({ hosted: true }).run(redirectToHandoffUrlCmd.make({ url }).pipe(Command.asNoop)),
+    LinkChoiceLoaded: ($, { brand, linkToken, options, selection }) =>
+      $.evolve({
+        brand: brand ?? $.model.brand,
+        error: null,
+        handoff: false,
         hosted: true,
         linkToken,
         options,
@@ -174,15 +234,15 @@ export const PlatformConnectCallbackPage = Html.component({
         selection,
         workspaceId: null,
       }),
-    LinkConnected: ($, { linkToken }) =>
-      $.evolve({ hosted: true }).run(
+    LinkConnected: ($, { brand, linkToken }) =>
+      $.evolve({ brand: brand ?? $.model.brand, hosted: true }).run(
         redirectToConnectLinkCmd.make({ token: linkToken }).pipe(Command.asNoop),
       ),
     SubmittedChoice: ($) => {
       if (
         $.model.phase === "submitting" ||
         $.model.selection === null ||
-        ($.model.workspaceId === null && $.model.linkToken === null) ||
+        (!$.model.handoff && $.model.workspaceId === null && $.model.linkToken === null) ||
         $.model.picked.length === 0
       ) {
         return $.model;
@@ -190,6 +250,7 @@ export const PlatformConnectCallbackPage = Html.component({
 
       return $.evolve({ error: null, phase: "submitting" as const }).run(
         SubmitPlatformChoiceCommand.make({
+          ...($.model.handoff ? { handoff: true } : {}),
           linkToken: $.model.linkToken,
           locale: $.props.locale,
           picked: $.model.picked,
@@ -204,11 +265,19 @@ export const PlatformConnectCallbackPage = Html.component({
               }
 
               case "LinkConnected": {
-                return PlatformCallbackMsg.LinkConnected({ linkToken: outcome.linkToken });
+                return PlatformCallbackMsg.LinkConnected({
+                  brand: null,
+                  linkToken: outcome.linkToken,
+                });
+              }
+
+              case "HandoffRedirect": {
+                return PlatformCallbackMsg.HandoffRedirect({ url: outcome.url });
               }
 
               case "Failed": {
                 return PlatformCallbackMsg.Failed({
+                  brand: null,
                   hosted: outcome.hosted === true,
                   message: outcome.message,
                   workspaceId: outcome.workspaceId === "" ? null : outcome.workspaceId,
@@ -240,10 +309,13 @@ export const PlatformConnectCallbackPage = Html.component({
         ? tr.t("ConnectCallbackPage.toWorkspaces")
         : tr.t("ConnectCallbackPage.toChannels");
 
+    const frameBrand = model.brand !== null ? { brand: model.brand } : {};
+
     if (model.phase === "completing") {
       return plainFrame(
         h,
         {
+          ...frameBrand,
           locale: h.props.locale,
           path: `/connect/${h.props.platform}/callback`,
           subtitle: tr.t("ConnectCallbackPage.description"),
@@ -264,6 +336,7 @@ export const PlatformConnectCallbackPage = Html.component({
       return plainFrame(
         h,
         {
+          ...frameBrand,
           locale: h.props.locale,
           path: `/connect/${h.props.platform}/callback`,
           title: isHostedFrame
@@ -288,6 +361,7 @@ export const PlatformConnectCallbackPage = Html.component({
     return plainFrame(
       h,
       {
+        ...frameBrand,
         locale: h.props.locale,
         path: `/connect/${h.props.platform}/callback`,
         subtitle: tr.t("MetaChannels.chooseDescription", { platform: platformParam }),

@@ -36,6 +36,7 @@ import { mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { RememberConnectLinkCommand } from "#browser/storage-commands.ts";
 import { frameOf } from "#connect-link/frame.ts";
+import { PendingBrandSchema } from "#connect-link/pending-link.ts";
 import { returnAddressOf } from "#connect-link/return-address.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
@@ -1509,12 +1510,17 @@ const TagBodySchema = Schema.Struct({ _tag: Schema.optionalKey(Schema.String) })
 
 const OptionalStringArray = Schema.String.pipe(Schema.Array, Schema.optionalKey);
 
+const HostedPlatformConnectSchema = Schema.Struct({
+  platform: Schema.String,
+  server: Schema.optionalKey(Schema.Boolean),
+  signIn: Schema.optionalKey(Schema.String),
+});
+
+type HostedPlatformConnect = typeof HostedPlatformConnectSchema.Type;
+
 const HostedConnectSchema = Schema.Struct({
-  connect: Schema.Struct({
-    platform: Schema.optionalKey(Schema.String),
-    server: Schema.optionalKey(Schema.Boolean),
-    signIn: Schema.optionalKey(Schema.String),
-  }).pipe(Schema.Array, Schema.optionalKey),
+  connect: HostedPlatformConnectSchema.pipe(Schema.Array, Schema.optionalKey),
+  partner: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
   platforms: OptionalStringArray,
   returnUrl: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   status: Schema.optionalKey(Schema.String),
@@ -1538,6 +1544,17 @@ const decodeTagBody = Schema.decodeUnknownOption(TagBodySchema);
 const decodeHostedConnect = Schema.decodeUnknownOption(HostedConnectSchema);
 const decodeSecretResponse = Schema.decodeUnknownOption(SecretResponseSchema);
 
+const inputKindFor = (
+  connect: readonly HostedPlatformConnect[],
+  platform: string,
+): "instance" | "none" | "secret" => {
+  const listed = connect.find((c) => c.platform === platform);
+
+  return listed?.signIn === "secret" ? "secret" : listed?.server === true ? "instance" : "none";
+};
+
+const secretNeedsIdentifier = (platform: string): boolean => platform !== "discord";
+
 const ConnectLinkMsg = UiSchema.TaggedEnum({
   ChangedHandle: { value: Schema.String },
   ChangedSecret: { value: Schema.Redacted(Schema.String) },
@@ -1546,14 +1563,19 @@ const ConnectLinkMsg = UiSchema.TaggedEnum({
   Failed: { errorKey: Schema.String },
   HashChanged: {},
   Loaded: {
+    brand: Schema.NullOr(PendingBrandSchema),
+    connect: Schema.Array(HostedPlatformConnectSchema),
     input: Schema.Literals(["instance", "none", "secret"]),
     platform: Schema.String,
+    platforms: Schema.Array(Schema.String),
     returnUrl: Schema.NullOr(Schema.String),
     status: Schema.Literals(["completed", "expired", "open", "revoked"]),
+    waiting: Schema.Array(Schema.String),
     workspaceName: Schema.String,
   },
   Redirecting: { url: Schema.String },
   ResolvedHash: { hash: Schema.Redacted(Schema.String) },
+  SelectedPlatform: { platform: Schema.String },
   Submitted: {},
 });
 
@@ -1563,20 +1585,26 @@ const extractHashToken = (hash: string): Redacted.Redacted<string> | null => {
   return trimmed === "" ? null : Redacted.make(trimmed);
 };
 
+const connectRouteUrl = (path: string): URL | null =>
+  typeof globalThis.location !== "undefined" && globalThis.location.origin !== ""
+    ? new URL(path, globalThis.location.origin)
+    : null;
+
 const readConnectLinkCmd = Command.make(
   "ConnectLink/Read",
   { args: Schema.Struct({ token: Schema.String.pipe(Schema.Redacted, Schema.NullOr) }) },
   ({ token }) =>
     Effect.gen(function* readHosted() {
       const effective = token === null ? null : Redacted.value(token);
+      const url = connectRouteUrl("/api/connect-links/hosted");
 
-      if (effective === null) {
+      if (effective === null || url === null) {
         return ConnectLinkMsg.Failed({ errorKey: "notFound" });
       }
 
       const client = yield* HttpClient.HttpClient;
       const res = yield* client.execute(
-        HttpClientRequest.get("/api/connect-links/hosted").pipe(
+        HttpClientRequest.get(url).pipe(
           HttpClientRequest.setHeader("x-connect-link-token", effective),
         ),
       );
@@ -1602,34 +1630,44 @@ const readConnectLinkCmd = Command.make(
 
       const data = decoded.value;
       const safeReturnUrl = returnAddressOf(data.returnUrl ?? null);
+      const brand = data.partner ?? null;
 
       if (data.status === "revoked" || data.status === "expired" || data.status === "completed") {
         const closedStatus: "completed" | "expired" | "revoked" = data.status;
 
         return ConnectLinkMsg.Loaded({
+          brand,
+          connect: [],
           input: "none",
           platform: "bluesky",
+          platforms: [],
           returnUrl: safeReturnUrl,
           status: closedStatus,
+          waiting: [],
           workspaceName: data.workspaceName ?? "",
         });
       }
 
-      const firstPlatform = data.waiting?.[0] ?? data.platforms?.[0] ?? "bluesky";
-      const listed = data.connect?.find((c) => c.platform === firstPlatform);
-      const input: "instance" | "none" | "secret" =
-        listed?.signIn === "secret" ? "secret" : listed?.server === true ? "instance" : "none";
+      const connect = data.connect ?? [];
+      const waiting = data.waiting ?? [];
+      const platforms = data.platforms ?? waiting;
+      const firstPlatform = waiting[0] ?? platforms[0] ?? "bluesky";
 
       return ConnectLinkMsg.Loaded({
-        input,
+        brand,
+        connect,
+        input: inputKindFor(connect, firstPlatform),
         platform: firstPlatform,
+        platforms,
         returnUrl: safeReturnUrl,
         status: "open",
+        waiting,
         workspaceName: data.workspaceName ?? "",
       });
     }).pipe(
       Effect.scoped,
       Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
       Effect.orElseSucceed(() => ConnectLinkMsg.Failed({ errorKey: "notFound" })),
     ),
 );
@@ -1646,14 +1684,15 @@ const startConnectOAuthCmd = Command.make(
   ({ platform, server, token }) =>
     Effect.gen(function* startOAuth() {
       const effective = token === null ? null : Redacted.value(token);
+      const url = connectRouteUrl("/api/connect-links/start");
 
-      if (effective === null) {
+      if (effective === null || url === null) {
         return ConnectLinkMsg.Failed({ errorKey: "notFound" });
       }
 
       const client = yield* HttpClient.HttpClient;
       const res = yield* client.execute(
-        HttpClientRequest.post("/api/connect-links/start").pipe(
+        HttpClientRequest.post(url).pipe(
           HttpClientRequest.setHeader("x-connect-link-token", effective),
           HttpClientRequest.bodyJsonUnsafe({
             platform,
@@ -1683,10 +1722,25 @@ const startConnectOAuthCmd = Command.make(
         onSome: ({ url }) => ConnectLinkMsg.Redirecting({ url }),
       });
     }).pipe(
+      Effect.scoped,
       Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
       Effect.orElseSucceed(() => ConnectLinkMsg.Failed({ errorKey: "unknown" })),
     ),
 );
+
+const completedReturnAddressOf = (raw: string | null): string | null => {
+  const safe = returnAddressOf(raw);
+
+  if (safe === null) {
+    return null;
+  }
+
+  const parsed = new URL(safe);
+  parsed.searchParams.set("status", "connected");
+
+  return parsed.href;
+};
 
 const redirectConnectLinkCmd = Command.make(
   "ConnectLink/Redirect",
@@ -1710,14 +1764,15 @@ const submitConnectSecretCmd = Command.make(
   ({ handle, platform, secret, token }) =>
     Effect.gen(function* submitSecret() {
       const effective = token === null ? null : Redacted.value(token);
+      const url = connectRouteUrl("/api/connect-links/secret");
 
-      if (effective === null) {
+      if (effective === null || url === null) {
         return ConnectLinkMsg.Failed({ errorKey: "notFound" });
       }
 
       const client = yield* HttpClient.HttpClient;
       const res = yield* client.execute(
-        HttpClientRequest.post("/api/connect-links/secret").pipe(
+        HttpClientRequest.post(url).pipe(
           HttpClientRequest.setHeader("x-connect-link-token", effective),
           HttpClientRequest.bodyJsonUnsafe({
             identifier: handle.trim() === "" ? undefined : handle.trim(),
@@ -1748,7 +1803,9 @@ const submitConnectSecretCmd = Command.make(
 
       return ConnectLinkMsg.Connected({ handles });
     }).pipe(
+      Effect.scoped,
       Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.RequestInit, { credentials: "same-origin" }),
       Effect.orElseSucceed(() => ConnectLinkMsg.Failed({ errorKey: "unknown" })),
     ),
 );
@@ -1777,6 +1834,8 @@ const hashChangeStream = Stream.callback<void>((queue) =>
 export const ConnectLinkPage = Html.component({
   message: ConnectLinkMsg,
   model: Schema.Struct({
+    brand: Schema.NullOr(PendingBrandSchema),
+    connect: Schema.Array(HostedPlatformConnectSchema),
     connectedHandles: Schema.String.pipe(Schema.Array, Schema.NullOr),
     errorKey: Schema.NullOr(Schema.String),
     handle: Schema.String,
@@ -1784,11 +1843,13 @@ export const ConnectLinkPage = Html.component({
     input: Schema.Literals(["instance", "none", "secret"]),
     loading: Schema.Boolean,
     platform: Schema.String,
+    platforms: Schema.Array(Schema.String),
     returnUrl: Schema.NullOr(Schema.String),
     secret: Schema.Redacted(Schema.String),
     server: Schema.String,
     status: Schema.Literals(["completed", "expired", "open", "revoked"]),
     submitting: Schema.Boolean,
+    waiting: Schema.Array(Schema.String),
     workspaceName: Schema.String,
   }),
   name: "ConnectLinkPage",
@@ -1799,6 +1860,8 @@ export const ConnectLinkPage = Html.component({
 }).make({
   init: ($) => {
     const initial = {
+      brand: null,
+      connect: [],
       connectedHandles: null,
       errorKey: null,
       handle: "",
@@ -1806,11 +1869,13 @@ export const ConnectLinkPage = Html.component({
       input: "none" as const,
       loading: true,
       platform: "bluesky",
+      platforms: [],
       returnUrl: null,
       secret: Redacted.make(""),
       server: "",
       status: "open" as const,
       submitting: false,
+      waiting: [],
       workspaceName: "",
     };
 
@@ -1834,27 +1899,65 @@ export const ConnectLinkPage = Html.component({
     ChangedHandle: ($, { value }) => $.evolve({ errorKey: null, handle: value }),
     ChangedSecret: ($, { value }) => $.evolve({ errorKey: null, secret: value }),
     ChangedServer: ($, { value }) => $.evolve({ errorKey: null, server: value }),
-    Connected: ($, { handles }) =>
-      $.evolve({ connectedHandles: handles, errorKey: null, submitting: false }),
+    Connected: ($, { handles }) => {
+      const remaining = $.model.waiting.filter((p) => p !== $.model.platform);
+      const nextPlatform = remaining[0];
+
+      if (nextPlatform !== undefined) {
+        return $.evolve({
+          connectedHandles: handles,
+          errorKey: null,
+          handle: "",
+          input: inputKindFor($.model.connect, nextPlatform),
+          platform: nextPlatform,
+          secret: Redacted.make(""),
+          server: "",
+          submitting: false,
+          waiting: remaining,
+        });
+      }
+
+      const nextState = $.evolve({
+        connectedHandles: handles,
+        errorKey: null,
+        status: "completed" as const,
+        submitting: false,
+        waiting: [],
+      });
+      const doneUrl = completedReturnAddressOf($.model.returnUrl);
+
+      return doneUrl === null
+        ? nextState
+        : nextState.run(redirectConnectLinkCmd.make({ url: doneUrl }).pipe(Command.asNoop));
+    },
     Failed: ($, { errorKey }) => $.evolve({ errorKey, loading: false, submitting: false }),
     HashChanged: ($) =>
       $.evolve({
+        brand: null,
+        connect: [],
         connectedHandles: null,
         errorKey: null,
         handle: "",
         loading: true,
+        platforms: [],
         returnUrl: null,
         secret: Redacted.make(""),
         server: "",
         status: "open",
         submitting: false,
+        waiting: [],
       }).run(
         ReadRouterHashCommand.make({}).pipe(
           Command.map((hash) => ConnectLinkMsg.ResolvedHash({ hash: Redacted.make(hash) })),
         ),
       ),
-    Loaded: ($, { input, platform, returnUrl, status, workspaceName }) =>
-      $.evolve({
+    Loaded: (
+      $,
+      { brand, connect, input, platform, platforms, returnUrl, status, waiting, workspaceName },
+    ) => {
+      const nextState = $.evolve({
+        brand: brand ?? $.model.brand,
+        connect,
         errorKey:
           status === "revoked"
             ? "linkRevoked"
@@ -1866,10 +1969,18 @@ export const ConnectLinkPage = Html.component({
         input,
         loading: false,
         platform,
+        platforms,
         returnUrl,
         status,
+        waiting,
         workspaceName,
-      }),
+      });
+      const doneUrl = status === "completed" ? completedReturnAddressOf(returnUrl) : null;
+
+      return doneUrl === null
+        ? nextState
+        : nextState.run(redirectConnectLinkCmd.make({ url: doneUrl }).pipe(Command.asNoop));
+    },
     Redirecting: ($, { url }) => {
       const effectiveToken = $.props.token ?? $.model.hashToken;
 
@@ -1877,6 +1988,7 @@ export const ConnectLinkPage = Html.component({
         ? $.run(redirectConnectLinkCmd.make({ url }).pipe(Command.asNoop))
         : $.run(
             RememberConnectLinkCommand.make({
+              brand: $.model.brand,
               platform: $.model.platform,
               token: effectiveToken,
             }).pipe(Command.asNoop),
@@ -1890,6 +2002,17 @@ export const ConnectLinkPage = Html.component({
         readConnectLinkCmd.make({ token: $.props.token ?? hashToken }),
       );
     },
+    SelectedPlatform: ($, { platform }) =>
+      $.model.submitting || !$.model.waiting.includes(platform)
+        ? $.model
+        : $.evolve({
+            errorKey: null,
+            handle: "",
+            input: inputKindFor($.model.connect, platform),
+            platform,
+            secret: Redacted.make(""),
+            server: "",
+          }),
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -1898,13 +2021,18 @@ export const ConnectLinkPage = Html.component({
       const effectiveToken = $.props.token ?? $.model.hashToken;
 
       if ($.model.input === "secret") {
-        if ($.model.handle.trim() === "" || Redacted.value($.model.secret).trim() === "") {
+        const needsHandle = secretNeedsIdentifier($.model.platform);
+
+        if (
+          (needsHandle && $.model.handle.trim() === "") ||
+          Redacted.value($.model.secret).trim() === ""
+        ) {
           return $.evolve({ errorKey: "invalidHandle" });
         }
 
         return $.evolve({ errorKey: null, submitting: true }).run(
           submitConnectSecretCmd.make({
-            handle: $.model.handle,
+            handle: needsHandle ? $.model.handle : "",
             platform: $.model.platform,
             secret: $.model.secret,
             token: effectiveToken,
@@ -1927,13 +2055,18 @@ export const ConnectLinkPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const safeReturnUrl = returnAddressOf(model.returnUrl);
+    const safeReturnUrl =
+      model.status === "completed"
+        ? completedReturnAddressOf(model.returnUrl)
+        : returnAddressOf(model.returnUrl);
     const isHosted = frameOf("/connect/link", true) === "hosted";
+    const hostName = model.brand?.name ?? model.workspaceName;
+    const frameBrand = model.brand !== null ? { brand: model.brand } : {};
     const returnButton =
       safeReturnUrl !== null
         ? uiLinkButton(h, { href: safeReturnUrl, variant: "outline" }).children(
-            model.workspaceName !== ""
-              ? tr.t("ConnectLink.backTo", { host: model.workspaceName })
+            hostName !== ""
+              ? tr.t("ConnectLink.backTo", { host: hostName })
               : tr.t("ConnectLink.continueBack"),
           )
         : null;
@@ -1941,17 +2074,23 @@ export const ConnectLinkPage = Html.component({
     if (model.loading) {
       return plainFrame(
         h,
-        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
+        {
+          ...frameBrand,
+          locale: h.props.locale,
+          path: "/connect/link",
+          title: tr.t("ConnectLink.title"),
+        },
         h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectLink.loading")),
       );
     }
 
-    if (model.connectedHandles !== null) {
+    if (model.connectedHandles !== null && model.waiting.length === 0) {
       const handles = model.connectedHandles.join(", ");
 
       return plainFrame(
         h,
         {
+          ...frameBrand,
           locale: h.props.locale,
           path: "/connect/link",
           title: tr.t("ConnectLink.heading", { platform: model.platform }),
@@ -1963,6 +2102,8 @@ export const ConnectLinkPage = Html.component({
               handles,
             }),
           ),
+          safeReturnUrl !== null &&
+            h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.returning")),
           returnButton ??
             h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.mayClose")),
         ),
@@ -1972,17 +2113,32 @@ export const ConnectLinkPage = Html.component({
     if (model.status === "completed") {
       return plainFrame(
         h,
-        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
+        {
+          ...frameBrand,
+          locale: h.props.locale,
+          path: "/connect/link",
+          title: tr.t("ConnectLink.title"),
+        },
         h.div
           .class("flex flex-col gap-3")
-          .children(uiAlert(h, { description: tr.t("ConnectLink.over.completed") }), returnButton),
+          .children(
+            uiAlert(h, { description: tr.t("ConnectLink.over.completed") }),
+            safeReturnUrl !== null &&
+              h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.returning")),
+            returnButton,
+          ),
       );
     }
 
     if (model.errorKey !== null && model.status !== "open") {
       return plainFrame(
         h,
-        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
+        {
+          ...frameBrand,
+          locale: h.props.locale,
+          path: "/connect/link",
+          title: tr.t("ConnectLink.title"),
+        },
         h.div.class("flex flex-col gap-3").children(
           uiAlert(h, {
             description: tr.t(`ConnectLink.errors.${model.errorKey}`),
@@ -1996,7 +2152,12 @@ export const ConnectLinkPage = Html.component({
     if (model.errorKey === "notFound") {
       return plainFrame(
         h,
-        { locale: h.props.locale, path: "/connect/link", title: tr.t("ConnectLink.title") },
+        {
+          ...frameBrand,
+          locale: h.props.locale,
+          path: "/connect/link",
+          title: tr.t("ConnectLink.title"),
+        },
         uiAlert(h, {
           description: tr.t("ConnectLink.errors.notFound"),
           variant: "destructive",
@@ -2004,31 +2165,107 @@ export const ConnectLinkPage = Html.component({
       );
     }
 
+    const multiPlatform = model.platforms.length > 1;
+    const needsHandle = secretNeedsIdentifier(model.platform);
+    const handleLabel =
+      model.platform === "telegram"
+        ? tr.t("ChannelsPage.chat.telegram.chat")
+        : tr.t("ConnectLink.input.handle.label");
+    const handleHint =
+      model.platform === "telegram"
+        ? tr.t("ChannelsPage.chat.telegram.chatHint")
+        : tr.t("ConnectLink.input.handle.hint");
+    const handlePlaceholder = model.platform === "telegram" ? "@channel" : "name.bsky.social";
+    const secretLabel =
+      model.platform === "discord"
+        ? tr.t("ChannelsPage.chat.discord.secret")
+        : model.platform === "telegram"
+          ? tr.t("ChannelsPage.chat.telegram.secret")
+          : tr.t("ConnectLink.input.secret.label");
+    const secretHint =
+      model.platform === "discord"
+        ? tr.t("ChannelsPage.chat.discord.secretHint")
+        : model.platform === "telegram"
+          ? tr.t("ChannelsPage.chat.telegram.secretHint")
+          : tr.t("ConnectLink.input.secret.hint");
+    const remainingNames = model.waiting
+      .map((p) => tr.t("ConnectLink.platformName", { platform: p }))
+      .join(", ");
+
     return plainFrame(
       h,
       {
+        ...frameBrand,
         locale: h.props.locale,
         path: "/connect/link",
-        ...(model.workspaceName !== ""
+        ...(hostName !== ""
           ? {
-              subtitle: tr.t("ConnectLink.asks", {
-                host: model.workspaceName,
-                platform: model.platform,
-              }),
+              subtitle: multiPlatform
+                ? tr.t("ConnectLink.asksSeveral", { host: hostName })
+                : tr.t("ConnectLink.asks", {
+                    host: hostName,
+                    platform: model.platform,
+                  }),
             }
           : {}),
-        title: tr.t("ConnectLink.heading", { platform: model.platform }),
+        title: multiPlatform
+          ? tr.t("ConnectLink.headingSeveral")
+          : tr.t("ConnectLink.heading", { platform: model.platform }),
       },
       h.form
         .attr("data-hosted-frame", isHosted ? "true" : "false")
         .on("submit", () => ConnectLinkMsg.Submitted(), { preventDefault: true })
         .class("flex flex-col gap-4")
         .children(
+          model.connectedHandles !== null &&
+            model.waiting.length > 0 &&
+            uiAlert(h, {
+              description: `${tr.t("ConnectLink.connected", {
+                count: model.connectedHandles.length,
+                handles: model.connectedHandles.join(", "),
+              })} ${tr.t("ConnectLink.left", {
+                count: model.waiting.length,
+                platforms: remainingNames,
+              })}`,
+            }),
           model.errorKey !== null &&
             uiAlert(h, {
               description: tr.t(`ConnectLink.errors.${model.errorKey}`),
               variant: "destructive",
             }),
+          multiPlatform &&
+            h.div.class("flex flex-col gap-2").children(
+              ...model.platforms.map((platform) => {
+                const isWaiting = model.waiting.includes(platform);
+                const selected = isWaiting && model.platform === platform;
+                const label = tr.t("ConnectLink.platformName", { platform });
+
+                return isWaiting
+                  ? uiButton(h, {
+                      className: "w-full justify-between",
+                      disabled: model.submitting,
+                      onPress: ConnectLinkMsg.SelectedPlatform({ platform }),
+                      size: "sm",
+                      variant: selected ? "secondary" : "outline",
+                    })
+                      .key(platform)
+                      .attr("aria-pressed", selected ? "true" : "false")
+                      .children(
+                        h.span(label),
+                        selected &&
+                          uiBadge(h, tr.t("ConnectLink.connectPlatform", { platform }), "default"),
+                      )
+                  : h.div
+                      .key(platform)
+                      .class(
+                        "hairline flex items-center justify-between rounded-control px-3 py-2 text-xs text-muted-foreground",
+                      )
+                      .children(
+                        h.span(label),
+                        uiBadge(h, tr.t("ConnectLink.platformConnected"), "success"),
+                      );
+              }),
+            ),
           model.input === "instance" &&
             h.div.class("flex flex-col gap-1.5").children(
               h.label
@@ -2049,30 +2286,23 @@ export const ConnectLinkPage = Html.component({
                 .children(tr.t("ConnectLink.input.instance.hint")),
             ),
           model.input === "secret" &&
+            needsHandle &&
             h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .attr("for", "connect-handle")
-                .class(labelClasses)
-                .children(tr.t("ConnectLink.input.handle.label")),
+              h.label.attr("for", "connect-handle").class(labelClasses).children(handleLabel),
               uiInput(h, {
                 id: "connect-handle",
                 name: "handle",
                 onUpdate: (value) => ConnectLinkMsg.ChangedHandle({ value }),
-                placeholder: "name.bsky.social",
+                placeholder: handlePlaceholder,
                 required: true,
                 type: "text",
                 value: model.handle,
               }),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(tr.t("ConnectLink.input.handle.hint")),
+              h.p.class("text-xs text-muted-foreground").children(handleHint),
             ),
           model.input === "secret" &&
             h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .attr("for", "connect-secret")
-                .class(labelClasses)
-                .children(tr.t("ConnectLink.input.secret.label")),
+              h.label.attr("for", "connect-secret").class(labelClasses).children(secretLabel),
               uiInput(h, {
                 id: "connect-secret",
                 name: "secret",
@@ -2081,23 +2311,30 @@ export const ConnectLinkPage = Html.component({
                 type: "password",
                 value: Redacted.value(model.secret),
               }),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(tr.t("ConnectLink.input.secret.hint")),
+              h.p.class("text-xs text-muted-foreground").children(secretHint),
             ),
           uiButton(h, {
             className: "w-full",
             disabled:
               model.submitting ||
               (model.input === "secret" &&
-                (model.handle.trim() === "" || Redacted.value(model.secret).trim() === "")) ||
+                ((needsHandle && model.handle.trim() === "") ||
+                  Redacted.value(model.secret).trim() === "")) ||
               (model.input === "instance" && model.server.trim() === ""),
             type: "submit",
+            variant: "brand",
           }).children(
             model.submitting
               ? tr.t("ConnectLink.opening")
               : tr.t("ConnectLink.continue", { platform: model.platform }),
           ),
+          hostName !== "" &&
+            h.p.class("text-xs text-muted-foreground").children(
+              tr.t("ConnectLink.explains", {
+                host: hostName,
+                platform: model.platform,
+              }),
+            ),
           returnButton,
         ),
     );

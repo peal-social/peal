@@ -11,7 +11,16 @@ import { browserSessionStorage, BrowserStorage } from "#browser/storage.ts";
 // a link's sign-in for the browser that holds its cookie alone.
 const storageKey = "peal.connect-link.pending";
 
+export const PendingBrandSchema = Schema.Struct({
+  accentColor: Schema.NullOr(Schema.String),
+  logoUrl: Schema.NullOr(Schema.String),
+  name: Schema.String,
+});
+
+export type PendingBrand = typeof PendingBrandSchema.Type;
+
 const PendingSchema = Schema.Struct({
+  brand: PendingBrandSchema.pipe(Schema.NullOr, Schema.optionalKey),
   platform: PlatformSchema,
   token: Schema.String,
 });
@@ -58,6 +67,12 @@ export const pendingLink = (platform: Platform): string | null =>
 export const pendingLinkEffect = (
   platform: Platform,
 ): Effect.Effect<string | null, never, BrowserStorage> =>
+  Effect.map(pendingLinkEntryEffect(platform), (entry) => (entry === null ? null : entry.token));
+
+/** Reads the full pending link entry (token and optional partner branding) for a platform. */
+export const pendingLinkEntryEffect = (
+  platform: Platform,
+): Effect.Effect<PendingLink | null, never, BrowserStorage> =>
   Effect.gen(function* readLink() {
     const { session } = yield* BrowserStorage;
     const raw = yield* session.get(storageKey).pipe(Effect.orElseSucceed(() => undefined));
@@ -65,7 +80,6 @@ export const pendingLinkEffect = (
     return Option.fromUndefinedOr(raw).pipe(
       Option.flatMap(decodePending),
       Option.filter((pending) => pending.platform === platform),
-      Option.map(({ token }) => token),
       Option.getOrNull,
     );
   });

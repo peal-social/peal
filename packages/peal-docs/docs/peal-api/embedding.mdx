@@ -1,11 +1,11 @@
 ---
 title: Embedding & multi-tenant
-description: "Provision isolated tenant workspaces with partner keys, register BYO OAuth apps, and launch hosted or headless social account connect flows."
+description: "Provision isolated tenant workspaces with partner keys, register partner-wide BYO OAuth apps, launch hosted or headless connect flows, and receive unified partner webhooks."
 sidebar:
   icon: users
 ---
 
-Embed Peal inside your own product by giving each customer an isolated workspace, connecting their social accounts with hosted links or headless OAuth flows, and operating on their behalf with a partner key (`peal_partner_*`) plus `Peal-Workspace`.
+Embed Peal inside your own product by giving each customer an isolated workspace, connecting their social accounts with hosted links or brokered/headless OAuth flows, receiving unified partner webhooks with your `workspaceExternalId`, and operating on their behalf with a partner key (`peal_partner_*`) plus `Peal-Workspace`.
 
 <Diagram
   variant="partner-multitenant"
@@ -14,7 +14,7 @@ Embed Peal inside your own product by giving each customer an isolated workspace
 
 ## Partner account and keys [#account]
 
-A partner account lives inside one home workspace (**Settings -> Partner** when `PEAL_PARTNER_SELF_SERVICE` is enabled, or provisioned by support on Peal Cloud). Configure your customer-facing **Name** (up to 80 chars), **Logo URL**, **Accent colour** (3:1 contrast against white), and up to 20 HTTPS **Return origins**. All customer workspaces are billed under the home workspace's plan.
+A partner account lives inside one home workspace (**Settings -> Partner** — owners and admins can open one directly by default, or operators can set `PEAL_PARTNER_SELF_SERVICE=false` to restrict activation to staff). Configure your customer-facing **Name** (up to 80 chars), **Logo URL**, **Accent colour** (3:1 contrast against white), **Custom connect domain** (optional HTTPS origin such as `https://connect.example.com`), **Custom OAuth apps**, and up to 20 HTTPS **Return origins**. All customer workspaces share the home workspace's plan.
 
 Create partner keys (`peal_partner_*`, shown once) with two permission sets:
 
@@ -25,48 +25,64 @@ A partner key acts only inside customer workspaces owned by its partner account 
 
 ## Create a workspace for each customer [#workspaces]
 
-<Callout type="info" title="/api/partner/* vs /api/v1/* routes">
-  Workspace lifecycle routes live under `/api/partner/workspaces` (outside
-  `/api/v1` OpenAPI/SDK) and do not take `Idempotency-Key`. Every workspace
-  operation inside a customer workspace uses standard `/api/v1/*` routes and
-  `@peal-social/sdk` with `Peal-Workspace: <workspaceId>`.
-</Callout>
-
-Create or list customer workspaces with your own `externalId`:
-
-```bash
-curl -X POST https://app.peal.social/api/partner/workspaces \
-  -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{ "name": "Example Bakery", "externalId": "customer-4821" }'
-
-curl https://app.peal.social/api/partner/workspaces \
-  -H "Authorization: Bearer $PEAL_PARTNER_KEY"
-```
-
-If a creation request times out, list `/api/partner/workspaces` and check for `externalId` before retrying.
-
-## Use your own OAuth apps [#oauth-apps]
-
-Register white-label platform OAuth credentials per workspace under `/api/v1/oauth-apps` (`social-accounts:connect`). Client secrets are encrypted at rest and never returned by any endpoint.
+Provision, list (with cursor pagination `cursor` and `limit` 1–100, default 50), and offboard customer workspaces through `/api/v1/partner/workspaces` with `@peal-social/sdk` (supporting `Idempotency-Key` and rate limiting). Legacy `/api/partner/workspaces` routes remain available as aliases.
 
 <CodeGroup>
 
 ```ts TypeScript SDK
 import { createPeal } from "@peal-social/sdk";
 
-const peal = createPeal({
+const partner = createPeal({
   apiKey: process.env.PEAL_PARTNER_KEY ?? "",
-  workspace: "0190f3a0-0000-7000-8000-00000000a002",
 });
 
-const { data: app, error } = await peal.oauthApps.create({
+const { data: customer, error } = await partner.partnerWorkspaces.create({
+  body: {
+    name: "Example Bakery",
+    externalId: "customer-4821",
+  },
+});
+
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
+
+console.log(customer.id, customer.externalId);
+```
+
+```bash cURL
+curl -X POST https://app.peal.social/api/v1/partner/workspaces \
+  -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 2c5f8a10-4b6d-4f8a-9c0e-2a4c6e8a0c2e" \
+  -d '{ "name": "Example Bakery", "externalId": "customer-4821" }'
+
+curl https://app.peal.social/api/v1/partner/workspaces \
+  -H "Authorization: Bearer $PEAL_PARTNER_KEY"
+```
+
+</CodeGroup>
+
+## Use your own OAuth apps [#oauth-apps]
+
+Register white-label platform OAuth credentials once on your partner home workspace (in **Settings -> Partner -> Custom OAuth apps** or via `/api/v1/oauth-apps`). Every customer workspace owned by your partner account inherits your home workspace's BYO OAuth apps automatically during both hosted connect links and programmatic connects. You can also register an app directly on an individual customer workspace to override the partner default. Client secrets are encrypted at rest and never returned by any endpoint.
+
+<CodeGroup>
+
+```ts TypeScript SDK
+import { createPeal } from "@peal-social/sdk";
+
+const home = createPeal({
+  apiKey: process.env.PEAL_HOME_API_KEY ?? "",
+  workspace: "0190f3a0-0000-7000-8000-00000000a001",
+});
+
+const { data: app, error } = await home.oauthApps.create({
   body: {
     platform: "linkedin",
     name: "Example Studio LinkedIn App",
     clientId: "example_client_id",
     clientSecret: process.env.LINKEDIN_CLIENT_SECRET ?? "",
-    redirectUri: "https://app.example.com/oauth/callback",
   },
 });
 
@@ -79,16 +95,15 @@ console.log(app.id);
 
 ```bash cURL
 curl -X POST https://app.peal.social/api/v1/oauth-apps \
-  -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
-  -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a002" \
+  -H "Authorization: Bearer $PEAL_HOME_API_KEY" \
+  -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a001" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 6e8a0c2e-4b6d-4f8a-9c0e-2a4c6e8a0c2e" \
   -d '{
     "platform": "linkedin",
     "name": "Example Studio LinkedIn App",
     "clientId": "example_client_id",
-    "clientSecret": "replace_with_secret",
-    "redirectUri": "https://app.example.com/oauth/callback"
+    "clientSecret": "replace_with_secret"
   }'
 ```
 
@@ -96,21 +111,28 @@ curl -X POST https://app.peal.social/api/v1/oauth-apps \
 
 ## Connect customer accounts [#connect]
 
-Choose between two connection flows (both require `social-accounts:connect`):
+Choose the connection flow that matches your product UX (all require `social-accounts:connect` and work with either Peal's shared OAuth apps or your partner BYO OAuth apps):
 
-1. **Hosted connect links (`/api/v1/connect-links`):** Create a one-time branded link (`platforms`, `hours` `1–720`, `returnUrl` on an allowed return origin, or `socialAccountId` to reconnect). Poll `GET /api/v1/connect-links/{connectLinkId}` when the customer returns.
-2. **Headless programmatic connect (`/api/v1/connect`):** Call `GET /api/v1/connect/platforms`, start OAuth with `POST /api/v1/connect/{platform}` (optionally passing `oauthAppId`, custom `redirectUrl`, `scopes`, or `reconnectAccountId`), exchange `state` and `code` at `POST /api/v1/connect/{platform}/callback`, and submit `POST /api/v1/connect/{platform}/accounts` when multiple pages are returned. For secret-based platforms (Bluesky app password, Telegram bot token, Discord webhook), call `POST /api/v1/connect/{platform}/secret`.
+1. **Hosted multi-platform connect links (`/api/v1/connect-links`):** Create a one-time, partner-branded link (`platforms`, `hours` `1–720`, `returnUrl` on a registered return origin, or `socialAccountId` to reconnect). Customers connect one or more platforms on a white-labeled page and are automatically returned to `returnUrl?status=connected` when finished. Poll `GET /api/v1/connect-links/{connectLinkId}` to read connected account ids.
+   - **Custom connect domains:** Set a **Custom connect domain** (e.g. `https://connect.example.com`) in **Settings -> Partner** and point your DNS CNAME to your Peal deployment. Hosted connect links are automatically generated on your custom origin. Reverse proxies with on-demand TLS (such as Caddy `on_demand_tls`) can verify allowed hostnames via `GET /api/connect-domains/verify?domain=<host>` (answers `200` only for active registered partner domains).
+2. **Brokered one-step redirect & headless connect (`POST /api/v1/connect/{platform}` with `returnUrl`):** Pass a `returnUrl` on one of your registered return origins (no BYO OAuth app required). Peal brokers the OAuth callback on its own registered callback URL and redirects the browser back to `returnUrl` with `?status=connected&platform=...&accountIds=...` (or `?status=error&platform=...&reason=...`).
+   - With `headless: false` (default), Peal renders a partner-branded page picker when a platform authorizes multiple pages before redirecting back.
+   - With `headless: true`, Peal redirects straight to `returnUrl?status=choose&platform=...&selection=...` so your own UI fetches options from `GET /api/v1/connect/{platform}/selections/{selection}` and submits the user's pick to `POST /api/v1/connect/{platform}/accounts`.
+3. **Direct BYO callback (`POST /api/v1/connect/{platform}` with `redirectUrl`):** When using your own BYO OAuth app with your own registered callback URL, pass `redirectUrl`, exchange `state` and `code` via `POST /api/v1/connect/{platform}/callback`, and submit `POST /api/v1/connect/{platform}/accounts` when multiple pages are returned. For secret-based platforms (Bluesky app password, Telegram bot token, Discord webhook), call `POST /api/v1/connect/{platform}/secret`.
 
 ## Run, receive webhooks, and remove a customer [#operate]
 
-Pass `workspace: "<customerWorkspaceId>"` to `createPeal()` (or `Peal-Workspace` in HTTP) for every `/api/v1/*` call: posting, media, inbox, analytics, and per-tenant webhooks (`POST /api/v1/webhooks`).
+Pass `workspace: "<customerWorkspaceId>"` to `createPeal()` (or `Peal-Workspace` in HTTP) for every `/api/v1/*` call: posting, media, inbox, analytics, and per-tenant webhooks.
 
-<Callout type="info" title="Route webhooks using data.workspaceId">
-  Every webhook event includes `data.workspaceId`. The top-level
-  `workspaceExternalId` envelope field is currently `null`, so map
-  `data.workspaceId` to your customer record in your receiver.
+<Callout type="info" title="One webhook endpoint for all customers">
+  Register a single webhook endpoint on your partner home workspace (`POST
+  /api/v1/webhooks`) to receive events from every customer workspace with one
+  signing secret and one delivery log. Every customer event carries both
+  `data.workspaceId` and the top-level `workspaceExternalId` you provided when
+  creating the workspace. Per-customer workspace endpoints also remain supported
+  when you want isolated routing.
 </Callout>
 
 - **Usage:** Call `GET /api/v1/usage` against your home workspace with `billing:read`.
-- **Offboarding (`#offboard`):** Delete a customer workspace and disconnect all of its accounts with `DELETE /api/partner/workspaces/{workspaceId}` (`workspaces:delete`). Deletion is permanent. Offboard every customer workspace before closing the partner account.
+- **Offboarding (`#offboard`):** Delete a customer workspace and disconnect all of its accounts with `partner.partnerWorkspaces.remove({ path: { workspaceId } })` (`DELETE /api/v1/partner/workspaces/{workspaceId}`, scope `workspaces:delete`). Deletion is permanent. Offboard every customer workspace before closing the partner account.
 - **Agencies:** Smaller agencies managing a handful of clients do not need a partner account — create one workspace per client in [PealCreative](/peal-creative/workspace) and use a workspace API key per client.

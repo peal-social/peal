@@ -18,10 +18,10 @@ import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Told } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
-import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { trackLive } from "../Analytics/Reactions.ts";
 import { AutomationsEventBridge, factsFromAnnouncement } from "../Automations/EventBridge.ts";
 import { emitProductEvents, eventForSettledRound } from "../ProductAnalytics/DomainEvents.ts";
+import { publishToWorkspaceAndPartner, type Publishing } from "../Webhooks/Publish.ts";
 
 /**
  * Publishing's ports to the models that hear of a post's rounds, over
@@ -91,13 +91,12 @@ const toldOf = (round: SettledRound, platform: string | null) => {
   }
 };
 
-/** `Webhooks` over the webhooks model's `PublishEvent`. */
+/** `Webhooks` over the webhooks model's `PublishEvent` (including partner fan-out). */
 export const WebhooksLive = Layer.effect(
   Webhooks,
   Effect.gen(function* () {
-    const webhooks = yield* WebhooksInternalApi.Client;
     const context = yield* Effect.context<
-      | Domain.Api.ClientKey<"webhooks-internal">
+      | Publishing
       | Domain.Api.ClientKey<"social-accounts-internal">
       | typeof SocialAccountsInternalApi.Client.Identifier
     >();
@@ -107,19 +106,14 @@ export const WebhooksLive = Layer.effect(
           const platform = yield* platformOf(round.socialAccountId);
           const payload = yield* decodeTold(toldOf(round, platform)).pipe(Effect.orDie);
           const eventId = EventId.make(round.eventId);
-          yield* webhooks
-            .PublishEvent(
-              {
-                eventId,
-                workspaceId: round.workspaceId,
-                occurredAt: round.occurredAt,
-                resourceId: round.postId,
-                socialAccountIds: [round.socialAccountId],
-                payload,
-              },
-              { commandId: `webhook:${eventId}` },
-            )
-            .pipe(Effect.orDie);
+          yield* publishToWorkspaceAndPartner({
+            eventId,
+            workspaceId: round.workspaceId,
+            occurredAt: round.occurredAt,
+            resourceId: round.postId,
+            socialAccountIds: [round.socialAccountId],
+            payload,
+          });
           const productEvent = eventForSettledRound(round, platform);
           if (Option.isSome(productEvent)) {
             yield* emitProductEvents([productEvent.value]);

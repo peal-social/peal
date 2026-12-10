@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   ConnectLinkNotFound,
@@ -22,6 +23,7 @@ import {
 } from "peal-contract/LookupsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { readPosts, updatePosts } from "peal-domain-publishing/Permissions";
@@ -522,6 +524,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLinks", (handlers) =>
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccountsApi.Client;
+    const access = yield* Effect.serviceOption(AccessInternalApi.Client);
     const publicUrl = (yield* publicUrlConfig).replace(/\/+$/u, "");
 
     return handlers
@@ -612,9 +615,25 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
                   }),
               }),
             );
+          let connectBaseUrl = publicUrl;
+          if (Option.isSome(access)) {
+            const ownerPartnerId = yield* access.value
+              .CustomerOf({ workspaceId })
+              .pipe(Effect.orElseSucceed(() => null));
+            const tenancy = yield* access.value
+              .Tenancy({ partnerId: ownerPartnerId ?? workspaceId })
+              .pipe(Effect.orElseSucceed(() => ({ _tag: "NotOpen" as const })));
+            if (
+              tenancy._tag === "Open" &&
+              tenancy.connectOrigin !== undefined &&
+              tenancy.connectOrigin !== null
+            ) {
+              connectBaseUrl = tenancy.connectOrigin;
+            }
+          }
           return {
             id: linkId,
-            url: `${publicUrl}/connect/link#${token}`,
+            url: `${connectBaseUrl}/connect/link#${token}`,
             expiresAt: receipt.reply.expiresAt,
           };
         }),

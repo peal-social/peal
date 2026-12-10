@@ -29,6 +29,11 @@ export class LinkClients extends Context.Service<
       readonly linkId: ConnectLinkId;
       readonly workspaceId: WorkspaceId;
     }) => Effect.Effect<SocialAccountsClient, never, Scope.Scope>;
+    /** Acts as a specific starter user inside `workspaceId` with `social-accounts:connect` alone (used for brokered partner handoffs). */
+    readonly asActor: (actor: {
+      readonly userId: UserId;
+      readonly workspaceId: WorkspaceId;
+    }) => Effect.Effect<SocialAccountsClient, never, Scope.Scope>;
   }
 >()("Peal/Platforms/LinkClients") {}
 
@@ -42,25 +47,28 @@ export const LinkClientsLive = Layer.effect(
   LinkClients,
   Effect.gen(function* () {
     const context = yield* Effect.context<ModelInternals | Audited>();
+    const clientFor = (userId: UserId, workspaceId: WorkspaceId) =>
+      // A protocol made for this client: `clientInProcess` builds the Api's
+      // one protocol Layer, which the host built already over the real
+      // session, and a build on the host's memo map would reuse it.
+      SocialAccountsInternalApi.pipe(
+        Domain.protocolInProcess,
+        Layer.build,
+        Effect.flatMap((protocol) => Effect.provide(SocialAccountsInternalApi.client, protocol)),
+        Effect.provideService(Session, (effect) =>
+          Effect.provideService(effect, CurrentActor, {
+            _tag: "Member",
+            userId,
+            workspaceId,
+            permissions: [connectSocialAccounts],
+          }),
+        ),
+        Effect.provide(context),
+      );
     return LinkClients.of({
       as: ({ linkId, workspaceId }) =>
-        // A protocol made for this client: `clientInProcess` builds the Api's
-        // one protocol Layer, which the host built already over the real
-        // session, and a build on the host's memo map would reuse it.
-        SocialAccountsInternalApi.pipe(
-          Domain.protocolInProcess,
-          Layer.build,
-          Effect.flatMap((protocol) => Effect.provide(SocialAccountsInternalApi.client, protocol)),
-          Effect.provideService(Session, (effect) =>
-            Effect.provideService(effect, CurrentActor, {
-              _tag: "Member",
-              userId: UserId.make(`connect-link:${linkId.slice(0, 32)}`),
-              workspaceId,
-              permissions: [connectSocialAccounts],
-            }),
-          ),
-          Effect.provide(context),
-        ),
+        clientFor(UserId.make(`connect-link:${linkId.slice(0, 32)}`), workspaceId),
+      asActor: ({ userId, workspaceId }) => clientFor(userId, workspaceId),
     });
   }),
 );

@@ -12,7 +12,10 @@ import {
 import { PlatformUnreachable } from "peal-contract/LookupsGroup";
 import { OAuthAppNotFound } from "peal-contract/OAuthAppsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { allowsReturnTo } from "peal-domain-social-accounts/ConnectLink/Rules";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { connectSocialAccounts, readSocialAccounts } from "peal-domain-social-accounts/Permissions";
 import { Login, Platform } from "peal-domain-social-accounts/Platform";
@@ -104,6 +107,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
     const flow = yield* ConnectFlow;
     const internal = yield* SocialAccountsInternalApi.Client;
     const oauthApps = yield* OAuthAppsStore;
+    const access = yield* Effect.serviceOption(AccessInternalApi.Client);
 
     const parsePlatform = (raw: string) =>
       Effect.fromOption(Schema.decodeUnknownOption(Platform)(raw), () =>
@@ -141,7 +145,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
       .handle(
         "start",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { workspaceId } = yield* requireMember(
+          const { actor, workspaceId } = yield* requireMember(
             request.headers,
             headers["peal-workspace"],
             connectSocialAccounts,
@@ -149,12 +153,92 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
           );
           const platform = yield* parsePlatform(params.platform);
           const login = yield* parseLogin(payload.login);
+          if (payload.redirectUrl !== undefined && payload.returnUrl !== undefined) {
+            return yield* InvalidRequest.make({
+              field: "body.returnUrl",
+              issues: [
+                {
+                  message: "Specify either redirectUrl or returnUrl, not both",
+                  path: ["body", "returnUrl"],
+                },
+              ],
+            });
+          }
           const redirectUrl =
             payload.redirectUrl === undefined
               ? null
               : yield* validateRedirectUrl(payload.redirectUrl, "body.redirectUrl");
+          let handoff: {
+            readonly starterUserId: typeof actor.userId;
+            readonly returnUrl: string;
+            readonly headless: boolean;
+            readonly partner: {
+              readonly name: string;
+              readonly logoUrl: string | null;
+              readonly accentColor: string | null;
+            } | null;
+          } | null = null;
+          if (payload.returnUrl !== undefined) {
+            const partnerIds = new Set<WorkspaceId>([workspaceId]);
+            if (actor.via?._tag === "PartnerKey") {
+              partnerIds.add(WorkspaceId.make(actor.via.partnerId));
+            }
+            if (Option.isSome(access)) {
+              const ownerPartner = yield* access.value
+                .CustomerOf({ workspaceId })
+                .pipe(Effect.orElseSucceed(() => null));
+              if (ownerPartner !== null) partnerIds.add(ownerPartner);
+            }
+            const origins: Array<string> = [];
+            let partnerBrand: {
+              readonly name: string;
+              readonly logoUrl: string | null;
+              readonly accentColor: string | null;
+            } | null = null;
+            if (Option.isSome(access)) {
+              for (const partnerId of partnerIds) {
+                const tenancy = yield* access.value
+                  .Tenancy({ partnerId })
+                  .pipe(Effect.orElseSucceed(() => ({ _tag: "Closed" as const })));
+                if (tenancy._tag === "Open") {
+                  origins.push(...tenancy.returnOrigins);
+                  partnerBrand ??= {
+                    name: tenancy.name,
+                    logoUrl: tenancy.logoUrl,
+                    accentColor: tenancy.accentColor,
+                  };
+                }
+              }
+            }
+            if (!allowsReturnTo(origins, payload.returnUrl)) {
+              return yield* InvalidRequest.make({
+                field: "body.returnUrl",
+                issues: [
+                  {
+                    message:
+                      "Expected an address on one of the return origins the workspace's partner registered",
+                    path: ["body", "returnUrl"],
+                  },
+                ],
+              });
+            }
+            handoff = {
+              starterUserId: actor.userId,
+              returnUrl: payload.returnUrl,
+              headless: payload.headless === true,
+              partner: partnerBrand,
+            };
+          }
           if (payload.oauthAppId !== undefined) {
-            const app = yield* oauthApps.get(workspaceId, payload.oauthAppId);
+            let app = yield* oauthApps.get(workspaceId, payload.oauthAppId);
+            if (Option.isNone(app) && Option.isSome(access)) {
+              const partnerId = yield* access.value
+                .CustomerOf({ workspaceId })
+                .pipe(Effect.orElseSucceed(() => null));
+              if (partnerId !== null) {
+                app = yield* oauthApps.get(partnerId, payload.oauthAppId);
+              }
+            }
             if (Option.isNone(app)) {
               return yield* OAuthAppNotFound.make({ oauthAppId: payload.oauthAppId });
             }
@@ -183,6 +267,7 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
               redirectUrl,
               scopes: payload.scopes ?? null,
               oauthAppId: payload.oauthAppId ?? null,
+              handoff,
             })
             .pipe(mapConnectFailure(platform));
         }),
@@ -207,6 +292,31 @@ export const ConnectGroupLive = HttpApiBuilder.group(PublicApi, "connect", (hand
             })
             .pipe(mapConnectFailure(platform));
           return outcomeOf(ended);
+        }),
+      )
+      .handle(
+        "getSelection",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { workspaceId } = yield* requireMember(
+            request.headers,
+            headers["peal-workspace"],
+            connectSocialAccounts,
+            false,
+          );
+          const platform = yield* parsePlatform(params.platform);
+          const found = yield* flow
+            .getSelection({ workspaceId, platform, selection: params.selection })
+            .pipe(Effect.mapError(() => ConnectFailed.make({ reason: "invalidState" })));
+          return {
+            selection: found.selection,
+            platform: found.platform,
+            expiresAt: found.expiresAt,
+            options: found.options.map((option) => ({
+              platformAccountId: option.platformAccountId,
+              handle: option.handle,
+              displayName: option.displayName,
+            })),
+          };
         }),
       )
       .handle(

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Ref } from "effect";
+import { DateTime, Effect, Layer, Redacted, Ref } from "effect";
 import { Component, Query, Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -19,7 +19,7 @@ import {
 import { BrowserStorage } from "#browser/storage.ts";
 import { rememberLinkEffect } from "#connect-link/pending-link.ts";
 import { PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
-import { ReviewPage } from "#pages/public.ts";
+import { ConnectLinkPage, ReviewPage } from "#pages/public.ts";
 import { AppRoute } from "#routes.ts";
 
 const makeMemoryStorage = (): { readonly layer: Layer.Layer<BrowserStorage> } => {
@@ -241,10 +241,16 @@ describe("PlatformConnectCallbackPage hosted connect-link frame", () => {
     await Effect.gen(function* () {
       const mem = makeMemoryStorage();
 
-      // Seed a pending connect link before callback runs
-      yield* rememberLinkEffect({ platform: "linkedin", token: "link_tok_synthetic" }).pipe(
-        Effect.provide(mem.layer),
-      );
+      // Seed a pending connect link with partner branding before callback runs
+      yield* rememberLinkEffect({
+        brand: {
+          accentColor: "#1D4ED8",
+          logoUrl: "https://cdn.example.com/acme-embed.svg",
+          name: "Acme Embed",
+        },
+        platform: "linkedin",
+        token: "link_tok_synthetic",
+      }).pipe(Effect.provide(mem.layer));
 
       const routerLayer = Router.static({
         routes: AppRoute,
@@ -267,11 +273,121 @@ describe("PlatformConnectCallbackPage hosted connect-link frame", () => {
         state: null,
       });
 
-      // Hosted error title shown and internal workspace link omitted
+      // Hosted error title shown, partner logo rendered, and internal workspace/Peal links omitted
       yield* play.expect(Locator.text("The account was not connected")).toExist();
       yield* play
         .expect(HtmlLocator.role("link", { name: "Back to your workspaces" }))
         .toBeAbsent();
+      yield* play.expect(HtmlLocator.role("link", { name: "Peal" })).toBeAbsent();
+      yield* play.expect(HtmlLocator.role("img", { name: "Acme Embed" })).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("ConnectLinkPage renders partner branding, switches platforms, and progresses multi-platform secret connect", async () => {
+    await Effect.gen(function* () {
+      const originalFetch = globalThis.fetch;
+      const originalLocation = globalThis.location;
+      const secretBodies: Array<unknown> = [];
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          Object.defineProperty(globalThis, "location", {
+            configurable: true,
+            value: { origin: "http://app.test" },
+          });
+          globalThis.fetch = (async (input, init) => {
+            const url =
+              typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+            if (url.endsWith("/api/connect-links/hosted")) {
+              return Response.json({
+                connect: [
+                  { logins: [], platform: "bluesky", server: false, signIn: "secret" },
+                  { logins: [], platform: "discord", server: false, signIn: "secret" },
+                ],
+                partner: {
+                  accentColor: "#1D4ED8",
+                  logoUrl: "https://cdn.example.com/acme-embed.svg",
+                  name: "Acme Embed",
+                },
+                platforms: ["bluesky", "discord", "linkedin"],
+                reconnecting: false,
+                returnUrl: "https://app.example.com/channels/done",
+                status: "open",
+                waiting: ["bluesky", "discord"],
+                workspaceName: "Customer Bakery",
+              });
+            }
+
+            if (url.endsWith("/api/connect-links/secret")) {
+              const bodyText = typeof init?.body === "string" ? init.body : "{}";
+              secretBodies.push(JSON.parse(bodyText));
+
+              return Response.json({
+                accounts: [{ handle: "bakery.bsky.social" }],
+                handles: ["bakery.bsky.social"],
+              });
+            }
+
+            return new Response("not mocked", { status: 404 });
+          }) as typeof fetch;
+        }),
+        () =>
+          Effect.sync(() => {
+            globalThis.fetch = originalFetch;
+            Object.defineProperty(globalThis, "location", {
+              configurable: true,
+              value: originalLocation,
+            });
+          }),
+      );
+
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        ReadRouterHashCommand.toLayer(Effect.succeed(() => Effect.succeed(""))),
+        RememberConnectLinkCommand.toLayer(Effect.succeed(() => Effect.void)),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ConnectLinkPage, {
+          locale: "en",
+          token: Redacted.make("hosted_link_secret_token"),
+        });
+
+        // Partner logo rendered, Peal home link hidden, multi-platform heading + LinkedIn already connected
+        yield* play.expect(HtmlLocator.role("img", { name: "Acme Embed" })).toExist();
+        yield* play.expect(HtmlLocator.role("link", { name: "Peal" })).toBeAbsent();
+        yield* play.expect(Locator.text("Connect your accounts")).toExist();
+        yield* play.expect(Locator.text("Connected")).toExist();
+        yield* play.expect(HtmlLocator.role("link", { name: "Back to Acme Embed" })).toExist();
+
+        // Switch to Discord: no handle input required, only webhook URL secret
+        yield* play.click(HtmlLocator.role("button", { name: "Discord" }));
+        yield* play.expect(HtmlLocator.label("Your Bluesky handle")).toBeAbsent();
+        yield* play.expect(HtmlLocator.label("Webhook address")).toExist();
+
+        // Switch back to Bluesky, submit handle + app password -> progresses to Discord (still waiting)
+        yield* play.click(HtmlLocator.role("button", { name: "Bluesky" }));
+        yield* play.type(HtmlLocator.label("Your Bluesky handle"), "bakery.bsky.social");
+        yield* play.type(HtmlLocator.label("App password"), "app-pass-syn-1234");
+        yield* play.submit(Locator.tag("form"));
+
+        yield* play
+          .expect(Locator.text("bakery.bsky.social is connected. Discord is left to connect."))
+          .toExist();
+        assert.strictEqual(secretBodies.length, 1);
+
+        // Now submit Discord webhook secret (no handle) -> completes link, shows returning message and status=connected return link
+        yield* play.type(
+          HtmlLocator.label("Webhook address"),
+          "https://discord.com/api/webhooks/123456/synthetic_token",
+        );
+        yield* play.submit(Locator.tag("form"));
+
+        yield* play.expect(Locator.text("Taking you back…")).toExist();
+        yield* play.expect(HtmlLocator.role("link", { name: "Back to Acme Embed" })).toExist();
+        assert.strictEqual(secretBodies.length, 2);
+      }).pipe(Effect.provide(layers));
+    }).pipe(Effect.scoped, Effect.runPromise);
   });
 });

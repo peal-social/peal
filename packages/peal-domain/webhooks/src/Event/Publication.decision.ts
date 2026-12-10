@@ -23,6 +23,12 @@ export class Publication extends Domain.Decision(PublishEvent, {
       event.record(
         EventPublished.make({
           workspaceId: cmd.workspaceId,
+          ...(cmd.sourceWorkspaceId === undefined
+            ? {}
+            : { sourceWorkspaceId: cmd.sourceWorkspaceId }),
+          ...(cmd.workspaceExternalId === undefined
+            ? {}
+            : { workspaceExternalId: cmd.workspaceExternalId }),
           occurredAt: cmd.occurredAt,
           resourceId: cmd.resourceId,
           payload: cmd.payload,
