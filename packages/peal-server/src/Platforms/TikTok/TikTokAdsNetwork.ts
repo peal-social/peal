@@ -8,7 +8,6 @@ import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import type {
   AdEntityStatus,
   AdObjective,
@@ -26,8 +25,19 @@ import {
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
-import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
+import {
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  managementBridge,
+  minorFromDecimal,
+  numOf,
+  rawAccountId,
+  strOf,
+  toSdkReadError,
+  toSdkWriteError,
+} from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -52,7 +62,7 @@ import { SignInFailed } from "../../Ads/SignInFailed.ts";
 import { randomUuid } from "../../RandomIds.ts";
 import { json } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
-import { noAnswerOf, withSdk } from "../SdkHttp.ts";
+import { withSdk } from "../SdkHttp.ts";
 
 const TIKTOK_AUTH_URL = "https://business-api.tiktok.com/portal/auth";
 const TIKTOK_API_BASE = TikTokCredentials.DEFAULT_API_BASE_URL;
@@ -89,36 +99,9 @@ export const tiktokAdsSettings: Effect.Effect<TikTokAdsSettings | null> = Effect
   return null;
 }).pipe(Effect.orElseSucceed(() => null));
 
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
-
-const minorFromDecimal = (value: unknown): number => Math.round(numOf(value, 0) * 100);
 const decimalFromMinor = (amount: number): number => Math.max(0.01, amount / 100);
 
-const rawAdvertiserId = (account: NetworkAccountId): string => {
-  const idx = account.indexOf(":");
-  return idx === -1 ? account : account.slice(idx + 1);
-};
+const rawAdvertiserId = rawAccountId;
 
 const toTikTokStatus = (status: AdWritableStatus): string =>
   status === "active" ? "ENABLE" : "DISABLE";
@@ -166,45 +149,25 @@ const mapBreakdownDimension = (dim: string): string => {
   }
 };
 
-const toReadError = (error: unknown): ManagementReads => {
-  const noAnswer = noAnswerOf(error);
-  if (noAnswer !== undefined) {
-    return NetworkUnavailable.make({ code: noAnswer.reason ?? "noAnswer", retryAfterMillis: null });
+const onTikTokTag = (tag: string, error: unknown): ManagementReads | undefined => {
+  if (tag === "Forbidden") return TokenRejected.make({});
+  if (tag === "NotFound") return NetworkRefused.make({ code: "notfound", kind: "other" });
+  if (tag === "TiktokBusinessError") {
+    const code = numOf((error as { readonly code?: unknown }).code, 0);
+    if (code === 40102 || code === 40104 || code === 40105) return TokenRejected.make({});
+    if (code === 40016 || code === 40100 || code === 40132 || code === 40133) {
+      return NetworkUnavailable.make({ code: `tiktok_${code}`, retryAfterMillis: null });
+    }
+    if (code === 40001) {
+      return NetworkRefused.make({ code: `tiktok_${code}`, kind: "permission" });
+    }
+    return NetworkRefused.make({ code: `tiktok_${code}`, kind: "other" });
   }
-  if (typeof error === "object" && error !== null && "_tag" in error) {
-    const tag = String((error as { readonly _tag: unknown })._tag);
-    if (tag === "Unauthorized" || tag === "Forbidden") return TokenRejected.make({});
-    if (tag === "TooManyRequests") {
-      return NetworkUnavailable.make({ code: "rate_limited", retryAfterMillis: null });
-    }
-    if (tag === "BadRequest" || tag === "UnprocessableEntity" || tag === "NotFound") {
-      return NetworkRefused.make({ code: tag.toLowerCase(), kind: "other" });
-    }
-    if (tag === "TiktokBusinessError") {
-      const code = numOf((error as { readonly code?: unknown }).code, 0);
-      if (code === 40102 || code === 40104 || code === 40105) return TokenRejected.make({});
-      if (code === 40016 || code === 40100 || code === 40132 || code === 40133) {
-        return NetworkUnavailable.make({ code: `tiktok_${code}`, retryAfterMillis: null });
-      }
-      if (code === 40001) {
-        return NetworkRefused.make({ code: `tiktok_${code}`, kind: "permission" });
-      }
-      return NetworkRefused.make({ code: `tiktok_${code}`, kind: "other" });
-    }
-    if (tag === "ServiceUnavailable" || tag === "InternalServerError" || tag === "GatewayTimeout") {
-      return NetworkUnavailable.make({ code: tag.toLowerCase(), retryAfterMillis: null });
-    }
-  }
-  return NetworkUnavailable.make({ code: "network_error", retryAfterMillis: null });
+  return undefined;
 };
 
-const toWriteError = (error: unknown): ManagementWrites => {
-  const noAnswer = noAnswerOf(error);
-  if (noAnswer !== undefined && noAnswer.sent === "lost") {
-    return OutcomeUnknown.make({});
-  }
-  return toReadError(error);
-};
+const toReadError = (error: unknown): ManagementReads => toSdkReadError(error, onTikTokTag);
+const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error, onTikTokTag);
 
 const tikTokSdk = {
   credentials: TikTokCredentials.Credentials,
@@ -1478,68 +1441,7 @@ export const makeTikTokAdsAdapter = (
         return { objectId: a.id };
       }),
 
-    // No remote lookup by boost name yet: report Unknown so retries never double-create paid objects.
-    find: () => Effect.succeed({ _tag: "Unknown" } as const),
-
-    setRunning: (reach) =>
-      management.setCampaignStatus!({
-        networkAccountId: reach.networkAccountId,
-        token: reach.token,
-        campaignId: reach.objectId,
-        status: reach.running ? "active" : "paused",
-      }).pipe(Effect.asVoid),
-
-    isRunning: (reach) =>
-      management.getCampaign!({
-        networkAccountId: reach.networkAccountId,
-        token: reach.token,
-        campaignId: reach.objectId,
-      }).pipe(
-        Effect.map((c) =>
-          c === null
-            ? ({ _tag: "Unknown" } as const)
-            : ({ _tag: "Found", running: c.status === "active" } as const),
-        ),
-        Effect.orElseSucceed(() => ({ _tag: "Unknown" }) as const),
-      ),
-
-    read: (reach) =>
-      Effect.gen(function* () {
-        const list = yield* management.listCampaigns!(reach);
-        const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
-        const rows = yield* management.queryInsights!({
-          ...reach,
-          level: "campaign",
-          since: reach.since,
-          until,
-          breakdowns: [],
-          currency: "USD",
-        });
-        const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => ({
-          campaignId: c.id,
-          name: c.name,
-          status: c.status === "active" ? "active" : c.status === "paused" ? "paused" : "other",
-        }));
-        const days: ReadonlyArray<InsightDay> = rows.flatMap((r) =>
-          r.objectId === null || r.day === null
-            ? []
-            : [
-                {
-                  objectId: r.objectId,
-                  day: r.day,
-                  spend: r.spend,
-                  impressions: r.impressions,
-                  reach: r.reach,
-                  clicks: r.clicks,
-                  results: r.results,
-                },
-              ],
-        );
-        const snapshot: Snapshot = { campaigns, days, complete: true };
-        return snapshot;
-      }),
-
-    management,
+    ...managementBridge(management, { insightsLevel: "campaign" }),
   };
 
   return adapter;

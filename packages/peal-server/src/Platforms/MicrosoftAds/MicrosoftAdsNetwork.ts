@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import type { AdEntityStatus, AdWritableStatus } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
@@ -16,8 +15,17 @@ import {
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
-import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
+import {
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  managementBridge,
+  minorFromDecimal,
+  numOf,
+  rawAccountId,
+  strOf,
+} from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -60,36 +68,7 @@ export const microsoftAdsSettings: Effect.Effect<MicrosoftAdsSettings | null> = 
   },
 ).pipe(Effect.orElseSucceed(() => null));
 
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const rawAccountId = (networkAccountId: NetworkAccountId): string => {
-  const idx = networkAccountId.indexOf(":");
-  return idx === -1 ? networkAccountId : networkAccountId.slice(idx + 1);
-};
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
-
 const decimalFromMinor = (minor: number): number => Math.max(0.01, minor / 100);
-const minorFromDecimal = (val: unknown): number => Math.round(numOf(val, 0) * 100);
 
 const toMsStatus = (status: AdWritableStatus): "Active" | "Paused" =>
   status === "active" ? "Active" : "Paused";
@@ -880,45 +859,7 @@ export const makeMicrosoftAdsAdapter = (
         return { objectId: a.id };
       }),
 
-    // No remote lookup by boost name yet: report Unknown so retries never double-create paid objects.
-    find: () => Effect.succeed({ _tag: "Unknown" } as const),
-
-    setRunning: (reach) =>
-      management.setCampaignStatus!({
-        networkAccountId: reach.networkAccountId,
-        token: reach.token,
-        campaignId: reach.objectId,
-        status: reach.running ? "active" : "paused",
-      }).pipe(Effect.asVoid),
-
-    isRunning: (reach) =>
-      management.getCampaign!({
-        networkAccountId: reach.networkAccountId,
-        token: reach.token,
-        campaignId: reach.objectId,
-      }).pipe(
-        Effect.map((c) =>
-          c === null
-            ? ({ _tag: "Unknown" } as const)
-            : ({ _tag: "Found", running: c.status === "active" } as const),
-        ),
-        Effect.orElseSucceed(() => ({ _tag: "Unknown" }) as const),
-      ),
-
-    read: (reach) =>
-      management.listCampaigns!(reach).pipe(
-        Effect.map((list): Snapshot => {
-          const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => ({
-            campaignId: c.id,
-            name: c.name,
-            status: c.status === "active" ? "active" : c.status === "paused" ? "paused" : "other",
-          }));
-          const days: ReadonlyArray<InsightDay> = [];
-          return { campaigns, days, complete: true };
-        }),
-      ),
-
-    management,
+    ...managementBridge(management, { insightsLevel: null }),
   };
 
   return adapter;

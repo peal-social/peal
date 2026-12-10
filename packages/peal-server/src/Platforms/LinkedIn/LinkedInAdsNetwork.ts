@@ -60,8 +60,8 @@ import {
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
-import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
 import { TimeZone } from "peal-domain-ads/TimeZone";
+import { managementBridge } from "../../Ads/AdapterHelpers.ts";
 import type {
   ManagedAd,
   ManagedAdSet,
@@ -1242,64 +1242,7 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           });
           return { objectId: a.id };
         }),
-      // No remote lookup by boost name yet: report Unknown so retries never double-create paid objects.
-      find: () => Effect.succeed({ _tag: "Unknown" } as const),
-      setRunning: (reach) =>
-        management.setCampaignStatus!({
-          networkAccountId: reach.networkAccountId,
-          token: reach.token,
-          campaignId: reach.objectId,
-          status: reach.running ? "active" : "paused",
-        }).pipe(Effect.asVoid),
-      isRunning: (reach) =>
-        management.getCampaign!({
-          networkAccountId: reach.networkAccountId,
-          token: reach.token,
-          campaignId: reach.objectId,
-        }).pipe(
-          Effect.map((c) =>
-            c === null
-              ? ({ _tag: "Unknown" } as const)
-              : ({ _tag: "Found", running: c.status === "active" } as const),
-          ),
-          Effect.orElseSucceed(() => ({ _tag: "Unknown" }) as const),
-        ),
-      read: (reach) =>
-        Effect.gen(function* () {
-          const list = yield* management.listCampaigns!(reach);
-          const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
-          const rows = yield* management.queryInsights!({
-            ...reach,
-            level: "campaign",
-            since: reach.since,
-            until,
-            breakdowns: [],
-            currency: "USD",
-          });
-          const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => ({
-            campaignId: c.id,
-            name: c.name,
-            status: c.status === "active" ? "active" : c.status === "paused" ? "paused" : "other",
-          }));
-          const days: ReadonlyArray<InsightDay> = rows.flatMap((r) =>
-            r.objectId === null || r.day === null
-              ? []
-              : [
-                  {
-                    objectId: r.objectId,
-                    day: r.day,
-                    spend: r.spend,
-                    impressions: r.impressions,
-                    reach: r.reach,
-                    clicks: r.clicks,
-                    results: r.results,
-                  },
-                ],
-          );
-          const snapshot: Snapshot = { campaigns, days, complete: true };
-          return snapshot;
-        }),
-      management,
+      ...managementBridge(management, { insightsLevel: "campaign" }),
     };
 
     return adapter;

@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import type { AdEntityStatus, AdObjective, AdWritableStatus } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
@@ -20,8 +19,21 @@ import {
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
-import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
-import { TimeZone } from "peal-domain-ads/TimeZone";
+import {
+  asArray,
+  asRecord,
+  decodeCurrency,
+  decodeTimeZone,
+  managementBridge,
+  microsFromMinor,
+  minorFromMicros,
+  numOf,
+  parseIso,
+  rawAccountId,
+  strOf,
+  toSdkReadError,
+  toSdkWriteError,
+} from "../../Ads/AdapterHelpers.ts";
 import type { HashedAudienceUser, HashedConversionEvent } from "../../Ads/AudienceHashing.ts";
 import type {
   ManagedAd,
@@ -41,7 +53,7 @@ import { SignInFailed } from "../../Ads/SignInFailed.ts";
 import { json } from "../Exchange.ts";
 import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
-import { noAnswerOf, withSdk } from "../SdkHttp.ts";
+import { withSdk } from "../SdkHttp.ts";
 
 const SNAP_OAUTH_AUTH = "https://accounts.snapchat.com/login/oauth2/authorize";
 const SNAP_OAUTH_TOKEN = "https://accounts.snapchat.com/login/oauth2/access_token";
@@ -60,43 +72,6 @@ export const snapchatAdsSettings: Effect.Effect<SnapchatAdsSettings | null> = Ef
     return client === null ? null : { client };
   },
 ).pipe(Effect.orElseSucceed(() => null));
-
-const decodeCurrency = Schema.decodeUnknownOption(Currency);
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-const rawAccountId = (networkAccountId: NetworkAccountId): string => {
-  const idx = networkAccountId.indexOf(":");
-  return idx === -1 ? networkAccountId : networkAccountId.slice(idx + 1);
-};
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
-const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
-  Array.isArray(value) ? value.map(asRecord) : [];
-
-const strOf = (value: unknown, fallback = ""): string =>
-  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-
-const numOf = (value: unknown, fallback = 0): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-  return fallback;
-};
-
-// Snapchat Marketing API uses micro-currency (1 USD = 1_000_000; 1 minor cent = 10_000).
-const microsFromMinor = (minor: number): number => Math.round(minor * 10_000);
-const minorFromMicros = (micros: unknown): number => Math.round(numOf(micros, 0) / 10_000);
-
-const parseIso = (value: unknown): DateTime.Utc | null => {
-  const s = strOf(value);
-  return s ? Option.getOrNull(DateTime.make(s)) : null;
-};
 
 const toSnapStatus = (status: AdWritableStatus): "ACTIVE" | "PAUSED" =>
   status === "active" ? "ACTIVE" : "PAUSED";
@@ -125,36 +100,8 @@ const toSnapObjective = (objective: AdObjective | undefined): string => {
   }
 };
 
-const toReadError = (error: unknown): ManagementReads => {
-  const noAnswer = noAnswerOf(error);
-  if (noAnswer !== undefined) {
-    return NetworkUnavailable.make({ code: noAnswer.reason ?? "noAnswer", retryAfterMillis: null });
-  }
-  if (typeof error === "object" && error !== null && "_tag" in error) {
-    const tag = String((error as { readonly _tag: unknown })._tag);
-    if (tag === "Unauthorized") return TokenRejected.make({});
-    if (tag === "Forbidden") return NetworkRefused.make({ code: "forbidden", kind: "permission" });
-    if (tag === "NotFound") return NetworkRefused.make({ code: "objectNotFound", kind: "other" });
-    if (tag === "TooManyRequests") {
-      return NetworkUnavailable.make({ code: "rate_limited", retryAfterMillis: null });
-    }
-    if (tag === "BadRequest" || tag === "UnprocessableEntity") {
-      return NetworkRefused.make({ code: tag.toLowerCase(), kind: "other" });
-    }
-    if (tag === "ServiceUnavailable" || tag === "InternalServerError" || tag === "GatewayTimeout") {
-      return NetworkUnavailable.make({ code: tag.toLowerCase(), retryAfterMillis: null });
-    }
-  }
-  return NetworkUnavailable.make({ code: "network_error", retryAfterMillis: null });
-};
-
-const toWriteError = (error: unknown): ManagementWrites => {
-  const noAnswer = noAnswerOf(error);
-  if (noAnswer !== undefined && noAnswer.sent === "lost") {
-    return OutcomeUnknown.make({});
-  }
-  return toReadError(error);
-};
+const toReadError = (error: unknown): ManagementReads => toSdkReadError(error);
+const toWriteError = (error: unknown): ManagementWrites => toSdkWriteError(error);
 
 const snapSdk = {
   credentials: SnapchatCredentials.Credentials,
@@ -1177,68 +1124,7 @@ export const makeSnapchatAdsAdapter = (
         return { objectId: a.id };
       }),
 
-    // No remote lookup by boost name yet: report Unknown so retries never double-create paid objects.
-    find: () => Effect.succeed({ _tag: "Unknown" } as const),
-
-    setRunning: (reach) =>
-      management.setCampaignStatus!({
-        networkAccountId: reach.networkAccountId,
-        token: reach.token,
-        campaignId: reach.objectId,
-        status: reach.running ? "active" : "paused",
-      }).pipe(Effect.asVoid),
-
-    isRunning: (reach) =>
-      management.getCampaign!({
-        networkAccountId: reach.networkAccountId,
-        token: reach.token,
-        campaignId: reach.objectId,
-      }).pipe(
-        Effect.map((c) =>
-          c === null
-            ? ({ _tag: "Unknown" } as const)
-            : ({ _tag: "Found", running: c.status === "active" } as const),
-        ),
-        Effect.orElseSucceed(() => ({ _tag: "Unknown" }) as const),
-      ),
-
-    read: (reach) =>
-      Effect.gen(function* () {
-        const list = yield* management.listCampaigns!(reach);
-        const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
-        const rows = yield* management.queryInsights!({
-          ...reach,
-          level: "account",
-          since: reach.since,
-          until,
-          breakdowns: [],
-          currency: "USD",
-        });
-        const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => ({
-          campaignId: c.id,
-          name: c.name,
-          status: c.status === "active" ? "active" : c.status === "paused" ? "paused" : "other",
-        }));
-        const days: ReadonlyArray<InsightDay> = rows.flatMap((r) =>
-          r.objectId === null || r.day === null
-            ? []
-            : [
-                {
-                  objectId: r.objectId,
-                  day: r.day,
-                  spend: r.spend,
-                  impressions: r.impressions,
-                  reach: r.reach,
-                  clicks: r.clicks,
-                  results: r.results,
-                },
-              ],
-        );
-        const snapshot: Snapshot = { campaigns, days, complete: true };
-        return snapshot;
-      }),
-
-    management,
+    ...managementBridge(management, { insightsLevel: "account" }),
   };
 
   return adapter;
