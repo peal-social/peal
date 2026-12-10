@@ -66,6 +66,10 @@ Each press of `Escape` unwinds one layer:
 3. Active multi-selection in `PostsPage` (clears `selectedKeys` and `anchorKey`, keeps `activeKey`)
 4. Open side inspector in `PostsPage` or slide-over Agent drawer
 
+When `Escape` closes an overlay (popover, menu, context menu, dialog, drawer, command palette), it closes only the topmost one and focus returns to the trigger that opened it.
+
+A trigger keeps its pressed fill while its popover or menu is open; when the overlay closes, the fill fades out over `150ms` (`motionMs.controlFade`, DESIGN.md "Motion").
+
 ## 5. Pointer-vs-Keyboard Modality Arbitration
 
 `packages/peal-ui/src/effect/keyboard/modality.ts` prevents stationary pointers from stealing row highlight during keyboard navigation in `KeymapProvider` and `uiDataList` / `PostsPage`:

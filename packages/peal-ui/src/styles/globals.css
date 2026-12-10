@@ -17,6 +17,26 @@
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* DESIGN.md's type scale (Typography): Geist sizes optically matched to the
+     measured sizes (x 1.024), each with its measured line box. */
+  --text-micro: 11.25px;
+  --text-micro--line-height: 13.3px;
+  --text-mini: 12.3px;
+  --text-mini--line-height: 14.5px;
+  --text-small: 13.3px;
+  --text-small--line-height: 15.7px;
+  --text-regular: 15.35px;
+  --text-regular--line-height: 18.2px;
+  --text-large: 18.4px;
+  --text-large--line-height: 21.8px;
+  --text-title3: 20.5px;
+  --text-title3--line-height: 24.2px;
+  --text-title2: 24.6px;
+  --text-title2--line-height: 29px;
+  --text-title1: 36.9px;
+  --text-title1--line-height: 43.6px;
+  /* The UI body weight; medium (500) and semibold (600) keep Tailwind's. */
+  --font-weight-normal: 450;
   --color-canvas: var(--canvas);
   --color-surface-1: var(--surface-1);
   --color-surface-2: var(--surface-2);
@@ -51,6 +71,7 @@
   --shadow-button: var(--shadow-button);
   --shadow-control: var(--shadow-control);
   --shadow-panel: var(--shadow-panel);
+  --shadow-tooltip: var(--shadow-tooltip);
   --shadow-card: var(--shadow-card);
   --shadow-overlay: var(--shadow-overlay);
   --shadow-dialog: var(--shadow-dialog);
@@ -104,10 +125,12 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* DESIGN.md's radii, all from --radius (8 px): 4 px (keys, badges, state
-     chips), 6 px (tags, filter chips, a menu's rows), 8 px (controls, menus,
-     popovers, toasts), 12 px (the panel, cards, lists, tables, dialogs),
-     and 16 px (`rounded-frame`) for product showcase frames. */
+  /* DESIGN.md's radii, the scale from --radius (8 px): 4 px (badges, state
+     chips), 6 px (tags, filter chips, tab triggers), 8 px (controls, inputs,
+     tooltips, toasts), 12 px (the panel, cards, lists, tables, dialogs),
+     and 16 px (`rounded-frame`) for product showcase frames. The semantic
+     radii name their use: keycaps (3 px), row highlights and group headers
+     (8 px), overlays (12 px), and the post composer dialog (21 px). */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -116,6 +139,10 @@
   --radius-3xl: calc(var(--radius) + 4px);
   --radius-4xl: calc(var(--radius) + 4px);
   --radius-frame: var(--radius-frame);
+  --radius-keycap: var(--radius-keycap);
+  --radius-highlight: var(--radius-highlight);
+  --radius-overlay: var(--radius-overlay);
+  --radius-composer: var(--radius-composer);
 }
 
 /* A toast's time left (DESIGN.md, "Toasts and undo"): its bar is covered
@@ -413,10 +440,10 @@
     @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground font-normal antialiased;
   }
   html {
-    @apply font-sans;
+    @apply font-sans font-normal;
     font-feature-settings: "cv01", "ss03";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -585,37 +612,34 @@
   transition-timing-function: var(--ease-out-quad);
 }
 
-/* Dense workspace typography scale with crisp optical tracking. */
+/* The workspace's text styles on DESIGN.md's type scale (Typography):
+   letter-spacing 0 everywhere but identifiers. */
 @utility text-ui {
-  font-size: 0.8125rem;
-  line-height: 1.38;
-  letter-spacing: -0.006em;
+  @apply text-small;
+  letter-spacing: 0;
 }
 
 @utility text-ui-xs {
-  font-size: 0.75rem;
-  line-height: 1.33;
-  letter-spacing: -0.004em;
+  @apply text-mini;
+  letter-spacing: 0;
 }
 
 @utility text-ui-id {
-  font-size: 0.8125rem;
-  line-height: 1.38;
+  @apply text-small;
   font-weight: 450;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.3px;
   font-variant-numeric: tabular-nums;
 }
 
 @utility text-ui-lg {
-  font-size: 0.9375rem;
-  line-height: 1.5;
+  @apply text-regular;
+  letter-spacing: 0;
 }
 
 @utility text-modal-title {
-  font-size: 1.125rem;
-  line-height: 1.6;
+  @apply text-large;
   font-weight: 600;
-  letter-spacing: -0.1px;
+  letter-spacing: 0;
 }
 
 @utility rounded-card {

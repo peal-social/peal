@@ -4,7 +4,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import { motionEasing, motionMs, workspaceGeometryPx } from "../src/lib/design-tokens.ts";
+import {
+  fontWeights,
+  keycapPx,
+  motionEasing,
+  motionMs,
+  overlayPlacementPx,
+  radiiPx,
+  typeScalePx,
+  workspaceGeometryPx,
+} from "../src/lib/design-tokens.ts";
 
 const repoRoot = path.join(import.meta.dirname, "../../..");
 
@@ -29,6 +38,7 @@ describe("workspace geometry and motion tokens", () => {
       ["--workspace-nav-item-height", `${workspaceGeometryPx.navItemHeight}px`],
       ["--workspace-group-header-height", `${workspaceGeometryPx.groupHeaderHeight}px`],
       ["--workspace-row-height", `${workspaceGeometryPx.rowHeight}px`],
+      ["--workspace-row-inset", `${workspaceGeometryPx.rowInset}px`],
       ["--workspace-split-list-width", `${workspaceGeometryPx.splitListWidth}px`],
       ["--workspace-inspector-width", `${workspaceGeometryPx.inspectorWidth}px`],
     ];
@@ -45,6 +55,44 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain(`--speed-quick: ${motionMs.quick}ms;`);
     expect(tokensCss).toContain(`--speed-regular: ${motionMs.regular}ms;`);
     expect(tokensCss).toContain(`--speed-slow: ${motionMs.slow}ms;`);
+    expect(tokensCss).toContain(`--speed-dialog: ${motionMs.dialogSurface}ms;`);
+    expect(tokensCss).toContain(`--speed-backdrop-in: ${motionMs.backdropIn}ms;`);
+    expect(tokensCss).toContain(`--speed-backdrop-out: ${motionMs.backdropOut}ms;`);
+    expect(tokensCss).toContain(`--tooltip-delay: ${motionMs.tooltipDelay}ms;`);
+  });
+
+  it("keeps semantic radii, overlay placement, and keycap tokens in lockstep with tokens.css", () => {
+    const expectedVars: ReadonlyArray<readonly [string, string]> = [
+      ["--radius-keycap", `${radiiPx.keycap}px`],
+      ["--radius-highlight", `${radiiPx.highlight}px`],
+      ["--radius-overlay", `${radiiPx.overlay}px`],
+      ["--radius-composer", `${radiiPx.composer}px`],
+      ["--overlay-popover-offset", `${overlayPlacementPx.popoverOffset}px`],
+      ["--overlay-tooltip-offset", `${overlayPlacementPx.tooltipOffset}px`],
+      ["--keycap-height", `${keycapPx.height}px`],
+    ];
+
+    for (const [name, value] of expectedVars) {
+      expect(tokensCss).toContain(`${name}: ${value};`);
+    }
+
+    expect(keycapPx.radius).toBe(radiiPx.keycap);
+    expect(keycapPx.fontSize).toBe(typeScalePx.mini.size);
+    expect(keycapPx.fontWeight).toBe(fontWeights.normal);
+
+    for (const name of ["keycap", "highlight", "overlay", "composer"]) {
+      expect(globalsCss).toContain(`--radius-${name}: var(--radius-${name});`);
+    }
+  });
+
+  it("exposes the type scale and UI body weight as theme tokens in globals.css", () => {
+    for (const [name, { lineHeight, size }] of Object.entries(typeScalePx)) {
+      expect(globalsCss).toContain(`--text-${name}: ${size}px;`);
+      expect(globalsCss).toContain(`--text-${name}--line-height: ${lineHeight}px;`);
+    }
+
+    expect(globalsCss).toContain(`--font-weight-normal: ${fontWeights.normal};`);
+    expect(globalsCss).toContain("--shadow-tooltip: var(--shadow-tooltip);");
   });
 
   it("ships top-layer popover UA reset, focus/selection physics, and reduced-motion overlay transitions in globals.css", () => {
@@ -94,6 +142,13 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain("Workspace Geometry, Density & Motion");
     expect(designDoc).toContain("244px");
     expect(designDoc).toContain("44px");
+    expect(designDoc).toContain(`${workspaceGeometryPx.locationBarHeight}px`);
+    expect(designDoc).toContain("Overlay placement");
+
+    for (const { lineHeight, size } of Object.values(typeScalePx)) {
+      expect(designDoc).toContain(`\`${size}px\``);
+      expect(designDoc).toContain(`\`${lineHeight}px\``);
+    }
     expect(existsSync(interactionsDocPath)).toBe(true);
     const interactionsDoc = readFileSync(interactionsDocPath, "utf-8");
 

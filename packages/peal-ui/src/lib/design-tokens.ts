@@ -1,7 +1,8 @@
 /**
  * Executable single source of truth for Peal's dual-theme design tokens,
  * light and dark surface/ink/hairline/brand/semantic ladders, brand-field
- * geometry, syntax colours, radii, typography, and control heights.
+ * geometry, syntax colours, radii, typography, shadows, overlay placement,
+ * motion, and control heights.
  *
  * `packages/peal-ui/test/tokens.test.ts` checks that the neutrals match
  * `tokens.css` (the browser theme-color reads them) and that both modes meet
@@ -255,11 +256,37 @@ export const darkCodeSyntax: readonly CodeSyntaxToken[] = [
 export const radiusPx = 8;
 
 export const radiiPx = {
+  composer: 21,
   frame: 16,
+  highlight: 8,
+  keycap: 3,
   lg: 12,
   md: 8,
+  overlay: 12,
   sm: 6,
   xs: 4,
+} as const;
+
+/**
+ * DESIGN.md's type scale: Geist sizes optically matched to the measured sizes
+ * (x 1.024, cap height 0.710em against 0.727em), each with the measured line
+ * box. globals.css exposes them as `text-micro` … `text-title1`.
+ */
+export const typeScalePx = {
+  large: { lineHeight: 21.8, size: 18.4 },
+  micro: { lineHeight: 13.3, size: 11.25 },
+  mini: { lineHeight: 14.5, size: 12.3 },
+  regular: { lineHeight: 18.2, size: 15.35 },
+  small: { lineHeight: 15.7, size: 13.3 },
+  title1: { lineHeight: 43.6, size: 36.9 },
+  title2: { lineHeight: 29, size: 24.6 },
+  title3: { lineHeight: 24.2, size: 20.5 },
+} as const;
+
+export const fontWeights = {
+  medium: 500,
+  normal: 450,
+  semibold: 600,
 } as const;
 
 export const controlHeightsPx = {
@@ -269,38 +296,102 @@ export const controlHeightsPx = {
   touchMin: 44,
 } as const;
 
+export const keycapPx = {
+  border: 1,
+  fontSize: 12.3,
+  fontWeight: 450,
+  height: 23,
+  minWidth: 20,
+  padding: 4,
+  radius: 3,
+} as const;
+
 export const workspaceGeometryPx = {
   canvasGutter: 8,
   filterPillHeight: 28,
   groupHeaderHeight: 36,
   inspectorWidth: 380,
   labelPillHeight: 24,
-  locationBarHeight: 44,
+  locationBarHeight: 43,
   navItemHeight: 28,
   navSectionHeight: 28,
   railCollapsedWidth: 52,
   railWidth: 244,
   rowHeight: 44,
+  rowInset: 8,
   splitListWidth: 400,
-  viewBarHeight: 44,
+  viewBarHeight: 43,
+} as const;
+
+/** Where overlays open relative to their trigger (DESIGN.md, Overlay placement). */
+export const overlayPlacementPx = {
+  contextMenuOffsetX: 4,
+  popoverOffset: 4,
+  tooltipOffset: 8,
+} as const;
+
+export const commandPalettePx = {
+  groupLabel: 30,
+  input: 40,
+  row: 46,
+  topVh: 13,
+  width: 720,
+} as const;
+
+export const menuPx = {
+  listPaddingTop: 6,
+  row: 32,
+  sectionGap: 12,
 } as const;
 
 export const motionMs = {
+  backdropIn: 400,
+  backdropOut: 280,
+  controlFade: 150,
+  dialogSurface: 300,
   highlightIn: 0,
   highlightOut: 150,
   quick: 100,
   regular: 250,
   slow: 350,
+  tooltipDelay: 500,
 } as const;
 
 export const motionEasing = {
+  ease: "ease",
   outQuad: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+} as const;
+
+/**
+ * DESIGN.md's elevation (Elevation & Shadows): measured geometry and alpha,
+ * Peal's colour (ink in light, black in dark), and the modal backdrop.
+ */
+export const shadows = {
+  "backdrop-modal": "rgb(0 0 0 / 25%)",
+  "backdrop-modal-opacity": "0.95",
+  "shadow-dialog":
+    "0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+  "shadow-overlay":
+    "0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+  "shadow-panel": "0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+  "shadow-tooltip": "0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+} as const;
+
+export const darkShadows = {
+  "backdrop-modal": "rgb(0 0 0 / 40%)",
+  "shadow-dialog":
+    "0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)",
+  "shadow-overlay":
+    "0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)",
+  "shadow-panel": "0 0.5px 1px 1px rgb(0 0 0 / 30%)",
+  "shadow-tooltip": "0 0.5px 1px 1px rgb(0 0 0 / 30%)",
 } as const;
 
 export const designTokens = {
   brand,
   charts,
   codeSyntax,
+  commandPalettePx,
   controlHeightsPx,
   darkBrand,
   darkCharts,
@@ -308,18 +399,25 @@ export const designTokens = {
   darkDestructive,
   darkNeutrals,
   darkSemantic,
+  darkShadows,
   destructive,
   emailColors,
   fieldBase,
   fieldGlows,
   fieldGrainOpacity,
   fieldOverlays,
+  fontWeights,
+  keycapPx,
+  menuPx,
   motionEasing,
   motionMs,
   neutrals,
+  overlayPlacementPx,
   radiiPx,
   radiusPx,
   semantic,
+  shadows,
   stateDots,
+  typeScalePx,
   workspaceGeometryPx,
 } as const;

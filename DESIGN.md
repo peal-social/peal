@@ -139,23 +139,40 @@ The BrandField (`#0f1650` -> `#16206a` -> `#1e2d8c` radial base layered with `#4
 
 One unified typeface family: **Geist Sans** for UI and editorial copy, **Geist Mono** strictly for code, identifiers, numeric readouts where monospaced alignment aids scanning, taxonomy eyebrows, and `<kbd>` shortcuts.
 
-| Role             | Size   | Weight      | Line Height | Tracking            |
-| ---------------- | ------ | ----------- | ----------- | ------------------- |
-| Display XL       | `56px` | `600`       | `1.05`      | `-0.03em`           |
-| Display LG       | `40px` | `600`       | `1.10`      | `-0.025em`          |
-| Display MD       | `30px` | `600`       | `1.18`      | `-0.02em`           |
-| Headline         | `24px` | `600`       | `1.25`      | `-0.02em`           |
-| Section Title    | `18px` | `500`–`600` | `1.35`      | `-0.015em`          |
-| Card Title       | `15px` | `600`       | `1.40`      | `-0.01em`           |
-| Body             | `14px` | `400`       | `1.50`      | `0`                 |
-| Body SM          | `13px` | `400`       | `1.45`      | `0`                 |
-| Caption          | `12px` | `400`       | `1.40`      | `0`                 |
-| Button / Control | `14px` | `500`       | `1.20`      | `0`                 |
-| Eyebrow (Mono)   | `12px` | `400`–`500` | `1.30`      | `+0.4px` (`0.04em`) |
-| Keycap (`<kbd>`) | `12px` | `400`       | `1.00`      | `0`                 |
+### Workspace type scale
 
-- Headings stay at weight `500`–`600` — never `700+`.
+The app's text sizes come from one named scale, exposed as Tailwind font-size tokens with paired line heights (`text-micro` … `text-title1`) and mirrored in `typeScalePx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts). The sizes are optically matched to the reference measurements: Geist's cap height is `0.710em` against the measured face's `0.727em`, so each Geist size is the measured size × `1.024`, and each line height is the measured line box unchanged.
+
+| Token     | Size      | Line Height | Typical use                                      |
+| --------- | --------- | ----------- | ------------------------------------------------ |
+| `micro`   | `11.25px` | `13.3px`    | Counters, dense metadata                         |
+| `mini`    | `12.3px`  | `14.5px`    | Secondary labels, filter tabs, keycaps           |
+| `small`   | `13.3px`  | `15.7px`    | Default UI text: rows, menus, nav, controls, IDs |
+| `regular` | `15.35px` | `18.2px`    | Body copy, prominent row titles                  |
+| `large`   | `18.4px`  | `21.8px`    | Dialog titles                                    |
+| `title3`  | `20.5px`  | `24.2px`    | Section titles                                   |
+| `title2`  | `24.6px`  | `29px`      | Page titles                                      |
+| `title1`  | `36.9px`  | `43.6px`    | Hero headings inside the app                     |
+
+- **Weights:** `450` normal (the UI body weight; `html` and `body` default to it and Tailwind's `font-normal` is `450`), `500` medium, `600` semibold. Headings stay at `500`–`600`, never `700+`.
+- **Letter-spacing:** `0` for every UI size. Only the identifier style tightens.
+- **Workspace utilities** keep their names and read the scale:
+  - `text-ui`: `small` (`13.3px` / `15.7px`), letter-spacing `0`.
+  - `text-ui-xs`: `mini` (`12.3px` / `14.5px`), letter-spacing `0`.
+  - `text-ui-id`: `small`, weight `450`, letter-spacing `-0.3px`, `tabular-nums`.
+  - `text-ui-lg`: `regular` (`15.35px` / `18.2px`).
+  - `text-modal-title`: `large` (`18.4px` / `21.8px`), weight `600`, letter-spacing `0`.
 - `font-variant-numeric: tabular-nums` is baked into every metric, table cell, price, badge, countdown, and count.
+
+### Editorial display (site, blog, docs)
+
+| Role           | Size   | Weight      | Line Height | Tracking            |
+| -------------- | ------ | ----------- | ----------- | ------------------- |
+| Display XL     | `56px` | `600`       | `1.05`      | `-0.03em`           |
+| Display LG     | `40px` | `600`       | `1.10`      | `-0.025em`          |
+| Display MD     | `30px` | `600`       | `1.18`      | `-0.02em`           |
+| Headline       | `24px` | `600`       | `1.25`      | `-0.02em`           |
+| Eyebrow (Mono) | `12px` | `400`–`500` | `1.30`      | `+0.4px` (`0.04em`) |
 
 ---
 
@@ -163,11 +180,16 @@ One unified typeface family: **Geist Sans** for UI and editorial copy, **Geist M
 
 ### Radii
 
-- `4px` (`rounded-sm`): `<kbd>` keycaps, status chips, compact badges
-- `6px` (`rounded-md`): tags, filter chips, menu rows, tab triggers
-- `8px` (`rounded-lg`, `--radius`): inputs, selects, menus, popovers, toasts (`rounded-full` pill corners for action buttons and filter pills)
-- `12px` (`rounded-xl`, `rounded-dialog`): cards, panels, tables, lists, dialogs, drawers
+Semantic radii (`radiiPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts)):
+
+- `3px` (`rounded-keycap`, `--radius-keycap`): `<kbd>` keycaps
+- `4px` (`rounded-sm`): status chips, compact badges
+- `6px` (`rounded-md`): tags, filter chips, tab triggers
+- `8px` (`rounded-lg`, `--radius`; `rounded-highlight`, `--radius-highlight`): controls, inputs, tooltips, toasts, menu and palette row highlights, list row highlights, group headers
+- `12px` (`rounded-xl`, `rounded-dialog`; `rounded-overlay`, `--radius-overlay`): the workspace panel, popovers, menus, context menus, select and combobox lists, the command palette, cards, tables, dialogs, drawers
 - `16px` (`rounded-frame`): product showcase frames and media stages
+- `21px` (`rounded-composer`, `--radius-composer`): the post composer dialog
+- `rounded-full` (pill): toolbar and header icon buttons, view tabs, filter pills
 
 ### Control Heights & Touch Targets
 
@@ -175,24 +197,55 @@ One unified typeface family: **Geist Sans** for UI and editorial copy, **Geist M
 - Small: `30px` (`h-7.5`)
 - Default: `32px` (`h-8`) — buttons, text inputs, selects, horizontal tab lists align on one baseline
 - Search / Large: `38px` (`h-9.5`)
+- Keycap (`<kbd>`, `keycapPx`): `23px` tall (`--keycap-height`), `20px` minimum width, `4px` padding, `1px` border, `3px` radius, `mini` text (`12.3px`) at weight `450`
 - Coarse pointers (`@media (pointer: coarse)`): interactive controls expand hit area to `>= 44px` (`min-h-11`).
 
 ### Workspace Geometry, Density & Motion
 
-The workspace shell uses dense, keyboard-first proportions backed by `workspaceGeometryPx`, `motionMs`, and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and verified by [geometry.test.ts](packages/peal-ui/test/geometry.test.ts):
+The workspace shell uses dense, keyboard-first proportions backed by `workspaceGeometryPx`, `menuPx`, `commandPalettePx`, `motionMs`, and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and verified by [geometry.test.ts](packages/peal-ui/test/geometry.test.ts):
 
 - **Shell frame:** `8px` outer `--canvas` gutter (`--workspace-gutter`), `244px` expanded / `52px` collapsed (`⌘\`) left sidebar rail (`--workspace-rail-width` / `--workspace-rail-collapsed-width`), and an inset `rounded-xl` (`12px`) `--surface-1` workspace panel with `1px` `--hairline` border and subtle `--shadow-panel` elevation.
 - **Sidebar cadence:** `28px` workspace switcher + circular `28×28` quick search and create triggers, `28px` nav rows (`padding: 0 8px`, `gap: 8px`, `rounded-lg`, `13px` weight `500`, `14px` icon, instant `--surface-3` active fill with `0ms` transition), `28px` sentence-case section headers (`12px` weight `500`), and a consolidated `uiAccountMenu` in the sidebar footer. Mobile navigation uses `uiDrawer`.
-- **Header & view bars:** Sticky `44px` location header (`padding: 0 12px`, bottom hairline, breadcrumb + right actions) and single-line `44px` view/filter bar with `28px` pill filter tabs (`padding: 0 10px`, `12px` weight `500`, `rounded-full`).
-- **Grouped data lists & split panes:** `36px` `--surface-2` group headers (`13px` weight `500`, inline `tabular-nums` count), `44px` inset `rounded-lg` rows (`uiDataList` + `uiDataRow` + `uiContextMenu`, monospaced ID/date with `tabular-nums`, `24px` hairline label pills, `--surface-2` fill + `2px` `--brand` left edge on the active keyboard cursor), `400px` left list / flexible right detail split panes (`uiSplitPane`), and `380px` inspector drawers (`uiInspectorPane`).
-- **Motion:** Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`). Floating overlays animate via `[data-starting-style]` / `[data-ending-style]` (`overlay-motion`) and disable motion under `prefers-reduced-motion`.
+- **Header & view bars:** Sticky `43px` location header (`--workspace-header-height`, `padding: 0 12px`, bottom hairline, breadcrumb + right actions) and single-line `43px` view/filter bar (`--workspace-view-bar-height`) with `28px` pill filter tabs (`padding: 0 10px`, `12px` weight `500`, `rounded-full`).
+- **Grouped data lists & split panes:** `36px` `--surface-2` group headers (`13px` weight `500`, inline `tabular-nums` count), `44px` rows whose highlight is inset `8px` on each side (`--workspace-row-inset`) with `rounded-highlight` corners (`uiDataList` + `uiDataRow` + `uiContextMenu`, monospaced ID/date with `tabular-nums`, `24px` hairline label pills, `--surface-2` fill + `2px` `--brand` left edge on the active keyboard cursor), `400px` left list / flexible right detail split panes (`uiSplitPane`), and `380px` inspector drawers (`uiInspectorPane`).
+- **Menus:** `32px` rows, `6px` list padding-top, `12px` gap between sections (`menuPx`).
+- **Command palette:** `720px` wide, top edge at `13vh`, `40px` input, `30px` group labels, `46px` rows (`commandPalettePx`).
+
+### Overlay placement
+
+`overlayPlacementPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts):
+
+- **Popovers and menus** open `4px` from their trigger (`--overlay-popover-offset`) and align to the trigger's end when they open from the right edge of the screen.
+- **Tooltips** sit `8px` below their trigger (`--overlay-tooltip-offset`), centred on it, and appear after `500ms` (`--tooltip-delay`).
+- **Context menus** open at the pointer, offset `4px` along x.
+
+### Motion
+
+`motionMs` and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts):
+
+- Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, slow `350ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`).
+- Icon buttons fade their background, colour and fill over `150ms` on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`). A trigger keeps its pressed fill while its popover is open and fades it over the same `150ms` when the popover closes.
+- Popovers, menus, context menus, tooltips and the command palette appear and disappear with no animation.
+- Dialogs fade on a spring curve: the surface over `300ms` (`--speed-dialog`), the backdrop over `400ms` in (`--speed-backdrop-in`) and `280ms` out (`--speed-backdrop-out`).
+- `prefers-reduced-motion` removes all of it.
+- Today floating overlays still scale and fade through `overlay-motion` (`[data-starting-style]` / `[data-ending-style]`, `100ms`). The rules above are the target; the overlay primitives move to them in a later change.
 
 See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, focus zones, and modality arbitration contract.
 
 ### Elevation & Shadows
 
 - Cards, sidebars, toolbars, and tables rely on surface step + 1px hairline border (`--border`), with a subtle top inner edge (`--surface-highlight`) on dark elevated panels — zero drop shadow.
-- Floating overlays (popovers, dropdown menus, tooltips, command palette, dialogs, toasts) use `--shadow-overlay` or `--shadow-dialog` paired with `--hairline-strong` / `--border`.
+- Shadow geometry and alpha follow the reference measurements; the colour is Peal's: ink `rgb(12 10 9)` in light, black in dark. `shadows` and `darkShadows` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) mirror tokens.css.
+
+| Token              | Used by                                             | Light                                                                                            | Dark                                                                                                                                                              |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--shadow-panel`   | The workspace panel                                 | `0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)`                                | `0 0.5px 1px 1px rgb(0 0 0 / 30%)`                                                                                                                                |
+| `--shadow-tooltip` | Tooltips (a light bordered surface)                 | Same as `--shadow-panel`                                                                         | Same as `--shadow-panel`                                                                                                                                          |
+| `--shadow-overlay` | Popovers, menus, context menus, selects, comboboxes | `0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)`   | `0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)`                                                                  |
+| `--shadow-dialog`  | Dialogs, the command palette                        | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
+
+- Floating overlays pair their shadow with `--hairline-strong` / `--border`.
+- **Modal backdrop:** `--backdrop-modal` is `rgb(0 0 0 / 25%)` in light and `rgb(0 0 0 / 40%)` in dark, on a layer at opacity `0.95` (`--backdrop-modal-opacity`), with no blur.
 
 ---
 
