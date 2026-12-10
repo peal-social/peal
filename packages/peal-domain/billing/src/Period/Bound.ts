@@ -1,7 +1,13 @@
 import type { CustomerState } from "../Customer/CustomerState.ts";
 import { type Standing, planOf } from "../Customer/Entitlements.ts";
 import { limitsOf } from "../Limits/LimitsOf.ts";
-import { type Meter, Meter as MeterSchema, groupOf, isBilled } from "../Meter.ts";
+import {
+  type Meter,
+  Meter as MeterSchema,
+  groupOf,
+  isBilled,
+  isExternalPartnerMeter,
+} from "../Meter.ts";
 import { type RateCard, defaultSpendCap, termsOf, unitsWithin } from "../RateCard.ts";
 import type { LimitReason } from "./LimitReached.rejection.ts";
 import type { PeriodState } from "./PeriodState.ts";
@@ -42,9 +48,17 @@ export const boundOf = (
 ): Bound | undefined => {
   if (!isBilled(meter)) {
     // Posts are bounded by the plan's posts a month alone, never by money.
-    const most = limitsOf(card, planOf(customer), customer.freeTier, 0).scheduledPosts;
+    const most = limitsOf(
+      card,
+      planOf(customer),
+      customer.freeTier,
+      0,
+      customer.limitOverride === true,
+    ).scheduledPosts;
     return most === null ? undefined : { most, by: "included" };
   }
+  // A staff limit override lifts Peal's own meters, never external-partner meters (X, Peal AI).
+  if (customer.limitOverride === true && !isExternalPartnerMeter(meter)) return undefined;
   const included = includedOf(card, meter, standing, customer.freeTier);
   if (standing !== "payAsYouGo" || !card.meters[meter].confirmed)
     return { most: included, by: "included" };

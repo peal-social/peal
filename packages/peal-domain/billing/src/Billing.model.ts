@@ -27,6 +27,7 @@ import {
 } from "./Customer/CustomerSubscriptions.query.ts";
 import { DayStart, DayStartLive } from "./Customer/DayStart.policy.ts";
 import { DuplicateEnding, DuplicateEndingLive } from "./Customer/DuplicateEnding.policy.ts";
+import { LimitOverrides, LimitOverridesLive } from "./Customer/LimitOverrides.view.ts";
 import { Oversight, OversightLive } from "./Customer/Oversight.view.ts";
 import { Pool } from "./Customer/Pool.view.ts";
 import { Standing, StandingLive } from "./Customer/Standing.view.ts";
@@ -66,6 +67,7 @@ export class Billing extends Domain.Model(
       Standing,
       Usage,
       Oversight,
+      LimitOverrides,
       CreditProblems,
       Billed,
       AccountDays,
@@ -112,6 +114,7 @@ export const BillingHandlers = Layer.mergeAll(
   StandingLive,
   UsageLive,
   OversightLive,
+  LimitOverridesLive,
   CreditProblemsLive,
   LimitsLive,
   RoomLive,

@@ -37,6 +37,8 @@ export class Limits extends Domain.Query(
       limits: PlanLimits,
       /** The social accounts it may hold once one more is connected; null for no end. */
       connectable: Schema.NullOr(Units),
+      /** True while staff waived Peal's own limits for this customer. */
+      limitOverride: Schema.Boolean,
     }),
     middleware: [Pricing],
   },
@@ -59,18 +61,20 @@ export const LimitsLive = Limits.toLayer(
           standing: null,
           limits: unlimited,
           connectable: null,
+          limitOverride: false,
         };
       }
       const { customerId } = yield* workspaces.get(Workspace.ref(workspaceId));
       const customer =
         customerId === null ? initialCustomer : yield* customers.get(Customer.ref(customerId));
       const { plan, standing } = entitlementOf(customer);
-      const limits = limitsOf(terms.card, plan, customer.freeTier, socialAccounts);
+      const limitOverride = customer.limitOverride === true;
+      const limits = limitsOf(terms.card, plan, customer.freeTier, socialAccounts, limitOverride);
       const connectable =
-        limits.socialAccounts === null && plan === "payAsYouGo" && !customer.paid
+        !limitOverride && limits.socialAccounts === null && plan === "payAsYouGo" && !customer.paid
           ? terms.card.socialAccountsUntilPaid
           : limits.socialAccounts;
-      return { customerId, plan, standing, limits, connectable };
+      return { customerId, plan, standing, limits, connectable, limitOverride };
     });
   }),
 );

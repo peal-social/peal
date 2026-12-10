@@ -188,8 +188,11 @@ const BillingStaffHttp = DomainHttp.toHttpApi(BillingStaffApi, {
   expose: [
     "RequirePaymentMethod",
     "RestoreFreeTier",
+    "GrantLimitOverride",
+    "RevokeLimitOverride",
     "SettleCreditProblem",
     "Oversight.get",
+    "LimitOverrides.get",
     "CreditProblems.get",
     // The contract requests the form could not apply: read, applied or closed by staff.
     "OpenRequests.get",

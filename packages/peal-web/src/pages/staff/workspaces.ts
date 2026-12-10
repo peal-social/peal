@@ -826,11 +826,24 @@ const StaffUserDetailPanel = Html.component({
                 .children(tr.t("Staff.users.workspacesTitle")),
               h.div.class("flex flex-wrap gap-1.5").children(
                 ...account.workspaces.map((ws) =>
-                  uiLinkButton(h, {
-                    href: localizePath(`/admin/workspaces/${ws.workspaceId}`, h.props.locale),
-                    size: "xs",
-                    variant: "outline",
-                  }).children(`${ws.name} (${ws.role})`),
+                  h.div
+                    .key(ws.workspaceId)
+                    .class("flex items-center gap-1")
+                    .children(
+                      uiLinkButton(h, {
+                        href: localizePath(`/admin/workspaces/${ws.workspaceId}`, h.props.locale),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(`${ws.name} (${ws.role})`),
+                      uiLinkButton(h, {
+                        href: localizePath(
+                          `/admin/billing-accounts?customerId=${encodeURIComponent(ws.workspaceId)}`,
+                          h.props.locale,
+                        ),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children("Billing"),
+                    ),
                 ),
               ),
             ),

@@ -199,6 +199,73 @@ describe("the staff console's calls", () => {
       }).pipe(Effect.provide(served())),
   );
 
+  it.live(
+    "limit overrides: staff grant, list all active overrides, and revoke with audit log; a member is refused",
+    () =>
+      Effect.gen(function* () {
+        const workspace = `ws-${unique()}`;
+        const owner = yield* openWorkspace(workspace);
+        yield* payerOf(WorkspaceId.make(workspace));
+        const desk = yield* staffMember;
+
+        const granted = yield* command(
+          "/staff/billing/GrantLimitOverride",
+          { customerId: workspace, reason: "Community partner" },
+          asStaff(desk),
+        );
+        assert.strictEqual(granted.status, 200);
+        assert.deepStrictEqual(granted.body.reply, { limitOverride: true });
+
+        const oversight = yield* until(
+          view(`/staff/billing/Oversight/${workspace}`, readingAs(desk)),
+          (r) => r.body?.limitOverride === true,
+        );
+        assert.strictEqual(oversight.body.lastLimitOverrideChange.reason, "Community partner");
+
+        const active = yield* until(
+          view("/staff/billing/LimitOverrides/active", readingAs(desk)),
+          (r) => r.body?.overrides?.[workspace]?.reason === "Community partner",
+        );
+        assert.strictEqual(active.status, 200);
+        assert.strictEqual(active.body.overrides[workspace].by, desk.userId);
+
+        const log = yield* until(
+          query("/staff/audit-logs/StaffEntries", { targetId: workspace }, readingAs(desk)),
+          (r) => r.status !== 200 || r.body.entries.length > 0,
+        );
+        assert.strictEqual(log.body.entries[0].action, "billingStaff.grantLimitOverride");
+        assert.strictEqual(log.body.entries[0].reason, "Community partner");
+
+        const revoked = yield* command(
+          "/staff/billing/RevokeLimitOverride",
+          { customerId: workspace, reason: "Override ended" },
+          asStaff(desk),
+        );
+        assert.strictEqual(revoked.status, 200);
+        assert.deepStrictEqual(revoked.body.reply, { limitOverride: false });
+
+        const cleared = yield* until(
+          view("/staff/billing/LimitOverrides/active", readingAs(desk)),
+          (r) => r.body?.overrides?.[workspace] === undefined,
+        );
+        assert.strictEqual(cleared.status, 200);
+
+        // Non-staff is refused on every override endpoint.
+        assert.strictEqual(
+          (yield* command(
+            "/staff/billing/GrantLimitOverride",
+            { customerId: workspace, reason: "Mine" },
+            browser(owner),
+          )).status,
+          403,
+        );
+        assert.strictEqual(
+          (yield* view("/staff/billing/LimitOverrides/active", browser(owner))).status,
+          403,
+        );
+      }).pipe(Effect.provide(served())),
+  );
+
   it.live("a workspace by its slug, and a person's workspaces, for staff only", () =>
     Effect.gen(function* () {
       const workspace = `ws-${unique()}`;

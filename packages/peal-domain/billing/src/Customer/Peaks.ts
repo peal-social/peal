@@ -28,13 +28,14 @@ export const peakOf = (
   const peak = Math.max(today.peak, held);
   if (peak <= 0) return undefined;
   const { billedAs } = entitlementOf(s);
-  const value = billedAs === undefined ? 0 : billableDays(day, peak) - today.reported;
+  const billed = billedAs !== undefined && s.limitOverride !== true;
+  const value = !billed ? 0 : billableDays(day, peak) - today.reported;
   if (peak === today.peak && value <= 0) return undefined;
   return PeakRaised.make({
     day,
     peak,
     report:
-      billedAs === undefined || value <= 0
+      !billed || value <= 0
         ? null
         : { identifier: `acc:${customerId}:${day}:${peak}`, providerCustomerId: billedAs, value },
   });

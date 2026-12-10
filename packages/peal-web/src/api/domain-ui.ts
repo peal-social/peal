@@ -703,12 +703,15 @@ export const BillingStaffUI = DomainEffectUI.make(BillingStaffApi, {
   commands: {
     ApplyRequest: { consistency: "strong" },
     CloseRequest: { consistency: "strong" },
+    GrantLimitOverride: { consistency: "strong" },
     RequirePaymentMethod: { consistency: "strong" },
     RestoreFreeTier: { consistency: "strong" },
+    RevokeLimitOverride: { consistency: "strong" },
     SettleCreditProblem: { consistency: "strong" },
   },
   views: {
     CreditProblems: viewIdle,
+    LimitOverrides: viewIdle,
     OpenRequests: viewIdle,
     Oversight: viewIdle,
   },

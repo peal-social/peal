@@ -2121,7 +2121,10 @@ export const App = Html.component({
           return renderStaffConsole(h, {
             locale,
             onSignOut: AppMsg.ClickedSignOut(),
-            section: { _tag: "BillingAccounts" },
+            section: {
+              _tag: "BillingAccounts",
+              customerId: queryOf(route.search.customerId) ?? null,
+            },
             user,
           });
         }

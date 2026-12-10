@@ -30,7 +30,7 @@ export type StaffSection =
       readonly userId?: string | null | undefined;
     }
   | { readonly _tag: "ShortLinks"; readonly code: string | null }
-  | { readonly _tag: "BillingAccounts" }
+  | { readonly _tag: "BillingAccounts"; readonly customerId?: string | null | undefined }
   | { readonly _tag: "ContractRequests" }
   | {
       readonly _tag: "Audit";
@@ -134,7 +134,15 @@ export const renderStaffConsole = <Msg>(
           title: tr.t("Staff.nav.billingAccounts"),
           user,
         },
-        StaffBillingAccountsPage(h, { key: "staff-billing-accounts", props: { locale } }),
+        StaffBillingAccountsPage(h, {
+          key: `staff-billing-accounts-${section.customerId ?? "index"}`,
+          props: {
+            ...(section.customerId === undefined || section.customerId === null
+              ? {}
+              : { initialCustomerId: section.customerId }),
+            locale,
+          },
+        }),
       );
     }
 

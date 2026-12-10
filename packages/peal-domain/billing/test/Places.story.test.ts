@@ -2,6 +2,7 @@ import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
 import { CalendarDay } from "../src/Customer/CalendarDay.ts";
+import { LimitOverrideGranted } from "../src/Customer/GrantLimitOverride.command.ts";
 import { FirstInvoicePaid } from "../src/Customer/RecordPayment.command.ts";
 import {
   PlaceReleased,
@@ -161,6 +162,31 @@ describe("places for social accounts", () => {
       Story.call(Payments.reportAccountDays, { identifier: "acc:ws-pays:2026-11-20:1", value: 1 }),
       Story.succeed(Payments.reportAccountDays, {}),
     ),
+  );
+
+  it.effect(
+    "a limit override lifts social account limits for non-X platforms, still refuses X without payment, and bills no account-days",
+    () =>
+      story(
+        opened,
+        Story.given(
+          customer,
+          LimitOverrideGranted.make({ by: "staff-7", reason: "Community partner" }),
+          ...held("social-account:a", "social-account:b"),
+        ),
+        today,
+        Story.provide(CurrentTerms, metered),
+        // Non-X account past the free limit is granted.
+        Story.when(reserve("social-account:c")),
+        Story.then(customer, ...held("social-account:c"), peak(3)),
+        // X (billedPerUse) still requires a payment method.
+        Story.when(reserve("social-account:x", true)),
+        Story.rejected(PaymentRequired.make()),
+        // With payAsYouGo active (e.g. card on file for X), X connects and Peal bills 0 account-days.
+        Story.given(customer, subscription("active")),
+        Story.when(reserve("social-account:x", true)),
+        Story.then(customer, ...held("social-account:x"), peak(4, 0)),
+      ),
   );
 
   it.effect("a server that does not bill holds nothing and refuses nothing", () =>

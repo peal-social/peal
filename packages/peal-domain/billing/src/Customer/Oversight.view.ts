@@ -20,6 +20,15 @@ export const FreeTierChange = Schema.Struct({
 });
 export type FreeTierChange = typeof FreeTierChange.Type;
 
+/** The last time staff granted or revoked a limit override: who, why and when. */
+export const LimitOverrideChange = Schema.Struct({
+  limitOverride: Schema.Boolean,
+  by: Schema.String,
+  reason: StaffReason,
+  at: Schema.DateTimeUtc,
+});
+export type LimitOverrideChange = typeof LimitOverrideChange.Type;
+
 export const OversightState = Schema.Struct({
   opened: Schema.Boolean,
   /** The workspaces it pays for, the paying one first. */
@@ -27,6 +36,7 @@ export const OversightState = Schema.Struct({
   plan: Plan,
   standing: Standing,
   freeTier: Schema.Boolean,
+  limitOverride: Schema.Boolean,
   paid: Schema.Boolean,
   /** Whether the payment provider knows it: a checkout was started once. */
   atProvider: Schema.Boolean,
@@ -34,6 +44,7 @@ export const OversightState = Schema.Struct({
   places: Schema.Int,
   subscriptions: CustomerState.fields.subscriptions,
   lastFreeTierChange: Schema.NullOr(FreeTierChange),
+  lastLimitOverrideChange: Schema.NullOr(LimitOverrideChange),
 });
 export type OversightState = typeof OversightState.Type;
 
@@ -59,6 +70,8 @@ export class Oversight extends Domain.View(
     key: Customer,
     middleware: [Session],
     rejects: [StaffOnly],
+    // 1: staff limit override and its last change.
+    version: 1,
     state: OversightState,
     initial: {
       opened: false,
@@ -66,11 +79,13 @@ export class Oversight extends Domain.View(
       plan: "free",
       standing: "free",
       freeTier: true,
+      limitOverride: false,
       paid: false,
       atProvider: false,
       places: 0,
       subscriptions: {},
       lastFreeTierChange: null,
+      lastLimitOverrideChange: null,
     },
     evolve: {
       CustomerOpened: (v) => ({ ...v, opened: true }),
@@ -102,6 +117,16 @@ export class Oversight extends Domain.View(
         ...v,
         freeTier: true,
         lastFreeTierChange: { freeTier: true, by: e.by, reason: e.reason, at },
+      }),
+      LimitOverrideGranted: (v, e, { at }) => ({
+        ...v,
+        limitOverride: true,
+        lastLimitOverrideChange: { limitOverride: true, by: e.by, reason: e.reason, at },
+      }),
+      LimitOverrideRevoked: (v, e, { at }) => ({
+        ...v,
+        limitOverride: false,
+        lastLimitOverrideChange: { limitOverride: false, by: e.by, reason: e.reason, at },
       }),
     },
   },

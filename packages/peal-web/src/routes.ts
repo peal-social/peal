@@ -44,6 +44,7 @@ const frSearchKeys = [
   "channel",
   "client_id",
   "code",
+  "customerId",
   "date",
   "email",
   "error",
@@ -77,6 +78,7 @@ const frSearchSchema: Record<FrSearchKey, typeof optionalString> = {
   channel: optionalString,
   client_id: optionalString,
   code: optionalString,
+  customerId: optionalString,
   date: optionalString,
   email: optionalString,
   error: optionalString,
@@ -226,7 +228,9 @@ export const AppRoute = Route.union({
   AdminShortLinks: Route.make("/admin/short-links", {
     search: { code: optionalString },
   }),
-  AdminBillingAccounts: Route.make("/admin/billing-accounts"),
+  AdminBillingAccounts: Route.make("/admin/billing-accounts", {
+    search: { customerId: optionalString },
+  }),
   AdminContractRequests: Route.make("/admin/contract-requests"),
   AdminAudit: Route.make("/admin/audit", {
     search: { after: optionalString, staffId: optionalString, targetId: optionalString },
