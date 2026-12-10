@@ -1,5 +1,4 @@
 import "../../../styles/consent.css";
-import { DateTime, Effect, Fiber } from "effect";
 import { defaultLocale, locales } from "../locales";
 import type { Locale } from "../locales";
 import { browserSignals, dayOf, givenAnswerOf, modeOf } from "./answer";
@@ -263,7 +262,7 @@ export class PealConsent extends HTMLElement {
     }
 
     const t = this.#messages;
-    const today = dayOf(DateTime.toEpochMillis(DateTime.nowUnsafe()));
+    const today = dayOf(Date.now());
     const given = givenAnswerOf(document.cookie, today);
 
     const signalled =
@@ -347,12 +346,7 @@ export class PealConsent extends HTMLElement {
 
     // The one place the answer is written: the site, the docs and the blog
     // read it, and measurement follows it.
-    const cookie = answerCookie(
-      answer,
-      dayOf(DateTime.toEpochMillis(DateTime.nowUnsafe())),
-      domain,
-      location.protocol === "https:",
-    );
+    const cookie = answerCookie(answer, dayOf(Date.now()), domain, location.protocol === "https:");
 
     writeCookie(cookie.name, cookie.value, cookie.attributes);
     window.dispatchEvent(new ConsentAnswered(answer));
@@ -360,15 +354,9 @@ export class PealConsent extends HTMLElement {
 
     // Announced once the region's contents settle.
     parts.live.textContent = "";
-    Effect.runFork(
-      Effect.sleep(100).pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            parts.live.textContent = this.#messages.saved;
-          }),
-        ),
-      ),
-    );
+    setTimeout(() => {
+      parts.live.textContent = this.#messages.saved;
+    }, 100);
 
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -377,18 +365,12 @@ export class PealConsent extends HTMLElement {
       // is hidden and the card alone leaves.
       this.#art?.exit(answer);
 
-      const leaving = Effect.runFork(
-        Effect.sleep(exitMs - leaveMs).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              parts.region.dataset["state"] = "leaving";
-            }),
-          ),
-        ),
-      );
+      const leaving = setTimeout(() => {
+        parts.region.dataset["state"] = "leaving";
+      }, exitMs - leaveMs);
 
       await parts.region.animate([], { duration: exitMs }).finished.catch(() => null);
-      Effect.runFork(Fiber.interrupt(leaving));
+      clearTimeout(leaving);
     }
 
     this.#busy = false;

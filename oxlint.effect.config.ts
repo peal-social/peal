@@ -439,11 +439,12 @@ export default defineConfig({
       rules: { "effecttsgo/node-builtin-import": "off" },
     },
     {
-      // The scripts every page loads first, under a 2 kB budget: the island
-      // bootloader and the consent check carry no Effect runtime.
+      // The sites' scripts under a size budget (peal-e2e's
+      // site-measurement-layout test): the island bootloader, and the consent
+      // check and notice every page loads, carry no Effect runtime.
       files: [
         "packages/peal-ui/src/effect/astro-boot.ts",
-        "packages/peal-ui/src/lib/site/consent/start.ts",
+        "packages/peal-ui/src/lib/site/consent/**",
       ],
       rules: {
         "effecttsgo/global-date": "off",
