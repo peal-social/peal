@@ -144,7 +144,8 @@ describe("the sessions list", () => {
     // page loaded anew has none.
     await browser.evaluate("window.pealSamePage = true");
 
-    await screen.getByRole("button", "Sign out").tap();
+    await screen.getByRole("button", "Sam Example").tap();
+    await screen.getByRole("menuitem", "Sign out").tap();
     await expect(browser).toHaveURL(/\/login/u, { timeout: 30_000 });
     expect(await browser.evaluate("'pealSamePage' in window")).toBe(false);
 
