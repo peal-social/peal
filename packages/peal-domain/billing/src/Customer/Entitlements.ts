@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { type Meter, isExternalPartnerMeter } from "../Meter.ts";
 import { type PaidPlan, type Plan, largerPlan } from "../Plan.ts";
 import type { CustomerState } from "./CustomerState.ts";
 import { type Subscription, entitles } from "./Subscription.ts";
@@ -66,6 +67,14 @@ export const planOf = (customer: CustomerState): Plan => entitlementOf(customer)
 /** Whether per-social-account pricing bills the customer: its usage is reported. */
 export const billsUsage = (customer: CustomerState): boolean =>
   entitlementOf(customer).billedAs !== undefined;
+
+/**
+ * Whether `meter` is billed to the payment provider for this customer: under a
+ * staff limit override only external-partner meters (X, Peal's hosted assistant)
+ * remain billable.
+ */
+export const billsMeter = (customer: CustomerState, meter: Meter): boolean =>
+  billsUsage(customer) && (customer.limitOverride !== true || isExternalPartnerMeter(meter));
 
 /** The customer's id at the payment provider, for one that `billsUsage`; empty otherwise. */
 export const billedAsOf = (customer: CustomerState): string =>

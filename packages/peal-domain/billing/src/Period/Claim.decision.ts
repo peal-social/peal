@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
-import { billedAsOf, billsUsage, isClosed, standingOf } from "../Customer/Entitlements.ts";
+import { billedAsOf, billsMeter, isClosed, standingOf } from "../Customer/Entitlements.ts";
 import { isBilled } from "../Meter.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { AllowanceReached } from "./AllowanceReached.event.ts";
@@ -73,7 +73,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
       cmd.meter,
       count,
       count.used + cmd.units,
-      billsUsage(customer.state),
+      billsMeter(customer.state, cmd.meter),
       billedAsOf(customer.state),
       cmd.customerId,
       cmd.month,

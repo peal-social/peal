@@ -2,6 +2,7 @@ import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
 import { ChargeCarried } from "../src/Customer/CarryCharge.command.ts";
+import { LimitOverrideGranted } from "../src/Customer/GrantLimitOverride.command.ts";
 import { FirstInvoicePaid } from "../src/Customer/RecordPayment.command.ts";
 import { SpendCapSet } from "../src/Customer/SetSpendCap.command.ts";
 import type { Meter } from "../src/Meter.ts";
@@ -114,6 +115,33 @@ describe("per-social-account pricing", () => {
         }),
         Story.succeed(Payments.reportUsage, {}),
         Story.then(book, UsageReported.make({ identifier: "outboundMessages:ws-pays:2026-11:1" })),
+      ),
+  );
+
+  it.effect(
+    "with a limit override, a paying customer is not billed for Peal meters while X is still billed and reported",
+    () =>
+      story(
+        ...paying,
+        Story.given(
+          customer,
+          LimitOverrideGranted.make({ by: "staff-7", reason: "Community partner" }),
+        ),
+        Story.given(book, PeriodOpened.make(), used("outboundMessages", 10_000)),
+        Story.clock("2026-11-20T09:00:00Z"),
+        Story.provide(CurrentTerms, metered),
+        // Peal's own meter is counted but never billed or reported to Stripe.
+        Story.when(claim("outboundMessages", 150)),
+        Story.then(book, counted("outboundMessages", 150, 10_150, 0, 0, 0)),
+        // X's API calls are still billed and reported to Stripe.
+        Story.when(claim("xApi", 20)),
+        Story.then(book, counted("xApi", 20, 20, 20, 2, 20)),
+        Story.call(Payments.reportUsage, {
+          identifier: "xApi:ws-pays:2026-11:1",
+          value: 20,
+        }),
+        Story.succeed(Payments.reportUsage, {}),
+        Story.then(book, UsageReported.make({ identifier: "xApi:ws-pays:2026-11:1" })),
       ),
   );
 

@@ -156,7 +156,8 @@ export const RateCounterLive = Layer.effect(
           return own.value.perMinute;
         }
         const read = yield* billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(Effect.option);
-        const free = read._tag === "Some" && read.value.standing === "free";
+        const free =
+          read._tag === "Some" && read.value.standing === "free" && !read.value.limitOverride;
         const limit = free
           ? Math.min(perMinute, rateCard.apiRequestsPerMinute.withoutPaymentMethod)
           : perMinute;

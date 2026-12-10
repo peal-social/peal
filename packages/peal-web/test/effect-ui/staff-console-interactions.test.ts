@@ -512,6 +512,14 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
             }),
           ),
         );
+        const mockOverrides = BillingStaffUI.LimitOverrides.toLayer(
+          Effect.succeed(() =>
+            Stream.fail({
+              _tag: "Rejected" as const,
+              rejection: StaffOnly.make(),
+            }),
+          ),
+        );
         const mockOversight = BillingStaffUI.Oversight.toLayer(
           Effect.succeed(() =>
             Stream.succeed({
@@ -536,6 +544,22 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
             }),
           ),
         );
+        const mockGrantOverride = BillingStaffUI.GrantLimitOverride.toLayer(
+          Effect.succeed(() =>
+            Effect.fail({
+              _tag: "Unknown" as const,
+              commandId: "cmd-grant-ovr-1",
+            }),
+          ),
+        );
+        const mockRevokeOverride = BillingStaffUI.RevokeLimitOverride.toLayer(
+          Effect.succeed(() =>
+            Effect.fail({
+              _tag: "Unknown" as const,
+              commandId: "cmd-revoke-ovr-1",
+            }),
+          ),
+        );
         const mockSettle = BillingStaffUI.SettleCreditProblem.toLayer(
           Effect.succeed(() =>
             Effect.fail({
@@ -551,9 +575,12 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
               TestHost.layer(),
               Query.layer(),
               mockProblems,
+              mockOverrides,
               mockOversight,
               mockRequire,
               mockRestore,
+              mockGrantOverride,
+              mockRevokeOverride,
               mockSettle,
               noopToast,
             ),
@@ -768,6 +795,152 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           expect(closeCalls).toEqual([
             { commandId: undefined, reason: "Duplicate submission" },
             { commandId: "cmd-close-contract-99", reason: "Duplicate submission" },
+          ]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "lists active limit overrides on StaffBillingAccountsPage, inspects an overridden customer, and preserves commandId on RevokeLimitOverride retry",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const wsId = WorkspaceId.make("ws_synthetic_override_01");
+        const revokeCalls: Array<{
+          readonly commandId: string | undefined;
+          readonly reason: string;
+        }> = [];
+        let attempts = 0;
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          noopToast,
+          BillingStaffUI.CreditProblems.toLayer(
+            Effect.succeed(() =>
+              Stream.succeed({ cursor: 1, state: Option.some({ problems: {} }) }),
+            ),
+          ),
+          BillingStaffUI.LimitOverrides.toLayer(
+            Effect.succeed(() =>
+              Stream.succeed({
+                cursor: 1,
+                state: Option.some({
+                  overrides: {
+                    [wsId]: {
+                      at: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      by: "staff_synthetic_1",
+                      reason: "Community partner",
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+          BillingStaffUI.Oversight.toLayer(
+            Effect.succeed(() =>
+              Stream.succeed({
+                cursor: 1,
+                state: Option.some({
+                  atProvider: false,
+                  freeTier: true,
+                  lastFreeTierChange: null,
+                  lastLimitOverrideChange: {
+                    at: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                    by: "staff_synthetic_1",
+                    limitOverride: true,
+                    reason: "Community partner",
+                  },
+                  limitOverride: true,
+                  opened: true,
+                  paid: false,
+                  places: 5,
+                  plan: "free" as const,
+                  standing: "free" as const,
+                  subscriptions: {},
+                  workspaces: [wsId],
+                }),
+              }),
+            ),
+          ),
+          BillingStaffUI.RequirePaymentMethod.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd-req-unused",
+                commits: [],
+                receipt: { stream: "billing", version: 1 },
+                reply: { freeTier: false },
+              }),
+            ),
+          ),
+          BillingStaffUI.RestoreFreeTier.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd-res-unused",
+                commits: [],
+                receipt: { stream: "billing", version: 1 },
+                reply: { freeTier: true },
+              }),
+            ),
+          ),
+          BillingStaffUI.GrantLimitOverride.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd-grant-unused",
+                commits: [],
+                receipt: { stream: "billing", version: 1 },
+                reply: { limitOverride: true },
+              }),
+            ),
+          ),
+          BillingStaffUI.RevokeLimitOverride.toLayer(
+            Effect.succeed((args) => {
+              revokeCalls.push({ commandId: args.commandId, reason: args.input.reason });
+              attempts += 1;
+
+              if (attempts === 1) {
+                return Effect.fail({
+                  _tag: "Unknown" as const,
+                  commandId: "cmd-revoke-ovr-77",
+                });
+              }
+
+              return Effect.succeed({
+                commandId: args.commandId ?? "cmd-revoke-ovr-77",
+                commits: [],
+                receipt: { stream: "billing", version: 2 },
+                reply: { limitOverride: false },
+              });
+            }),
+          ),
+          BillingStaffUI.SettleCreditProblem.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd-settle-unused",
+                commits: [],
+                receipt: { stream: "billing", version: 1 },
+                reply: { settled: true },
+              }),
+            ),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(StaffBillingAccountsPage, { locale: "en" });
+
+          yield* play.expect(Locator.text("Active limit overrides")).toExist();
+          yield* play.expect(Locator.text(wsId)).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: "Inspect" }));
+          yield* play.expect(Locator.text("Limit override on")).toExist();
+
+          yield* play.type(HtmlLocator.label("Reason"), "Override ended");
+          yield* play.click(HtmlLocator.role("button", { name: "Revoke limit override" }));
+          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
+
+          expect(revokeCalls).toEqual([
+            { commandId: undefined, reason: "Override ended" },
+            { commandId: "cmd-revoke-ovr-77", reason: "Override ended" },
           ]);
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),

@@ -14,6 +14,7 @@ import {
   uiCard,
   uiEmptyState,
   uiInput,
+  uiLinkButton,
   uiListFrame,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
@@ -21,6 +22,7 @@ import { BillingStaffUI } from "#api/domain-ui.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { StaffLocaleSchema as LocaleSchema } from "#pages/staff/shell.ts";
+import { localizePath } from "#routes.ts";
 import { staffCommandFailureAlert, staffReadFailureAlert } from "#staff/errors.ts";
 import { queryOf } from "#staff/paging.ts";
 
@@ -35,15 +37,27 @@ const decodeNonEmpty = Schema.decodeUnknownOption(Schema.NonEmptyString);
 const StaffBillingCustomerError = Schema.Union([
   BillingStaffUI.RequirePaymentMethod.error,
   BillingStaffUI.RestoreFreeTier.error,
+  BillingStaffUI.GrantLimitOverride.error,
+  BillingStaffUI.RevokeLimitOverride.error,
 ]);
+
+const StaffBillingCustomerAction = Schema.Literals([
+  "require",
+  "restore",
+  "grantOverride",
+  "revokeOverride",
+]);
+type StaffBillingCustomerAction = typeof StaffBillingCustomerAction.Type;
 
 const StaffBillingCustomerMsg = UiSchema.TaggedEnum({
   ActionFailed: { error: StaffBillingCustomerError },
   ActionSucceeded: {},
   ChangedReason: { value: Schema.String },
+  ClickedGrantLimitOverride: {},
   ClickedRequirePayment: {},
   ClickedRestoreFreeTier: {},
   ClickedRetryCommand: { commandId: Schema.String },
+  ClickedRevokeLimitOverride: {},
 });
 
 const StaffBillingMsg = UiSchema.TaggedEnum({
@@ -52,16 +66,52 @@ const StaffBillingMsg = UiSchema.TaggedEnum({
   ChangedCustomerId: { value: Schema.String },
   ChangedReason: { value: Schema.String },
   ChangedRefundId: { value: Schema.String },
+  ClickedInspectCustomer: { customerId: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedSettle: { problemKey: Schema.String },
   SubmittedLookup: {},
 });
 
+const billingCustomerCommand = (
+  action: StaffBillingCustomerAction,
+  customerId: WorkspaceId,
+  reason: StaffReason,
+  commandId?: string,
+) => {
+  const args =
+    commandId === undefined
+      ? { input: { customerId, reason } }
+      : { commandId, input: { customerId, reason } };
+  const match = Command.match({
+    onFailure: (error: typeof StaffBillingCustomerError.Type) =>
+      StaffBillingCustomerMsg.ActionFailed({ error }),
+    onSuccess: () => StaffBillingCustomerMsg.ActionSucceeded(),
+  });
+
+  switch (action) {
+    case "require": {
+      return BillingStaffUI.RequirePaymentMethod.make(args).pipe(match);
+    }
+
+    case "restore": {
+      return BillingStaffUI.RestoreFreeTier.make(args).pipe(match);
+    }
+
+    case "grantOverride": {
+      return BillingStaffUI.GrantLimitOverride.make(args).pipe(match);
+    }
+
+    case "revokeOverride": {
+      return BillingStaffUI.RevokeLimitOverride.make(args).pipe(match);
+    }
+  }
+};
+
 const StaffBillingCustomerPanel = Html.component({
   message: StaffBillingCustomerMsg,
   model: Schema.Struct({
     failure: Schema.NullOr(StaffBillingCustomerError),
-    lastAction: Schema.NullOr(Schema.Literals(["require", "restore"])),
+    lastAction: Schema.NullOr(StaffBillingCustomerAction),
     reason: Schema.String,
     submitting: Schema.Boolean,
     validationError: Schema.NullOr(Schema.String),
@@ -96,6 +146,22 @@ const StaffBillingCustomerPanel = Html.component({
         }).pipe(Command.asNoop),
       ),
     ChangedReason: ($, { value }) => $.evolve({ reason: value, validationError: null }),
+    ClickedGrantLimitOverride: ($) => {
+      const reason = decodeStaffReason($.model.reason);
+
+      if (Option.isNone(reason)) {
+        return $.evolve({ validationError: "Provide a staff reason." });
+      }
+
+      return $.evolve({
+        failure: null,
+        lastAction: "grantOverride",
+        submitting: true,
+        validationError: null,
+      }).run(
+        billingCustomerCommand("grantOverride", WorkspaceId.make($.props.customerId), reason.value),
+      );
+    },
     ClickedRequirePayment: ($) => {
       const reason = decodeStaffReason($.model.reason);
 
@@ -103,16 +169,12 @@ const StaffBillingCustomerPanel = Html.component({
         return $.evolve({ validationError: "Provide a staff reason." });
       }
 
-      return $.evolve({ failure: null, lastAction: "require", submitting: true }).run(
-        BillingStaffUI.RequirePaymentMethod.make({
-          input: { customerId: WorkspaceId.make($.props.customerId), reason: reason.value },
-        }).pipe(
-          Command.match({
-            onFailure: (error) => StaffBillingCustomerMsg.ActionFailed({ error }),
-            onSuccess: () => StaffBillingCustomerMsg.ActionSucceeded(),
-          }),
-        ),
-      );
+      return $.evolve({
+        failure: null,
+        lastAction: "require",
+        submitting: true,
+        validationError: null,
+      }).run(billingCustomerCommand("require", WorkspaceId.make($.props.customerId), reason.value));
     },
     ClickedRestoreFreeTier: ($) => {
       const reason = decodeStaffReason($.model.reason);
@@ -121,16 +183,12 @@ const StaffBillingCustomerPanel = Html.component({
         return $.evolve({ validationError: "Provide a staff reason." });
       }
 
-      return $.evolve({ failure: null, lastAction: "restore", submitting: true }).run(
-        BillingStaffUI.RestoreFreeTier.make({
-          input: { customerId: WorkspaceId.make($.props.customerId), reason: reason.value },
-        }).pipe(
-          Command.match({
-            onFailure: (error) => StaffBillingCustomerMsg.ActionFailed({ error }),
-            onSuccess: () => StaffBillingCustomerMsg.ActionSucceeded(),
-          }),
-        ),
-      );
+      return $.evolve({
+        failure: null,
+        lastAction: "restore",
+        submitting: true,
+        validationError: null,
+      }).run(billingCustomerCommand("restore", WorkspaceId.make($.props.customerId), reason.value));
     },
     ClickedRetryCommand: ($, { commandId }) => {
       const reason = decodeStaffReason($.model.reason);
@@ -139,28 +197,34 @@ const StaffBillingCustomerPanel = Html.component({
         return $.model;
       }
 
-      const issued =
-        $.model.lastAction === "require"
-          ? BillingStaffUI.RequirePaymentMethod.make({
-              commandId,
-              input: { customerId: WorkspaceId.make($.props.customerId), reason: reason.value },
-            }).pipe(
-              Command.match({
-                onFailure: (error) => StaffBillingCustomerMsg.ActionFailed({ error }),
-                onSuccess: () => StaffBillingCustomerMsg.ActionSucceeded(),
-              }),
-            )
-          : BillingStaffUI.RestoreFreeTier.make({
-              commandId,
-              input: { customerId: WorkspaceId.make($.props.customerId), reason: reason.value },
-            }).pipe(
-              Command.match({
-                onFailure: (error) => StaffBillingCustomerMsg.ActionFailed({ error }),
-                onSuccess: () => StaffBillingCustomerMsg.ActionSucceeded(),
-              }),
-            );
+      return $.evolve({ failure: null, submitting: true }).run(
+        billingCustomerCommand(
+          $.model.lastAction,
+          WorkspaceId.make($.props.customerId),
+          reason.value,
+          commandId,
+        ),
+      );
+    },
+    ClickedRevokeLimitOverride: ($) => {
+      const reason = decodeStaffReason($.model.reason);
 
-      return $.evolve({ failure: null, submitting: true }).run(issued);
+      if (Option.isNone(reason)) {
+        return $.evolve({ validationError: "Provide a staff reason." });
+      }
+
+      return $.evolve({
+        failure: null,
+        lastAction: "revokeOverride",
+        submitting: true,
+        validationError: null,
+      }).run(
+        billingCustomerCommand(
+          "revokeOverride",
+          WorkspaceId.make($.props.customerId),
+          reason.value,
+        ),
+      );
     },
   },
   view: (h, model) => {
@@ -198,12 +262,19 @@ const StaffBillingCustomerPanel = Html.component({
                   .children(
                     h.span.class("font-mono text-sm text-foreground").children(h.props.customerId),
                     h.div
-                      .class("flex items-center gap-2")
+                      .class("flex flex-wrap items-center gap-2")
                       .children(
                         uiBadge(h, s.plan, "secondary"),
                         uiBadge(h, s.freeTier ? "Free tier on" : "Payment required", "default"),
+                        s.limitOverride && uiBadge(h, "Limit override on", "default"),
                       ),
                   ),
+                s.lastLimitOverrideChange !== null &&
+                  h.p
+                    .class("mt-2 text-xs text-muted-foreground")
+                    .children(
+                      `Last limit override change (${s.lastLimitOverrideChange.limitOverride ? "granted" : "revoked"}): ${s.lastLimitOverrideChange.reason} · ${s.lastLimitOverrideChange.by} · ${DateTime.formatIso(s.lastLimitOverrideChange.at)}`,
+                    ),
                 h.div.class("mt-3 flex flex-wrap items-end gap-2").children(
                   h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
                     h.label
@@ -229,9 +300,27 @@ const StaffBillingCustomerPanel = Html.component({
                         onPress: StaffBillingCustomerMsg.ClickedRestoreFreeTier(),
                         size: "sm",
                       }).children("Restore free tier"),
+                  s.limitOverride
+                    ? uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: StaffBillingCustomerMsg.ClickedRevokeLimitOverride(),
+                        size: "sm",
+                        variant: "outline",
+                      }).children("Revoke limit override")
+                    : uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: StaffBillingCustomerMsg.ClickedGrantLimitOverride(),
+                        size: "sm",
+                        variant: "outline",
+                      }).children("Grant limit override"),
                 ),
                 h.p
                   .class("mt-2 text-xs text-muted-foreground")
+                  .children(
+                    "Limit override lifts Peal limits (accounts, storage, messages, ads, automations, API rate). External-partner usage (X, Peal AI) still requires a payment method.",
+                  ),
+                h.p
+                  .class("mt-1 text-xs text-muted-foreground")
                   .children(tr.t("Staff.actionReason.hint")),
               ),
           }),
@@ -254,25 +343,34 @@ export const StaffBillingAccountsPage = Html.component({
   }),
   name: "StaffBillingAccountsPage",
   props: Schema.Struct({
+    initialCustomerId: Schema.optionalKey(Schema.String),
     locale: LocaleSchema,
   }),
   queries: {
+    overrides: {
+      args: () => ({ key: "active" as const }),
+      query: BillingStaffUI.LimitOverrides,
+    },
     problems: {
       args: () => ({ key: "open" as const }),
       query: BillingStaffUI.CreditProblems,
     },
   },
 }).make({
-  init: () => ({
-    activeCustomerId: null,
-    draftCustomerId: "",
-    failure: null,
-    lastProblemKey: null,
-    reason: "",
-    refundId: "",
-    submitting: false,
-    validationError: null,
-  }),
+  init: ($) => {
+    const initial = queryOf($.props.initialCustomerId) ?? null;
+
+    return {
+      activeCustomerId: initial,
+      draftCustomerId: initial ?? "",
+      failure: null,
+      lastProblemKey: null,
+      reason: "",
+      refundId: "",
+      submitting: false,
+      validationError: null,
+    };
+  },
   update: {
     ActionFailed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
     ActionSucceeded: ($) =>
@@ -293,6 +391,8 @@ export const StaffBillingAccountsPage = Html.component({
     ChangedCustomerId: ($, { value }) => $.evolve({ draftCustomerId: value }),
     ChangedReason: ($, { value }) => $.evolve({ reason: value, validationError: null }),
     ChangedRefundId: ($, { value }) => $.evolve({ refundId: value }),
+    ClickedInspectCustomer: ($, { customerId }) =>
+      $.evolve({ activeCustomerId: customerId, draftCustomerId: customerId }),
     ClickedRetryCommand: ($, { commandId }) => {
       const reason = decodeStaffReason($.model.reason);
       const key =
@@ -386,6 +486,71 @@ export const StaffBillingAccountsPage = Html.component({
           key: `staff-billing-${model.activeCustomerId}`,
           props: { customerId: model.activeCustomerId, locale: h.props.locale },
         }),
+      uiCard(h).children(
+        h.div.class("mb-2 flex flex-wrap items-center justify-between gap-2").children(
+          h.h2.class("text-sm font-medium text-foreground").children("Active limit overrides"),
+          uiLinkButton(h, {
+            href: localizePath("/admin/rate-limits", h.props.locale),
+            size: "xs",
+            variant: "ghost",
+          }).children("API rate overrides"),
+        ),
+        h.p
+          .class("mb-3 text-xs text-muted-foreground")
+          .children(
+            "Paying workspaces with Peal limits waived. External-partner usage (X, Peal AI) still requires a payment method.",
+          ),
+        Option.match(AsyncResult.value(h.queries.overrides), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.overrides)
+              ? staffReadFailureAlert(h, h.queries.overrides, {
+                  locale: h.props.locale,
+                  tr,
+                })
+              : uiSkeleton(h, "h-16 w-full"),
+          onSome: (snap) => {
+            const entries = Object.entries(
+              Option.match(snap.state, {
+                onNone: () => ({}),
+                onSome: (s) => s.overrides,
+              }),
+            ).toSorted(
+              ([, a], [, b]) => DateTime.toEpochMillis(b.at) - DateTime.toEpochMillis(a.at),
+            );
+
+            return entries.length === 0
+              ? uiEmptyState(h, {
+                  illustration: emptyBillingIllustration(h),
+                  title: "No active limit overrides",
+                })
+              : uiListFrame(
+                  h,
+                  ...entries.map(([customerId, override]) =>
+                    h.div
+                      .key(customerId)
+                      .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
+                      .children(
+                        h.div
+                          .class("flex flex-col gap-0.5")
+                          .children(
+                            h.span.class("font-mono text-foreground").children(customerId),
+                            h.span
+                              .class("text-muted-foreground")
+                              .children(
+                                `${override.reason} · ${override.by} · ${DateTime.formatIso(override.at)}`,
+                              ),
+                          ),
+                        uiButton(h, {
+                          onPress: StaffBillingMsg.ClickedInspectCustomer({ customerId }),
+                          size: "xs",
+                          variant: "outline",
+                        }).children("Inspect"),
+                      ),
+                  ),
+                );
+          },
+        }),
+      ),
       uiCard(h).children(
         h.h2.class("mb-3 text-sm font-medium text-foreground").children("Open credit problems"),
         model.validationError !== null &&

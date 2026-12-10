@@ -14,6 +14,7 @@ import { CarryCharge, ChargeCarried } from "./CarryCharge.command.ts";
 import { CloseCustomer, CustomerClosed } from "./CloseCustomer.command.ts";
 import { CustomerState, initialCustomer } from "./CustomerState.ts";
 import { entitlementOf } from "./Entitlements.ts";
+import { GrantLimitOverride, LimitOverrideGranted } from "./GrantLimitOverride.command.ts";
 import { NoProviderCustomer } from "./NoProviderCustomer.rejection.ts";
 import { NotBillingWorkspace } from "./NotBillingWorkspace.rejection.ts";
 import { OpenPortal } from "./OpenPortal.command.ts";
@@ -38,6 +39,7 @@ import {
 import { PaymentMethodRequired, RequirePaymentMethod } from "./RequirePaymentMethod.command.ts";
 import { NoPlace, PaymentRequired, PlaceReserved, ReservePlace } from "./ReservePlace.command.ts";
 import { FreeTierRestored, RestoreFreeTier } from "./RestoreFreeTier.command.ts";
+import { LimitOverrideRevoked, RevokeLimitOverride } from "./RevokeLimitOverride.command.ts";
 import { SetSpendCap, SpendCapNotOffered, SpendCapSet } from "./SetSpendCap.command.ts";
 import { StartDay } from "./StartDay.command.ts";
 import { type Subscription, billsAt, stageOf } from "./Subscription.ts";
@@ -134,6 +136,8 @@ export class Customer extends Domain.Aggregate(
       SetSpendCap,
       RequirePaymentMethod,
       RestoreFreeTier,
+      GrantLimitOverride,
+      RevokeLimitOverride,
       ReservePlace,
       ReleasePlace,
       TransferPlace,
@@ -188,12 +192,14 @@ export class Customer extends Domain.Aggregate(
         const terms = yield* CurrentTerms;
         if (terms._tag === "Unmetered" || s.places.includes(cmd.reservation)) return [];
         const { plan, standing } = entitlementOf(s);
+        // Platforms that bill Peal per call (X) always require a payment method, even with a limit override.
         if (cmd.billedPerUse && standing !== "payAsYouGo") return yield* PaymentRequired.make();
+        const limitOverride = s.limitOverride === true;
         const held = s.places.length + 1;
-        const { socialAccounts } = limitsOf(terms.card, plan, s.freeTier, held);
+        const { socialAccounts } = limitsOf(terms.card, plan, s.freeTier, held, limitOverride);
         // Per-social-account pricing holds any number, but no more than this until a first invoice is paid.
         const limit =
-          socialAccounts === null && plan === "payAsYouGo" && !s.paid
+          !limitOverride && socialAccounts === null && plan === "payAsYouGo" && !s.paid
             ? terms.card.socialAccountsUntilPaid
             : socialAccounts;
         if (limit !== null && held > limit) return yield* NoPlace.make({ limit });
@@ -215,6 +221,20 @@ export class Customer extends Domain.Aggregate(
         const staff = yield* staffOnly();
         if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
         return s.freeTier ? [] : [FreeTierRestored.make({ by: staff.staffId, reason: cmd.reason })];
+      }),
+      GrantLimitOverride: Effect.fn(function* (s, cmd) {
+        const staff = yield* staffOnly();
+        if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
+        return s.limitOverride === true
+          ? []
+          : [LimitOverrideGranted.make({ by: staff.staffId, reason: cmd.reason })];
+      }),
+      RevokeLimitOverride: Effect.fn(function* (s, cmd) {
+        const staff = yield* staffOnly();
+        if (!s.opened) return yield* NotBillingWorkspace.make({ customerId: cmd.customerId });
+        return s.limitOverride === true
+          ? [LimitOverrideRevoked.make({ by: staff.staffId, reason: cmd.reason })]
+          : [];
       }),
       RecordProviderCustomer: (s, cmd) =>
         s.providerCustomerId === null
@@ -275,6 +295,8 @@ export class Customer extends Domain.Aggregate(
       SpendCapSet: (s, e) => ({ ...s, spendCaps: { ...s.spendCaps, [e.group]: e.cents } }),
       PaymentMethodRequired: (s) => ({ ...s, freeTier: false }),
       FreeTierRestored: (s) => ({ ...s, freeTier: true }),
+      LimitOverrideGranted: (s) => ({ ...s, limitOverride: true }),
+      LimitOverrideRevoked: (s) => ({ ...s, limitOverride: false }),
       PlaceReserved: (s, e) => ({ ...s, places: [...s.places, e.reservation] }),
       PlaceReleased: (s, e) => ({
         ...s,
@@ -301,6 +323,8 @@ export class Customer extends Domain.Aggregate(
       SetSpendCap: (s) => s.spendCaps,
       RequirePaymentMethod: (s) => ({ freeTier: s.freeTier }),
       RestoreFreeTier: (s) => ({ freeTier: s.freeTier }),
+      GrantLimitOverride: (s) => ({ limitOverride: s.limitOverride === true }),
+      RevokeLimitOverride: (s) => ({ limitOverride: s.limitOverride === true }),
       // `decide` kept one before it replies: the one recorded first.
       RecordProviderCustomer: (s) => ({ providerCustomerId: s.providerCustomerId ?? "" }),
       PlaceOrder: (s) => ({

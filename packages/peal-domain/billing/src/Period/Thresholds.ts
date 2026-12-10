@@ -1,6 +1,13 @@
 import type { CustomerState } from "../Customer/CustomerState.ts";
 import type { Standing } from "../Customer/Entitlements.ts";
-import { type Meter, type SpendGroup, groupOf, isBilled, metersOf } from "../Meter.ts";
+import {
+  type Meter,
+  type SpendGroup,
+  groupOf,
+  isBilled,
+  isExternalPartnerMeter,
+  metersOf,
+} from "../Meter.ts";
 import { type RateCard, defaultSpendCap } from "../RateCard.ts";
 import { includedOf } from "./Bound.ts";
 import type { PeriodState } from "./PeriodState.ts";
@@ -23,7 +30,12 @@ export const allowanceReached = (
   usedBefore: number,
   usedAfter: number,
 ): number | undefined => {
-  if (!isBilled(meter) || standing !== "free" || card.meters[meter].includedWithout <= 0)
+  if (
+    !isBilled(meter) ||
+    standing !== "free" ||
+    card.meters[meter].includedWithout <= 0 ||
+    (customer.limitOverride === true && !isExternalPartnerMeter(meter))
+  )
     return undefined;
   const included = includedOf(card, meter, standing, customer.freeTier);
   return included > 0 && usedBefore < included && usedAfter >= included ? included : undefined;

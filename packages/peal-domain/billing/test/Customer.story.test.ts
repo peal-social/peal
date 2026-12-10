@@ -10,6 +10,12 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
 import { BillingOff } from "../src/Customer/BillingOff.rejection.ts";
 import { CarryCharge, ChargeCarried } from "../src/Customer/CarryCharge.command.ts";
+import { CloseCustomer, CustomerClosed } from "../src/Customer/CloseCustomer.command.ts";
+import {
+  GrantLimitOverride,
+  LimitOverrideGranted,
+} from "../src/Customer/GrantLimitOverride.command.ts";
+import { LimitOverrides } from "../src/Customer/LimitOverrides.view.ts";
 import { NotBillingWorkspace } from "../src/Customer/NotBillingWorkspace.rejection.ts";
 import { Oversight } from "../src/Customer/Oversight.view.ts";
 import { FirstInvoicePaid, RecordPayment } from "../src/Customer/RecordPayment.command.ts";
@@ -22,6 +28,10 @@ import {
   RequirePaymentMethod,
 } from "../src/Customer/RequirePaymentMethod.command.ts";
 import { FreeTierRestored, RestoreFreeTier } from "../src/Customer/RestoreFreeTier.command.ts";
+import {
+  LimitOverrideRevoked,
+  RevokeLimitOverride,
+} from "../src/Customer/RevokeLimitOverride.command.ts";
 import {
   SetSpendCap,
   SpendCapNotOffered,
@@ -382,6 +392,72 @@ describe("staff and the free tier", () => {
       Story.rejected(StaffOnly.make()),
     ),
   );
+
+  it.effect(
+    "staff grant and revoke a limit override, listed in LimitOverrides until revoked or closed; a member cannot",
+    () =>
+      story(
+        ...enrolled,
+        Story.provide(CurrentActor, staff("staff-7")),
+        Story.when(GrantLimitOverride.make({ customerId: payer, reason: "Community partner" })),
+        Story.then(
+          customer,
+          LimitOverrideGranted.make({ by: "staff-7", reason: "Community partner" }),
+        ),
+        Story.replied({ limitOverride: true }),
+        Story.when(GrantLimitOverride.make({ customerId: payer, reason: "Community partner" })),
+        Story.then(customer),
+        Story.view(Oversight, customer, (v) => {
+          assert.strictEqual(v.limitOverride, true);
+          assert.strictEqual(v.lastLimitOverrideChange?.limitOverride, true);
+          assert.strictEqual(v.lastLimitOverrideChange?.by, "staff-7");
+          assert.strictEqual(v.lastLimitOverrideChange?.reason, "Community partner");
+        }),
+        Story.view(LimitOverrides, "active", (v) => {
+          assert.strictEqual(v.overrides[payer]?.by, "staff-7");
+          assert.strictEqual(v.overrides[payer]?.reason, "Community partner");
+        }),
+        Story.when(RevokeLimitOverride.make({ customerId: payer, reason: "Override ended" })),
+        Story.then(
+          customer,
+          LimitOverrideRevoked.make({ by: "staff-7", reason: "Override ended" }),
+        ),
+        Story.replied({ limitOverride: false }),
+        Story.when(RevokeLimitOverride.make({ customerId: payer, reason: "Override ended" })),
+        Story.then(customer),
+        Story.view(Oversight, customer, (v) => {
+          assert.strictEqual(v.limitOverride, false);
+          assert.strictEqual(v.lastLimitOverrideChange?.limitOverride, false);
+          assert.strictEqual(v.lastLimitOverrideChange?.reason, "Override ended");
+        }),
+        Story.view(LimitOverrides, "active", (v) => {
+          assert.strictEqual(v.overrides[payer], undefined);
+        }),
+        // Re-grant then close customer: closed customer drops out of LimitOverrides.
+        Story.when(GrantLimitOverride.make({ customerId: payer, reason: "Re-granted" })),
+        Story.then(customer, LimitOverrideGranted.make({ by: "staff-7", reason: "Re-granted" })),
+        Story.view(LimitOverrides, "active", (v) => {
+          assert.strictEqual(v.overrides[payer]?.reason, "Re-granted");
+        }),
+        Story.when(CloseCustomer.make({ customerId: payer })),
+        Story.then(customer, CustomerClosed.make({ subscriptions: [] })),
+        Story.view(LimitOverrides, "active", (v) => {
+          assert.strictEqual(v.overrides[payer], undefined);
+        }),
+        Story.when(
+          GrantLimitOverride.make({
+            customerId: WorkspaceId.make("ws-none"),
+            reason: "Not enrolled",
+          }),
+        ),
+        Story.rejected(NotBillingWorkspace.make({ customerId: WorkspaceId.make("ws-none") })),
+        Story.provide(CurrentActor, manager),
+        Story.when(GrantLimitOverride.make({ customerId: payer, reason: "Mine" })),
+        Story.rejected(StaffOnly.make()),
+        Story.when(RevokeLimitOverride.make({ customerId: payer, reason: "Mine" })),
+        Story.rejected(StaffOnly.make()),
+      ),
+  );
 });
 
 describe("reading the standing", () => {
@@ -500,8 +576,57 @@ describe("limits", () => {
             mediaStorage: null,
           },
           connectable: null,
+          limitOverride: false,
         },
       ),
     ),
+  );
+
+  it.effect(
+    "a staff limit override lifts Peal limits while keeping external-partner assistant limits unchanged",
+    () =>
+      story(
+        ...enrolled,
+        Story.given(
+          customer,
+          LimitOverrideGranted.make({ by: "staff-7", reason: "Community partner" }),
+        ),
+        Story.provide(CurrentTerms, metered),
+        Story.query(
+          Limits,
+          { workspaceId: payer, socialAccounts: 10 },
+          {
+            plan: "free",
+            standing: "free",
+            limits: {
+              socialAccounts: null,
+              members: null,
+              scheduledPosts: null,
+              assistantRequests: 0,
+              mediaStorage: null,
+            },
+            connectable: null,
+            limitOverride: true,
+          },
+        ),
+        Story.given(customer, subscription("active", "starter")),
+        Story.query(
+          Limits,
+          { workspaceId: payer, socialAccounts: 10 },
+          {
+            plan: "starter",
+            standing: "legacy",
+            limits: {
+              socialAccounts: null,
+              members: null,
+              scheduledPosts: null,
+              assistantRequests: 10,
+              mediaStorage: null,
+            },
+            connectable: null,
+            limitOverride: true,
+          },
+        ),
+      ),
   );
 });

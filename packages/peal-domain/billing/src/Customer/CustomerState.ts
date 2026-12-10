@@ -17,6 +17,8 @@ export const CustomerState = Schema.Struct({
   workspaces: Schema.Array(WorkspaceId),
   /** False once staff required a payment method: nothing is included without one. */
   freeTier: Schema.Boolean,
+  /** True while staff waived Peal's own limits (external-partner costs still apply). */
+  limitOverride: Schema.optionalKey(Schema.Boolean),
   /** By the subscription's id at the payment provider. */
   subscriptions: Schema.Record(Schema.String, Subscription),
   /** The subscriptions found beside another per-social-account one, already told to end. */

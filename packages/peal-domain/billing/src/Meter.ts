@@ -30,6 +30,13 @@ export type Meter = typeof Meter.Type;
 export const isBilled = (meter: Meter): meter is BilledMeter => meter !== "posts";
 
 /**
+ * Whether a meter covers a per-use cost Peal pays an external partner (X's API
+ * or Peal's hosted writing assistant): never waived by a staff limit override.
+ */
+export const isExternalPartnerMeter = (meter: Meter): boolean =>
+  meter === "xApi" || meter === "assistantRequests" || meter === "assistantImages";
+
+/**
  * The meters whose spend past what is included a customer bounds with a
  * spend cap of its own: the writing assistant's two (one cap for both) and
  * X's. Messages and ads have none.

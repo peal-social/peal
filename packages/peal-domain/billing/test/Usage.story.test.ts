@@ -1,6 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
+import { LimitOverrideGranted } from "../src/Customer/GrantLimitOverride.command.ts";
 import { PaymentMethodRequired } from "../src/Customer/RequirePaymentMethod.command.ts";
 import type { Meter } from "../src/Meter.ts";
 import { AllowanceReached } from "../src/Period/AllowanceReached.event.ts";
@@ -137,6 +138,59 @@ describe("claiming usage without a payment method", () => {
         }),
       ),
     ),
+  );
+
+  it.effect(
+    "with a limit override, Peal meters pass their free allowance while X and Peal AI stay blocked",
+    () =>
+      story(
+        ...enrolled,
+        Story.given(
+          customer,
+          LimitOverrideGranted.make({ by: "staff-7", reason: "Community partner" }),
+        ),
+        Story.given(book, PeriodOpened.make(), used("outboundMessages", 10_000)),
+        Story.clock("2026-11-20T09:00:00Z"),
+        Story.provide(CurrentTerms, metered),
+        // Non-partner meters pass the free allowance with no LimitReached or AllowanceReached.
+        Story.when(claim("outboundMessages", 500)),
+        Story.then(book, claimed("outboundMessages", 500, 10_500)),
+        Story.when(claim("managedAds", 600)),
+        Story.then(book, claimed("managedAds", 600, 600)),
+        Story.when(claim("automationRuns", 1_000)),
+        Story.then(book, claimed("automationRuns", 1_000, 1_000)),
+        // External-partner meters (X and Peal's hosted assistant) stay blocked without payment.
+        Story.when(claim("xApi", 1)),
+        Story.rejected(
+          LimitReached.make({
+            meter: "xApi",
+            allowed: 0,
+            used: 0,
+            reason: "paymentMethodRequired",
+            resetsAt: endOf(november),
+          }),
+        ),
+        Story.when(claim("assistantRequests", 1)),
+        Story.rejected(
+          LimitReached.make({
+            meter: "assistantRequests",
+            allowed: 0,
+            used: 0,
+            reason: "paymentMethodRequired",
+            resetsAt: endOf(november),
+          }),
+        ),
+        Story.when(claim("assistantImages", 1)),
+        Story.rejected(
+          LimitReached.make({
+            meter: "assistantImages",
+            allowed: 0,
+            used: 0,
+            reason: "paymentMethodRequired",
+            resetsAt: endOf(november),
+          }),
+        ),
+      ),
   );
 
   it.effect("once staff required a payment method, nothing is included", () =>
