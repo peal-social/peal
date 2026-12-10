@@ -6,9 +6,10 @@ import { namedCharacters } from "./HtmlEntities.ts";
 
 const decodeEntity = (whole: string, name: string): string => {
   if (name.startsWith("#")) {
-    const code = name.startsWith("#x")
-      ? Number.parseInt(name.slice(2), 16)
-      : Math.trunc(Number(name.slice(1)));
+    const code =
+      name.startsWith("#x") || name.startsWith("#X")
+        ? Number.parseInt(name.slice(2), 16)
+        : Math.trunc(Number(name.slice(1)));
     // A character there is: not NUL, not half of a surrogate pair.
     return Number.isInteger(code) &&
       code > 0 &&
