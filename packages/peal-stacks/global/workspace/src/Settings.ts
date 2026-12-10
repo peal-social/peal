@@ -47,6 +47,7 @@ export const workspaceSettings: WorkspaceSettings = {
     { local: "maxime", category: "Maxime", reserved: true },
     { local: "notifications", category: "Notifications" },
     { local: "privacy", category: "Privacy" },
+    { local: "review", category: "Review" },
     { local: "sandbox", category: "Sandbox" },
     { local: "security", category: "Security" },
     { local: "support", category: "Support" },
