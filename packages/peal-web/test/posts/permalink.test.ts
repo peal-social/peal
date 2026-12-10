@@ -17,6 +17,10 @@ describe(isWebAddress, () => {
     // address is put together, as the lint rules refuse one written out.
     ["javascript", "alert(1)"].join(":"),
     "data:text/html,<p>synthetic</p>",
+    "https://",
+    "http:// bad host",
+    null,
+    undefined,
   ])("refuses %s", (address) => {
     expect(isWebAddress(address)).toBeFalsy();
   });
