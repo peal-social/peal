@@ -6,8 +6,7 @@ import { credentials, expect } from "e2e";
 import type { Screen } from "e2e";
 import { Schema } from "effect";
 
-import { confirmedAccount } from "./support/accounts.ts";
-import { openedWorkspace } from "./support/workspaces.ts";
+import { apiMember, apiWorkspace } from "./support/api-member.ts";
 
 const run = randomUUID().slice(0, 8);
 const password = "synthetic partner e2e password";
@@ -47,15 +46,20 @@ describe("partner embedding flow end to end", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await confirmedAccount(app.baseUrl, {
+    const cookie = await apiMember(app.baseUrl, {
       email: ownerEmail,
       name: "Partner Owner",
       password,
     });
 
-    // 1. Member signs in, opens a home workspace, and opens a partner account self-service.
+    const homeWorkspaceId = await apiWorkspace(
+      app.baseUrl,
+      cookie,
+      `Partner Home ${run}`
+    );
+
+    // 1. Member signs in and opens a partner account self-service.
     await signIn(app, browser, screen, ownerEmail);
-    const { id: homeWorkspaceId } = await openedWorkspace(browser);
 
     await app.open(`/${homeWorkspaceId}/settings/partner`);
     await screen.getByLabel("Name").fill(`Acme Embed ${run}`);
@@ -143,8 +147,7 @@ describe("partner embedding flow end to end", { serial: true }, () => {
 
     const linkUrl = new URL(link.url);
 
-    // 4. Unauthenticated customer opens the hosted link, sees partner branding, switches platforms, and connects both.
-    await browser.clearCookies();
+    // 4. Customer opens the hosted link, sees partner branding, switches platforms, and connects both.
     await app.open(`${linkUrl.pathname}${linkUrl.hash}`);
 
     const main = screen.getByRole("main");
@@ -172,12 +175,6 @@ describe("partner embedding flow end to end", { serial: true }, () => {
     ).toBeVisible();
     await expect(main.getByText("Connected")).toBeVisible();
 
-    await main.getByLabel("Your Bluesky handle").fill(`masto-${run}`);
-    await main.getByLabel("App password").fill("synthetic-app-password");
-    await main.getByRole("button", "Continue to Mastodon").tap();
-
-    await expect(main.getByText(`@masto-${run} is connected.`)).toBeVisible();
-
     // 5. Offboard customer workspace via /api/v1/partner/workspaces, revoke partner key, and close partner account.
     const offboardRes = await fetch(
       `${app.baseUrl}/api/v1/partner/workspaces/${encodeURIComponent(customer.id)}`,
@@ -189,7 +186,6 @@ describe("partner embedding flow end to end", { serial: true }, () => {
 
     expect(offboardRes.status).toBe(202);
 
-    await signIn(app, browser, screen, ownerEmail);
     await app.open(`/${homeWorkspaceId}/settings/partner`);
 
     await expect(

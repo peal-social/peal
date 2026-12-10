@@ -1,7 +1,7 @@
 # Peal Documentation — API Reference
 
 > Index: [Peal Documentation](https://docs.peal.social/llms.txt) / API Reference
-> Complete OpenAPI 3.1 HTTP endpoint reference grouped by resource tag. (418 endpoints across 44 resource groups.)
+> Complete OpenAPI 3.1 HTTP endpoint reference grouped by resource tag. (422 endpoints across 45 resource groups.)
 
 - [API Reference overview](https://docs.peal.social/reference.md): Authentication, base URL, and resource directory.
 - [OpenAPI 3.1 specification](https://docs.peal.social/openapi.json): Machine-readable API contract.
@@ -12,6 +12,14 @@ The workspace a request acts in, and its members. Start here to check that an AP
 
 - [GET /api/v1/workspace](https://docs.peal.social/reference/workspace/workspace-get.md): Get the workspace
 - [GET /api/v1/members](https://docs.peal.social/reference/workspace/workspace-members.md): List the members
+
+## Partner workspaces
+
+Create, list, and offboard isolated customer workspaces under your partner account using a partner API key (`peal_partner_...`).
+
+- [GET /api/v1/partner/workspaces](https://docs.peal.social/reference/partner-workspaces/partner-workspaces-list.md): List customer workspaces
+- [POST /api/v1/partner/workspaces](https://docs.peal.social/reference/partner-workspaces/partner-workspaces-create.md): Create a customer workspace
+- [DELETE /api/v1/partner/workspaces/{workspaceId}](https://docs.peal.social/reference/partner-workspaces/partner-workspaces-remove.md): Offboard a customer workspace
 
 ## Social accounts
 
@@ -48,6 +56,7 @@ Connect a social account from your own interface without sending users to the Pe
 - [GET /api/v1/connect/platforms](https://docs.peal.social/reference/connect/connect-platforms.md): List connectable platforms and capabilities
 - [POST /api/v1/connect/{platform}](https://docs.peal.social/reference/connect/connect-start.md): Start a programmatic OAuth connection
 - [POST /api/v1/connect/{platform}/callback](https://docs.peal.social/reference/connect/connect-callback.md): Complete a programmatic OAuth callback
+- [GET /api/v1/connect/{platform}/selections/{selection}](https://docs.peal.social/reference/connect/connect-get-selection.md): Read pending accounts for a headless connect selection
 - [POST /api/v1/connect/{platform}/accounts](https://docs.peal.social/reference/connect/connect-choose.md): Select accounts from a multi-account OAuth sign-in
 - [POST /api/v1/connect/{platform}/secret](https://docs.peal.social/reference/connect/connect-secret.md): Connect a secret-based platform account
 

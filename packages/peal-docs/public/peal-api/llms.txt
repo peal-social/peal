@@ -37,7 +37,7 @@ Fetch any page as plain Markdown by opening its `.md` URL below or sending `Acce
 
 ## Embedding
 
-- [Embedding & multi-tenant](https://docs.peal.social/peal-api/embedding.md): Provision isolated tenant workspaces with partner keys, register BYO OAuth apps, and launch hosted or headless social account connect flows.
+- [Embedding & multi-tenant](https://docs.peal.social/peal-api/embedding.md): Provision isolated tenant workspaces with partner keys, register partner-wide BYO OAuth apps, launch hosted or headless connect flows, and receive unified partner webhooks.
 
 ## Inbox
 
