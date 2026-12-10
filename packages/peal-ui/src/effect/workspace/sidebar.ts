@@ -10,8 +10,11 @@ import { TooltipTrigger } from "../overlays/tooltip-trigger";
 import { uiAvatar, uiKbdSequence } from "../primitives";
 
 /**
- * Dense `28px` sidebar navigation row (`padding: 0 7px`, `gap: 8px`, `rounded-lg`,
- * `13px` / `font-medium`, `14px` icon, instant `--surface-3` active fill).
+ * Dense `28px` sidebar navigation row (`sidebarPx`): padding `0 9px 0 6px`, a
+ * `6px` gap, `rounded-lg`, `small` at weight `500` in `--ink-muted`, a `14px`
+ * icon; the current row takes the `--surface-3` fill and `--foreground` text.
+ * Under the pointer the fill comes at once and fades out over `150ms`
+ * (`sidebar-row-fade`). Callers set rows `1px` apart, a `29px` pitch.
  */
 export const uiSidebarItem = <Msg>(
   h: Html.H<Msg>,
@@ -31,8 +34,8 @@ export const uiSidebarItem = <Msg>(
   const isCollapsed = options.collapsed === true;
 
   const rowClass = cx(
-    "group/nav flex h-7 w-full items-center rounded-lg text-left text-ui font-medium transition-[color] duration-150 outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
-    isCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2",
+    "group/nav sidebar-row-fade flex h-7 w-full items-center rounded-lg text-left text-ui font-medium outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
+    isCollapsed ? "justify-center px-0" : "justify-between gap-1.5 pr-2.25 pl-1.5",
     isActive
       ? "bg-surface-3/90 text-foreground"
       : "text-ink-muted hover:bg-surface-2/70 hover:text-foreground",
@@ -47,7 +50,7 @@ export const uiSidebarItem = <Msg>(
       ]
     : [
         h.span
-          .class("flex min-w-0 items-center gap-2")
+          .class("flex min-w-0 items-center gap-1.5")
           .children(
             options.icon !== undefined &&
               icon(
@@ -121,7 +124,11 @@ export const uiSidebarItem = <Msg>(
     .children(inner);
 };
 
-/** Compact `24px` sidebar section heading + grouped items. */
+/**
+ * A sidebar section: a `28px` heading padded `0 4px`, `mini` at weight `500`
+ * in `--ink-muted`, `8px` below what comes before it, then its rows `1px`
+ * apart. Collapsed to the icon rail, the heading hides and the rows stay.
+ */
 export const uiSidebarSection = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
@@ -133,12 +140,12 @@ export const uiSidebarSection = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "sidebar-section")
-    .class(cx("mt-2 flex flex-col gap-0.5 first:mt-0", options.className))
+    .class(cx("mt-2 flex flex-col gap-px first:mt-0", options.className))
     .children(
       options.collapsed !== true &&
         h.div
-          .class("flex h-7 items-center px-2 text-ui-xs font-medium text-ink-tertiary")
-          .children(options.title),
+          .class("flex h-7 min-w-0 items-center px-1 text-ui-xs font-medium text-ink-muted")
+          .children(h.span.class("truncate").children(options.title)),
       options.children,
     );
 

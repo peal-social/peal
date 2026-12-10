@@ -433,12 +433,40 @@ export const workspaceGeometryPx = {
 } as const;
 
 /**
+ * The sidebar's rows and section headings (DESIGN.md, Workspace Geometry):
+ * `28px` rows `1px` apart, so one row starts `29px` after the last, padded
+ * `0 9px 0 6px` with a `6px` gap after the `14px` icon; section headings are
+ * `28px` tall, padded `0 4px`, `8px` below what comes before them.
+ */
+export const sidebarPx = {
+  gap: 6,
+  icon: 14,
+  paddingEnd: 9,
+  paddingStart: 6,
+  pitch: 29,
+  rowGap: 1,
+  sectionGapAbove: 8,
+  sectionPaddingX: 4,
+} as const;
+
+/**
+ * Window widths the workspace shell changes at (DESIGN.md, Breakpoints):
+ * at `880px` and narrower the sidebar hides (the header's menu button opens
+ * it as a drawer) and the panel goes full-bleed. The `sidebar:` variant in
+ * globals.css (`width > 880px`) is the one place it is written for CSS.
+ */
+export const breakpointsPx = {
+  sidebar: 880,
+} as const;
+
+/**
  * View tabs: the separate pills of a view bar or an in-place tab list
- * (DESIGN.md, Tabs and segmented controls). The view bar is padded `0 8px`,
+ * (DESIGN.md, Tabs and segmented controls). The view bar is padded `6px 8px`,
  * so its first tab sits `8px` from the panel's edge.
  */
 export const viewTabPx = {
   barPaddingX: 8,
+  barPaddingY: 6,
   gap: 6,
   height: 28,
   paddingX: 10,
@@ -704,6 +732,7 @@ export const darkShadows = {
 export const designTokens = {
   avatarPx,
   brand,
+  breakpointsPx,
   charts,
   codeSyntax,
   commandPalettePx,
@@ -742,6 +771,7 @@ export const designTokens = {
   settingsPx,
   shadows,
   shortcutSheetPx,
+  sidebarPx,
   stateDots,
   tagPillPx,
   textUtilitiesScale,

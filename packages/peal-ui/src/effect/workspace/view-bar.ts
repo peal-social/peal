@@ -4,9 +4,11 @@ import { cx } from "../cx";
 import { viewTabClass, viewTabListClass } from "../primitives/toggle";
 
 /**
- * Dense single-line `43px` (`--workspace-view-bar-height`) secondary view/filter bar
- * directly under the `43px` location header: left view tabs / inline filters, right
- * layout switcher / CTAs. Padded `0 8px`, so its first tab sits `8px` from the panel's edge.
+ * Dense `43px` (`--workspace-view-bar-height`) secondary view/filter bar directly
+ * under the `43px` location header: left view tabs / inline filters, right layout
+ * switcher / CTAs. Padded `6px 8px`, so its first tab sits `8px` from the panel's
+ * edge; when its controls are wider than the panel it wraps onto another line
+ * instead of hiding them behind a sideways scroll.
  */
 export const uiViewBar = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -18,23 +20,19 @@ export const uiViewBar = <Msg, R = never>(
   },
 ) =>
   h.div
-    .attrs({ "data-hide-scrollbar": "", "data-slot": "view-bar" })
+    .attr("data-slot", "view-bar")
     .class(
       cx(
-        "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 md:h-(--workspace-view-bar-height) md:min-h-(--workspace-view-bar-height) md:flex-nowrap md:overflow-x-auto md:py-0",
+        "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 md:min-h-(--workspace-view-bar-height)",
         options.bordered !== false && "hairline-b",
         options.className,
       ),
     )
     .children(
       options.left !== undefined &&
-        h.div
-          .class("flex min-w-0 flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap")
-          .children(options.left),
+        h.div.class("flex min-w-0 flex-wrap items-center gap-1.5").children(options.left),
       options.right !== undefined &&
-        h.div
-          .class("flex shrink-0 flex-wrap items-center gap-1.5 md:flex-nowrap")
-          .children(options.right),
+        h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(options.right),
     );
 
 export interface ViewTab<Msg> {
