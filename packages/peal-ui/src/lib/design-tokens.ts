@@ -267,6 +267,8 @@ export const radiiPx = {
   lg: 12,
   md: 8,
   overlay: 12,
+  /** The segmented control and its items (DESIGN.md, Tabs and segmented controls). */
+  segmented: 5,
   sm: 6,
   xs: 4,
 } as const;
@@ -428,6 +430,69 @@ export const workspaceGeometryPx = {
   rowInset: 8,
   splitListWidth: 400,
   viewBarHeight: 43,
+} as const;
+
+/**
+ * View tabs: the separate pills of a view bar or an in-place tab list
+ * (DESIGN.md, Tabs and segmented controls). The view bar is padded `0 8px`
+ * and its first tab sits `10px` from its start.
+ */
+export const viewTabPx = {
+  barPaddingEnd: 8,
+  barPaddingStart: 10,
+  gap: 6,
+  height: 28,
+  paddingX: 10,
+} as const;
+
+/**
+ * The segmented control (`uiToggleGroup` and `uiTabs` with `segmented`,
+ * `uiThemeToggle`): a transparent track, equal items `2px` apart, full width
+ * in a popover. The sidebar's compact theme switch keeps the toolbar's `28px`.
+ */
+export const segmentedPx = {
+  compact: 28,
+  gap: 2,
+  height: 32,
+  icon: 14,
+  radius: 5,
+} as const;
+
+/** Label and tag pills (`uiTag`, DESIGN.md, Tags and avatars). */
+export const tagPillPx = {
+  border: 1,
+  dot: 8,
+  dotBox: 14,
+  gap: 6,
+  groupGap: 6,
+  height: 24,
+  icon: 14,
+  maxWidth: 160,
+  paddingX: 8,
+} as const;
+
+/** Avatar sizes (`uiAvatar`, DESIGN.md, Tags and avatars): `xs` is the list row's. */
+export const avatarPx = {
+  lg: 40,
+  md: 32,
+  sm: 24,
+  xs: 18,
+} as const;
+
+/** Empty states (`uiEmptyState`, DESIGN.md, Empty states). */
+export const emptyStatePx = {
+  /** The illustration's box at most (the illustrations are 96px tall). */
+  illustrationMaxHeight: 100,
+  /** Between the illustration and the line, in a panel. */
+  lineGap: 16,
+  /** Between the line and the button, in a panel. */
+  actionGap: 12,
+  /** Between the line and the ghost button, in a list. */
+  listActionGap: 8,
+  /** A list pane narrower than this shows no illustration. */
+  narrowPane: 480,
+  /** The text wraps, centred, within this width. */
+  textMaxWidth: 320,
 } as const;
 
 /** Where overlays open relative to their trigger (DESIGN.md, Overlay placement). */
@@ -605,6 +670,7 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  avatarPx,
   brand,
   charts,
   codeSyntax,
@@ -620,6 +686,7 @@ export const designTokens = {
   destructive,
   dialogPx,
   emailColors,
+  emptyStatePx,
   fieldBase,
   fieldGlows,
   fieldGrainOpacity,
@@ -636,15 +703,18 @@ export const designTokens = {
   overlayPlacementPx,
   radiiPx,
   radiusPx,
+  segmentedPx,
   selectPx,
   semantic,
   settingsPx,
   shadows,
   stateDots,
+  tagPillPx,
   textUtilitiesScale,
   toastPx,
   togglePx,
   tooltipPx,
   typeScalePx,
+  viewTabPx,
   workspaceGeometryPx,
 } as const;

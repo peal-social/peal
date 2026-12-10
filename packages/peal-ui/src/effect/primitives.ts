@@ -19,9 +19,15 @@ import {
   Switch,
 } from "effect/ui/kit";
 import { Monitor, Moon, Search, Sun, Upload } from "lucide";
+import type { IconNode } from "lucide";
 import type { ThemePreference } from "../lib/theme";
 import { cx } from "./cx";
 import { icon } from "./icon";
+import {
+  segmentedCompactItemClass,
+  segmentedItemClass,
+  segmentedListClass,
+} from "./primitives/toggle";
 
 // ---------------------------------------------------------------------------
 // Button & LinkButton
@@ -870,24 +876,54 @@ const tagDotColorClasses: Readonly<Record<TagColour, string>> = {
   teal: "bg-tag-teal",
 };
 
+// DESIGN.md, Tags and avatars: an 8px dot centred in a 14px box.
 const uiTagDot = <Msg>(h: Html.H<Msg>, colour: TagColour = "gray", className?: string) =>
   h.span
     .attrs({ "aria-hidden": "true", "data-slot": "tag-dot" })
-    .class(cx("inline-block size-2 shrink-0 rounded-full", tagDotColorClasses[colour], className));
+    .class(cx("inline-flex size-3.5 shrink-0 items-center justify-center", className))
+    .children(h.span.class(cx("size-2 rounded-full", tagDotColorClasses[colour])));
 
-const uiTag = <Msg>(h: Html.H<Msg>, text: string, colour?: TagColour, className?: string) =>
+/**
+ * A label or tag pill: `24px` tall, padding `0 8px`, a `1px` `--input` border
+ * on a transparent fill, a colour dot or a `14px` icon `6px` before `mini`
+ * text at weight `450`, truncated at `160px` (the whole label stays in its
+ * text and its `title`).
+ */
+const uiTag = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly label: string;
+    readonly colour?: TagColour;
+    readonly icon?: IconNode;
+    readonly className?: string;
+  },
+) =>
   h.span
-    .attr("data-slot", "tag")
+    .attrs({ "data-slot": "tag", title: options.label })
     .class(
       cx(
-        "hairline bg-surface-2/60 text-ink-muted inline-flex h-5 w-fit max-w-full shrink-0 items-center gap-1.5 rounded-full px-2 text-ui-xs font-medium whitespace-nowrap tabular-nums",
-        className,
+        "inline-flex h-6 w-fit max-w-40 shrink-0 items-center gap-1.5 rounded-full border border-input bg-transparent px-2 text-ui-xs font-normal whitespace-nowrap text-ink-muted tabular-nums transition-[border-color,color,background-color] duration-(--speed-control-fade) ease-control",
+        options.className,
       ),
     )
     .children(
-      colour === undefined ? undefined : uiTagDot(h, colour),
-      h.span.class("truncate").children(text),
+      options.colour === undefined ? undefined : uiTagDot(h, options.colour),
+      options.icon === undefined
+        ? undefined
+        : icon(h, options.icon, "size-3.5 shrink-0 text-ink-tertiary"),
+      h.span.class("min-w-0 truncate").children(options.label),
     );
+
+/** A row of tag pills, `6px` apart, right-aligned (a list row's labels). */
+const uiTagGroup = <Msg, R = never>(
+  h: Html.H<Msg>,
+  children: readonly View.Input<Msg, R>[],
+  className?: string,
+) =>
+  h.span
+    .attr("data-slot", "tag-group")
+    .class(cx("flex min-w-0 items-center justify-end gap-1.5", className))
+    .children(...children);
 
 /**
  * A keycap's size (DESIGN.md, Control Heights): `default` is the `23px`
@@ -1327,10 +1363,13 @@ const uiProgress = <Msg>(
   });
 };
 
-const avatarSizeClasses: Readonly<Record<"lg" | "md" | "sm", string>> = {
-  lg: "size-10 text-sm",
-  md: "size-8 text-xs",
-  sm: "size-6 text-[11px]",
+// DESIGN.md, Tags and avatars: xs is the 18px list-row avatar; every size
+// sets its initials in micro at weight 500 on --surface-3.
+const avatarSizeClasses: Readonly<Record<"lg" | "md" | "sm" | "xs", string>> = {
+  lg: "size-10",
+  md: "size-8",
+  sm: "size-6",
+  xs: "size-4.5",
 };
 
 const uiAvatar = <Msg>(
@@ -1340,7 +1379,7 @@ const uiAvatar = <Msg>(
     readonly src?: string | null;
     readonly alt: string;
     readonly fallback: string;
-    readonly size?: "lg" | "md" | "sm";
+    readonly size?: "lg" | "md" | "sm" | "xs";
     readonly className?: string;
   },
 ) => {
@@ -1356,7 +1395,7 @@ const uiAvatar = <Msg>(
             .attr("data-slot", "avatar")
             .class(
               cx(
-                "hairline bg-muted text-muted-foreground relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium select-none",
+                "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-3 text-micro font-medium text-muted-foreground transition-[filter] duration-(--speed-control-fade) ease-control select-none",
                 sizeClass,
                 options.className,
               ),
@@ -1379,6 +1418,20 @@ const uiAvatar = <Msg>(
         ),
   });
 };
+
+/** No one assigned: an `18px` dashed `--ink-tertiary` circle, named by `label`. */
+const uiAvatarEmpty = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly label: string; readonly className?: string },
+) =>
+  h.span
+    .attrs({ "aria-label": options.label, "data-slot": "avatar-empty", role: "img" })
+    .class(
+      cx(
+        "inline-block size-4.5 shrink-0 rounded-full border border-dashed border-ink-tertiary",
+        options.className,
+      ),
+    );
 
 const uiScrollArea = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -1518,9 +1571,7 @@ const uiThemeToggle = <Msg>(
       "data-slot": "theme-toggle",
       role: "group",
     })
-    .class(
-      cx("hairline bg-surface-2/60 inline-flex items-center rounded-full p-0.5", options.className),
-    )
+    .class(cx(segmentedListClass(false), options.className))
     .children(
       ...items.map((item) => {
         const active = options.preference === item.id;
@@ -1536,15 +1587,7 @@ const uiThemeToggle = <Msg>(
             "data-slot": "theme-toggle-item",
             title: item.label,
           })
-          .class(
-            cx(
-              "inline-flex cursor-pointer items-center justify-center gap-1 rounded-full text-ui-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus",
-              options.compact === true ? "size-6" : "h-6.5 px-2.5",
-              active
-                ? "bg-surface-3 text-foreground shadow-control"
-                : "text-ink-tertiary hover:text-ink-muted",
-            ),
-          )
+          .class(options.compact === true ? segmentedCompactItemClass : segmentedItemClass)
           .children(
             icon(h, item.iconNode, "size-3.5"),
             options.compact === true ? null : h.span.children(item.label),
@@ -1855,6 +1898,14 @@ const uiListFrame = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.
     )
     .children(...children);
 
+/**
+ * DESIGN.md, Empty states. `panel` (the default: an empty page, nothing
+ * selected in a split view) shows the illustration, then one `small` line at
+ * weight `450` in `--muted-foreground` `16px` below it, and the button `12px`
+ * below that; the description is kept for screen readers only. `list` (an
+ * empty or filtered list, a narrow pane) is text only: the line, the
+ * description as a `mini` note under it, and a ghost button `8px` below.
+ */
 const uiEmptyState = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
@@ -1862,34 +1913,51 @@ const uiEmptyState = <Msg, R = never>(
     readonly description?: string;
     readonly illustration?: View.Content<Msg, R>;
     readonly action?: View.Content<Msg, R>;
+    readonly variant?: "list" | "panel";
     readonly className?: string;
   },
-) =>
-  h.div
-    .attr("data-slot", "empty-state")
+) => {
+  const isList = options.variant === "list";
+  const lineClass = "max-w-80 text-ui leading-copy font-normal text-balance text-muted-foreground";
+  const hasIllustration = !isList && options.illustration !== undefined;
+
+  return h.div
+    .attrs({ "data-slot": "empty-state", "data-variant": isList ? "list" : "panel" })
     .class(
       cx(
-        "mx-auto flex min-h-0 w-full max-w-sm flex-1 flex-col items-center justify-center gap-2.5 px-6 py-16 text-center",
+        "mx-auto flex min-h-0 w-full flex-1 flex-col items-center justify-center px-6 text-center",
+        isList ? "py-8" : "py-16",
         options.className,
       ),
     )
     .children(
-      options.illustration !== undefined &&
+      hasIllustration &&
         h.div
           .attr("data-slot", "empty-state-illustration")
-          .class("mb-1 flex items-center justify-center")
+          .class("flex max-h-25 items-center justify-center")
           .children(options.illustration),
-      h.h2
-        .attr("data-slot", "empty-state-title")
-        .class("text-[15px] font-medium tracking-tight text-foreground")
-        .children(options.title),
+      isList
+        ? h.p.attr("data-slot", "empty-state-title").class(lineClass).children(options.title)
+        : h.h2
+            .attr("data-slot", "empty-state-title")
+            .class(cx(lineClass, hasIllustration && "mt-4"))
+            .children(options.title),
       options.description !== undefined &&
-        h.p
-          .class("max-w-xs text-ui leading-relaxed text-balance text-ink-tertiary")
-          .children(options.description),
+        (isList
+          ? h.p
+              .attr("data-slot", "empty-state-description")
+              .class("mt-1 max-w-80 text-ui-xs leading-copy text-balance text-muted-foreground")
+              .children(options.description)
+          : h.p
+              .attr("data-slot", "empty-state-description")
+              .class("sr-only")
+              .children(options.description)),
       options.action !== undefined &&
-        h.div.class("mt-2 flex flex-wrap justify-center gap-2").children(options.action),
+        h.div
+          .class(cx("flex flex-wrap justify-center gap-2", isList ? "mt-2" : "mt-3"))
+          .children(options.action),
     );
+};
 
 export {
   ariaKeyShortcutsOf,
@@ -1903,6 +1971,7 @@ export {
   textareaClasses,
   uiAlert,
   uiAvatar,
+  uiAvatarEmpty,
   uiBadge,
   uiButton,
   uiCard,
@@ -1948,6 +2017,7 @@ export {
   uiTableRow,
   uiTag,
   uiTagDot,
+  uiTagGroup,
   uiTextarea,
   uiThemeToggle,
 };

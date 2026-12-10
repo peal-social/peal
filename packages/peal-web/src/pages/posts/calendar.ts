@@ -227,6 +227,7 @@ export const renderPostsCalendar = <Msg>(
           );
         },
         value: [calendarView],
+        variant: "pill",
       }),
       uiButton(h, {
         onPress: options.onToday,

@@ -410,7 +410,7 @@ export const BlogChannelPage = Html.component({
             align: "end",
             className: "w-72 p-3",
             content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.grouping")),
@@ -426,7 +426,6 @@ export const BlogChannelPage = Html.component({
                       groupBy: values[0] === "status" ? "status" : "none",
                     }),
                   value: [model.groupBy],
-                  variant: "pill",
                 }),
               ),
               h.div.class("flex flex-col gap-1.5").children(

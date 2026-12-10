@@ -251,7 +251,7 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
 
         // Switching tabs resets stale selection/activeKey so x, Shift+J, and o act on the visible draft row.
         scene
-          .click(HtmlLocator.role("tab", { name: "Drafts" }))
+          .click(HtmlLocator.role("link", { name: "Drafts" }))
           .loaded("posts", [{ cursor: null, entries: [samplePosts[0]] }] as never)
           .expect(rows)
           .toHaveCount(1)

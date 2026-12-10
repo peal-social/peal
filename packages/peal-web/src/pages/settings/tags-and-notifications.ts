@@ -274,7 +274,7 @@ const TagCardRow = Html.component({
               }).children(tr.t("TwoStep.cancel")),
             )
         : h.div.class("flex items-center justify-between gap-3").children(
-            uiTag(h, name, validTagColour(colour)),
+            uiTag(h, { colour: validTagColour(colour), label: name }),
             h.div.class("flex items-center gap-1.5").children(
               uiButton(h, {
                 ariaLabel: tr.t("Tags.edit"),

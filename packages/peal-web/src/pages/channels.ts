@@ -19,10 +19,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import {
-  emptyChannelsIllustration,
-  emptySearchIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyChannelsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiDialog, uiPopover } from "peal-ui/effect/overlays";
 import {
@@ -659,9 +656,9 @@ export const ChannelsPage = Html.component({
         right: [
           uiPopover(h, {
             align: "end",
-            className: "w-76 p-3",
+            className: "w-84 p-3",
             content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.grouping")),
@@ -677,7 +674,6 @@ export const ChannelsPage = Html.component({
                       groupBy: values[0] === "status" ? "status" : "none",
                     }),
                   value: [model.groupBy],
-                  variant: "pill",
                 }),
               ),
               h.div.class("flex flex-col gap-1.5").children(
@@ -698,7 +694,7 @@ export const ChannelsPage = Html.component({
                   ),
                 ),
               ),
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.ordering")),
@@ -722,7 +718,6 @@ export const ChannelsPage = Html.component({
                       direction: values[0] === "desc" ? "desc" : "asc",
                     }),
                   value: [model.direction],
-                  variant: "pill",
                 }),
               ),
             ),
@@ -904,14 +899,12 @@ export const ChannelsPage = Html.component({
                           ...(hasChipFilters
                             ? {
                                 action: uiButton(h, {
-                                  className: "rounded-full",
                                   onPress: ChannelsMsg.ClearedFilters(),
-                                  size: "sm",
-                                  variant: "outline",
+                                  variant: "ghost",
                                 }).children(tr.t("Lists.clear")),
                               }
                             : {}),
-                          illustration: emptySearchIllustration(h),
+                          variant: "list" as const,
                         }),
                     description:
                       allChannels.length === 0
@@ -1569,8 +1562,8 @@ export const NewChannelPage = Html.component({
       visible.length === 0
         ? uiEmptyState(h, {
             description: tr.t("ChannelsPage.catalogue.noMatchHint"),
-            illustration: emptySearchIllustration(h),
             title: tr.t("ChannelsPage.catalogue.noMatchTitle"),
+            variant: "list",
           })
         : h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
             ...visible.map((p) => {

@@ -27,6 +27,12 @@ import { icon } from "./icon";
 import { uiCommand } from "./overlays/command";
 import type { CommandItem, CommandSubpage } from "./overlays/command";
 import { ariaKeyShortcutsOf, buttonClasses, inputClasses, uiKbdSequence } from "./primitives";
+import {
+  segmentedItemClass,
+  segmentedListClass,
+  viewTabClass,
+  viewTabListClass,
+} from "./primitives/toggle";
 
 // ---------------------------------------------------------------------------
 // Dialog & AlertDialog
@@ -1418,12 +1424,20 @@ const uiCombobox = <Msg>(
 /**
  * Styled horizontal tabs built over `effect/ui/kit`'s `Tabs` (`h-8` = `32px`).
  */
+/**
+ * In-place tab panels on the kit's `Tabs` (`role="tablist"`, roving focus,
+ * `aria-selected`). `default` draws the tabs as view tabs, separate pills;
+ * `segmented` as a full-width segmented control; `line` as underlined tabs.
+ * A switcher that changes the route or a filter is a row of links with
+ * `aria-current` instead (`uiViewTabs`).
+ */
 const uiTabs = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
     readonly value: string;
-    readonly variant?: "default" | "line";
+    readonly variant?: "default" | "line" | "segmented";
+    readonly ariaLabel?: string;
     readonly tabs: readonly {
       readonly value: string;
       readonly label: string;
@@ -1456,14 +1470,20 @@ const uiTabs = <Msg, R = never>(
           tabs
             .list(
               h.div
-                .attrs({ "data-slot": "tabs-list", "data-variant": variant })
+                .attrs({
+                  ...(options.ariaLabel !== undefined ? { "aria-label": options.ariaLabel } : {}),
+                  "data-slot": "tabs-list",
+                  "data-variant": variant,
+                })
                 .class(
-                  cx(
-                    "group/tabs-list text-muted-foreground inline-flex h-8 w-fit max-w-full items-center justify-start overflow-x-auto sm:justify-center",
-                    variant === "line"
-                      ? "hairline-b gap-1 rounded-none bg-transparent p-0"
-                      : "rounded-lg bg-surface-2/60 p-[3px]",
-                  ),
+                  variant === "line"
+                    ? "group/tabs-list hairline-b inline-flex h-8 w-fit max-w-full items-center justify-start gap-1 overflow-x-auto"
+                    : variant === "segmented"
+                      ? cx("group/tabs-list", segmentedListClass(true))
+                      : cx(
+                          "group/tabs-list w-fit max-w-full overflow-x-auto p-px",
+                          viewTabListClass,
+                        ),
                 ),
             )
             .children(
@@ -1473,12 +1493,11 @@ const uiTabs = <Msg, R = never>(
                     element: h.button
                       .attr("data-slot", "tabs-trigger")
                       .class(
-                        cx(
-                          "text-muted-foreground hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus relative inline-flex h-[calc(100%-1px)] flex-1 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-0.5 text-ui font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50",
-                          variant === "line"
-                            ? "rounded-none border-b-2 border-b-transparent data-[active]:border-b-brand data-[active]:text-foreground"
-                            : "rounded-md data-[active]:bg-surface-3 data-[active]:text-foreground data-[active]:shadow-control",
-                        ),
+                        variant === "line"
+                          ? "relative inline-flex h-[calc(100%-1px)] cursor-pointer items-center justify-center gap-1.5 rounded-none border-b-2 border-b-transparent px-2.5 py-0.5 text-ui font-medium whitespace-nowrap text-muted-foreground outline-none transition-[color,border-color] duration-(--speed-control-fade) ease-control hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[active]:border-b-brand data-[active]:text-foreground"
+                          : variant === "segmented"
+                            ? segmentedItemClass
+                            : viewTabClass,
                       ),
                     value: t.value,
                   })
@@ -1486,7 +1505,7 @@ const uiTabs = <Msg, R = never>(
                     t.label,
                     t.count !== undefined &&
                       h.span
-                        .class("text-[11px] text-muted-foreground tabular-nums")
+                        .class("text-micro font-normal text-muted-foreground tabular-nums")
                         .children(String(t.count)),
                   ),
               ),

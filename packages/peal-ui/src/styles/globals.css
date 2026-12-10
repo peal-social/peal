@@ -143,8 +143,7 @@
      panel, toasts, lists, tables, dialogs), and 16 px (`rounded-frame`) for
      product showcase frames. The semantic radii name their use: row
      highlights and group headers (8 px), overlays (12 px), keycaps (3 px),
-     and the post composer dialog (21 px), a target of the dialogs pull
-     request. */
+     the post composer dialog (21 px), and the segmented control (5 px). */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -157,6 +156,7 @@
   --radius-highlight: var(--radius-highlight);
   --radius-overlay: var(--radius-overlay);
   --radius-composer: var(--radius-composer);
+  --radius-segmented: var(--radius-segmented);
 }
 
 /* A toast's time left (DESIGN.md, "Toasts and undo"): its bar is covered
@@ -835,6 +835,7 @@
   [data-slot="select-trigger"],
   [data-slot="combobox-input"],
   [data-slot="tabs-trigger"],
+  [data-slot="view-tab"],
   [data-slot="sidebar-item"],
   [data-slot="dropdown-menu-trigger"],
   [data-slot="dropdown-menu-item"],

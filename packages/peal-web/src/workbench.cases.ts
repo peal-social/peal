@@ -1,5 +1,6 @@
 import { DateTime, Effect, Layer, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
+import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
@@ -8,6 +9,7 @@ import {
   ArrowUpRight,
   Bell,
   Calendar as CalendarIcon,
+  Box,
   Copy,
   HelpCircle,
   Inbox,
@@ -114,7 +116,9 @@ import {
   uiTableHead,
   uiTableHeader,
   uiTableRow,
+  uiAvatarEmpty,
   uiTag,
+  uiTagGroup,
   uiTextarea,
   uiThemeToggle,
 } from "peal-ui/effect/primitives";
@@ -138,7 +142,7 @@ import {
   uiWorkspaceSwitcher,
 } from "peal-ui/effect/workspace/sidebar";
 import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
@@ -902,6 +906,8 @@ export const PrimitivesWorkbenchCases = Case.make(PrimitivesWorkbench, {
 
 const DataDisplayMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
+  ChangedSegment: { value: Schema.Array(Schema.String) },
+  ChangedView: { value: Schema.String },
   ChangedRole: { value: Schema.String },
   ClearedSelection: {},
   ClosedRole: {},
@@ -912,6 +918,8 @@ const DataDisplayMsg = UiSchema.TaggedEnum({
 
 const DataDisplayModel = Schema.Struct({
   chipVisible: Schema.Boolean,
+  segment: Schema.Array(Schema.String),
+  view: Schema.String,
   digest: Schema.Boolean,
   fullName: Schema.String,
   role: Schema.String,
@@ -924,7 +932,7 @@ export const DataDisplayWorkbench = Html.component({
   model: DataDisplayModel,
   name: "DataDisplayWorkbench",
   props: Schema.Struct({
-    section: Schema.optionalKey(Schema.Literals(["all", "emptyState", "settings"])),
+    section: Schema.optionalKey(Schema.Literals(["all", "emptyState", "settings", "tabsPills"])),
   }),
 }).make({
   init: () => ({
@@ -933,10 +941,14 @@ export const DataDisplayWorkbench = Html.component({
     fullName: "Alex Mercer",
     role: "editor",
     roleOpen: false,
+    segment: ["list"],
     selectedCount: 2,
+    view: "all",
   }),
   update: {
     ChangedName: ($, { value }) => $.evolve({ fullName: value }),
+    ChangedSegment: ($, { value }) => $.evolve({ segment: value }),
+    ChangedView: ($, { value }) => $.evolve({ view: value }),
     ChangedRole: ($, { value }) => $.evolve({ role: value, roleOpen: false }),
     ClearedSelection: ($) => $.evolve({ selectedCount: 0 }),
     ClosedRole: ($) => $.evolve({ roleOpen: false }),
@@ -1097,6 +1109,253 @@ export const DataDisplayWorkbench = Html.component({
       );
     }
 
+    if (mode === "tabsPills") {
+      // Tabs, segmented controls, tag pills, avatars and empty states in
+      // every state DESIGN.md names; hover and focus come from the pointer
+      // and Tab.
+      const panel = (
+        title: string,
+        ...children: readonly View.Input<typeof DataDisplayMsg.Type>[]
+      ) =>
+        h.section
+          .class("hairline flex flex-col gap-3 rounded-card bg-card p-4")
+          .children(h.h2.class("text-ui font-medium text-foreground").children(title), ...children);
+      const avatarImage =
+        "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><rect width='18' height='18' fill='%23415eee'/><circle cx='9' cy='7' r='3' fill='%23ffffff'/><rect x='3' y='11' width='12' height='7' rx='3.5' fill='%23ffffff'/></svg>";
+
+      return h.div
+        .attr("data-slot", "workbench-tabs-pills")
+        .class("grid min-h-dvh grid-cols-1 gap-4 bg-canvas p-4 text-foreground lg:grid-cols-2")
+        .children(
+          panel(
+            "View tabs (links, aria-current)",
+            uiViewBar(h, {
+              left: uiViewTabs(h, {
+                ariaLabel: "Post views",
+                tabs: ["all", "drafts", "scheduled", "approvals"].map((value) => ({
+                  current: model.view === value,
+                  href: `#${value}`,
+                  key: value,
+                  label: value === "all" ? "Posts" : value[0]?.toUpperCase() + value.slice(1),
+                  onSelect: DataDisplayMsg.ChangedView({ value }),
+                })),
+              }),
+            }),
+          ),
+          panel(
+            "Tabs (in-place panels, kit Tabs)",
+            uiTabs(h, {
+              ariaLabel: "Inbox lists",
+              key: "wb-tp-tabs",
+              onChange: (value) => DataDisplayMsg.ChangedView({ value }),
+              panel: (active) => h.p.class("text-ui text-ink-muted").children(`Panel: ${active}`),
+              tabs: [
+                { count: 3, label: "Comments", value: "all" },
+                { label: "Reviews", value: "drafts" },
+                { disabled: true, label: "Messages", value: "scheduled" },
+              ],
+              value: model.view,
+            }),
+            uiTabs(h, {
+              ariaLabel: "Segmented tabs",
+              key: "wb-tp-tabs-seg",
+              onChange: (value) => DataDisplayMsg.ChangedView({ value }),
+              panel: (active) => h.p.class("text-ui text-ink-muted").children(`Panel: ${active}`),
+              tabs: [
+                { label: "Posts", value: "all" },
+                { label: "Drafts", value: "drafts" },
+              ],
+              value: model.view,
+              variant: "segmented",
+            }),
+          ),
+          panel(
+            "Segmented control (popover width)",
+            h.div
+              .class(
+                "flex w-76 flex-col gap-3 rounded-overlay border border-hairline bg-popover p-4",
+              )
+              .children(
+                uiToggleGroup(h, {
+                  ariaLabel: "Two items",
+                  items: [
+                    { icon: LayoutList, label: "List", value: "list" },
+                    { icon: CalendarIcon, label: "Calendar", value: "calendar" },
+                  ],
+                  key: "wb-tp-seg-2",
+                  onChange: (value) => DataDisplayMsg.ChangedSegment({ value: [...value] }),
+                  value: model.segment,
+                }),
+                uiToggleGroup(h, {
+                  ariaLabel: "Three items",
+                  items: [
+                    { label: "List", value: "list" },
+                    { label: "Board", value: "board" },
+                    { label: "Calendar", value: "calendar" },
+                  ],
+                  key: "wb-tp-seg-3",
+                  onChange: (value) => DataDisplayMsg.ChangedSegment({ value: [...value] }),
+                  value: model.segment,
+                }),
+                uiToggleGroup(h, {
+                  ariaLabel: "Four items, one disabled",
+                  items: [
+                    { label: "Day", value: "day" },
+                    { label: "Week", value: "week" },
+                    { label: "Month", value: "list" },
+                    { disabled: true, label: "Year", value: "year" },
+                  ],
+                  key: "wb-tp-seg-4",
+                  onChange: (value) => DataDisplayMsg.ChangedSegment({ value: [...value] }),
+                  value: model.segment,
+                }),
+                uiToggleGroup(h, {
+                  ariaLabel: "Disabled group",
+                  disabled: true,
+                  items: [
+                    { label: "List", value: "list" },
+                    { label: "Board", value: "board" },
+                  ],
+                  key: "wb-tp-seg-off",
+                  onChange: (value) => DataDisplayMsg.ChangedSegment({ value: [...value] }),
+                  value: model.segment,
+                }),
+              ),
+            h.div.class("flex flex-wrap items-center gap-3").children(
+              uiThemeToggle(h, {
+                onChange: () => DataDisplayMsg.ClearedSelection(),
+                preference: "light",
+              }),
+              uiThemeToggle(h, {
+                compact: true,
+                onChange: () => DataDisplayMsg.ClearedSelection(),
+                preference: "dark",
+              }),
+            ),
+          ),
+          panel(
+            "Tag pills",
+            h.div.class("flex flex-wrap items-center gap-1.5").children(
+              uiTag(h, { colour: "blue", label: "Product launch" }),
+              uiTag(h, { colour: "green", label: "Approved" }),
+              uiTag(h, { icon: Box, label: "Spring campaign" }),
+              uiTag(h, { icon: CalendarIcon, label: "Dec 24" }),
+              uiTag(h, {
+                colour: "purple",
+                label: "A very long label that truncates at one hundred and sixty pixels",
+              }),
+            ),
+            uiDataList(h, {
+              ariaLabel: "Rows with labels",
+              children: [
+                uiDataRow(h, {
+                  identifier: "PST-12",
+                  rowKey: "wb-tp-row-1",
+                  timestamp: "Dec 24",
+                  title: "Spring collection teaser",
+                  tone: "brand",
+                  trailing: [
+                    uiTagGroup(h, [
+                      uiTag(h, { colour: "blue", label: "Product launch" }),
+                      uiTag(h, { icon: Box, label: "Spring campaign" }),
+                    ]),
+                    uiAvatar(h, {
+                      alt: "Alex Mercer",
+                      fallback: "AM",
+                      key: "wb-tp-row-av",
+                      size: "xs",
+                    }),
+                  ],
+                }),
+                uiDataRow(h, {
+                  identifier: "PST-13",
+                  rowKey: "wb-tp-row-2",
+                  timestamp: "Dec 26",
+                  title: "Holiday hours",
+                  tone: "neutral",
+                  trailing: [
+                    uiTagGroup(h, [uiTag(h, { colour: "amber", label: "Editorial" })]),
+                    uiAvatarEmpty(h, { label: "No one assigned" }),
+                  ],
+                }),
+              ],
+            }),
+          ),
+          panel(
+            "Avatars",
+            h.div.class("flex flex-wrap items-center gap-3").children(
+              uiAvatar(h, {
+                alt: "Sam Rivera",
+                fallback: "SR",
+                key: "wb-tp-av-img",
+                size: "xs",
+                src: avatarImage,
+              }),
+              uiAvatar(h, {
+                alt: "Sam Rivera",
+                fallback: "SR",
+                key: "wb-tp-av-img-md",
+                size: "md",
+                src: avatarImage,
+              }),
+              uiAvatar(h, { alt: "Alex Mercer", fallback: "AM", key: "wb-tp-av-xs", size: "xs" }),
+              uiAvatar(h, { alt: "Alex Mercer", fallback: "AM", key: "wb-tp-av-sm", size: "sm" }),
+              uiAvatar(h, { alt: "Alex Mercer", fallback: "AM", key: "wb-tp-av-md", size: "md" }),
+              uiAvatar(h, { alt: "Alex Mercer", fallback: "AM", key: "wb-tp-av-lg", size: "lg" }),
+              uiAvatarEmpty(h, { label: "No one assigned" }),
+            ),
+          ),
+          panel(
+            "Empty states",
+            h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+              h.div
+                .class("hairline rounded-card w-80")
+                .children(uiEmptyState(h, { title: "No comments", variant: "list" })),
+              h.div.class("hairline rounded-card w-80").children(
+                uiEmptyState(h, {
+                  action: uiButton(h, { variant: "ghost" }).children("Clear filters"),
+                  description: "Try another channel or clear the search.",
+                  title: "No comment matches these filters",
+                  variant: "list",
+                }),
+              ),
+              h.div.class("hairline rounded-card").children(
+                uiEmptyState(h, {
+                  description: "Choose a comment, a review or a conversation in the list.",
+                  illustration: emptyInboxIllustration(h),
+                  title: "Nothing open",
+                }),
+              ),
+              h.div.class("hairline rounded-card").children(
+                uiEmptyState(h, {
+                  action: uiButton(h, { size: "sm", variant: "brand" }).children("New post"),
+                  description: "Draft or schedule your first post across channels.",
+                  illustration: emptyPostsIllustration(h),
+                  title: "No posts yet",
+                }),
+              ),
+              h.div.class("hairline rounded-card").children(
+                uiEmptyState(h, {
+                  action: uiButton(h, { size: "sm", variant: "brand" }).children(
+                    "Connecter un compte",
+                  ),
+                  description: "Vous vous connectez sur la plateforme, puis revenez ici.",
+                  illustration: emptyChannelsIllustration(h),
+                  title: "Aucun compte n'est encore connecté à cet espace de travail.",
+                }),
+              ),
+              h.div.class("hairline rounded-card w-80").children(
+                uiEmptyState(h, {
+                  action: uiButton(h, { variant: "ghost" }).children("Effacer les filtres"),
+                  title: "Aucun commentaire ne correspond à ces filtres de recherche",
+                  variant: "list",
+                }),
+              ),
+            ),
+          ),
+        );
+    }
+
     if (mode === "emptyState") {
       return h.div
         .class(
@@ -1228,9 +1487,9 @@ export const DataDisplayWorkbench = Html.component({
             uiBadge(h, "Warning", "warning"),
             uiBadge(h, "Destructive", "destructive"),
             uiBadge(h, "Unconfirmed", "unconfirmed"),
-            uiTag(h, "Product launch", "blue"),
-            uiTag(h, "Editorial", "purple"),
-            uiTag(h, "Approved", "green"),
+            uiTag(h, { colour: "blue", label: "Product launch" }),
+            uiTag(h, { colour: "purple", label: "Editorial" }),
+            uiTag(h, { colour: "green", label: "Approved" }),
             uiStatusDot(h, "brand", { ariaLabel: "Scheduled" }),
             uiStatusDot(h, "success", { ariaLabel: "Published" }),
             uiKbd(h, "Tab"),
@@ -1421,6 +1680,18 @@ export const DataDisplayWorkbenchCases = Case.make(DataDisplayWorkbench, {
     layer: WorkbenchServicesLayer,
     messages: [DataDisplayMsg.OpenedRole()],
     props: { section: "settings" },
+  },
+  tabsPills: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "tabsPills" },
+  },
+  tabsPillsSelected: {
+    layer: WorkbenchServicesLayer,
+    messages: [
+      DataDisplayMsg.ChangedView({ value: "drafts" }),
+      DataDisplayMsg.ChangedSegment({ value: ["calendar"] }),
+    ],
+    props: { section: "tabsPills" },
   },
 });
 

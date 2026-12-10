@@ -35,10 +35,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import {
-  emptyPostsIllustration,
-  emptySearchIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyPostsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   clearSelection,
@@ -86,7 +83,7 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -1348,49 +1345,40 @@ export const PostsPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          h.div
-            .attrs({
-              "aria-label": tr.t("Posts.List.views"),
-              "data-slot": "posts-view-tabs",
-              role: "tablist",
-            })
-            .class("inline-flex items-center gap-0.5 rounded-full bg-surface-2/70 p-0.5")
-            .children(
-              ...(
-                [
-                  { label: tr.t("Posts.List.title"), value: "all" },
-                  { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
-                  { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
-                  { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
-                ] as const
-              ).map((item) => {
-                const selected = model.tab === item.value && model.statusFilter === "";
-                const matchingCmd = postFilterCommands.find(
-                  (cmd) =>
-                    postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
-                );
-                const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
-                const filterUrl =
-                  matchingCmd === undefined ? undefined : postFilterHref(ws, matchingCmd);
+          uiViewTabs(h, {
+            ariaLabel: tr.t("Posts.List.views"),
+            className: "shrink-0",
+            tabs: (
+              [
+                { label: tr.t("Posts.List.title"), value: "all" },
+                { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
+                { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
+                { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
+              ] as const
+            ).map((item) => {
+              const matchingCmd = postFilterCommands.find(
+                (cmd) =>
+                  postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
+              );
+              const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
 
-                return uiButton(h, {
-                  className: selected
-                    ? "bg-surface-3 text-foreground shadow-control"
-                    : "text-ink-tertiary hover:text-foreground",
-                  onPress: PostsListMsg.ChangedTab({ tab: item.value }),
-                  size: "xs",
-                  ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
-                  variant: "ghost",
-                })
-                  .key(item.value)
-                  .attrs({
-                    ...(filterUrl !== undefined ? { "data-filter-href": filterUrl } : {}),
-                    "aria-selected": selected ? "true" : "false",
-                    role: "tab",
-                  })
-                  .children(item.label);
-              }),
-            ),
+              // A link to the view's own address (opened in a new tab with a
+              // modifier); a plain click filters the list in place, keeping
+              // its layout, grouping and ordering.
+              return {
+                attrs: { "data-view": item.value },
+                current: model.tab === item.value && model.statusFilter === "",
+                href: localizePath(
+                  matchingCmd === undefined ? `/${ws}/posts` : postFilterHref(ws, matchingCmd),
+                  h.props.locale,
+                ),
+                key: item.value,
+                label: item.label,
+                onSelect: PostsListMsg.ChangedTab({ tab: item.value }),
+                ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
+              };
+            }),
+          }),
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
             className: "w-40 shrink-0",
@@ -1528,9 +1516,9 @@ export const PostsPage = Html.component({
         right: [
           uiPopover(h, {
             align: "end",
-            className: "w-76 p-3",
+            className: "w-84 p-3",
             content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.layout")),
@@ -1546,11 +1534,10 @@ export const PostsPage = Html.component({
                       layout: values[0] === "calendar" ? "calendar" : "list",
                     }),
                   value: [model.layout],
-                  variant: "pill",
                 }),
               ),
               model.layout === "list" &&
-                h.div.class("flex items-center justify-between gap-2").children(
+                h.div.class("flex flex-col gap-1.5").children(
                   h.span
                     .class("text-ui-xs font-medium text-ink-tertiary")
                     .children(tr.t("Lists.grouping")),
@@ -1566,12 +1553,11 @@ export const PostsPage = Html.component({
                         groupBy: values[0] === "none" ? "none" : "status",
                       }),
                     value: [model.groupBy],
-                    variant: "pill",
                   }),
                 ),
               model.layout === "list" &&
                 h.div.class("flex flex-col gap-2").children(
-                  h.div.class("flex items-center justify-between gap-2").children(
+                  h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-ui-xs font-medium text-ink-tertiary")
                       .children(tr.t("Lists.ordering")),
@@ -1595,10 +1581,9 @@ export const PostsPage = Html.component({
                         return PostsListMsg.ChangedSort({ sort: nextSort });
                       },
                       value: [sortByTime ? "scheduled" : "created"],
-                      variant: "pill",
                     }),
                   ),
-                  h.div.class("flex items-center justify-between gap-2").children(
+                  h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-ui-xs font-medium text-ink-tertiary")
                       .children(tr.t("Posts.List.sort")),
@@ -1630,7 +1615,6 @@ export const PostsPage = Html.component({
                         return PostsListMsg.ChangedSort({ sort: nextSort });
                       },
                       value: [sortDirection],
-                      variant: "pill",
                     }),
                   ),
                   sortByTime &&
@@ -1810,14 +1794,12 @@ export const PostsPage = Html.component({
               hasExtraFilter
                 ? uiEmptyState(h, {
                     action: uiButton(h, {
-                      className: "rounded-full",
                       onPress: PostsListMsg.ClearedFilters(),
-                      size: "sm",
-                      variant: "outline",
+                      variant: "ghost",
                     }).children(tr.t("Posts.List.clearFilters")),
                     description: tr.t("Posts.List.filteredEmpty"),
-                    illustration: emptySearchIllustration(h),
                     title: tr.t("Posts.List.filteredEmptyTitle"),
+                    variant: "list",
                   })
                 : uiEmptyState(h, {
                     action: uiLinkButton(h, {
