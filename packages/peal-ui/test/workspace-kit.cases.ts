@@ -30,6 +30,7 @@ import { uiViewBar } from "../src/effect/workspace/view-bar";
 
 export const WorkspaceKitMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
+  ChangedShortcutsQuery: { query: Schema.String },
   ChangedLayout: { value: Schema.Array(Schema.String) },
   ClosedAccountMenu: {},
   ClosedCommand: {},
@@ -64,6 +65,7 @@ export const WorkspaceKitModel = Schema.Struct({
   sectionOpen: Schema.Boolean,
   selection: ListSelectionState,
   shortcutsOpen: Schema.Boolean,
+  shortcutsQuery: Schema.String,
   switcherOpen: Schema.Boolean,
 });
 
@@ -122,17 +124,19 @@ export const WorkspaceKitShowcase = Html.component({
     sectionOpen: true,
     selection: { ...initialListSelection, activeKey: "pst-104" },
     shortcutsOpen: false,
+    shortcutsQuery: "",
     switcherOpen: false,
   }),
   update: {
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
+    ChangedShortcutsQuery: ($, { query }) => $.evolve({ shortcutsQuery: query }),
     ChangedLayout: ($, { value }) =>
       $.evolve({ layout: value.length > 0 ? [...value] : $.model.layout }),
     ClosedAccountMenu: ($) => $.evolve({ accountOpen: false }),
     ClosedCommand: ($) => $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     ClosedInspector: ($) => $.evolve({ inspectorKey: null }),
     ClosedMobile: ($) => $.evolve({ mobileOpen: false }),
-    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false, shortcutsQuery: "" }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     MovedRowDown: ($) => $.evolve({ selection: (sel) => moveCursor(sel, demoKeys, "next") }),
     OpenedAccountMenu: ($) => $.evolve({ accountOpen: true }),
@@ -313,9 +317,13 @@ export const WorkspaceKitShowcase = Html.component({
               title: "General",
             },
           ],
+          emptyText: "No shortcut matches.",
           key: "demo-shortcuts",
           onClose: () => WorkspaceKitMsg.ClosedShortcuts(),
+          onQueryChange: (query) => WorkspaceKitMsg.ChangedShortcutsQuery({ query }),
           open: model.shortcutsOpen,
+          query: model.shortcutsQuery,
+          searchLabel: "Search shortcuts",
           title: "Keyboard shortcuts",
         }),
       ],

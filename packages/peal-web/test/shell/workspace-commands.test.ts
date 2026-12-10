@@ -55,6 +55,13 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
       workspaceId: "ws-studio",
     });
 
+    // `?` opens the command menu's Help page; ⌘/ (and ⌘⇧/ on a keyboard
+    // where / is shifted) the shortcut sheet.
+    expect(ownerBindings.some((b) => b.id === "help" && b.keys.join(" ") === "?")).toBe(true);
+    expect(ownerBindings.filter((b) => b.id === "shortcuts").every((b) => b.mod === true)).toBe(
+      true,
+    );
+
     expect(viewerBindings.some((b) => b.id === "new-post")).toBe(false);
     expect(viewerBindings.some((b) => b.id === "agent")).toBe(false);
 
@@ -104,6 +111,36 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
         workspaceId: "ws-studio",
         workspaces: [],
       });
+      const help = workspaceCommandItems({
+        canContactSupport: true,
+        canCreate: true,
+        permissions: viewerPerms,
+        subpage: "help",
+        tr,
+        workspaceId: "ws-studio",
+        workspaces: [],
+      });
+      expect(help.map((i) => i.id)).toEqual([
+        "action:shortcuts",
+        "external:docs",
+        "action:support",
+        "external:changelog",
+        "external:status",
+      ]);
+      expect(help[0]?.shortcut).toEqual(["⌘", "/"]);
+      expect(root.some((i) => i.id === "sub:help" && i.shortcut?.join("") === "?")).toBe(true);
+
+      // No support chat to open (none set up, or someone is impersonating): no Contact support.
+      const helpWithoutSupport = workspaceCommandItems({
+        canCreate: false,
+        permissions: viewerPerms,
+        subpage: "help",
+        tr,
+        workspaceId: "ws-studio",
+        workspaces: [],
+      });
+      expect(helpWithoutSupport.some((i) => i.id === "action:support")).toBe(false);
+
       expect(postFilters).toHaveLength(6);
       expect(postFilters.every((i) => i.id.startsWith("nav:/ws-studio/posts?"))).toBe(true);
     }

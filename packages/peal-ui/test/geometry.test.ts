@@ -7,6 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   avatarPx,
   commandPalettePx,
+  commandScopeChipPx,
   controlHeightsPx,
   dialogPx,
   emptyStatePx,
@@ -22,6 +23,7 @@ import {
   segmentedPx,
   selectPx,
   settingsPx,
+  shortcutSheetPx,
   springEasingParams,
   springLinear,
   tagPillPx,
@@ -173,6 +175,62 @@ describe("workspace geometry and motion tokens", () => {
     // A one-line toast: its padding and a line as tall as its 16px icon, and the border.
     expect(toastPx.padding * 2 + toastPx.icon + 2).toBe(toastPx.minHeight);
     expect(toastPx.radius).toBe(radiiPx.overlay);
+  });
+
+  it("keeps the keyboard shortcuts sheet and the palette's scope chip in lockstep with tokens.css, their source and DESIGN.md", () => {
+    const sheet = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/keyboard/shortcut-sheet.ts"),
+      "utf-8",
+    );
+    const command = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/overlays/command.ts"),
+      "utf-8",
+    );
+    const primitives = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/primitives.ts"),
+      "utf-8",
+    );
+    // Tailwind's spacing step is 4px.
+    const step = (px: number) => `${px / 4}`;
+    const { search } = shortcutSheetPx;
+
+    expect(tokensCss).toContain(`--shortcut-sheet-width: ${shortcutSheetPx.width}px;`);
+    expect(tokensCss).toContain(`--shortcut-sheet-inset: ${shortcutSheetPx.inset}px;`);
+    expect(tokensCss).toContain("--shortcut-sheet-drawer-max-height: 85dvh;");
+    expect(sheet).toContain("max-h-(--shortcut-sheet-drawer-max-height)");
+    expect(sheet).toContain("sm:w-(--shortcut-sheet-width)");
+    expect(sheet).toContain("sm:p-(--shortcut-sheet-inset)");
+    expect(sheet).toContain(
+      `px-${step(shortcutSheetPx.paddingX)} pt-${step(shortcutSheetPx.paddingY)}`,
+    );
+    expect(sheet).toContain(`pb-${step(shortcutSheetPx.paddingY)}`);
+    expect(sheet).toContain(`gap-${step(shortcutSheetPx.searchGap)}`);
+    expect(sheet).toContain(`.class("pt-${step(shortcutSheetPx.sectionGap)}")`);
+    expect(sheet).toContain(`h-${step(shortcutSheetPx.headingToRow)} text-ui font-medium`);
+    expect(sheet).toContain(`h-${step(shortcutSheetPx.row)} items-center`);
+    // The close button is the 28px icon-sm, centred on the title's 23px line.
+    expect(controlHeightsPx.toolbar).toBe(shortcutSheetPx.close);
+    expect(sheet).toContain(
+      `top-[${shortcutSheetPx.paddingY + (dialogPx.title.lineHeight - shortcutSheetPx.close) / 2}px]`,
+    );
+    expect(primitives).toContain(
+      `h-${step(search.height)} w-full min-w-0 rounded-full py-${step(search.paddingY)} pr-${step(search.paddingEnd)} pl-${step(search.paddingStart)}`,
+    );
+    expect(command).toContain(
+      `h-${step(commandScopeChipPx.height)} shrink-0 items-center rounded-full bg-control-pressed px-${step(commandScopeChipPx.paddingX)}`,
+    );
+
+    expect(designDoc).toContain(
+      `\`${shortcutSheetPx.width}px\` wide (\`--shortcut-sheet-width\`), \`${shortcutSheetPx.inset}px\` from the viewport's top, end and bottom (\`--shortcut-sheet-inset\`)`,
+    );
+    expect(designDoc).toContain(`padded \`${shortcutSheetPx.paddingX}px\` on each side`);
+    expect(designDoc).toContain(`one row each \`${shortcutSheetPx.row}px\` tall`);
+    expect(designDoc).toContain(
+      `a \`${search.height}px\` pill, padding \`${search.paddingY}px ${search.paddingEnd}px ${search.paddingY}px ${search.paddingStart}px\`, its \`${search.icon}px\` icon`,
+    );
+    expect(designDoc).toContain(
+      `a \`${commandScopeChipPx.height}px\` pill (\`commandScopeChipPx\`), padding \`0 ${commandScopeChipPx.paddingX}px\``,
+    );
   });
 
   it("fits the switch thumb and its travel inside the track", () => {

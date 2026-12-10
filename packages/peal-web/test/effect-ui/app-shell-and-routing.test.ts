@@ -201,7 +201,7 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
   );
 
   it.effect(
-    "WorkspaceArea opens Command Palette on Cmd+K, Shortcut Sheet on ?, and lists workspaces in switcher",
+    "WorkspaceArea opens Command Palette on Cmd+K, its Help page on ?, and lists workspaces in switcher",
     () =>
       Effect.gen(function* () {
         const tr = createTranslator("en");
@@ -280,13 +280,26 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
           yield* play.press("k", { ctrl: true });
           yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
 
-          // `?` opens the Keyboard Shortcut Sheet dialog with workspace groups.
+          // `?` opens the Command Palette on its Help page, named by its scope chip.
           yield* play.press("?", { shift: true });
-          yield* play.expect(HtmlLocator.role("dialog")).toExist();
           yield* play
-            .expect(
-              Locator.inside(HtmlLocator.role("dialog"), Locator.text(tr.t("Shortcuts.title"))),
-            )
+            .expect(HtmlLocator.role("button", { name: tr.t("CommandMenu.groups.help") }))
+            .toExist();
+          yield* play.expect(Locator.text(tr.t("CommandMenu.help.status"))).toExist();
+
+          // Keyboard shortcuts on the Help page opens the sheet in its place.
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("listbox"),
+              Locator.text(tr.t("CommandMenu.shortcuts")),
+            ),
+          );
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Shortcuts.title") }))
+            .toExist();
+          yield* play.expect(Locator.text(tr.t("CommandMenu.help.status"))).toBeAbsent();
+          yield* play
+            .expect(HtmlLocator.role("searchbox", { name: tr.t("Shortcuts.search") }))
             .toExist();
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Shortcuts.close") }));
           yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();

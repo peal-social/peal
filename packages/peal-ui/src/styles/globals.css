@@ -507,7 +507,8 @@
 /* Dialogs and drawers fade in and out on the spring (DESIGN.md, Motion),
    driven by data-starting-style / data-ending-style: over
    --speed-dialog-confirm, or --speed-dialog for a composer-size dialog
-   (data-size="composer"), with no scale. Popovers, menus, selects, tooltips
+   and the keyboard shortcuts sheet (data-size="composer" or "sheet"), with
+   no scale. Popovers, menus, selects, tooltips
    and the command palette don't animate. Reduced motion drops the fade. */
 @utility overlay-motion {
   transition-property: opacity;
@@ -519,7 +520,7 @@
     opacity: 0;
   }
 
-  &[data-size="composer"] {
+  &:is([data-size="composer"], [data-size="sheet"]) {
     transition-duration: var(--speed-dialog);
   }
 
@@ -535,8 +536,8 @@
 /* The modal backdrop of dialogs and drawers (DESIGN.md, Elevation &
    Shadows): a flat --backdrop-modal scrim at --backdrop-modal-opacity, no
    blur, fading on the spring with the surface; a composer-size dialog's
-   backdrop fades in over --speed-backdrop-in and out over
-   --speed-backdrop-out. */
+   backdrop and the shortcut sheet's fade in over --speed-backdrop-in and
+   out over --speed-backdrop-out. */
 @utility modal-backdrop {
   position: fixed;
   inset: 0;
@@ -551,11 +552,11 @@
     opacity: 0;
   }
 
-  &[data-size="composer"] {
+  &:is([data-size="composer"], [data-size="sheet"]) {
     transition-duration: var(--speed-backdrop-in);
   }
 
-  &[data-size="composer"][data-ending-style] {
+  &:is([data-size="composer"], [data-size="sheet"])[data-ending-style] {
     transition-duration: var(--speed-backdrop-out);
   }
 
@@ -876,7 +877,8 @@
   [data-slot="checkbox"],
   [data-slot="radio-group-item"],
   [data-slot="data-row-checkbox"],
-  [data-slot="filter-chip-remove"] {
+  [data-slot="filter-chip-remove"],
+  [data-slot="command-back"] {
     position: relative;
   }
 
@@ -884,7 +886,8 @@
   [data-slot="checkbox"]::after,
   [data-slot="radio-group-item"]::after,
   [data-slot="data-row-checkbox"]::after,
-  [data-slot="filter-chip-remove"]::after {
+  [data-slot="filter-chip-remove"]::after,
+  [data-slot="command-back"]::after {
     /* A 44px hit area centred on the control, whatever its size (DESIGN.md,
        Touch targets): a 14px checkbox and a 30px switch both reach 44. */
     content: "";

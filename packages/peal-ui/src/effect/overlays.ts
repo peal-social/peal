@@ -67,8 +67,7 @@ const dialogCloseClass = buttonClasses("ghost", "icon");
  * Dialogs): `480px` wide, its top at `21vh`, radius 12, a 1px hairline,
  * opaque `--popover`, `--shadow-dialog`, fading on the spring over the modal
  * backdrop. `size: "composer"` is the 750px fast-create modal: radius 21 and
- * the longer composer timings. `size: "wide"` is `576px` (`max-w-xl`), for
- * content in two columns such as the keyboard shortcuts sheet.
+ * the longer composer timings.
  *
  * The close button comes last in the popup, after the content: the kit
  * focuses the first element Tab reaches, so a dialog opens on its first field.
@@ -81,7 +80,7 @@ const uiDialog = <Msg>(
     readonly title: string;
     readonly description?: string;
     readonly closeLabel?: string;
-    readonly size?: "composer" | "default" | "wide";
+    readonly size?: "composer" | "default";
     readonly className?: string;
     readonly onClose: () => Msg;
     readonly content: View.Input<Msg>;
@@ -139,10 +138,7 @@ const uiDialog = <Msg>(
                       dialogSurfaceClass,
                       isComposer
                         ? "rounded-composer max-w-187.5 p-4 text-ui leading-copy sm:p-5"
-                        : cx(
-                            "rounded-overlay flex flex-col",
-                            options.size === "wide" ? "max-w-xl" : "max-w-(--dialog-width)",
-                          ),
+                        : "rounded-overlay flex max-w-(--dialog-width) flex-col",
                       options.className,
                     ),
                   ),

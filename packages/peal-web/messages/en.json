@@ -3814,6 +3814,13 @@
       "reschedulePast": "{at} has passed"
     },
     "shortcuts": "Keyboard shortcuts",
+    "help": {
+      "open": "Help…",
+      "docs": "Docs",
+      "support": "Contact support",
+      "changelog": "What’s new",
+      "status": "Status page"
+    },
     "search": "Search"
   },
   "Toasts": {
@@ -5800,7 +5807,6 @@
   },
   "Shortcuts": {
     "title": "Keyboard shortcuts",
-    "description": "Press any shortcut while not typing in a field.",
     "search": "Search shortcuts",
     "empty": "No shortcut matches “{query}”.",
     "close": "Close",

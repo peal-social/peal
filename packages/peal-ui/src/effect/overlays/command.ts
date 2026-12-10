@@ -1,7 +1,8 @@
 import type { Html } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
-import { ArrowLeft, ChevronRight, Search } from "lucide";
+import { ChevronRight, Search } from "lucide";
 import type { IconNode } from "lucide";
+import { cx } from "../cx";
 import { icon } from "../icon";
 import { uiKbd, uiKbdSequence } from "../primitives";
 
@@ -20,6 +21,11 @@ export interface CommandSubpage {
   readonly id: string;
   readonly title: string;
 }
+
+// DESIGN.md, Command palette: a sub-page's scope chip, a 22px pill of mini
+// text at weight 500 on the --control-pressed fill.
+const scopeChipClass =
+  "inline-flex h-5.5 shrink-0 items-center rounded-full bg-control-pressed px-1.5 text-ui-xs font-medium text-foreground";
 
 /**
  * Keyboard-first command palette built on `effect/ui/kit` `Dialog` + inline
@@ -137,21 +143,25 @@ export const uiCommand = <Msg>(
                   },
                   view: (combobox) =>
                     h.div.class("flex min-h-0 flex-1 flex-col").children(
-                      h.div.class("hairline-b flex shrink-0 items-center gap-2 p-1.5").children(
-                        h.div.class("flex h-10 min-w-0 flex-1 items-center gap-2 px-3").children(
-                          activeSubpage !== null && options.onPopSubpage !== undefined
-                            ? h.button
-                                .attrs({
-                                  "aria-label": activeSubpage.title,
-                                  "data-slot": "command-back",
-                                  type: "button",
-                                })
-                                .class(
-                                  "hairline inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-surface-2 px-2 text-ui-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
-                                )
-                                .on("click", () => options.onPopSubpage?.())
-                                .children(icon(h, ArrowLeft, "size-3"), activeSubpage.title)
-                            : icon(h, Search, "size-4 shrink-0 text-ink-tertiary"),
+                      h.div.class("hairline-b flex shrink-0 flex-col p-1.5").children(
+                        // A sub-page names itself in a scope chip above the
+                        // input; pressing it goes back to the root page.
+                        activeSubpage !== null &&
+                          h.div.class("flex px-1.5 pt-1.5").children(
+                            options.onPopSubpage === undefined
+                              ? h.span
+                                  .attr("data-slot", "command-scope")
+                                  .class(scopeChipClass)
+                                  .children(activeSubpage.title)
+                              : h.button
+                                  .attrs({ "data-slot": "command-back", type: "button" })
+                                  .class(cx(scopeChipClass, "cursor-pointer"))
+                                  .on("click", () => options.onPopSubpage?.())
+                                  .children(activeSubpage.title),
+                          ),
+                        h.div.class("flex h-10 w-full min-w-0 items-center gap-2 px-3").children(
+                          activeSubpage === null &&
+                            icon(h, Search, "size-4 shrink-0 text-ink-tertiary"),
                           dialog.initialFocus(
                             combobox.input(
                               h.input
