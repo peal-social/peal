@@ -1,7 +1,10 @@
 // Behaviour of the overlay primitives (DESIGN.md, Overlay placement and
 // Menus; INTERACTIONS.md, Escape Layer Unwinding): when a tooltip shows,
-// where focus goes when a menu or a select opens and closes, and the menu
-// rows the kit draws for checkbox, radio and submenu entries.
+// which row a menu or a select highlights when it opens, that Escape closes
+// them, and the menu rows the kit draws for checkbox, radio and submenu
+// entries. TestHost runs no `onMount`, so the kit never moves focus here:
+// where focus goes when an overlay opens and closes is checked in a browser,
+// by packages/peal-e2e/tests/overlay-focus.e2e.ts.
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { TestClock } from "effect/testing";
@@ -73,6 +76,20 @@ describe("overlay primitives", () => {
       yield* wait(1);
       expect(isOpen()).toBe(true);
     }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect("a tooltip's chord or single key is its trigger's aria-keyshortcuts", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(TipDemo, {});
+
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Command menu" }))
+        .toHaveAttribute("aria-keyshortcuts", "Meta+K");
+      // G then P is a sequence, which aria-keyshortcuts can't express.
+      yield* play
+        .expect(HtmlLocator.role("link", { name: "Posts" }))
+        .toHaveAttribute("aria-keyshortcuts", false);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
   it.effect("TooltipTrigger passes presses to its parent", () =>
@@ -155,7 +172,7 @@ describe("overlay primitives", () => {
   });
 
   it.effect(
-    "a dropdown opened from the keyboard highlights its first item and Escape returns focus to the trigger",
+    "a dropdown opened from the keyboard highlights its first item, and Escape closes it",
     () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(MenuDemo, {});
@@ -169,7 +186,7 @@ describe("overlay primitives", () => {
 
         yield* play.keydown(HtmlLocator.role("menu"), "Escape");
         yield* play.expect(HtmlLocator.role("menu")).toBeAbsent();
-        yield* play.expect(trigger).toBeFocused();
+        yield* play.expect(trigger).toHaveAttribute("aria-expanded", "false");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
@@ -226,7 +243,7 @@ describe("overlay primitives", () => {
       }),
   });
 
-  it.effect("a select opens with the selected option highlighted and Escape returns focus", () =>
+  it.effect("a select opens with the selected option highlighted, and Escape closes it", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(SelectDemo, {});
       const trigger = HtmlLocator.role("combobox", { name: "Cadence" });
@@ -241,7 +258,7 @@ describe("overlay primitives", () => {
 
       yield* play.press("Escape");
       yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
-      yield* play.expect(trigger).toBeFocused();
+      yield* play.expect(trigger).toHaveAttribute("aria-expanded", "false");
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 });

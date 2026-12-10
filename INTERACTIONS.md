@@ -72,10 +72,10 @@ A trigger (a `uiButton`, the sidebar's workspace switcher and account menu, a `u
 
 Focus when an overlay opens:
 
-- A dropdown menu opened from the keyboard (Enter, Space, ArrowDown or ArrowUp on its trigger) highlights its first item (its last for ArrowUp); opened with the pointer, focus goes to the menu itself, or to its filter input when it has one. `uiDropdownMenu`'s `openedByKeyboard` gives a menu a shortcut opened the same first-item highlight.
+- A dropdown menu opened from the keyboard (Enter, Space, ArrowDown or ArrowUp on its trigger) highlights its first item (its last for ArrowUp); opened with the pointer, focus goes to the menu itself, or to its filter input when it has one. `uiDropdownMenu`'s `openedByKeyboard` gives a menu a shortcut opened the same first-item highlight; the caller clears it when the menu closes, or the next pointer open highlights the first item too. A menu's caller also sets its open submenu (`submenuOpen`) back to none when the menu closes.
 - A select opens with focus on the selected option, which sits over the trigger.
-- A context menu opened from the keyboard (the Menu key or Shift+F10) highlights its first item.
-- A tooltip opens `500ms` after the pointer rests on its trigger, at once when the trigger gets keyboard focus, and closes at once when the pointer leaves, focus moves away, the trigger is pressed or Escape is pressed. It never takes focus.
+- A context menu opened from the keyboard (the Menu key or Shift+F10) opens below the element it belongs to, aligned to its start and `4px` along x (as at the pointer), and highlights its first item.
+- A tooltip opens `500ms` after the pointer rests on its trigger, and at once when the trigger gets keyboard focus. It stays open while the pointer moves from the trigger onto the tooltip and rests there (WCAG 1.4.13), and closes at once when the pointer leaves both, focus moves away, the trigger is pressed or Escape is pressed. It never takes focus. Its keys, when they are one key or a chord, are also the trigger's `aria-keyshortcuts`.
 
 ## 5. Pointer-vs-Keyboard Modality Arbitration
 

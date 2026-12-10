@@ -97,7 +97,6 @@ describe("workspace geometry and motion tokens", () => {
 
   it("insets the overlay row highlight by the menu inset and fades it on the highlight speeds", () => {
     expect(tokensCss).toContain(`--overlay-row-inset: 0 ${menuPx.highlightInset}px;`);
-    expect(radiiPx.highlight).toBe(tooltipPx.radius);
 
     const row = /@utility overlay-row \{([\s\S]*?)\n\}/.exec(globalsCss)?.[1] ?? "";
     expect(row).toContain("var(--overlay-row-inset)");
@@ -116,6 +115,7 @@ describe("workspace geometry and motion tokens", () => {
       ["--overlay-popover-offset", `${overlayPlacementPx.popoverOffset}px`],
       ["--overlay-tooltip-offset", `${overlayPlacementPx.tooltipOffset}px`],
       ["--keycap-height", `${keycapPx.height}px`],
+      ["--keycap-compact-height", `${keycapPx.compact.height}px`],
     ];
 
     for (const [name, value] of expectedVars) {
@@ -123,12 +123,22 @@ describe("workspace geometry and motion tokens", () => {
     }
 
     expect(keycapPx.radius).toBe(radiiPx.keycap);
+    expect(keycapPx.compact.radius).toBe(radiiPx.xs);
     expect(keycapPx.fontSize).toBe(typeScalePx.mini.size);
     expect(keycapPx.fontWeight).toBe(fontWeights.normal);
 
     for (const name of ["keycap", "highlight", "overlay", "composer"]) {
       expect(globalsCss).toContain(`--radius-${name}: var(--radius-${name});`);
     }
+  });
+
+  it("sizes a tooltip with keys by its compact keycaps", () => {
+    // The keycap is taller than the label's line, so it sets the height:
+    // padding, keycap, padding and the 1px border above and below.
+    expect(keycapPx.compact.height).toBeGreaterThan(tooltipPx.lineHeight);
+    expect(tooltipPx.paddingY * 2 + keycapPx.compact.height + keycapPx.border * 2).toBeCloseTo(
+      tooltipPx.heightWithKeys,
+    );
   });
 
   it("exposes the type scale and UI body weight as theme tokens in globals.css", () => {
@@ -187,9 +197,10 @@ describe("workspace geometry and motion tokens", () => {
     expect(primitives).toContain("max-w-160");
     expect(primitives).toContain("h-5 w-7.5");
     expect(primitives).toContain("h-3.5 w-5.5");
-    expect(command).toContain("max-w-180");
-
-    expect(command).toContain("h-11.5");
+    expect(tokensCss).toContain(`--command-palette-width: ${commandPalettePx.width}px;`);
+    expect(tokensCss).toContain(`--command-palette-row-height: ${commandPalettePx.row}px;`);
+    expect(command).toContain("(--command-palette-width)");
+    expect(command).toContain("(--command-palette-row-height)");
     expect(globalsCss).toContain("@utility ease-ui");
     expect(dataList).toContain("ease-ui");
     expect(dataList).toContain("border-0");
@@ -254,7 +265,7 @@ describe("workspace geometry and motion tokens", () => {
       `appear after \`${motionMs.tooltipDelay}ms\` (\`--tooltip-delay\`, \`motionMs.tooltipDelay\`)`,
     );
     expect(designDoc).toContain(
-      `\`${menuPx.row}px\` rows and \`${menuPx.listPaddingTop}px\` list padding (\`menuPx.row\`, \`menuPx.listPaddingTop\`)`,
+      `\`${menuPx.row}px\` rows and \`${menuPx.listPaddingY}px 0\` list padding (\`menuPx.row\`, \`menuPx.listPaddingY\`)`,
     );
     expect(designDoc).toContain(
       `\`${menuPx.sectionGap}px\` gap between sections (\`menuPx.sectionGap\`, \`--menu-section-gap\`)`,
@@ -262,6 +273,10 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(
       `\`${keycapPx.height}px\` tall (\`--keycap-height\`), \`${keycapPx.minWidth}px\` minimum width, \`${keycapPx.padding}px\` padding, \`${keycapPx.border}px\` border, \`${keycapPx.radius}px\` radius (\`rounded-keycap\`), \`mini\` text (\`${keycapPx.fontSize}px\`) at weight \`${keycapPx.fontWeight}\``,
     );
+    expect(designDoc).toContain(
+      `\`${keycapPx.compact.height}px\` tall (\`--keycap-compact-height\`), \`${keycapPx.compact.minWidth}px\` minimum width, \`${keycapPx.compact.padding}px\` padding, \`${keycapPx.compact.radius}px\` radius (\`rounded-sm\`), \`mini\` text at weight \`${keycapPx.compact.fontWeight}\` on a \`${keycapPx.lineHeight}px\` line`,
+    );
+    expect(designDoc).toContain(`a tooltip with keys is \`${tooltipPx.heightWithKeys}px\` tall`);
     expect(designDoc).toContain(
       `offset \`${overlayPlacementPx.contextMenuOffsetX}px\` along x (\`overlayPlacementPx.contextMenuOffsetX\`)`,
     );

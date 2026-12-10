@@ -31,8 +31,9 @@ export interface CommandSubpage {
  * command, Backspace on an empty query pops a nested sub-page, and Escape
  * dismisses the dialog via the shared `Dismissal` stack.
  *
- * It is `720px` wide and at most `450px` tall, its top edge `13vh` down, and
- * it appears and leaves with no animation (DESIGN.md, Command palette).
+ * It is `720px` wide and at most `450px` tall, its top edge `13vh` down; it
+ * appears and leaves with no animation and paints no backdrop (DESIGN.md,
+ * Command palette).
  */
 export const uiCommand = <Msg>(
   h: Html.H<Msg>,
@@ -79,10 +80,10 @@ export const uiCommand = <Msg>(
     props: { open: options.open },
     view: (dialog) =>
       dialog.portal(h.div.attr("data-slot", "dialog-portal"))?.children(
+        // The palette paints no backdrop: the transparent layer still keeps
+        // the page behind it inert and closes the palette when pressed.
         dialog.backdrop(
-          h.div
-            .attr("data-slot", "command-backdrop")
-            .class("fixed inset-0 z-50 bg-(--backdrop-modal) opacity-(--backdrop-modal-opacity)"),
+          h.div.attr("data-slot", "command-backdrop").class("fixed inset-0 z-50 bg-transparent"),
         ),
         dialog
           .viewport(
@@ -96,7 +97,7 @@ export const uiCommand = <Msg>(
                 h.div
                   .attr("data-slot", "command")
                   .class(
-                    "rounded-overlay border-hairline bg-popover text-popover-foreground shadow-dialog flex w-full max-w-180 flex-col overflow-hidden border outline-none",
+                    "rounded-overlay border-hairline bg-popover text-popover-foreground shadow-dialog flex w-full max-w-(--command-palette-width) flex-col overflow-hidden border outline-none",
                   ),
               )
               .children(
@@ -229,7 +230,7 @@ export const uiCommand = <Msg>(
                                       element: h.div
                                         .attr("data-slot", "command-item")
                                         .class(
-                                          "overlay-row flex h-11.5 w-full cursor-pointer items-center justify-between gap-2 px-3 text-left text-ui font-normal text-ink-muted outline-none select-none [--overlay-row-inset:2px_0] data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                                          "overlay-row flex h-(--command-palette-row-height) w-full cursor-pointer items-center justify-between gap-2 px-3 text-left text-ui font-normal text-ink-muted outline-none select-none [--overlay-row-inset:2px_0] data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
                                         ),
                                       value: entry.value,
                                     })

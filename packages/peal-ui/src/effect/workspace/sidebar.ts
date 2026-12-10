@@ -5,7 +5,7 @@ import type { IconNode } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
 import { uiDropdownMenu } from "../overlays";
-import type { MenuEntry } from "../overlays";
+import type { MenuItemEntry } from "../overlays";
 import { TooltipTrigger } from "../overlays/tooltip-trigger";
 import { uiAvatar, uiKbdSequence } from "../primitives";
 
@@ -149,8 +149,8 @@ export interface WorkspaceOption {
 }
 
 /**
- * Top-of-rail workspace switcher + compact `28×28` circular Search (`⌘K`) and
- * Create (`C`) triggers.
+ * Top-of-rail workspace switcher + compact `28×28` circular Search and
+ * Create triggers, whose tooltips show the keys the caller passes.
  */
 export const uiWorkspaceSwitcher = <Msg>(
   h: Html.H<Msg>,
@@ -163,10 +163,14 @@ export const uiWorkspaceSwitcher = <Msg>(
     readonly createLabel?: string;
     readonly searchLabel?: string;
     readonly newActionLabel?: string;
-    /** Keys the search tooltip shows, `⌘ K` when left out. */
-    readonly searchShortcut?: readonly string[];
-    /** Keys the create tooltip shows, `C` when left out. */
-    readonly newActionShortcut?: readonly string[];
+    /**
+     * Keys the search tooltip shows, such as `["⌘", "K"]`, built from the
+     * app's keymap so the tooltip never names keys that do nothing; also the
+     * trigger's `aria-keyshortcuts`.
+     */
+    readonly searchShortcut: readonly string[];
+    /** Keys the create tooltip shows, such as `["C"]`, from the same keymap. */
+    readonly newActionShortcut: readonly string[];
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelectWorkspace: (workspaceId: string) => Msg;
@@ -176,7 +180,7 @@ export const uiWorkspaceSwitcher = <Msg>(
   },
 ) => {
   const isCollapsed = options.collapsed === true;
-  const menuItems: MenuEntry[] = [
+  const menuItems: MenuItemEntry[] = [
     ...options.workspaces.map((ws) => ({
       checked: ws.active,
       label: ws.name,
@@ -242,7 +246,7 @@ export const uiWorkspaceSwitcher = <Msg>(
                 className:
                   "inline-grid size-7 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-2 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
                 label: options.searchLabel ?? "Command menu",
-                shortcut: options.searchShortcut ?? ["⌘", "K"],
+                shortcut: options.searchShortcut,
                 slot: "sidebar-search-trigger",
               },
               slots: { content: icon(h, Search, "size-3.5") },
@@ -255,7 +259,7 @@ export const uiWorkspaceSwitcher = <Msg>(
                 className:
                   "inline-grid size-7 cursor-pointer place-items-center rounded-full bg-surface-2/85 text-ink-muted outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
                 label: options.newActionLabel ?? "New",
-                shortcut: options.newActionShortcut ?? ["C"],
+                shortcut: options.newActionShortcut,
                 slot: "sidebar-create-trigger",
               },
               slots: { content: icon(h, Plus, "size-3.5") },
@@ -277,7 +281,7 @@ export const uiAccountMenu = <Msg>(
     readonly avatarUrl?: string | null;
     readonly collapsed?: boolean;
     readonly unreadBadge?: number;
-    readonly items: readonly MenuEntry[];
+    readonly items: readonly MenuItemEntry[];
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (id: string) => Msg;

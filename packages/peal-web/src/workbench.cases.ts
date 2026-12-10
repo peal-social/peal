@@ -1489,6 +1489,9 @@ export const OverlaysWorkbench = Html.component({
                   uiKbd(h, "Esc"),
                   uiKbdSequence(h, ["⌘", "K"]),
                   uiKbdSequence(h, ["G", "P"]),
+                  h.span.children("Compact (tooltips):"),
+                  uiKbd(h, "C", undefined, "compact"),
+                  uiKbdSequence(h, ["⌘", "K"], undefined, "compact"),
                 ),
               h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
                 h.div.class("hairline rounded-card bg-card p-4 flex flex-col gap-3").children(
@@ -2150,12 +2153,14 @@ export const WorkspaceWorkbench = Html.component({
             collapsed: model.collapsed,
             currentName: "Peal Studio",
             key: "wb-ws-switcher",
+            newActionShortcut: ["C"],
             onClose: () => WorkspaceMsg.ClosedSwitcher(),
             onNewAction: WorkspaceMsg.OpenedShortcuts(),
             onOpen: () => WorkspaceMsg.OpenedSwitcher(),
             onOpenCommand: WorkspaceMsg.OpenedCommand(),
             onSelectWorkspace: () => WorkspaceMsg.ClosedSwitcher(),
             open: model.switcherOpen,
+            searchShortcut: ["⌘", "K"],
             workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
           }),
           uiSidebarSection(h, {

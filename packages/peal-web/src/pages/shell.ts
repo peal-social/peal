@@ -28,9 +28,16 @@ import {
 } from "lucide";
 import type { IconNode } from "lucide";
 import { icon } from "peal-ui/effect/icon";
-import type { MenuEntry } from "peal-ui/effect/overlays";
+import type { MenuItemEntry } from "peal-ui/effect/overlays";
+import { TooltipTrigger } from "peal-ui/effect/overlays/tooltip-trigger";
 import { pealMark } from "peal-ui/effect/peal-mark";
-import { uiButton, uiLinkButton, uiSkeleton, uiThemeToggle } from "peal-ui/effect/primitives";
+import {
+  buttonClasses,
+  uiButton,
+  uiLinkButton,
+  uiSkeleton,
+  uiThemeToggle,
+} from "peal-ui/effect/primitives";
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiAccountMenu,
@@ -48,10 +55,16 @@ import type { Translator } from "#i18n/translator.ts";
 import { AgentPage } from "#pages/agent.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
-import { goKeys } from "#shell/keys.ts";
+import {
+  agentPanelKey,
+  commandMenuKey,
+  goKeys,
+  newPostKey,
+  shortcutSheetPlainKey,
+} from "#shell/keys.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
-import { pageLabelOf } from "#shell/workspace-commands.ts";
+import { pageLabelOf, shortcutKeysOf } from "#shell/workspace-commands.ts";
 import { PealSupport } from "#ui/widgets.ts";
 
 export { pealMark } from "peal-ui/effect/peal-mark";
@@ -297,7 +310,7 @@ export const workspaceFrame = <Msg, R = never>(
   const supportWebsiteId =
     options.user.impersonatedBy === null ? (options.supportWebsiteId ?? null) : null;
 
-  const accountItems: MenuEntry[] = [
+  const accountItems: MenuItemEntry[] = [
     ...(nav.section !== "settings"
       ? [
           {
@@ -358,6 +371,7 @@ export const workspaceFrame = <Msg, R = never>(
           currentName: options.workspaceName,
           key: `${keyPrefix}ws-switcher-${options.workspaceId}`,
           newActionLabel: options.tr.t("WorkspaceShell.pages.newPost"),
+          newActionShortcut: shortcutKeysOf(newPostKey),
           onClose: options.onCloseSwitcher,
           onCreateWorkspace: options.onCreateWorkspace,
           ...(options.onNewPost !== undefined ? { onNewAction: options.onNewPost } : {}),
@@ -370,6 +384,7 @@ export const workspaceFrame = <Msg, R = never>(
             ? options.switcherOpen && options.mobileMenuOpen
             : options.switcherOpen && !options.mobileMenuOpen,
           searchLabel: options.tr.t("CommandMenu.trigger"),
+          searchShortcut: shortcutKeysOf(commandMenuKey),
           workspaces: options.workspaces,
         }),
         h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
@@ -533,14 +548,21 @@ export const workspaceFrame = <Msg, R = never>(
 
   const sidebarBottom = h.div.class("flex w-full items-center justify-between gap-1").children(
     options.onOpenShortcuts !== undefined &&
-      uiButton(h, {
-        ariaLabel: options.tr.t("WorkspaceShell.shortcuts"),
-        className: "rounded-lg text-ink-tertiary hover:text-foreground",
-        onPress: options.onOpenShortcuts,
-        size: "icon-xs",
-        title: `${options.tr.t("WorkspaceShell.shortcuts")} (?)`,
-        variant: "ghost",
-      }).children(icon(h, HelpCircle, "size-3.5")),
+      TooltipTrigger(h, {
+        key: "sidebar-shortcuts",
+        onEmit: { Pressed: () => options.onOpenShortcuts },
+        props: {
+          className: buttonClasses(
+            "ghost",
+            "icon-xs",
+            "rounded-lg text-ink-tertiary hover:text-foreground",
+          ),
+          label: options.tr.t("WorkspaceShell.shortcuts"),
+          shortcut: shortcutKeysOf(shortcutSheetPlainKey),
+          side: "top",
+        },
+        slots: { content: icon(h, HelpCircle, "size-3.5") },
+      }),
     !options.sidebarCollapsed &&
       options.theme !== undefined &&
       options.onChangeTheme !== undefined &&
@@ -573,14 +595,24 @@ export const workspaceFrame = <Msg, R = never>(
   const bottomTray =
     options.onToggleAgentPanel !== undefined
       ? h.div.class("flex items-center gap-1").children(
-          uiButton(h, {
-            className:
-              "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
-            onPress: options.onToggleAgentPanel,
-            size: "xs",
-            title: `${options.tr.t("Agent.dock.toggle")} (⌘J)`,
-            variant: "ghost",
-          }).children(icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent")),
+          TooltipTrigger(h, {
+            key: "agent-dock-toggle",
+            onEmit: { Pressed: () => options.onToggleAgentPanel },
+            props: {
+              ariaLabel: options.tr.t("Agent.dock.agent"),
+              className: buttonClasses(
+                "ghost",
+                "xs",
+                "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
+              ),
+              label: options.tr.t("Agent.dock.toggle"),
+              shortcut: shortcutKeysOf(agentPanelKey),
+              side: "top",
+            },
+            slots: {
+              content: [icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent")],
+            },
+          }),
           openTabs.length > 0 &&
             h.div
               .attrs({ "aria-label": options.tr.t("Agent.dock.tabs"), role: "group" })
@@ -668,34 +700,40 @@ export const workspaceFrame = <Msg, R = never>(
                   .class("inline-flex items-center gap-2 text-ui font-medium text-foreground")
                   .children(icon(h, Bot, "size-4 text-brand"), options.tr.t("Agent.panel.label")),
                 h.div.class("flex items-center gap-1").children(
-                  uiLinkButton(h, {
-                    ariaLabel: options.tr.t("Agent.panel.fullPage"),
-                    href: linkHref(
-                      activePanelChat === newChat
-                        ? `/${options.workspaceId}/agent`
-                        : `/${options.workspaceId}/agent/${activePanelChat}`,
-                    ),
-                    size: "icon-xs",
-                    variant: "ghost",
-                  })
-                    .attr("title", options.tr.t("Agent.panel.fullPage"))
-                    .children(icon(h, Maximize2, "size-3.5")),
+                  TooltipTrigger(h, {
+                    key: "agent-panel-full-page",
+                    props: {
+                      className: buttonClasses("ghost", "icon-xs"),
+                      href: linkHref(
+                        activePanelChat === newChat
+                          ? `/${options.workspaceId}/agent`
+                          : `/${options.workspaceId}/agent/${activePanelChat}`,
+                      ),
+                      label: options.tr.t("Agent.panel.fullPage"),
+                    },
+                    slots: { content: icon(h, Maximize2, "size-3.5") },
+                  }),
                   options.onToggleAgentPanel !== undefined &&
-                    uiButton(h, {
-                      ariaLabel: options.tr.t("Agent.panel.minimize"),
-                      onPress: options.onToggleAgentPanel,
-                      size: "icon-xs",
-                      title: options.tr.t("Agent.panel.minimize"),
-                      variant: "ghost",
-                    }).children(icon(h, Minus, "size-3.5")),
+                    TooltipTrigger(h, {
+                      key: "agent-panel-minimize",
+                      onEmit: { Pressed: () => options.onToggleAgentPanel },
+                      props: {
+                        className: buttonClasses("ghost", "icon-xs"),
+                        label: options.tr.t("Agent.panel.minimize"),
+                        shortcut: shortcutKeysOf(agentPanelKey),
+                      },
+                      slots: { content: icon(h, Minus, "size-3.5") },
+                    }),
                   options.onCloseAgentPanel !== undefined &&
-                    uiButton(h, {
-                      ariaLabel: options.tr.t("Agent.panel.close"),
-                      onPress: options.onCloseAgentPanel,
-                      size: "icon-xs",
-                      title: options.tr.t("Agent.panel.close"),
-                      variant: "ghost",
-                    }).children(icon(h, X, "size-3.5")),
+                    TooltipTrigger(h, {
+                      key: "agent-panel-close",
+                      onEmit: { Pressed: () => options.onCloseAgentPanel },
+                      props: {
+                        className: buttonClasses("ghost", "icon-xs"),
+                        label: options.tr.t("Agent.panel.close"),
+                      },
+                      slots: { content: icon(h, X, "size-3.5") },
+                    }),
                 ),
               ),
             h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(

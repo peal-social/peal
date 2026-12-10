@@ -325,11 +325,13 @@ export const WorkspaceKitShowcase = Html.component({
             collapsed: model.collapsed,
             currentName: "Peal Studio",
             key: "ws-switcher",
+            newActionShortcut: ["C"],
             onClose: () => WorkspaceKitMsg.ClosedSwitcher(),
             onOpen: () => WorkspaceKitMsg.OpenedSwitcher(),
             onOpenCommand: WorkspaceKitMsg.OpenedCommand(),
             onSelectWorkspace: () => WorkspaceKitMsg.ClosedSwitcher(),
             open: model.switcherOpen,
+            searchShortcut: ["⌘", "K"],
             workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
           }),
           uiSidebarSection(h, {

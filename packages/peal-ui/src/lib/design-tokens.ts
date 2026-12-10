@@ -318,9 +318,21 @@ export const controlHeightsPx = {
 
 export const keycapPx = {
   border: 1,
+  /**
+   * The keycaps inside a tooltip (DESIGN.md, Tooltips): smaller, so a
+   * tooltip with keys is `31.2px` tall (`5 + 19.2 + 5 + 2` of border).
+   */
+  compact: {
+    fontWeight: 400,
+    height: 19.2,
+    minWidth: 18,
+    padding: 2,
+    radius: 4,
+  },
   fontSize: 12.3,
   fontWeight: 450,
   height: 23,
+  lineHeight: 13.2,
   minWidth: 20,
   padding: 4,
   radius: 3,
@@ -367,7 +379,7 @@ export const menuPx = {
   gap: 8,
   highlightInset: 4,
   icon: 16,
-  listPaddingTop: 6,
+  listPaddingY: 6,
   paddingLeft: 14,
   paddingRight: 18,
   row: 32,
@@ -386,6 +398,8 @@ export const selectPx = {
 /** Tooltips (DESIGN.md, Workspace Geometry: Tooltips). */
 export const tooltipPx = {
   gap: 8,
+  /** A tooltip with keys: padding, a compact keycap, padding and the border. */
+  heightWithKeys: 31.2,
   lineHeight: 18,
   paddingX: 8,
   paddingY: 5,

@@ -25,7 +25,7 @@ import { cx } from "./cx";
 import { icon } from "./icon";
 import { uiCommand } from "./overlays/command";
 import type { CommandItem, CommandSubpage } from "./overlays/command";
-import { buttonClasses, inputClasses, uiKbdSequence } from "./primitives";
+import { ariaKeyShortcutsOf, buttonClasses, inputClasses, uiKbdSequence } from "./primitives";
 
 // ---------------------------------------------------------------------------
 // Dialog & AlertDialog
@@ -434,12 +434,11 @@ const uiPopover = <Msg>(
 // ---------------------------------------------------------------------------
 
 /**
- * One row of a `uiDropdownMenu` or `uiContextMenu`. `checked` makes it a
- * checkbox item, or with `radioGroup` a radio item of that group (adjacent
- * entries of one group share a `role="group"`). `submenu` opens a nested menu
- * to the side, whose open state the caller owns through `submenuOpen`.
+ * One row of a `uiDropdownMenu` or `uiContextMenu` that opens no submenu.
+ * `checked` makes it a checkbox item, or with `radioGroup` a radio item of
+ * that group (adjacent entries of one group share a `role="group"`).
  */
-interface MenuEntry {
+interface MenuItemEntry {
   readonly value: string;
   readonly label: string;
   readonly icon?: IconNode;
@@ -449,8 +448,17 @@ interface MenuEntry {
   readonly checked?: boolean;
   readonly radioGroup?: string;
   readonly separatorBefore?: boolean;
-  readonly submenu?: readonly MenuEntry[];
+  readonly submenu?: never;
 }
+
+/** A row that opens a nested menu of plain rows to its side. */
+interface SubmenuEntry extends Omit<MenuItemEntry, "checked" | "radioGroup" | "submenu"> {
+  readonly checked?: never;
+  readonly radioGroup?: never;
+  readonly submenu: readonly MenuItemEntry[];
+}
+
+type MenuEntry = MenuItemEntry | SubmenuEntry;
 
 /** The open submenu of a menu: which entry's submenu shows, and how it asks to change. */
 interface MenuSubmenuState<Msg> {
@@ -458,6 +466,27 @@ interface MenuSubmenuState<Msg> {
   readonly onSubmenuOpen?: (value: string) => Msg;
   readonly onSubmenuClose?: () => Msg;
 }
+
+/**
+ * A menu's rows, and its submenu's open state when a row has a submenu:
+ * then `submenuOpen`, `onSubmenuOpen` and `onSubmenuClose` are required.
+ * The caller sets `submenuOpen` back to `null` when the menu closes
+ * (`onClose`) or a row is picked (`onSelect`), or the submenu shows again
+ * the next time the menu opens.
+ */
+type MenuRows<Msg> =
+  | {
+      readonly items: readonly MenuItemEntry[];
+      readonly submenuOpen?: undefined;
+      readonly onSubmenuOpen?: undefined;
+      readonly onSubmenuClose?: undefined;
+    }
+  | {
+      readonly items: readonly MenuEntry[];
+      readonly submenuOpen: string | null;
+      readonly onSubmenuOpen: (value: string) => Msg;
+      readonly onSubmenuClose: () => Msg;
+    };
 
 type MenuParts = Component.Headless.Parts<typeof Menu>;
 
@@ -472,8 +501,8 @@ type MenuEntryParts = Pick<
   | "separator"
 >;
 
-/** A menu's popup: list padding 6 0 0, rows full width with their highlight inset 4. */
-const menuPopupClass = cx(overlaySurfaceClass, "min-w-44 pt-1.5 text-ui");
+/** A menu's popup: list padding 6 0, rows full width with their highlight inset 4. */
+const menuPopupClass = cx(overlaySurfaceClass, "min-w-44 py-1.5 text-ui");
 
 /** A menu row: 32 tall, padding 0 18 0 14, small 450, 16px icon, gap 8. */
 const menuItemClass = (destructive?: boolean): string =>
@@ -495,14 +524,31 @@ const menuItemsOf = (entries: readonly MenuEntry[]) =>
     value: entry.value,
   }));
 
-/** The leading 16px slot of a row: its icon, or a check while a checkbox or radio item is checked. */
-const menuLeading = <Msg>(h: Html.H<Msg>, entry: MenuEntry, indicator: View.Input<Msg>) =>
-  entry.icon !== undefined
-    ? icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary")
-    : entry.checked !== undefined &&
-      h.span.class("inline-flex size-4 shrink-0 items-center justify-center").children(indicator);
+/**
+ * The leading 16px slot of a row: its icon, a check while a checkbox or
+ * radio item is checked, or, when a sibling row has an icon or a check, an
+ * empty slot so the labels line up.
+ */
+const menuLeading = <Msg>(
+  h: Html.H<Msg>,
+  entry: MenuEntry,
+  indicator: View.Input<Msg>,
+  aligned: boolean,
+) => {
+  if (entry.icon !== undefined) {
+    return icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary");
+  }
 
-const menuTrailing = <Msg>(h: Html.H<Msg>, entry: MenuEntry, indicator: View.Input<Msg>) => [
+  if (entry.checked !== undefined) {
+    return h.span
+      .class("inline-flex size-4 shrink-0 items-center justify-center")
+      .children(indicator);
+  }
+
+  return aligned && h.span.attr("aria-hidden", "true").class("size-4 shrink-0");
+};
+
+const menuTrailing = <Msg>(h: Html.H<Msg>, entry: MenuItemEntry, indicator: View.Input<Msg>) => [
   entry.icon !== undefined && entry.checked !== undefined
     ? h.span
         .class("ml-auto inline-flex size-4 shrink-0 items-center justify-center")
@@ -526,6 +572,9 @@ const menuEntries = <Msg>(
   },
 ): readonly View.Input<Msg>[] => {
   const { entries, slot } = options;
+  // A row without an icon or a check keeps a 16px leading slot when a
+  // sibling has one, so every label starts at the same x.
+  const aligned = entries.some((entry) => entry.icon !== undefined || entry.checked !== undefined);
 
   const row = (entry: MenuEntry): View.Input<Msg> => {
     if (entry.submenu !== undefined) {
@@ -568,8 +617,7 @@ const menuEntries = <Msg>(
                 value: entry.value,
               })
               .children(
-                entry.icon !== undefined &&
-                  icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary"),
+                menuLeading(h, entry, null, aligned),
                 h.span.class("min-w-0 flex-1 truncate").children(entry.label),
                 icon(h, ChevronRight, "size-4 shrink-0 text-ink-tertiary"),
               ),
@@ -603,7 +651,7 @@ const menuEntries = <Msg>(
           value: entry.value,
         })
         .children(
-          entry.icon !== undefined && icon(h, entry.icon, "size-4 shrink-0 text-ink-tertiary"),
+          menuLeading(h, entry, null, aligned),
           h.span.class("min-w-0 flex-1 truncate").children(entry.label),
           entry.shortcut !== undefined && uiKbdSequence(h, shortcutKeys(entry.shortcut)),
         );
@@ -624,7 +672,7 @@ const menuEntries = <Msg>(
           value: entry.value,
         })
         .children(
-          menuLeading(h, entry, indicator),
+          menuLeading(h, entry, indicator, aligned),
           h.span.class("min-w-0 flex-1 truncate").children(entry.label),
           ...menuTrailing(h, entry, indicator),
         );
@@ -644,7 +692,7 @@ const menuEntries = <Msg>(
         value: entry.value,
       })
       .children(
-        menuLeading(h, entry, indicator),
+        menuLeading(h, entry, indicator, aligned),
         h.span.class("min-w-0 flex-1 truncate").children(entry.label),
         ...menuTrailing(h, entry, indicator),
       );
@@ -677,13 +725,14 @@ const menuEntries = <Msg>(
       children.push(row(entry));
       index += 1;
     } else {
-      const members: MenuEntry[] = [];
+      const members: MenuItemEntry[] = [];
 
       while (index < entries.length) {
         const member = entries[index];
 
         if (
           member === undefined ||
+          member.submenu !== undefined ||
           member.radioGroup !== group ||
           member.checked === undefined ||
           (members.length > 0 && member.separatorBefore === true)
@@ -695,9 +744,15 @@ const menuEntries = <Msg>(
         index += 1;
       }
 
+      // Keyed by its first member: two runs of one group (split by a
+      // separator) keep distinct keys.
       children.push(
         menu
-          .radioGroup(h.div.key(`group-${group}`).attr("data-slot", `${slot}-radio-group`))
+          .radioGroup(
+            h.div
+              .key(`group-${members[0]?.value ?? group}`)
+              .attr("data-slot", `${slot}-radio-group`),
+          )
           .children(...members.map(row)),
       );
     }
@@ -708,10 +763,9 @@ const menuEntries = <Msg>(
 
 const uiDropdownMenu = <Msg>(
   h: Html.H<Msg>,
-  options: MenuSubmenuState<Msg> & {
+  options: MenuRows<Msg> & {
     readonly key: string;
     readonly open: boolean;
-    readonly items: readonly MenuEntry[];
     readonly trigger: View.Input<Msg>;
     readonly triggerClassName?: string;
     readonly triggerAriaLabel?: string;
@@ -720,7 +774,9 @@ const uiDropdownMenu = <Msg>(
     readonly align?: "center" | "end" | "start";
     /**
      * The menu was opened from the keyboard elsewhere (a shortcut), so it
-     * highlights its first item as a keyboard open on its trigger does.
+     * highlights its first item as a keyboard open on its trigger does. The
+     * caller clears it when the menu closes (`onClose`), or the next open
+     * with the pointer highlights the first item too.
      */
     readonly openedByKeyboard?: boolean;
     readonly onOpen: () => Msg;
@@ -794,10 +850,9 @@ const uiDropdownMenu = <Msg>(
 
 const uiContextMenu = <Msg>(
   h: Html.H<Msg>,
-  options: MenuSubmenuState<Msg> & {
+  options: MenuRows<Msg> & {
     readonly key: string;
     readonly open: boolean;
-    readonly items: readonly MenuEntry[];
     readonly target: View.Input<Msg>;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
@@ -871,7 +926,9 @@ const withTooltips = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg,
 
 /**
  * A tooltip on a button or a link (`href`): `--popover` surface, 1px hairline,
- * radius 8, `--shadow-tooltip`, mini text, keycaps after an 8px gap. It shows
+ * radius 8, `--shadow-tooltip`, mini text, compact keycaps after an 8px gap;
+ * the trigger gets the keys as `aria-keyshortcuts` when they are a chord or
+ * one key. It shows
  * `500ms` after the pointer rests on the trigger (at once on keyboard focus),
  * `8px` below it and centred, with no animation. The open state is the
  * caller's; `TooltipTrigger` (overlays/tooltip-trigger.ts) keeps it itself.
@@ -902,6 +959,8 @@ const uiTooltip = <Msg>(
 ) => {
   const triggerAriaLabel =
     options.triggerAriaLabel ?? (typeof options.trigger === "string" ? undefined : options.label);
+  const keyShortcuts =
+    options.shortcut === undefined ? undefined : ariaKeyShortcutsOf(shortcutKeys(options.shortcut));
 
   return Tooltip(h, {
     key: options.key,
@@ -921,6 +980,8 @@ const uiTooltip = <Msg>(
         ...options.triggerAttrs,
         "data-slot": options.triggerSlot ?? "tooltip-trigger",
         ...(triggerAriaLabel !== undefined ? { "aria-label": triggerAriaLabel } : {}),
+        // The keys the tooltip shows, for assistive technology too.
+        ...(keyShortcuts !== undefined ? { "aria-keyshortcuts": keyShortcuts } : {}),
       };
       const triggerClass = options.triggerClassName ?? "inline-flex items-center justify-center";
       const onPress = options.onPress;
@@ -958,7 +1019,7 @@ const uiTooltip = <Msg>(
                 .children(
                   options.label,
                   options.shortcut !== undefined &&
-                    uiKbdSequence(h, shortcutKeys(options.shortcut)),
+                    uiKbdSequence(h, shortcutKeys(options.shortcut), undefined, "compact"),
                 ),
             ) ?? null,
         );
@@ -1689,4 +1750,12 @@ export {
   withTooltips,
 };
 
-export type { CommandItem, CommandSubpage, DrawerSide, MenuEntry, SelectOption };
+export type {
+  CommandItem,
+  CommandSubpage,
+  DrawerSide,
+  MenuEntry,
+  MenuItemEntry,
+  SelectOption,
+  SubmenuEntry,
+};

@@ -47,6 +47,9 @@ export const commandMenuKey = "mod+k";
 /** The key that shows every shortcut: Command or Control with /. */
 export const shortcutSheetKey = "mod+/";
 
+/** The key that shows every shortcut with no modifier, as the sidebar's button names it. */
+export const shortcutSheetPlainKey = "?";
+
 /** The same where / is typed with Shift, as on a French keyboard. */
 export const shortcutSheetShiftedKey = "mod+shift+/";
 

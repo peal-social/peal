@@ -15,9 +15,18 @@ export const TooltipTriggerEvents = UiSchema.TaggedEnum({
 });
 
 export const TooltipTriggerProps = Schema.Struct({
-  /** The tooltip's text, and the trigger's accessible name. */
+  /** The tooltip's text, and the trigger's accessible name unless `ariaLabel` gives one. */
   label: Schema.String,
-  /** Keys shown as keycaps after the label, such as `["⌘", "K"]`. */
+  /**
+   * The trigger's accessible name when it shows text of its own that
+   * differs from the label (a button reading "Agent" whose tooltip reads
+   * "Open the agent").
+   */
+  ariaLabel: Schema.optional(Schema.String),
+  /**
+   * Keys shown as keycaps after the label, such as `["⌘", "K"]`; a chord or
+   * one key is also the trigger's `aria-keyshortcuts`.
+   */
   shortcut: Schema.String.pipe(Schema.Array, Schema.optional),
   side: Schema.optional(Schema.Literals(["bottom", "left", "right", "top"])),
   /** Draws the trigger as a link to `href` instead of a button. */
@@ -66,6 +75,7 @@ export const TooltipTrigger = Html.component({
       open,
       trigger: h.slots.content,
       ...(props.shortcut !== undefined ? { shortcut: props.shortcut } : {}),
+      ...(props.ariaLabel !== undefined ? { triggerAriaLabel: props.ariaLabel } : {}),
       ...(props.side !== undefined ? { side: props.side } : {}),
       ...(props.href !== undefined ? { href: props.href } : {}),
       ...(props.className !== undefined ? { triggerClassName: props.className } : {}),
