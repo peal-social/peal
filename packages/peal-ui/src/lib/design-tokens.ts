@@ -434,12 +434,11 @@ export const workspaceGeometryPx = {
 
 /**
  * View tabs: the separate pills of a view bar or an in-place tab list
- * (DESIGN.md, Tabs and segmented controls). The view bar is padded `0 8px`
- * and its first tab sits `10px` from its start.
+ * (DESIGN.md, Tabs and segmented controls). The view bar is padded `0 8px`,
+ * so its first tab sits `8px` from the panel's edge.
  */
 export const viewTabPx = {
-  barPaddingEnd: 8,
-  barPaddingStart: 10,
+  barPaddingX: 8,
   gap: 6,
   height: 28,
   paddingX: 10,
@@ -485,6 +484,8 @@ export const emptyStatePx = {
   illustrationMaxHeight: 100,
   /** Between the illustration and the line, in a panel. */
   lineGap: 16,
+  /** Between the line and its description. */
+  descriptionGap: 4,
   /** Between the line and the button, in a panel. */
   actionGap: 12,
   /** Between the line and the ghost button, in a list. */

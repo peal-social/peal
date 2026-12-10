@@ -1505,7 +1505,7 @@ const uiTabs = <Msg, R = never>(
                     t.label,
                     t.count !== undefined &&
                       h.span
-                        .class("text-micro font-normal text-muted-foreground tabular-nums")
+                        .class("text-micro font-normal text-ink-muted tabular-nums")
                         .children(String(t.count)),
                   ),
               ),

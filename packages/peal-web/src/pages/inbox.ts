@@ -2521,11 +2521,12 @@ export const InboxPage = Html.component({
                   : uiEmptyState(h, {
                       description: tr.t("InboxList.nothingOpenHint"),
                       illustration: emptyReviewsIllustration(h),
-                      title: tr.t("InboxReviews.thread.title"),
+                      title: tr.t("InboxList.nothingOpen"),
                     }),
         ),
       list: h.div.class("p-2 pb-2").children(
         uiTabs(h, {
+          ariaLabel: tr.t("InboxList.lists"),
           key: "inbox-tabs",
           onChange: (tab) => InboxMsg.ChangedTab({ tab }),
           panel: (active) => {
@@ -2576,6 +2577,7 @@ export const InboxPage = Html.component({
                     return orderedReviews.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.reviewsKept", { days: 30 }),
+                          headingLevel: 3,
                           title: tr.t("InboxList.noReviews"),
                           variant: "list",
                         })
@@ -2695,6 +2697,7 @@ export const InboxPage = Html.component({
                     return orderedConversations.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.messagesKept", { days: 30 }),
+                          headingLevel: 3,
                           title: tr.t("InboxList.noMessages"),
                           variant: "list",
                         })
@@ -2818,6 +2821,7 @@ export const InboxPage = Html.component({
 
                   return orderedThreads.length === 0
                     ? uiEmptyState(h, {
+                        headingLevel: 3,
                         variant: "list",
                         title:
                           hasCommentFilters || normalizedSearch !== ""

@@ -886,8 +886,8 @@ const uiTagDot = <Msg>(h: Html.H<Msg>, colour: TagColour = "gray", className?: s
 /**
  * A label or tag pill: `24px` tall, padding `0 8px`, a `1px` `--input` border
  * on a transparent fill, a colour dot or a `14px` icon `6px` before `mini`
- * text at weight `450`, truncated at `160px` (the whole label stays in its
- * text and its `title`).
+ * text at weight `450`, truncated at `160px`. The whole label stays in its
+ * text for assistive technology; no `title` reads it a second time.
  */
 const uiTag = <Msg>(
   h: Html.H<Msg>,
@@ -899,7 +899,7 @@ const uiTag = <Msg>(
   },
 ) =>
   h.span
-    .attrs({ "data-slot": "tag", title: options.label })
+    .attr("data-slot", "tag")
     .class(
       cx(
         "inline-flex h-6 w-fit max-w-40 shrink-0 items-center gap-1.5 rounded-full border border-input bg-transparent px-2 text-ui-xs font-normal whitespace-nowrap text-ink-muted tabular-nums transition-[border-color,color,background-color] duration-(--speed-control-fade) ease-control",
@@ -914,7 +914,10 @@ const uiTag = <Msg>(
       h.span.class("min-w-0 truncate").children(options.label),
     );
 
-/** A row of tag pills, `6px` apart, right-aligned (a list row's labels). */
+/**
+ * A row of tag pills, `6px` apart, right-aligned (a list row's labels). In a
+ * narrow row the pills shrink and truncate instead of overflowing it.
+ */
 const uiTagGroup = <Msg, R = never>(
   h: Html.H<Msg>,
   children: readonly View.Input<Msg, R>[],
@@ -922,7 +925,12 @@ const uiTagGroup = <Msg, R = never>(
 ) =>
   h.span
     .attr("data-slot", "tag-group")
-    .class(cx("flex min-w-0 items-center justify-end gap-1.5", className))
+    .class(
+      cx(
+        "flex min-w-0 items-center justify-end gap-1.5 overflow-hidden *:min-w-0 *:shrink",
+        className,
+      ),
+    )
     .children(...children);
 
 /**
@@ -1901,10 +1909,11 @@ const uiListFrame = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.
 /**
  * DESIGN.md, Empty states. `panel` (the default: an empty page, nothing
  * selected in a split view) shows the illustration, then one `small` line at
- * weight `450` in `--muted-foreground` `16px` below it, and the button `12px`
- * below that; the description is kept for screen readers only. `list` (an
- * empty or filtered list, a narrow pane) is text only: the line, the
- * description as a `mini` note under it, and a ghost button `8px` below.
+ * weight `450` in `--muted-foreground` `16px` below it, the description as a
+ * `mini` line `4px` under that, and the button `12px` below. `list` (an empty
+ * or filtered list, a narrow pane) is text only: the line, the description
+ * under it, and a ghost button `8px` below. The line is a heading at
+ * `headingLevel` (`2` by default) so heading navigation finds it.
  */
 const uiEmptyState = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -1914,12 +1923,13 @@ const uiEmptyState = <Msg, R = never>(
     readonly illustration?: View.Content<Msg, R>;
     readonly action?: View.Content<Msg, R>;
     readonly variant?: "list" | "panel";
+    readonly headingLevel?: 2 | 3 | 4;
     readonly className?: string;
   },
 ) => {
   const isList = options.variant === "list";
-  const lineClass = "max-w-80 text-ui leading-copy font-normal text-balance text-muted-foreground";
   const hasIllustration = !isList && options.illustration !== undefined;
+  const heading = options.headingLevel === 4 ? h.h4 : options.headingLevel === 3 ? h.h3 : h.h2;
 
   return h.div
     .attrs({ "data-slot": "empty-state", "data-variant": isList ? "list" : "panel" })
@@ -1936,22 +1946,20 @@ const uiEmptyState = <Msg, R = never>(
           .attr("data-slot", "empty-state-illustration")
           .class("flex max-h-25 items-center justify-center")
           .children(options.illustration),
-      isList
-        ? h.p.attr("data-slot", "empty-state-title").class(lineClass).children(options.title)
-        : h.h2
-            .attr("data-slot", "empty-state-title")
-            .class(cx(lineClass, hasIllustration && "mt-4"))
-            .children(options.title),
+      heading
+        .attr("data-slot", "empty-state-title")
+        .class(
+          cx(
+            "max-w-80 text-ui leading-copy font-normal text-balance text-muted-foreground",
+            hasIllustration && "mt-4",
+          ),
+        )
+        .children(options.title),
       options.description !== undefined &&
-        (isList
-          ? h.p
-              .attr("data-slot", "empty-state-description")
-              .class("mt-1 max-w-80 text-ui-xs leading-copy text-balance text-muted-foreground")
-              .children(options.description)
-          : h.p
-              .attr("data-slot", "empty-state-description")
-              .class("sr-only")
-              .children(options.description)),
+        h.p
+          .attr("data-slot", "empty-state-description")
+          .class("mt-1 max-w-80 text-ui-xs leading-copy text-balance text-muted-foreground")
+          .children(options.description),
       options.action !== undefined &&
         h.div
           .class(cx("flex flex-wrap justify-center gap-2", isList ? "mt-2" : "mt-3"))

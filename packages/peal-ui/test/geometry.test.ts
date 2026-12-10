@@ -426,7 +426,10 @@ describe("workspace geometry and motion tokens", () => {
     // View tabs are the view bar's 28px filter pills, on the toolbar height.
     expect(viewTabPx.height).toBe(workspaceGeometryPx.filterPillHeight);
     expect(viewTabPx.height).toBe(controlHeightsPx.toolbar);
-    expect(viewTabPx.barPaddingStart).toBeGreaterThan(viewTabPx.barPaddingEnd);
+    // The view bar is padded 0 8px, so its first tab lines up with the rows'
+    // 8px highlight inset (measured: the first tab sits 8px from the panel).
+    expect(viewTabPx.barPaddingX).toBe(8);
+    expect(viewTabPx.barPaddingX).toBe(workspaceGeometryPx.rowInset);
     // A segmented control is a default-height control; its compact form the toolbar's.
     expect(segmentedPx.height).toBe(controlHeightsPx.control);
     expect(segmentedPx.compact).toBe(controlHeightsPx.toolbar);
@@ -455,7 +458,7 @@ describe("workspace geometry and motion tokens", () => {
 
   it("documents tabs, segmented controls, tag pills, avatars and empty states in DESIGN.md", () => {
     expect(designDoc).toContain(
-      `padded \`0 ${viewTabPx.barPaddingEnd}px\` with its first tab \`${viewTabPx.barPaddingStart}px\` from its start`,
+      `padded \`0 ${viewTabPx.barPaddingX}px\` so its first tab sits \`${viewTabPx.barPaddingX}px\` from the panel's edge`,
     );
     expect(designDoc).toContain(
       `separate pills with no track, \`${viewTabPx.height}px\` tall with padding \`0 ${viewTabPx.paddingX}px\`, \`mini\` text at weight \`${fontWeights.medium}\`, \`${viewTabPx.gap}px\` apart`,
@@ -482,6 +485,9 @@ describe("workspace geometry and motion tokens", () => {
       `at most \`${emptyStatePx.illustrationMaxHeight}px\` tall (the illustrations are \`96px\`), then one line \`${emptyStatePx.lineGap}px\` below it`,
     );
     expect(designDoc).toContain(`an optional button \`${emptyStatePx.actionGap}px\` below that`);
+    expect(designDoc).toContain(
+      `an optional description as a \`mini\` line \`${emptyStatePx.descriptionGap}px\` under it`,
+    );
     expect(designDoc).toContain(`a list pane narrower than \`${emptyStatePx.narrowPane}px\``);
     expect(designDoc).toContain(`\`${emptyStatePx.listActionGap}px\` below`);
     expect(designDoc).toContain(`wraps within \`${emptyStatePx.textMaxWidth}px\``);

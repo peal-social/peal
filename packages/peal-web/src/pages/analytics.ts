@@ -14,7 +14,6 @@ import {
   emptyAnalyticsIllustration,
   emptyChannelsIllustration,
   emptyPostsIllustration,
-  emptySearchIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiDialog, uiDrawer, uiDropdownMenu, uiPopover } from "peal-ui/effect/overlays";
@@ -2007,8 +2006,9 @@ export const AnalyticsPage = Html.component({
 
             if (matchingKinds.length === 0) {
               return uiEmptyState(h, {
-                illustration: emptySearchIllustration(h, { className: "h-20 w-22.5" }),
+                headingLevel: 3,
                 title: tr.t("Analytics.widgets.noMatch", { query: model.widgetSearch.trim() }),
+                variant: "list",
               });
             }
 

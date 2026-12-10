@@ -7,7 +7,6 @@ import { countedPlatforms } from "peal-domain-analytics/Platform";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import { emptySearchIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   uiBadge,
@@ -439,9 +438,8 @@ export const PlatformsPage = Html.component({
               }),
             filtered.length === 0
               ? uiEmptyState(h, {
-                  description: tr.t("Platforms.noMatch", { query: model.search }),
-                  illustration: emptySearchIllustration(h),
-                  title: tr.t("Platforms.title"),
+                  title: tr.t("Platforms.noMatch", { query: model.search }),
+                  variant: "list",
                 })
               : uiListFrame(
                   h,

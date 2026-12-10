@@ -1,6 +1,6 @@
-import { Array as Arr, DateTime, Effect, Option, Order, Schema } from "effect";
+import { Array as Arr, DateTime, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
   ArrowDown,
@@ -123,7 +123,10 @@ import { isWebAddress } from "#posts/permalink.ts";
 import {
   filtersOf as postListFiltersOf,
   listInputOf as postListInputOf,
+  postViewPath,
+  postViews,
 } from "#posts/post-list-filter.ts";
+import type { PostView } from "#posts/post-list-filter.ts";
 import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
@@ -133,12 +136,8 @@ import { browserTimeZone } from "#posts/zoned-time.ts";
 import { listPageKey } from "#publishing/listing.ts";
 import { statusOf as standingStatusOf } from "#publishing/standing.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
-import {
-  postFilterCommands,
-  postFilterHref,
-  postFilterKey,
-  postFilterView,
-} from "#shell/post-filter-commands.ts";
+import { postFilterCommands, postFilterKey, postFilterView } from "#shell/post-filter-commands.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
 
 const isDetailPlatform = Schema.is(PlatformName);
 
@@ -219,7 +218,7 @@ const CalendarFilterSchema = Schema.Struct({
 
 const PostsGroupBySchema = Schema.Literals(["status", "none"]);
 
-const PostsListMsg = UiSchema.TaggedEnum({
+export const PostsListMsg = UiSchema.TaggedEnum({
   BulkItemSettled: {
     kind: BulkActionKind,
     ok: Schema.Boolean,
@@ -260,6 +259,7 @@ const PostsListMsg = UiSchema.TaggedEnum({
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
+  FollowedAddress: { outcome: Schema.String, status: Schema.String, tab: Schema.String },
   HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
   MovedCursor: {
@@ -389,6 +389,77 @@ const normalizeInitialOutcome = (raw: string | null | undefined): string => {
   const trimmed = raw.trim();
 
   return Option.isSome(decodeOutcomeResult(trimmed)) ? trimmed : "";
+};
+
+interface PostsAddress {
+  readonly initialChannel?: string | null;
+  readonly initialGroupBy?: string | null;
+  readonly initialLayout: "calendar" | "list";
+  readonly initialOutcome?: string | null;
+  readonly initialQuery?: string | null;
+  readonly initialQueue?: string | null;
+  readonly initialSort?: string | null;
+  readonly initialStatus?: string | null;
+  readonly initialTab: string;
+  readonly initialTag?: string | null;
+}
+
+/** The tab and the status and outcome filters an address opens the list on. */
+const viewOfAddress = (
+  address: PostsAddress,
+): { readonly outcome: string; readonly status: string; readonly tab: string } => {
+  const initialStatus = normalizeInitialStatus(address.initialStatus);
+  const outcome = normalizeInitialOutcome(address.initialOutcome);
+  const tab =
+    address.initialTab !== "all"
+      ? address.initialTab
+      : initialStatus === "draft"
+        ? "drafts"
+        : initialStatus === "scheduled"
+          ? "scheduled"
+          : initialStatus === "pendingApproval"
+            ? "approvals"
+            : "all";
+  const status =
+    tab === "all" && initialStatus !== ""
+      ? initialStatus
+      : outcome !== "" && initialStatus === ""
+        ? "finished"
+        : "";
+
+  return { outcome, status, tab };
+};
+
+/** A tab of the list as `postViews` names it (`approvals` is the `approval` view). */
+const postViewOfTab = (tab: string): PostView =>
+  tab === "approvals" ? "approval" : (postViews.find(({ view }) => view === tab)?.view ?? "all");
+
+/**
+ * The address of a view of the list: the view's status, and the rest of the
+ * address the page opened on (its layout, grouping, ordering and filters),
+ * so the page keeps its instance (`App.ts` keys it without the view).
+ */
+const postsAddressOf = (
+  address: PostsAddress,
+  view: PostView,
+): NonNullable<Parameters<typeof AppRoute.WorkspacePosts>[0]["search"]> => {
+  const status = postViews.find((listed) => listed.view === view)?.status;
+  const present = (value: string | null | undefined) =>
+    value === null || value === undefined || value === "" ? undefined : value;
+  const entries = {
+    channel: present(address.initialChannel),
+    group: present(address.initialGroupBy),
+    layout: address.initialLayout === "calendar" ? "calendar" : undefined,
+    q: present(address.initialQuery),
+    queue: present(address.initialQueue),
+    sort: present(address.initialSort),
+    status,
+    tag: present(address.initialTag),
+  };
+
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, value]) => value !== undefined),
+  ) as NonNullable<Parameters<typeof AppRoute.WorkspacePosts>[0]["search"]>;
 };
 
 const normalizeInitialSort = (raw: string | null | undefined): PostSortSchema =>
@@ -669,21 +740,10 @@ export const PostsPage = Html.component({
   }),
 }).make({
   init: ($) => {
-    const initialStatus = normalizeInitialStatus($.props.initialStatus);
-    const initialOutcome = normalizeInitialOutcome($.props.initialOutcome);
+    const view = viewOfAddress($.props);
     const initialChannel = $.props.initialChannel?.trim() ?? "";
     const initialTag = $.props.initialTag?.trim() ?? "";
     const initialQueue = $.props.initialQueue?.trim() ?? "";
-    const initialTab =
-      $.props.initialTab !== "all"
-        ? $.props.initialTab
-        : initialStatus === "draft"
-          ? "drafts"
-          : initialStatus === "scheduled"
-            ? "scheduled"
-            : initialStatus === "pendingApproval"
-              ? "approvals"
-              : "all";
 
     return {
       bulkBusy: false,
@@ -709,24 +769,29 @@ export const PostsPage = Html.component({
       inspectedPostId: null,
       layout: $.props.initialLayout,
       modality: initialModality,
-      outcomeFilter: initialOutcome,
+      outcomeFilter: view.outcome,
       queueFilter: initialQueue,
       search: $.props.initialQuery ?? "",
       selection: initialListSelection,
       sort: normalizeInitialSort($.props.initialSort),
-      statusFilter:
-        initialTab === "all" && initialStatus !== ""
-          ? initialStatus
-          : initialOutcome !== "" && initialStatus === ""
-            ? "finished"
-            : "",
-      tab: initialTab,
+      statusFilter: view.status,
+      tab: view.tab,
       tagFilter: initialTag,
     };
   },
   subscriptions: ({ model, props, queries }) => {
+    // The address's view, followed while the page stays mounted: a tab
+    // replaces the address in place, and G then D or the command menu push
+    // a view's address without remounting the page (DESIGN.md, Tabs and segmented controls).
+    const view = viewOfAddress(props);
+    const followAddress = Subscription.make(
+      "posts-view-address",
+      `${view.tab}|${view.status}|${view.outcome}`,
+      () => Stream.make(PostsListMsg.FollowedAddress(view)),
+    );
+
     if (model.layout !== "list" || model.bulkConfirm !== null) {
-      return [];
+      return [followAddress];
     }
 
     const accountsById = Option.match(AsyncResult.value(queries.roster), {
@@ -780,7 +845,7 @@ export const PostsPage = Html.component({
     });
 
     if (keys.length === 0) {
-      return [];
+      return [followAddress];
     }
 
     const hasDismissibleState =
@@ -791,6 +856,7 @@ export const PostsPage = Html.component({
       model.inspectedPostId !== null;
 
     return [
+      followAddress,
       HtmlSubscription.keySequences(
         [
           {
@@ -996,6 +1062,8 @@ export const PostsPage = Html.component({
         statusFilter: status,
         tab: status === "" ? $.model.tab : "all",
       }),
+    // A view tab filters in place and replaces the address with the view's
+    // (no history entry), so a reload or a shared link opens the same view.
     ChangedTab: ($, { tab }) =>
       $.evolve({
         inspectedPostId: null,
@@ -1003,7 +1071,18 @@ export const PostsPage = Html.component({
         selection: initialListSelection,
         statusFilter: "",
         tab,
-      }),
+      }).run(
+        Router.replace(
+          AppRoute,
+          localizedRouteOf(
+            AppRoute.WorkspacePosts({
+              params: { workspaceId: $.props.workspaceId },
+              search: postsAddressOf($.props, postViewOfTab(tab)),
+            }),
+            $.props.locale,
+          ),
+        ).pipe(Command.asNoop),
+      ),
     ChangedTagFilter: ($, { tagId }) =>
       $.evolve({
         calendarFilter: (prev) => ({
@@ -1141,6 +1220,16 @@ export const PostsPage = Html.component({
         modality: onKeyboardNav,
         selection: (sel) => extendSelection(sel, keys, direction),
       }),
+    FollowedAddress: ($, { outcome, status, tab }) =>
+      $.model.tab === tab && $.model.statusFilter === status && $.model.outcomeFilter === outcome
+        ? $.model
+        : $.evolve({
+            inspectedPostId: null,
+            outcomeFilter: outcome,
+            selection: initialListSelection,
+            statusFilter: status,
+            tab,
+          }),
     HoveredRow: ($, { postId }) =>
       $.model.contextMenuPostId !== null ||
       !shouldAllowPointerHover($.model.modality) ||
@@ -1369,7 +1458,7 @@ export const PostsPage = Html.component({
                 attrs: { "data-view": item.value },
                 current: model.tab === item.value && model.statusFilter === "",
                 href: localizePath(
-                  matchingCmd === undefined ? `/${ws}/posts` : postFilterHref(ws, matchingCmd),
+                  workspacePath(ws, postViewPath(postViewOfTab(item.value))),
                   h.props.locale,
                 ),
                 key: item.value,

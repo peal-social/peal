@@ -38,7 +38,7 @@ import {
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader } from "peal-ui/effect/workspace/data-list";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
@@ -49,8 +49,11 @@ import {
   channelFilterOf,
   channelMatches,
   channelOrders,
+  channelQueryOf,
+  channelViews,
   isNarrowed,
   isReordered,
+  noChannelFilter,
   orderedChannels,
   viewOfChannel,
 } from "#channels/channel-filter.ts";
@@ -62,6 +65,7 @@ import { ConnectableSchema, connectWithSecret, fetchConnectables } from "#channe
 import { channelCategories, channelFeatures } from "#channels/platform-features.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
 
 // ---------------------------------------------------------------------------
 // Channels List Page (live SocialAccountsUI.Roster stream query)
@@ -289,7 +293,32 @@ export const ChannelsPage = Html.component({
     ChangedOrder: ($, { order }) => $.evolve({ order }),
     ChangedRenameLabel: ($, { value }) => $.evolve({ renameLabel: value }),
     ChangedSearch: ($, { value }) => $.evolve({ search: value }),
-    ChangedView: ($, { view }) => $.evolve({ view }),
+    // A view tab filters in place and replaces the address with the list's
+    // (no history entry), so a reload or a shared link opens the same view.
+    ChangedView: ($, { view }) =>
+      $.evolve({ view }).run(
+        Router.replace(
+          AppRoute,
+          localizedRouteOf(
+            AppRoute.WorkspaceChannels({
+              params: { workspaceId: $.props.workspaceId },
+              search: Object.fromEntries(
+                new URLSearchParams(
+                  channelQueryOf({
+                    categories: $.model.categories,
+                    direction: $.model.direction,
+                    features: $.model.features,
+                    order: $.model.order,
+                    platforms: $.model.platforms,
+                    view,
+                  }),
+                ),
+              ),
+            }),
+            $.props.locale,
+          ),
+        ).pipe(Command.asNoop),
+      ),
     ClearedFilters: ($) =>
       $.evolve({
         categories: [],
@@ -519,23 +548,25 @@ export const ChannelsPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          uiToggleGroup(h, {
+          // Each view has its own address (`?view=`): links, the current one
+          // with aria-current (DESIGN.md, Tabs and segmented controls).
+          uiViewTabs(h, {
             ariaLabel: tr.t("ChannelsPage.list.views"),
-            items: [
-              { label: tr.t("ChannelsPage.list.view", { view: "all" }), value: "all" },
-              { label: tr.t("ChannelsPage.list.view", { view: "attention" }), value: "attention" },
-              { label: tr.t("ChannelsPage.list.view", { view: "off" }), value: "off" },
-            ],
-            key: "channels-view-tabs",
-            onChange: (values) => {
-              const next = values[0];
+            className: "shrink-0",
+            tabs: channelViews.map((view) => {
+              const query = channelQueryOf({ ...noChannelFilter, view });
 
-              return ChannelsMsg.ChangedView({
-                view: next === "attention" || next === "off" ? next : "all",
-              });
-            },
-            value: [model.view],
-            variant: "pill",
+              return {
+                current: model.view === view,
+                href: localizePath(
+                  workspacePath(h.props.workspaceId, `/channels${query === "" ? "" : `?${query}`}`),
+                  h.props.locale,
+                ),
+                key: view,
+                label: tr.t("ChannelsPage.list.view", { view }),
+                onSelect: ChannelsMsg.ChangedView({ view }),
+              };
+            }),
           }),
           uiSearchField(h, {
             ariaLabel: tr.t("ChannelsPage.catalogue.search"),

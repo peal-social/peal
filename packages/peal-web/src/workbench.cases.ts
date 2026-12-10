@@ -1173,7 +1173,7 @@ export const DataDisplayWorkbench = Html.component({
             "Segmented control (popover width)",
             h.div
               .class(
-                "flex w-76 flex-col gap-3 rounded-overlay border border-hairline bg-popover p-4",
+                "flex w-84 flex-col gap-3 rounded-overlay border border-hairline bg-popover p-4",
               )
               .children(
                 uiToggleGroup(h, {

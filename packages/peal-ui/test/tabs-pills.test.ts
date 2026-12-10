@@ -1,11 +1,11 @@
 // Behaviour of the view tabs, segmented controls, tag pills, avatars and
 // empty states (DESIGN.md, Tabs and segmented controls, Tags and avatars,
 // Empty states): their roles, names and states, not their classes.
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { uiTabs } from "../src/effect/overlays.ts";
 import {
@@ -97,7 +97,46 @@ const Demo = Html.component({
     ),
 });
 
+// A mouse click's payload: the primary button with no modifier key.
+const plainClick = {
+  alt: false,
+  button: 0,
+  ctrl: false,
+  meta: false,
+  pointerId: 1,
+  pointerType: "mouse",
+  shift: false,
+  x: 0,
+  y: 0,
+} as const;
+
 describe("tabs, segmented controls, tag pills, avatars and empty states", () => {
+  it.effect(
+    "leaves a modified or middle click on a view tab to the link and switches the view on a plain one",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(Demo, {});
+        const drafts = HtmlLocator.role("link", { name: "Drafts" });
+
+        for (const modifier of [
+          { meta: true },
+          { ctrl: true },
+          { shift: true },
+          { alt: true },
+          { button: 1 },
+        ]) {
+          scene.fire(drafts, "click", { ...plainClick, ...modifier }).expectIgnored();
+          // The browser follows the link (a new tab, a new window): the view stays.
+          expect(scene.defaultPrevented, JSON.stringify(modifier)).toBe(false);
+          scene.expect(drafts).toHaveAttribute("aria-current", false);
+        }
+
+        scene.fire(drafts, "click", plainClick);
+        expect(scene.defaultPrevented).toBe(true);
+        scene.expect(drafts).toHaveAttribute("aria-current", "page");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "marks the current view tab with aria-current and switches it in place on a click",
     () =>
@@ -137,13 +176,14 @@ describe("tabs, segmented controls, tag pills, avatars and empty states", () => 
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
-  it.effect("keeps a truncated tag's whole label and names an empty avatar", () =>
+  it.effect("keeps a truncated tag's whole label once and names an empty avatar", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(Demo, {});
       const label = "A very long label that the pill truncates at its widest";
 
       yield* play.expect(Locator.text(label)).toExist();
-      yield* play.expect(Locator.attr("title", label)).toExist();
+      // No title repeats the label to assistive technology.
+      yield* play.expect(Locator.attr("title", label)).toBeAbsent();
       yield* play.expect(HtmlLocator.role("img", { name: "No one assigned" })).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
@@ -153,12 +193,16 @@ describe("tabs, segmented controls, tag pills, avatars and empty states", () => 
       const play = yield* HtmlPlay.make(Demo, {});
 
       yield* play.expect(Locator.testId("list-illustration")).toBeAbsent();
+      // A list's line is still a heading, for heading navigation.
+      yield* play
+        .expect(HtmlLocator.role("heading", { name: "No comment matches these filters" }))
+        .toExist();
       yield* play.expect(Locator.text("Try another channel.")).toExist();
       yield* play.click(HtmlLocator.role("button", { name: "Clear filters" }));
       yield* play.expect(Locator.testId("cleared")).toHaveText("1");
       yield* play.expect(Locator.testId("panel-illustration")).toExist();
       yield* play.expect(HtmlLocator.role("heading", { name: "Nothing open" })).toExist();
-      // The description leaves the screen but stays for assistive technology.
+      // The description stays in the panel, under the line.
       yield* play.expect(Locator.text("Choose a conversation in the list.")).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );

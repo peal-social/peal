@@ -1172,9 +1172,12 @@ export const WorkspaceArea = Html.component({
         const initialSort = route._tag === "WorkspacePosts" ? (route.search.sort ?? null) : null;
         const initialTag = route._tag === "WorkspacePosts" ? (route.search.tag ?? null) : null;
 
+        // The view (its tab, status and outcome) is not in the key: the page
+        // follows it in place, so switching views keeps its layout, grouping
+        // and ordering (PostsPage's `posts-view-address` subscription).
         return wrap(
           PostsPage(h, {
-            key: `posts-${wsId}-${initialTab}-${initialLayout}-${initialStatus ?? ""}-${initialOutcome ?? ""}-${initialChannel ?? ""}-${initialTag ?? ""}-${initialQueue ?? ""}-${initialSort ?? ""}-${initialGroupBy ?? ""}-${initialQuery ?? ""}`,
+            key: `posts-${wsId}-${initialLayout}-${initialChannel ?? ""}-${initialTag ?? ""}-${initialQueue ?? ""}-${initialSort ?? ""}-${initialGroupBy ?? ""}-${initialQuery ?? ""}`,
             props: {
               initialChannel,
               initialGroupBy,

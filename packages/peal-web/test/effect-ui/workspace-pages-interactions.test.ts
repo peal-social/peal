@@ -231,6 +231,7 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
         const layers = Layer.mergeAll(
           TestHost.layer(),
           Query.layer(),
+          Router.memory({ routes: AppRoute, url: `/${wsId}/channels` }),
           SocialAccountsUI.Roster.toLayer(
             Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
           ),
