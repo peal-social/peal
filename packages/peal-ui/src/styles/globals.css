@@ -35,7 +35,12 @@
   --text-title2--line-height: 29px;
   --text-title1: 36.9px;
   --text-title1--line-height: 43.6px;
-  /* The UI body weight; medium (500) and semibold (600) keep Tailwind's. */
+  /* Wrapping copy (popover, toast, card and table text, empty-state
+     descriptions): the scale's line heights are single-line UI boxes, so text
+     that wraps reads at 1.45 (DESIGN.md, Typography). */
+  --leading-copy: 1.45;
+  /* The app's body weight; medium (500) and semibold (600) keep Tailwind's.
+     peal-web sets it on html and body; the site, blog and docs stay at 400. */
   --font-weight-normal: 450;
   --color-canvas: var(--canvas);
   --color-surface-1: var(--surface-1);
@@ -125,12 +130,14 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* DESIGN.md's radii, the scale from --radius (8 px): 4 px (badges, state
-     chips), 6 px (tags, filter chips, tab triggers), 8 px (controls, inputs,
-     tooltips, toasts), 12 px (the panel, cards, lists, tables, dialogs),
-     and 16 px (`rounded-frame`) for product showcase frames. The semantic
-     radii name their use: keycaps (3 px), row highlights and group headers
-     (8 px), overlays (12 px), and the post composer dialog (21 px). */
+  /* DESIGN.md's radii, the scale from --radius (8 px): 4 px (keycaps today,
+     badges, state chips), 6 px (tags, filter chips, tab triggers), 8 px
+     (controls, inputs, tooltips), 10 px (`rounded-card`: cards), 12 px (the
+     panel, toasts, lists, tables, dialogs), and 16 px (`rounded-frame`) for
+     product showcase frames. The semantic radii name their use: row
+     highlights and group headers (8 px), overlays (12 px), and two targets
+     the overlays pull request wires: keycaps (3 px) and the post composer
+     dialog (21 px). */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -440,10 +447,10 @@
     @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground font-normal antialiased;
+    @apply bg-background text-foreground antialiased;
   }
   html {
-    @apply font-sans font-normal;
+    @apply font-sans;
     font-feature-settings: "cv01", "ss03";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

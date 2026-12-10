@@ -150,7 +150,7 @@ export const staffShell = <Msg, R = never>(
             h.header
               .attr("data-slot", "workspace-header")
               .class(
-                "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-3 px-3.5 md:h-11 md:min-h-11",
+                "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-3 px-3.5 md:h-(--workspace-header-height) md:min-h-(--workspace-header-height)",
               )
               .children(
                 h.h1.class("truncate text-ui font-medium text-foreground").children(options.title),

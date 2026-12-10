@@ -283,6 +283,26 @@ export const typeScalePx = {
   title3: { lineHeight: 24.2, size: 20.5 },
 } as const;
 
+/**
+ * The scale step each workspace text utility in globals.css reads
+ * (DESIGN.md, Typography, "Workspace utilities").
+ */
+export const textUtilitiesScale = {
+  "text-modal-title": "large",
+  "text-ui": "small",
+  "text-ui-id": "small",
+  "text-ui-lg": "regular",
+  "text-ui-xs": "mini",
+} as const satisfies Record<string, keyof typeof typeScalePx>;
+
+/**
+ * Line heights outside the scale: `copy` (`leading-copy`) for text that wraps,
+ * since the scale's line heights are single-line UI boxes.
+ */
+export const lineHeights = {
+  copy: 1.45,
+} as const;
+
 export const fontWeights = {
   medium: 500,
   normal: 450,
@@ -408,6 +428,7 @@ export const designTokens = {
   fieldOverlays,
   fontWeights,
   keycapPx,
+  lineHeights,
   menuPx,
   motionEasing,
   motionMs,
@@ -418,6 +439,7 @@ export const designTokens = {
   semantic,
   shadows,
   stateDots,
+  textUtilitiesScale,
   typeScalePx,
   workspaceGeometryPx,
 } as const;

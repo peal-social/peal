@@ -66,9 +66,9 @@ Each press of `Escape` unwinds one layer:
 3. Active multi-selection in `PostsPage` (clears `selectedKeys` and `anchorKey`, keeps `activeKey`)
 4. Open side inspector in `PostsPage` or slide-over Agent drawer
 
-When `Escape` closes an overlay (popover, menu, context menu, dialog, drawer, command palette), it closes only the topmost one and focus returns to the trigger that opened it.
+When `Escape` closes an overlay (popover, menu, context menu, dialog, drawer, command palette), it closes only the topmost one and focus goes back to the element that opened it: the trigger, or for a context menu the element that had focus before it opened.
 
-A trigger keeps its pressed fill while its popover or menu is open; when the overlay closes, the fill fades out over `150ms` (`motionMs.controlFade`, DESIGN.md "Motion").
+A `uiButton` trigger (ghost, outline or secondary) keeps its hover fill while its popover or menu is open (`aria-expanded`) and fades it over `150ms` on `--ease-out-quad` when the overlay closes. Target, wired by the overlays pull request: every trigger keeps a pressed fill while open and fades it on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`; DESIGN.md "Targets").
 
 ## 5. Pointer-vs-Keyboard Modality Arbitration
 

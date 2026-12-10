@@ -179,7 +179,7 @@ export const uiWorkspaceSwitcher = <Msg>(
     .attr("data-slot", "sidebar-header")
     .class(
       cx(
-        "flex h-11 shrink-0 items-center gap-1 px-0.5",
+        "flex h-(--workspace-header-height) shrink-0 items-center gap-1 px-0.5",
         isCollapsed ? "justify-center" : "justify-between",
       ),
     )

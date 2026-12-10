@@ -49,7 +49,7 @@ export const uiSplitPane = <Msg, R = never>(
 
 /**
  * Collapsible right-hand inspector pane (`380px` desktop width) with sticky
- * `44px` header and close control.
+ * `43px` header (`--workspace-header-height`) and close control.
  */
 export const uiInspectorPane = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -77,7 +77,9 @@ export const uiInspectorPane = <Msg, R = never>(
     .children(
       h.header
         .attr("data-slot", "inspector-header")
-        .class("hairline-b flex h-11 shrink-0 items-center justify-between gap-2 px-3.5")
+        .class(
+          "hairline-b flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 px-3.5",
+        )
         .children(
           h.div
             .class("flex min-w-0 items-center gap-2")

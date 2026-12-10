@@ -613,7 +613,7 @@ const uiCard = <Msg>(h: Html.H<Msg>, className?: string, size: "default" | "sm" 
     .attrs({ "data-size": size, "data-slot": "card" })
     .class(
       cx(
-        "hairline rounded-card bg-surface-2/45 text-card-foreground shadow-card flex flex-col text-ui",
+        "hairline rounded-card bg-surface-2/45 text-card-foreground shadow-card flex flex-col text-ui leading-copy",
         size === "sm" ? "gap-2 p-3" : "gap-3 p-4",
         className,
       ),
@@ -1353,7 +1353,7 @@ const uiTable = <Msg, R = never>(
         .attr("data-slot", "table")
         .class(
           cx(
-            "w-full caption-bottom border-collapse text-left text-ui tabular-nums",
+            "w-full caption-bottom border-collapse text-left text-ui leading-copy tabular-nums",
             options.className,
           ),
         )
@@ -1511,7 +1511,7 @@ const uiSettingsGroup = <Msg, R = never>(
             )
             .children(options.title),
           options.description !== undefined &&
-            h.p.class("text-ui text-ink-tertiary").children(options.description),
+            h.p.class("text-ui leading-copy text-ink-tertiary").children(options.description),
         ),
       ...children,
     );
