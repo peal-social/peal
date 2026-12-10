@@ -118,7 +118,10 @@ const writeFile = (contents: CredentialsFile) =>
 const staleLock = Duration.seconds(10);
 
 /** Internal signal that another command raced into the same lock directory. */
-class LockContended extends Schema.TaggedError<LockContended>()("LockContended", {}) {}
+class LockContended extends Schema.TaggedError<LockContended, { readonly brand: unique symbol }>()(
+  "LockContended",
+  {},
+) {}
 
 /**
  * Runs `effect` holding the file's lock, a folder beside it that only one
@@ -220,7 +223,7 @@ export const changeFile = <A>(
 const TokenAnswer = Schema.Struct({
   access_token: Schema.String,
   refresh_token: Schema.optional(Schema.String),
-  expires_in: Schema.Number,
+  expires_in: Schema.Finite,
   scope: Schema.optional(Schema.String),
 });
 
@@ -231,8 +234,8 @@ const DeviceAnswer = Schema.Struct({
   user_code: Schema.String,
   verification_uri: Schema.String,
   verification_uri_complete: Schema.optional(Schema.String),
-  interval: Schema.optional(Schema.Number),
-  expires_in: Schema.Number,
+  interval: Schema.optional(Schema.Finite),
+  expires_in: Schema.Finite,
 });
 
 const ResourceAnswer = Schema.Struct({ resource: Schema.String });
@@ -246,7 +249,7 @@ const post = (url: string, form: Record<string, string>) =>
   );
 
 const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?: Saved) =>
-  Effect.all([DateTime.now, randomUuid]).pipe(
+  Effect.all([DateTime.now, randomUuid], { concurrency: 1 }).pipe(
     Effect.map(([now, signIn]) => ({
       accessToken: answer.access_token,
       ...(answer.refresh_token !== undefined
@@ -266,7 +269,10 @@ const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?:
   );
 
 /** Signed in at a terminal and refused or abandoned. */
-export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {
+export class SignInFailed extends Schema.TaggedError<
+  SignInFailed,
+  { readonly brand: unique symbol }
+>()("SignInFailed", {
   reason: Schema.String,
 }) {}
 

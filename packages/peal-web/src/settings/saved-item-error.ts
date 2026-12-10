@@ -37,7 +37,7 @@ const reasons = new Map<string, SavedItemErrorKey>([
 ]);
 
 const Refusal = Schema.Union([
-  Schema.TaggedStruct("LimitReached", { maximum: Schema.Number }),
+  Schema.TaggedStruct("LimitReached", { maximum: Schema.Finite }),
   Schema.Struct({ _tag: Schema.String }),
 ]);
 

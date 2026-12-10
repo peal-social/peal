@@ -12,14 +12,20 @@ import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
  * runner held the account, after the client's retries. Nothing reached the
  * platform: a send is "not sent", a read "platform unavailable".
  */
-export class NotTaken extends Schema.TaggedError<NotTaken>()("NotTaken", {}) {}
+export class NotTaken extends Schema.TaggedError<NotTaken, { readonly brand: unique symbol }>()(
+  "NotTaken",
+  {},
+) {}
 
 /**
  * The gate took the call and lost it before it answered (its runner
  * stopped, a defect in an adapter). The platform may have acted: a send is
  * unconfirmed, and is never sent again.
  */
-export class Lost extends Schema.TaggedError<Lost>()("Lost", {}) {}
+export class Lost extends Schema.TaggedError<Lost, { readonly brand: unique symbol }>()(
+  "Lost",
+  {},
+) {}
 
 /**
  * One platform call at a time per account, in the order they arrive,

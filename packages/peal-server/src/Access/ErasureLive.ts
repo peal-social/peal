@@ -243,7 +243,7 @@ export const erasureCalls = Effect.gen(function* () {
         yield* Effect.forEach(
           ProviderId.literals,
           (provider) => keyRows.remove(workspaceId, provider),
-          { discard: true },
+          { concurrency: 1, discard: true },
         );
         return done;
       case "auditLogs":

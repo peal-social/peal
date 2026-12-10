@@ -1,4 +1,4 @@
-import { createCipheriv, randomBytes } from "node:crypto";
+import { createCipheriv } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -22,6 +22,7 @@ import { CallNotes, notesDown } from "../CallNotes.ts";
 import { bodyAs, form, json, outage, unanswered, unknownOutcome } from "../Exchange.ts";
 import { chunksOf, MediaFiles } from "../MediaFiles.ts";
 import { streamedMultipart } from "../Multipart.ts";
+import { randomBytesNow, randomHex } from "../PlatformCrypto.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
@@ -87,7 +88,7 @@ const keepAlive = Duration.days(7);
 const Token = Schema.Struct({
   access_token: Schema.NonEmptyString,
   refresh_token: Schema.optionalKey(Schema.NonEmptyString),
-  expires_in: Schema.optionalKey(Schema.Number),
+  expires_in: Schema.optionalKey(Schema.Finite),
   scope: Schema.optionalKey(Schema.String),
 });
 type Token = typeof Token.Type;
@@ -139,7 +140,7 @@ const multipart = (
   fields: ReadonlyArray<readonly [string, string]>,
   file: { readonly name: string; readonly bytes: Uint8Array } | null,
 ) => {
-  const boundary = `peal-${randomBytes(12).toString("hex")}`;
+  const boundary = `peal-${randomHex(12)}`;
   const head = encoder.encode(
     fields
       .map(
@@ -218,7 +219,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       });
 
     const downOr = (answer: PlatformAnswer) =>
-      outage(answer, Date.now()) === null
+      outage(answer, DateTime.toEpochMillis(DateTime.nowUnsafe())) === null
         ? SignInRefused.make({ reason: "failed" })
         : Unavailable.make({ code: `http${answer.status}` });
 
@@ -391,7 +392,7 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         return Effect.fail(Unavailable.make({ code: "unreadableAnswer" }));
       return ok && Option.exists(envelope, succeeded)
         ? Effect.void
-        : Effect.fail(refusalOf(answer, call, Date.now()));
+        : Effect.fail(refusalOf(answer, call, DateTime.toEpochMillis(DateTime.nowUnsafe())));
     };
 
     // The address a path Snap answered resolves to, only on the API's
@@ -509,7 +510,9 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       }
       if (answer.status >= 200 && answer.status < 300) {
         if (Option.isSome(envelope) && !succeeded(envelope.value))
-          return Effect.fail(refusalOf(answer, "spotlight", Date.now()));
+          return Effect.fail(
+            refusalOf(answer, "spotlight", DateTime.toEpochMillis(DateTime.nowUnsafe())),
+          );
         const read = bodyAs(Spotlight)(answer);
         const id =
           Option.isSome(read) && succeeded(read.value)
@@ -526,7 +529,9 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
       if (Option.isNone(envelope) && ![401, 403, 429].includes(answer.status)) {
         return Effect.succeed({ _tag: "Unknown", reason: "unreadableResponse" });
       }
-      return Effect.fail(refusalOf(answer, "spotlight", Date.now()));
+      return Effect.fail(
+        refusalOf(answer, "spotlight", DateTime.toEpochMillis(DateTime.nowUnsafe())),
+      );
     };
 
     /**
@@ -543,8 +548,8 @@ export const snapchatAdapter = (settings: SnapchatSettings) =>
         if (!isProfileId(profileId))
           return yield* ContentRefused.make({ code: "snapchat:invalidProfileId" });
         const file = yield* videoOf(call);
-        const key = new Uint8Array(randomBytes(32));
-        const iv = new Uint8Array(randomBytes(16));
+        const key = randomBytesNow(32);
+        const iv = randomBytesNow(16);
         const profileUrl = (rest: string) =>
           new URL(`/v1/public_profiles/${profileId}${rest}`, settings.api);
         const created = yield* send(

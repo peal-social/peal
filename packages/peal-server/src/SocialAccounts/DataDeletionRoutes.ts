@@ -1,4 +1,3 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -12,8 +11,10 @@ import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-acc
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { deauthorizeConnections, eraseConnections, splitHolders } from "../Ads/PlatformUsers.ts";
+import * as Hashes from "../Hashes.ts";
 import { metaSettings } from "../Platforms/Meta/MetaSettings.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
+import { randomBase64Url } from "../RandomIds.ts";
 import { DataDeletions, MetaApp } from "./DataDeletions.ts";
 import { TokenVault } from "./TokenVault.ts";
 
@@ -47,18 +48,23 @@ const base64url = (value: string): Buffer => Buffer.from(value, "base64url");
 export const signedUser = (
   signedRequest: string,
   secret: Redacted.Redacted<string>,
-): Option.Option<{ readonly userId: string; readonly issuedAt: DateTime.Utc | null }> => {
+): Effect.Effect<
+  Option.Option<{ readonly userId: string; readonly issuedAt: DateTime.Utc | null }>
+> => {
   const [signature, payload, ...rest] = signedRequest.split(".");
-  if (signature === undefined || payload === undefined || rest.length > 0) return Option.none();
-  const expected = createHmac("sha256", Redacted.value(secret)).update(payload).digest();
-  const given = base64url(signature);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return Option.none();
-  return decodePayload(base64url(payload).toString("utf8")).pipe(
-    Option.filter((read) => read.algorithm.toUpperCase() === "HMAC-SHA256"),
-    Option.map((read) => ({
-      userId: String(read.user_id),
-      issuedAt: read.issued_at === undefined ? null : DateTime.makeUnsafe(read.issued_at * 1000),
-    })),
+  if (signature === undefined || payload === undefined || rest.length > 0)
+    return Effect.succeedNone;
+  return Effect.map(Hashes.hmacSha256(Redacted.value(secret), payload), (expected) =>
+    Hashes.timingSafeEqual(base64url(signature), expected)
+      ? decodePayload(base64url(payload).toString("utf8")).pipe(
+          Option.filter((read) => read.algorithm.toUpperCase() === "HMAC-SHA256"),
+          Option.map((read) => ({
+            userId: String(read.user_id),
+            issuedAt:
+              read.issued_at === undefined ? null : DateTime.makeUnsafe(read.issued_at * 1000),
+          })),
+        )
+      : Option.none(),
   );
 };
 
@@ -101,18 +107,21 @@ export const DataDeletionRoutes = Layer.unwrap(
       const secret = secretOf(app.value);
       if (secret === null) return Option.none();
       const form = yield* signedRequestOf;
-      return Option.map(
-        Option.flatMap(form, (value) => signedUser(value, secret)),
-        (user) => ({ app: app.value, ...user }),
-      );
+      if (Option.isNone(form)) return Option.none();
+      return Option.map(yield* signedUser(form.value, secret), (user) => ({
+        app: app.value,
+        ...user,
+      }));
     });
 
     /** The accounts the user's grant holds on the app's platforms. */
     const held = (app: MetaApp, userId: string) =>
       Effect.gen(function* () {
         const vault = yield* TokenVault;
-        const found = yield* Effect.forEach(platformsOf[app], (platform) =>
-          vault.holdersOf(platform, userId),
+        const found = yield* Effect.forEach(
+          platformsOf[app],
+          (platform) => vault.holdersOf(platform, userId),
+          { concurrency: 1 },
         );
         return found.flat();
       });
@@ -126,7 +135,7 @@ export const DataDeletionRoutes = Layer.unwrap(
           if (Option.isNone(read)) return yield* refused;
           const { app, userId } = read.value;
           const requestedAt = yield* DateTime.now;
-          const code = randomBytes(12).toString("base64url");
+          const code = yield* randomBase64Url(12);
           const internal = yield* SocialAccountsInternalApi.Client;
           // The ad connections the user signed in with on the main app are the ads model's.
           const { accounts, connections } = splitHolders(yield* held(app, userId));

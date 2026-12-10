@@ -63,10 +63,13 @@ const StaffLegalMsg = UiSchema.TaggedEnum({
 });
 
 const retryLegalReadCmd = Command.make("StaffLegal/RetryRead", {}, () =>
-  Effect.all([
-    LegalStaffUI.Requests.invalidate({ input: {} }),
-    LegalStaffUI.Standing.invalidate({ input: {} }),
-  ]).pipe(Effect.asVoid),
+  Effect.all(
+    [
+      LegalStaffUI.Requests.invalidate({ input: {} }),
+      LegalStaffUI.Standing.invalidate({ input: {} }),
+    ],
+    { concurrency: 1 },
+  ).pipe(Effect.asVoid),
 );
 
 export const StaffLegalPage = Html.component({

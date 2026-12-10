@@ -39,7 +39,7 @@ export interface BoostChange {
 }
 
 /** Where a page ends, newest first: the last boost's request time, then its id. */
-const PageEnd = Schema.Struct({ requestedAt: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ requestedAt: Schema.Finite, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

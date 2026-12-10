@@ -104,13 +104,13 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               .values({
                 key: kept.key,
                 sealed: kept.sealed,
-                expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)),
+                expiresAt: DateTime.toDateUtc(kept.expiresAt),
               })
               .onConflictDoUpdate({
                 target: signIns.key,
                 set: {
                   sealed: kept.sealed,
-                  expiresAt: new Date(DateTime.toEpochMillis(kept.expiresAt)),
+                  expiresAt: DateTime.toDateUtc(kept.expiresAt),
                 },
               }),
           ).pipe(Effect.asVoid),
@@ -127,7 +127,7 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           run(
             db
               .delete(signIns)
-              .where(lte(signIns.expiresAt, new Date(DateTime.toEpochMillis(now))))
+              .where(lte(signIns.expiresAt, DateTime.toDateUtc(now)))
               .returning({ key: signIns.key }),
           ).pipe(Effect.map((rows) => rows.length)),
       });
@@ -151,8 +151,8 @@ export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<
                 code: deletion.code,
                 app: deletion.app,
                 accountsRemoved: deletion.accountsRemoved,
-                requestedAt: new Date(DateTime.toEpochMillis(deletion.requestedAt)),
-                completedAt: new Date(DateTime.toEpochMillis(deletion.completedAt)),
+                requestedAt: DateTime.toDateUtc(deletion.requestedAt),
+                completedAt: DateTime.toDateUtc(deletion.completedAt),
               })
               .onConflictDoNothing({ target: dataDeletions.code }),
           ).pipe(Effect.asVoid),
@@ -300,7 +300,7 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .from(tokens)
               .where(eq(tokens.accountId, accountId))
               .orderBy(tokens.generation),
-          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, rowOf))),
+          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, rowOf, { concurrency: 1 }))),
         othersOn: (platform, except) =>
           run(
             db
@@ -308,7 +308,7 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .from(tokens)
               .where(and(eq(tokens.platform, platform), ne(tokens.accountId, except)))
               .orderBy(tokens.accountId, desc(tokens.generation)),
-          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, rowOf))),
+          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, rowOf, { concurrency: 1 }))),
         remove: (accountId) =>
           run(db.delete(tokens).where(eq(tokens.accountId, accountId))).pipe(Effect.asVoid),
         removeOne: (accountId, generation) =>
@@ -352,7 +352,7 @@ export const DrizzleOAuthAppsRows = <E, R>(url: Effect.Effect<Redacted.Redacted<
               .from(oauthApps)
               .where(eq(oauthApps.workspaceId, workspaceId))
               .orderBy(desc(oauthApps.createdAt)),
-          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeRow))),
+          ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeRow, { concurrency: 1 }))),
         get: (workspaceId, id) =>
           run(
             db

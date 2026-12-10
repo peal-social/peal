@@ -27,15 +27,18 @@ export const RealSites: Layer.Layer<SiteAdapters, never, PlatformHttp | MediaFil
   Effect.gen(function* () {
     // WordPress.com's calls are WordPress's, under its API; registered only where its sign-in is set.
     const wordpress = yield* wordpressSite({ comApi: yield* wordpressComApi });
-    const adapters: Partial<Record<SitePlatform, SiteAdapter>> = yield* Effect.all({
-      // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
-      wordpress: Effect.succeed(wordpress),
-      ...((yield* wordpressComSettings) === null
-        ? {}
-        : { wordpressCom: Effect.succeed(wordpress) }),
-      devto: Effect.flatMap(devtoSettings, devtoSite),
-      hashnode: Effect.flatMap(hashnodeSettings, hashnodeSite),
-    });
+    const adapters: Partial<Record<SitePlatform, SiteAdapter>> = yield* Effect.all(
+      {
+        // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
+        wordpress: Effect.succeed(wordpress),
+        ...((yield* wordpressComSettings) === null
+          ? {}
+          : { wordpressCom: Effect.succeed(wordpress) }),
+        devto: Effect.flatMap(devtoSettings, devtoSite),
+        hashnode: Effect.flatMap(hashnodeSettings, hashnodeSite),
+      },
+      { concurrency: 1 },
+    );
     return SiteAdapters.of({ of: (platform) => adapters[platform] });
     // A setting half set (one of an app's two halves) stops the server, as the platforms' do.
   }).pipe(Effect.orDie),

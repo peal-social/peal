@@ -148,7 +148,7 @@ export const InboxSourceKindSchema = Schema.Literals([
 export const InboxSourceKindRowSchema = Schema.Struct({
   kind: InboxSourceKindSchema,
   count: Schema.Int,
-  share: Schema.Number.annotate({ description: "Share of total inbox items (`0` to `1`)." }),
+  share: Schema.Finite.annotate({ description: "Share of total inbox items (`0` to `1`)." }),
 }).annotate({
   identifier: "InboxSourceKindRow",
   description: "Activity count and share for one inbox channel kind.",
@@ -162,7 +162,7 @@ export const InboxSourcePlatformRowSchema = Schema.Struct({
   reviews: Schema.Int,
   mentions: Schema.Int,
   total: Schema.Int,
-  share: Schema.Number.annotate({ description: "Share of total inbox items (`0` to `1`)." }),
+  share: Schema.Finite.annotate({ description: "Share of total inbox items (`0` to `1`)." }),
 }).annotate({
   identifier: "InboxSourcePlatformRow",
   description: "Activity counts and share for one platform across all inbox channels.",

@@ -137,7 +137,7 @@ export const recordPlatformHttp = (input: {
         Math.max(0, input.durationMs) / 1000,
       ),
     ],
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
 };
 
@@ -169,7 +169,7 @@ export const recordMediaProbe = (
         Math.max(0, durationMs) / 1000,
       ),
     ],
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
 
 export type MediaS3Op = "open" | "inspect" | "remove" | "abort" | "empty" | "read";
@@ -194,7 +194,7 @@ export const recordMediaS3 = (
       Metric.update(Metric.withAttributes(mediaS3Outcomes, { op, outcome }), 1),
       Metric.update(Metric.withAttributes(mediaS3Duration, { op }), Math.max(0, durationMs) / 1000),
     ],
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
 
 // --- Billing, Webhooks & Mail ---

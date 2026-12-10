@@ -67,9 +67,9 @@ export const FakeInterval = Schema.Struct({
   kind: Schema.Literals(["publish", "remove", "edit", "reply"]),
   socialAccountId: Schema.String,
   host: Schema.String,
-  startedAt: Schema.Number,
+  startedAt: Schema.Finite,
   /** Null while the call runs, and for good when its process stopped mid-call. */
-  endedAt: Schema.NullOr(Schema.Number),
+  endedAt: Schema.NullOr(Schema.Finite),
 });
 export type FakeInterval = typeof FakeInterval.Type;
 
@@ -261,7 +261,7 @@ export const fakePlatformOver = <E, R>(
             case "PinterestBoards":
               return Effect.succeed({ _tag: "PinterestBoards", boards: [], cursor: null });
             default:
-              return Effect.succeed(undefined);
+              return Effect.undefined;
           }
         },
         ...(platform === "youtube"

@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
@@ -14,6 +13,8 @@ import {
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Authenticator } from "../Auth/Authenticator.ts";
+import * as Hashes from "../Hashes.ts";
+import { randomUuid } from "../RandomIds.ts";
 
 // What every handler of the public API shares: who is asking and in which
 // workspace, the headers a call into a model carries, the ids and command
@@ -154,8 +155,8 @@ export const atSurface = (
   headers: Headers.Headers,
 ): Headers.Headers => Headers.set(headers, surfaceHeader, surface);
 
-const digest = (...parts: ReadonlyArray<string>): string =>
-  createHash("sha256").update(parts.join("\u0000")).digest("hex");
+const digest = (...parts: ReadonlyArray<string>): Effect.Effect<string> =>
+  Hashes.sha256Hex(parts.join("\u0000"));
 
 /** A JSON text of a value with its keys sorted, so two equal requests read the same. */
 export const canonical = (value: unknown): string =>
@@ -191,24 +192,29 @@ export const idempotency = (
   key: string | undefined,
   _request: unknown,
   within?: string,
-): { readonly commandId: string | undefined; readonly idOf: (kind: string) => string } => ({
-  commandId:
+): Effect.Effect<{
+  readonly commandId: string | undefined;
+  readonly idOf: (kind: string) => Effect.Effect<string>;
+}> =>
+  Effect.map(
     key === undefined
-      ? undefined
-      : `api-${
-          within === undefined
-            ? digest(workspaceId, operation, key)
-            : digest(workspaceId, operation, within, key)
-        }`,
-  idOf: (kind) =>
-    key === undefined
-      ? randomUUID()
-      : uuidOf(
-          within === undefined
-            ? digest(workspaceId, operation, kind, key)
-            : digest(workspaceId, operation, within, kind, key),
-        ),
-});
+      ? Effect.undefined
+      : within === undefined
+        ? digest(workspaceId, operation, key)
+        : digest(workspaceId, operation, within, key),
+    (commandDigest) => ({
+      commandId: commandDigest === undefined ? undefined : `api-${commandDigest}`,
+      idOf: (kind) =>
+        key === undefined
+          ? randomUuid
+          : Effect.map(
+              within === undefined
+                ? digest(workspaceId, operation, kind, key)
+                : digest(workspaceId, operation, within, kind, key),
+              uuidOf,
+            ),
+    }),
+  );
 
 /** A UUID-shaped id from a digest's first 32 hex digits. */
 const uuidOf = (hex: string): string =>

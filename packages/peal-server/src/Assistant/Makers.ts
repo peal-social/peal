@@ -1,8 +1,7 @@
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
 import type { Aspect } from "peal-domain-assistant/Generation/Brief";
 import type { ImageAspect } from "peal-domain-assistant/Request/Asks";
@@ -40,17 +39,21 @@ export interface Transcript {
  * - `unusableAnswer`: an answer with nothing Peal can keep;
  * - `notOffered`: this server has no adapter for the provider's use.
  */
-export class MakeFailed extends Data.TaggedError("MakeFailed")<{
-  readonly reason:
-    | "settingsRefused"
-    | "redirected"
-    | "unreachable"
-    | "refused"
-    | "timedOut"
-    | "addressRefused"
-    | "unusableAnswer"
-    | "notOffered";
-}> {}
+export class MakeFailed extends Schema.TaggedError<MakeFailed, { readonly brand: unique symbol }>()(
+  "MakeFailed",
+  {
+    reason: Schema.Literals([
+      "settingsRefused",
+      "redirected",
+      "unreachable",
+      "refused",
+      "timedOut",
+      "addressRefused",
+      "unusableAnswer",
+      "notOffered",
+    ]),
+  },
+) {}
 
 /**
  * The outside services that make what the assistant asks for, each on one

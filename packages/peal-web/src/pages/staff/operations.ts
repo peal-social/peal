@@ -38,10 +38,9 @@ const StaffSystemMsg = UiSchema.TaggedEnum({
 });
 
 const refreshSystemCmd = Command.make("StaffSystem/Refresh", {}, () =>
-  Effect.all([
-    StaffHealthQuery.invalidate({}),
-    PublishingStaffUI.Due.invalidate({ input: {} }),
-  ]).pipe(Effect.asVoid),
+  Effect.all([StaffHealthQuery.invalidate({}), PublishingStaffUI.Due.invalidate({ input: {} })], {
+    concurrency: 1,
+  }).pipe(Effect.asVoid),
 );
 
 export const StaffSystemPage = Html.component({

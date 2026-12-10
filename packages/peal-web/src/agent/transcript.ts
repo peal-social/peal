@@ -1,4 +1,4 @@
-import { Data, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 
@@ -65,9 +65,12 @@ export const transcriptPath = (conversationId: string, after = 0): string =>
 const decodePage = Schema.decodeUnknownEffect(TranscriptPageSchema);
 
 /** A transcript the server refused or could not be read. */
-export class TranscriptUnread extends Data.TaggedError("TranscriptUnread")<{
-  readonly status: number | null;
-}> {}
+export class TranscriptUnread extends Schema.TaggedError<
+  TranscriptUnread,
+  { readonly brand: unique symbol }
+>()("TranscriptUnread", {
+  status: Schema.NullOr(Schema.Finite),
+}) {}
 
 /**
  * Reads a conversation's transcript in the browser, as its person, every
