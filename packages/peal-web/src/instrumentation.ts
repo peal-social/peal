@@ -1,10 +1,13 @@
-import crypto from "node:crypto";
 import { DateTime, Effect } from "effect";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import { parseTraceId } from "#errors/trace-context.ts";
 
 const histogramBounds = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const;
 
-const randomHex = (byteLength: number): string => crypto.randomBytes(byteLength).toString("hex");
+const randomHex = (byteLength: number): string =>
+  Array.from(SecureRandom.randomBytesUnsafe(byteLength), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 
 const traceparentFullPattern = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/u;
 

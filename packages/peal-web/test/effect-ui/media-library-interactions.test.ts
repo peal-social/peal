@@ -453,4 +453,54 @@ describe("MediaPage wired #media/* behaviors", () => {
         assert.isAbove(listCalls, listCallsBefore);
       }).pipe(Effect.provide(TestHost.layer())),
   );
+
+  it.effect(
+    "MediaPage Display popover orders assets by size and active filter chips remove kind cleanly",
+    () =>
+      Effect.gen(function* () {
+        const listInputs: { readonly kind?: string; readonly name?: string }[] = [];
+        const layer = makeMediaLayer({
+          onList: (input) => {
+            listInputs.push(input);
+          },
+        });
+        const play = yield* HtmlPlay.make(Component.provide(MediaPage, layer), {
+          initialKind: "audio",
+          initialLayout: "list",
+          initialOrder: "largest",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        // Initial kind filter sends kind="audio" and surfaces a removable chip in active-filters-bar.
+        assert.strictEqual(listInputs.at(-1)?.kind, "audio");
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+
+        // Removing the kind chip clears the kind query parameter and hides the chip bar.
+        yield* play.click(
+          HtmlLocator.role("button", {
+            name: tr.t("Lists.remove", { property: tr.t("Media.library.kindFilter") }),
+          }),
+        );
+        yield* TestClock.adjust(Duration.millis(searchDelayMs + 10));
+        yield* TestHost.settle;
+        assert.strictEqual(listInputs.at(-1)?.kind, undefined);
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
+
+        const rows = Locator.attr("data-slot", "data-row");
+        const firstRow = Locator.make("first media row", (root) => {
+          const match = Locator.all(root, rows)[0];
+
+          return match === undefined ? [] : [match];
+        });
+
+        // Under "largest", 2 MB image comes before 512 KB audio.
+        yield* play.expect(firstRow).toHaveText(/Image · JPEG/u);
+
+        // Display popover switches to "smallest" -> 512 KB audio comes first.
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.orderSmallest") }));
+        yield* play.expect(firstRow).toHaveText(/Audio file · MPEG/u);
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
 });

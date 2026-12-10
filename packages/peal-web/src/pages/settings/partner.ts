@@ -383,7 +383,7 @@ const PartnerDetailsForm = Html.component({
                   swatchColor !== null &&
                     h.span
                       .attr("aria-hidden", "true")
-                      .class("hairline size-8 shrink-0 rounded-control")
+                      .class("hairline size-8 shrink-0 rounded-lg")
                       .style({ backgroundColor: swatchColor }),
                   uiInput(h, {
                     className: "flex-1",
@@ -659,7 +659,7 @@ const PartnerKeyCreateForm = Html.component({
                 .children(tr.t("WorkspaceSettings.apiKeys.createdDescription")),
               h.code
                 .class(
-                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
+                  "hairline rounded-lg bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
                 )
                 .children(Redacted.value(model.issuedSecret)),
               h.div.class("flex flex-wrap items-center gap-2").children(
@@ -1666,7 +1666,7 @@ export const PartnerSettingsPage = Html.component({
                           ),
                           h.code
                             .class(
-                              "hairline rounded-control bg-surface-3/60 px-2 py-0.5 font-mono text-ui-xs text-ink-secondary",
+                              "hairline rounded-lg bg-surface-3/60 px-2 py-0.5 font-mono text-ui-xs text-ink-muted",
                             )
                             .children(customerId),
                         ),

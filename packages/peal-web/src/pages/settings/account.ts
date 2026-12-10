@@ -378,7 +378,7 @@ export const AccountProfilePage = Html.component({
                   ...recipientCategories.map((item, idx) =>
                     h.div
                       .key(`recipient-${String(idx)}`)
-                      .class("px-4 py-2.5 text-ui-xs text-ink-secondary")
+                      .class("px-4 py-2.5 text-ui-xs text-ink-muted")
                       .children(item.recipient[locale]),
                   ),
                 ),
@@ -975,7 +975,7 @@ const AccountTwoFactorCard = Html.component({
               })
               .class("flex flex-col gap-3")
               .children(
-                h.p.class("text-ui text-ink-secondary").children(tr.t("TwoStep.scan")),
+                h.p.class("text-ui text-ink-muted").children(tr.t("TwoStep.scan")),
                 model.totpUri !== null &&
                   h.div
                     .class("flex justify-center py-2")
@@ -986,7 +986,7 @@ const AccountTwoFactorCard = Html.component({
                     h.div.class("flex items-center gap-2").children(
                       h.code
                         .class(
-                          "hairline flex-1 rounded-control bg-surface-3/60 px-3 py-1.5 font-mono text-ui-xs break-all text-foreground",
+                          "hairline flex-1 rounded-lg bg-surface-3/60 px-3 py-1.5 font-mono text-ui-xs break-all text-foreground",
                         )
                         .children(model.totpUri.pipe(Redacted.value, extractTotpSecret)),
                       uiButton(h, {
@@ -1042,7 +1042,7 @@ const AccountTwoFactorCard = Html.component({
                   h.code
                     .key(`recovery-${String(idx)}`)
                     .class(
-                      "hairline rounded-control bg-surface-3/60 px-2.5 py-1.5 text-center font-mono text-ui-xs text-foreground",
+                      "hairline rounded-lg bg-surface-3/60 px-2.5 py-1.5 text-center font-mono text-ui-xs text-foreground",
                     )
                     .children(Redacted.value(code)),
                 ),

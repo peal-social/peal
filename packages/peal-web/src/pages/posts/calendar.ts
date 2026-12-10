@@ -49,7 +49,16 @@ const monthDatesOf = (date: CalendarDate): readonly CalendarDate[] => {
 };
 
 const dateToUtcNoon = (date: CalendarDate): Date =>
-  new Date(Date.UTC(date.year, date.month - 1, date.day, 12, 0, 0));
+  DateTime.toDateUtc(
+    DateTime.makeUnsafe({
+      day: date.day,
+      hours: 12,
+      minutes: 0,
+      month: date.month,
+      seconds: 0,
+      year: date.year,
+    }),
+  );
 
 const formatTimeInZone = (
   at: DateTime.Utc,
@@ -112,8 +121,8 @@ export const renderPostsCalendar = <Msg>(
 
   const activeFilter = knownFilter(options.filter, {
     channelIds: channels.map((c) => c.id),
-    queueIds: [],
-    tagIds: [],
+    queueIds: options.filter.queueIds,
+    tagIds: options.filter.tagIds,
   });
   const filtering = isCalendarFiltering(activeFilter);
 

@@ -155,21 +155,18 @@ export const uiDataRow = <Msg, R = never>(
             options.leading !== undefined && options.leading,
             h.span.class("truncate text-ui font-medium text-foreground").children(options.title),
           ),
-        h.div
-          .class("flex shrink-0 items-center gap-2.5")
-          .children(
-            options.trailing !== undefined && options.trailing,
-            options.timestamp !== undefined &&
-              h.span
-                .class(
-                  cx(
-                    "min-w-12 text-right text-ui-xs tabular-nums",
-                    isSelected ? "text-ink-subtle" : "text-ink-tertiary",
-                  ),
-                )
-                .children(options.timestamp),
-          ),
+        options.timestamp !== undefined &&
+          h.span
+            .class(
+              cx(
+                "min-w-12 shrink-0 text-right text-ui-xs tabular-nums",
+                isSelected ? "text-ink-subtle" : "text-ink-tertiary",
+              ),
+            )
+            .children(options.timestamp),
       ),
+    options.trailing !== undefined &&
+      h.div.class("flex shrink-0 items-center gap-2").children(options.trailing),
   );
 };
 
@@ -194,7 +191,7 @@ export const uiDataList = <Msg, R = never>(
       "data-slot": "data-list",
       role: "listbox",
     })
-    .class(cx("group/list flex flex-col gap-0.5 pb-2", options.className));
+    .class(cx("group/list flex flex-col gap-0.5 py-1.5", options.className));
 
   const withMove =
     options.modality === "keyboard" && options.onPointerMove !== undefined

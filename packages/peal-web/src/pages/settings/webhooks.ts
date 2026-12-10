@@ -569,7 +569,7 @@ const WebhookCreateSection = Html.component({
                 .children(tr.t("Webhooks.secretDescription")),
               h.code
                 .class(
-                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
+                  "hairline rounded-lg bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
                 )
                 .children(Redacted.value(model.issuedSecret)),
               h.div.class("flex flex-wrap items-center gap-2").children(
@@ -875,7 +875,7 @@ const WebhookEditControl = Html.component({
 
     return h.form
       .on("submit", () => WebhookEditMsg.SubmittedEdit(), { preventDefault: true })
-      .class("hairline rounded-control mt-2 flex w-full flex-col gap-3 bg-surface-3/40 p-3")
+      .class("hairline rounded-lg mt-2 flex w-full flex-col gap-3 bg-surface-3/40 p-3")
       .children(
         model.httpError !== null &&
           uiAlert(h, {
@@ -1082,7 +1082,7 @@ const WebhookRotateControl = Html.component({
       model.rotatedSecret !== null &&
         h.div
           .class(
-            "hairline rounded-control flex w-full max-w-md flex-col gap-2 bg-surface-3/60 p-3 text-left",
+            "hairline rounded-lg flex w-full max-w-md flex-col gap-2 bg-surface-3/60 p-3 text-left",
           )
           .children(
             h.p

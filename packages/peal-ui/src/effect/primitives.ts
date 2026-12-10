@@ -957,7 +957,10 @@ const uiRadioGroup = <Msg>(
                 group
                   .radio({
                     element: h.button
-                      .attr("data-slot", "radio-group-item")
+                      .attrs({
+                        "aria-label": item.label,
+                        "data-slot": "radio-group-item",
+                      })
                       .class(
                         "hairline-strong bg-card data-[checked]:border-brand focus-visible:border-brand-focus focus-visible:ring-brand-focus mt-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
                       ),

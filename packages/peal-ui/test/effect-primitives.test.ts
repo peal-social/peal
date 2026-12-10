@@ -1001,4 +1001,83 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         yield* play.expect(row).toHaveAttribute("aria-selected", "true");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
+
+  const TrailingIsolationMsg = UiSchema.TaggedEnum({
+    Deleted: {},
+    Opened: {},
+  });
+
+  const TrailingIsolationDemo = Html.component({
+    message: TrailingIsolationMsg,
+    model: Schema.Struct({ deleted: Schema.Int, opened: Schema.Int }),
+    name: "TrailingIsolationDemo",
+  }).make({
+    init: () => ({ deleted: 0, opened: 0 }),
+    update: {
+      Deleted: ($) => $.evolve({ deleted: $.model.deleted + 1 }),
+      Opened: ($) => $.evolve({ opened: $.model.opened + 1 }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.span.attr("data-testid", "counts").children(`${model.opened}:${model.deleted}`),
+        uiDataList(h, {
+          ariaLabel: "Items",
+          children: uiDataRow(h, {
+            onOpen: TrailingIsolationMsg.Opened(),
+            rowKey: "r-iso",
+            title: "Launch thread",
+            trailing: uiButton(h, {
+              onPress: TrailingIsolationMsg.Deleted(),
+              size: "xs",
+              variant: "ghost",
+            }).children("Remove item"),
+          }),
+        }),
+      ),
+  });
+
+  it.effect("uiDataRow trailing actions do not bubble into row onOpen", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(TrailingIsolationDemo, {});
+      const counts = Locator.attr("data-testid", "counts");
+
+      yield* play.expect(counts).toHaveText("0:0");
+      yield* play.click(HtmlLocator.role("button", { name: "Remove item" }));
+      yield* play.expect(counts).toHaveText("0:1");
+      yield* play.click(Locator.text("Launch thread"));
+      yield* play.expect(counts).toHaveText("1:1");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const IconTipDemo = Html.component({
+    message: TooltipMsg,
+    model: Schema.Struct({ open: Schema.Boolean }),
+    name: "IconTipDemo",
+  }).make({
+    init: () => ({ open: false }),
+    update: {
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      withTooltips(
+        h,
+        uiTooltip(h, {
+          key: "icon-tip",
+          label: "Keyboard shortcuts",
+          onClose: () => TooltipMsg.Close(),
+          onOpen: () => TooltipMsg.Open(),
+          open: model.open,
+          trigger: h.span.attr("aria-hidden", "true").children("?"),
+        }),
+      ),
+  });
+
+  it.effect("uiTooltip assigns an accessible name to non-text triggers", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(IconTipDemo, {});
+
+      yield* play.expect(HtmlLocator.role("button", { name: "Keyboard shortcuts" })).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 });

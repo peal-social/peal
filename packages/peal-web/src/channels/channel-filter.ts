@@ -1,3 +1,4 @@
+import { Array as Arr, Order } from "effect";
 import { ChannelPlatformSchema } from "peal-contract/platform";
 import type { ChannelPlatform } from "peal-contract/platform";
 import type { Channel } from "#channels/accounts.ts";
@@ -177,23 +178,31 @@ export const orderedChannels = (
 ): readonly Channel[] => {
   const collator = new Intl.Collator(words.locale, { sensitivity: "base" });
   const joined = new Map(channels.map((channel, index) => [channel.id, index]));
+  const compareSign = (delta: number): -1 | 0 | 1 => (delta < 0 ? -1 : delta > 0 ? 1 : 0);
 
   // When each was let in, those still waiting last; then as the list came.
-  const byAdded = (one: Channel, other: Channel) =>
-    (one.connectedAt ?? Number.MAX_SAFE_INTEGER) - (other.connectedAt ?? Number.MAX_SAFE_INTEGER) ||
-    (joined.get(one.id) ?? 0) - (joined.get(other.id) ?? 0);
-
-  const by: Readonly<Record<ChannelOrder, (one: Channel, other: Channel) => number>> = {
-    added: byAdded,
-    name: (one, other) => collator.compare(words.nameOf(one), words.nameOf(other)),
-    platform: (one, other) =>
-      collator.compare(words.platformNameOf(one.platform), words.platformNameOf(other.platform)),
-    status: (one, other) => statusRank[one.status] - statusRank[other.status],
-  };
-
-  const sorted = channels.toSorted(
-    (one, other) => by[filter.order](one, other) || byAdded(one, other),
+  const byAdded: Order.Order<Channel> = Order.combine(
+    Order.mapInput(
+      Order.Number,
+      (channel: Channel) => channel.connectedAt ?? Number.MAX_SAFE_INTEGER,
+    ),
+    Order.mapInput(Order.Number, (channel: Channel) => joined.get(channel.id) ?? 0),
   );
 
-  return filter.direction === "asc" ? sorted : sorted.toReversed();
+  const by: Readonly<Record<ChannelOrder, Order.Order<Channel>>> = {
+    added: byAdded,
+    name: Order.make((one, other) =>
+      compareSign(collator.compare(words.nameOf(one), words.nameOf(other))),
+    ),
+    platform: Order.make((one, other) =>
+      compareSign(
+        collator.compare(words.platformNameOf(one.platform), words.platformNameOf(other.platform)),
+      ),
+    ),
+    status: Order.mapInput(Order.Number, (channel: Channel) => statusRank[channel.status]),
+  };
+
+  const order = Order.combine(by[filter.order], byAdded);
+
+  return Arr.sort(channels, filter.direction === "asc" ? order : Order.flip(order));
 };

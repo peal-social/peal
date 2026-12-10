@@ -346,7 +346,7 @@ export const AgentPage = Html.component({
     copiedMarkdown: false,
     failure: null,
     localChatId: $.props.chatId,
-    nowEpochMs: Date.now(),
+    nowEpochMs: DateTime.toEpochMillis(DateTime.nowUnsafe()),
     pendingApprovalDigest: null,
     pendingApprovalId: null,
     pendingConversationId: null,
@@ -1029,7 +1029,7 @@ export const AgentPage = Html.component({
                 className: "size-1.5",
               }),
               h.h2
-                .class("truncate text-[13px] font-medium text-foreground")
+                .class("truncate text-ui font-medium text-foreground")
                 .children(activeTitle ?? tr.t("Agent.newChat")),
             ),
             h.div.class("flex shrink-0 items-center gap-1").children(
@@ -1195,7 +1195,7 @@ export const AgentPage = Html.component({
             .key(key)
             .children(
               h.span
-                .class("text-[13px] font-medium text-foreground")
+                .class("text-ui font-medium text-foreground")
                 .children(tr.t(`Agent.examples.${key}.title`)),
               h.span
                 .class("text-xs leading-relaxed text-ink-tertiary")
@@ -1316,7 +1316,7 @@ export const AgentPage = Html.component({
                               )
                               .children(tr.t("Agent.welcome")),
                             h.p
-                              .class("text-[13px] text-ink-tertiary")
+                              .class("text-ui text-ink-tertiary")
                               .children(tr.t("Agent.welcomeLine")),
                           ),
                         composerForm,

@@ -1991,6 +1991,7 @@ export const AnalyticsPage = Html.component({
         content: h.div.class("flex flex-col gap-4").children(
           uiInput(h, {
             ariaLabel: tr.t("Analytics.widgets.search"),
+            name: "analytics-widget-search",
             onUpdate: (query) => AnalyticsMsg.ChangedWidgetSearch({ query }),
             placeholder: tr.t("Analytics.widgets.search"),
             size: "search",

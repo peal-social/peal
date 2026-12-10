@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
 import type { DateTime } from "effect";
-import type { PostRow, Sort } from "peal-domain-publishing/Post/PostIndex";
-import { Result } from "peal-domain-publishing/Post/PostIndex";
+import { Result, Sort } from "peal-domain-publishing/Post/PostIndex";
+import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -45,6 +45,7 @@ export interface PostListFilters {
   readonly channelId?: string;
   readonly outcome?: PostOutcome;
   readonly queueId?: string;
+  readonly sort?: Sort;
   readonly status?: PostStatus;
   readonly tagId?: string;
 }
@@ -73,6 +74,7 @@ export const filtersOf = (query: QueryString): PostListFilters => {
   const channelId = read(Schema.String, query.get("channel"));
   const tagId = read(Schema.String, query.get("tag"));
   const queueId = read(Schema.String, query.get("queue"));
+  const sort = read(Sort, query.get("sort"));
 
   const filters: Writable<PostListFilters> = {};
 
@@ -96,6 +98,10 @@ export const filtersOf = (query: QueryString): PostListFilters => {
     filters.queueId = queueId.value;
   }
 
+  if (Option.isSome(sort) && sort.value !== "createdDesc") {
+    filters.sort = sort.value;
+  }
+
   return filters;
 };
 
@@ -107,6 +113,9 @@ export const queryOf = (filters: PostListFilters): string =>
     ...(filters.channelId === undefined ? [] : [["channel", filters.channelId]]),
     ...(filters.tagId === undefined ? [] : [["tag", filters.tagId]]),
     ...(filters.queueId === undefined ? [] : [["queue", filters.queueId]]),
+    ...(filters.sort === undefined || filters.sort === "createdDesc"
+      ? []
+      : [["sort", filters.sort]]),
   ]).toString();
 
 /** The status the model's list is asked for, by its own names. */
@@ -141,6 +150,10 @@ export const listInputOf = (filters: PostListFilters): ListInput => {
     input.queueIds = [QueueId.make(filters.queueId)];
   }
 
+  if (filters.sort !== undefined) {
+    input.sort = filters.sort;
+  }
+
   return input;
 };
 
@@ -152,7 +165,7 @@ export const isFiltering = (filters: PostListFilters): boolean =>
   filters.queueId !== undefined;
 
 /** A filter of the query string, by its name there. */
-export type FilterName = "channel" | "outcome" | "queue" | "status" | "tag";
+export type FilterName = "channel" | "outcome" | "queue" | "sort" | "status" | "tag";
 
 /**
  * The filters with one changed, or taken off with `undefined`: read back

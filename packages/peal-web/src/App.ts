@@ -1102,7 +1102,17 @@ export const WorkspaceArea = Html.component({
         return wrap(
           ChannelsPage(h, {
             key: `channels-${wsId}`,
-            props: { locale, workspaceId: wsId },
+            props: {
+              initialDirection: route.search.direction ?? null,
+              initialFeature: route.search.feature ?? null,
+              initialOrder: route.search.order ?? null,
+              initialPlatform: route.search.platform ?? null,
+              initialQuery: route.search.q ?? null,
+              initialType: route.search.type ?? null,
+              initialView: route.search.view ?? null,
+              locale,
+              workspaceId: wsId,
+            },
           }),
         );
       }
@@ -1149,21 +1159,33 @@ export const WorkspaceArea = Html.component({
             ? ("calendar" as const)
             : ("list" as const);
 
+        const initialChannel =
+          route._tag === "WorkspacePosts" ? (route.search.channel ?? null) : null;
+        const initialGroupBy =
+          route._tag === "WorkspacePosts" ? (route.search.group ?? null) : null;
         const initialStatus =
           route._tag === "WorkspacePosts" ? (route.search.status ?? null) : null;
         const initialOutcome =
           route._tag === "WorkspacePosts" ? (route.search.outcome ?? null) : null;
         const initialQuery = route._tag === "WorkspacePosts" ? (route.search.q ?? null) : null;
+        const initialQueue = route._tag === "WorkspacePosts" ? (route.search.queue ?? null) : null;
+        const initialSort = route._tag === "WorkspacePosts" ? (route.search.sort ?? null) : null;
+        const initialTag = route._tag === "WorkspacePosts" ? (route.search.tag ?? null) : null;
 
         return wrap(
           PostsPage(h, {
-            key: `posts-${wsId}-${initialTab}-${initialLayout}-${initialStatus ?? ""}-${initialOutcome ?? ""}-${initialQuery ?? ""}`,
+            key: `posts-${wsId}-${initialTab}-${initialLayout}-${initialStatus ?? ""}-${initialOutcome ?? ""}-${initialChannel ?? ""}-${initialTag ?? ""}-${initialQueue ?? ""}-${initialSort ?? ""}-${initialGroupBy ?? ""}-${initialQuery ?? ""}`,
             props: {
+              initialChannel,
+              initialGroupBy,
               initialLayout,
               initialOutcome,
               initialQuery,
+              initialQueue,
+              initialSort,
               initialStatus,
               initialTab,
+              initialTag,
               locale,
               workspaceId: wsId,
             },
@@ -1222,7 +1244,14 @@ export const WorkspaceArea = Html.component({
         return wrap(
           MediaPage(h, {
             key: `media-${wsId}`,
-            props: { locale, workspaceId: wsId },
+            props: {
+              initialKind: route.search.kind ?? null,
+              initialLayout: route.search.layout ?? null,
+              initialOrder: route.search.order ?? null,
+              initialQuery: route.search.q ?? null,
+              locale,
+              workspaceId: wsId,
+            },
           }),
         );
       }

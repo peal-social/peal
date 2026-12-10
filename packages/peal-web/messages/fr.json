@@ -5849,7 +5849,19 @@
     "is": "est",
     "remove": "Retirer le filtre {property}",
     "clear": "Effacer",
-    "isAnyOf": "est l’un de"
+    "isAnyOf": "est l’un de",
+    "grouping": "Groupement",
+    "groupStatus": "Statut",
+    "groupNone": "Sans groupement",
+    "layoutGrid": "Grille",
+    "orderNewest": "Les plus récents",
+    "orderOldest": "Les plus anciens",
+    "orderLargest": "Les plus volumineux",
+    "orderSmallest": "Les plus légers",
+    "orderTitle": "Titre",
+    "orderUnanswered": "À répondre d’abord",
+    "all": "Tout",
+    "attention": "À vérifier"
   },
   "InboxList": {
     "views": "Afficher",

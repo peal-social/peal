@@ -1,4 +1,4 @@
-import { DateTime, Effect, Option, Schema } from "effect";
+import { Array as Arr, DateTime, Effect, Option, Order, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
@@ -56,7 +56,7 @@ import {
   uiTableRow,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
-import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import {
   AccessUI,
@@ -833,8 +833,11 @@ const NotificationsFailureSchema = Schema.Union([
   NotificationsUI.MarkRead.error,
 ]);
 
+const NotificationsOrderSchema = Schema.Literals(["newest", "oldest"]);
+
 const NotificationsMsg = UiSchema.TaggedEnum({
   ChangedFilter: { filter: Schema.Literals(["all", "unread"]) },
+  ChangedOrder: { order: NotificationsOrderSchema },
   ClickedLoadMore: {},
   ClickedMarkAllRead: {},
   ClickedMarkOneRead: { noticeId: Schema.String },
@@ -860,6 +863,7 @@ export const NotificationsPage = Html.component({
     failure: Schema.NullOr(NotificationsFailureSchema),
     filter: Schema.Literals(["all", "unread"]),
     marking: Schema.Boolean,
+    order: NotificationsOrderSchema,
   }),
   name: "NotificationsPage",
   props: Schema.Struct({
@@ -882,9 +886,16 @@ export const NotificationsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ failedNoticeId: null, failure: null, filter: "all", marking: false }),
+  init: () => ({
+    failedNoticeId: null,
+    failure: null,
+    filter: "all",
+    marking: false,
+    order: "newest" as const,
+  }),
   update: {
     ChangedFilter: ($, { filter }) => $.evolve({ filter }),
+    ChangedOrder: ($, { order }) => $.evolve({ order }),
     ClickedLoadMore: ($) => $.loadMore("list"),
     ClickedMarkAllRead: ($) =>
       $.model.marking
@@ -1038,20 +1049,36 @@ export const NotificationsPage = Html.component({
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: uiToggleGroup(h, {
-          ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
-          items: [
-            { label: tr.t("WorkspaceShell.pages.notifications"), value: "all" },
-            { label: tr.t("Notices.page.unread"), value: "unread" },
-          ],
-          key: "notifications-filter",
-          onChange: (values) =>
-            NotificationsMsg.ChangedFilter({
-              filter: values[0] === "unread" ? "unread" : "all",
-            }),
-          value: [model.filter],
-          variant: "pill",
-        }),
+        left: [
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
+            items: [
+              { label: tr.t("WorkspaceShell.pages.notifications"), value: "all" },
+              { label: tr.t("Notices.page.unread"), value: "unread" },
+            ],
+            key: "notifications-filter",
+            onChange: (values) =>
+              NotificationsMsg.ChangedFilter({
+                filter: values[0] === "unread" ? "unread" : "all",
+              }),
+            value: [model.filter],
+            variant: "pill",
+          }),
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("Lists.ordering"),
+            items: [
+              { label: tr.t("Lists.orderNewest"), value: "newest" },
+              { label: tr.t("Lists.orderOldest"), value: "oldest" },
+            ],
+            key: "notifications-order",
+            onChange: (values) =>
+              NotificationsMsg.ChangedOrder({
+                order: values[0] === "oldest" ? "oldest" : "newest",
+              }),
+            value: [model.order],
+            variant: "pill",
+          }),
+        ],
         right: uiButton(h, {
           disabled: model.marking,
           onPress: NotificationsMsg.ClickedMarkAllRead(),
@@ -1082,7 +1109,54 @@ export const NotificationsPage = Html.component({
               )
             : h.div.class("p-4").children(uiSkeleton(h, "h-24 w-full")),
         onSome: (page) => {
-          const items = model.filter === "unread" ? page.items.filter((n) => !n.read) : page.items;
+          const filtered =
+            model.filter === "unread" ? page.items.filter((n) => !n.read) : page.items;
+          const byIssued = Order.combine(
+            Order.mapInput(Order.Number, (n: (typeof filtered)[number]) =>
+              DateTime.toEpochMillis(n.issuedAt),
+            ),
+            Order.mapInput(Order.String, (n: (typeof filtered)[number]) => n.noticeId),
+          );
+          const items = Arr.sort(
+            filtered,
+            model.order === "oldest" ? byIssued : Order.flip(byIssued),
+          );
+          const unreadItems = items.filter((n) => !n.read);
+          const readItems = items.filter((n) => n.read);
+          const renderNoticeRow = (n: (typeof items)[number]) =>
+            uiDataRow(h, {
+              ...(!n.read
+                ? { onOpen: NotificationsMsg.ClickedMarkOneRead({ noticeId: n.noticeId }) }
+                : {}),
+              rowKey: n.noticeId,
+              timestamp: formatNoticeTime(n.issuedAt),
+              title: formatNoticeTitle(n.kind, n.workspaceId),
+              tone: n.read ? "neutral" : "brand",
+              trailing: !n.read
+                ? h.span
+                    .class(
+                      "inline-flex h-5 shrink-0 items-center rounded-full bg-brand-tint px-2 text-xs font-medium text-brand-text",
+                    )
+                    .children(tr.t("Notices.page.unread"))
+                : undefined,
+            });
+          const groupedRows =
+            model.filter === "all" && unreadItems.length > 0 && readItems.length > 0
+              ? [
+                  uiDataGroupHeader(h, {
+                    count: unreadItems.length,
+                    title: tr.t("Notices.page.unread"),
+                    tone: "brand",
+                  }),
+                  ...unreadItems.map(renderNoticeRow),
+                  uiDataGroupHeader(h, {
+                    count: readItems.length,
+                    title: tr.t("WorkspaceShell.pages.notifications"),
+                    tone: "neutral",
+                  }),
+                  ...readItems.map(renderNoticeRow),
+                ]
+              : items.map(renderNoticeRow);
 
           return h.div.class("flex flex-col gap-3").children(
             AsyncResult.isFailure(h.queries.list) &&
@@ -1104,25 +1178,7 @@ export const NotificationsPage = Html.component({
                 )
               : uiDataList(h, {
                   ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
-                  children: items.map((n) =>
-                    uiDataRow(h, {
-                      ...(!n.read
-                        ? { onOpen: NotificationsMsg.ClickedMarkOneRead({ noticeId: n.noticeId }) }
-                        : {}),
-                      rowKey: n.noticeId,
-                      timestamp: formatNoticeTime(n.issuedAt),
-                      title: formatNoticeTitle(n.kind, n.workspaceId),
-                      tone: n.read ? "neutral" : "brand",
-                      trailing: !n.read
-                        ? h.span
-                            .class(
-                              "inline-flex h-5 shrink-0 items-center rounded-full bg-brand-tint px-2 text-xs font-medium text-brand-text",
-                            )
-                            .children(tr.t("Notices.page.unread"))
-                        : undefined,
-                    }),
-                  ),
-                  className: "pt-1.5",
+                  children: groupedRows,
                 }),
             page.more._tag === "Available" &&
               h.div.class("flex justify-center pb-4").children(

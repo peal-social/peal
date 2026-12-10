@@ -1,5 +1,5 @@
-import * as Net from "node:net";
-import { Config, Effect, Option, Schema } from "effect";
+import { Config, Effect, Option, Result, Schema } from "effect";
+import * as NetAddress from "effect/net/NetAddress";
 import { relayPrefix } from "./relay-prefix.ts";
 
 /** Where PostHog's EU Cloud takes events, as the server's default. */
@@ -223,6 +223,8 @@ const copied = (request: Request, names: readonly string[]): Headers => {
   return headers;
 };
 
+const isIpAddress = (value: string): boolean => Result.isSuccess(NetAddress.ipFromString(value));
+
 /**
  * The visitor's address: the first value of the first of `names` that the
  * request carries, when it is an IP address; none otherwise.
@@ -232,7 +234,7 @@ export const visitorAddress = (request: Request, names: readonly string[]): Opti
     names
       .map((name) => request.headers.get(name)?.split(",")[0]?.trim())
       .find((value) => value !== undefined && value !== ""),
-  ).pipe(Option.filter((address) => Net.isIP(address) !== 0));
+  ).pipe(Option.filter(isIpAddress));
 
 const answer = (status: number) => new Response(null, { status });
 

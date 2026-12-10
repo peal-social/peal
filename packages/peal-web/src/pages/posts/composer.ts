@@ -1986,9 +1986,11 @@ export const PostComposerPage = Html.component({
             showChannelSearch &&
               uiInput(h, {
                 ariaLabel: tr.t("Posts.Composer.searchChannels"),
-                className: "h-7 text-ui-xs",
+                className: "text-ui-xs",
+                name: "composer-channel-search",
                 onUpdate: (value) => ComposerMsg.ChangedChannelSearch({ value }),
                 placeholder: tr.t("Posts.Composer.searchChannels"),
+                size: "xs",
                 type: "search",
                 value: model.channelSearch,
               }),
