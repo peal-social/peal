@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { describe, test } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
+import type { Screen } from "e2e";
 
 import { confirmedAccount } from "./support/accounts.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
@@ -19,6 +21,26 @@ const address = () =>
 // Synthetic, like the address.
 const password = "synthetic keyboard journey password";
 
+// The workspace the first journey opens, whose pages the others wait for.
+let workspaceId = "";
+
+// The sidebar's Keyboard shortcuts button, focused once the sidebar has
+// loaded the member's pages (its Home link shows), so focus going back
+// lands on an element that stays put.
+const focusedHelpButton = async (browser: Browser, screen: Screen) => {
+  const home = browser.locator(
+    `[data-slot="sidebar-item"][href$="/${workspaceId}"]`
+  );
+
+  const button = screen.getByRole("button", "Keyboard shortcuts");
+
+  await expect(home).toBeVisible({ timeout: 15_000 });
+  await expect(button).toBeVisible();
+  await button.focus();
+
+  return button;
+};
+
 describe("keyboard layer", { serial: true }, () => {
   test("a member opens their workspace", async ({ app, browser, screen }) => {
     await confirmedAccount(app.baseUrl, {
@@ -35,23 +57,18 @@ describe("keyboard layer", { serial: true }, () => {
 
     const { id } = await openedWorkspace(browser);
     expect(id).not.toBe("");
+    workspaceId = id;
   });
 
   test("? opens the command menu on its Help page, whose Keyboard shortcuts opens the sheet with focus in its search; typing filters, Escape clears then closes, and focus goes back", async ({
     browser,
     screen,
   }) => {
-    // The sidebar's Settings link, there while the member's other pages load.
-    const trigger = browser.locator(
-      '[data-slot="sidebar-item"][href$="/settings"]'
-    );
-
     const palette = screen.getByRole("dialog", "Command menu");
     const sheet = screen.getByRole("dialog", "Keyboard shortcuts");
     const search = sheet.getByRole("searchbox", "Search shortcuts");
 
-    await expect(trigger).toBeVisible({ timeout: 15_000 });
-    await trigger.focus();
+    const trigger = await focusedHelpButton(browser, screen);
     await browser.keyboard.press("?");
 
     // The Help page names itself in the scope chip above the input; its
@@ -88,28 +105,63 @@ describe("keyboard layer", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    // The sidebar's Settings link, there while the member's other pages load.
-    const trigger = browser.locator(
-      '[data-slot="sidebar-item"][href$="/settings"]'
-    );
-
     const sheet = screen.getByRole("dialog", "Keyboard shortcuts");
+    const search = sheet.getByRole("searchbox", "Search shortcuts");
 
-    await expect(trigger).toBeVisible({ timeout: 15_000 });
-    await trigger.focus();
+    const trigger = await focusedHelpButton(browser, screen);
     await browser.keyboard.press("ControlOrMeta+/");
 
     await expect(sheet).toBeVisible();
-    await expect(
-      sheet.getByRole("searchbox", "Search shortcuts")
-    ).toBeFocused();
+    await expect(search).toBeFocused();
 
     await browser.keyboard.type("zzz");
     await expect(sheet.getByText("No shortcut matches “zzz”.")).toBeVisible();
+
+    // A key can be named, and "then" between sequence keys is skipped.
+    await browser.keyboard.press("Escape");
+    await expect(search).toHaveValue("");
+    await browser.keyboard.type("cmd k");
+    await expect(sheet.getByText("Open the command menu")).toBeVisible();
+    await expect(sheet.getByText("New post")).toBeHidden();
 
     await browser.keyboard.press("Escape");
     await browser.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(trigger).toBeFocused();
+
+    // ⌘/ closes the sheet from its search field too.
+    await browser.keyboard.press("ControlOrMeta+/");
+    await expect(search).toBeFocused();
+    await browser.keyboard.press("ControlOrMeta+/");
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("⌘K reopened right after Keyboard shortcuts keeps the command menu open", async ({
+    browser,
+    screen,
+  }) => {
+    const palette = screen.getByRole("dialog", "Command menu");
+    const sheet = screen.getByRole("dialog", "Keyboard shortcuts");
+
+    await focusedHelpButton(browser, screen);
+    await browser.keyboard.press("ControlOrMeta+k");
+    await expect(palette).toBeVisible();
+    await browser.keyboard.type("keyboard shortcuts");
+    await expect(
+      palette.getByRole("option", /Keyboard shortcuts/u)
+    ).toHaveAttribute("data-highlighted");
+
+    // The sheet waits for the menu to settle closed; a menu opened again
+    // first drops it.
+    await browser.keyboard.press("Enter");
+    await browser.keyboard.press("ControlOrMeta+k");
+    await expect(palette).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(palette.getByRole("combobox")).toBeFocused();
+
+    await browser.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    await expect(sheet).toBeHidden();
   });
 });

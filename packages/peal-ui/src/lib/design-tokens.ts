@@ -556,19 +556,23 @@ export const dialogPx = {
 /**
  * The keyboard shortcuts sheet (DESIGN.md, Dialogs: Keyboard shortcuts
  * sheet): a right-side sheet `inset` from the viewport's top, end and
- * bottom, its content `paddingX` from its sides.
+ * bottom, its content `paddingX` inside its `1px` border (so `21px` from its
+ * outer edge); below `sm` a bottom drawer at most `drawerMaxHeightDvh` tall,
+ * padded `drawerPadding` as `uiDrawer`.
  */
 export const shortcutSheetPx = {
   close: 28,
+  drawerMaxHeightDvh: 85,
+  drawerPadding: 16,
   inset: 12,
-  paddingX: 21,
-  paddingY: 21,
+  paddingX: 20,
+  paddingY: 20,
   /** A section's heading sits this far above its first row's top. */
   headingToRow: 24,
   row: 35,
   search: { height: 44, icon: 16, paddingEnd: 25, paddingStart: 36, paddingY: 12 },
-  /** Between the title and the search field. */
-  searchGap: 16,
+  /** Between the title's line and the search field. */
+  searchGap: 15,
   /** Above each section, from the search field or the section before. */
   sectionGap: 24,
   width: 360,

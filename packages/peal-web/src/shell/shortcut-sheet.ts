@@ -3,6 +3,7 @@ import {
   commandMenuKey,
   goKeys,
   goViewKeys,
+  helpPageKey,
   listKeys,
   newPostKey,
   selectionKeys,
@@ -27,6 +28,7 @@ export type ShortcutAction =
   | "newPost"
   | "open"
   | "openAgent"
+  | "openHelp"
   | "openMenu"
   | "requestChanges"
   | "showShortcuts"
@@ -87,6 +89,7 @@ export const shortcutGroupsOf = ({
     rows: [
       { action: "openMenu", keys: [commandMenuKey] },
       { action: "showShortcuts", keys: [shortcutSheetKey] },
+      { action: "openHelp", keys: [helpPageKey] },
       ...(canCreate ? [{ action: "newPost", keys: [newPostKey] } as const] : []),
       ...(canAskAgent ? [{ action: "openAgent", keys: [agentPanelKey] } as const] : []),
       { action: "undo", keys: [undoKey] },

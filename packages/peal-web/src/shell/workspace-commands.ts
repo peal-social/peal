@@ -175,20 +175,25 @@ export const helpLinkOf = (link: "changelog" | "docs" | "status", locale: "en" |
 
 /**
  * Builds the canonical `KeymapProvider` bindings for a workspace directly from
- * `#shell/keys.ts` and permission-filtered `#shell/navigation.ts`.
+ * `#shell/keys.ts` and permission-filtered `#shell/navigation.ts`. While the
+ * shortcut sheet is open, ⌘/ also runs from inside it, its search field
+ * included, so the keys that opened it close it.
  */
 export const workspaceKeymapBindings = ({
   canAskAgent,
   canCreate,
   permissions,
+  shortcutsOpen = false,
   workspaceId,
 }: {
   readonly workspaceId: string;
   readonly permissions: readonly string[];
   readonly canCreate: boolean;
   readonly canAskAgent: boolean;
+  readonly shortcutsOpen?: boolean;
 }): readonly KeyBindingSpec[] => {
   const allowedPages = pageLinksOf({ permissions, workspace: workspaceId });
+  const insideSheet = shortcutsOpen ? { whileModal: true, whileTyping: true } : {};
   const bindings: KeyBindingSpec[] = [
     {
       ...parseCombo(commandMenuKey),
@@ -199,11 +204,13 @@ export const workspaceKeymapBindings = ({
     },
     {
       ...parseCombo(shortcutSheetShiftedKey),
+      ...insideSheet,
       id: "shortcuts",
       scope: "global",
     },
     {
       ...parseCombo(shortcutSheetKey),
+      ...insideSheet,
       id: "shortcuts",
       scope: "global",
     },

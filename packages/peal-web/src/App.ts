@@ -30,6 +30,7 @@ import {
   fetchSignedInUserId,
   loadAnew,
   MeasurementSettingsSchema,
+  openInNewTab,
   SaveMeasurementChoiceCommand,
   SessionUserSchema,
   ShowToastCommand,
@@ -173,6 +174,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   PressedAgentTab: { chatId: Schema.String },
   RanAccountAction: { action: Schema.String },
   RanCommandItem: { value: Schema.String },
+  SettledCommandMenu: { open: Schema.Boolean },
   StopImpersonatingFailed: {},
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
@@ -192,47 +194,17 @@ const ApplyWorkspaceThemeCmd = Command.make(
     }),
 );
 
+// Help links (Docs, What's new, Status page) open in a new tab, so the app
+// stays open (INTERACTIONS.md, Command Palette).
 const OpenExternalUrlCmd = Command.make(
   "WorkspaceOpenExternalUrl",
   { args: { url: Schema.String } },
   ({ url }) =>
     Effect.sync(() => {
-      loadAnew(url);
+      openInNewTab(url);
 
       return Component.noop;
     }),
-);
-
-// The shortcut sheet the command menu's Help page opens: it opens once the
-// menu has closed and the kit has given focus back to what had it before the
-// menu (the menu's popup is gone from the page), so the sheet gives focus
-// back there too when it closes (INTERACTIONS.md, Escape Layer Unwinding).
-// It looks once a frame, for at most a second.
-const OpenShortcutsAfterMenuCmd = Command.make("WorkspaceOpenShortcutsAfterMenu", {}, () =>
-  Effect.callback<typeof WorkspaceMsg.Type>((resume) => {
-    const opened = () => resume(Effect.succeed(WorkspaceMsg.OpenedShortcuts()));
-
-    if (
-      typeof globalThis.requestAnimationFrame !== "function" ||
-      typeof globalThis.document === "undefined"
-    ) {
-      opened();
-
-      return;
-    }
-
-    const wait = (framesLeft: number) => {
-      if (framesLeft === 0 || globalThis.document.querySelector('[data-slot="command"]') === null) {
-        opened();
-
-        return;
-      }
-
-      globalThis.requestAnimationFrame(() => wait(framesLeft - 1));
-    };
-
-    globalThis.requestAnimationFrame(() => wait(60));
-  }),
 );
 
 const StopImpersonatingCmd = Command.make(
@@ -364,6 +336,8 @@ export const WorkspaceArea = Html.component({
     measurementSaving: Schema.Boolean,
     mobileMenuOpen: Schema.Boolean,
     shortcutsOpen: Schema.Boolean,
+    /** The palette's Keyboard shortcuts ran: the sheet opens once the palette has settled closed. */
+    shortcutsPending: Schema.Boolean,
     shortcutsQuery: Schema.String,
     sidebarCollapsed: Schema.Boolean,
     stoppingImpersonation: Schema.Boolean,
@@ -404,6 +378,7 @@ export const WorkspaceArea = Html.component({
     commandSubpage: null,
     mobileMenuOpen: false,
     shortcutsOpen: false,
+    shortcutsPending: false,
     shortcutsQuery: "",
     stoppingImpersonation: false,
     switcherOpen: false,
@@ -421,6 +396,7 @@ export const WorkspaceArea = Html.component({
       measurementSaving: false,
       mobileMenuOpen: false,
       shortcutsOpen: false,
+      shortcutsPending: false,
       shortcutsQuery: "",
       sidebarCollapsed: false,
       stoppingImpersonation: false,
@@ -615,6 +591,7 @@ export const WorkspaceArea = Html.component({
         commandSubpage: null,
         mobileMenuOpen: false,
         shortcutsOpen: false,
+        shortcutsPending: false,
         switcherOpen: false,
       }),
     OpenedMobileMenu: ($) =>
@@ -626,6 +603,7 @@ export const WorkspaceArea = Html.component({
         commandSubpage: null,
         mobileMenuOpen: false,
         shortcutsOpen: true,
+        shortcutsPending: false,
         shortcutsQuery: "",
         switcherOpen: false,
       }),
@@ -736,7 +714,8 @@ export const WorkspaceArea = Html.component({
           commandQuery: "",
           commandSubpage: null,
           mobileMenuOpen: false,
-        }).run(OpenShortcutsAfterMenuCmd.make({}));
+          shortcutsPending: true,
+        });
       }
 
       if (value.startsWith("nav:")) {
@@ -766,6 +745,21 @@ export const WorkspaceArea = Html.component({
         mobileMenuOpen: false,
       });
     },
+    // The palette's Keyboard shortcuts opens the sheet once the palette has
+    // settled closed: its popup is gone and the kit has given focus back to
+    // what had it before the palette, so the sheet gives focus back there
+    // too (INTERACTIONS.md, Command Palette).
+    SettledCommandMenu: ($, { open }) =>
+      !open && $.model.shortcutsPending && !$.model.commandOpen
+        ? $.evolve({
+            accountMenuOpen: false,
+            mobileMenuOpen: false,
+            shortcutsOpen: true,
+            shortcutsPending: false,
+            shortcutsQuery: "",
+            switcherOpen: false,
+          })
+        : $.model,
     StopImpersonatingFailed: ($) => {
       const tr = createTranslator($.props.locale);
 
@@ -809,6 +803,7 @@ export const WorkspaceArea = Html.component({
           commandQuery: "",
           commandSubpage: null,
           shortcutsOpen: false,
+          shortcutsPending: false,
         });
       }
 
@@ -817,6 +812,7 @@ export const WorkspaceArea = Html.component({
           commandOpen: false,
           commandSubpage: null,
           shortcutsOpen: (open) => !open,
+          shortcutsPending: false,
           shortcutsQuery: "",
         });
       }
@@ -827,6 +823,7 @@ export const WorkspaceArea = Html.component({
           commandQuery: "",
           commandSubpage: "help",
           shortcutsOpen: false,
+          shortcutsPending: false,
         });
       }
 
@@ -941,6 +938,7 @@ export const WorkspaceArea = Html.component({
         canAskAgent,
         canCreate,
         permissions,
+        shortcutsOpen: model.shortcutsOpen,
         workspaceId: wsId,
       }),
       {
@@ -1121,9 +1119,11 @@ export const WorkspaceArea = Html.component({
                     onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
                     onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
                     onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
+                    onSettled: (open) => WorkspaceMsg.SettledCommandMenu({ open }),
                     open: model.commandOpen,
                     placeholder: tr.t("CommandMenu.placeholder"),
                     query: model.commandQuery,
+                    scopeBackLabel: tr.t("CommandMenu.backToAll"),
                     subpage: commandSubpageMeta,
                     title: tr.t("CommandMenu.title"),
                   }),

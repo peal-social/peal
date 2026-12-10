@@ -462,6 +462,16 @@ export class ShowToastCommand extends Command.Service<ShowToastCommand>()("peal/
   );
 }
 
+/**
+ * Opens a page outside the app (the docs, the changelog, the status page) in
+ * a new tab that can't reach back to this one, so the app stays where it was.
+ */
+export const openInNewTab = (href: string): void => {
+  if (globalThis.window !== undefined) {
+    globalThis.window.open(href, "_blank", "noopener,noreferrer");
+  }
+};
+
 /** Full-page reload navigation (used when the signed-in person changes). */
 export const loadAnew = (href: string): void => {
   markLeaving();

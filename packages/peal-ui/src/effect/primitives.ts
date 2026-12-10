@@ -216,8 +216,11 @@ const uiLinkButton = <Msg>(
 // sets the border only, so the focus outline always wins. A read-only field
 // looks like one at rest and ignores the pointer. The border fades over 150ms
 // on plain ease.
-const fieldSurfaceClasses =
-  "border border-input bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+// The surface's states, apart from the border's colour at rest.
+const fieldStateClasses =
+  "border bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+
+const fieldSurfaceClasses = cx("border-input", fieldStateClasses);
 
 const inputBaseClasses = cx(
   fieldSurfaceClasses,
@@ -252,7 +255,8 @@ const searchFieldClasses = cx(
 // weight 500, its border --input-hover at rest, its 16px icon 12px from the
 // start.
 const searchFieldLargeClasses = cx(
-  fieldSurfaceClasses.replace("border-input ", "border-input-hover "),
+  "border-input-hover",
+  fieldStateClasses,
   "h-11 w-full min-w-0 rounded-full py-3 pr-6.25 pl-9 text-ui font-medium [&::-webkit-search-cancel-button]:cursor-pointer",
 );
 

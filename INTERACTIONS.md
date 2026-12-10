@@ -23,7 +23,7 @@ Global bindings are built in `packages/peal-web/src/shell/workspace-commands.ts`
 
 - `mod+k`: Open/toggle Command Palette (`uiCommand` over `Dialog` + inline `Combobox`, active even while a modal or input is focused)
 - `?`: Open the Command Palette on its Help page (Keyboard shortcuts, Docs, Contact support when the support chat is offered, What's new, Status page)
-- `mod+/` (or `mod+shift+/` where `/` is typed with Shift): Open/toggle the Keyboard Shortcuts sheet (`uiShortcutSheet`)
+- `mod+/` (or `mod+shift+/` where `/` is typed with Shift): Open/toggle the Keyboard Shortcuts sheet (`uiShortcutSheet`); while the sheet is open the binding also runs from inside it, its search field included, so the same keys close it
 - `mod+\` or `[`: Toggle sidebar rail collapsed (`244px` ↔ `52px`)
 - `mod+j`: Toggle slide-over Agent panel (when permitted)
 - `c`: Create new post (when permitted)
@@ -54,13 +54,15 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)
-- `Enter`: Execute highlighted command or drill into a nested sub-page (Help, workspace switcher, post filter presets, theme picker); a sub-page names itself in a scope chip above the input, and Keyboard shortcuts on the Help page opens the shortcut sheet in the palette's place, once the palette has closed and given focus back, so closing the sheet gives focus back to what had it before the palette
+- `Enter`: Execute highlighted command or drill into a nested sub-page (Help, workspace switcher, post filter presets, theme picker); a sub-page names itself in a scope chip above the input, and Keyboard shortcuts on the Help page opens the shortcut sheet in the palette's place: `WorkspaceArea` marks the sheet pending (`shortcutsPending`) and opens it when the palette's `Dialog` reports `Settled` closed (`uiCommand`'s `onSettled`), once its popup is gone and focus is back, so closing the sheet gives focus back to what had it before the palette. Opening the palette or the sheet any other way first drops the pending mark, so a palette reopened before the first one settles stays open. Docs, What's new and Status page open in a new tab (`noopener,noreferrer`); the app stays where it was
 - `Backspace` (on empty query): Pop nested sub-page back to root palette
 - `Escape`: Close palette and restore focus to trigger
 
 ### Keyboard Shortcuts Sheet (`modal` — `uiShortcutSheet`)
 
-- Opening it focuses its search field. Typing filters the rows by their label or their keys (`g p`, `gp`, `⌘k`).
+- Opening it focuses its search field. Typing filters the rows by their label or their keys (`g p`, `gp`, `⌘k`); a key can be named (`cmd k`, `ctrl+k`, `shift`, `option`), and "then" ("puis") between the keys of a sequence is skipped (`g then p`).
+- `mod+/`: Close the sheet, from its search field too.
+- A swipe down closes it (the kit's `Drawer`), which matters below `sm`, where it is a bottom drawer.
 - `Escape`: Clear a non-empty search first; with the search empty, close the sheet and restore focus to what opened it.
 
 ## 4. Escape Layer Unwinding
@@ -99,4 +101,4 @@ Focus when an overlay opens:
 ## 6. State Preservation & Hydration Safety
 
 - Components holding secrets (`Schema.Redacted`) isolate secret input state in leaf components so parent route models stay serializable and hydrate cleanly during SSR. `KeymapProvider` opts out of state restoration with `restore: false`.
-- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries, uploading attachments, and keyboard modality).
+- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).

@@ -176,7 +176,7 @@ export const buildKeySequences = (
  * - Owns the single document `HtmlSubscription.keySequences` listener.
  * - Tracks hierarchical scope priority via `shares.collects`.
  * - Tracks pointer-vs-keyboard modality (`>= 4px` threshold) for lists/palettes.
- * - Exposes collected localized shortcuts for `uiShortcutSheet` (`?`).
+ * - Exposes collected localized shortcuts for `uiShortcutSheet` (`mod+/`).
  */
 export const KeymapProvider = Html.component({
   events: KeymapProviderEvents,

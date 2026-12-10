@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
-import { uiShortcutSheet } from "../src/effect/keyboard/shortcut-sheet.ts";
+import { filterShortcutGroups, uiShortcutSheet } from "../src/effect/keyboard/shortcut-sheet.ts";
 import {
   uiAccordion,
   uiAlertDialog,
@@ -1077,6 +1077,34 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       yield* play.expect(Locator.text("New post")).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
+
+  it("filterShortcutGroups reads a modifier by its name and skips the word between sequence keys", () => {
+    const groups = [
+      {
+        id: "general",
+        rows: [
+          { keys: ["⌘", "K"], label: "Open the command menu" },
+          { keys: ["⇧", "↓"], label: "Select down" },
+          { keys: ["⌥", "1"], label: "First view" },
+          { keys: ["G", "P"], label: "Go to Posts" },
+        ],
+        title: "General",
+      },
+    ];
+    const labelsFor = (query: string) =>
+      filterShortcutGroups(groups, query).flatMap((group) => group.rows.map((row) => row.label));
+
+    for (const query of ["cmd k", "Command K", "ctrl+k", "control k", "mod k", "⌘k"]) {
+      expect(labelsFor(query)).toEqual(["Open the command menu"]);
+    }
+
+    expect(labelsFor("shift")).toEqual(["Select down"]);
+    expect(labelsFor("alt 1")).toEqual(["First view"]);
+    expect(labelsFor("option+1")).toEqual(["First view"]);
+    expect(labelsFor("g then p")).toEqual(["Go to Posts"]);
+    expect(labelsFor("g puis p")).toEqual(["Go to Posts"]);
+    expect(labelsFor("then")).toEqual([]);
+  });
 
   const MixedMsg = UiSchema.TaggedEnum({ Toggle: { checked: Schema.Boolean } });
 

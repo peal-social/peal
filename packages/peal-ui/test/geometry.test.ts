@@ -196,14 +196,16 @@ describe("workspace geometry and motion tokens", () => {
 
     expect(tokensCss).toContain(`--shortcut-sheet-width: ${shortcutSheetPx.width}px;`);
     expect(tokensCss).toContain(`--shortcut-sheet-inset: ${shortcutSheetPx.inset}px;`);
-    expect(tokensCss).toContain("--shortcut-sheet-drawer-max-height: 85dvh;");
-    expect(sheet).toContain("max-h-(--shortcut-sheet-drawer-max-height)");
-    expect(sheet).toContain("sm:w-(--shortcut-sheet-width)");
-    expect(sheet).toContain("sm:p-(--shortcut-sheet-inset)");
-    expect(sheet).toContain(
-      `px-${step(shortcutSheetPx.paddingX)} pt-${step(shortcutSheetPx.paddingY)}`,
+    expect(tokensCss).toContain(
+      `--shortcut-sheet-drawer-max-height: ${shortcutSheetPx.drawerMaxHeightDvh}dvh;`,
     );
-    expect(sheet).toContain(`pb-${step(shortcutSheetPx.paddingY)}`);
+    // Below sm the content is padded as uiDrawer's, from sm up as measured.
+    expect(sheet).toContain(
+      `px-${step(shortcutSheetPx.drawerPadding)} pt-${step(shortcutSheetPx.drawerPadding)} sm:px-${step(shortcutSheetPx.paddingX)} sm:pt-${step(shortcutSheetPx.paddingY)}`,
+    );
+    expect(sheet).toContain(
+      `pb-${step(shortcutSheetPx.drawerPadding)} sm:px-${step(shortcutSheetPx.paddingX)} sm:pb-${step(shortcutSheetPx.paddingY)}`,
+    );
     expect(sheet).toContain(`gap-${step(shortcutSheetPx.searchGap)}`);
     expect(sheet).toContain(`.class("pt-${step(shortcutSheetPx.sectionGap)}")`);
     expect(sheet).toContain(`h-${step(shortcutSheetPx.headingToRow)} text-ui font-medium`);
@@ -211,7 +213,7 @@ describe("workspace geometry and motion tokens", () => {
     // The close button is the 28px icon-sm, centred on the title's 23px line.
     expect(controlHeightsPx.toolbar).toBe(shortcutSheetPx.close);
     expect(sheet).toContain(
-      `top-[${shortcutSheetPx.paddingY + (dialogPx.title.lineHeight - shortcutSheetPx.close) / 2}px]`,
+      `top-[${shortcutSheetPx.drawerPadding + (dialogPx.title.lineHeight - shortcutSheetPx.close) / 2}px] sm:end-${step(shortcutSheetPx.paddingX)} sm:top-[${shortcutSheetPx.paddingY + (dialogPx.title.lineHeight - shortcutSheetPx.close) / 2}px]`,
     );
     expect(primitives).toContain(
       `h-${step(search.height)} w-full min-w-0 rounded-full py-${step(search.paddingY)} pr-${step(search.paddingEnd)} pl-${step(search.paddingStart)}`,
@@ -223,7 +225,15 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(
       `\`${shortcutSheetPx.width}px\` wide (\`--shortcut-sheet-width\`), \`${shortcutSheetPx.inset}px\` from the viewport's top, end and bottom (\`--shortcut-sheet-inset\`)`,
     );
-    expect(designDoc).toContain(`padded \`${shortcutSheetPx.paddingX}px\` on each side`);
+    expect(designDoc).toContain(
+      `at most \`${shortcutSheetPx.drawerMaxHeightDvh}dvh\` tall (\`--shortcut-sheet-drawer-max-height\`)`,
+    );
+    expect(designDoc).toContain(
+      `padded \`${shortcutSheetPx.paddingX}px\` inside its border on each side and at the top and bottom (\`${shortcutSheetPx.paddingX + 1}px\` from its outer edge), \`${shortcutSheetPx.drawerPadding}px\` as a bottom drawer`,
+    );
+    expect(designDoc).toContain(
+      `\`${shortcutSheetPx.searchGap}px\` below it the large search field`,
+    );
     expect(designDoc).toContain(`one row each \`${shortcutSheetPx.row}px\` tall`);
     expect(designDoc).toContain(
       `a \`${search.height}px\` pill, padding \`${search.paddingY}px ${search.paddingEnd}px ${search.paddingY}px ${search.paddingStart}px\`, its \`${search.icon}px\` icon`,

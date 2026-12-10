@@ -3765,6 +3765,7 @@
     "placeholder": "Tapez une page ou une action…",
     "empty": "Rien ne correspond à « {query} ».",
     "then": "puis",
+    "backToAll": "Retour à toutes les commandes",
     "groups": {
       "create": "Créer",
       "goTo": "Aller à",
@@ -5820,6 +5821,7 @@
     "rows": {
       "openMenu": "Ouvrir le menu de commandes",
       "showShortcuts": "Afficher les raccourcis clavier",
+      "openHelp": "Ouvrir l’aide",
       "newPost": "Nouvelle publication",
       "undo": "Annuler le dernier changement",
       "goTo": "Aller à {page}",

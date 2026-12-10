@@ -279,6 +279,9 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
           yield* play.expect(HtmlLocator.role("dialog")).toExist();
           yield* play.press("k", { ctrl: true });
           yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+          // A palette closed any other way opens no sheet when it settles.
+          play.root.send({ _tag: "SettledCommandMenu", open: false });
+          yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
 
           // `?` opens the Command Palette on its Help page, named by its scope chip.
           yield* play.press("?", { shift: true });
@@ -287,17 +290,24 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
             .toExist();
           yield* play.expect(Locator.text(tr.t("CommandMenu.help.status"))).toExist();
 
-          // Keyboard shortcuts on the Help page opens the sheet in its place.
+          // Keyboard shortcuts on the Help page closes the palette, and opens the
+          // sheet in its place once the palette's Dialog reports it settled
+          // closed. The test host runs none of the kit's DOM mounts, so it
+          // never settles: the case sends what the kit's `Settled` maps to.
           yield* play.click(
             Locator.inside(
               HtmlLocator.role("listbox"),
               Locator.text(tr.t("CommandMenu.shortcuts")),
             ),
           );
+          yield* play.expect(Locator.text(tr.t("CommandMenu.help.status"))).toBeAbsent();
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Shortcuts.title") }))
+            .toBeAbsent();
+          play.root.send({ _tag: "SettledCommandMenu", open: false });
           yield* play
             .expect(HtmlLocator.role("dialog", { name: tr.t("Shortcuts.title") }))
             .toExist();
-          yield* play.expect(Locator.text(tr.t("CommandMenu.help.status"))).toBeAbsent();
           yield* play
             .expect(HtmlLocator.role("searchbox", { name: tr.t("Shortcuts.search") }))
             .toExist();

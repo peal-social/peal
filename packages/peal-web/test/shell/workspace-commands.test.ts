@@ -61,6 +61,20 @@ describe("workspace-commands (KeymapProvider + uiCommand + uiShortcutSheet parit
     expect(ownerBindings.filter((b) => b.id === "shortcuts").every((b) => b.mod === true)).toBe(
       true,
     );
+    // Typing in a field doesn't run ⌘/, except in the open sheet's search, where it closes it.
+    expect(ownerBindings.some((b) => b.id === "shortcuts" && b.whileTyping === true)).toBe(false);
+    const sheetOpenBindings = workspaceKeymapBindings({
+      canAskAgent: false,
+      canCreate: true,
+      permissions: ownerPerms,
+      shortcutsOpen: true,
+      workspaceId: "ws-studio",
+    });
+    expect(
+      sheetOpenBindings
+        .filter((b) => b.id === "shortcuts")
+        .every((b) => b.whileTyping === true && b.whileModal === true),
+    ).toBe(true);
 
     expect(viewerBindings.some((b) => b.id === "new-post")).toBe(false);
     expect(viewerBindings.some((b) => b.id === "agent")).toBe(false);

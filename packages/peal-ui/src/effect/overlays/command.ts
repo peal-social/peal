@@ -40,6 +40,10 @@ const scopeChipClass =
  * It is `720px` wide and at most `450px` tall, its top edge `13vh` down; it
  * appears and leaves with no animation and paints no backdrop (DESIGN.md,
  * Command palette).
+ *
+ * `onSettled` hears the kit's `Settled` event: `false` once the palette has
+ * closed, its popup is gone and focus is back where it was before it opened,
+ * so another overlay opened then gives focus back there too.
  */
 export const uiCommand = <Msg>(
   h: Html.H<Msg>,
@@ -55,7 +59,10 @@ export const uiCommand = <Msg>(
     readonly onQueryChange: (query: string) => Msg;
     readonly onSelect: (id: string) => Msg;
     readonly onPopSubpage?: () => Msg;
+    /** What the scope chip does when pressed, read after its name ("Back to all commands"). */
+    readonly scopeBackLabel?: string;
     readonly onClose: () => Msg;
+    readonly onSettled?: (open: boolean) => Msg;
   },
 ) => {
   const normalized = options.query.trim().toLowerCase();
@@ -82,7 +89,12 @@ export const uiCommand = <Msg>(
 
   return Dialog(h, {
     key: options.key,
-    onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
+    onEmit: (event) =>
+      event._tag === "RequestedClose"
+        ? options.onClose()
+        : event._tag === "Settled"
+          ? options.onSettled?.(event.open)
+          : undefined,
     props: { open: options.open },
     view: (dialog) =>
       dialog.portal(h.div.attr("data-slot", "dialog-portal"))?.children(
@@ -154,41 +166,56 @@ export const uiCommand = <Msg>(
                                   .class(scopeChipClass)
                                   .children(activeSubpage.title)
                               : h.button
-                                  .attrs({ "data-slot": "command-back", type: "button" })
+                                  .attrs({
+                                    ...(options.scopeBackLabel === undefined
+                                      ? {}
+                                      : { "aria-describedby": `${options.key}-scope-back` }),
+                                    "data-slot": "command-back",
+                                    type: "button",
+                                  })
                                   .class(cx(scopeChipClass, "cursor-pointer"))
                                   .on("click", () => options.onPopSubpage?.())
                                   .children(activeSubpage.title),
+                            options.onPopSubpage !== undefined &&
+                              options.scopeBackLabel !== undefined &&
+                              h.span
+                                .attrs({ hidden: "", id: `${options.key}-scope-back` })
+                                .children(options.scopeBackLabel),
                           ),
-                        h.div.class("flex h-10 w-full min-w-0 items-center gap-2 px-3").children(
-                          activeSubpage === null &&
-                            icon(h, Search, "size-4 shrink-0 text-ink-tertiary"),
-                          dialog.initialFocus(
-                            combobox.input(
-                              h.input
-                                .attrs({
-                                  "aria-label": options.title ?? "Command menu",
-                                  "data-slot": "command-input",
-                                  placeholder: options.placeholder ?? "Type a command or search…",
-                                })
-                                .class(
-                                  "h-10 w-full border-0 bg-transparent py-2.75 text-ui font-[400] text-foreground placeholder:text-ink-tertiary outline-none",
-                                )
-                                .on("keydown", (event) => {
-                                  if (
-                                    event.key === "Backspace" &&
-                                    options.query === "" &&
-                                    activeSubpage !== null &&
-                                    options.onPopSubpage !== undefined
-                                  ) {
-                                    return options.onPopSubpage();
-                                  }
+                        // Above the chip's coarse-pointer hit area, which
+                        // would otherwise reach into the input.
+                        h.div
+                          .class("relative z-1 flex h-10 w-full min-w-0 items-center gap-2 px-3")
+                          .children(
+                            activeSubpage === null &&
+                              icon(h, Search, "size-4 shrink-0 text-ink-tertiary"),
+                            dialog.initialFocus(
+                              combobox.input(
+                                h.input
+                                  .attrs({
+                                    "aria-label": options.title ?? "Command menu",
+                                    "data-slot": "command-input",
+                                    placeholder: options.placeholder ?? "Type a command or search…",
+                                  })
+                                  .class(
+                                    "h-10 w-full border-0 bg-transparent py-2.75 text-ui font-[400] text-foreground placeholder:text-ink-tertiary outline-none",
+                                  )
+                                  .on("keydown", (event) => {
+                                    if (
+                                      event.key === "Backspace" &&
+                                      options.query === "" &&
+                                      activeSubpage !== null &&
+                                      options.onPopSubpage !== undefined
+                                    ) {
+                                      return options.onPopSubpage();
+                                    }
 
-                                  return undefined;
-                                }),
+                                    return undefined;
+                                  }),
+                              ),
                             ),
+                            uiKbd(h, "Esc", "hidden sm:inline-flex"),
                           ),
-                          uiKbd(h, "Esc", "hidden sm:inline-flex"),
-                        ),
                       ),
                       combobox
                         .list(
@@ -221,13 +248,18 @@ export const uiCommand = <Msg>(
                                 group: groupName,
                               })
                               .children(
+                                // A group named as the sub-page it is on
+                                // (Help on the Help page) keeps its name for
+                                // assistive tech but shows no heading.
                                 group.key !== undefined &&
                                   combobox
                                     .groupLabel({
                                       element: h.div
                                         .attr("data-slot", "command-group-label")
                                         .class(
-                                          "flex h-7.5 items-center px-3 text-ui-xs font-medium text-ink-tertiary",
+                                          group.key === activeSubpage?.title
+                                            ? "sr-only"
+                                            : "flex h-7.5 items-center px-3 text-ui-xs font-medium text-ink-tertiary",
                                         ),
                                       group: groupName,
                                     })
