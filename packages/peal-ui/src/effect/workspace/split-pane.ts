@@ -31,7 +31,7 @@ export const uiSplitPane = <Msg, R = never>(
         })
         .class(
           cx(
-            "flex min-h-0 w-full shrink-0 flex-col overflow-y-auto hairline-b md:border-b-0 md:hairline-r",
+            "flex max-h-72 min-h-0 w-full shrink-0 flex-col overflow-y-auto hairline-b md:max-h-none md:border-b-0 md:hairline-r",
             options.listClassName ?? "md:w-100",
           ),
         )
@@ -70,7 +70,7 @@ export const uiInspectorPane = <Msg, R = never>(
     })
     .class(
       cx(
-        "flex min-h-0 w-full shrink-0 flex-col hairline-t bg-surface-1 lg:w-95 lg:border-t-0 lg:hairline-l",
+        "flex max-h-80 min-h-0 w-full shrink-0 flex-col hairline-t bg-surface-1 lg:max-h-none lg:w-95 lg:border-t-0 lg:hairline-l",
         options.className,
       ),
     )

@@ -95,6 +95,7 @@ export const LoginPage = Html.component({
     password: Schema.Redacted(Schema.String),
     step: Schema.Literals(["credentials", "twoFactor"]),
     submitting: Schema.Boolean,
+    submittingProvider: Schema.NullOr(Schema.Literals(["google", "oidc"])),
     trustDevice: Schema.Boolean,
   }),
   name: "LoginPage",
@@ -120,6 +121,7 @@ export const LoginPage = Html.component({
       password: Redacted.make(""),
       step: "credentials" as const,
       submitting: false,
+      submittingProvider: null,
       trustDevice: false,
     }).run(
       TakeSignedOutNoticeCommand.make({}).pipe(
@@ -143,7 +145,7 @@ export const LoginPage = Html.component({
         signUpOffered,
       );
 
-      return $.evolve({ error: null, submitting: true }).run(
+      return $.evolve({ error: null, submitting: true, submittingProvider: providerId }).run(
         AuthSignInProviderCommand.make({
           callbackURL: ret.next,
           errorCallbackURL: ret.errorPath,
@@ -166,6 +168,7 @@ export const LoginPage = Html.component({
       $.evolve({
         error: message === "" ? null : message,
         submitting: false,
+        submittingProvider: null,
       }),
     LoadedNotice: ($, { notice }) =>
       notice === "accountDeleted"
@@ -176,12 +179,18 @@ export const LoginPage = Html.component({
             }).pipe(Command.asNoop),
           )
         : $.model,
-    NeedsTwoFactor: ($) => $.evolve({ error: null, step: "twoFactor" as const, submitting: false }),
+    NeedsTwoFactor: ($) =>
+      $.evolve({
+        error: null,
+        step: "twoFactor" as const,
+        submitting: false,
+        submittingProvider: null,
+      }),
     SignedIn: ($, { redirectUrl }) => {
       const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => "/");
       const href = redirectUrl ?? localizePath(safeNext, $.props.locale);
 
-      return $.evolve({ error: null, submitting: false }).run(
+      return $.evolve({ error: null, submitting: false, submittingProvider: null }).run(
         navigateAuthCmd.make({ href }).pipe(Command.asNoop),
       );
     },
@@ -376,7 +385,9 @@ export const LoginPage = Html.component({
                 disabled: model.submitting,
                 type: "submit",
               }).children(
-                model.submitting ? tr.t("SignInPage.submitting") : tr.t("SignInPage.submit"),
+                model.submitting && model.submittingProvider === null
+                  ? tr.t("SignInPage.submitting")
+                  : tr.t("SignInPage.submit"),
               ),
               signUpOffered &&
                 h.p
@@ -423,6 +434,7 @@ export const SignupPage = Html.component({
     name: Schema.String,
     password: Schema.Redacted(Schema.String),
     submitting: Schema.Boolean,
+    submittingProvider: Schema.NullOr(Schema.Literals(["google", "oidc"])),
   }),
   name: "SignupPage",
   props: Schema.Struct({
@@ -448,6 +460,7 @@ export const SignupPage = Html.component({
     name: "",
     password: Redacted.make(""),
     submitting: false,
+    submittingProvider: null,
   }),
   update: {
     ChangedCaptcha: ($, { token }) => $.evolve({ captchaToken: token, error: null }),
@@ -461,7 +474,7 @@ export const SignupPage = Html.component({
 
       const ret = signUpReturn(invitationId, (href) => localizePath(href, $.props.locale));
 
-      return $.evolve({ error: null, submitting: true }).run(
+      return $.evolve({ error: null, submitting: true, submittingProvider: providerId }).run(
         AuthSignInProviderCommand.make({
           callbackURL: ret.next,
           errorCallbackURL: ret.errorPath,
@@ -482,15 +495,25 @@ export const SignupPage = Html.component({
       );
     },
     Failed: ($, { message }) =>
-      $.evolve({ error: message === "" ? null : message, submitting: false }),
-    NeedsConfirmation: ($) => $.evolve({ confirmedPrompt: true, error: null, submitting: false }),
+      $.evolve({
+        error: message === "" ? null : message,
+        submitting: false,
+        submittingProvider: null,
+      }),
+    NeedsConfirmation: ($) =>
+      $.evolve({
+        confirmedPrompt: true,
+        error: null,
+        submitting: false,
+        submittingProvider: null,
+      }),
     SignedIn: ($, { redirectUrl }) => {
       const inviteId = invitationOf($.props.invitation ?? undefined);
       const fallback = signUpLanding(inviteId);
       const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => fallback);
       const href = redirectUrl ?? localizePath(safeNext, $.props.locale);
 
-      return $.evolve({ error: null, submitting: false }).run(
+      return $.evolve({ error: null, submitting: false, submittingProvider: null }).run(
         navigateAuthCmd.make({ href }).pipe(Command.asNoop),
       );
     },
@@ -684,7 +707,9 @@ export const SignupPage = Html.component({
                     disabled: model.submitting,
                     type: "submit",
                   }).children(
-                    model.submitting ? tr.t("SignUpPage.submitting") : tr.t("SignUpPage.submit"),
+                    model.submitting && model.submittingProvider === null
+                      ? tr.t("SignUpPage.submitting")
+                      : tr.t("SignUpPage.submit"),
                   ),
                   h.p
                     .class("text-center text-xs text-muted-foreground")

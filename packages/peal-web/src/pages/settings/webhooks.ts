@@ -1502,7 +1502,9 @@ export const WebhooksSettingsPage = Html.component({
                               h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
                                 h.div.class("flex flex-wrap items-center gap-2").children(
                                   h.span
-                                    .class("truncate font-mono text-ui-xs text-foreground")
+                                    .class(
+                                      "min-w-0 max-w-full truncate font-mono text-ui-xs text-foreground",
+                                    )
                                     .children(ep.url),
                                   uiBadge(
                                     h,

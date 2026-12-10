@@ -146,7 +146,7 @@ export const BlogsPage = Html.component({
                     return h.div
                       .key(site.socialAccountId)
                       .class(
-                        "flex items-center justify-between px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
+                        "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
                       )
                       .children(
                         h.a
@@ -154,10 +154,12 @@ export const BlogsPage = Html.component({
                             "href",
                             localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
                           )
-                          .class("inline-flex items-center gap-2.5 font-medium text-foreground")
+                          .class(
+                            "inline-flex min-w-0 items-center gap-2.5 font-medium text-foreground",
+                          )
                           .children(
                             platformMark(h, site.platform, "size-4 shrink-0"),
-                            channelTitle(site),
+                            h.span.class("truncate").children(channelTitle(site)),
                           ),
                         uiBadge(h, platformLabel, "secondary"),
                       );
@@ -240,16 +242,18 @@ export const BlogChannelPage = Html.component({
       h.props.locale,
     );
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      h.div.class("flex items-center justify-between gap-3").children(
+    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
+      h.div.class("flex flex-wrap items-center justify-between gap-3").children(
         Option.match(siteInfo, {
           onNone: () => h.span(),
           onSome: (site) =>
             h.div
-              .class("inline-flex items-center gap-2 text-sm font-medium text-foreground")
+              .class(
+                "inline-flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium text-foreground",
+              )
               .children(
                 platformMark(h, site.platform, "size-4 shrink-0"),
-                h.span(channelTitle(site)),
+                h.span.class("truncate").children(channelTitle(site)),
                 uiBadge(h, tr.t("ChannelsPage.platform", { platform: site.platform }), "secondary"),
               ),
         }),

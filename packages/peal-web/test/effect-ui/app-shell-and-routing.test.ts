@@ -294,6 +294,38 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
           // Workspace switcher lists both workspaces.
           yield* play.click(HtmlLocator.role("button", { name: "Maple Alpha" }));
           yield* play.expect(Locator.text("Maple Beta")).toExist();
+
+          // Mobile navigation drawer opens, closes when clicking a sidebar link,
+          // and its account menu does not duplicate top-level Agent navigation.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("WorkspaceShell.openMenu") }));
+          const drawer = HtmlLocator.role("dialog");
+          yield* play.expect(drawer).toExist();
+          yield* play.click(
+            Locator.inside(
+              drawer,
+              HtmlLocator.role("link", { name: tr.t("WorkspaceShell.pages.channels") }),
+            ),
+          );
+          yield* play.expect(drawer).toBeAbsent();
+
+          // Reopen mobile drawer, open account menu, verify Agent is not duplicated and selecting Account closes drawer.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("WorkspaceShell.openMenu") }));
+          yield* play.expect(drawer).toExist();
+          yield* play.click(
+            Locator.inside(drawer, HtmlLocator.role("button", { name: signedInUser.name })),
+          );
+          const accountMenu = HtmlLocator.role("menu");
+          yield* play.expect(accountMenu).toExist();
+          yield* play
+            .expect(Locator.inside(accountMenu, Locator.text(tr.t("WorkspaceShell.pages.agent"))))
+            .toBeAbsent();
+          yield* play.click(
+            Locator.inside(
+              accountMenu,
+              HtmlLocator.role("menuitem", { name: tr.t("WorkspaceShell.pages.account") }),
+            ),
+          );
+          yield* play.expect(drawer).toBeAbsent();
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

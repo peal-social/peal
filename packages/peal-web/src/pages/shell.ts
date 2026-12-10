@@ -87,16 +87,18 @@ export const plainFrame = <Msg, R = never>(
               h.p.class("text-sm text-muted-foreground").children(options.subtitle),
           ),
         h.div
-          .class("hairline rounded-dialog bg-card p-6 text-sm text-card-foreground shadow-panel")
+          .class(
+            "hairline rounded-dialog bg-card p-5 text-sm text-card-foreground shadow-panel sm:p-6",
+          )
           .children(content),
         h.div
-          .class("mt-5 flex items-center justify-center gap-3 text-xs text-muted-foreground")
+          .class("mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground")
           .children(
             h.a
               .attr("href", localizePath(options.path, "en"))
               .class(
                 Html.classNames(
-                  "hover:text-foreground",
+                  "rounded-md px-2 py-1.5 hover:text-foreground",
                   options.locale === "en" && "font-medium text-foreground",
                 ),
               )
@@ -106,7 +108,7 @@ export const plainFrame = <Msg, R = never>(
               .attr("href", localizePath(options.path, "fr"))
               .class(
                 Html.classNames(
-                  "hover:text-foreground",
+                  "rounded-md px-2 py-1.5 hover:text-foreground",
                   options.locale === "fr" && "font-medium text-foreground",
                 ),
               )
@@ -128,29 +130,33 @@ export const setupFrame = <Msg, R = never>(
   content: View.Content<Msg, R>,
 ) =>
   h.div.class("flex min-h-screen flex-col bg-canvas").children(
-    h.header.class("hairline-b flex h-11 items-center justify-between px-6").children(
-      h.div.class("flex items-center gap-3").children(
-        pealMark(h, "size-6"),
-        h.span.class("text-sm font-semibold text-foreground").children("Peal"),
-        options.backHref !== null &&
-          h.a
-            .attr("href", localizePath(options.backHref, options.locale))
-            .class(
-              "ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
-            )
-            .children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
+    h.header
+      .class("hairline-b flex min-h-12 items-center justify-between gap-2 px-4 sm:min-h-11 sm:px-6")
+      .children(
+        h.div.class("flex min-w-0 items-center gap-2 sm:gap-3").children(
+          pealMark(h, "size-6 shrink-0"),
+          h.span.class("text-sm font-semibold text-foreground").children("Peal"),
+          options.backHref !== null &&
+            uiLinkButton(h, {
+              className: "ml-1",
+              href: localizePath(options.backHref, options.locale),
+              size: "xs",
+              variant: "ghost",
+            }).children(icon(h, ArrowLeft, "size-3.5"), options.tr.t("AppPage.back")),
+        ),
+        h.div
+          .class("flex min-w-0 shrink-0 items-center gap-2 text-xs text-muted-foreground sm:gap-3")
+          .children(
+            h.span.class("hidden max-w-48 truncate sm:inline").children(options.user.email),
+            uiButton(h, {
+              onPress: options.onSignOut,
+              size: "xs",
+              variant: "ghost",
+            }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
+          ),
       ),
-      h.div.class("flex items-center gap-3 text-xs text-muted-foreground").children(
-        h.span(options.user.email),
-        uiButton(h, {
-          onPress: options.onSignOut,
-          size: "xs",
-          variant: "ghost",
-        }).children(icon(h, LogOut, "size-3.5"), options.tr.t("UserMenu.signOut")),
-      ),
-    ),
     h.main
-      .class("flex flex-1 items-center justify-center px-4 py-10")
+      .class("flex flex-1 items-center justify-center px-4 py-8 sm:py-10")
       .children(h.div.class("w-full max-w-lg").children(content)),
   );
 
@@ -205,7 +211,6 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onCloseAgentPanel?: Msg;
   readonly onOpenMobileMenu: Msg;
   readonly onCloseMobileMenu: Msg;
-  readonly onSignOut: Msg;
   readonly onOpenCommandMenu?: Msg;
   readonly onOpenShortcuts?: Msg;
   readonly onStopImpersonating?: Msg;
@@ -253,31 +258,25 @@ export const workspaceFrame = <Msg, R = never>(
     options.user.impersonatedBy === null ? (options.supportWebsiteId ?? null) : null;
 
   const accountItems: MenuEntry[] = [
-    {
-      label: options.tr.t("WorkspaceShell.pages.account"),
-      value: `nav:/${options.workspaceId}/settings/account`,
-    },
-    {
-      label:
-        options.unreadNotifications > 0
-          ? `${options.tr.t("WorkspaceShell.pages.notifications")} (${options.unreadNotifications})`
-          : options.tr.t("WorkspaceShell.pages.notifications"),
-      value: `nav:/${options.workspaceId}/notifications`,
-    },
-    ...(options.onToggleAgentPanel !== undefined
+    ...(nav.section !== "settings"
       ? [
           {
-            label: options.tr.t("WorkspaceShell.pages.agent"),
-            shortcut: "⌘J",
-            value: "action:agent",
+            label: options.tr.t("WorkspaceShell.pages.account"),
+            value: `nav:/${options.workspaceId}/settings/account`,
+          },
+          {
+            label: options.tr.t("WorkspaceShell.pages.preferences"),
+            value: `nav:/${options.workspaceId}/settings/account/preferences`,
+          },
+          {
+            label:
+              options.unreadNotifications > 0
+                ? `${options.tr.t("WorkspaceShell.pages.notifications")} (${options.unreadNotifications})`
+                : options.tr.t("WorkspaceShell.pages.notifications"),
+            value: `nav:/${options.workspaceId}/notifications`,
           },
         ]
       : []),
-    {
-      label: options.tr.t("WorkspaceShell.shortcuts"),
-      shortcut: "?",
-      value: "action:shortcuts",
-    },
     ...(supportWebsiteId !== null
       ? [
           {
@@ -285,16 +284,20 @@ export const workspaceFrame = <Msg, R = never>(
               (options.supportUnread ?? 0) > 0
                 ? `${options.tr.t("UserMenu.support")} (${String(options.supportUnread)})`
                 : options.tr.t("UserMenu.support"),
+            separatorBefore: nav.section !== "settings",
             value: "action:support",
           },
         ]
       : []),
     {
       label: options.tr.t("WorkspaceShell.docs"),
+      separatorBefore: nav.section !== "settings" && supportWebsiteId === null,
       value: "external:docs",
     },
     {
+      destructive: true,
       label: options.tr.t("UserMenu.signOut"),
+      separatorBefore: true,
       value: "action:signout",
     },
   ];
@@ -303,6 +306,7 @@ export const workspaceFrame = <Msg, R = never>(
     const isMobile = surface === "mobile";
     const isCollapsed = isMobile ? false : options.sidebarCollapsed;
     const keyPrefix = isMobile ? "mobile-" : "";
+    const closeOnPress = isMobile ? { onPress: options.onCloseMobileMenu } : {};
 
     return h.nav
       .attr("aria-label", options.tr.t("WorkspaceShell.label"))
@@ -355,6 +359,7 @@ export const workspaceFrame = <Msg, R = never>(
                               href: linkHref(item.href),
                               ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
                               label: pageLabelOf(options.tr, item.page),
+                              ...closeOnPress,
                               ...(goLetter !== undefined
                                 ? { shortcut: ["G", goLetter.toUpperCase()] }
                                 : {}),
@@ -372,6 +377,7 @@ export const workspaceFrame = <Msg, R = never>(
                             href: linkHref(item.href),
                             ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
                             label: pageLabelOf(options.tr, item.page),
+                            ...closeOnPress,
                             ...(goLetter !== undefined
                               ? { shortcut: ["G", goLetter.toUpperCase()] }
                               : {}),
@@ -390,6 +396,7 @@ export const workspaceFrame = <Msg, R = never>(
                     label: options.tr.t("WorkspaceShell.back", {
                       section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
                     }),
+                    ...closeOnPress,
                   }),
                   ...nav.sectionGroups.map((group, gi) =>
                     group.group === null
@@ -406,6 +413,7 @@ export const workspaceFrame = <Msg, R = never>(
                                 collapsed: isCollapsed,
                                 href: linkHref(item.href),
                                 label: pageLabelOf(options.tr, item.page),
+                                ...closeOnPress,
                               }),
                             ),
                           )
@@ -419,6 +427,7 @@ export const workspaceFrame = <Msg, R = never>(
                               collapsed: isCollapsed,
                               href: linkHref(item.href),
                               label: pageLabelOf(options.tr, item.page),
+                              ...closeOnPress,
                             }),
                           ),
                           collapsed: isCollapsed,
@@ -427,7 +436,7 @@ export const workspaceFrame = <Msg, R = never>(
                   ),
                 ),
         ),
-        // Rail footer: quiet Settings, Mode switch, Admin (staff), sleek Account row + Sign out
+        // Rail footer: quiet Settings, Mode switch, Admin (staff), and consolidated Account menu
         h.div
           .attr("data-slot", "sidebar-footer")
           .class("flex shrink-0 flex-col gap-0.5 pt-2")
@@ -438,6 +447,7 @@ export const workspaceFrame = <Msg, R = never>(
                 href: linkHref(nav.settings.href),
                 icon: Settings,
                 label: options.tr.t("WorkspaceShell.sections.settings"),
+                ...closeOnPress,
                 shortcut: ["G", "S"],
               }),
             otherModeHref !== null &&
@@ -449,6 +459,7 @@ export const workspaceFrame = <Msg, R = never>(
                   nav.mode === "studio"
                     ? options.tr.t("WorkspaceShell.modes.api")
                     : options.tr.t("WorkspaceShell.modes.studio"),
+                ...closeOnPress,
               }),
             isStaff &&
               uiSidebarItem(h, {
@@ -456,31 +467,22 @@ export const workspaceFrame = <Msg, R = never>(
                 href: linkHref("/admin"),
                 icon: Shield,
                 label: options.tr.t("WorkspaceShell.admin"),
+                ...closeOnPress,
               }),
-            h.div.class("mt-1 flex items-center gap-1").children(
-              h.div.class("min-w-0 flex-1").children(
-                uiAccountMenu(h, {
-                  collapsed: isCollapsed,
-                  items: accountItems,
-                  key: `${keyPrefix}account-menu-${options.workspaceId}`,
-                  name: options.user.name || options.user.email,
-                  onClose: options.onCloseAccountMenu,
-                  onOpen: options.onOpenAccountMenu,
-                  onSelect: options.onSelectAccountAction,
-                  open: isMobile
-                    ? options.accountMenuOpen && options.mobileMenuOpen
-                    : options.accountMenuOpen && !options.mobileMenuOpen,
-                  unreadBadge: options.unreadNotifications,
-                }),
-              ),
-              !isCollapsed &&
-                uiButton(h, {
-                  ariaLabel: options.tr.t("UserMenu.signOut"),
-                  className: "shrink-0",
-                  onPress: options.onSignOut,
-                  size: "icon-xs",
-                  variant: "ghost",
-                }).children(icon(h, LogOut, "size-3.5")),
+            h.div.class("mt-1 flex items-center").children(
+              uiAccountMenu(h, {
+                collapsed: isCollapsed,
+                items: accountItems,
+                key: `${keyPrefix}account-menu-${options.workspaceId}`,
+                name: options.user.name || options.user.email,
+                onClose: options.onCloseAccountMenu,
+                onOpen: options.onOpenAccountMenu,
+                onSelect: options.onSelectAccountAction,
+                open: isMobile
+                  ? options.accountMenuOpen && options.mobileMenuOpen
+                  : options.accountMenuOpen && !options.mobileMenuOpen,
+                unreadBadge: options.unreadNotifications,
+              }),
             ),
           ),
       );
@@ -508,6 +510,17 @@ export const workspaceFrame = <Msg, R = never>(
         preference: options.theme,
       }),
   );
+
+  const mobileSidebarBottom =
+    options.theme !== undefined && options.onChangeTheme !== undefined
+      ? h.div.class("flex w-full items-center justify-between gap-2").children(
+          uiThemeToggle(h, {
+            compact: true,
+            onChange: options.onChangeTheme,
+            preference: options.theme,
+          }),
+        )
+      : undefined;
 
   const activePanelChat =
     options.agentPanel !== undefined
@@ -550,11 +563,10 @@ export const workspaceFrame = <Msg, R = never>(
                       options.onCloseAgentTab !== undefined &&
                         uiButton(h, {
                           ariaLabel: options.tr.t("Agent.dock.closeTab", { title: tabLabel }),
-                          className: "size-5 p-0",
                           onPress: options.onCloseAgentTab(tabId),
                           size: "icon-xs",
                           variant: "ghost",
-                        }).children(icon(h, X, "size-2.5")),
+                        }).children(icon(h, X, "size-3")),
                     );
                 }),
               ),
@@ -604,7 +616,7 @@ export const workspaceFrame = <Msg, R = never>(
             role: "region",
           })
           .class(
-            "hairline-strong rounded-dialog fixed right-4 bottom-11 z-40 flex h-128 max-h-dvh w-full max-w-md flex-col overflow-hidden bg-popover shadow-dialog",
+            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
           )
           .children(
             h.div.class("hairline-b flex h-11 shrink-0 items-center justify-between px-3").children(
@@ -706,6 +718,7 @@ export const workspaceFrame = <Msg, R = never>(
     mobileNavLabel: options.tr.t("WorkspaceShell.label"),
     mobileOpen: options.mobileMenuOpen,
     mobileSidebar,
+    ...(mobileSidebarBottom !== undefined ? { mobileSidebarBottom } : {}),
     onCloseMobile: options.onCloseMobileMenu,
     onOpenMobile: options.onOpenMobileMenu,
     onToggleCollapsed: options.onToggleSidebar,

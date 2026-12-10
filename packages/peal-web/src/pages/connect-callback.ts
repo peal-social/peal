@@ -334,7 +334,7 @@ export const PlatformConnectCallbackPage = Html.component({
                 );
             }),
           ),
-          h.div.class("flex items-center justify-between gap-2 pt-2").children(
+          h.div.class("flex flex-wrap items-center justify-between gap-2 pt-2").children(
             !isHostedFrame &&
               uiLinkButton(h, { href: backHref, size: "sm", variant: "outline" }).children(
                 backLabel,
@@ -601,7 +601,7 @@ export const AdsConnectCallbackPage = Html.component({
                 );
             }),
           ),
-          h.div.class("flex items-center justify-between gap-2 pt-2").children(
+          h.div.class("flex flex-wrap items-center justify-between gap-2 pt-2").children(
             uiLinkButton(h, { href: backHref, size: "sm", variant: "outline" }).children(backLabel),
             uiButton(h, {
               disabled: model.phase === "submitting" || count === 0,

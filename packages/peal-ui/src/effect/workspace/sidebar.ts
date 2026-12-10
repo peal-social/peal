@@ -65,13 +65,13 @@ export const uiSidebarItem = <Msg>(
               .children(String(options.badge))
           : options.shortcut !== undefined && options.shortcut.length > 0
             ? h.span
-                .class("hidden shrink-0 group-hover/nav:inline-flex")
+                .class("hidden shrink-0 md:group-hover/nav:inline-flex")
                 .children(uiKbdSequence(h, options.shortcut))
             : false,
       ];
 
   if (options.href !== undefined) {
-    return h.a
+    const link = h.a
       .attrs({
         ...(isActive ? { "aria-current": "page" } : {}),
         ...(isCollapsed ? { "aria-label": options.label, title: options.label } : {}),
@@ -79,8 +79,13 @@ export const uiSidebarItem = <Msg>(
         "data-slot": "sidebar-item",
         href: options.href,
       })
-      .class(rowClass)
-      .children(inner);
+      .class(rowClass);
+
+    if (options.onPress !== undefined) {
+      return link.on("click", () => options.onPress).children(inner);
+    }
+
+    return link.children(inner);
   }
 
   return h.button
@@ -197,9 +202,10 @@ export const uiWorkspaceSwitcher = <Msg>(
         trigger: triggerContent,
         triggerAriaLabel: options.currentName,
         triggerClassName: cx(
-          "inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-card text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
+          "inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-card text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
           isCollapsed ? "w-full justify-center px-0" : "px-1.5",
         ),
+        wrapperClassName: isCollapsed ? "w-full" : "min-w-0 flex-1",
       }),
       !isCollapsed &&
         h.div.class("flex shrink-0 items-center gap-1").children(
@@ -303,5 +309,6 @@ export const uiAccountMenu = <Msg>(
       "flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg text-left outline-none transition-colors duration-150 hover:bg-surface-2/70 focus-visible:ring-1 focus-visible:ring-brand-focus",
       isCollapsed ? "justify-center px-0" : "px-1.5",
     ),
+    wrapperClassName: "w-full",
   });
 };

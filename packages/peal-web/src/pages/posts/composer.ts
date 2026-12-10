@@ -2049,8 +2049,8 @@ export const PostComposerPage = Html.component({
                                 .key(ch.id)
                                 .class(
                                   checked
-                                    ? "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 text-ui-xs font-medium text-brand-text transition-colors duration-150"
-                                    : "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
+                                    ? "hairline inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-ui-xs font-medium text-brand-text transition-colors duration-150"
+                                    : "hairline inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 py-1 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
                                 )
                                 .children(
                                   uiCheckbox(h, {
@@ -2753,15 +2753,16 @@ export const PostComposerPage = Html.component({
               );
             })(),
           ),
-          // Single-line sculpted footer toolbar
+          // Sculpted footer toolbar: wraps cleanly on narrow mobile viewports so primary CTAs stay reachable
           h.div
             .class(
-              "hairline-t flex flex-nowrap items-center justify-between gap-2 overflow-x-auto bg-surface-2/30 px-4 py-2.5",
+              "hairline-t flex flex-wrap items-center justify-between gap-2 bg-surface-2/30 px-3 py-2.5 sm:px-4",
             )
             .children(
-              h.div.class("flex shrink-0 items-center gap-2").children(
+              h.div.class("flex min-w-0 flex-wrap items-center gap-2").children(
                 roomLeft(model.mainMedia) > 0 &&
                   h.label
+                    .attr("data-slot", "button")
                     .class(
                       "hairline inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
                     )
@@ -2816,7 +2817,7 @@ export const PostComposerPage = Html.component({
                   value: model.scheduledAt,
                 }),
               ),
-              h.div.class("flex shrink-0 items-center gap-1.5").children(
+              h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
                 uiButton(h, {
                   className: "h-7 shrink-0 rounded-full px-2.5",
                   disabled: model.submitting || hasUploading,

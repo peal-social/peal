@@ -1322,22 +1322,26 @@ export const AssistantSettingsPage = Html.component({
 
                     return h.div
                       .key(connection.provider)
-                      .class("flex min-h-15 items-center justify-between gap-2 px-4 py-3 text-ui")
+                      .class(
+                        "flex min-h-15 flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui",
+                      )
                       .children(
                         h.div
-                          .class("flex flex-col")
+                          .class("flex min-w-0 flex-1 flex-col")
                           .children(
                             h.div
-                              .class("flex items-center gap-2")
+                              .class("flex flex-wrap items-center gap-2")
                               .children(
                                 h.span
                                   .class("font-medium text-foreground")
                                   .children(providerDisplayName(tr, connection.provider)),
                                 uiBadge(h, tr.t("Assistant.connections.keySaved"), "secondary"),
                               ),
-                            h.span.class("text-ui-xs text-ink-tertiary").children(addressNote),
+                            h.span
+                              .class("truncate text-ui-xs text-ink-tertiary")
+                              .children(addressNote),
                           ),
-                        h.div.class("flex items-center gap-1.5").children(
+                        h.div.class("flex shrink-0 items-center gap-1.5").children(
                           uiButton(h, {
                             disabled: model.submitting,
                             onPress: AssistantSettingsMsg.ClickedEditProvider({
@@ -1498,10 +1502,12 @@ export const AssistantSettingsPage = Html.component({
 
                   return h.div
                     .key(useKey)
-                    .class("flex min-h-15 items-center justify-between gap-3 px-4 py-3 text-ui")
+                    .class(
+                      "flex min-h-15 flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui",
+                    )
                     .children(
                       h.div
-                        .class("flex flex-col gap-0.5")
+                        .class("flex min-w-0 flex-1 flex-col gap-0.5")
                         .children(
                           h.span
                             .class("font-medium text-foreground")
@@ -1511,7 +1517,7 @@ export const AssistantSettingsPage = Html.component({
                                 : useKey,
                             ),
                           h.span
-                            .class("font-mono text-ui-xs text-ink-tertiary")
+                            .class("truncate font-mono text-ui-xs text-ink-tertiary")
                             .children(
                               choice.model === ""
                                 ? providerText

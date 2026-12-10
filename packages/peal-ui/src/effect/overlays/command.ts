@@ -87,7 +87,9 @@ export const uiCommand = <Msg>(
           .viewport(
             h.div
               .attr("data-slot", "command-viewport")
-              .class("fixed inset-0 z-50 flex items-start justify-center px-4 pt-29.25 pb-4"),
+              .class(
+                "fixed inset-0 z-50 flex items-start justify-center px-3 pt-4 pb-4 sm:px-4 sm:pt-29.25",
+              ),
           )
           .children(
             dialog
@@ -95,7 +97,7 @@ export const uiCommand = <Msg>(
                 h.div
                   .attr("data-slot", "command")
                   .class(
-                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-dialog flex w-full max-w-180 flex-col overflow-hidden rounded-xl backdrop-blur-xl outline-none",
+                    "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-dialog flex max-h-full w-full max-w-180 flex-col overflow-hidden rounded-xl backdrop-blur-xl outline-none",
                   ),
               )
               .children(
@@ -134,7 +136,7 @@ export const uiCommand = <Msg>(
                     value: null,
                   },
                   view: (combobox) =>
-                    h.div.class("flex flex-col").children(
+                    h.div.class("flex min-h-0 flex-1 flex-col").children(
                       h.div.class("hairline-b flex h-11.5 items-center gap-2.5 px-3").children(
                         activeSubpage !== null && options.onPopSubpage !== undefined
                           ? h.button
@@ -174,7 +176,7 @@ export const uiCommand = <Msg>(
                               }),
                           ),
                         ),
-                        uiKbd(h, "Esc"),
+                        uiKbd(h, "Esc", "hidden sm:inline-flex"),
                       ),
                       combobox
                         .list(
@@ -183,7 +185,7 @@ export const uiCommand = <Msg>(
                               "aria-label": options.title ?? "Commands",
                               "data-slot": "command-list",
                             })
-                            .class("max-h-96 overflow-y-auto p-1.5"),
+                            .class("min-h-0 max-h-96 flex-1 overflow-y-auto p-1.5"),
                         )
                         .children(
                           filtered.length === 0 &&
@@ -241,7 +243,11 @@ export const uiCommand = <Msg>(
                                         .children(
                                           meta?.shortcut !== undefined &&
                                             meta.shortcut.length > 0 &&
-                                            uiKbdSequence(h, meta.shortcut),
+                                            uiKbdSequence(
+                                              h,
+                                              meta.shortcut,
+                                              "hidden sm:inline-flex",
+                                            ),
                                           meta?.hasSubpage === true &&
                                             icon(h, ChevronRight, "size-3.5 text-ink-tertiary"),
                                         ),

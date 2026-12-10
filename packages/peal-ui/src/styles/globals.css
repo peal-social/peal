@@ -482,6 +482,28 @@
   }
 }
 
+[data-slot="popover-popup"],
+[data-slot="dropdown-menu-content"],
+[data-slot="context-menu-content"],
+[data-slot="select-content"],
+[data-slot="combobox-content"],
+[data-slot="selection-bar"] {
+  max-width: calc(100vw - 1.5rem);
+}
+
+[data-slot="agent-drawer"] {
+  max-height: calc(100dvh - 4rem);
+}
+
+[data-slot="drawer-popup"][data-side="left"][data-swiping],
+[data-slot="drawer-popup"][data-side="right"][data-swiping] {
+  transform: translateX(var(--drawer-swipe-movement-x, 0px));
+}
+
+[data-slot="drawer-popup"][data-side="bottom"][data-swiping] {
+  transform: translateY(var(--drawer-swipe-movement-y, 0px));
+}
+
 /* Subtle route view transitions triggered via Effect UI `.viewTransition(["nav"])`. */
 @media (prefers-reduced-motion: no-preference) {
   :active-view-transition-type(nav)::view-transition-old(root) {
@@ -604,17 +626,88 @@
   border-radius: 0.75rem;
 }
 
-/* Touch targets expand to >= 44px on coarse pointers (DESIGN.md). */
+/* Touch targets expand to >= 44px on coarse pointers without distorting
+   small visual controls like switches, checkboxes, or radio circles (DESIGN.md). */
 @media (pointer: coarse) {
   [data-slot="button"],
   [data-slot="input"],
+  [data-slot="native-select"],
   [data-slot="select-trigger"],
+  [data-slot="combobox-input"],
   [data-slot="tabs-trigger"],
+  [data-slot="sidebar-item"],
+  [data-slot="dropdown-menu-trigger"],
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-checkbox-item"],
+  [data-slot="context-menu-item"],
+  [data-slot="context-menu-checkbox-item"],
+  [data-slot="select-item"],
+  [data-slot="combobox-item"],
+  [data-slot="popover-trigger"],
+  [data-slot="toggle"],
+  [data-slot="toggle-group-item"],
+  [data-slot="toolbar-button"],
+  [data-slot="toolbar-link"],
+  [data-slot="copy-button"],
+  [data-slot="accordion-trigger"] {
+    min-height: 2.75rem;
+  }
+
+  [data-slot="button"][data-size^="icon"],
+  button[data-slot="theme-toggle"],
+  [data-slot="theme-toggle-item"],
+  [data-slot="dialog-close"],
+  [data-slot="drawer-close"],
+  [data-slot="toast-close"],
+  [data-slot="sidebar-search-trigger"],
+  [data-slot="sidebar-create-trigger"],
+  [data-slot="calendar-day"] {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
   [data-slot="switch"],
   [data-slot="checkbox"],
+  [data-slot="radio-group-item"],
   [data-slot="data-row-checkbox"],
-  [data-slot="theme-toggle"] {
+  [data-slot="filter-chip-remove"] {
+    position: relative;
+  }
+
+  [data-slot="switch"]::after,
+  [data-slot="checkbox"]::after,
+  [data-slot="radio-group-item"]::after,
+  [data-slot="data-row-checkbox"]::after,
+  [data-slot="filter-chip-remove"]::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem;
+  }
+
+  [data-slot="data-row-checkbox"] {
+    opacity: 1;
+  }
+
+  [data-slot="tabs-list"],
+  [data-slot="view-bar"],
+  [data-slot="sidebar-header"],
+  [data-slot="workspace-rail-bottom"],
+  [data-slot="workspace-bottom-tray"] {
+    height: auto;
     min-height: 2.75rem;
+  }
+
+  [data-slot="view-bar"] {
+    padding-block: 0.375rem;
+  }
+
+  /* Prevent iOS Safari from auto-zooming focused form fields (< 16px). */
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="native-select"],
+  [data-slot="combobox-input"],
+  [data-slot="command-input"] {
+    font-size: 1rem;
   }
 }
 

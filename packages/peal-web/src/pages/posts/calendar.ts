@@ -405,68 +405,70 @@ export const renderPostsCalendar = <Msg>(
     .children(
       toolbar,
       channelFilterBar,
-      h.div
-        .class(
-          "hairline grid flex-1 grid-cols-7 gap-px overflow-hidden rounded-card bg-hairline-tertiary",
-        )
-        .children(
-          ...weekdayLabels.map((label) =>
-            h.div
-              .key(`wd-${label}`)
-              .class("bg-surface-2/60 px-2.5 py-1.5 text-ui-xs font-medium text-ink-tertiary")
-              .children(label),
-          ),
-          ...days.map((day) => {
-            const key = dateKey(day);
-            const inMonth = calendarView === "week" || day.month === anchorDate.month;
-            const dayPosts = postsByDay.get(key) ?? [];
-            const isToday = key === todayKeyStr;
+      h.div.class("flex-1 overflow-x-auto rounded-card").children(
+        h.div
+          .class(
+            "hairline grid min-w-160 flex-1 grid-cols-7 gap-px overflow-hidden rounded-card bg-hairline-tertiary",
+          )
+          .children(
+            ...weekdayLabels.map((label) =>
+              h.div
+                .key(`wd-${label}`)
+                .class("bg-surface-2/60 px-2.5 py-1.5 text-ui-xs font-medium text-ink-tertiary")
+                .children(label),
+            ),
+            ...days.map((day) => {
+              const key = dateKey(day);
+              const inMonth = calendarView === "week" || day.month === anchorDate.month;
+              const dayPosts = postsByDay.get(key) ?? [];
+              const isToday = key === todayKeyStr;
 
-            return h.div
-              .key(key)
-              .class(
-                inMonth
-                  ? "group/day flex min-h-28 flex-col gap-1 bg-surface-1 p-1.5"
-                  : "group/day flex min-h-28 flex-col gap-1 bg-canvas/80 p-1.5 opacity-60",
-              )
-              .children(
-                h.div.class("flex items-center justify-between gap-1").children(
-                  uiButton(h, {
-                    ariaLabel: tr.t("Posts.Calendar.openDay", { date: key }),
-                    className: isToday
-                      ? "size-5 rounded-full bg-brand p-0 font-mono text-xs font-semibold tabular-nums text-white"
-                      : "h-5 px-1 font-mono text-xs tabular-nums text-ink-tertiary",
-                    onPress: options.onOpenDay(key),
-                    size: "xs",
-                    variant: "ghost",
-                  }).children(String(day.day)),
-                  h.a
-                    .attr("href", localizePath(`/${ws}/posts/new?date=${key}`, locale))
-                    .attr("aria-label", `${tr.t("Posts.List.newPost")} (${key})`)
-                    .class(
-                      "inline-grid size-5 place-items-center rounded-md text-ink-tertiary opacity-0 transition-opacity group-hover/day:opacity-100 focus-visible:opacity-100 hover:bg-surface-3 hover:text-foreground",
-                    )
-                    .children(icon(h, Plus, "size-3")),
-                ),
-                ...dayPosts.slice(0, calendarView === "week" ? 6 : 3).map((post) =>
-                  h.a
-                    .key(post.postId)
-                    .attr("href", localizePath(`/${ws}/posts/${post.postId}`, locale))
-                    .class(
-                      "hairline flex items-center gap-1.5 truncate rounded-md bg-surface-2/80 px-1.5 py-0.5 text-ui-xs text-foreground transition-colors hover:bg-surface-3",
-                    )
-                    .children(
-                      uiStatusDot(h, postStatusTone(post.status, post.result)),
-                      h.span.class("truncate").children(postDisplayTitle(post)),
-                    ),
-                ),
-                dayPosts.length > (calendarView === "week" ? 6 : 3) &&
-                  h.span
-                    .class("px-1 font-mono text-xs tabular-nums text-ink-tertiary")
-                    .children(`+${String(dayPosts.length - (calendarView === "week" ? 6 : 3))}`),
-              );
-          }),
-        ),
+              return h.div
+                .key(key)
+                .class(
+                  inMonth
+                    ? "group/day flex min-h-28 flex-col gap-1 bg-surface-1 p-1.5"
+                    : "group/day flex min-h-28 flex-col gap-1 bg-canvas/80 p-1.5 opacity-60",
+                )
+                .children(
+                  h.div.class("flex items-center justify-between gap-1").children(
+                    uiButton(h, {
+                      ariaLabel: tr.t("Posts.Calendar.openDay", { date: key }),
+                      className: isToday
+                        ? "size-5 rounded-full bg-brand p-0 font-mono text-xs font-semibold tabular-nums text-white"
+                        : "h-5 px-1 font-mono text-xs tabular-nums text-ink-tertiary",
+                      onPress: options.onOpenDay(key),
+                      size: "xs",
+                      variant: "ghost",
+                    }).children(String(day.day)),
+                    h.a
+                      .attr("href", localizePath(`/${ws}/posts/new?date=${key}`, locale))
+                      .attr("aria-label", `${tr.t("Posts.List.newPost")} (${key})`)
+                      .class(
+                        "inline-grid size-5 place-items-center rounded-md text-ink-tertiary opacity-100 transition-opacity sm:opacity-0 sm:group-hover/day:opacity-100 focus-visible:opacity-100 hover:bg-surface-3 hover:text-foreground",
+                      )
+                      .children(icon(h, Plus, "size-3")),
+                  ),
+                  ...dayPosts.slice(0, calendarView === "week" ? 6 : 3).map((post) =>
+                    h.a
+                      .key(post.postId)
+                      .attr("href", localizePath(`/${ws}/posts/${post.postId}`, locale))
+                      .class(
+                        "hairline flex items-center gap-1.5 truncate rounded-md bg-surface-2/80 px-1.5 py-0.5 text-ui-xs text-foreground transition-colors hover:bg-surface-3",
+                      )
+                      .children(
+                        uiStatusDot(h, postStatusTone(post.status, post.result)),
+                        h.span.class("truncate").children(postDisplayTitle(post)),
+                      ),
+                  ),
+                  dayPosts.length > (calendarView === "week" ? 6 : 3) &&
+                    h.span
+                      .class("px-1 font-mono text-xs tabular-nums text-ink-tertiary")
+                      .children(`+${String(dayPosts.length - (calendarView === "week" ? 6 : 3))}`),
+                );
+            }),
+          ),
+      ),
     );
 };
 

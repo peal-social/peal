@@ -9,7 +9,9 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
-import { ChannelsPage } from "#pages/channels.ts";
+import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { ChannelsPage, loadConnectablesCmd, NewChannelPage } from "#pages/channels.ts";
 import { PostsPage } from "#pages/posts.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 
@@ -450,6 +452,82 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .toBeAbsent()
           .expect(Locator.text("Active Channel", { exact: true }))
           .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage renders LinkedIn profile/page labels and scopes connecting state to the clicked login only",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "linkedin",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [
+            {
+              logins: ["linkedinProfile", "linkedinPage"],
+              platform: "linkedin",
+              server: false,
+              signIn: "page",
+            },
+          ],
+        } as never);
+
+        const profileLabel = tr.t("LinkedInChannels.connect", { connection: "linkedinProfile" });
+        const pageLabel = tr.t("LinkedInChannels.connect", { connection: "linkedinPage" });
+        const connectingLabel = tr.t("LinkedInChannels.connecting");
+
+        const profileBtn = HtmlLocator.role("button", { name: profileLabel });
+        const pageBtn = HtmlLocator.role("button", { name: pageLabel });
+
+        scene
+          .expect(Locator.text("LinkedIn", { exact: true }))
+          .toExist()
+          .expect(profileBtn)
+          .toExist()
+          .expect(pageBtn)
+          .toExist()
+          .expect(
+            Locator.text(tr.t("LinkedInChannels.description", { connection: "linkedinProfile" })),
+          )
+          .toExist()
+          .expect(
+            Locator.text(tr.t("LinkedInChannels.description", { connection: "linkedinPage" })),
+          )
+          .toExist();
+
+        // Clicking profile connect puts ONLY the profile button in connecting state;
+        // the company pages button stays disabled with its original label (not "Opening…").
+        scene
+          .click(profileBtn)
+          .expectHas(StartChannelConnectCommand)
+          .expect(HtmlLocator.role("button", { name: connectingLabel }))
+          .toHaveCount(1)
+          .expect(HtmlLocator.role("button", { name: connectingLabel }))
+          .toBeDisabled()
+          .expect(pageBtn)
+          .toExist()
+          .expect(pageBtn)
+          .toBeDisabled();
+
+        // When OAuth start fails, both buttons re-enable with their original labels.
+        scene
+          .resolve(StartChannelConnectCommand, {
+            _tag: "ConnectFailed",
+            message: "Unable to start LinkedIn sign-in",
+          } as never)
+          .expect(HtmlLocator.role("button", { name: connectingLabel }))
+          .toBeAbsent()
+          .expect(profileBtn)
+          .toExist()
+          .expect(pageBtn)
+          .toExist();
       }),
   );
 });
