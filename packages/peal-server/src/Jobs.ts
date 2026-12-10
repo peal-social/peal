@@ -25,6 +25,7 @@ import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { conversationsBucket } from "./Platforms/Meta/MetaInbox.ts";
+import { runStripeReconciliation } from "./ProductAnalytics/StripeReconciliationRunner.ts";
 import { IdempotencyKeys } from "./Public/Idempotency.ts";
 import { settleAll as settleWebhookSecrets } from "./Webhooks/Issue.ts";
 
@@ -151,6 +152,12 @@ export const jobs = {
   }),
   /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
   webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhooks }),
+  /** Daily Stripe <-> PostHog <-> Billing domain revenue, subscription, and meter reconciliation. */
+  billingReconciliation: job({
+    cron: "17 4 * * *",
+    skipIfOlderThan: "1 day",
+    run: runStripeReconciliation,
+  }),
   /** Scheduled automations, sequence steps, workflow timers, and ad rules evaluated every 5 minutes. */
   automationsTick: job({
     cron: "*/5 * * * *",
