@@ -38,7 +38,7 @@ const metricTypes = ["IMPRESSION", "SAVE", "TOTAL_COMMENTS", "TOTAL_REACTIONS"] 
 
 // What the reader reads of Pinterest's answers: the analytics' counts per
 // metric, per split (`all` where it is not split), and the account's counters.
-const Counts = Schema.Record(Schema.String, Schema.Number);
+const Counts = Schema.Record(Schema.String, Schema.Finite);
 const Analytics = Schema.Record(
   Schema.String,
   Schema.Struct({
@@ -47,9 +47,9 @@ const Analytics = Schema.Record(
   }),
 );
 const Counters = Schema.Struct({
-  follower_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
-  following_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
-  pin_count: Schema.Number.pipe(Schema.NullOr, Schema.optional),
+  follower_count: Schema.Finite.pipe(Schema.NullOr, Schema.optional),
+  following_count: Schema.Finite.pipe(Schema.NullOr, Schema.optional),
+  pin_count: Schema.Finite.pipe(Schema.NullOr, Schema.optional),
 });
 const PinList = Schema.Struct({
   items: Schema.Array(
@@ -149,21 +149,23 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
       listPins({ page_size: Math.min(call.limit, 50) }).pipe(
         answerAs(PinList),
         onPinterest(settings, call.secret.accessToken),
-        Effect.map((list): ReadonlyArray<ExternalPlatformPost> =>
-          list.items.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
-            const millis = item.created_at === undefined ? Number.NaN : Date.parse(item.created_at);
-            if (!pinId.test(item.id) || Number.isNaN(millis)) return [];
-            return [
-              {
-                platformPostId: item.id,
-                permalink: `https://www.pinterest.com/pin/${item.id}/`,
-                publishedAt: DateTime.makeUnsafe(millis),
-                metrics: null,
-              },
-            ];
-          }),
-        ),
-        Effect.mapError(putOff),
+        Effect.mapBoth({
+          onFailure: putOff,
+          onSuccess: (list): ReadonlyArray<ExternalPlatformPost> =>
+            list.items.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+              const millis =
+                item.created_at === undefined ? Number.NaN : Date.parse(item.created_at);
+              if (!pinId.test(item.id) || Number.isNaN(millis)) return [];
+              return [
+                {
+                  platformPostId: item.id,
+                  permalink: `https://www.pinterest.com/pin/${item.id}/`,
+                  publishedAt: DateTime.makeUnsafe(millis),
+                  metrics: null,
+                },
+              ];
+            }),
+        }),
         Effect.provideService(PlatformHttp, http),
       );
 

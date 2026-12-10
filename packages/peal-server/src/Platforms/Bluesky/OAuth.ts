@@ -142,7 +142,7 @@ const TokenAnswer = Schema.Struct({
   access_token: Schema.NonEmptyString,
   token_type: Schema.String,
   refresh_token: Schema.optionalKey(Schema.String),
-  expires_in: Schema.optionalKey(Schema.Number),
+  expires_in: Schema.optionalKey(Schema.Finite),
   scope: Schema.optionalKey(Schema.String),
   sub: Schema.String,
 });
@@ -189,7 +189,10 @@ export const identifierOf = (typed: string): Option.Option<string> => {
 
 /** The DIDs a DNS TXT lookup of `_atproto.<handle>` gives; none when it fails. */
 const dnsDidsOf = (handle: string): Effect.Effect<ReadonlyArray<string>> =>
-  Effect.tryPromise(() => resolveTxt(`_atproto.${handle}`)).pipe(
+  Effect.tryPromise({
+    try: () => resolveTxt(`_atproto.${handle}`),
+    catch: () => "noRecords" as const,
+  }).pipe(
     Effect.timeout(Duration.seconds(5)),
     Effect.map((records) =>
       records
@@ -333,7 +336,7 @@ export const oauthClient = (
   const clientAuth = (issuer: string, kid?: string): Record<string, string> => {
     const first = signingKey(kid);
     if (first === undefined) return { client_id: clientId };
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
     return {
       client_id: clientId,
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",

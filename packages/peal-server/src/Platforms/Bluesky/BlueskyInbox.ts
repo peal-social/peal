@@ -27,7 +27,7 @@ const putOff = (refusal: ReadRefusal): Effect.Effect<CommentsRead, InboxRefused>
         _tag: "PutOff",
         until:
           refusal._tag === "RateLimited" && refusal.retryAfterMillis !== null
-            ? DateTime.makeUnsafe(Date.now() + refusal.retryAfterMillis)
+            ? DateTime.add(DateTime.nowUnsafe(), { milliseconds: refusal.retryAfterMillis })
             : null,
       });
 
@@ -98,7 +98,9 @@ export const blueskyInbox = (settings: BlueskySettings) =>
           ),
         // A first send: a refusal proves nothing was made; no answer may have made it.
         reply: (call) =>
-          inbox.answer(callOf(call)).pipe(Effect.map(sendingOf), Effect.mapError(refusedAs)),
+          inbox
+            .answer(callOf(call))
+            .pipe(Effect.mapBoth({ onFailure: refusedAs, onSuccess: sendingOf })),
         // A resumed send: looked up by its key first. The lookup failing proves nothing either way.
         findReply: (call) =>
           inbox.findAnswer(callOf(call)).pipe(
@@ -114,7 +116,7 @@ export const blueskyInbox = (settings: BlueskySettings) =>
         comment: ({ platformPostId, ...rest }) =>
           inbox
             .answer(callOf({ ...rest, platformCommentId: platformPostId }))
-            .pipe(Effect.map(sendingOf), Effect.mapError(refusedAs)),
+            .pipe(Effect.mapBoth({ onFailure: refusedAs, onSuccess: sendingOf })),
         findComment: ({ platformPostId, ...rest }) =>
           inbox.findAnswer(callOf({ ...rest, platformCommentId: platformPostId })).pipe(
             Effect.map(sendingOf),

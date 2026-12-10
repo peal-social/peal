@@ -11,8 +11,9 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { Owners } from "../Assistant/Rounds.ts";
 
 const decodeDocument = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
 );
+const encodeLetter = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
 
 /**
  * The agent model's `Sessions`, over the `Agent` process's client
@@ -53,12 +54,12 @@ export const SessionsLive = Sessions.toLayer(
           });
           yield* agent.start(conversationId, { as: Context.make(CurrentActor, actor) });
           const document = Option.getOrElse(decodeDocument(message), () => ({ text: message }));
-          const letter = JSON.stringify({
+          const letter = yield* encodeLetter({
             conversationId,
             workspaceId: as.workspaceId,
             desk: deskId(as.workspaceId, as.userId),
             ...document,
-          });
+          }).pipe(Effect.orDie);
           yield* agent.get(conversationId).send(letter, { requestId });
           return {};
         }).pipe(Effect.provide(RuntimeContext.phantom), Effect.orDie),

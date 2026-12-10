@@ -29,7 +29,10 @@ import type { Secret } from "../SocialAccounts/TokenVault.ts";
  * The platform refused a call, nothing having gone out: the reason the
  * inbox records (`windowClosed`, `commentGone`, `rateLimited`, ...).
  */
-export class InboxRefused extends Schema.TaggedError<InboxRefused>()("InboxRefused", {
+export class InboxRefused extends Schema.TaggedError<
+  InboxRefused,
+  { readonly brand: unique symbol }
+>()("InboxRefused", {
   reason: FailureReason,
 }) {}
 

@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import type { PublishCall } from "../../src/Platforms/Adapter.ts";
 import { metricsOf } from "../../src/Platforms/CountMetrics.ts";
@@ -28,7 +27,7 @@ const setUp = (options: { readonly processing?: boolean } = {}) =>
     const instance = fakeMastodon(origin, options);
     const http = fakeHttp({ [origin]: instance.handler });
     const adapter = yield* mastodonAdapter({ website: "https://app.peal.test" }).pipe(
-      Effect.provide(Layer.mergeAll(http.layer, OnePng, MemoryMastodonApps)),
+      Effect.provide([http.layer, OnePng, MemoryMastodonApps]),
     );
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Mastodon signs in on a page");
@@ -258,7 +257,7 @@ describe("Mastodon", () => {
 const inboxOf = Effect.gen(function* () {
   const set = yield* setUp();
   const inbox = yield* mastodonInbox({ website: "https://app.peal.test" }).pipe(
-    Effect.provide(Layer.mergeAll(set.http.layer, OnePng, MemoryMastodonApps)),
+    Effect.provide([set.http.layer, OnePng, MemoryMastodonApps]),
   );
   return { ...set, inbox };
 });

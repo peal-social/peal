@@ -125,7 +125,7 @@ export const ServerProvider = () =>
       lookup: findServer,
       list: () => Effect.succeed([]),
       read: () => Effect.undefined,
-      reconcile: ({ news }) => Effect.fail(new ServerNotCreated({ hostname: news.hostname })),
+      reconcile: ({ news }) => Effect.fail(ServerNotCreated.make({ hostname: news.hostname })),
       // Never created, so never deleted: a server leaves the stack and stays.
       delete: () => Effect.void,
     }),

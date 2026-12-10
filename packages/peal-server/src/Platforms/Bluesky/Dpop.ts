@@ -6,6 +6,7 @@ import {
   randomBytes,
   sign,
 } from "node:crypto";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -128,7 +129,7 @@ export const proofOf = (
       jti: randomToken(16),
       htm: request.method,
       htu: htuOf(request.url),
-      iat: Math.floor(Date.now() / 1000),
+      iat: Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000),
       ...(extra.nonce === undefined ? {} : { nonce: extra.nonce }),
       ...(extra.accessToken === undefined ? {} : { ath: sha256(extra.accessToken) }),
     },

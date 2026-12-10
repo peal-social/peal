@@ -64,7 +64,8 @@ const held = {
 
 const Pending = Schema.TaggedStruct("Pending", held);
 const Connected = Schema.TaggedStruct("Connected", held);
-type Held = typeof Pending.Type | typeof Connected.Type;
+const Held = Schema.Union([Pending, Connected]);
+type Held = typeof Held.Type;
 
 export const AccountState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),

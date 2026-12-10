@@ -57,8 +57,9 @@ export const GeneratorsLive = Generators.toLayer(
     const readyOf = (actor: Actor, assetId: MediaAssetId, kinds: ReadonlySet<string>) =>
       files.ready(actor, assetId).pipe(
         Effect.mapError((failure) => refused(reasonOf(failure))),
-        Effect.flatMap((file) =>
-          kinds.has(file.kind) ? Effect.succeed(file) : Effect.fail(refused("mediaNotSupported")),
+        Effect.filterOrFail(
+          (file) => kinds.has(file.kind),
+          () => refused("mediaNotSupported"),
         ),
       );
 
@@ -120,16 +121,19 @@ export const GeneratorsLive = Generators.toLayer(
           const plan = brief.plan;
           if (plan._tag === "Slides") {
             const images = new Set(["image"]);
-            const slides = yield* Effect.forEach(plan.slides, (slide) =>
-              Effect.gen(function* () {
-                const file = yield* readyOf(actor, slide.assetId, images);
-                return {
-                  file,
-                  imageUrl: yield* linkOf(actor, file),
-                  caption: slide.caption,
-                  seconds: slide.seconds,
-                };
-              }),
+            const slides = yield* Effect.forEach(
+              plan.slides,
+              (slide) =>
+                Effect.gen(function* () {
+                  const file = yield* readyOf(actor, slide.assetId, images);
+                  return {
+                    file,
+                    imageUrl: yield* linkOf(actor, file),
+                    caption: slide.caption,
+                    seconds: slide.seconds,
+                  };
+                }),
+              { concurrency: 1 },
             );
             const voice =
               plan.voiceOver === null

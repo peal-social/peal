@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { Endpoint } from "peal-ai/Models";
 import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/InternalApi.api";
 import type { Use } from "peal-domain-assistant/Provider/Catalogue";
@@ -33,10 +33,15 @@ import { ServerModels } from "./ServerModels.ts";
  * Why the assistant made nothing: a refusal's tag and fields, as the
  * route answers it, and its HTTP status. Never what a provider said.
  */
-export class MakingRefused extends Data.TaggedError("MakingRefused")<{
-  readonly status: number;
-  readonly refusal: { readonly _tag: string } & Readonly<Record<string, unknown>>;
-}> {}
+export class MakingRefused extends Schema.TaggedError<
+  MakingRefused,
+  { readonly brand: unique symbol }
+>()("MakingRefused", {
+  status: Schema.Finite,
+  refusal: Schema.StructWithRest(Schema.Struct({ _tag: Schema.String }), [
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]),
+}) {}
 
 const refuse = (status: number, refusal: MakingRefused["refusal"]) =>
   new MakingRefused({ status, refusal });

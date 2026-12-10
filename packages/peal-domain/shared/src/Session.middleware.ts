@@ -12,11 +12,10 @@ import { WorkspaceNotFound } from "./WorkspaceNotFound.rejection.ts";
 export const workspaceHeader = "peal-workspace";
 
 /** The request carries no session Peal accepts. */
-export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
-  "Unauthorized",
-  {},
-  { httpApiStatus: 401, description: "The request carries no session." },
-) {}
+export class Unauthorized extends Schema.TaggedError<
+  Unauthorized,
+  { readonly brand: unique symbol }
+>()("Unauthorized", {}, { httpApiStatus: 401, description: "The request carries no session." }) {}
 
 /**
  * Authenticates a request and provides who makes it as the

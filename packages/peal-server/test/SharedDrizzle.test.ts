@@ -32,7 +32,7 @@ describe("SharedDrizzle", () => {
 
         const [a, b, c] = yield* Effect.gen(function* () {
           return [yield* StoreA, yield* StoreB, yield* StoreC] as const;
-        }).pipe(Effect.provide(Layer.mergeAll(subgraphOne, subgraphTwo)));
+        }).pipe(Effect.provide([subgraphOne, subgraphTwo]));
 
         assert.strictEqual(a.db, b.db);
         assert.strictEqual(a.scope, b.scope);

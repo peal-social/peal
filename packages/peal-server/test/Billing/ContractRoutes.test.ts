@@ -43,7 +43,7 @@ const served = (settings: Record<string, string>) => {
   );
 };
 
-const Answer = Schema.Struct({ status: Schema.Number, body: Schema.Unknown });
+const Answer = Schema.Struct({ status: Schema.Finite, body: Schema.Unknown });
 
 const call = (method: "GET" | "POST", path: string, body?: unknown) =>
   Effect.gen(function* () {

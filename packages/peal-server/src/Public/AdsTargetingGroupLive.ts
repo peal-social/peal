@@ -354,7 +354,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
           const { adapter, reach } = yield* reachFor(adAccountId, "audience", params.audienceId);
           const op = yield* requireManagementOp(adapter, "addAudienceUsers");
           // Hash ALL PII server-side with SHA-256 before passing to any adapter.
-          const { hashed, invalidCount } = hashAudienceUsers(payload.users);
+          const { hashed, invalidCount } = yield* hashAudienceUsers(payload.users);
           if (hashed.length === 0) {
             return yield* AdNetworkRefused.make({
               kind: "invalidInput",
@@ -396,7 +396,7 @@ export const AdsTargetingGroupLive = HttpApiBuilder.group(PublicApi, "adsTargeti
           const { adapter, reach } = yield* reachFor(adAccountId, "audience", params.audienceId);
           const op = yield* requireManagementOp(adapter, "removeAudienceUsers");
           // Hash ALL PII server-side with SHA-256 before passing to any adapter.
-          const { hashed, invalidCount } = hashAudienceUsers(payload.users);
+          const { hashed, invalidCount } = yield* hashAudienceUsers(payload.users);
           if (hashed.length === 0) {
             return yield* AdNetworkRefused.make({
               kind: "invalidInput",

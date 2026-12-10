@@ -22,6 +22,9 @@ import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { publishEvent, type Publishing } from "../Webhooks/Publish.ts";
 
 const encoder = new TextEncoder();
+const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json));
+/** A body that is not JSON (a value JSON cannot hold) is refused, never sent. */
+const invalidBody = () => ActionFailed.make({ code: "invalid_body", retryable: false });
 
 /** Parse an HTTPS URL safely for SSRF-guarded outbound requests. */
 const parseHttpsUrl = (raw: string): Effect.Effect<URL, ActionFailed> =>
@@ -80,7 +83,7 @@ export const AutomationsActionsLive = Layer.effect(
               url,
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: encoder.encode(JSON.stringify(payload)),
+              body: encoder.encode(yield* encodeJson(payload).pipe(Effect.mapError(invalidBody))),
               maxBytes: 64 * 1024,
               timeout: "10 seconds",
             })
@@ -112,12 +115,12 @@ export const AutomationsActionsLive = Layer.effect(
                 ...request.headers,
               },
               body: encoder.encode(
-                JSON.stringify(
+                yield* encodeJson(
                   request.body ?? {
                     automationId: request.automationId,
                     runId: request.runId,
                   },
-                ),
+                ).pipe(Effect.mapError(invalidBody)),
               ),
               maxBytes: 128 * 1024,
               timeout: "10 seconds",

@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as Docker from "@alchemy.run/docker";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
@@ -31,18 +31,21 @@ export const Door = Effect.gen(function* () {
   const caddyfile = doorCaddyfile(settings.publicUrl);
   // Caddy, pinned by digest, the version the proxy and the Uptime stack run.
   const dockerfile = yield* pealDockerfileText("door");
-  const tag = createHash("sha256").update(dockerfile).update(caddyfile).digest("hex").slice(0, 16);
-  const folder = yield* sharedFolder(join(tmpdir(), `peal-door-${tag}`));
-  yield* writeShared(join(folder, "Caddyfile"), caddyfile);
+  const path = yield* Path.Path;
+  const tag = (yield* Effect.flatMap(Digest.Digest, (digest) =>
+    digest.digestHex(Digest.sha256, new TextEncoder().encode(dockerfile + caddyfile)),
+  ).pipe(Effect.provide(Digest.layerWebCrypto))).slice(0, 16);
+  const folder = yield* sharedFolder(path.join(tmpdir(), `peal-door-${tag}`));
+  yield* writeShared(path.join(folder, "Caddyfile"), caddyfile);
   // The text of its Dockerfile in peal-docker, copied into the context:
   // with the Dockerfile outside it, a server's engine gave the image a
   // new id though nothing had changed, rolling its service.
-  yield* writeShared(join(folder, "Dockerfile"), dockerfile);
+  yield* writeShared(path.join(folder, "Dockerfile"), dockerfile);
   const image = yield* Docker.Image("DoorImage", {
     ...engine,
     name: "peal-door",
     tag,
-    build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
+    build: { context: folder, dockerfile: path.join(folder, "Dockerfile"), options: steadyBuild() },
   });
   return yield* Docker.Container("Door", {
     ...engine,

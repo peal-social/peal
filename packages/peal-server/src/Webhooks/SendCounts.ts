@@ -1,15 +1,18 @@
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 /** What is counted: a test or a single resend, or deliveries resent by the many. */
 export type SendKind = "single" | "bulk";
 
 /** The count could not be read or kept: the send is refused. */
-export class CountUnavailable extends Data.TaggedError("CountUnavailable")<{
-  readonly cause?: unknown;
-}> {}
+export class CountUnavailable extends Schema.TaggedError<
+  CountUnavailable,
+  { readonly brand: unique symbol }
+>()("CountUnavailable", {
+  cause: Schema.optional(Schema.Unknown),
+}) {}
 
 /**
  * What a workspace's members sent by hand, per kind and fixed UTC hour,

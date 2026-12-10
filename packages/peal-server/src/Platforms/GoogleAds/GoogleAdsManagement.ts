@@ -218,7 +218,7 @@ const BreakdownRow = Schema.Struct({
       costMicros: Schema.optional(Schema.String),
       impressions: Schema.optional(Schema.String),
       clicks: Schema.optional(Schema.String),
-      conversions: Schema.optional(Schema.Number),
+      conversions: Schema.optional(Schema.Finite),
     }),
   ),
 });
