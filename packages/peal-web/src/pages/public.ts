@@ -2258,7 +2258,7 @@ export const ConnectLinkPage = Html.component({
                   : h.div
                       .key(platform)
                       .class(
-                        "hairline flex items-center justify-between rounded-control px-3 py-2 text-xs text-muted-foreground",
+                        "hairline flex items-center justify-between rounded-lg px-3 py-2 text-xs text-muted-foreground",
                       )
                       .children(
                         h.span(label),

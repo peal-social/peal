@@ -26,7 +26,7 @@ const PauseSchema = Schema.Literals(["disabled", "refreshNeeded"]);
 const PostTargetCountsMsg = UiSchema.TaggedEnum({});
 
 const formatTick = (tick: ReadingTick, locale: "en" | "fr", timeZone: string): string => {
-  const date = new Date(tick.at);
+  const date = DateTime.toDateUtc(DateTime.makeUnsafe(tick.at));
   const tag = locale === "fr" ? "fr-FR" : "en-US";
 
   try {

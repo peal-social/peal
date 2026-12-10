@@ -449,6 +449,7 @@ export const PrimitivesWorkbench = Html.component({
                     .children("Input SM (30px)"),
                   uiInput(h, {
                     ariaLabel: "Compact input sm",
+                    name: "wb-input-sm",
                     onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
                     placeholder: "30px small input…",
                     size: "sm",
@@ -461,6 +462,7 @@ export const PrimitivesWorkbench = Html.component({
                     .children("Input XS (28px)"),
                   uiInput(h, {
                     ariaLabel: "Compact input xs",
+                    name: "wb-input-xs",
                     onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
                     placeholder: "28px xs input…",
                     size: "xs",
@@ -475,6 +477,7 @@ export const PrimitivesWorkbench = Html.component({
                     uiInput(h, {
                       ariaLabel: "Plain input",
                       className: "h-8 text-ui",
+                      name: "wb-input-plain",
                       onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
                       placeholder: "Borderless input…",
                       value: model.search,
@@ -488,6 +491,7 @@ export const PrimitivesWorkbench = Html.component({
                   h.span.class("text-ui font-medium").children("Native select (32px)"),
                   uiNativeSelect(h, {
                     ariaLabel: "Status",
+                    name: "wb-native-select",
                     onChange: (value) => PrimitivesMsg.ChangedNativeSelect({ value }),
                     options: [
                       { label: "Scheduled", value: "scheduled" },
@@ -535,6 +539,7 @@ export const PrimitivesWorkbench = Html.component({
               ),
               uiTextarea(h, {
                 ariaLabel: "Post caption",
+                name: "wb-textarea-caption",
                 onUpdate: (value) => PrimitivesMsg.TypedNotes({ value }),
                 rows: 3,
                 value: model.notes,
@@ -637,7 +642,7 @@ export const PrimitivesWorkbench = Html.component({
                   multiple: true,
                   onPick: (files) => PrimitivesMsg.PickedFiles({ count: files.length }),
                 }),
-                uiFileInput(h, { ariaLabel: "Hidden file input" }),
+                uiFileInput(h, { ariaLabel: "Hidden file input", name: "wb-file-input" }),
               ),
               h.div
                 .class("flex items-center justify-end gap-2")
@@ -1531,6 +1536,7 @@ export const OverlaysWorkbench = Html.component({
                   ariaLabel: "Post title",
                   autoFocus: true,
                   className: "text-ui-lg font-medium",
+                  name: "wb-post-title",
                   onUpdate: (query) => OverlaysMsg.ChangedCommandQuery({ query }),
                   placeholder: "Post title…",
                   value: model.commandQuery,

@@ -1,4 +1,4 @@
-import { DateTime, Option, Schema } from "effect";
+import { Array as Arr, DateTime, Option, Order, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -43,11 +43,13 @@ import {
   uiButton,
   uiCard,
   uiEmptyState,
+  uiInput,
   uiNativeSelect,
   uiSkeleton,
   uiStatusDot,
   uiTextarea,
   uiToggle,
+  uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiSplitPane } from "peal-ui/effect/workspace/split-pane";
 import { InboxUI, SocialAccountsUI } from "#api/domain-ui.ts";
@@ -2104,13 +2106,19 @@ export const InboxReviewDetail = Html.component({
 // /inbox/messages/:conversationId)
 // ---------------------------------------------------------------------------
 
+const InboxOrderSchema = Schema.Literals(["recent", "unanswered"]);
+
 const InboxMsg = UiSchema.TaggedEnum({
   ChangedChannel: { channelId: Schema.String },
+  ChangedOrder: { order: InboxOrderSchema },
+  ChangedSearch: { value: Schema.String },
   ChangedTab: { tab: Schema.String },
   ClickedLoadMoreConversations: {},
   ClickedLoadMoreReviews: {},
   ClickedLoadMoreThreads: {},
+  ToggledUnreadOnly: { pressed: Schema.Boolean },
   ToggledWaiting: { pressed: Schema.Boolean },
+  ToggledWaitingReviews: { pressed: Schema.Boolean },
 });
 
 const parseInboxView = (tab: string): InboxView =>
@@ -2120,8 +2128,12 @@ export const InboxPage = Html.component({
   message: InboxMsg,
   model: Schema.Struct({
     channelId: Schema.NullOr(Schema.String),
+    order: InboxOrderSchema,
+    search: Schema.String,
     unanswered: Schema.Boolean,
+    unreadOnly: Schema.Boolean,
     view: InboxViewSchema,
+    waitingReviews: Schema.Boolean,
   }),
   name: "InboxPage",
   props: Schema.Struct({
@@ -2183,8 +2195,12 @@ export const InboxPage = Html.component({
 
     return {
       channelId: parsed.filter.channelId,
+      order: "recent" as const,
+      search: "",
       unanswered: parsed.filter.unanswered,
+      unreadOnly: false,
       view,
+      waitingReviews: false,
     };
   },
   update: {
@@ -2202,6 +2218,8 @@ export const InboxPage = Html.component({
         ).pipe(Command.asNoop),
       );
     },
+    ChangedOrder: ($, { order }) => $.evolve({ order }),
+    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
     ChangedTab: ($, { tab }) => {
       const nextView = parseInboxView(tab);
       const nextState: InboxState = {
@@ -2219,6 +2237,7 @@ export const InboxPage = Html.component({
     ClickedLoadMoreConversations: ($) => $.loadMore("conversations"),
     ClickedLoadMoreReviews: ($) => $.loadMore("reviews"),
     ClickedLoadMoreThreads: ($) => $.loadMore("threads"),
+    ToggledUnreadOnly: ($, { pressed }) => $.evolve({ unreadOnly: pressed }),
     ToggledWaiting: ($, { pressed }) => {
       const nextState: InboxState = {
         filter: { channelId: $.model.channelId, unanswered: pressed },
@@ -2232,6 +2251,7 @@ export const InboxPage = Html.component({
         ).pipe(Command.asNoop),
       );
     },
+    ToggledWaitingReviews: ($, { pressed }) => $.evolve({ waitingReviews: pressed }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -2394,6 +2414,42 @@ export const InboxPage = Html.component({
     ];
 
     const hasCommentFilters = effectiveFilter.unanswered || effectiveFilter.channelId !== null;
+    const normalizedSearch = model.search.trim().toLowerCase();
+    const inboxSearchOrderBar = h.div.class("flex flex-wrap items-center gap-1.5 pb-1.5").children(
+      uiInput(h, {
+        ariaLabel: tr.t("Lists.filter"),
+        className: "min-w-0 flex-1 rounded-full",
+        name: "inbox-search",
+        onUpdate: (value) => InboxMsg.ChangedSearch({ value }),
+        placeholder: tr.t("Lists.filterPlaceholder"),
+        size: "xs",
+        type: "search",
+        value: model.search,
+      }),
+      uiToggleGroup(h, {
+        ariaLabel: tr.t("Lists.ordering"),
+        items: [
+          { label: tr.t("Lists.orderNewest"), value: "recent" },
+          { label: tr.t("Lists.orderUnanswered"), value: "unanswered" },
+        ],
+        key: "inbox-order-toggle",
+        onChange: (values) =>
+          InboxMsg.ChangedOrder({
+            order: values[0] === "unanswered" ? "unanswered" : "recent",
+          }),
+        value: [model.order],
+        variant: "pill",
+      }),
+    );
+
+    const selectedRowClass =
+      "relative flex h-13.75 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-ui transition-colors duration-150 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand";
+    const idleRowClass =
+      "flex h-13.75 items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-colors duration-150 hover:bg-surface-2/80";
+    const selectedThreadClass =
+      "relative flex h-13.75 flex-col justify-center gap-0.5 rounded-lg bg-surface-3 px-2.5 text-ui transition-colors duration-150 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand";
+    const idleThreadClass =
+      "flex h-13.75 flex-col justify-center gap-0.5 rounded-lg px-2.5 text-ui transition-colors duration-150 hover:bg-surface-2/80";
 
     return uiSplitPane(h, {
       className: "h-full",
@@ -2477,6 +2533,16 @@ export const InboxPage = Html.component({
           panel: (active) => {
             if (active === "reviews") {
               return h.div.class("flex flex-col gap-2").children(
+                inboxSearchOrderBar,
+                h.div.class("flex flex-wrap items-center gap-2 pb-1").children(
+                  uiToggle(h, {
+                    ariaLabel: tr.t("InboxList.waiting"),
+                    children: [tr.t("InboxList.waiting")],
+                    className: "hairline",
+                    onToggle: (pressed) => InboxMsg.ToggledWaitingReviews({ pressed }),
+                    pressed: model.waitingReviews,
+                  }),
+                ),
                 AsyncResult.isFailure(h.queries.reviews) &&
                   readFailureAlert(h, reviewsFailure, {
                     fallbackKey: "InboxReviews.loadFailed",
@@ -2487,17 +2553,42 @@ export const InboxPage = Html.component({
                 Option.match(AsyncResult.value(h.queries.reviews), {
                   onNone: () =>
                     AsyncResult.isFailure(h.queries.reviews) ? null : uiSkeleton(h, "h-24 w-full"),
-                  onSome: ({ items, more }) =>
-                    items.length === 0
+                  onSome: ({ items, more }) => {
+                    const filteredReviews = items.filter((rev) => {
+                      if (model.waitingReviews && !rev.waiting) {
+                        return false;
+                      }
+
+                      if (normalizedSearch === "") {
+                        return true;
+                      }
+
+                      return (
+                        (rev.reviewer ?? "").toLowerCase().includes(normalizedSearch) ||
+                        rev.text.toLowerCase().includes(normalizedSearch)
+                      );
+                    });
+                    const orderedReviews =
+                      model.order === "unanswered"
+                        ? Arr.sort(
+                            filteredReviews,
+                            Order.mapInput(Order.Number, (rev: ReviewRow) => (rev.waiting ? 0 : 1)),
+                          )
+                        : filteredReviews;
+
+                    return orderedReviews.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.reviewsKept", { days: 30 }),
-                          illustration: emptyReviewsIllustration(h, {
-                            className: "h-20 w-22.5",
-                          }),
+                          illustration:
+                            model.waitingReviews || normalizedSearch !== ""
+                              ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
+                              : emptyReviewsIllustration(h, {
+                                  className: "h-20 w-22.5",
+                                }),
                           title: tr.t("InboxList.noReviews"),
                         })
                       : h.div.class("flex flex-col gap-0.5").children(
-                          ...items.map((rev) => {
+                          ...orderedReviews.map((rev) => {
                             const isSelected =
                               h.props.activeKind === "review" && decodedReviewId === rev.reviewId;
 
@@ -2513,11 +2604,7 @@ export const InboxPage = Html.component({
                                   h.props.locale,
                                 ),
                               )
-                              .class(
-                                isSelected
-                                  ? "flex h-13.75 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors duration-150"
-                                  : "flex h-13.75 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-surface-2/80",
-                              )
+                              .class(isSelected ? selectedRowClass : idleRowClass)
                               .children(
                                 h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
                                   h.div.class("flex items-center gap-1.5").children(
@@ -2554,13 +2641,24 @@ export const InboxPage = Html.component({
                                 variant: "outline",
                               }).children(tr.t("InboxList.showMore")),
                             ),
-                        ),
+                        );
+                  },
                 }),
               );
             }
 
             if (active === "messages") {
               return h.div.class("flex flex-col gap-2").children(
+                inboxSearchOrderBar,
+                h.div.class("flex flex-wrap items-center gap-2 pb-1").children(
+                  uiToggle(h, {
+                    ariaLabel: tr.t("InboxMessages.row.unread"),
+                    children: [tr.t("InboxMessages.row.unread")],
+                    className: "hairline",
+                    onToggle: (pressed) => InboxMsg.ToggledUnreadOnly({ pressed }),
+                    pressed: model.unreadOnly,
+                  }),
+                ),
                 AsyncResult.isFailure(h.queries.conversations) &&
                   readFailureAlert(h, conversationsFailure, {
                     fallbackKey: "InboxMessages.loadFailed",
@@ -2573,17 +2671,49 @@ export const InboxPage = Html.component({
                     AsyncResult.isFailure(h.queries.conversations)
                       ? null
                       : uiSkeleton(h, "h-24 w-full"),
-                  onSome: ({ items, more }) =>
-                    items.length === 0
+                  onSome: ({ items, more }) => {
+                    const filteredConversations = items.filter((conv) => {
+                      if (model.unreadOnly && !isConversationUnread(conv)) {
+                        return false;
+                      }
+
+                      if (normalizedSearch === "") {
+                        return true;
+                      }
+
+                      const people = peopleLabelOf(conv.participants).toLowerCase();
+                      const channelLabel = channelLabelOf(
+                        conv.socialAccountId,
+                        conv.platform,
+                      ).toLowerCase();
+
+                      return (
+                        people.includes(normalizedSearch) || channelLabel.includes(normalizedSearch)
+                      );
+                    });
+                    const orderedConversations =
+                      model.order === "unanswered"
+                        ? Arr.sort(
+                            filteredConversations,
+                            Order.mapInput(Order.Number, (conv: ConversationRow) =>
+                              isConversationUnread(conv) ? 0 : 1,
+                            ),
+                          )
+                        : filteredConversations;
+
+                    return orderedConversations.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.messagesKept", { days: 30 }),
-                          illustration: emptyMessagesIllustration(h, {
-                            className: "h-20 w-22.5",
-                          }),
+                          illustration:
+                            model.unreadOnly || normalizedSearch !== ""
+                              ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
+                              : emptyMessagesIllustration(h, {
+                                  className: "h-20 w-22.5",
+                                }),
                           title: tr.t("InboxList.noMessages"),
                         })
                       : h.div.class("flex flex-col gap-0.5").children(
-                          ...items.map((conv) => {
+                          ...orderedConversations.map((conv) => {
                             const people = peopleLabelOf(conv.participants);
                             const channelLabel = channelLabelOf(
                               conv.socialAccountId,
@@ -2606,11 +2736,7 @@ export const InboxPage = Html.component({
                                   h.props.locale,
                                 ),
                               )
-                              .class(
-                                isSelected
-                                  ? "flex h-13.75 items-center justify-between gap-2 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors duration-150"
-                                  : "flex h-13.75 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-surface-2/80",
-                              )
+                              .class(isSelected ? selectedRowClass : idleRowClass)
                               .children(
                                 h.div
                                   .class("min-w-0 flex-1")
@@ -2645,12 +2771,14 @@ export const InboxPage = Html.component({
                                 variant: "outline",
                               }).children(tr.t("InboxList.showMore")),
                             ),
-                        ),
+                        );
+                  },
                 }),
               );
             }
 
             return h.div.class("flex flex-col gap-2").children(
+              inboxSearchOrderBar,
               // Comments filters: waiting toggle + channel selector (URL-synced)
               h.div.class("flex flex-wrap items-center gap-2 pb-1").children(
                 uiToggle(h, {
@@ -2681,18 +2809,41 @@ export const InboxPage = Html.component({
               Option.match(AsyncResult.value(h.queries.threads), {
                 onNone: () =>
                   AsyncResult.isFailure(h.queries.threads) ? null : uiSkeleton(h, "h-24 w-full"),
-                onSome: ({ items, more }) =>
-                  items.length === 0
+                onSome: ({ items, more }) => {
+                  const filteredThreads =
+                    normalizedSearch === ""
+                      ? items
+                      : items.filter((thread) =>
+                          channelLabelOf(thread.socialAccountId, thread.platform)
+                            .toLowerCase()
+                            .includes(normalizedSearch),
+                        );
+                  const orderedThreads =
+                    model.order === "unanswered"
+                      ? Arr.sort(
+                          filteredThreads,
+                          Order.flip(
+                            Order.mapInput(
+                              Order.Number,
+                              (thread: (typeof items)[number]) => thread.unanswered,
+                            ),
+                          ),
+                        )
+                      : filteredThreads;
+
+                  return orderedThreads.length === 0
                     ? uiEmptyState(h, {
-                        illustration: hasCommentFilters
-                          ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
-                          : emptyInboxIllustration(h, { className: "h-20 w-22.5" }),
-                        title: hasCommentFilters
-                          ? tr.t("InboxList.noMatch")
-                          : tr.t("InboxList.noComments"),
+                        illustration:
+                          hasCommentFilters || normalizedSearch !== ""
+                            ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
+                            : emptyInboxIllustration(h, { className: "h-20 w-22.5" }),
+                        title:
+                          hasCommentFilters || normalizedSearch !== ""
+                            ? tr.t("InboxList.noMatch")
+                            : tr.t("InboxList.noComments"),
                       })
                     : h.div.class("flex flex-col gap-0.5").children(
-                        ...items.map((thread) => {
+                        ...orderedThreads.map((thread) => {
                           const channelLabel = channelLabelOf(
                             thread.socialAccountId,
                             thread.platform,
@@ -2712,11 +2863,7 @@ export const InboxPage = Html.component({
                                 h.props.locale,
                               ),
                             )
-                            .class(
-                              isSelected
-                                ? "flex h-13.75 flex-col justify-center gap-0.5 rounded-lg bg-surface-3 px-2.5 text-[13px] transition-colors duration-150"
-                                : "flex h-13.75 flex-col justify-center gap-0.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-surface-2/80",
-                            )
+                            .class(isSelected ? selectedThreadClass : idleThreadClass)
                             .children(
                               h.div
                                 .class("flex items-center justify-between gap-2")
@@ -2764,7 +2911,8 @@ export const InboxPage = Html.component({
                               variant: "outline",
                             }).children(tr.t("InboxList.showMore")),
                           ),
-                      ),
+                      );
+                },
               }),
             );
           },

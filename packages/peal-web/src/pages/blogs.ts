@@ -1,9 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
-import { Exit, Match, Option, Schema, Stream } from "effect";
+import { Array as Arr, DateTime, Exit, Match, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Calendar, Plus, RefreshCw, Send, Trash2, Undo2 } from "lucide";
+import { Calendar, Plus, RefreshCw, Send, SlidersHorizontal, Trash2, Undo2 } from "lucide";
 import { ArticleId } from "peal-domain-blogs/Article/Article.id";
 import { Body } from "peal-domain-blogs/Article/Body";
 import type { Block, Inline, ListItem, Mark } from "peal-domain-blogs/Article/Body";
@@ -14,22 +14,31 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SitePlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import { emptyBlogsIllustration } from "peal-ui/effect/empty-illustrations";
+import {
+  emptyBlogsIllustration,
+  emptySearchIllustration,
+} from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlertDialog } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiPopover } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiFilterChip,
   uiInput,
   uiLinkButton,
   uiListFrame,
   uiNativeSelect,
   uiSkeleton,
+  uiStatusDot,
   uiTextarea,
+  uiToggleGroup,
 } from "peal-ui/effect/primitives";
+import type { StatusTone } from "peal-ui/effect/primitives";
+import { uiDataGroupHeader } from "peal-ui/effect/workspace/data-list";
+import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import { BlogsUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import {
@@ -57,6 +66,7 @@ const isSitePlatform = Schema.is(SitePlatform);
 // ---------------------------------------------------------------------------
 
 const BlogsMsg = UiSchema.TaggedEnum({
+  ChangedSearch: { value: Schema.String },
   ClickedRetry: {},
 });
 
@@ -68,7 +78,9 @@ const retryBlogsRosterCmd = Command.make(
 
 export const BlogsPage = Html.component({
   message: BlogsMsg,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    search: Schema.String,
+  }),
   name: "BlogsPage",
   props: Schema.Struct({
     locale: Schema.Literals(["en", "fr"]),
@@ -81,93 +93,146 @@ export const BlogsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({}),
+  init: () => ({ search: "" }),
   update: {
+    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
     ClickedRetry: ($) =>
       $.run(retryBlogsRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
   },
-  view: (h) => {
+  view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
     const failure = readFailureOf(h.queries.roster);
+    const connectHref = localizePath(`/${ws}/channels/new`, h.props.locale);
+    const normalizedSearch = model.search.trim().toLowerCase();
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
-      Option.match(AsyncResult.value(h.queries.roster), {
-        onNone: () =>
-          AsyncResult.isFailure(h.queries.roster)
-            ? readFailureAlert(h, failure, {
-                fallbackKey: "Articles.blogs.loadFailed",
-                locale: h.props.locale,
-                onRetry: BlogsMsg.ClickedRetry(),
-                tr,
-                workspaceId: ws,
-              })
-            : uiSkeleton(h, "h-24 w-full"),
-        onSome: (snapshot) => {
-          const sites = Option.match(snapshot.state, {
-            onNone: () => [],
-            onSome: (s) =>
-              Object.entries(s.accounts)
-                .map(([socialAccountId, info]) => ({
-                  ...info,
-                  socialAccountId,
-                }))
-                .filter((a) => isSitePlatform(a.platform)),
-          });
-
-          return h.div.class("flex flex-col gap-4").children(
-            AsyncResult.isFailure(h.queries.roster) &&
-              readFailureAlert(h, failure, {
-                fallbackKey: "Articles.blogs.loadFailed",
-                locale: h.props.locale,
-                onRetry: BlogsMsg.ClickedRetry(),
-                tr,
-                workspaceId: ws,
-              }),
-            sites.length === 0
-              ? uiEmptyState(h, {
-                  action: uiLinkButton(h, {
-                    className: "rounded-full",
-                    href: localizePath(`/${ws}/channels/new`, h.props.locale),
-                    size: "sm",
-                    variant: "brand",
-                  }).children(tr.t("Articles.blogs.connect")),
-                  description: tr.t("Articles.blogs.empty"),
-                  illustration: emptyBlogsIllustration(h),
-                  title: tr.t("Articles.blogs.emptyTitle"),
-                })
-              : uiListFrame(
-                  h,
-                  ...sites.map((site) => {
-                    const platformLabel = tr.t("ChannelsPage.platform", {
-                      platform: site.platform,
-                    });
-
-                    return h.div
-                      .key(site.socialAccountId)
-                      .class(
-                        "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
-                      )
-                      .children(
-                        h.a
-                          .attr(
-                            "href",
-                            localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
-                          )
-                          .class(
-                            "inline-flex min-w-0 items-center gap-2.5 font-medium text-foreground",
-                          )
-                          .children(
-                            platformMark(h, site.platform, "size-4 shrink-0"),
-                            h.span.class("truncate").children(channelTitle(site)),
-                          ),
-                        uiBadge(h, platformLabel, "secondary"),
-                      );
-                  }),
-                ),
-          );
-        },
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: uiInput(h, {
+          ariaLabel: tr.t("Lists.filter"),
+          className: "w-44 shrink-0 rounded-full",
+          name: "blogs-search",
+          onUpdate: (value) => BlogsMsg.ChangedSearch({ value }),
+          placeholder: tr.t("Lists.filterPlaceholder"),
+          size: "xs",
+          type: "search",
+          value: model.search,
+        }),
+        right: uiLinkButton(h, {
+          className: "h-7 rounded-full px-3 text-ui-xs",
+          href: connectHref,
+          size: "xs",
+          variant: "brand",
+        }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.blogs.connect")),
       }),
+      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
+        Option.match(AsyncResult.value(h.queries.roster), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.roster)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Articles.blogs.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: BlogsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: ws,
+                })
+              : uiSkeleton(h, "h-24 w-full"),
+          onSome: (snapshot) => {
+            const sites = Option.match(snapshot.state, {
+              onNone: () => [],
+              onSome: (s) =>
+                Object.entries(s.accounts)
+                  .map(([socialAccountId, info]) => ({
+                    ...info,
+                    socialAccountId,
+                  }))
+                  .filter((a) => isSitePlatform(a.platform)),
+            });
+            const visibleSites =
+              normalizedSearch === ""
+                ? sites
+                : sites.filter((site) => {
+                    const name = channelTitle(site).toLowerCase();
+                    const platformLabel = tr
+                      .t("ChannelsPage.platform", { platform: site.platform })
+                      .toLowerCase();
+
+                    return (
+                      name.includes(normalizedSearch) ||
+                      site.handle.toLowerCase().includes(normalizedSearch) ||
+                      platformLabel.includes(normalizedSearch)
+                    );
+                  });
+
+            return h.div.class("flex flex-col gap-4").children(
+              AsyncResult.isFailure(h.queries.roster) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Articles.blogs.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: BlogsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: ws,
+                }),
+              visibleSites.length === 0
+                ? uiEmptyState(h, {
+                    action:
+                      sites.length === 0
+                        ? uiLinkButton(h, {
+                            className: "rounded-full",
+                            href: connectHref,
+                            size: "sm",
+                            variant: "brand",
+                          }).children(tr.t("Articles.blogs.connect"))
+                        : uiButton(h, {
+                            className: "rounded-full",
+                            onPress: BlogsMsg.ChangedSearch({ value: "" }),
+                            size: "sm",
+                            variant: "outline",
+                          }).children(tr.t("Lists.clear")),
+                    description:
+                      sites.length === 0
+                        ? tr.t("Articles.blogs.empty")
+                        : tr.t("Lists.noMatch", { query: model.search.trim() }),
+                    illustration:
+                      sites.length === 0 ? emptyBlogsIllustration(h) : emptySearchIllustration(h),
+                    title:
+                      sites.length === 0
+                        ? tr.t("Articles.blogs.emptyTitle")
+                        : tr.t("ChannelsPage.list.noMatchTitle"),
+                  })
+                : uiListFrame(
+                    h,
+                    ...visibleSites.map((site) => {
+                      const platformLabel = tr.t("ChannelsPage.platform", {
+                        platform: site.platform,
+                      });
+
+                      return h.div
+                        .key(site.socialAccountId)
+                        .class(
+                          "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
+                        )
+                        .children(
+                          h.a
+                            .attr(
+                              "href",
+                              localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
+                            )
+                            .class(
+                              "inline-flex min-w-0 items-center gap-2.5 font-medium text-foreground",
+                            )
+                            .children(
+                              platformMark(h, site.platform, "size-4 shrink-0"),
+                              h.span.class("truncate").children(channelTitle(site)),
+                            ),
+                          uiBadge(h, platformLabel, "secondary"),
+                        );
+                    }),
+                  ),
+            );
+          },
+        }),
+      ),
     );
   },
 });
@@ -176,9 +241,44 @@ export const BlogsPage = Html.component({
 // Blog Channel Articles List (/blogs/:channelId)
 // ---------------------------------------------------------------------------
 
+const ArticleStatusTabSchema = Schema.Literals([
+  "all",
+  "draft",
+  "scheduled",
+  "published",
+  "failed",
+]);
+const ArticleOrderSchema = Schema.Literals(["newest", "oldest", "title"]);
+const ArticleGroupBySchema = Schema.Literals(["none", "status"]);
+
+const articleStatusTone = (status: string): StatusTone => {
+  const normalized = status.toLowerCase();
+
+  if (normalized === "failed") {
+    return "destructive";
+  }
+
+  if (normalized === "published") {
+    return "success";
+  }
+
+  if (normalized === "scheduled" || normalized === "publishing") {
+    return "brand";
+  }
+
+  return "neutral";
+};
+
 const BlogChannelMsg = UiSchema.TaggedEnum({
+  ChangedGroupBy: { groupBy: ArticleGroupBySchema },
+  ChangedOrder: { order: ArticleOrderSchema },
+  ChangedSearch: { value: Schema.String },
+  ChangedStatusTab: { tab: ArticleStatusTabSchema },
+  ClearedFilters: {},
   ClickedLoadMore: {},
   ClickedRetry: {},
+  ClosedDisplayPopover: {},
+  OpenedDisplayPopover: {},
 });
 
 const retryBlogChannelCmd = Command.make(
@@ -199,7 +299,13 @@ const localizedArticleState = (tr: ReturnType<typeof createTranslator>, status: 
 
 export const BlogChannelPage = Html.component({
   message: BlogChannelMsg,
-  model: Schema.Struct({}),
+  model: Schema.Struct({
+    displayPopoverOpen: Schema.Boolean,
+    groupBy: ArticleGroupBySchema,
+    order: ArticleOrderSchema,
+    search: Schema.String,
+    statusTab: ArticleStatusTabSchema,
+  }),
   name: "BlogChannelPage",
   props: Schema.Struct({
     channelId: Schema.String,
@@ -220,14 +326,31 @@ export const BlogChannelPage = Html.component({
       query: SocialAccountsUI.Roster,
     },
   },
+  restore: (model) => ({
+    ...model,
+    displayPopoverOpen: false,
+  }),
 }).make({
-  init: () => ({}),
+  init: () => ({
+    displayPopoverOpen: false,
+    groupBy: "none" as const,
+    order: "newest" as const,
+    search: "",
+    statusTab: "all" as const,
+  }),
   update: {
+    ChangedGroupBy: ($, { groupBy }) => $.evolve({ groupBy }),
+    ChangedOrder: ($, { order }) => $.evolve({ order }),
+    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedStatusTab: ($, { tab }) => $.evolve({ statusTab: tab }),
+    ClearedFilters: ($) => $.evolve({ search: "", statusTab: "all" }),
     ClickedLoadMore: ($) => $.loadMore("articles"),
     ClickedRetry: ($) =>
       $.run(retryBlogChannelCmd.make({ channelId: $.props.channelId }).pipe(Command.asNoop)),
+    ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
+    OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true }),
   },
-  view: (h) => {
+  view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.articles);
 
@@ -241,15 +364,159 @@ export const BlogChannelPage = Html.component({
       `/${h.props.workspaceId}/blogs/${h.props.channelId}/new`,
       h.props.locale,
     );
+    const normalizedSearch = model.search.trim().toLowerCase();
+    const hasFilter = normalizedSearch !== "" || model.statusTab !== "all";
+    const isCustomDisplay = model.order !== "newest" || model.groupBy !== "none";
 
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-      h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: [
+          uiToggleGroup(h, {
+            ariaLabel: tr.t("Posts.List.status"),
+            items: [
+              { label: tr.t("Lists.all"), value: "all" },
+              { label: localizedArticleState(tr, "draft"), value: "draft" },
+              { label: localizedArticleState(tr, "scheduled"), value: "scheduled" },
+              { label: localizedArticleState(tr, "published"), value: "published" },
+              { label: localizedArticleState(tr, "failed"), value: "failed" },
+            ],
+            key: `blog-status-tabs-${h.props.channelId}`,
+            onChange: (values) => {
+              const picked = values[0];
+
+              return BlogChannelMsg.ChangedStatusTab({
+                tab:
+                  picked === "draft" ||
+                  picked === "scheduled" ||
+                  picked === "published" ||
+                  picked === "failed"
+                    ? picked
+                    : "all",
+              });
+            },
+            value: [model.statusTab],
+            variant: "pill",
+          }),
+          uiInput(h, {
+            ariaLabel: tr.t("Lists.filter"),
+            className: "w-44 shrink-0 rounded-full",
+            name: "blog-posts-search",
+            onUpdate: (value) => BlogChannelMsg.ChangedSearch({ value }),
+            placeholder: tr.t("Lists.filterPlaceholder"),
+            size: "xs",
+            type: "search",
+            value: model.search,
+          }),
+        ],
+        right: [
+          uiPopover(h, {
+            align: "end",
+            className: "w-72 p-3",
+            content: h.div.class("flex flex-col gap-3").children(
+              h.div.class("flex items-center justify-between gap-2").children(
+                h.span
+                  .class("text-ui-xs font-medium text-ink-tertiary")
+                  .children(tr.t("Lists.grouping")),
+                uiToggleGroup(h, {
+                  ariaLabel: tr.t("Lists.grouping"),
+                  items: [
+                    { label: tr.t("Lists.groupNone"), value: "none" },
+                    { label: tr.t("Lists.groupStatus"), value: "status" },
+                  ],
+                  key: `blog-display-group-${h.props.channelId}`,
+                  onChange: (values) =>
+                    BlogChannelMsg.ChangedGroupBy({
+                      groupBy: values[0] === "status" ? "status" : "none",
+                    }),
+                  value: [model.groupBy],
+                  variant: "pill",
+                }),
+              ),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.span
+                  .class("text-ui-xs font-medium text-ink-tertiary")
+                  .children(tr.t("Lists.ordering")),
+                h.div.class("flex flex-wrap gap-1").children(
+                  ...(
+                    [
+                      { label: tr.t("Lists.orderNewest"), value: "newest" },
+                      { label: tr.t("Lists.orderOldest"), value: "oldest" },
+                      { label: tr.t("Lists.orderTitle"), value: "title" },
+                    ] as const
+                  ).map((opt) =>
+                    uiButton(h, {
+                      className: "rounded-full",
+                      onPress: BlogChannelMsg.ChangedOrder({ order: opt.value }),
+                      size: "xs",
+                      variant: model.order === opt.value ? "secondary" : "ghost",
+                    })
+                      .key(`blog-ord-${opt.value}`)
+                      .children(opt.label),
+                  ),
+                ),
+              ),
+            ),
+            key: `blog-display-popover-${h.props.channelId}`,
+            onClose: () => BlogChannelMsg.ClosedDisplayPopover(),
+            onOpen: () => BlogChannelMsg.OpenedDisplayPopover(),
+            open: model.displayPopoverOpen,
+            trigger: h.span
+              .class("inline-flex items-center gap-1.5")
+              .children(
+                icon(h, SlidersHorizontal, "size-3.5"),
+                h.span.children(tr.t("Lists.display")),
+                isCustomDisplay &&
+                  h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
+              ),
+            triggerAriaLabel: tr.t("Lists.display"),
+            triggerClassName:
+              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+          }),
+          uiLinkButton(h, {
+            className: "h-7 rounded-full px-3 text-ui-xs",
+            href: newHref,
+            size: "xs",
+            variant: "brand",
+          }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
+        ],
+      }),
+      hasFilter &&
+        h.div
+          .attr("data-slot", "active-filters-bar")
+          .class(
+            "hairline-b flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2/25 px-3 py-1.5 md:px-3.5",
+          )
+          .children(
+            normalizedSearch !== "" &&
+              uiFilterChip(h, {
+                label: tr.t("Lists.filter"),
+                onRemove: BlogChannelMsg.ChangedSearch({ value: "" }),
+                removeAriaLabel: tr.t("Lists.clear"),
+                tone: "brand",
+                value: model.search.trim(),
+              }),
+            model.statusTab !== "all" &&
+              uiFilterChip(h, {
+                label: tr.t("Posts.List.status"),
+                onRemove: BlogChannelMsg.ChangedStatusTab({ tab: "all" }),
+                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.status") }),
+                tone: articleStatusTone(model.statusTab),
+                value: localizedArticleState(tr, model.statusTab),
+              }),
+            uiButton(h, {
+              className: "ml-auto rounded-full",
+              onPress: BlogChannelMsg.ClearedFilters(),
+              size: "xs",
+              variant: "ghost",
+            }).children(tr.t("Lists.clear")),
+          ),
+      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
         Option.match(siteInfo, {
-          onNone: () => h.span(),
+          onNone: () => null,
           onSome: (site) =>
             h.div
               .class(
-                "inline-flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium text-foreground",
+                "inline-flex min-w-0 flex-wrap items-center gap-2 text-ui font-medium text-foreground",
               )
               .children(
                 platformMark(h, site.platform, "size-4 shrink-0"),
@@ -257,88 +524,195 @@ export const BlogChannelPage = Html.component({
                 uiBadge(h, tr.t("ChannelsPage.platform", { platform: site.platform }), "secondary"),
               ),
         }),
-        uiLinkButton(h, {
-          className: "h-7 rounded-full px-3 text-ui-xs",
-          href: newHref,
-          size: "xs",
-          variant: "brand",
-        }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
-      ),
-      Option.match(AsyncResult.value(h.queries.articles), {
-        onNone: () =>
-          AsyncResult.isFailure(h.queries.articles)
-            ? readFailureAlert(h, failure, {
-                fallbackKey: "Articles.list.loadFailed",
-                locale: h.props.locale,
-                onRetry: BlogChannelMsg.ClickedRetry(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              })
-            : uiSkeleton(h, "h-24 w-full"),
-        onSome: (page) =>
-          h.div.class("flex flex-col gap-4").children(
-            AsyncResult.isFailure(h.queries.articles) &&
-              readFailureAlert(h, failure, {
-                fallbackKey: "Articles.list.loadFailed",
-                locale: h.props.locale,
-                onRetry: BlogChannelMsg.ClickedRetry(),
-                tr,
-                workspaceId: h.props.workspaceId,
-              }),
-            page.items.length === 0
-              ? uiEmptyState(h, {
-                  action: uiLinkButton(h, {
-                    className: "rounded-full",
-                    href: newHref,
-                    size: "sm",
-                    variant: "brand",
-                  }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
-                  illustration: emptyBlogsIllustration(h),
-                  title: tr.t("Articles.list.emptyTitle"),
+        Option.match(AsyncResult.value(h.queries.articles), {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.articles)
+              ? readFailureAlert(h, failure, {
+                  fallbackKey: "Articles.list.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: BlogChannelMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
                 })
-              : uiListFrame(
-                  h,
-                  ...page.items.map((article) =>
-                    h.div
-                      .key(article.articleId)
-                      .class(
-                        "flex items-center justify-between gap-3 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
-                      )
-                      .children(
-                        h.a
-                          .attr(
-                            "href",
-                            localizePath(
-                              `/${h.props.workspaceId}/blogs/${h.props.channelId}/${article.articleId}`,
-                              h.props.locale,
-                            ),
-                          )
-                          .class("truncate font-medium text-foreground hover:underline")
-                          .children(article.title || tr.t("Articles.list.untitled")),
-                        uiBadge(
-                          h,
-                          localizedArticleState(tr, article.status),
-                          article.status === "failed"
-                            ? "destructive"
-                            : article.status === "published"
-                              ? "outline"
-                              : "secondary",
-                        ),
-                      ),
+              : uiSkeleton(h, "h-24 w-full"),
+          onSome: (page) => {
+            const matched = page.items.filter((article) => {
+              const status = article.status.toLowerCase();
+
+              if (model.statusTab !== "all") {
+                if (model.statusTab === "scheduled") {
+                  if (status !== "scheduled" && status !== "publishing") {
+                    return false;
+                  }
+                } else if (status !== model.statusTab) {
+                  return false;
+                }
+              }
+
+              if (normalizedSearch === "") {
+                return true;
+              }
+
+              return (
+                article.title.toLowerCase().includes(normalizedSearch) ||
+                status.includes(normalizedSearch)
+              );
+            });
+
+            const collator = new Intl.Collator(h.props.locale, { sensitivity: "base" });
+            const compareSign = (delta: number): -1 | 0 | 1 => (delta < 0 ? -1 : delta > 0 ? 1 : 0);
+            const byTime = Order.combine(
+              Order.mapInput(Order.Number, (article: (typeof matched)[number]) =>
+                DateTime.toEpochMillis(article.createdAt),
+              ),
+              Order.mapInput(
+                Order.String,
+                (article: (typeof matched)[number]) => article.articleId,
+              ),
+            );
+            const byTitle = Order.combine(
+              Order.make((one: (typeof matched)[number], other: (typeof matched)[number]) =>
+                compareSign(
+                  collator.compare(
+                    one.title || tr.t("Articles.list.untitled"),
+                    other.title || tr.t("Articles.list.untitled"),
                   ),
                 ),
-            page.more._tag === "Available" &&
-              h.div.class("flex justify-center").children(
-                uiButton(h, {
-                  className: "rounded-full",
-                  disabled: h.queries.articles.waiting,
-                  onPress: BlogChannelMsg.ClickedLoadMore(),
-                  size: "xs",
-                  variant: "outline",
-                }).children(tr.t("InboxList.showMore")),
               ),
-          ),
-      }),
+              Order.flip(byTime),
+            );
+            const ordered =
+              model.order === "oldest"
+                ? Arr.sort(matched, byTime)
+                : model.order === "title"
+                  ? Arr.sort(matched, byTitle)
+                  : Arr.sort(matched, Order.flip(byTime));
+
+            const renderArticleRow = (article: (typeof ordered)[number]) =>
+              h.div
+                .key(article.articleId)
+                .class(
+                  "flex items-center justify-between gap-3 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
+                )
+                .children(
+                  h.div.class("flex min-w-0 items-center gap-2.5").children(
+                    uiStatusDot(h, articleStatusTone(article.status)),
+                    h.a
+                      .attr(
+                        "href",
+                        localizePath(
+                          `/${h.props.workspaceId}/blogs/${h.props.channelId}/${article.articleId}`,
+                          h.props.locale,
+                        ),
+                      )
+                      .class("truncate font-medium text-foreground hover:underline")
+                      .children(article.title || tr.t("Articles.list.untitled")),
+                  ),
+                  uiBadge(
+                    h,
+                    localizedArticleState(tr, article.status),
+                    article.status === "failed"
+                      ? "destructive"
+                      : article.status === "published"
+                        ? "outline"
+                        : "secondary",
+                  ),
+                );
+
+            const statusGroups = [
+              {
+                key: "scheduled",
+                rows: ordered.filter(
+                  (a) =>
+                    a.status.toLowerCase() === "scheduled" ||
+                    a.status.toLowerCase() === "publishing",
+                ),
+                title: localizedArticleState(tr, "scheduled"),
+                tone: "brand" as const,
+              },
+              {
+                key: "draft",
+                rows: ordered.filter((a) => a.status.toLowerCase() === "draft"),
+                title: localizedArticleState(tr, "draft"),
+                tone: "neutral" as const,
+              },
+              {
+                key: "failed",
+                rows: ordered.filter((a) => a.status.toLowerCase() === "failed"),
+                title: localizedArticleState(tr, "failed"),
+                tone: "destructive" as const,
+              },
+              {
+                key: "published",
+                rows: ordered.filter((a) => a.status.toLowerCase() === "published"),
+                title: localizedArticleState(tr, "published"),
+                tone: "success" as const,
+              },
+            ].filter((group) => group.rows.length > 0);
+
+            return h.div.class("flex flex-col gap-4").children(
+              AsyncResult.isFailure(h.queries.articles) &&
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Articles.list.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: BlogChannelMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              ordered.length === 0
+                ? uiEmptyState(h, {
+                    action: hasFilter
+                      ? uiButton(h, {
+                          className: "rounded-full",
+                          onPress: BlogChannelMsg.ClearedFilters(),
+                          size: "sm",
+                          variant: "outline",
+                        }).children(tr.t("Lists.clear"))
+                      : uiLinkButton(h, {
+                          className: "rounded-full",
+                          href: newHref,
+                          size: "sm",
+                          variant: "brand",
+                        }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
+                    illustration: hasFilter
+                      ? emptySearchIllustration(h)
+                      : emptyBlogsIllustration(h),
+                    title: hasFilter
+                      ? tr.t("Lists.noMatch", { query: model.search.trim() || model.statusTab })
+                      : tr.t("Articles.list.emptyTitle"),
+                  })
+                : model.groupBy === "status"
+                  ? h.div.class("flex flex-col gap-3").children(
+                      ...statusGroups.map((group) =>
+                        h.div
+                          .key(group.key)
+                          .class("flex flex-col gap-1.5")
+                          .children(
+                            uiDataGroupHeader(h, {
+                              className: "mx-0",
+                              count: group.rows.length,
+                              title: group.title,
+                              tone: group.tone,
+                            }),
+                            uiListFrame(h, ...group.rows.map(renderArticleRow)),
+                          ),
+                      ),
+                    )
+                  : uiListFrame(h, ...ordered.map(renderArticleRow)),
+              page.more._tag === "Available" &&
+                h.div.class("flex justify-center").children(
+                  uiButton(h, {
+                    className: "rounded-full",
+                    disabled: h.queries.articles.waiting,
+                    onPress: BlogChannelMsg.ClickedLoadMore(),
+                    size: "xs",
+                    variant: "outline",
+                  }).children(tr.t("InboxList.showMore")),
+                ),
+            );
+          },
+        }),
+      ),
     );
   },
 });

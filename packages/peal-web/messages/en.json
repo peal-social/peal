@@ -5849,7 +5849,19 @@
     "is": "is",
     "remove": "Remove the {property} filter",
     "clear": "Clear",
-    "isAnyOf": "is any of"
+    "isAnyOf": "is any of",
+    "grouping": "Grouping",
+    "groupStatus": "Status",
+    "groupNone": "No grouping",
+    "layoutGrid": "Grid",
+    "orderNewest": "Newest first",
+    "orderOldest": "Oldest first",
+    "orderLargest": "Largest first",
+    "orderSmallest": "Smallest first",
+    "orderTitle": "Title",
+    "orderUnanswered": "Needs reply first",
+    "all": "All",
+    "attention": "Needs attention"
   },
   "InboxList": {
     "views": "Show",

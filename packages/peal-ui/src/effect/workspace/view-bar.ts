@@ -20,7 +20,7 @@ export const uiViewBar = <Msg, R = never>(
     .class(
       cx(
         "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-1.5 md:h-11 md:flex-nowrap md:overflow-x-auto md:px-3.5 md:py-0",
-        options.bordered === true && "hairline-b",
+        options.bordered !== false && "hairline-b",
         options.className,
       ),
     )

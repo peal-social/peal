@@ -2,7 +2,14 @@ import { describe, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
 import { Command, Router } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Menu, MenuEvents, ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
+import {
+  Menu,
+  MenuEvents,
+  Popover,
+  PopoverEvents,
+  ToggleGroup,
+  ToggleGroupEvents,
+} from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -529,5 +536,179 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .expect(pageBtn)
           .toExist();
       }),
+  );
+
+  it.effect(
+    "PostsPage separates failed/published/cancelled groups, supports flat ordering, and renders removable filter chips",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const failedId = PostId.make("pst_00000000000000000000000000000004");
+        const publishedId = PostId.make("pst_00000000000000000000000000000005");
+        const cancelledId = PostId.make("pst_00000000000000000000000000000006");
+
+        const scene = yield* HtmlScene.make(PostsPage, {
+          initialChannel: null,
+          initialGroupBy: null,
+          initialLayout: "list",
+          initialOutcome: null,
+          initialQuery: null,
+          initialQueue: null,
+          initialSort: null,
+          initialStatus: null,
+          initialTab: "all",
+          initialTag: null,
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        const allEntries = [
+          {
+            createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+            postId: failedId,
+            result: "failed" as const,
+            scheduledAt: null,
+            socialAccountIds: [activeId],
+            status: "finished" as const,
+            tagIds: [],
+          },
+          {
+            createdAt: DateTime.makeUnsafe("2026-12-02T10:00:00Z"),
+            postId: publishedId,
+            result: "published" as const,
+            scheduledAt: null,
+            socialAccountIds: [reconnectId],
+            status: "finished" as const,
+            tagIds: [],
+          },
+          {
+            createdAt: DateTime.makeUnsafe("2026-12-03T10:00:00Z"),
+            postId: cancelledId,
+            result: null,
+            scheduledAt: null,
+            socialAccountIds: [activeId],
+            status: "cancelled" as const,
+            tagIds: [],
+          },
+        ];
+
+        scene
+          .loaded("posts", [{ cursor: null, entries: allEntries }] as never)
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("today", CalendarDay.make("2026-12-08"));
+
+        // Default status grouping separates Attention, Published, and Cancelled cleanly.
+        scene
+          .expect(Locator.text(tr.t("Lists.attention")))
+          .toExist()
+          .expect(Locator.text(tr.t("Posts.outcome", { outcome: "published" })))
+          .toExist()
+          .expect(Locator.text(tr.t("Posts.status", { status: "cancelled" })))
+          .toExist();
+
+        // Display popover switches to flat ordering (groupBy: none) and oldest-first (createdAsc).
+        const rows = HtmlLocator.role("option");
+
+        scene
+          .childEmit(
+            Popover,
+            "posts-display-popover",
+            PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
+          )
+          .childEmit(
+            ToggleGroup,
+            "posts-display-grouping",
+            ToggleGroupEvents.Toggled({ value: ["none"] }),
+          )
+          .expect(Locator.attr("data-slot", "data-group-header"))
+          .toHaveCount(0)
+          .expect(atIndex(rows, 0))
+          .toHaveText(/0006/u)
+          .childEmit(
+            ToggleGroup,
+            "posts-display-sort-dir",
+            ToggleGroupEvents.Toggled({ value: ["asc"] }),
+          )
+          .loaded("posts", [{ cursor: null, entries: allEntries }] as never)
+          .expect(atIndex(rows, 0))
+          .toHaveText(/0004/u);
+
+        // Filter popover narrows by channel and surfaces a removable chip in active-filters-bar.
+        scene
+          .childEmit(
+            Popover,
+            "posts-filter-popover",
+            PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
+          )
+          .click(HtmlLocator.role("button", { name: "Reconnect Channel" }))
+          .loaded("posts", [{ cursor: null, entries: [allEntries[1]] }] as never)
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toExist()
+          .expect(rows)
+          .toHaveCount(1)
+          .expect(atIndex(rows, 0))
+          .toHaveText(/0005/u)
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("Lists.remove", { property: tr.t("Posts.List.channel") }),
+            }),
+          )
+          .loaded("posts", [{ cursor: null, entries: allEntries }] as never)
+          .expect(rows)
+          .toHaveCount(3);
+      }),
+  );
+
+  it.effect("ChannelsPage Filter and Display popovers filter by platform and reorder by name", () =>
+    Effect.gen(function* () {
+      const tr = createTranslator("en");
+      const scene = yield* HtmlScene.make(ChannelsPage, {
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
+
+      const rows = Locator.attr("data-slot", "channel-row");
+
+      // Reorder channels by Name descending via Display popover -> Reconnect comes before Active.
+      scene
+        .childEmit(
+          Popover,
+          "channels-display-popover",
+          PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
+        )
+        .click(
+          HtmlLocator.role("button", {
+            name: tr.t("ChannelsPage.list.order", { order: "name" }),
+          }),
+        )
+        .childEmit(
+          ToggleGroup,
+          "channels-display-direction",
+          ToggleGroupEvents.Toggled({ value: ["desc"] }),
+        )
+        .expect(atIndex(rows, 0))
+        .toHaveText(/Reconnect Channel/u);
+
+      // Filter popover narrows to Mastodon only and exposes a removable chip.
+      scene
+        .childEmit(
+          Popover,
+          "channels-filter-popover",
+          PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
+        )
+        .click(
+          HtmlLocator.role("button", {
+            name: tr.t("ChannelsPage.platform", { platform: "mastodon" }),
+          }),
+        )
+        .expect(Locator.attr("data-slot", "active-filters-bar"))
+        .toExist()
+        .expect(rows)
+        .toHaveCount(1)
+        .expect(atIndex(rows, 0))
+        .toHaveText(/Active Channel/u);
+    }),
   );
 });

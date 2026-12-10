@@ -652,12 +652,16 @@ const uiTooltip = <Msg>(
     readonly shortcut?: string;
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly trigger: View.Input<Msg>;
+    readonly triggerAriaLabel?: string;
     readonly triggerClassName?: string;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
   },
-) =>
-  Tooltip(h, {
+) => {
+  const triggerAriaLabel =
+    options.triggerAriaLabel ?? (typeof options.trigger === "string" ? undefined : options.label);
+
+  return Tooltip(h, {
     key: options.key,
     onEmit: {
       RequestedClose: () => options.onClose(),
@@ -668,17 +672,19 @@ const uiTooltip = <Msg>(
       side: options.side ?? "top",
       sideOffset: 6,
     },
-    view: (tooltip) =>
-      h.span
+    view: (tooltip) => {
+      let triggerButton = h.button
+        .attr("type", "button")
+        .class(options.triggerClassName ?? "inline-flex items-center justify-center");
+
+      if (triggerAriaLabel !== undefined) {
+        triggerButton = triggerButton.attr("aria-label", triggerAriaLabel);
+      }
+
+      return h.span
         .class("inline-flex")
         .children(
-          tooltip
-            .trigger(
-              h.button
-                .attr("type", "button")
-                .class(options.triggerClassName ?? "inline-flex items-center justify-center"),
-            )
-            .children(options.trigger),
+          tooltip.trigger(triggerButton).children(options.trigger),
           tooltip
             .positioner(h.div.class(popoverPositionerClass))
             ?.children(
@@ -695,8 +701,10 @@ const uiTooltip = <Msg>(
                   options.shortcut !== undefined && uiKbd(h, options.shortcut),
                 ),
             ) ?? null,
-        ),
+        );
+    },
   });
+};
 
 // ---------------------------------------------------------------------------
 // Select & Combobox
@@ -1252,6 +1260,8 @@ const uiDatePicker = <Msg>(
     readonly month: DateTime.Utc;
     readonly today: DateTime.Utc;
     readonly locale?: string;
+    readonly id?: string;
+    readonly name?: string;
     readonly ariaLabel: string;
     readonly disabled?: boolean;
     readonly onPick: (date: DateTime.Utc | null) => Msg;
@@ -1273,6 +1283,7 @@ const uiDatePicker = <Msg>(
       disabled: options.disabled,
       locale: options.locale ?? "en-US",
       month: options.month,
+      name: options.name ?? options.key,
       open: options.open,
       today: options.today,
       value: options.value,
@@ -1284,7 +1295,10 @@ const uiDatePicker = <Msg>(
         .children(
           picker.input(
             h.input
-              .attr("aria-label", options.ariaLabel)
+              .attrs({
+                "aria-label": options.ariaLabel,
+                id: options.id ?? options.key,
+              })
               .class(cx(inputClasses, "w-36 tabular-nums")),
           ),
           picker

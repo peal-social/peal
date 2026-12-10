@@ -136,7 +136,7 @@ export const WorkspaceHomePage = Html.component({
           ).children(
             h.div.class("flex min-w-0 flex-col gap-1.5").children(
               h.h2
-                .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                .class("flex items-center gap-2 text-ui font-medium text-foreground")
                 .children(
                   icon(h, Radio, "size-3.5 shrink-0 text-brand"),
                   Option.isSome(accounts) && accounts.value.length === 0
@@ -169,7 +169,7 @@ export const WorkspaceHomePage = Html.component({
               .class("flex min-w-0 flex-col gap-1.5")
               .children(
                 h.div
-                  .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                  .class("flex items-center gap-2 text-ui font-medium text-foreground")
                   .children(
                     icon(h, PenSquare, "size-3.5 shrink-0 text-brand"),
                     tr.t("WorkspaceShell.pages.newPost"),
@@ -192,7 +192,7 @@ export const WorkspaceHomePage = Html.component({
               .class("flex min-w-0 flex-col gap-1.5")
               .children(
                 h.div
-                  .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                  .class("flex items-center gap-2 text-ui font-medium text-foreground")
                   .children(
                     icon(h, Bot, "size-3.5 shrink-0 text-brand"),
                     tr.t("WorkspaceShell.pages.agent"),
@@ -214,7 +214,7 @@ export const WorkspaceHomePage = Html.component({
             .class("flex items-center justify-between gap-2")
             .children(
               h.div
-                .class("flex items-center gap-2 text-[13px] font-medium text-foreground")
+                .class("flex items-center gap-2 text-ui font-medium text-foreground")
                 .children(
                   icon(h, Sparkles, "size-3.5 shrink-0 text-brand"),
                   tr.t("WorkspaceHome.quickstart.agent.connect"),
@@ -241,7 +241,7 @@ export const WorkspaceHomePage = Html.component({
             ),
           // Selected assistant instruction & copyable snippet
           h.div.class("flex flex-col gap-2").children(
-            h.p.class("text-xs text-ink-secondary").children(agentHow),
+            h.p.class("text-xs text-ink-muted").children(agentHow),
             h.div
               .class("flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between")
               .children(
@@ -290,7 +290,7 @@ export const WorkspaceHomePage = Html.component({
           // Try-it sample prompts
           h.div.class("flex flex-col gap-2 border-t border-border/60 pt-3").children(
             h.span
-              .class("text-xs font-medium text-ink-secondary")
+              .class("text-xs font-medium text-ink-muted")
               .children(tr.t("WorkspaceHome.quickstart.agent.try")),
             h.div.class("grid gap-2 sm:grid-cols-3").children(
               ...promptKeys.map((promptKey) => {

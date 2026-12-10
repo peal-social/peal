@@ -5,17 +5,21 @@ const channelId = "00000000-0000-7000-8000-00000000c001";
 const tagId = "00000000-0000-7000-8000-00000000d001";
 
 describe(filtersOf, () => {
-  it("reads every filter the query string holds", () => {
+  it("reads every filter the query string holds, including non-default sort", () => {
     expect(
       filtersOf(
-        new URLSearchParams(`status=finished&outcome=failed&channel=${channelId}&tag=${tagId}`),
+        new URLSearchParams(
+          `status=finished&outcome=failed&channel=${channelId}&tag=${tagId}&sort=scheduledAsc`,
+        ),
       ),
     ).toStrictEqual({
       channelId,
       outcome: "failed",
+      sort: "scheduledAsc",
       status: "finished",
       tagId,
     });
+    expect(filtersOf(new URLSearchParams("sort=createdDesc"))).toStrictEqual(noFilters);
   });
 
   it("ignores a value it does not know, as a link written by hand may hold", () => {
@@ -35,9 +39,10 @@ describe(filtersOf, () => {
 
 describe(queryOf, () => {
   it("writes back what it reads, leaving defaults out", () => {
-    const query = `status=finished&outcome=partiallyPublished&channel=${channelId}&tag=${tagId}`;
+    const query = `status=finished&outcome=partiallyPublished&channel=${channelId}&tag=${tagId}&sort=createdAsc`;
 
     expect(queryOf(filtersOf(new URLSearchParams(query)))).toBe(query);
+    expect(queryOf({ ...noFilters, sort: "createdDesc" })).toBe("");
     expect(queryOf(noFilters)).toBe("");
   });
 });
@@ -50,6 +55,7 @@ describe(listInputOf, () => {
         channelId,
         outcome: "failed",
         queueId: "queue-1",
+        sort: "scheduledDesc",
         status: "awaitingApproval",
         tagId,
       }),
@@ -57,6 +63,7 @@ describe(listInputOf, () => {
       queueIds: ["queue-1"],
       result: "failed",
       socialAccountIds: [channelId],
+      sort: "scheduledDesc",
       status: "pendingApproval",
       tagIds: [tagId],
     });

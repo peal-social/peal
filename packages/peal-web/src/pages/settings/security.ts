@@ -382,7 +382,7 @@ const ApiKeyCreateForm = Html.component({
                 .children(tr.t("WorkspaceSettings.apiKeys.createdDescription")),
               h.code
                 .class(
-                  "hairline rounded-control bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
+                  "hairline rounded-lg bg-surface-3/60 px-3 py-2 font-mono text-ui-xs break-all text-foreground",
                 )
                 .children(Redacted.value(model.issuedSecret)),
               h.div.class("flex flex-wrap items-center gap-2").children(
