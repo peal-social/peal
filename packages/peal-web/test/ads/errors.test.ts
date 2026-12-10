@@ -6,6 +6,9 @@ import { Month } from "peal-domain-ads/Ceiling/Month";
 import { CurrencyMismatch } from "peal-domain-ads/CurrencyMismatch.rejection";
 import { Currency } from "peal-domain-ads/Money";
 import { explainAdsError } from "#ads/errors.ts";
+import { formatAdSignInError } from "#ads/sign-in.ts";
+import { RouteRefused } from "#api/server-route.ts";
+import { createTranslator } from "#i18n/translator.ts";
 
 const euro = Currency.make("EUR");
 
@@ -51,5 +54,34 @@ describe(explainAdsError, () => {
       reason: "other",
       resetsAt: new Date("2026-12-01T00:00:00Z"),
     });
+  });
+});
+
+describe(formatAdSignInError, () => {
+  it("formats NetworkUnavailable with ICU arguments instead of leaking raw template syntax", () => {
+    for (const locale of ["en", "fr"] as const) {
+      const tr = createTranslator(locale);
+      const message = formatAdSignInError(tr, RouteRefused.make({ kind: "NetworkUnavailable" }));
+
+      expect(message).not.toContain("{wait");
+      expect(message).not.toContain("{seconds");
+      expect(message.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("formats SignInFailed reasons cleanly", () => {
+    const tr = createTranslator("en");
+    const denied = formatAdSignInError(
+      tr,
+      RouteRefused.make({ kind: "SignInFailed", reason: "refused" }),
+    );
+    const expired = formatAdSignInError(
+      tr,
+      RouteRefused.make({ kind: "SignInFailed", reason: "expired" }),
+    );
+
+    expect(denied).not.toContain("{reason");
+    expect(expired).not.toContain("{reason");
+    expect(denied).not.toBe(expired);
   });
 });

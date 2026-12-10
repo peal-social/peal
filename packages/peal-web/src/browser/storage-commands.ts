@@ -9,10 +9,10 @@ import {
   completeAdSignIn,
   connectAdAccounts,
   forgetAdSignInEffect,
+  formatAdSignInError,
   pendingAdWorkspaceEffect,
   rememberAdSignInEffect,
   removeAdSignIn,
-  signInErrorOf,
   startAdSignIn,
 } from "#ads/sign-in.ts";
 import { PanelStateSchema, panelStateOf, panelStorageKey } from "#agent/panel-state.ts";
@@ -222,17 +222,10 @@ export class StartAdSignInCommand extends Command.Service<StartAdSignInCommand>(
 
           return yield* startAdSignIn(workspaceId, parsed.value).pipe(
             Effect.match({
-              onFailure: (refused) => {
-                const err = signInErrorOf(refused);
-                const msg =
-                  err.key === "signInFailed"
-                    ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-                    : tr.has(`Ads.errors.${err.key}`)
-                      ? tr.t(`Ads.errors.${err.key}`)
-                      : tr.t("Ads.errors.unknown");
-
-                return { _tag: "Failed" as const, message: msg };
-              },
+              onFailure: (refused) => ({
+                _tag: "Failed" as const,
+                message: formatAdSignInError(tr, refused),
+              }),
               onSuccess: (url) => ({ _tag: "Redirect" as const, url }),
             }),
           );
@@ -827,17 +820,11 @@ export class CompleteAdsCallbackCommand extends Command.Service<CompleteAdsCallb
             state,
           }).pipe(
             Effect.match({
-              onFailure: (refused) => {
-                const err = signInErrorOf(refused);
-                const msg =
-                  err.key === "signInFailed"
-                    ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-                    : tr.has(`Ads.errors.${err.key}`)
-                      ? tr.t(`Ads.errors.${err.key}`)
-                      : tr.t("Ads.errors.unknown");
-
-                return { _tag: "Failed" as const, message: msg, workspaceId: wsId };
-              },
+              onFailure: (refused) => ({
+                _tag: "Failed" as const,
+                message: formatAdSignInError(tr, refused),
+                workspaceId: wsId,
+              }),
               onSuccess: (listing) => ({
                 _tag: "ListingLoaded" as const,
                 accounts: listing.accounts,
@@ -894,15 +881,11 @@ export class SubmitAdsChoiceCommand extends Command.Service<SubmitAdsChoiceComma
           }).pipe(Effect.result);
 
           if (outcome._tag === "Failure") {
-            const err = signInErrorOf(outcome.failure);
-            const msg =
-              err.key === "signInFailed"
-                ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-                : tr.has(`Ads.errors.${err.key}`)
-                  ? tr.t(`Ads.errors.${err.key}`)
-                  : tr.t("Ads.errors.unknown");
-
-            return { _tag: "Failed" as const, message: msg, workspaceId };
+            return {
+              _tag: "Failed" as const,
+              message: formatAdSignInError(tr, outcome.failure),
+              workspaceId,
+            };
           }
 
           yield* forgetAdSignInEffect;
@@ -982,17 +965,10 @@ export class RemoveAdSignInCommand extends Command.Service<RemoveAdSignInCommand
 
       return removeAdSignIn(workspaceId, signInId).pipe(
         Effect.match({
-          onFailure: (refused) => {
-            const err = signInErrorOf(refused);
-            const msg =
-              err.key === "signInFailed"
-                ? tr.t("Ads.errors.signInFailed", { reason: err.reason })
-                : tr.has(`Ads.errors.${err.key}`)
-                  ? tr.t(`Ads.errors.${err.key}`)
-                  : tr.t("Ads.errors.unknown");
-
-            return { _tag: "Failed" as const, message: msg };
-          },
+          onFailure: (refused) => ({
+            _tag: "Failed" as const,
+            message: formatAdSignInError(tr, refused),
+          }),
           onSuccess: ({ adAccountIds }) => ({ _tag: "Removed" as const, adAccountIds }),
         }),
       );
