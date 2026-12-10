@@ -1,14 +1,9 @@
 // The error interceptor of `createPeal`'s client: what a failed call gives
 // back, on the `{ error }` path and thrown with `throwOnError` alike.
+import { isRecord } from "./is-record.ts";
 import { PealApiError } from "./peal-api-error.ts";
-import type { JsonValue } from "./webhooks.ts";
 
 const isText = (value: unknown): value is string => typeof value === "string";
-
-const isRecord = (
-  value: unknown
-): value is Readonly<Record<string, JsonValue>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Maps what the generated client caught to the error the call gives back.

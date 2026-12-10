@@ -3,6 +3,7 @@
 // made-up delivery the same way, to test a receiver.
 import type { WebhookEvent } from "./generated/types.gen.ts";
 import { randomKey } from "./idempotency.ts";
+import { isRecord } from "./is-record.ts";
 import { WebhookVerificationError } from "./webhook-verification-error.ts";
 
 /** A value JSON can hold. */
@@ -244,11 +245,6 @@ const anyMatches = async (
 
   return blinded.some((mac) => sameBytes(mac, target));
 };
-
-const isRecord = (
-  value: unknown
-): value is Readonly<Record<string, JsonValue>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 // The guard checks the envelope only, never each type's fields: the server
 // writes every body through the schema `WebhookEvent` is generated from, and

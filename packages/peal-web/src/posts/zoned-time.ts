@@ -1,4 +1,5 @@
 import { DateTime, Option, Schema } from "effect";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 
 // Wall-clock dates and times in IANA zones, as the composer and the calendar
 // show them, and the instants they name. The policy for daylight saving is the
@@ -71,8 +72,17 @@ export const parseTime = (value: string): Option.Option<TimeOfDay> =>
 /** The zone an IANA id names, if it names one. */
 export const zoneOf = (timeZone: string) => DateTime.zoneMakeNamed(timeZone);
 
-/** The zone the browser runs in. */
-export const browserTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** The zone the browser runs in, falling back to `UTC` if unavailable or non-IANA. */
+export const browserTimeZone = (): string => {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const decoded = Schema.decodeOption(TimeZone)(tz);
+
+    return Option.isSome(decoded) ? decoded.value : "UTC";
+  } catch {
+    return "UTC";
+  }
+};
 
 /**
  * The zones a user may pick from, the given ones first when the engine's

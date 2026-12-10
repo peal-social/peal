@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as HttpApi from "effect/http-api/HttpApi";
 import type * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import { idempotencyKeyInUseDescription } from "./Errors.ts";
+import { isRecord } from "./IsRecord.ts";
 
 /**
  * How the server answers a request that changes something, sent again
@@ -125,9 +126,6 @@ const ruleSentence: Record<ReplayRule, string> = {
     "Sent again under the same `Idempotency-Key`, it runs again rather than give back its first answer.",
   unguarded: "No answer is kept for an `Idempotency-Key` here.",
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The OpenAPI operation of `method` at `path`, or a thrown error naming it. */
 const operationAt = (
