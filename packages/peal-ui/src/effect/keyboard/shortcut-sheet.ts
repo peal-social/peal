@@ -31,7 +31,6 @@ export const uiShortcutSheet = <Msg>(
   },
 ) =>
   uiDialog(h, {
-    className: "max-w-xl",
     ...(options.closeLabel !== undefined ? { closeLabel: options.closeLabel } : {}),
     content: h.div
       .attr("data-slot", "shortcut-sheet")
@@ -67,5 +66,6 @@ export const uiShortcutSheet = <Msg>(
     key: options.key,
     onClose: options.onClose,
     open: options.open,
+    size: "wide",
     title: options.title,
   });

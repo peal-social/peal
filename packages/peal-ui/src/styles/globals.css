@@ -496,6 +496,12 @@
     color: inherit;
     overflow: visible;
   }
+  /* The UA gives a popover a fit-content width, which would shrink the toast
+     stack to its toasts: below `sm` it spans the viewport less its 12px
+     insets (DESIGN.md, Toasts); from `sm` its own width utility sets it. */
+  [popover]:is([data-slot="toast-viewport"], [data-slot="toaster"]) {
+    width: auto;
+  }
 }
 
 /* Dialogs and drawers fade in and out on the spring (DESIGN.md, Motion),
@@ -878,9 +884,15 @@
   [data-slot="radio-group-item"]::after,
   [data-slot="data-row-checkbox"]::after,
   [data-slot="filter-chip-remove"]::after {
+    /* A 44px hit area centred on the control, whatever its size (DESIGN.md,
+       Touch targets): a 14px checkbox and a 30px switch both reach 44. */
     content: "";
     position: absolute;
-    inset: -0.75rem;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
   }
 
   [data-slot="data-row-checkbox"] {

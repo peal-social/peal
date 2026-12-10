@@ -1,7 +1,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { ToasterRelay, ToastProvider } from "effect/ui/kit";
-import { CircleAlert, CircleCheck, Info, X } from "lucide";
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide";
 import type { IconNode } from "lucide";
 import { cx } from "./cx";
 import { icon } from "./icon";
@@ -14,6 +14,10 @@ const toastIconOf = (
     return { node: CircleAlert, tone: "text-destructive-text" };
   }
 
+  if (type === "warning") {
+    return { node: TriangleAlert, tone: "text-warning-text" };
+  }
+
   if (type === "success") {
     return { node: CircleCheck, tone: "text-success-text" };
   }
@@ -22,12 +26,12 @@ const toastIconOf = (
 };
 
 /**
- * A toast that keeps a close button: an error, which the reader may need
- * more time with than the timeout gives (WCAG 2.2.1). A transient
+ * A toast that keeps a close button: an error or a warning, which the reader
+ * may need more time with than the timeout gives (WCAG 2.2.1). A transient
  * informational toast has none; it leaves on its own, and its timer pauses
  * while the pointer or keyboard focus is on the stack.
  */
-const toastClosable = (type: string | undefined): boolean => type === "error";
+const toastClosable = (type: string | undefined): boolean => type === "error" || type === "warning";
 
 /**
  * Wraps the app root in Effect UI's `ToastProvider` + `ToasterRelay`,
@@ -35,8 +39,13 @@ const toastClosable = (type: string | undefined): boolean => type === "error";
  * viewport's end and bottom, radius 12, a 1px `--hairline`, opaque
  * `--popover`, `--shadow-overlay`, padding 12, a 16px icon 8px before the
  * text, inside a `region` named "Notifications" with its F6 shortcut.
+ * `closeLabel` names a toast's close button, in the reader's language.
  */
-const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R>) =>
+const withToasts = <Msg, R = never>(
+  h: Html.H<Msg>,
+  content: View.Content<Msg, R>,
+  options: { readonly closeLabel?: string } = {},
+) =>
   ToastProvider(h, {
     props: { timeout: 5000 },
     view: (tp) =>
@@ -64,7 +73,7 @@ const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R
                   element: h.div
                     .attr("data-slot", "toast")
                     .class(
-                      "pointer-events-auto relative flex min-h-10.5 w-full items-start gap-2 rounded-overlay border border-hairline bg-popover p-3 text-ui font-normal text-popover-foreground shadow-overlay",
+                      "pointer-events-auto relative flex min-h-10.5 w-full items-start gap-2 rounded-overlay border border-hairline bg-popover p-3 text-ui font-[400] text-popover-foreground shadow-overlay",
                     ),
                   toast,
                 })
@@ -93,7 +102,7 @@ const withToasts = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg, R
                       .close({
                         element: h.button
                           .attrs({
-                            "aria-label": "Close",
+                            "aria-label": options.closeLabel ?? "Close",
                             "data-slot": "toast-close",
                             type: "button",
                           })

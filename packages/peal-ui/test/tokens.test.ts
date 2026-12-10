@@ -340,7 +340,7 @@ describe("dialog answers, toggles and toast icons", () => {
       );
       expect(contrast("#ffffff", tokens.get("brand") ?? "")).toBeGreaterThanOrEqual(3);
 
-      for (const icon of ["success-text", "destructive-text", "ink-tertiary"]) {
+      for (const icon of ["success-text", "warning-text", "destructive-text", "ink-tertiary"]) {
         expect(
           contrast(tokens.get(icon) ?? "", tokens.get("popover") ?? ""),
           `${icon} toast icon`,

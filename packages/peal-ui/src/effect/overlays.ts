@@ -61,7 +61,11 @@ const dialogCloseClass = buttonClasses("ghost", "icon");
  * Dialogs): `480px` wide, its top at `21vh`, radius 12, a 1px hairline,
  * opaque `--popover`, `--shadow-dialog`, fading on the spring over the modal
  * backdrop. `size: "composer"` is the 750px fast-create modal: radius 21 and
- * the longer composer timings.
+ * the longer composer timings. `size: "wide"` is `576px` (`max-w-xl`), for
+ * content in two columns such as the keyboard shortcuts sheet.
+ *
+ * The close button comes last in the popup, after the content: the kit
+ * focuses the first element Tab reaches, so a dialog opens on its first field.
  */
 const uiDialog = <Msg>(
   h: Html.H<Msg>,
@@ -71,7 +75,7 @@ const uiDialog = <Msg>(
     readonly title: string;
     readonly description?: string;
     readonly closeLabel?: string;
-    readonly size?: "composer" | "default";
+    readonly size?: "composer" | "default" | "wide";
     readonly className?: string;
     readonly onClose: () => Msg;
     readonly content: View.Input<Msg>;
@@ -89,7 +93,12 @@ const uiDialog = <Msg>(
             "aria-label": options.closeLabel ?? "Close",
             "data-slot": "dialog-close",
           })
-          .class(cx(dialogCloseClass, !isComposer && "absolute end-5 top-5")),
+          .class(
+            cx(
+              dialogCloseClass,
+              isComposer ? "absolute end-4 top-4 sm:end-5 sm:top-5" : "absolute end-5 top-5",
+            ),
+          ),
       )
       .children(icon(h, X, "size-4"));
 
@@ -98,100 +107,96 @@ const uiDialog = <Msg>(
     onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
     props: { open: options.open },
     view: (d) =>
-      d
-        .portal(h.div)
-        ?.children(
-          d.backdrop(
+      d.portal(h.div)?.children(
+        d.backdrop(
+          h.div
+            .attrs({ "data-size": size, "data-slot": "dialog-backdrop" })
+            .class(modalBackdropClass),
+        ),
+        d
+          .viewport(
             h.div
-              .attrs({ "data-size": size, "data-slot": "dialog-backdrop" })
-              .class(modalBackdropClass),
-          ),
-          d
-            .viewport(
-              h.div
-                .attr("data-slot", "dialog-viewport")
-                .class(
-                  isComposer
-                    ? "fixed inset-0 z-50 flex items-start justify-center px-3 pt-6 pb-4 sm:px-4 sm:pt-29.25"
-                    : dialogViewportClass,
-                ),
-            )
-            .children(
-              d
-                .popup(
-                  h.div
-                    .attrs({ "data-size": size, "data-slot": "dialog-popup" })
-                    .class(
-                      cx(
-                        dialogSurfaceClass,
-                        isComposer
-                          ? "rounded-composer max-w-187.5 p-4 text-ui leading-copy sm:p-5"
-                          : "rounded-overlay flex max-w-(--dialog-width) flex-col",
-                        options.className,
-                      ),
+              .attr("data-slot", "dialog-viewport")
+              .class(
+                isComposer
+                  ? "fixed inset-0 z-50 flex items-start justify-center px-3 pt-6 pb-4 sm:px-4 sm:pt-29.25"
+                  : dialogViewportClass,
+              ),
+          )
+          .children(
+            d
+              .popup(
+                h.div
+                  .attrs({ "data-size": size, "data-slot": "dialog-popup" })
+                  .class(
+                    cx(
+                      dialogSurfaceClass,
+                      isComposer
+                        ? "rounded-composer max-w-187.5 p-4 text-ui leading-copy sm:p-5"
+                        : cx(
+                            "rounded-overlay flex flex-col",
+                            options.size === "wide" ? "max-w-xl" : "max-w-(--dialog-width)",
+                          ),
+                      options.className,
                     ),
-                )
-                .children(
-                  isComposer
-                    ? [
+                  ),
+              )
+              .children(
+                isComposer
+                  ? [
+                      // The title clears the 32px close button and a 12px gap.
+                      h.div
+                        .class("flex flex-col gap-1 pe-11")
+                        .children(
+                          d
+                            .title(
+                              h.h2
+                                .attr("data-slot", "dialog-title")
+                                .class("text-modal-title text-foreground"),
+                            )
+                            .children(options.title),
+                          options.description !== undefined &&
+                            d
+                              .description(
+                                h.p
+                                  .attr("data-slot", "dialog-description")
+                                  .class("text-ui-xs text-muted-foreground"),
+                              )
+                              .children(options.description),
+                        ),
+                      h.div.class("mt-4").children(options.content),
+                      options.footer !== undefined &&
                         h.div
-                          .class("flex items-start justify-between gap-3")
-                          .children(
-                            h.div
-                              .class("flex flex-col gap-1")
-                              .children(
-                                d
-                                  .title(
-                                    h.h2
-                                      .attr("data-slot", "dialog-title")
-                                      .class("text-modal-title text-foreground"),
-                                  )
-                                  .children(options.title),
-                                options.description !== undefined &&
-                                  d
-                                    .description(
-                                      h.p
-                                        .attr("data-slot", "dialog-description")
-                                        .class("text-ui-xs text-muted-foreground"),
-                                    )
-                                    .children(options.description),
-                              ),
-                            close(d),
-                          ),
-                        h.div.class("mt-4").children(options.content),
-                        options.footer !== undefined &&
-                          h.div
-                            .class("mt-5 flex flex-wrap items-center justify-end gap-2")
-                            .children(options.footer),
-                      ]
-                    : [
-                        d
-                          .title(
-                            h.h2
-                              .attr("data-slot", "dialog-title")
-                              .class(cx(dialogTitleClass, "pe-14")),
-                          )
-                          .children(options.title),
-                        h.div
-                          .class(cx(dialogBodyClass, options.footer === undefined && "pb-6"))
-                          .children(
-                            options.description !== undefined &&
-                              d
-                                .description(
-                                  h.p
-                                    .attr("data-slot", "dialog-description")
-                                    .class(dialogCopyClass),
-                                )
-                                .children(options.description),
-                            h.div.class("text-ui leading-copy").children(options.content),
-                          ),
-                        options.footer !== undefined &&
-                          h.div.class(dialogFooterClass).children(options.footer),
-                        close(d),
-                      ],
-                ),
-            ),
-        ) ?? h.div.class("hidden"),
+                          .class("mt-5 flex flex-wrap items-center justify-end gap-2")
+                          .children(options.footer),
+                      close(d),
+                    ]
+                  : [
+                      d
+                        .title(
+                          h.h2
+                            .attr("data-slot", "dialog-title")
+                            .class(cx(dialogTitleClass, "pe-14")),
+                        )
+                        .children(options.title),
+                      h.div
+                        .class(cx(dialogBodyClass, options.footer === undefined && "pb-6"))
+                        .children(
+                          options.description !== undefined &&
+                            d
+                              .description(
+                                h.p.attr("data-slot", "dialog-description").class(dialogCopyClass),
+                              )
+                              .children(options.description),
+                          h.div.class("text-ui leading-copy").children(options.content),
+                        ),
+                      options.footer !== undefined &&
+                        h.div.class(dialogFooterClass).children(options.footer),
+                      close(d),
+                    ],
+              ),
+          ),
+      ) ?? h.div.class("hidden"),
   });
 };
 
@@ -202,9 +207,10 @@ const uiDialog = <Msg>(
  * destructive one; Escape closes it and focus goes back to what opened it.
  * A destructive confirm is a filled `--destructive` button with white text.
  * `tertiary` puts a third, non-destructive answer at the start of the footer.
- * A dialog a menu item opens loses that item when the menu closes: give it
- * an `id` and mark the menu's trigger with it (`uiContextMenu`'s
- * `finalFocusFor`) so focus goes back there.
+ * A dialog a menu item opens loses that item when the menu closes, and the
+ * kit doesn't follow the menu's own focus return once the dialog has opened:
+ * give the dialog an `id` and mark the menu's trigger with it
+ * (`uiContextMenu`'s `finalFocusFor`) so focus goes back there.
  */
 const uiAlertDialog = <Msg>(
   h: Html.H<Msg>,
@@ -973,9 +979,11 @@ const uiContextMenu = <Msg>(
       open: options.open,
       sideOffset: 0,
     },
-    // The positioner (and every row in it) is drawn only while the menu is
-    // open: a list of rows each with a context menu keeps no hidden menus in
-    // the page. Context menus don't animate, so nothing waits on a close.
+    // The positioner (and every row in it) is drawn only while the kit shows
+    // the menu (`mounted`: open, and through its close): a list of rows each
+    // with a context menu keeps no hidden menus in the page, and the kit's
+    // close still runs, so focus goes back to the element that had it (the
+    // row). A dialog an item opened needs `finalFocusFor` to do the same.
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
         menu
@@ -986,7 +994,7 @@ const uiContextMenu = <Msg>(
             }),
           )
           .children(options.target),
-        options.open
+        menu.mounted
           ? (menu
               .positioner(
                 h.div.attr("data-slot", "context-menu-positioner").class(popoverPositionerClass),

@@ -67,7 +67,7 @@ describe("overlay focus", { serial: true }, () => {
     await expect(trigger).toBeFocused();
   });
 
-  test("revoking an API key asks first, opening on the safe answer, and Escape gives focus back to Revoke", async ({
+  test("revoking an API key asks first, opening on the safe answer, Escape gives focus back to Revoke, and a revoke leaves focus on the list", async ({
     app,
     browser,
     screen,
@@ -106,6 +106,8 @@ describe("overlay focus", { serial: true }, () => {
     await expect(confirm).toBeHidden();
     await expect(screen.getByText("API key revoked.")).toBeVisible();
     await expect(revoke).toBeHidden();
+    // Its Revoke button gone, focus waits on the list of keys.
+    await expect(screen.getByRole("group", "API keys")).toBeFocused();
   });
 
   test("a confirm opened from a post's row menu opens on Keep it and gives focus back to the row on Escape", async ({
@@ -155,5 +157,77 @@ describe("overlay focus", { serial: true }, () => {
     await browser.keyboard.press("Escape");
     await expect(confirm).toBeHidden();
     await expect(row).toBeFocused();
+  });
+
+  // The draft the journey above saved is still there: it answered Keep it.
+  test("a post's row menu opened from the keyboard gives focus back to the row on Escape", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const menu = screen.getByRole("menu");
+
+    await app.open(`/${workspaceId}/posts`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+
+    await row.focus();
+    await row.press("Shift+F10");
+    await expect(menu).toBeVisible();
+
+    await browser.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(row).toBeFocused();
+  });
+
+  test("a confirm opened from a row menu's Cancel the post gives focus back to the row on Escape", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const confirm = screen.getByRole("alertdialog", "Cancel 1 post?");
+
+    await app.open(`/${workspaceId}/posts`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+
+    await row.focus();
+    await row.press("Shift+F10");
+    await screen.getByRole("menuitem", "Cancel the post").tap();
+
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", "Keep it")).toBeFocused();
+
+    await browser.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(row).toBeFocused();
+  });
+
+  test("an item chosen in a row menu opened with the pointer leaves focus in the row", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const menu = screen.getByRole("menu");
+
+    await app.open(`/${workspaceId}/posts`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+
+    await row.secondaryTap();
+    await expect(menu).toBeVisible();
+    await screen.getByRole("menuitem", "Select the post").tap();
+    await expect(menu).toBeHidden();
+
+    // The right click put focus in the row before the menu opened, and the
+    // kit gives it back there, never to the page's body.
+    await expect
+      .poll(
+        async () =>
+          await browser.evaluate(
+            "document.querySelector('[data-slot=\"context-menu-trigger\"]')?.contains(document.activeElement) === true"
+          )
+      )
+      .toBe(true);
   });
 });

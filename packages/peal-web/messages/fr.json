@@ -3818,6 +3818,7 @@
   },
   "Toasts": {
     "region": "Notifications",
+    "close": "Fermer la notification",
     "undo": "Annuler",
     "pending": "En cours…"
   },

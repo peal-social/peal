@@ -89,11 +89,11 @@ export const uiWorkspaceShell = <Msg, R = never>(
                   .children(options.sidebarBottom),
             ),
           uiDrawer(h, {
-            content: options.mobileOpen
-              ? h.div
-                  .class("flex min-h-0 flex-1 flex-col gap-2")
-                  .children(options.mobileSidebar ?? options.sidebar)
-              : false,
+            // Drawn whatever the state: the kit keeps the drawer in the page
+            // only while it shows, so its content stays through the fade-out.
+            content: h.div
+              .class("flex min-h-0 flex-1 flex-col gap-2")
+              .children(options.mobileSidebar ?? options.sidebar),
             ...(options.mobileSidebarBottom !== undefined
               ? { footer: options.mobileSidebarBottom }
               : {}),

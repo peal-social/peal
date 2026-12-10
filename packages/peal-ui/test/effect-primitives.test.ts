@@ -203,7 +203,10 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
-  it.effect("uiAlertDialog leaves focus to the first field of its body", () =>
+  // With a field in its body, the safe answer gives up its autofocus, so
+  // the kit opens the dialog on the field. Where focus lands is checked in a
+  // browser (peal-e2e overlay-focus): this host runs no focus.
+  it.effect("uiAlertDialog with a field in its body puts no autofocus on its safe answer", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(ConfirmDemo, { withField: true });
 
@@ -1096,7 +1099,9 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
-  it.effect("uiContextMenu keeps no rows in the page once it closes", () =>
+  // The menu stays drawn while the kit shows it (`mounted`), through its
+  // close, so the kit can give focus back; this host ends the close at once.
+  it.effect("uiContextMenu keeps no rows in the page once its close has ended", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(ContextCheckDemo, {});
 

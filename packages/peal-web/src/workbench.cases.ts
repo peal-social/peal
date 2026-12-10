@@ -1462,7 +1462,7 @@ const OverlaysMsg = UiSchema.TaggedEnum({
   SelectedCommand: { id: Schema.String },
   SelectedMenuItem: { value: Schema.String },
   ToggledCreateMore: { checked: Schema.Boolean },
-  TriggeredToast: { kind: Schema.Literals(["success", "info", "error"]) },
+  TriggeredToast: { kind: Schema.Literals(["success", "info", "warning", "error"]) },
   TypedDialogName: { value: Schema.String },
 });
 
@@ -1634,7 +1634,14 @@ export const OverlaysWorkbench = Html.component({
                   title: "The post could not be scheduled.",
                   type: "error",
                 }
-              : { id: "wb-toast-info", title: "Link copied." },
+              : kind === "warning"
+                ? {
+                    description: "One channel is reconnecting; the others publish on time.",
+                    id: "wb-toast-warning",
+                    title: "The post went out to 2 of 3 channels.",
+                    type: "warning",
+                  }
+                : { id: "wb-toast-info", title: "Link copied." },
         ).pipe(Command.asNoop),
       ),
     TypedDialogName: ($, { value }) => $.evolve({ dialogName: value }),
@@ -1700,6 +1707,11 @@ export const OverlaysWorkbench = Html.component({
                   size: "xs",
                   variant: "secondary",
                 }).children("Info toast"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.TriggeredToast({ kind: "warning" }),
+                  size: "xs",
+                  variant: "secondary",
+                }).children("Warning toast"),
                 uiButton(h, {
                   onPress: OverlaysMsg.TriggeredToast({ kind: "error" }),
                   size: "xs",
@@ -2202,6 +2214,11 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
   toastOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.TriggeredToast({ kind: "success" })],
+    props: {},
+  },
+  toastWarning: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.TriggeredToast({ kind: "warning" })],
     props: {},
   },
   tooltipOpen: {
