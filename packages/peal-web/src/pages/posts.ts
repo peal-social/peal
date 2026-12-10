@@ -71,6 +71,7 @@ import {
   uiKeyValueRow,
   uiLinkButton,
   uiListFrame,
+  uiSearchField,
   uiSelectionBar,
   uiSkeleton,
   uiTable,
@@ -1379,14 +1380,12 @@ export const PostsPage = Html.component({
                   .children(item.label);
               }),
             ),
-          uiInput(h, {
+          uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
-            className: "w-40 shrink-0 rounded-full",
+            className: "w-40 shrink-0",
             name: "posts-search",
             onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
-            size: "xs",
-            type: "search",
             value: model.search,
           }),
           uiPopover(h, {

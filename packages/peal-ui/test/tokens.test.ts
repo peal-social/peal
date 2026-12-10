@@ -226,3 +226,20 @@ describe("tooltip and keycap text on --popover", () => {
     }
   });
 });
+
+describe("text field borders on --card", () => {
+  it.each([
+    ["light", lightTokens],
+    ["dark", darkTokens],
+  ] as const)("makes --input-hover a stronger edge than --input in %s mode", (_mode, tokens) => {
+    const card = tokens.get("card") ?? "";
+    const rest = contrast(tokens.get("input") ?? "", card);
+    const hover = contrast(tokens.get("input-hover") ?? "", card);
+
+    // The hover border is a cue on top of the rest border and the label,
+    // never the field's only boundary, so it is not held to 3:1 (DESIGN.md,
+    // Form controls); focus adds the --brand-focus outline, which is.
+    expect(hover).toBeGreaterThan(rest);
+    expect(contrast(tokens.get("brand-focus") ?? "", card)).toBeGreaterThanOrEqual(3);
+  });
+});

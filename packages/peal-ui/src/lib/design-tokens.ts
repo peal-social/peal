@@ -20,6 +20,7 @@ export const neutrals = {
   "ink-subtle": "#57534e",
   "ink-tertiary": "#716b66",
   input: "#d6d3d1",
+  "input-hover": "#b8b4b1",
   muted: "#f5f5f4",
   "muted-foreground": "#716b66",
   popover: "#ffffff",
@@ -37,6 +38,7 @@ export const darkNeutrals = {
   "ink-subtle": "#a3a8bc",
   "ink-tertiary": "#9298ae",
   input: "#35394b",
+  "input-hover": "#515669",
   muted: "#161923",
   "muted-foreground": "#a3a8bc",
   popover: "#222636",
@@ -313,7 +315,58 @@ export const controlHeightsPx = {
   control: 32,
   search: 38,
   small: 30,
+  toolbar: 28,
   touchMin: 44,
+} as const;
+
+/**
+ * Buttons, text fields, the select trigger and the search field
+ * (DESIGN.md, Form controls).
+ */
+export const formControlPx = {
+  /** Primary, secondary and outline buttons at the default size. */
+  button: { gap: 4, height: 32, paddingX: 12 },
+  /** A 28px icon button with a 14px icon. */
+  iconButton: { height: 28, icon: 14 },
+  /** "Read more": an inline link button on a mini line. */
+  inlineLink: { paddingX: 4, paddingY: 1, radius: 8 },
+  /** Text inputs and textareas. */
+  input: { border: 1, height: 32, paddingX: 12, paddingY: 6, radius: 8 },
+  /** The search field: a 28px pill with its icon inside, at the start. */
+  searchField: {
+    height: 28,
+    icon: 14,
+    iconStart: 12,
+    paddingEnd: 25,
+    paddingStart: 32,
+    paddingY: 6,
+  },
+  /** The select trigger: borderless, its chevron 11px from the end. */
+  selectTrigger: {
+    chevron: 10,
+    chevronEnd: 11,
+    height: 30,
+    paddingEnd: 28,
+    paddingStart: 10,
+    paddingY: 1,
+    radius: 8,
+  },
+  /** Toolbar text buttons (sizes sm and xs): 28px, a little less padding before the icon. */
+  toolbarButton: { gap: 4, height: 28, icon: 14, paddingEnd: 10, paddingStart: 8 },
+} as const;
+
+/** The settings page, its cards and rows (DESIGN.md, Settings layout). */
+export const settingsPx = {
+  card: { radius: 10, width: 640 },
+  columnWidth: 608,
+  /** The space between one section's card and the next section's heading. */
+  groupGap: 44,
+  /** From a heading (or the page title) to its card. */
+  headingGap: 12,
+  /** The default width of a text input in a row. */
+  inputWidth: 256,
+  row: { dividerInset: 16, gap: 12, minHeight: 64, minHeightSingleLine: 60, padding: 16 },
+  titleHeight: 32,
 } as const;
 
 export const keycapPx = {
@@ -435,7 +488,12 @@ export const shadows = {
     "0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
   "shadow-overlay":
     "0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+  "shadow-control-ring":
+    "0 0 0 1px rgb(12 10 9 / 7%), 0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+  "shadow-control-ring-pressed":
+    "0 0 0 1px rgb(12 10 9 / 10%), 0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
   "shadow-panel": "0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
+  "shadow-settings-card": "0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
   "shadow-tooltip": "0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)",
 } as const;
 
@@ -445,7 +503,11 @@ export const darkShadows = {
     "0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)",
   "shadow-overlay":
     "0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)",
+  "shadow-control-ring": "0 0 0 1px rgb(255 255 255 / 7%), 0 0.5px 1px 1px rgb(0 0 0 / 30%)",
+  "shadow-control-ring-pressed":
+    "0 0 0 1px rgb(255 255 255 / 10%), 0 0.5px 1px 1px rgb(0 0 0 / 30%)",
   "shadow-panel": "0 0.5px 1px 1px rgb(0 0 0 / 30%)",
+  "shadow-settings-card": "0 0 0 1px #252836, 0 0.5px 1px 1px rgb(0 0 0 / 30%)",
   "shadow-tooltip": "0 0.5px 1px 1px rgb(0 0 0 / 30%)",
 } as const;
 
@@ -469,6 +531,7 @@ export const designTokens = {
   fieldGrainOpacity,
   fieldOverlays,
   fontWeights,
+  formControlPx,
   keycapPx,
   lineHeights,
   menuPx,
@@ -480,6 +543,7 @@ export const designTokens = {
   radiusPx,
   selectPx,
   semantic,
+  settingsPx,
   shadows,
   stateDots,
   textUtilitiesScale,

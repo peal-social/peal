@@ -35,6 +35,7 @@ import {
   uiInput,
   uiLinkButton,
   uiListFrame,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiToggleGroup,
@@ -539,14 +540,12 @@ export const ChannelsPage = Html.component({
             value: [model.view],
             variant: "pill",
           }),
-          uiInput(h, {
+          uiSearchField(h, {
             ariaLabel: tr.t("ChannelsPage.catalogue.search"),
-            className: "w-44 shrink-0 rounded-full",
+            className: "w-44 shrink-0",
             name: "channels-search",
             onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
             placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
-            size: "xs",
-            type: "search",
             value: model.search,
           }),
           uiPopover(h, {
@@ -1555,14 +1554,12 @@ export const NewChannelPage = Html.component({
           });
 
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-      uiInput(h, {
+      uiSearchField(h, {
         ariaLabel: tr.t("ChannelsPage.catalogue.search"),
         className: "w-full sm:max-w-xs",
         name: "new-channel-search",
         onUpdate: (value) => NewChannelMsg.ChangedQuery({ value }),
         placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
-        size: "search",
-        type: "search",
         value: model.query,
       }),
       visible.length === 0

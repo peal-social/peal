@@ -47,6 +47,7 @@ This document is the canonical visual and interaction specification for Peal. It
 | Tertiary hairline | `--hairline-tertiary`          | `#efeeec` | Subtle internal table/list cell dividers            |
 | Hairline          | `--border`, `--hairline`       | `#e7e5e4` | Structural borders for cards, panels, rails, tables |
 | Strong hairline   | `--input`, `--hairline-strong` | `#d6d3d1` | Form input borders, prominent menu/dialog rims      |
+| Field hover       | `--input-hover`                | `#b8b4b1` | A text field's border under the pointer and focused |
 
 #### Ink Hierarchy (4-Step — all `>= 4.5:1` on Canvas through Surface 3)
 
@@ -92,6 +93,7 @@ The dark palette is derived directly from Peal's deep indigo (`#0f1650`) and war
 | Tertiary hairline | `--hairline-tertiary`          | `#1a1d28` | Subtle row/cell partitions                  |
 | Hairline          | `--border`, `--hairline`       | `#252836` | Primary structural borders                  |
 | Strong hairline   | `--input`, `--hairline-strong` | `#35394b` | Form control borders, floating overlay rims |
+| Field hover       | `--input-hover`                | `#515669` | A text field's border, hovered and focused  |
 
 #### Ink Hierarchy (4-Step — all `>= 4.5:1` on Canvas through Surface 4)
 
@@ -154,7 +156,7 @@ The app's text sizes come from one named scale, exposed as Tailwind font-size to
 | `title2`  | `24.6px`  | `29px`      | Page titles                                      |
 | `title1`  | `36.9px`  | `43.6px`    | Hero headings inside the app                     |
 
-- **Weights:** `450` normal, the app's body weight: peal-web sets it on `html` and `body`, and Tailwind's `font-normal` is `450`. The site, blog and docs set no default weight, so their body copy stays `400`. `500` medium, `600` semibold. Headings stay at `500`–`600`, never `700+`.
+- **Weights:** `450` normal, the app's body weight: peal-web sets it on `html` and `body`, and Tailwind's `font-normal` is `450`. The site, blog and docs set no default weight, so their body copy stays `400`. `500` medium, `600` semibold. Headings stay at `500`–`600`, never `700+`. Typed text in text inputs, textareas, native selects, the search field and the command palette's input is `400`.
 - **Letter-spacing:** `0` for every UI size. Only the identifier style tightens.
 - **Line heights:** the scale's line heights are single-line UI line boxes. Copy that wraps (popover, toast and card text, table cells, empty-state descriptions, dialog bodies) uses `leading-copy`: `1.45` (`--leading-copy`, `lineHeights.copy`), the small and mini copy line height.
 - **Workspace utilities** keep their names and read the scale (`textUtilitiesScale`):
@@ -197,18 +199,44 @@ Semantic radii (`radiiPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-
 - `10px` (`rounded-card`): cards, the sidebar's workspace switcher
 - `12px` (`rounded-xl`, `rounded-dialog`; `rounded-overlay`, `--radius-overlay`): the workspace panel, popovers, menus, context menus, select and combobox lists, the command palette, toasts, tables, dialogs (the post composer included today), drawers
 - `16px` (`rounded-frame`): product showcase frames and media stages
-- `rounded-full` (pill): toolbar and header icon buttons, view tabs, filter pills
+- `rounded-full` (pill): buttons (every size but `inline`), toolbar and header icon buttons, the search field, view tabs, filter pills
 - `--radius-composer` (`21px`) is defined for the post composer, a target below; nothing renders it yet.
 
 ### Control Heights & Touch Targets
 
-- Extra Small: `28px` (`h-7`) — compact toolbar actions and view-bar filters
-- Small: `30px` (`h-7.5`)
-- Default: `32px` (`h-8`) — buttons, text inputs, selects, horizontal tab lists align on one baseline
+- Toolbar: `28px` (`h-7`, `controlHeightsPx.toolbar`) — button sizes `sm` and `xs`, icon buttons (`icon-sm`, `icon-xs`), the search field and view-bar filters
+- Small: `30px` (`h-7.5`) — the select trigger
+- Default: `32px` (`h-8`) — buttons, text inputs, native selects, horizontal tab lists align on one baseline
 - Search / Large: `38px` (`h-9.5`)
 - Keycap (`<kbd>`, `uiKbd`, `keycapPx`): `23px` tall (`--keycap-height`), `20px` minimum width, `4px` padding, `1px` border, `3px` radius (`rounded-keycap`), `mini` text (`12.3px`) at weight `450` on a `13.2px` line, Geist Sans, `--ink-subtle` text, a `--hairline` border and no fill. `uiKbdSequence` sets keycaps `4px` apart: a modifier sits next to its key (`⌘` `K`), and "then" goes between the keys of a sequence (`G` then `P`).
 - Compact keycap (`uiKbd` and `uiKbdSequence` with `size: "compact"`, `keycapPx.compact`), only inside tooltips: `19.2px` tall (`--keycap-compact-height`), `18px` minimum width, `2px` padding, `4px` radius (`rounded-sm`), `mini` text at weight `400` on a `13.2px` line, with the same `1px` `--hairline` border, `--ink-subtle` text and no fill.
 - Coarse pointers (`@media (pointer: coarse)`): interactive controls expand hit area to `>= 44px` (`min-h-11`).
+
+### Form controls
+
+`formControlPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) (`buttonClasses`, `uiButton`, `uiLinkButton`, `uiInput`, `uiTextarea`, `uiNativeSelect`, `uiSearchField`, and the `uiSelect` trigger):
+
+- **Buttons** are pills (`rounded-full`) at weight `500` with no border. The default size is `32px` tall with padding `0 12px`, a `4px` gap and `small` text. Sizes `sm` and `xs` are the toolbar size: `28px` tall with padding `0 10px` (`8px` before a leading icon), a `4px` gap, `mini` text and a `14px` icon. Icon buttons `icon-sm` and `icon-xs` are `28×28` with a `14px` icon; `icon` stays `32px` and `icon-lg` `38px`; `lg` stays `38px`.
+  - **Brand** (the primary action): `--brand` fill, white text, `--shadow-panel`; `--brand-hover` under the pointer and `--brand-pressed` while pressed.
+  - **Secondary** and **outline** look the same: a `--card` fill whose edge is a `1px` ring drawn as a shadow (`rgb(12 10 9 / 7%)` in light, `rgb(255 255 255 / 7%)` in dark) over the panel shadow (`--shadow-control-ring`); `--surface-2` under the pointer; while pressed or open the ring strengthens to `10%` (`--shadow-control-ring-pressed`) and the fill stays.
+  - **Ghost** (header and toolbar text and icon buttons): transparent until the pointer is on it, then `--surface-3`; it keeps the fill while its menu is open (`aria-expanded`).
+  - **Default** (ink fill) and **destructive** keep their colours; they take the sizes above.
+  - **Inline link** (size `inline`, with the `link` variant: "Read more"): `16.5px` tall, the `mini` line plus padding `1px 4px`, `8px` radius (`rounded-lg`), `mini` text at weight `450`.
+- **Text inputs and textareas:** an input is `32px` tall; both have padding `6px 12px`, `8px` radius, a `1px` `--input` border on `--card`, `small` text at weight `400` and a `--muted-foreground` placeholder. Under the pointer the border turns `--input-hover`; focused, it keeps `--input-hover` and adds a `1px` `--brand-focus` outline laid over the border (`outline-offset: -1px`), with no glow. An invalid field (`aria-invalid`, or its field's `data-invalid`) has a `--destructive` outline in the same place, focused or not. The border fades over `150ms` on plain `ease`. A disabled field is at `50%` opacity; a read-only field (`readOnly`) looks like one at rest. A native select is a form field and takes the text input's box.
+- **Select trigger** (`uiSelect`): a borderless value, `30px` tall (`28px` at `sm`, `24px` at `xs`), padding `1px 28px 1px 10px`, `8px` radius, a transparent `1px` border, `small` text at weight `450`, its `10px` chevron `11px` from the end. It fills `--surface-3` under the pointer; while its list is open it keeps that fill and adds `--shadow-control-ring-pressed` (the pressed ring and the panel shadow).
+- **Search field** (`uiSearchField`, the filter field of lists and catalogues): a `28px` pill, padding `6px 25px 6px 32px`, its `14px` search icon `12px` from the start, `small` text at weight `400`, and the text input's border and states.
+- **Contrast:** `--input-hover` is `2.1:1` on `--card` in light and `2.6:1` in dark, more than `--input` (`1.5:1` and `1.6:1`). It never stands alone: a field's label (or `aria-label`) and its rest border name it, and focus adds the `--brand-focus` outline (over `3:1`), so the hover border is a cue, not the field's only boundary.
+
+### Settings layout
+
+`settingsPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) (`uiSettingsPage`, `uiSettingsGroup`, `uiSettingsCard`, `uiSettingsRow`, `uiSettingsCardBody`):
+
+- **Column:** `608px` wide and centred; its cards are `640px` (`max-w-160`), reaching `16px` past the column on each side, so headings sit `16px` in from a card's edge, level with the row labels. The page has `40px` above it from `sm` up (`24px` below), under the panel's `43px` header. Sections are `44px` apart (`settingsPx.groupGap`), and each heading is `12px` above its card.
+- **Page title:** the first section of a page named after it (`heading: "page"`) has the page's title: `title2` (`24.6px`) at weight `500` on a `32px` row, with an optional `small` description in `--muted-foreground`.
+- **Section heading:** `small` at weight `500` (`--destructive-text` for a danger section), an optional `mini` description in `--muted-foreground`.
+- **Card:** `rounded-card` (`10px`), `--card` fill, no border, `--shadow-settings-card`: the panel shadow in light; in dark, where the card and the panel share `--card`, a `1px` `--hairline` ring under the panel shadow.
+- **Row:** at least `64px` tall with a description, `60px` without, padding `16px`, a `12px` gap between the label and the control; the label is `small` at weight `500`, the description `mini` at weight `450` in `--muted-foreground` on its own `14.5px` line box (so a two-line row is `64px`). Rows are divided by a `1px` `--hairline` at the bottom of every row but the last, inset `16px` from each side (`divide-row-inset`).
+- **Text input in a row:** `256px` wide (`w-64`) by default from `sm` up, full width below: a call site passes `w-full sm:w-64`, since `cx()` doesn't merge classes and the field's own `w-full` outranks a bare `w-64`.
 
 ### Workspace Geometry, Density & Motion
 
@@ -238,6 +266,7 @@ The workspace shell uses dense, keyboard-first proportions backed by `workspaceG
 `motionMs` and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts):
 
 - Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, slow `350ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`).
+- Text fields (`uiInput`, `uiTextarea`, `uiNativeSelect`, `uiSearchField`) fade their border over the same `150ms` on plain `ease`.
 - Buttons (`buttonClasses`, so `uiButton` and every trigger drawn with it), the `uiSelect` trigger, the sidebar's workspace switcher, account menu, search and create triggers, and `TooltipTrigger` icon buttons fade their background, colour and fill over `150ms` on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`), through `--speed-control-fade` and `ease-control`. A trigger keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over the same `150ms` when it closes. Other controls still fade on `transition-colors duration-150` (see "Targets").
 - Popovers, menus, context menus, selects, comboboxes, tooltips and the command palette appear and disappear with no animation, with or without reduced motion. Dialogs and drawers scale from `0.97` and fade over `100ms` through `overlay-motion` (`[data-starting-style]` / `[data-ending-style]`); their backdrop fades over `100ms`.
 - Under `prefers-reduced-motion`, `overlay-motion` drops its transition and scale, and the animated utilities (the hero shimmers, the empty-state illustrations) stop. Colour fades are transitions, not animations, and keep running.
@@ -255,16 +284,19 @@ See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, fo
 
 ### Elevation & Shadows
 
-- Cards, sidebars, toolbars, and tables rely on surface step + 1px hairline border (`--border`), with a subtle top inner edge (`--surface-highlight`) on dark elevated panels — zero drop shadow.
+- Cards, sidebars, toolbars, and tables rely on surface step + 1px hairline border (`--border`), with a subtle top inner edge (`--surface-highlight`) on dark elevated panels — zero drop shadow. Settings cards are the exception: no border, `--shadow-settings-card` (see "Settings layout").
 - Shadow geometry and alpha follow the reference measurements; the colour is Peal's: ink `rgb(12 10 9)` in light, black in dark. `shadows` and `darkShadows` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) mirror tokens.css.
 - The shadow tokens live in peal-ui's tokens.css, so the site's islands and the docs' menus that float get the same overlay shadows on purpose.
 
-| Token              | Used by                                                                   | Light                                                                                            | Dark                                                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--shadow-panel`   | The workspace panel                                                       | `0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)`                                | `0 0.5px 1px 1px rgb(0 0 0 / 30%)`                                                                                                                                |
-| `--shadow-tooltip` | Tooltips                                                                  | Same as `--shadow-panel`                                                                         | Same as `--shadow-panel`                                                                                                                                          |
-| `--shadow-overlay` | Popovers, menus, context menus, selects, comboboxes, date pickers, toasts | `0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)`   | `0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)`                                                                  |
-| `--shadow-dialog`  | Dialogs, the command palette                                              | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
+| Token                           | Used by                                                                   | Light                                                                                            | Dark                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--shadow-panel`                | The workspace panel                                                       | `0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)`                                | `0 0.5px 1px 1px rgb(0 0 0 / 30%)`                                                                                                                                |
+| `--shadow-tooltip`              | Tooltips                                                                  | Same as `--shadow-panel`                                                                         | Same as `--shadow-panel`                                                                                                                                          |
+| `--shadow-control-ring`         | Secondary and outline buttons                                             | `0 0 0 1px rgb(12 10 9 / 7%)`, then `--shadow-panel`                                             | `0 0 0 1px rgb(255 255 255 / 7%)`, then `--shadow-panel`                                                                                                          |
+| `--shadow-control-ring-pressed` | The same buttons pressed or open, an open select trigger                  | `0 0 0 1px rgb(12 10 9 / 10%)`, then `--shadow-panel`                                            | `0 0 0 1px rgb(255 255 255 / 10%)`, then `--shadow-panel`                                                                                                         |
+| `--shadow-settings-card`        | Settings cards                                                            | Same as `--shadow-panel`                                                                         | `0 0 0 1px #252836` (`--hairline`), then `--shadow-panel`                                                                                                         |
+| `--shadow-overlay`              | Popovers, menus, context menus, selects, comboboxes, date pickers, toasts | `0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)`   | `0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)`                                                                  |
+| `--shadow-dialog`               | Dialogs, the command palette                                              | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
 
 - Popovers, menus, selects, comboboxes, tooltips and the command palette pair their shadow with a `1px` `--hairline` border; dialogs, drawers and toasts keep a `0.5px` `--hairline-strong` edge.
 - **Modal backdrop:** dialogs and drawers use black at `30%` with a `1px` blur until they move to `--backdrop-modal` (see "Targets"); the command palette paints none.

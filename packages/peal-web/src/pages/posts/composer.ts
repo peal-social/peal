@@ -33,6 +33,7 @@ import {
   uiFileInput,
   uiInput,
   uiNativeSelect,
+  uiSearchField,
   uiTextarea,
 } from "peal-ui/effect/primitives";
 import { PublishingUI, SocialAccountsUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
@@ -1984,14 +1985,11 @@ export const PostComposerPage = Html.component({
                 ),
             ),
             showChannelSearch &&
-              uiInput(h, {
+              uiSearchField(h, {
                 ariaLabel: tr.t("Posts.Composer.searchChannels"),
-                className: "text-ui-xs",
                 name: "composer-channel-search",
                 onUpdate: (value) => ComposerMsg.ChangedChannelSearch({ value }),
                 placeholder: tr.t("Posts.Composer.searchChannels"),
-                size: "xs",
-                type: "search",
                 value: model.channelSearch,
               }),
             socialChannels.length === 0

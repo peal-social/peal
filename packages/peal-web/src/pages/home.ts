@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Bot, PenSquare, Plus, Radio, Search, Sparkles } from "lucide";
+import { Bot, PenSquare, Plus, Radio, Sparkles } from "lucide";
 import { countedPlatforms } from "peal-domain-analytics/Platform";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialPlatform } from "peal-domain-social-accounts/Platform";
@@ -15,9 +15,9 @@ import {
   uiCard,
   uiCopyButton,
   uiEmptyState,
-  uiInput,
   uiLinkButton,
   uiListFrame,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
 } from "peal-ui/effect/primitives";
@@ -381,19 +381,14 @@ export const PlatformsPage = Html.component({
           variant: "brand",
         }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
       ),
-      h.div.class("relative flex items-center").children(
-        icon(h, Search, "pointer-events-none absolute left-3 size-3.5 text-ink-tertiary"),
-        uiInput(h, {
-          ariaLabel: tr.t("Platforms.search"),
-          className: "pl-8",
-          id: "platforms-search",
-          name: "search",
-          onUpdate: (query) => PlatformsMsg.ChangedSearch({ query }),
-          placeholder: tr.t("Platforms.searchPlaceholder"),
-          type: "search",
-          value: model.search,
-        }),
-      ),
+      uiSearchField(h, {
+        ariaLabel: tr.t("Platforms.search"),
+        id: "platforms-search",
+        name: "search",
+        onUpdate: (query) => PlatformsMsg.ChangedSearch({ query }),
+        placeholder: tr.t("Platforms.searchPlaceholder"),
+        value: model.search,
+      }),
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.roster)

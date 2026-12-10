@@ -151,7 +151,7 @@ export const GeneralSettingsPage = Html.component({
             { htmlFor: "ws-rename", label: tr.t("WorkspaceSettings.general.name") },
             h.div.class("flex w-full flex-wrap items-center gap-2 sm:w-auto").children(
               uiInput(h, {
-                className: "w-full sm:w-56",
+                className: "w-full sm:w-64",
                 id: "ws-rename",
                 onUpdate: (value) => GeneralSettingsMsg.ChangedName({ value }),
                 type: "text",
@@ -160,7 +160,6 @@ export const GeneralSettingsPage = Html.component({
               uiButton(h, {
                 disabled: model.saving || model.name.trim() === "",
                 onPress: GeneralSettingsMsg.ClickedSave(),
-                size: "sm",
                 variant: "brand",
               }).children(tr.t("WorkspaceSettings.general.rename")),
             ),
@@ -701,7 +700,6 @@ export const MembersSettingsPage = Html.component({
                   ),
                   uiButton(h, {
                     disabled: model.submitting || model.inviteEmail.trim() === "",
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(
@@ -948,7 +946,7 @@ export const AuditLogSettingsPage = Html.component({
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.auditLog") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.auditLog") },
         Option.match(AsyncResult.value(h.queries.entries), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.entries)
@@ -994,7 +992,6 @@ export const AuditLogSettingsPage = Html.component({
                   uiButton(h, {
                     disabled: h.queries.entries.waiting,
                     onPress: AuditLogSettingsMsg.ClickedLoadMore(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("InboxList.showMore")),
                 ),
@@ -1118,7 +1115,7 @@ export const ShortLinksSettingsPage = Html.component({
         }),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.shortLinks") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.shortLinks") },
         uiSettingsCard(
           h,
           uiSettingsRow(
@@ -1179,7 +1176,6 @@ export const ShortLinksSettingsPage = Html.component({
                   uiButton(h, {
                     disabled: h.queries.links.waiting,
                     onPress: ShortLinksSettingsMsg.ClickedLoadMore(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("InboxList.showMore")),
                 ),

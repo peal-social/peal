@@ -483,7 +483,6 @@ export const TagsSettingsPage = Html.component({
                 ),
                 uiButton(h, {
                   disabled: model.submitting || !canSubmit,
-                  size: "sm",
                   type: "submit",
                   variant: "brand",
                 }).children(
@@ -664,7 +663,7 @@ export const NotificationSettingsPage = Html.component({
         }),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.notificationSettings") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.notificationSettings") },
         uiSettingsCard(
           h,
           uiSettingsRow(

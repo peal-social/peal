@@ -43,8 +43,8 @@ import {
   uiButton,
   uiCard,
   uiEmptyState,
-  uiInput,
   uiNativeSelect,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiTextarea,
@@ -2416,14 +2416,12 @@ export const InboxPage = Html.component({
     const hasCommentFilters = effectiveFilter.unanswered || effectiveFilter.channelId !== null;
     const normalizedSearch = model.search.trim().toLowerCase();
     const inboxSearchOrderBar = h.div.class("flex flex-wrap items-center gap-1.5 pb-1.5").children(
-      uiInput(h, {
+      uiSearchField(h, {
         ariaLabel: tr.t("Lists.filter"),
-        className: "min-w-0 flex-1 rounded-full",
+        className: "min-w-0 flex-1",
         name: "inbox-search",
         onUpdate: (value) => InboxMsg.ChangedSearch({ value }),
         placeholder: tr.t("Lists.filterPlaceholder"),
-        size: "xs",
-        type: "search",
         value: model.search,
       }),
       uiToggleGroup(h, {

@@ -1059,7 +1059,6 @@ export const QueuesSettingsPage = Html.component({
                 h.div.class("flex justify-end").children(
                   uiButton(h, {
                     disabled: model.submitting || !canSubmit,
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(
@@ -1236,7 +1235,7 @@ export const RecyclingSettingsPage = Html.component({
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.recycling") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.recycling") },
         Option.match(AsyncResult.value(h.queries.shelf), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.shelf)
@@ -1842,7 +1841,6 @@ export const FollowUpsSettingsPage = Html.component({
                 h.div.class("flex justify-end").children(
                   uiButton(h, {
                     disabled: model.submitting || !canSubmit,
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(icon(h, Plus, "size-3.5"), tr.t("FollowUps.form.start")),
@@ -2025,7 +2023,7 @@ export const CommentRulesSettingsPage = Html.component({
         }),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.commentRules") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.commentRules") },
         Option.match(AsyncResult.value(h.queries.automations), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.automations)
@@ -2207,7 +2205,7 @@ export const FeedsSettingsPage = Html.component({
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.feeds") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.feeds") },
         Option.match(AsyncResult.value(h.queries.shelf), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.shelf)

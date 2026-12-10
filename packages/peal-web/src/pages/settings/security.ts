@@ -142,7 +142,7 @@ export const SecuritySettingsPage = Html.component({
         }),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.security") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.security") },
         uiSettingsCard(
           h,
           Option.match(AsyncResult.value(h.queries.members), {
@@ -162,7 +162,6 @@ export const SecuritySettingsPage = Html.component({
                 uiButton(h, {
                   disabled: model.submitting,
                   onPress: SecuritySettingsMsg.ClickedToggleTwoStep({ required: !required }),
-                  size: "sm",
                   variant: required ? "secondary" : "brand",
                 }).children(
                   h.props.locale === "en"
@@ -426,7 +425,6 @@ const ApiKeyCreateForm = Html.component({
                 uiButton(h, {
                   disabled:
                     model.submitting || model.name.trim() === "" || model.permissions.length === 0,
-                  size: "sm",
                   type: "submit",
                   variant: "brand",
                 }).children(
@@ -549,6 +547,7 @@ export const ApiKeysSettingsPage = Html.component({
         h,
         {
           description: tr.t("WorkspaceSettings.apiKeys.description"),
+          heading: "page",
           title: tr.t("WorkspaceShell.pages.apiKeys"),
         },
         ApiKeyCreateForm(h, {

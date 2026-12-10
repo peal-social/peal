@@ -536,7 +536,6 @@ export const BillingCustomerPanel = Html.component({
                 uiButton(h, {
                   disabled: model.opening,
                   onPress: BillingCustomerMsg.ClickedOpenCheckout(),
-                  size: "sm",
                   variant: "brand",
                 }).children(
                   model.opening ? tr.t("Billing.payment.ordering") : tr.t("Billing.payment.order"),
@@ -545,7 +544,6 @@ export const BillingCustomerPanel = Html.component({
                 uiButton(h, {
                   disabled: model.opening,
                   onPress: BillingCustomerMsg.ClickedOpenPortal(),
-                  size: "sm",
                   variant: "outline",
                 }).children(
                   icon(h, ExternalLink, "size-3.5"),

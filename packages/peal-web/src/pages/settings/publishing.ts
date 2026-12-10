@@ -937,7 +937,6 @@ export const SignaturesSettingsPage = Html.component({
                 h.div.class("flex justify-end").children(
                   uiButton(h, {
                     disabled: model.submitting || !canSubmit,
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(
@@ -1597,7 +1596,6 @@ export const ChannelSetsSettingsPage = Html.component({
                 h.div.class("flex justify-end").children(
                   uiButton(h, {
                     disabled: model.submitting || !canSubmit,
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(

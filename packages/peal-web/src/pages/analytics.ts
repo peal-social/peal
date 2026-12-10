@@ -28,6 +28,7 @@ import {
   uiLinkButton,
   uiMetricTile,
   uiNativeSelect,
+  uiSearchField,
   uiSkeleton,
   uiTable,
   uiTableBody,
@@ -1989,13 +1990,11 @@ export const AnalyticsPage = Html.component({
       uiDrawer(h, {
         closeLabel: tr.t("Analytics.widgets.close"),
         content: h.div.class("flex flex-col gap-4").children(
-          uiInput(h, {
+          uiSearchField(h, {
             ariaLabel: tr.t("Analytics.widgets.search"),
             name: "analytics-widget-search",
             onUpdate: (query) => AnalyticsMsg.ChangedWidgetSearch({ query }),
             placeholder: tr.t("Analytics.widgets.search"),
-            size: "search",
-            type: "search",
             value: model.widgetSearch,
           }),
           (() => {

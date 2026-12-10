@@ -692,7 +692,6 @@ const WebhookCreateSection = Html.component({
               h.div.class("flex justify-end").children(
                 uiButton(h, {
                   disabled: model.submitting || !canSubmit,
-                  size: "sm",
                   type: "submit",
                   variant: "brand",
                 }).children(model.submitting ? tr.t("Webhooks.creating") : tr.t("Webhooks.create")),
@@ -1716,7 +1715,6 @@ export const WebhooksSettingsPage = Html.component({
                   uiButton(h, {
                     disabled: h.queries.deliveries.waiting,
                     onPress: WebhooksSettingsMsg.ClickedLoadMoreDeliveries(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("Webhooks.loadMore")),
                 ),

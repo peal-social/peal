@@ -475,7 +475,6 @@ export const MessagesSettingsPage = Html.component({
             ),
             uiButton(h, {
               disabled: model.appPending || model.clientId.trim() === "",
-              size: "sm",
               type: "submit",
             }).children(tr.t("InboxMessages.settings.allow")),
           ),
@@ -899,7 +898,6 @@ const AssistantConnectForm = Html.component({
               h.div.class("flex justify-end").children(
                 uiButton(h, {
                   disabled: busy || !savable,
-                  size: "sm",
                   type: "submit",
                   variant: "brand",
                 }).children(
@@ -1461,7 +1459,6 @@ export const AssistantSettingsPage = Html.component({
                             model.submitting ||
                             offering.length === 0 ||
                             (needsModel && model.modelName.trim() === ""),
-                          size: "sm",
                           type: "submit",
                           variant: "brand",
                         }).children(tr.t("Assistant.connections.save")),
@@ -1920,7 +1917,7 @@ export const AgentSettingsPage = Html.component({
         }),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.agentSettings") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.agentSettings") },
         uiSettingsCard(
           h,
           uiSettingsCardBody(
@@ -2016,12 +2013,10 @@ export const AgentSettingsPage = Html.component({
                     uiButton(h, {
                       disabled: model.submitting,
                       onPress: AgentSettingsMsg.ClickedCancelEdit(),
-                      size: "sm",
                       variant: "outline",
                     }).children(tr.t("AgentSkills.form.cancel")),
                   uiButton(h, {
                     disabled: model.submitting || !savable,
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(tr.t("AgentSkills.form.save")),
