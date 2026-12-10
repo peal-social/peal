@@ -1,0 +1,177 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { Currency } from "peal-domain-ads/Money";
+import type { NetworkAccountId } from "peal-domain-ads/Network";
+import {
+  NetworkRefused,
+  NetworkUnavailable,
+  OutcomeUnknown,
+  TokenRejected,
+} from "peal-domain-ads/Placement/NetworkErrors";
+import type { Campaign, InsightDay, Snapshot } from "peal-domain-ads/Reads/Insights";
+import { TimeZone } from "peal-domain-ads/TimeZone";
+import { noAnswerOf } from "../Platforms/SdkHttp.ts";
+import type {
+  ManagementReads,
+  ManagementWrites,
+  NetworkManagementAdapter,
+} from "./ManagementTypes.ts";
+import type { NetworkAdapter } from "./NetworkAdapter.ts";
+
+export const decodeCurrency = Schema.decodeUnknownOption(Currency);
+export const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
+
+/** Strips the `<network>:` prefix from a `NetworkAccountId`. */
+export const rawAccountId = (networkAccountId: NetworkAccountId): string => {
+  const idx = networkAccountId.indexOf(":");
+  return idx === -1 ? networkAccountId : networkAccountId.slice(idx + 1);
+};
+
+export const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+export const asArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
+  Array.isArray(value) ? value.map(asRecord) : [];
+
+export const strOf = (value: unknown, fallback = ""): string =>
+  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+
+export const numOf = (value: unknown, fallback = 0): number => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+};
+
+/** Micro-currency conversion (1 major unit = 1_000_000 micros; 1 minor cent = 10_000 micros). */
+export const microsFromMinor = (minor: number): number => Math.round(minor * 10_000);
+export const minorFromMicros = (micros: unknown): number => Math.round(numOf(micros, 0) / 10_000);
+export const minorFromDecimal = (value: unknown): number => Math.round(numOf(value, 0) * 100);
+
+export const parseIso = (value: unknown): DateTime.Utc | null => {
+  const s = strOf(value);
+  return s ? Option.getOrNull(DateTime.make(s)) : null;
+};
+
+/** Maps a distilled SDK or `PlatformHttp` error to `ManagementReads`. */
+export const toSdkReadError = (
+  error: unknown,
+  onTag?: (tag: string, error: unknown) => ManagementReads | undefined,
+): ManagementReads => {
+  const noAnswer = noAnswerOf(error);
+  if (noAnswer !== undefined) {
+    return NetworkUnavailable.make({ code: noAnswer.reason ?? "noAnswer", retryAfterMillis: null });
+  }
+  if (typeof error === "object" && error !== null && "_tag" in error) {
+    const tag = String((error as { readonly _tag: unknown })._tag);
+    const custom = onTag?.(tag, error);
+    if (custom !== undefined) return custom;
+    if (tag === "Unauthorized") return TokenRejected.make({});
+    if (tag === "Forbidden") return NetworkRefused.make({ code: "forbidden", kind: "permission" });
+    if (tag === "NotFound") return NetworkRefused.make({ code: "objectNotFound", kind: "other" });
+    if (tag === "TooManyRequests") {
+      return NetworkUnavailable.make({ code: "rate_limited", retryAfterMillis: null });
+    }
+    if (tag === "BadRequest" || tag === "UnprocessableEntity") {
+      return NetworkRefused.make({ code: tag.toLowerCase(), kind: "other" });
+    }
+    if (tag === "ServiceUnavailable" || tag === "InternalServerError" || tag === "GatewayTimeout") {
+      return NetworkUnavailable.make({ code: tag.toLowerCase(), retryAfterMillis: null });
+    }
+  }
+  return NetworkUnavailable.make({ code: "network_error", retryAfterMillis: null });
+};
+
+/** Maps a distilled SDK or `PlatformHttp` write error to `ManagementWrites`, flagging lost responses as `OutcomeUnknown`. */
+export const toSdkWriteError = (
+  error: unknown,
+  onTag?: (tag: string, error: unknown) => ManagementReads | undefined,
+): ManagementWrites => {
+  const noAnswer = noAnswerOf(error);
+  if (noAnswer !== undefined && noAnswer.sent === "lost") {
+    return OutcomeUnknown.make({});
+  }
+  return toSdkReadError(error, onTag);
+};
+
+/**
+ * Shared `NetworkAdapter` bridge (`find`, `setRunning`, `isRunning`, `read`)
+ * backed by an adapter's `NetworkManagementAdapter`.
+ */
+export const managementBridge = (
+  management: NetworkManagementAdapter,
+  options: { readonly insightsLevel: "account" | "campaign" | null },
+): Pick<NetworkAdapter, "find" | "setRunning" | "isRunning" | "read" | "management"> => ({
+  // No remote lookup by boost name: report Unknown so retries never double-create paid objects.
+  find: () => Effect.succeed({ _tag: "Unknown" } as const),
+
+  setRunning: (reach) =>
+    management.setCampaignStatus!({
+      networkAccountId: reach.networkAccountId,
+      token: reach.token,
+      campaignId: reach.objectId,
+      status: reach.running ? "active" : "paused",
+    }).pipe(Effect.asVoid),
+
+  isRunning: (reach) =>
+    management.getCampaign!({
+      networkAccountId: reach.networkAccountId,
+      token: reach.token,
+      campaignId: reach.objectId,
+    }).pipe(
+      Effect.map((c) =>
+        c === null
+          ? ({ _tag: "Unknown" } as const)
+          : ({ _tag: "Found", running: c.status === "active" } as const),
+      ),
+      Effect.orElseSucceed(() => ({ _tag: "Unknown" }) as const),
+    ),
+
+  read: (reach) =>
+    Effect.gen(function* () {
+      const list = yield* management.listCampaigns!(reach);
+      const campaigns: ReadonlyArray<Campaign> = list.items.map((c) => ({
+        campaignId: c.id,
+        name: c.name,
+        status: c.status === "active" ? "active" : c.status === "paused" ? "paused" : "other",
+      }));
+      if (options.insightsLevel === null) {
+        const snapshot: Snapshot = { campaigns, days: [], complete: true };
+        return snapshot;
+      }
+      const until = DateTime.formatIsoDateUtc(yield* DateTime.now);
+      const rows = yield* management.queryInsights!({
+        ...reach,
+        level: options.insightsLevel,
+        since: reach.since,
+        until,
+        breakdowns: [],
+        currency: "USD",
+      });
+      const days: ReadonlyArray<InsightDay> = rows.flatMap((r) =>
+        r.objectId === null || r.day === null
+          ? []
+          : [
+              {
+                objectId: r.objectId,
+                day: r.day,
+                spend: r.spend,
+                impressions: r.impressions,
+                reach: r.reach,
+                clicks: r.clicks,
+                results: r.results,
+              },
+            ],
+      );
+      const snapshot: Snapshot = { campaigns, days, complete: true };
+      return snapshot;
+    }),
+
+  management,
+});
