@@ -14,7 +14,6 @@ import {
 } from "#instrumentation.ts";
 import {
   forwardedHeader,
-  handleEmojiData,
   handlePulse,
   handleStudioAssets,
   proxyToApi,
@@ -221,14 +220,6 @@ const handleRequest = async (
   }
 
   if (req.method === "GET" || req.method === "HEAD") {
-    const emoji = handleEmojiData(pathname);
-
-    if (emoji !== null) {
-      await sendWebResponse(res, applySecurityHeaders(emoji, pathname, isProduction));
-
-      return;
-    }
-
     const studio = await handleStudioAssets(pathname);
 
     if (studio !== null) {

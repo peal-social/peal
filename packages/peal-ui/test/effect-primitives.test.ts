@@ -6,7 +6,6 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
-import { uiEmojiPicker } from "../src/effect/emoji-picker.ts";
 import { uiShortcutSheet } from "../src/effect/keyboard/shortcut-sheet.ts";
 import {
   uiAccordion,
@@ -777,56 +776,6 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         yield* play.click(codeBtn);
         yield* play.expect(Locator.testId("toolbar-action")).toHaveText("code");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
-  );
-
-  const EmojiMsg = UiSchema.TaggedEnum({
-    Pick: { emoji: Schema.String },
-    Query: { query: Schema.String },
-  });
-
-  const EmojiDemo = Html.component({
-    message: EmojiMsg,
-    model: Schema.Struct({ picked: Schema.String, query: Schema.String }),
-    name: "EmojiDemo",
-  }).make({
-    init: () => ({ picked: "", query: "" }),
-    update: {
-      Pick: ($, { emoji }) => $.evolve({ picked: emoji }),
-      Query: ($, { query }) => $.evolve({ query }),
-    },
-    view: (h, model) =>
-      h.div.children(
-        h.p.attr("data-testid", "emoji-picked").children(model.picked),
-        uiEmojiPicker(h, {
-          emptyText: "Nothing matched",
-          entries: [
-            { emoji: "🚀", keywords: ["launch", "ship"], label: "rocket" },
-            { emoji: "🎉", keywords: ["celebrate"], label: "party popper" },
-          ],
-          key: "demo-emoji",
-          onPick: (emoji) => EmojiMsg.Pick({ emoji }),
-          onQueryChange: (query) => EmojiMsg.Query({ query }),
-          placeholder: "Find emoji",
-          query: model.query,
-        }),
-      ),
-  });
-
-  it.effect("uiEmojiPicker filters by keyword and emits picked emoji", () =>
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(EmojiDemo, {});
-      const search = HtmlLocator.role("textbox", { name: "Find emoji" });
-
-      yield* play.type(search, "launch");
-      yield* play.expect(HtmlLocator.role("button", { name: "rocket" })).toExist();
-      yield* play.expect(HtmlLocator.role("button", { name: "party popper" })).toBeAbsent();
-
-      yield* play.click(HtmlLocator.role("button", { name: "rocket" }));
-      yield* play.expect(Locator.testId("emoji-picked")).toHaveText("🚀");
-
-      yield* play.type(search, "no-such-emoji");
-      yield* play.expect(Locator.text("Nothing matched")).toExist();
-    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
   const ChartDemo = Html.component({
