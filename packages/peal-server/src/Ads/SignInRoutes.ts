@@ -60,17 +60,36 @@ export const statusOf = (tag: string): number => {
 };
 
 /** A refusal as the browser reads it: its kind, and the reason or the time a refusal carries. */
-const refused = (failure: { readonly _tag: string }) =>
-  HttpServerResponse.json(
-    {
-      _tag: failure._tag,
-      ...("reason" in failure && typeof failure.reason === "string"
-        ? { reason: failure.reason }
-        : {}),
-      ...("until" in failure && typeof failure.until === "string" ? { until: failure.until } : {}),
-    },
-    { status: statusOf(failure._tag) },
-  ).pipe(Effect.orDie);
+const refused = (failure: { readonly _tag: string }, network?: string) => {
+  const status = statusOf(failure._tag);
+  const code = "code" in failure && typeof failure.code === "string" ? failure.code : null;
+  const reason = "reason" in failure && typeof failure.reason === "string" ? failure.reason : null;
+  const log =
+    status >= 500 || failure._tag === "SignInFailed"
+      ? Effect.logWarning("Ad sign-in route refused").pipe(
+          Effect.annotateLogs({
+            "ads.refusal_tag": failure._tag,
+            ...(network === undefined ? {} : { "peal.network": network }),
+            ...(code === null ? {} : { "ads.refusal_code": code }),
+            ...(reason === null ? {} : { "ads.refusal_reason": reason }),
+          }),
+        )
+      : Effect.void;
+  return log.pipe(
+    Effect.andThen(
+      HttpServerResponse.json(
+        {
+          _tag: failure._tag,
+          ...(reason === null ? {} : { reason }),
+          ...("until" in failure && typeof failure.until === "string"
+            ? { until: failure.until }
+            : {}),
+        },
+        { status },
+      ).pipe(Effect.orDie),
+    ),
+  );
+};
 
 /** A member's request: its network, its body, and its headers as the Domain Apis read them; any refusal answered as JSON. */
 const asMember = <A, R>(
@@ -84,13 +103,14 @@ const asMember = <A, R>(
 ) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
-    const network = yield* Schema.decodeUnknownEffect(Network)(
-      (yield* HttpRouter.params)["network"],
-    );
+    const rawNetwork = (yield* HttpRouter.params)["network"];
+    const network = yield* Schema.decodeUnknownEffect(Network)(rawNetwork);
     const body = read === null ? null : yield* Schema.decodeEffect(read)(yield* request.json);
     const signIn = yield* AdsSignIn;
-    const answer = yield* act(signIn, atSurface("api", request.headers), network, body);
-    return yield* HttpServerResponse.json(answer).pipe(Effect.orDie);
+    return yield* act(signIn, atSurface("api", request.headers), network, body).pipe(
+      Effect.flatMap((answer) => HttpServerResponse.json(answer).pipe(Effect.orDie)),
+      Effect.catch((failure) => refused(failure, network)),
+    );
   }).pipe(Effect.catch((failure) => refused(failure)));
 
 /**

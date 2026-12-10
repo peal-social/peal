@@ -5,6 +5,7 @@ import type { Network as NetworkType } from "peal-domain-ads/Network";
 import type { RouteRefused } from "#api/server-route.ts";
 import { callRoute } from "#api/server-route.ts";
 import { BrowserStorage } from "#browser/storage.ts";
+import type { Translator } from "#i18n/translator.ts";
 import type { AdsError } from "./errors.ts";
 
 // Pending ad network sign-in remembered in sessionStorage between redirecting
@@ -176,6 +177,27 @@ export const signInErrorOf = (refused: RouteRefused): AdsError => {
 
     default: {
       return { key: "unknown" };
+    }
+  }
+};
+
+/** Formats an ad sign-in route refusal into localized copy, supplying required ICU arguments. */
+export const formatAdSignInError = (tr: Translator, refused: RouteRefused): string => {
+  const err = signInErrorOf(refused);
+
+  switch (err.key) {
+    case "signInFailed": {
+      return tr.t("Ads.errors.signInFailed", { reason: err.reason });
+    }
+
+    case "networkUnavailable": {
+      return tr.t("Ads.errors.networkUnavailable", { seconds: 0, wait: "other" });
+    }
+
+    default: {
+      return tr.has(`Ads.errors.${err.key}`)
+        ? tr.t(`Ads.errors.${err.key}`)
+        : tr.t("Ads.errors.unknown");
     }
   }
 };
