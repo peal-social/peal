@@ -1,4 +1,5 @@
-import { Config, Effect, Option, Schema } from "effect";
+import { Config, Effect, Option, Result, Schema } from "effect";
+import * as NetAddress from "effect/net/NetAddress";
 import { relayPrefix } from "./relay-prefix.ts";
 
 /** Where PostHog's EU Cloud takes events, as the server's default. */
@@ -222,57 +223,7 @@ const copied = (request: Request, names: readonly string[]): Headers => {
   return headers;
 };
 
-const ipv4Octet = /^(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])$/u;
-const ipv6Group = /^[0-9a-f]{1,4}$/iu;
-
-const isIpv4 = (value: string): boolean => {
-  const parts = value.split(".");
-
-  return parts.length === 4 && parts.every((part) => ipv4Octet.test(part));
-};
-
-const isIpv6 = (value: string): boolean => {
-  if (!value.includes(":")) {
-    return false;
-  }
-
-  const halves = value.split("::");
-
-  if (halves.length > 2) {
-    return false;
-  }
-
-  const expand = (segment: string, allowIpv4Tail: boolean): number | null => {
-    if (segment === "") {
-      return 0;
-    }
-
-    const parts = segment.split(":");
-
-    if (allowIpv4Tail && parts.at(-1)?.includes(".")) {
-      const tail = parts.pop();
-
-      if (tail === undefined || !isIpv4(tail)) {
-        return null;
-      }
-
-      return parts.every((part) => ipv6Group.test(part)) ? parts.length + 2 : null;
-    }
-
-    return parts.every((part) => ipv6Group.test(part)) ? parts.length : null;
-  };
-
-  if (halves.length === 1) {
-    return expand(halves[0] ?? "", true) === 8;
-  }
-
-  const left = expand(halves[0] ?? "", false);
-  const right = expand(halves[1] ?? "", true);
-
-  return left !== null && right !== null && left + right < 8;
-};
-
-const isIpAddress = (value: string): boolean => isIpv4(value) || isIpv6(value);
+const isIpAddress = (value: string): boolean => Result.isSuccess(NetAddress.ipFromString(value));
 
 /**
  * The visitor's address: the first value of the first of `names` that the
