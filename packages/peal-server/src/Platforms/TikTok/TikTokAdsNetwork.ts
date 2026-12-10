@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as TikTokCredentials from "@distilled.cloud/tiktok-business/Credentials";
 import { Retry as TikTokRetry } from "@distilled.cloud/tiktok-business/Retry";
 import * as TikTokBusiness from "@distilled.cloud/tiktok-business/tiktok-business";
@@ -240,8 +240,7 @@ const todayStr = (): string => new Date().toISOString().slice(0, 10);
 const daysAgoStr = (days: number): string =>
   new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
-const nextRequestId = (prefix: string): string =>
-  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+const nextRequestId = (prefix: string): string => `${prefix}_${randomUUID()}`;
 
 const parseUtc = (value: unknown): DateTime.Utc | null => {
   const s = strOf(value);
@@ -1472,7 +1471,8 @@ export const makeTikTokAdsAdapter = (
         return { objectId: a.id };
       }),
 
-    find: () => Effect.succeed({ _tag: "Absent" } as const),
+    // No remote lookup by boost name yet: report Unknown so retries never double-create paid objects.
+    find: () => Effect.succeed({ _tag: "Unknown" } as const),
 
     setRunning: (reach) =>
       management.setCampaignStatus!({

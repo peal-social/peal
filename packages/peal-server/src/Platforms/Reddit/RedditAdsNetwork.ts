@@ -1089,7 +1089,8 @@ export const makeRedditAdsAdapter = (
         return { objectId: a.id };
       }),
 
-    find: () => Effect.succeed({ _tag: "Absent" } as const),
+    // No remote lookup by boost name yet: report Unknown so retries never double-create paid objects.
+    find: () => Effect.succeed({ _tag: "Unknown" } as const),
 
     setRunning: (reach) =>
       management.setCampaignStatus!({
