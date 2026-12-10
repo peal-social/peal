@@ -17,7 +17,6 @@ import {
   Sparkles,
 } from "lucide";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
-import { uiEmojiPicker } from "peal-ui/effect/emoji-picker";
 import {
   emptyAdsIllustration,
   emptyAnalyticsIllustration,
@@ -674,18 +673,14 @@ const DataDisplayMsg = UiSchema.TaggedEnum({
   ClearedSelection: {},
   ClosedRole: {},
   OpenedRole: {},
-  PickedEmoji: { emoji: Schema.String },
   RemovedChip: {},
   ToggledDigest: { checked: Schema.Boolean },
-  TypedEmojiQuery: { query: Schema.String },
 });
 
 const DataDisplayModel = Schema.Struct({
   chipVisible: Schema.Boolean,
   digest: Schema.Boolean,
-  emojiQuery: Schema.String,
   fullName: Schema.String,
-  lastEmoji: Schema.String,
   role: Schema.String,
   roleOpen: Schema.Boolean,
   selectedCount: Schema.Number,
@@ -702,9 +697,7 @@ export const DataDisplayWorkbench = Html.component({
   init: () => ({
     chipVisible: true,
     digest: true,
-    emojiQuery: "",
     fullName: "Alex Mercer",
-    lastEmoji: "🚀",
     role: "editor",
     roleOpen: false,
     selectedCount: 2,
@@ -715,10 +708,8 @@ export const DataDisplayWorkbench = Html.component({
     ClearedSelection: ($) => $.evolve({ selectedCount: 0 }),
     ClosedRole: ($) => $.evolve({ roleOpen: false }),
     OpenedRole: ($) => $.evolve({ roleOpen: true }),
-    PickedEmoji: ($, { emoji }) => $.evolve({ lastEmoji: emoji }),
     RemovedChip: ($) => $.evolve({ chipVisible: false }),
     ToggledDigest: ($, { checked }) => $.evolve({ digest: checked }),
-    TypedEmojiQuery: ($, { query }) => $.evolve({ emojiQuery: query }),
   },
   view: (h, model) => {
     const mode = h.props.section ?? "all";
@@ -1091,34 +1082,18 @@ export const DataDisplayWorkbench = Html.component({
                 ),
               ),
             ),
-            h.div.class("flex flex-col gap-2").children(
-              uiEmojiPicker(h, {
-                entries: [
-                  { emoji: "🚀", keywords: ["launch"], label: "rocket" },
-                  { emoji: "✨", keywords: ["sparkle"], label: "sparkles" },
-                  { emoji: "📅", keywords: ["schedule"], label: "calendar" },
-                  { emoji: "📣", keywords: ["announce"], label: "megaphone" },
-                  { emoji: "✅", keywords: ["done"], label: "check mark" },
-                  { emoji: "🎯", keywords: ["goal"], label: "target" },
-                  { emoji: "🔥", keywords: ["hot"], label: "fire" },
-                  { emoji: "💡", keywords: ["idea"], label: "light bulb" },
-                ],
-                key: "wb-emoji",
-                onPick: (emoji) => DataDisplayMsg.PickedEmoji({ emoji }),
-                onQueryChange: (query) => DataDisplayMsg.TypedEmojiQuery({ query }),
-                query: model.emojiQuery,
-              }),
-              uiScrollArea(
-                h,
-                { className: "hairline h-20 rounded-lg bg-card p-2", key: "wb-scroll" },
-                h.p
-                  .class("text-ui-xs text-ink-tertiary")
-                  .children(`Selected emoji: ${model.lastEmoji}`),
-                h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 2"),
-                h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 3"),
-                h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 4"),
+            h.div
+              .class("flex flex-col gap-2")
+              .children(
+                uiScrollArea(
+                  h,
+                  { className: "hairline h-20 rounded-lg bg-card p-2", key: "wb-scroll" },
+                  h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 1"),
+                  h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 2"),
+                  h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 3"),
+                  h.p.class("text-ui-xs text-ink-tertiary").children("Scrollable area line 4"),
+                ),
               ),
-            ),
           ),
           uiSelectionBar(h, {
             actions: h.div

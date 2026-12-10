@@ -459,7 +459,6 @@
     "packages/peal-web/test/channels/pending-connection.test.ts": 41,
     "packages/peal-web/test/connect-link/pending-link.test.ts": 28,
     "packages/peal-web/test/connect-link/return-address.test.ts": 28,
-    "packages/peal-web/test/emoji/emoji-data.test.ts": 21,
     "packages/peal-web/test/errors/report.test.ts": 21,
     "packages/peal-web/test/errors/reporter.test.ts": 13,
     "packages/peal-web/test/follow-ups/offer.test.ts": 35,

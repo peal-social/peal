@@ -1,10 +1,5 @@
-import { Effect, Option, Schema } from "effect";
-import enData from "emojibase-data/en/data.json" with { type: "json" };
-import enMessages from "emojibase-data/en/messages.json" with { type: "json" };
-import frData from "emojibase-data/fr/data.json" with { type: "json" };
-import frMessages from "emojibase-data/fr/messages.json" with { type: "json" };
+import { Effect } from "effect";
 import { serverUrl } from "#api/server-url.ts";
-import { emojiFiles } from "#emoji/emoji-data.ts";
 import { relayToPostHog, relayed } from "#measurement/relay.ts";
 import { relayedFileOf, relayedTypeOf } from "#studio/asset-relay.ts";
 
@@ -43,39 +38,6 @@ export const servedByApi = (pathname: string): boolean =>
   discoveryDocuments.some(
     (document) => pathname === document || pathname.startsWith(`${document}/`),
   );
-
-// Emoji data served from emojibase-data on the app's own origin.
-const emojiServed = {
-  en: { "data.json": enData, "messages.json": enMessages },
-  fr: { "data.json": frData, "messages.json": frMessages },
-} as const;
-
-const EmojiParamsSchema = Schema.Struct({
-  file: Schema.Literals(emojiFiles),
-  locale: Schema.Literals(["en", "fr"]),
-});
-
-export const handleEmojiData = (pathname: string): Response | null => {
-  if (!pathname.startsWith("/emoji-data/")) {
-    return null;
-  }
-
-  const parts = pathname.slice("/emoji-data/".length).split("/");
-
-  if (parts.length !== 2) {
-    return new Response(null, { status: 404 });
-  }
-
-  const [locale, file] = parts;
-
-  return Option.match(Schema.decodeUnknownOption(EmojiParamsSchema)({ file, locale }), {
-    onNone: () => new Response(null, { status: 404 }),
-    onSome: (valid) =>
-      Response.json(emojiServed[valid.locale][valid.file], {
-        headers: { "Cache-Control": "public, max-age=31536000, immutable" },
-      }),
-  });
-};
 
 // Studio asset relay.
 const studioMaxBytes = 12 * 1024 * 1024;
