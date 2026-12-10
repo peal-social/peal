@@ -405,7 +405,6 @@
     "packages/peal-ui/test/measurement-sanitize.test.ts": 15,
     "packages/peal-ui/test/measurement-settings.test.ts": 19,
     "packages/peal-ui/test/measurement-start.test.ts": 31,
-    "packages/peal-ui/test/pixel-flow.test.ts": 38,
     "packages/peal-ui/test/pixel-glow.test.ts": 24,
     "packages/peal-ui/test/site-navigation.test.ts": 102,
     "packages/peal-ui/test/site-stars.test.ts": 19,
