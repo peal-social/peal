@@ -972,9 +972,7 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         .expect(Locator.attr("data-slot", "toast"))
         .toHaveAttribute("data-ending-style", "");
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)),
-      ),
+      Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
       Effect.scoped,
     ),
   );
