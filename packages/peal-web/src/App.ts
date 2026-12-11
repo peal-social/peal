@@ -50,6 +50,7 @@ import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-pers
 import { LoadAgentPanelCommand, SaveAgentPanelCommand } from "#browser/storage-commands.ts";
 import { connectPlatformOf, platformNameOf } from "#channels/connect-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { asksConsent } from "#measurement/asks.ts";
 import {
   browserPrivacySignals,
@@ -122,7 +123,8 @@ import {
   PartnerSettingsPage,
   SecuritySettingsPage,
 } from "#pages/settings/security.ts";
-import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
+import { setupFrame, workspaceFrame } from "#pages/shell.ts";
+import { notFoundPage, signedOutFrame, signedOutSignIn } from "#pages/signed-out.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { shortPostCode } from "#posts/post-code.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
@@ -2040,6 +2042,28 @@ const AppMsg = UiSchema.TaggedEnum({
   Navigated: { route: AppRoute },
 });
 
+// The session could not be read: the page says so, and Try again reads it again.
+const sessionFailedPage = (
+  h: Html.H<typeof AppMsg.Type>,
+  options: { readonly locale: "en" | "fr"; readonly path: string; readonly tr: Translator },
+) =>
+  signedOutFrame(
+    h,
+    { locale: options.locale, path: options.path, title: options.tr.t("Metadata.title") },
+    h.div.class("flex flex-col gap-6").children(
+      uiAlert(h, {
+        description: options.tr.t("Refusals.unknown"),
+        variant: "destructive",
+      }),
+      uiButton(h, {
+        className: "w-full",
+        onPress: AppMsg.ClickedRetrySession(),
+        size: "xl",
+        variant: "secondary",
+      }).children(options.tr.t("ChannelsPage.retry")),
+    ),
+  );
+
 const retrySessionCmd = Command.make("App/RetrySession", {}, () =>
   CurrentSessionQuery.invalidate({}),
 );
@@ -2602,45 +2626,18 @@ export const App = Html.component({
 
         case "AdminNotFound":
         case "NotFound": {
-          return plainFrame(
-            h,
-            { locale, path: "/", title: tr.t("NotFoundPage.title") },
-            h.div
-              .class("flex flex-col gap-4")
-              .children(
-                h.p
-                  .class("text-sm text-muted-foreground")
-                  .children(tr.t("NotFoundPage.description")),
-                uiLinkButton(h, { href: localizePath("/", locale) }).children(
-                  tr.t("NotFoundPage.home"),
-                ),
-              ),
-          );
+          return notFoundPage(h, { locale, path: "/", tr });
         }
 
         // Root & setup
         case "Home":
         case "CreateWorkspace": {
           if (sessionFailed) {
-            return plainFrame(
-              h,
-              {
-                locale,
-                path: route._tag === "CreateWorkspace" ? "/create" : "/",
-                title: tr.t("Metadata.title"),
-              },
-              h.div.class("flex flex-col gap-4").children(
-                uiAlert(h, {
-                  description: tr.t("Refusals.unknown"),
-                  variant: "destructive",
-                }),
-                uiButton(h, {
-                  onPress: AppMsg.ClickedRetrySession(),
-                  size: "sm",
-                  variant: "outline",
-                }).children(tr.t("ChannelsPage.retry")),
-              ),
-            );
+            return sessionFailedPage(h, {
+              locale,
+              path: route._tag === "CreateWorkspace" ? "/create" : "/",
+              tr,
+            });
           }
 
           if (user === null) {
@@ -2709,39 +2706,17 @@ export const App = Html.component({
 
         default: {
           if (sessionFailed) {
-            return plainFrame(
-              h,
-              { locale, path: AppRoute.print(route), title: tr.t("Metadata.title") },
-              h.div.class("flex flex-col gap-4").children(
-                uiAlert(h, {
-                  description: tr.t("Refusals.unknown"),
-                  variant: "destructive",
-                }),
-                uiButton(h, {
-                  onPress: AppMsg.ClickedRetrySession(),
-                  size: "sm",
-                  variant: "outline",
-                }).children(tr.t("ChannelsPage.retry")),
-              ),
-            );
+            return sessionFailedPage(h, { locale, path: AppRoute.print(route), tr });
           }
 
           if (user === null || wsId === null) {
             const returnTo = AppRoute.print(route);
             const loginHref = localizePath(`/login?next=${encodeURIComponent(returnTo)}`, locale);
 
-            return plainFrame(
+            return signedOutFrame(
               h,
               { locale, path: returnTo, title: tr.t("SignInPage.title") },
-              h.div.class("flex flex-col gap-4").children(
-                uiAlert(h, {
-                  description: tr.t("OAuth.signedOut"),
-                  variant: "destructive",
-                }),
-                uiLinkButton(h, { className: "w-full", href: loginHref }).children(
-                  tr.t("SignInPage.submit"),
-                ),
-              ),
+              signedOutSignIn(h, { href: loginHref, text: tr.t("OAuth.signedOut"), tr }),
             );
           }
 

@@ -83,6 +83,7 @@ describe("a post waiting within a window", () => {
     socialAccountIds: [],
     tagIds: [],
     queueId: null,
+    firstLine: null,
   });
   const range = { from: Option.some(at("2026-11-20T09:00:00Z")), to: at("2026-11-20T10:00:00Z") };
 

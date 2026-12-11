@@ -203,6 +203,7 @@
   --radius-highlight: var(--radius-highlight);
   --radius-overlay: var(--radius-overlay);
   --radius-composer: var(--radius-composer);
+  --radius-prompt: var(--radius-prompt);
   --radius-segmented: var(--radius-segmented);
 }
 
@@ -713,7 +714,10 @@
    ring in the focus colour. Only the active row draws it, so the row with the
    ring is always the row x and o act on, even when the pointer has made
    another row active while focus stayed behind; a selected row takes the brand tint and a lighter brand
-   ring, and the cursor's ring over it. In forced colours the cursor keeps a
+   ring, and the cursor's ring over it. A row that is a link (the inbox's
+   threads) takes keyboard focus itself, so it is always active: it draws the
+   cursor's ring while it has keyboard focus, and never from the
+   keyboard's modality alone (:not(a)), or every link row would ring. In forced colours the cursor keeps a
    system-coloured outline, as box-shadows are dropped there. The row's
    checkbox is revealed here too. */
 @utility list-row {
@@ -748,7 +752,7 @@
   }
 
   &[data-active="true"]:focus-visible::before,
-  [data-modality="keyboard"] &[data-active="true"]::before {
+  [data-modality="keyboard"] &[data-active="true"]:not(a)::before {
     background-color: var(--workspace-row-fill);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
     outline: 1px solid transparent;
@@ -763,7 +767,7 @@
   }
 
   &[data-selected="true"][data-active="true"]:focus-visible::before,
-  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]::before {
+  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]:not(a)::before {
     background-color: var(--brand-tint);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
   }
@@ -1094,6 +1098,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="copy-button"],
   [data-slot="quick-action"],
   [data-slot="property-button"],
+  [data-slot="calendar-event"],
   [data-slot="accordion-trigger"] {
     min-height: 2.75rem;
   }
@@ -1122,6 +1127,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-toggle"],
   [data-slot="data-group-create"],
   [data-slot="filter-chip-remove"],
+  [data-slot="calendar-day-open"],
+  [data-slot="calendar-new-post"],
   [data-slot="command-back"] {
     position: relative;
   }
@@ -1133,6 +1140,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-toggle"]::after,
   [data-slot="data-group-create"]::after,
   [data-slot="filter-chip-remove"]::after,
+  [data-slot="calendar-day-open"]::after,
+  [data-slot="calendar-new-post"]::after,
   [data-slot="command-back"]::after,
   [data-slot="shortcut-sheet-close"]::after {
     /* A 44px hit area centred on the control, whatever its size (DESIGN.md,
@@ -1146,6 +1155,16 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     width: max(100%, 2.75rem);
     height: max(100%, 2.75rem);
     translate: -50% -50%;
+  }
+
+  /* A calendar day's number and new-post link take the 44px hit area, which
+     reaches 12px under their 20px line, over the top of the day's first
+     event: the events and the "+N" button sit above it, so a tap on them
+     opens them. */
+  [data-slot="calendar-day-events"],
+  [data-slot="calendar-day-more"] {
+    position: relative;
+    z-index: 1;
   }
 
   /* A group header's chevron and "+" sit centred in the 36px header: their

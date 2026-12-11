@@ -36,6 +36,7 @@ const row = (changes: Partial<PostRow> = {}): PostRow => ({
   socialAccountIds: [],
   tagIds: [],
   queueId: null,
+  firstLine: null,
   ...changes,
 });
 

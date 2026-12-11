@@ -36,6 +36,8 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
+    /** The title is an identifier (an ID, a short code): Geist Mono at weight `450`. */
+    readonly titleMono?: boolean;
     /** The range line's parts: text, with each end's ISO date. */
     readonly range?: readonly WidgetRangePart[];
     /** The widget's selects (period, channel). */
@@ -64,7 +66,10 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
           h.h2
             .attr("data-slot", "widget-title")
             .class(
-              "col-start-1 row-start-1 flex min-h-7 min-w-0 items-center pe-1 text-ui font-medium text-foreground",
+              cx(
+                "col-start-1 row-start-1 flex min-h-7 min-w-0 items-center pe-1 text-ui text-foreground",
+                options.titleMono === true ? "font-mono font-normal" : "font-medium",
+              ),
             )
             .children(h.span.class("truncate").children(options.title)),
           options.range !== undefined &&

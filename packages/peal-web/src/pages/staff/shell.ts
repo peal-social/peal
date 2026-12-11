@@ -161,10 +161,9 @@ export const staffShell = <Msg, R = never>(
                 ),
               h.main
                 .attr("data-slot", "workspace-main")
-                .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6")
-                .children(
-                  h.div.class("mx-auto flex max-w-4xl flex-col gap-4").children(...children),
-                ),
+                // The page lays out its own view bar and column (`staffPage`).
+                .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto")
+                .children(...children),
             ),
         ),
     );

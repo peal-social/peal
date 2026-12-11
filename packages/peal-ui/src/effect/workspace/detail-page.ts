@@ -136,10 +136,100 @@ export const uiPropertyValue = <Msg>(h: Html.H<Msg>, text: string) =>
   h.span.class("min-w-0 truncate").children(text);
 
 /**
+ * A comment as a row (DESIGN.md, Detail pages, Comments): an `18px` avatar,
+ * the author (`small` 500) and the time (`mini` 450, `--ink-muted`, a `time`
+ * element) on one line `8px` apart, then any metadata pills (`20px`, `mini`
+ * 500); the text (`small` 450 on the copy line) `4px` below, indented to the
+ * name (`26px`), then `body` (replies, notices) and the actions: `24px`
+ * ghost pills (size `2xs`, `--ink-tertiary` until the pointer is on one),
+ * always shown, so every row keeps the same rhythm and a touch or the
+ * keyboard finds them where the pointer does. The comment being answered
+ * (`targeted`) takes the `--control-pressed` fill. The row's corners and fill
+ * reach `8px` past the column on each side, so its text keeps the column's
+ * edge.
+ */
+export const uiCommentRow = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly rowKey: string;
+    readonly author: string;
+    /** The `18px` avatar (`uiAvatar` size `xs`), decoration beside the name. */
+    readonly avatar: View.Input<Msg, R>;
+    readonly time?: { readonly dateTime: string; readonly label: string };
+    /** Pills after the time: a state ("Waiting", "Answered"), a rating. */
+    readonly meta?: View.Input<Msg, R>;
+    readonly text: string;
+    /** Under the text: what was sent back, notices, links. */
+    readonly body?: View.Input<Msg, R>;
+    readonly actions?: View.Input<Msg, R>;
+    /** The actions group's name for assistive tech: "Actions on Ada's comment". */
+    readonly actionsLabel?: string;
+    /** The comment being answered: the `--control-pressed` fill. */
+    readonly targeted?: boolean;
+    readonly element?: "div" | "li";
+    readonly className?: string;
+  },
+) =>
+  (options.element === "li" ? h.li : h.div)
+    .key(options.rowKey)
+    .attrs({
+      "data-slot": "comment-row",
+      "data-targeted": options.targeted === true ? "true" : "false",
+    })
+    .class(
+      cx(
+        "-mx-2 flex min-w-0 flex-col gap-1 rounded-highlight px-2 py-1.5 transition-colors duration-(--speed-control-fade) ease-control motion-reduce:transition-none",
+        options.targeted === true && "bg-control-pressed",
+        options.className,
+      ),
+    )
+    .children(
+      h.div
+        .class("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1")
+        .children(
+          options.avatar,
+          h.span
+            .attr("data-slot", "comment-author")
+            .class("min-w-0 truncate text-ui font-medium text-foreground")
+            .children(options.author),
+          options.time !== undefined &&
+            h.time
+              .attr("datetime", options.time.dateTime)
+              .class("shrink-0 text-ui-xs font-normal text-ink-muted tabular-nums")
+              .children(options.time.label),
+          options.meta,
+        ),
+      h.p
+        .attr("data-slot", "comment-text")
+        .class(
+          "ps-6.5 text-ui font-normal leading-copy break-words whitespace-pre-wrap text-foreground",
+        )
+        .children(options.text),
+      options.body !== undefined &&
+        h.div.class("flex flex-col gap-2 ps-6.5").children(options.body),
+      options.actions !== undefined &&
+        h.div
+          .attrs({
+            ...(options.actionsLabel === undefined ? {} : { "aria-label": options.actionsLabel }),
+            "data-slot": "comment-actions",
+            role: "group",
+          })
+          .class("flex flex-wrap items-center gap-1 ps-6.5")
+          .children(options.actions),
+    );
+
+/**
  * The comment composer at the end of a detail page's comments: a card with
  * `12px` corners, a `1px` `--input` border and `--shadow-panel`, holding a
  * borderless textarea and, at its bottom end, a `28px` send icon button,
  * `brand` once there is text. ⌘Enter (Ctrl+Enter) sends from the textarea.
+ *
+ * With `showLabel` the field's label is drawn above the text (`mini` 500,
+ * `--ink-muted`), instead of being its placeholder; `meter` puts a count at
+ * the card's bottom start ("22 / 500", said in full to assistive tech), in
+ * `--destructive-text` with what is too many once `over`; `notes` are `mini`
+ * lines in `--ink-muted` under the card, which describe the field. `blocked`
+ * holds sending back for a reason besides an empty field.
  */
 export const uiCommentComposer = <Msg>(
   h: Html.H<Msg>,
@@ -148,46 +238,118 @@ export const uiCommentComposer = <Msg>(
     readonly label: string;
     readonly sendLabel: string;
     readonly busy?: boolean;
+    readonly blocked?: boolean;
+    /** The field's `id`: needed for `showLabel`, `meter` and `notes`. */
+    readonly id?: string;
+    readonly showLabel?: boolean;
+    readonly invalid?: boolean;
+    readonly meter?: {
+      /** What shows: "22 / 500". */
+      readonly text: string;
+      /** What assistive tech hears: "22 of 500 characters". */
+      readonly fullText: string;
+      /** Over the limit: "3 too many". */
+      readonly over?: string;
+    };
+    readonly notes?: readonly string[];
     readonly onUpdate: (value: string) => Msg;
     readonly onSubmit: Msg;
   },
 ) => {
   const empty = options.value.trim() === "";
-  const disabled = empty || options.busy === true;
+  const disabled = empty || options.busy === true || options.blocked === true;
+  const id = options.id;
+  const notes = options.notes ?? [];
+  const meterId = id === undefined ? undefined : `${id}-meter`;
+  const noteId = (index: number) => (id === undefined ? undefined : `${id}-note-${String(index)}`);
+  const describedBy = [
+    ...notes.map((_, index) => noteId(index)),
+    options.meter === undefined ? undefined : meterId,
+  ].filter((each): each is string => each !== undefined);
+  const showLabel = options.showLabel === true && id !== undefined;
+  const over = options.meter?.over;
 
-  return h.form
+  const field = uiTextarea(h, {
+    ...(showLabel ? {} : { ariaLabel: options.label, placeholder: options.label }),
+    ...(id === undefined ? {} : { id }),
+    ...(options.invalid === true ? { invalid: true } : {}),
+    onUpdate: options.onUpdate,
+    rows: 2,
+    value: options.value,
+    variant: "plain",
+    className: "min-h-11 resize-none text-regular leading-[25.5px] font-[400]",
+  })
+    .attrs({
+      "aria-keyshortcuts": "Meta+Enter Control+Enter",
+      ...(describedBy.length === 0 ? {} : { "aria-describedby": describedBy.join(" ") }),
+    })
+    .on(
+      "keydown",
+      ({ composing, ctrl, key, meta }) =>
+        key === "Enter" && (meta || ctrl) && !composing && !disabled ? options.onSubmit : undefined,
+      { preventDefault: true },
+    );
+
+  const card = h.form
     .attr("data-slot", "comment-composer")
     .on("submit", () => options.onSubmit, { preventDefault: true })
     .class(
       "flex flex-col gap-2 rounded-xl border border-input bg-card px-4 pt-3 pb-2.5 shadow-panel transition-[border-color] duration-(--speed-control-fade) ease-control focus-within:border-input-hover",
     )
     .children(
-      uiTextarea(h, {
-        ariaLabel: options.label,
-        onUpdate: options.onUpdate,
-        placeholder: options.label,
-        rows: 2,
-        value: options.value,
-        variant: "plain",
-        className: "min-h-11 resize-none text-regular leading-[25.5px] font-[400]",
-      })
-        .attr("aria-keyshortcuts", "Meta+Enter Control+Enter")
-        .on(
-          "keydown",
-          ({ composing, ctrl, key, meta }) =>
-            key === "Enter" && (meta || ctrl) && !composing && !disabled
-              ? options.onSubmit
-              : undefined,
-          { preventDefault: true },
+      showLabel &&
+        h.label
+          .attrs({ "data-slot": "comment-composer-label", for: id ?? "" })
+          .class("text-ui-xs font-medium text-ink-muted")
+          .children(options.label),
+      field,
+      h.div.class("flex items-center gap-2").children(
+        options.meter !== undefined &&
+          h.span
+            .attrs({
+              "data-slot": "comment-composer-meter",
+              ...(meterId === undefined ? {} : { id: meterId }),
+            })
+            .class(
+              cx(
+                "min-w-0 text-ui-xs tabular-nums",
+                over === undefined
+                  ? "font-normal text-ink-muted"
+                  : "font-medium text-destructive-text",
+              ),
+            )
+            .children(
+              h.span.attr("aria-hidden", "true").children(options.meter.text),
+              h.span.class("sr-only").children(options.meter.fullText),
+              over !== undefined && ` · ${over}`,
+            ),
+        h.span.class("ml-auto inline-flex").children(
+          uiButton(h, {
+            ariaLabel: options.sendLabel,
+            disabled,
+            size: "icon-sm",
+            type: "submit",
+            variant: empty ? "ghost" : "brand",
+          }).children(icon(h, ArrowUp, "size-3.5")),
         ),
-      h.div.class("flex items-center justify-end").children(
-        uiButton(h, {
-          ariaLabel: options.sendLabel,
-          disabled,
-          size: "icon-sm",
-          type: "submit",
-          variant: empty ? "ghost" : "brand",
-        }).children(icon(h, ArrowUp, "size-3.5")),
       ),
     );
+
+  return notes.length === 0
+    ? card
+    : h.div.class("flex flex-col gap-2").children(
+        card,
+        ...notes.map((note, index) => {
+          const noteElementId = noteId(index);
+
+          return h.p
+            .key(`note-${String(index)}`)
+            .attrs({
+              "data-slot": "comment-composer-note",
+              ...(noteElementId === undefined ? {} : { id: noteElementId }),
+            })
+            .class("text-ui-xs font-normal leading-copy text-ink-muted")
+            .children(note);
+        }),
+      );
 };

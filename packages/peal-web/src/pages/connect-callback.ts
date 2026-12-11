@@ -1,6 +1,6 @@
 import { Effect, Redacted, Schema } from "effect";
 import { Command, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import {
   uiAlert,
   uiBadge,
@@ -21,7 +21,7 @@ import { ConnectOptionSchema } from "#channels/connect-api.ts";
 import { frameOf, isCallbackPage } from "#connect-link/frame.ts";
 import { PendingBrandSchema } from "#connect-link/pending-link.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { plainFrame } from "#pages/shell.ts";
+import { SignedOutHeading, signedOutFrame, signedOutText } from "#pages/signed-out.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
@@ -46,6 +46,8 @@ const redirectToHandoffUrlCmd = Command.make(
       loadAnew(url);
     }),
 );
+
+const focusHeading = HtmlCommand.focus(SignedOutHeading, (found) => found).pipe(Command.asNoop);
 
 const PlatformCallbackMsg = UiSchema.TaggedEnum({
   ChoiceLoaded: {
@@ -198,6 +200,7 @@ export const PlatformConnectCallbackPage = Html.component({
           localizedRouteOf(AppRoute.WorkspaceChannels({ params: { workspaceId } }), $.props.locale),
         ).pipe(Command.asNoop),
       ),
+    // The page gives way to its status: focus goes to its heading.
     Failed: ($, { brand, hosted, message, workspaceId }) =>
       $.evolve({
         brand: brand ?? $.model.brand,
@@ -205,7 +208,7 @@ export const PlatformConnectCallbackPage = Html.component({
         hosted: hosted || $.model.hosted,
         phase: "failed" as const,
         workspaceId: workspaceId ?? $.model.workspaceId,
-      }),
+      }).run(focusHeading),
     HandoffChoiceLoaded: ($, { brand, options, selection }) =>
       $.evolve({
         brand: brand ?? $.model.brand,
@@ -312,7 +315,7 @@ export const PlatformConnectCallbackPage = Html.component({
     const frameBrand = model.brand !== null ? { brand: model.brand } : {};
 
     if (model.phase === "completing") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -322,18 +325,16 @@ export const PlatformConnectCallbackPage = Html.component({
           title: tr.t("ConnectCallbackPage.title"),
         },
         h.div
-          .class("flex flex-col gap-3")
+          .class("flex flex-col gap-4")
           .children(
-            h.p
-              .class("text-sm text-muted-foreground")
-              .children(tr.t("ConnectCallbackPage.connecting")),
-            uiSkeleton(h, "h-12 w-full"),
+            signedOutText(h, tr.t("ConnectCallbackPage.connecting")),
+            uiSkeleton(h, "h-11 w-full rounded-card"),
           ),
       );
     }
 
     if (model.phase === "failed") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -343,14 +344,19 @@ export const PlatformConnectCallbackPage = Html.component({
             ? tr.t("ConnectLink.failedTitle")
             : tr.t("ConnectCallbackPage.failedTitle"),
         },
-        h.div.class("flex flex-col gap-4").children(
+        h.div.class("flex flex-col gap-6").children(
           model.error !== null &&
             uiAlert(h, {
               description: model.error,
               variant: "destructive",
             }),
           !isHostedFrame &&
-            uiLinkButton(h, { href: backHref, variant: "outline" }).children(backLabel),
+            uiLinkButton(h, {
+              className: "w-full",
+              href: backHref,
+              size: "xl",
+              variant: "secondary",
+            }).children(backLabel),
         ),
       );
     }
@@ -358,7 +364,7 @@ export const PlatformConnectCallbackPage = Html.component({
     const platformParam = h.props.platform === "wordpress-com" ? "wordpressCom" : h.props.platform;
     const count = model.picked.length;
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         ...frameBrand,
@@ -385,7 +391,7 @@ export const PlatformConnectCallbackPage = Html.component({
 
               return h.div
                 .key(opt.platformAccountId)
-                .class("hairline flex items-center gap-3 rounded-card px-3 py-2.5 text-sm")
+                .class("hairline flex min-h-11 items-center gap-3 rounded-card px-3 py-2 text-ui")
                 .children(
                   uiCheckbox(h, {
                     checked,
@@ -403,25 +409,29 @@ export const PlatformConnectCallbackPage = Html.component({
                     .children(
                       h.span.class("truncate font-medium text-foreground").children(title),
                       showHandle &&
-                        h.span.class("truncate text-xs text-muted-foreground").children(opt.handle),
+                        h.span.class("truncate text-ui-xs text-ink-muted").children(opt.handle),
                     ),
                 );
             }),
           ),
-          h.div.class("flex flex-wrap items-center justify-between gap-2 pt-2").children(
-            !isHostedFrame &&
-              uiLinkButton(h, { href: backHref, size: "sm", variant: "outline" }).children(
-                backLabel,
-              ),
-            uiButton(h, {
-              disabled: model.phase === "submitting" || count === 0,
-              type: "submit",
-            }).children(
-              model.phase === "submitting"
-                ? tr.t("MetaChannels.connectingChosen")
-                : tr.t("MetaChannels.connectChosen", { count }),
-            ),
+          uiButton(h, {
+            className: "w-full",
+            disabled: model.phase === "submitting" || count === 0,
+            size: "xl",
+            type: "submit",
+            variant: "brand",
+          }).children(
+            model.phase === "submitting"
+              ? tr.t("MetaChannels.connectingChosen")
+              : tr.t("MetaChannels.connectChosen", { count }),
           ),
+          !isHostedFrame &&
+            uiLinkButton(h, {
+              className: "w-full",
+              href: backHref,
+              size: "xl",
+              variant: "secondary",
+            }).children(backLabel),
         ),
     );
   },
@@ -501,12 +511,13 @@ export const AdsConnectCallbackPage = Html.component({
           localizedRouteOf(AppRoute.WorkspaceAds({ params: { workspaceId } }), $.props.locale),
         ).pipe(Command.asNoop),
       ),
+    // The page gives way to its status: focus goes to its heading.
     Failed: ($, { message, workspaceId }) =>
       $.evolve({
         error: message,
         phase: "failed" as const,
         workspaceId: workspaceId ?? $.model.workspaceId,
-      }),
+      }).run(focusHeading),
     ListingLoaded: ($, { accounts, selection, workspaceId }) =>
       $.evolve({
         accounts,
@@ -562,7 +573,7 @@ export const AdsConnectCallbackPage = Html.component({
       model.workspaceId === null ? tr.t("Ads.callback.toWorkspaces") : tr.t("Ads.callback.toAds");
 
     if (model.phase === "completing") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           locale: h.props.locale,
@@ -571,35 +582,42 @@ export const AdsConnectCallbackPage = Html.component({
           title: tr.t("Ads.callback.title"),
         },
         h.div
-          .class("flex flex-col gap-3")
+          .class("flex flex-col gap-4")
           .children(
-            h.p.class("text-sm text-muted-foreground").children(tr.t("Ads.callback.completing")),
-            uiSkeleton(h, "h-12 w-full"),
+            signedOutText(h, tr.t("Ads.callback.completing")),
+            uiSkeleton(h, "h-11 w-full rounded-card"),
           ),
       );
     }
 
+    const backButton = uiLinkButton(h, {
+      className: "w-full",
+      href: backHref,
+      size: "xl",
+      variant: "secondary",
+    }).children(backLabel);
+
     if (model.phase === "failed") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           locale: h.props.locale,
           path: `/connect/ads/${h.props.network}/callback`,
           title: tr.t("Ads.callback.failedTitle"),
         },
-        h.div.class("flex flex-col gap-4").children(
+        h.div.class("flex flex-col gap-6").children(
           model.error !== null &&
             uiAlert(h, {
               description: model.error,
               variant: "destructive",
             }),
-          uiLinkButton(h, { href: backHref, variant: "outline" }).children(backLabel),
+          backButton,
         ),
       );
     }
 
     if (model.accounts.length === 0) {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           locale: h.props.locale,
@@ -608,17 +626,14 @@ export const AdsConnectCallbackPage = Html.component({
           title: tr.t("Ads.callback.chooseTitle"),
         },
         h.div
-          .class("flex flex-col gap-4")
-          .children(
-            h.p.class("text-sm text-muted-foreground").children(tr.t("Ads.callback.none")),
-            uiLinkButton(h, { href: backHref, variant: "outline" }).children(backLabel),
-          ),
+          .class("flex flex-col gap-6")
+          .children(signedOutText(h, tr.t("Ads.callback.none")), backButton),
       );
     }
 
     const count = model.picked.length;
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
@@ -647,7 +662,7 @@ export const AdsConnectCallbackPage = Html.component({
 
               return h.div
                 .key(acc.networkAccountId)
-                .class("hairline flex items-center gap-3 rounded-card px-3 py-2.5 text-sm")
+                .class("hairline flex min-h-11 items-center gap-3 rounded-card px-3 py-2 text-ui")
                 .children(
                   uiCheckbox(h, {
                     checked,
@@ -664,7 +679,7 @@ export const AdsConnectCallbackPage = Html.component({
                     .class("flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5")
                     .children(
                       h.span.class("truncate font-medium text-foreground").children(acc.name),
-                      h.span.class("truncate text-xs text-muted-foreground").children(detail),
+                      h.span.class("truncate text-ui-xs text-ink-muted").children(detail),
                       !acc.connectable &&
                         uiBadge(
                           h,
@@ -675,17 +690,18 @@ export const AdsConnectCallbackPage = Html.component({
                 );
             }),
           ),
-          h.div.class("flex flex-wrap items-center justify-between gap-2 pt-2").children(
-            uiLinkButton(h, { href: backHref, size: "sm", variant: "outline" }).children(backLabel),
-            uiButton(h, {
-              disabled: model.phase === "submitting" || count === 0,
-              type: "submit",
-            }).children(
-              model.phase === "submitting"
-                ? tr.t("Ads.callback.connectingChosen")
-                : tr.t("Ads.callback.connectChosen", { count }),
-            ),
+          uiButton(h, {
+            className: "w-full",
+            disabled: model.phase === "submitting" || count === 0,
+            size: "xl",
+            type: "submit",
+            variant: "brand",
+          }).children(
+            model.phase === "submitting"
+              ? tr.t("Ads.callback.connectingChosen")
+              : tr.t("Ads.callback.connectChosen", { count }),
           ),
+          backButton,
         ),
     );
   },

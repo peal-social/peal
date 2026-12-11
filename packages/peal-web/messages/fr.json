@@ -1187,6 +1187,7 @@
     "notErasedDescription": "Son adresse a été confirmée entre-temps, ou d’autres utilisent un espace de travail dont il est le seul propriétaire. Écrivez à l’exploitant de ce serveur pour obtenir de l’aide.",
     "invalidTitle": "Ce lien ne fonctionne plus",
     "invalidDescription": "Un lien de confirmation fonctionne pendant une heure. Saisissez votre adresse pour en recevoir un nouveau.",
+    "expiredDescription": "Un lien de confirmation fonctionne une seule fois, pendant une heure. Si votre adresse est déjà confirmée, connectez-vous.",
     "resend": "Envoyer un nouveau lien",
     "sending": "Envoi…",
     "sent": "Si {email} correspond à un compte en attente de confirmation, un nouveau lien est en route.",
@@ -1217,6 +1218,7 @@
     "workspaceName": "Nom",
     "create": "Créer l’espace",
     "creating": "Création…",
+    "nameRequired": "Donnez un nom à l’espace de travail.",
     "settingUp": "Préparation de votre espace de travail…",
     "defaultName": "{elided, select, yes {Espace d’{name}} other {Espace de {name}}}",
     "defaultNameNoOne": "Mon espace de travail",
@@ -1579,7 +1581,8 @@
       "notFound": "Ce lien n’ouvre rien. Vérifiez que l’adresse est complète, ou demandez un nouveau lien.",
       "tooMany": "Trop d’essais depuis votre réseau pour le moment. Réessayez dans une heure.",
       "unknown": "Une erreur est survenue. Réessayez."
-    }
+    },
+    "connectedTitle": "{count, plural, one {Compte connecté} other {Comptes connectés}}"
   },
   "MetaChannels": {
     "title": "{platform, select, facebook {Pages Facebook} instagram {Instagram} threads {Threads} other {{platform}}}",
@@ -2311,7 +2314,9 @@
       "emptyDay": "Rien ce jour-là : aucune publication, et aucun créneau de file.",
       "openSlot": "Créneau libre de {queue}",
       "openDay": "Ouvrir le {date} dans la vue par jour",
-      "heldSlot": "Créneau de {queue}, pris par une publication que les filtres masquent"
+      "heldSlot": "Créneau de {queue}, pris par une publication que les filtres masquent",
+      "newPostOn": "Nouvelle publication le {date}",
+      "showDay": "Afficher {count, plural, one {la publication} other {les # publications}} du {date}"
     },
     "Links": {
       "suspicious": "Ceci ne ressemble pas à un lien qui fonctionne : {link}"
@@ -2859,7 +2864,8 @@
       "use": "Utiliser {name}",
       "picking": "Un instant…",
       "empty": "Vous n’appartenez encore à aucun espace de travail. Créez-en un, puis connectez de nouveau l’application.",
-      "create": "Créer un espace de travail"
+      "create": "Créer un espace de travail",
+      "continueWith": "Continuer avec {workspace}"
     },
     "consent": {
       "title": "Autoriser {client} à utiliser Peal ?",
@@ -2874,7 +2880,11 @@
       "publish": "L’autoriser à programmer et publier des publications sur vos comptes connectés, et à répondre publiquement aux commentaires au nom de ces comptes, où tout le monde peut les voir",
       "publishHint": "{rest, select, drafts {Sans cela, elle peut toujours rédiger des brouillons, que vous relisez et programmez vous-même.} other {Sans cela, elle peut toujours lire l’espace de travail, et rien de plus.}}",
       "ads": "L’autoriser à connecter des comptes publicitaires et, si elle peut aussi publier, à dépenser en publicité depuis ces comptes, dans la limite du plafond mensuel fixé par un propriétaire",
-      "adsHint": "Sans cela, elle ne fait rien en publicité : elle ne connecte aucun compte publicitaire et ne dépense rien."
+      "adsHint": "Sans cela, elle ne fait rien en publicité : elle ne connecte aucun compte publicitaire et ne dépense rien.",
+      "context": "Espace de travail : {workspace}{client, select, none {} other { · Client {client}}}",
+      "publishToggle": "{state, select, on {Autoriser la publication : OUI} other {Autoriser la publication : NON}}",
+      "adsToggle": "{state, select, on {Autoriser les publicités : OUI} other {Autoriser les publicités : NON}}",
+      "failed": "L’autorisation n’a pas pu aboutir."
     }
   },
   "Notices": {
@@ -3081,7 +3091,7 @@
       "title": "Résilier votre contrat",
       "summary": "L’abonnement {plan} prend fin le {date}, et plus rien n’est facturé. D’ici là, l’espace de travail garde son abonnement ; il passe ensuite à l’offre gratuite, avec son contenu. Pour y mettre fin à une date ultérieure, utilisez « Résilier votre contrat » au pied de la page.",
       "summaryNow": "L’essai {plan} prend fin maintenant, et rien n’est facturé. L’espace de travail passe à l’offre gratuite, avec son contenu.",
-      "confirm": "Notification de la résiliation",
+      "confirm": "Notifier la résiliation",
       "confirming": "Résiliation…",
       "doneTitle": "Abonnement résilié",
       "done": "Il prend fin le {date}. Une confirmation a été envoyée par e-mail aux membres qui gèrent la facturation.",
@@ -3244,7 +3254,7 @@
     "cancel": {
       "title": "Résilier votre contrat",
       "description": "Résiliez ici un abonnement Peal, connecté ou non. Il n’y a ni préavis ni frais : le contrat prend fin à l’échéance de la période déjà payée, qui n’est pas remboursée, ou à la date ultérieure que vous indiquez ; un essai prend fin immédiatement. L’espace de travail passe ensuite à l’offre gratuite, avec son contenu.",
-      "notify": "Notification de la résiliation",
+      "notify": "Notifier la résiliation",
       "notifying": "Notification en cours…",
       "summaryTitle": "Récapitulatif de votre résiliation",
       "doneTitle": "Résiliation notifiée"
@@ -3317,14 +3327,15 @@
       "desiredOn": "Date de fin de contrat souhaitée : {date, date, long}.",
       "contract": "{workspace} : {plan}{trial, select, true { (essai)} other {}}",
       "none": "Le compte associé à cette adresse ne gère aucun abonnement à ce jour : il n’y a rien à quoi appliquer la demande.",
-      "apply": "{kind, select, cancellation {Notification de la résiliation} other {Confirmer la rétractation}}",
+      "apply": "{kind, select, cancellation {Notifier la résiliation} other {Confirmer la rétractation}}",
       "applying": "Application en cours…",
       "notFound": "Ce lien n’ouvre rien : il a déjà servi, il a expiré après 30 jours, ou il est incomplet. Renvoyez votre demande depuis le lien au pied de la page.",
       "missing": "Cette page s’ouvre depuis le lien de l’e-mail que nous vous avons envoyé.",
       "applied": "{kind, select, cancellation {Le contrat prend fin le {effectiveAt, date, long}. Plus rien n’est prélevé.} other {Le contrat a pris fin.}} Une confirmation a été envoyée par e-mail aux membres qui gèrent la facturation.",
       "refunded": "{refund} sont remboursés sur le moyen de paiement utilisé.",
       "pending": "La demande est en cours d’application, à la date de sa réception. Rouvrez le lien dans un instant pour voir la date de fin du contrat ; une confirmation est envoyée par e-mail aux membres qui gèrent la facturation.",
-      "refused": "{refusal, select, nothingToCancel {Il n’y avait rien à résilier : la fin de l’abonnement est déjà programmée, ou il a pris fin.} notSubscribed {Le contrat n’a pas d’abonnement dont se rétracter.} expired {Le délai de rétractation de 14 jours était écoulé à la réception de votre déclaration. Vous pouvez résilier le contrat.} business {Le contrat a été conclu par une entreprise avec un numéro de TVA vérifié, qui ne dispose pas du droit de rétractation. Vous pouvez le résilier.} other {La demande n’a pas pu être appliquée.}}"
+      "refused": "{refusal, select, nothingToCancel {Il n’y avait rien à résilier : la fin de l’abonnement est déjà programmée, ou il a pris fin.} notSubscribed {Le contrat n’a pas d’abonnement dont se rétracter.} expired {Le délai de rétractation de 14 jours était écoulé à la réception de votre déclaration. Vous pouvez résilier le contrat.} business {Le contrat a été conclu par une entreprise avec un numéro de TVA vérifié, qui ne dispose pas du droit de rétractation. Vous pouvez le résilier.} other {La demande n’a pas pu être appliquée.}}",
+      "refusedTitle": "Demande non appliquée"
     }
   },
   "Upgrade": {
@@ -5096,7 +5107,7 @@
     },
     "row": {
       "thread": "Commentaires sous la publication sur {channel}",
-      "counts": "{unanswered, number} en attente sur {comments, number}",
+      "counts": "{unanswered, number} sur {comments, number} en attente",
       "lastComment": "Dernier commentaire le {at}",
       "noComment": "Aucun commentaire ne reste sur la plateforme.",
       "openPost": "Ouvrir la publication",
@@ -5126,7 +5137,8 @@
       "liked": "Aimé",
       "onPlatform": "Voir le commentaire sur la plateforme",
       "answers": "Réponses à ce commentaire",
-      "replies": "Réponses envoyées depuis Peal"
+      "replies": "Réponses envoyées depuis Peal",
+      "actions": "Actions sur le commentaire de {author}"
     },
     "reply": {
       "from": "Réponse envoyée depuis Peal le {at}",
@@ -5148,7 +5160,8 @@
       "send": "Envoyer",
       "sending": "Envoi…",
       "sent": "La réponse est en route.",
-      "pending": "{status, select, sending {Une réponse à ce commentaire est en route. Attendez qu’elle soit partie pour en écrire une autre.} other {Une réponse à ce commentaire est peut-être partie. Dites ce que vous avez trouvé sur la plateforme avant d’en écrire une autre.}}"
+      "pending": "{status, select, sending {Une réponse à ce commentaire est en route. Attendez qu’elle soit partie pour en écrire une autre.} other {Une réponse à ce commentaire est peut-être partie. Dites ce que vous avez trouvé sur la plateforme avant d’en écrire une autre.}}",
+      "meter": "{length, number} / {maximum, number}{unit, select, utf8Bytes { octets} other {}}"
     },
     "action": {
       "reply": "Répondre",
@@ -5245,7 +5258,8 @@
       "withdrawTitle": "Supprimer la réponse de l’établissement ?",
       "withdrawDescription": "Google retire la réponse pour toutes les personnes qui voient l’avis. Cette action est irréversible.",
       "cancel": "Annuler",
-      "reply": "{status, select, sending {Réponse en cours d’envoi} sent {Réponse envoyée} failed {Réponse non envoyée} unconfirmed {Réponse pas encore confirmée : la prochaine lecture de l’établissement le dira} withdrawn {Réponse supprimée} other {}}"
+      "reply": "{status, select, sending {Réponse en cours d’envoi} sent {Réponse envoyée} failed {Réponse non envoyée} unconfirmed {Réponse pas encore confirmée : la prochaine lecture de l’établissement le dira} withdrawn {Réponse supprimée} other {}}",
+      "actions": "Actions sur l’avis de {reviewer}"
     },
     "box": {
       "label": "Répondre à {reviewer} au nom de l’établissement",
