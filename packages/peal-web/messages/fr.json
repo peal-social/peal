@@ -3080,7 +3080,7 @@
       "title": "Résilier votre contrat",
       "summary": "L’abonnement {plan} prend fin le {date}, et plus rien n’est facturé. D’ici là, l’espace de travail garde son abonnement ; il passe ensuite à l’offre gratuite, avec son contenu. Pour y mettre fin à une date ultérieure, utilisez « Résilier votre contrat » au pied de la page.",
       "summaryNow": "L’essai {plan} prend fin maintenant, et rien n’est facturé. L’espace de travail passe à l’offre gratuite, avec son contenu.",
-      "confirm": "Notification de la résiliation",
+      "confirm": "Notifier la résiliation",
       "confirming": "Résiliation…",
       "doneTitle": "Abonnement résilié",
       "done": "Il prend fin le {date}. Une confirmation a été envoyée par e-mail aux membres qui gèrent la facturation.",
@@ -3243,7 +3243,7 @@
     "cancel": {
       "title": "Résilier votre contrat",
       "description": "Résiliez ici un abonnement Peal, connecté ou non. Il n’y a ni préavis ni frais : le contrat prend fin à l’échéance de la période déjà payée, qui n’est pas remboursée, ou à la date ultérieure que vous indiquez ; un essai prend fin immédiatement. L’espace de travail passe ensuite à l’offre gratuite, avec son contenu.",
-      "notify": "Notification de la résiliation",
+      "notify": "Notifier la résiliation",
       "notifying": "Notification en cours…",
       "summaryTitle": "Récapitulatif de votre résiliation",
       "doneTitle": "Résiliation notifiée"
@@ -3316,7 +3316,7 @@
       "desiredOn": "Date de fin de contrat souhaitée : {date, date, long}.",
       "contract": "{workspace} : {plan}{trial, select, true { (essai)} other {}}",
       "none": "Le compte associé à cette adresse ne gère aucun abonnement à ce jour : il n’y a rien à quoi appliquer la demande.",
-      "apply": "{kind, select, cancellation {Notification de la résiliation} other {Confirmer la rétractation}}",
+      "apply": "{kind, select, cancellation {Notifier la résiliation} other {Confirmer la rétractation}}",
       "applying": "Application en cours…",
       "notFound": "Ce lien n’ouvre rien : il a déjà servi, il a expiré après 30 jours, ou il est incomplet. Renvoyez votre demande depuis le lien au pied de la page.",
       "missing": "Cette page s’ouvre depuis le lien de l’e-mail que nous vous avons envoyé.",

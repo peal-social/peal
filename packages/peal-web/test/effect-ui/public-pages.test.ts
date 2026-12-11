@@ -25,6 +25,7 @@ import { PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
 import {
   ConnectLinkPage,
   ContractPage,
+  desiredDayOf,
   OAuthConsentPage,
   renderContractPage,
   renderDataDeletionPage,
@@ -223,6 +224,47 @@ describe("public pages on the signed-out column", () => {
         yield* play.expect(HtmlLocator.role("heading", { level: 1 })).toHaveCount(1);
         yield* play.expect(Locator.text(tr.t("Contract.cancel.description"))).toExist();
         expect(sent).toHaveLength(1);
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "shows the day wanted in the French summary, with the button that notifies the cancellation (L215-1-1)",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("fr");
+
+        // The law's words: the consumer must be able to « notifier la résiliation ».
+        expect(tr.t("Contract.cancel.notify")).toBe("Notifier la résiliation");
+        expect(tr.t("Contract.confirmation.apply", { kind: "cancellation" })).toBe(
+          "Notifier la résiliation",
+        );
+        expect(tr.t("Billing.cancel.confirm")).toBe("Notifier la résiliation");
+
+        yield* fetchAnswering(() => Response.json({ enabled: true }));
+
+        const play = yield* HtmlPlay.make(ContractHost, { kind: "cancel", locale: "fr" });
+
+        yield* play.type(HtmlLocator.label(tr.t("Contract.fields.name")), "Robin Exemple");
+        yield* play.type(HtmlLocator.label(tr.t("Contract.fields.email")), "robin@example.invalid");
+        yield* play.type(HtmlLocator.label(tr.t("Contract.fields.desiredOn")), "2027-03-31");
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Contract.continue") }));
+
+        const day = desiredDayOf("2027-03-31", "fr");
+
+        expect(day).not.toBeNull();
+        expect(day).toContain("2027");
+        yield* play.expect(Locator.text(tr.t("Contract.summary.desiredOn"))).toExist();
+        yield* play.expect(Locator.text(day ?? "")).toExist();
+        yield* play.expect(Locator.text(tr.t("Contract.summary.desiredOnNone"))).toBeAbsent();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: tr.t("Contract.cancel.notify") }))
+          .toExist();
+
+        // Back to the form, the day emptied: the summary says when it ends instead.
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Contract.modify") }));
+        yield* play.type(HtmlLocator.label(tr.t("Contract.fields.desiredOn")), "");
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Contract.continue") }));
+        yield* play.expect(Locator.text(tr.t("Contract.summary.desiredOnNone"))).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

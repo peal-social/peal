@@ -720,6 +720,25 @@ const submitContractRequestCmd = Command.make(
     ),
 );
 
+// The day the date field gave (`YYYY-MM-DD`), written out in the page's
+// language; `null` when none was given or it is not a day.
+export const desiredDayOf = (value: string, locale: "en" | "fr"): string | null => {
+  const day = value.trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(day)) {
+    return null;
+  }
+
+  return Option.match(DateTime.make(`${day}T00:00:00Z`), {
+    onNone: () => null,
+    onSome: (at) =>
+      new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+        dateStyle: "long",
+        timeZone: "UTC",
+      }).format(DateTime.toDateUtc(at)),
+  });
+};
+
 const focusSignedOutHeading = HtmlCommand.focus(SignedOutHeading, (found) => found).pipe(
   Command.asNoop,
 );
@@ -981,40 +1000,52 @@ export const ContractPage = Html.component({
                               : "Contract.withdraw.summaryTitle",
                           ),
                         ),
-                      h.dl
-                        .class("mt-3 flex flex-col gap-2 text-ui-xs")
-                        .children(
+                      h.dl.class("mt-3 flex flex-col gap-2 text-ui-xs").children(
+                        h.div
+                          .class("flex justify-between gap-2")
+                          .children(
+                            h.dt.class("text-ink-tertiary").children(tr.t("Contract.summary.name")),
+                            h.dd.class("text-foreground").children(model.name),
+                          ),
+                        h.div
+                          .class("flex justify-between gap-2")
+                          .children(
+                            h.dt
+                              .class("text-ink-tertiary")
+                              .children(tr.t("Contract.summary.email")),
+                            h.dd.class("text-foreground").children(model.email),
+                          ),
+                        h.div
+                          .class("flex justify-between gap-2")
+                          .children(
+                            h.dt
+                              .class("text-ink-tertiary")
+                              .children(tr.t("Contract.summary.contract")),
+                            h.dd
+                              .class("text-foreground")
+                              .children(
+                                model.contract.trim() === ""
+                                  ? tr.t("Contract.summary.contractNotGiven")
+                                  : model.contract,
+                              ),
+                          ),
+                        // Only a cancellation asks for a day: a withdrawal
+                        // ends at once.
+                        h.props.kind === "cancel" &&
                           h.div
                             .class("flex justify-between gap-2")
                             .children(
                               h.dt
                                 .class("text-ink-tertiary")
-                                .children(tr.t("Contract.summary.name")),
-                              h.dd.class("text-foreground").children(model.name),
-                            ),
-                          h.div
-                            .class("flex justify-between gap-2")
-                            .children(
-                              h.dt
-                                .class("text-ink-tertiary")
-                                .children(tr.t("Contract.summary.email")),
-                              h.dd.class("text-foreground").children(model.email),
-                            ),
-                          h.div
-                            .class("flex justify-between gap-2")
-                            .children(
-                              h.dt
-                                .class("text-ink-tertiary")
-                                .children(tr.t("Contract.summary.contract")),
+                                .children(tr.t("Contract.summary.desiredOn")),
                               h.dd
                                 .class("text-foreground")
                                 .children(
-                                  model.contract.trim() === ""
-                                    ? tr.t("Contract.summary.contractNotGiven")
-                                    : model.contract,
+                                  desiredDayOf(model.desiredOn, h.props.locale) ??
+                                    tr.t("Contract.summary.desiredOnNone"),
                                 ),
                             ),
-                        ),
+                      ),
                     ),
                     // The main action first, then the way back to the form:
                     // both 44px, full width, both always shown.
