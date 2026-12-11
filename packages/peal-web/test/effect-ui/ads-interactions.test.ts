@@ -13,8 +13,12 @@ import type { BoostRow } from "peal-domain-ads/Boost/BoostIndex";
 import { Amount, Currency } from "peal-domain-ads/Money";
 import { NetworkAccountId } from "peal-domain-ads/Network";
 import { TimeZone } from "peal-domain-ads/TimeZone";
+import { Month } from "peal-domain-publishing/Schedule/Schedule";
+import { TimeZone as PublishingTimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AdsUI, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
@@ -509,6 +513,217 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
           expect(submitted).toEqual([["act_1"]]);
           const router = yield* Router.Router;
           expect(router.location().url).toBe(`/${wsId}/ads`);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "renders ad accounts in uiWidgetCard with paid-only uiWidgetMetric totals and uses uiSelect (zero native selects) in BoostComposerDialog",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const socialAccountId = SocialAccountId.make("sa_00000000000000000000000000000001");
+        const targetId = PostTargetId.make("tgt_00000000000000000000000000000001");
+        const publishedPostId = PostId.make("pst_00000000000000000000000000000009");
+
+        const base = makeBaseAdsLayers();
+        const layers = Layer.mergeAll(
+          base,
+          AdsUI.AccountInsights.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                currency: usd,
+                days: [
+                  {
+                    clicks: 42,
+                    day: CalendarDay.make("2026-12-07"),
+                    impressions: 1200,
+                    results: 8,
+                    spend: Amount.make(2500),
+                  },
+                ],
+                totals: {
+                  clicks: 42,
+                  impressions: 1200,
+                  results: 8,
+                  spend: Amount.make(2500),
+                },
+              }),
+            ),
+          ),
+          PublishingUI.List.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                cursor: null,
+                entries: [
+                  {
+                    createdAt: DateTime.makeUnsafe("2026-12-05T10:00:00Z"),
+                    firstLine: "Holiday launch post",
+                    postId: publishedPostId,
+                    queueId: null,
+                    result: "published" as const,
+                    scheduledAt: DateTime.makeUnsafe("2026-12-05T12:00:00Z"),
+                    socialAccountIds: [socialAccountId],
+                    status: "finished" as const,
+                    tagIds: [],
+                    workspaceId: wsId,
+                  },
+                ],
+              }),
+            ),
+          ),
+          PublishingUI.Details.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Created" as const,
+                  approvedSubject: null,
+                  authorId: null,
+                  content: {
+                    parts: [
+                      {
+                        delaySeconds: 0,
+                        media: [],
+                        text: "Holiday launch post",
+                      },
+                    ],
+                  },
+                  requests: 0,
+                  revision: 1,
+                  status: {
+                    _tag: "Finished" as const,
+                    finishedAt: DateTime.makeUnsafe("2026-12-05T12:01:00Z"),
+                    month: Month.make("2026-12"),
+                    result: "published" as const,
+                    schedule: {
+                      at: DateTime.makeUnsafe("2026-12-05T12:00:00Z"),
+                      timeZone: PublishingTimeZone.make("UTC"),
+                    },
+                    startedAt: DateTime.makeUnsafe("2026-12-05T12:00:00Z"),
+                  },
+                  targets: [
+                    {
+                      calls: [],
+                      dueAt: null,
+                      liveParts: [
+                        {
+                          index: 0,
+                          permalink: "https://example.invalid/p/1",
+                          platformPostId: "ext_1",
+                          publishedAt: DateTime.makeUnsafe("2026-12-05T12:00:00Z"),
+                          round: 1,
+                        },
+                      ],
+                      round: 1,
+                      socialAccountId,
+                      status: {
+                        _tag: "Published" as const,
+                        keptPrivate: false,
+                        permalink: "https://example.invalid/p/1",
+                        platformPostId: "ext_1",
+                        publishedAt: DateTime.makeUnsafe("2026-12-05T12:00:00Z"),
+                        thumbnailNotSet: false,
+                      },
+                      targetId,
+                    },
+                  ],
+                  workspaceId: wsId,
+                }),
+              }),
+            ),
+          ),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  accounts: {
+                    [socialAccountId]: {
+                      avatarUrl: null,
+                      connectedAt: null,
+                      displayName: "Maple IG",
+                      handle: "@maple",
+                      label: null,
+                      login: null,
+                      platform: "instagram" as const,
+                      reconnectNeeded: false,
+                      status: "active" as const,
+                      tokenExpiresAt: null,
+                      tokenRenews: true,
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AdsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          // Ad account renders in uiWidgetCard with 4 uiWidgetMetric tiles, strictly nested
+          // heading outline (h2 Ad accounts -> h3 account name -> h4 Campaigns / Daily spend),
+          // and paid-only separation.
+          yield* play.expect(Locator.attr("data-slot", "widget-card")).toHaveCount(1);
+          yield* play.expect(Locator.attr("data-slot", "widget-metric")).toHaveCount(4);
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 2, name: tr.t("Ads.accounts.title") }))
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 3, name: "Maple Paid Media" }))
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 4, name: tr.t("Ads.campaigns.title") }))
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 4, name: tr.t("Ads.insights.title") }))
+            .toExist();
+          yield* play.expect(Locator.text(tr.t("Ads.paid.note"))).toExist();
+          yield* play.expect(Locator.tag("select")).toBeAbsent();
+
+          // Open the Boost composer dialog and interact with all 3 uiSelect pickers.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.boost.open") }));
+          const dialog = HtmlLocator.role("dialog");
+          yield* play.expect(dialog).toExist();
+          yield* play.expect(Locator.tag("select")).toBeAbsent();
+
+          const accountSelect = HtmlLocator.role("combobox", { name: tr.t("Ads.boost.account") });
+          const postSelect = HtmlLocator.role("combobox", {
+            name: tr.t("Ads.boost.summary.post"),
+          });
+
+          // Pressing Escape while a uiSelect popup is open closes only the select popup
+          // and keeps BoostComposerDialog open.
+          yield* play.click(accountSelect);
+          yield* play.expect(HtmlLocator.role("listbox")).toExist();
+          yield* play.press("Escape");
+          yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+          yield* play.expect(accountSelect).toHaveAttribute("aria-expanded", "false");
+          yield* play.expect(dialog).toExist();
+
+          // Clicking Review with missing account and post marks both comboboxes invalid
+          // and renders role="alert" validation messages.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.boost.review") }));
+          yield* play.expect(accountSelect).toHaveAttribute("aria-invalid", "true");
+          yield* play.expect(postSelect).toHaveAttribute("aria-invalid", "true");
+          yield* play.expect(Locator.inside(dialog, HtmlLocator.role("alert"))).toExist();
+
+          yield* play.click(accountSelect);
+          yield* play.click(HtmlLocator.role("option", { name: /Maple Paid Media/u }));
+
+          yield* play.click(postSelect);
+          yield* play.click(HtmlLocator.role("option", { name: /Maple IG/u }));
+
+          const targetSelect = HtmlLocator.role("combobox", {
+            name: tr.t("Ads.boost.summary.channel"),
+          });
+          yield* play.expect(targetSelect).toExist();
+          yield* play.click(targetSelect);
+          yield* play.click(HtmlLocator.role("option", { name: /Maple IG \(instagram\)/u }));
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

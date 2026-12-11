@@ -36,6 +36,8 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
+    /** Heading level for the card title (defaults to `2`; use `3` inside an `h2` section). */
+    readonly headingLevel?: 2 | 3;
     /** The title is an identifier (an ID, a short code): Geist Mono at weight `450`. */
     readonly titleMono?: boolean;
     /** The range line's parts: text, with each end's ISO date. */
@@ -63,7 +65,7 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
           "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-1 gap-y-0.5 widget-wide:grid-cols-[minmax(0,1fr)_auto_auto]",
         )
         .children(
-          h.h2
+          (options.headingLevel === 3 ? h.h3 : h.h2)
             .attr("data-slot", "widget-title")
             .class(
               cx(
@@ -145,3 +147,41 @@ export const uiWidgetMetric = <Msg>(
           .class("mt-1 text-ui-xs font-normal text-ink-muted tabular-nums")
           .children(options.caption),
     );
+
+/**
+ * A selectable card button (DESIGN.md, Media, Blogs, and Ads): a `10px`-corner
+ * card on `--card` with `--shadow-panel` and a `1px` hairline, `min-h-11` for
+ * touch targets, `aria-pressed` and `data-selected`, and `ring-1 ring-brand-focus`
+ * while selected. Children must be HTML5 phrasing content (such as `<span>`).
+ */
+export const uiSelectableCard = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly key?: string;
+    readonly selected: boolean;
+    readonly slot?: string;
+    readonly onPress: Msg;
+    readonly className?: string;
+  },
+  ...children: readonly View.Input<Msg, R>[]
+) => {
+  const button = h.button;
+  const keyed = options.key === undefined ? button : button.key(options.key);
+
+  return keyed
+    .attrs({
+      "aria-pressed": options.selected ? "true" : "false",
+      "data-selected": options.selected ? "true" : "false",
+      "data-slot": options.slot ?? "selectable-card",
+      type: "button",
+    })
+    .class(
+      cx(
+        "flex min-h-11 w-full cursor-pointer flex-col gap-2 rounded-card border border-hairline bg-card p-3 text-left shadow-panel transition-colors duration-(--speed-control-fade) ease-control focus-visible:outline-1 focus-visible:outline-brand-focus",
+        options.selected ? "ring-1 ring-brand-focus" : "hover:bg-control-hover",
+        options.className,
+      ),
+    )
+    .on("click", () => options.onPress)
+    .children(...children);
+};

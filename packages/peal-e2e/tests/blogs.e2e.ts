@@ -11,6 +11,8 @@ import { openedWorkspace } from "./support/workspaces.ts";
 const run = randomUUID();
 const password = "synthetic blogs password";
 const title = "A synthetic field guide";
+const escapedTitle = title.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+const articleLinkPattern = new RegExp(`^${escapedTitle}`, "u");
 
 describe("Blogs", () => {
   test("lists the websites, each with its own articles", async ({
@@ -105,7 +107,7 @@ describe("Blogs", () => {
       .tap();
     await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
     await expect(
-      screen.getByRole("main").getByRole("link", title)
+      screen.getByRole("main").getByRole("link", articleLinkPattern)
     ).toBeVisible();
 
     // Blogs lists the websites, each opening its own articles.
@@ -116,7 +118,7 @@ describe("Blogs", () => {
       .tap();
     await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
     await expect(
-      screen.getByRole("main").getByRole("link", title)
+      screen.getByRole("main").getByRole("link", articleLinkPattern)
     ).toBeVisible();
 
     // Another website's blog holds none of this one's articles.
@@ -125,7 +127,7 @@ describe("Blogs", () => {
       screen.getByRole("main").getByRole("heading", "No articles yet")
     ).toBeVisible();
     await expect(
-      screen.getByRole("main").getByRole("link", title)
+      screen.getByRole("main").getByRole("link", articleLinkPattern)
     ).not.toBeVisible();
 
     // An article under another website's blog moves to its own.
