@@ -75,4 +75,47 @@ describe("CreateWorkspaceComponent bounded SlugTaken retries", () => {
       yield* play.expect(Locator.text(tr.t("Refusals.SlugTaken"))).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
+
+  it("asks for a name when it is empty once trimmed, under the name field, which takes focus", async () => {
+    await Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(
+        Component.provide(
+          CreateWorkspaceComponent,
+          makeWorkspaceLayer({ onCreate: () => Effect.die(new Error("nothing is created")) }),
+        ),
+        { autoOpen: false, defaultName: "Maple Studio", locale: "en" },
+      );
+      const name = HtmlLocator.label(tr.t("AppPage.workspaceName"));
+
+      yield* play.type(name, "   ");
+      yield* play.click(HtmlLocator.role("button", { name: tr.t("AppPage.create") }));
+
+      yield* play.expect(Locator.text(tr.t("AppPage.nameRequired"))).toExist();
+      yield* play.expect(name).toHaveAttribute("aria-invalid", "true");
+      yield* play.expect(name).toBeFocused();
+      yield* play
+        .expect(HtmlLocator.label(tr.t("AppPage.address.label")))
+        .toHaveAttribute("aria-invalid", false);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("says a URL Peal can't route under the URL field, which takes focus", async () => {
+    await Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(
+        Component.provide(
+          CreateWorkspaceComponent,
+          makeWorkspaceLayer({ onCreate: () => Effect.die(new Error("nothing is created")) }),
+        ),
+        { autoOpen: false, defaultName: "Maple Studio", locale: "en" },
+      );
+      const slug = HtmlLocator.label(tr.t("AppPage.address.label"));
+
+      yield* play.type(slug, "Not A Slug!");
+      yield* play.click(HtmlLocator.role("button", { name: tr.t("AppPage.create") }));
+
+      yield* play.expect(Locator.text(tr.t("AppPage.address.invalid"))).toExist();
+      yield* play.expect(slug).toHaveAttribute("aria-invalid", "true");
+      yield* play.expect(slug).toBeFocused();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
 });

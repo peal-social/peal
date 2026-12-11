@@ -117,6 +117,18 @@ describe(orderedChannels, () => {
     ]);
   });
 
+  it("keeps channels let in at the same moment in one order, however the list came", () => {
+    const at = 1_765_000_000_000;
+    const one = { ...channel, connectedAt: at };
+    const two = { ...site, connectedAt: at };
+    const three = { ...telegram, connectedAt: at };
+    const ids = (list: readonly Channel[]) =>
+      orderedChannels(list, channelFilterOf(new URLSearchParams("")), words).map(({ id }) => id);
+
+    expect(ids([two, three, one])).toStrictEqual([one.id, two.id, three.id]);
+    expect(ids([three, one, two])).toStrictEqual([one.id, two.id, three.id]);
+  });
+
   it("orders by name, by platform, or those that need a hand first", () => {
     expect(order("order=name")).toStrictEqual(["mastodon", "wordpress", "telegram", "facebook"]);
     expect(order("order=platform")).toStrictEqual([

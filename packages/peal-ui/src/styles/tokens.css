@@ -92,6 +92,8 @@
   --radius-highlight: 8px;
   --radius-overlay: 12px;
   --radius-composer: 21px;
+  /* The agent's composer card and the person's messages (DESIGN.md, Agent). */
+  --radius-prompt: 15px;
   --radius-segmented: 5px;
   --workspace-header-height: 43px;
   --workspace-view-bar-height: 43px;
@@ -102,6 +104,11 @@
   /* The identifier's column in a data row: the widest real identifier,
      "POST-WMWM" in text-ui-id, is 84.4px; 9ch (80px) cut it, 10ch is 88.8px. */
   --workspace-row-id-width: 10ch;
+  /* An entity row's status and date columns (DESIGN.md, Data lists), in ch
+     of mini: "En attente de place" and its dot take 121.4px of 15ch
+     (123.2px); "Sept 30, 2026" is 82.3px, 11ch is 90.3px. */
+  --workspace-row-status-width: 15ch;
+  --workspace-row-date-width: 11ch;
   /* Between a data list's groups, under the last row of the one before. */
   --workspace-group-gap: 4px;
   /* While the selection bar shows: its height and its 24px offset from the
@@ -129,6 +136,22 @@
   /* Home's column under the location header, wider than 800px: its mark
      sits lower than a detail page's title (--detail-top). */
   --home-top: 70px;
+  /* A catalogue page (DESIGN.md, Catalogue pages): its column, and its top
+     under the location header; a catalogue entry's page sits lower. */
+  --catalog-column-width: 640px;
+  --catalog-top: 64px;
+  --catalog-item-top: 76px;
+  /* The Studio editor's stage (DESIGN.md, Studio editor): at most this tall
+     in any format. */
+  --studio-stage-max-height: 360px;
+  /* The agent's column (DESIGN.md, Agent): its composer, suggestions and a
+     chat's messages at most. */
+  --agent-column-width: 700px;
+  /* From a new chat's title to the composer card, and from the card to the
+     suggestions; from a chat's composer to the panel's bottom. */
+  --agent-header-gap: 24px;
+  --agent-suggestions-gap: 18px;
+  --agent-bottom: 16px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;
@@ -138,6 +161,9 @@
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --ease-control: ease;
   --speed-control-fade: 150ms;
+  /* A loading placeholder stays invisible this long, then fades in over
+     --speed-control-fade (bg-shimmer). */
+  --skeleton-delay: 300ms;
   /* A critically damped spring, omega * T = 6.4, sampled at 32 stops
      (design-tokens.ts, springLinear): dialogs and their backdrop. */
   --ease-spring: linear(0, 0.0188, 0.0659, 0.1299, 0.203, 0.2795, 0.3557, 0.4289, 0.4977, 0.5611, 0.6188, 0.6706, 0.7169, 0.7577, 0.7936, 0.825, 0.8523, 0.8759, 0.8963, 0.9138, 0.9289, 0.9417, 0.9527, 0.962, 0.9699, 0.9767, 0.9824, 0.9872, 0.9913, 0.9947, 0.9976, 1);

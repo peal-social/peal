@@ -64,111 +64,11 @@ import {
 } from "#shell/keys.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
+import { SettingsSidebar } from "#shell/settings-sidebar.ts";
 import { pageLabelOf, shortcutKeysOf } from "#shell/workspace-commands.ts";
 import { PealSupport } from "#ui/widgets.ts";
 
 export { pealMark } from "peal-ui/effect/peal-mark";
-
-export interface HostedBrand {
-  readonly accentColor: string | null;
-  readonly logoUrl: string | null;
-  readonly name: string;
-}
-
-const safeHexColor = /^#[0-9A-Fa-f]{6}$/u;
-
-/** Centered plain frame for auth, legal, OAuth, and public pages. */
-export const plainFrame = <Msg, R = never>(
-  h: Html.H<Msg>,
-  options: {
-    readonly brand?: HostedBrand;
-    readonly locale: Locale;
-    readonly path: string;
-    readonly title?: string;
-    readonly subtitle?: string;
-    readonly wide?: boolean;
-  },
-  content: View.Content<Msg, R>,
-) => {
-  const brand = options.brand;
-  const accent =
-    brand?.accentColor !== null &&
-    brand?.accentColor !== undefined &&
-    safeHexColor.test(brand.accentColor)
-      ? brand.accentColor
-      : null;
-
-  return h.div
-    .class("flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10")
-    .children(
-      h.main.class(Html.classNames("w-full", options.wide ? "max-w-2xl" : "max-w-sm")).children(
-        h.div
-          .class("mb-6 flex flex-col items-center gap-2 text-center")
-          .children(
-            accent !== null &&
-              h.div
-                .attr("aria-hidden", "true")
-                .class("mb-1 h-1 w-16 rounded-full")
-                .style({ backgroundColor: accent }),
-            brand !== undefined
-              ? h.div
-                  .class("inline-flex items-center gap-2 font-semibold text-foreground")
-                  .children(
-                    brand.logoUrl !== null
-                      ? h.img
-                          .attrs({ alt: brand.name, src: brand.logoUrl })
-                          .class("h-8 max-w-44 object-contain")
-                      : h.span(brand.name),
-                  )
-              : h.a
-                  .attr("href", localizePath("/", options.locale))
-                  .class("inline-flex items-center gap-2 font-semibold text-foreground")
-                  .children(pealMark(h, "size-7"), h.span("Peal")),
-            options.title !== undefined &&
-              h.h1
-                .class("mt-2 text-xl font-semibold tracking-tight text-foreground")
-                .children(options.title),
-            options.subtitle !== undefined &&
-              h.p.class("text-sm text-muted-foreground").children(options.subtitle),
-          ),
-        h.div
-          .class(
-            "hairline overflow-hidden rounded-dialog bg-card text-sm text-card-foreground shadow-panel",
-          )
-          .children(
-            accent !== null &&
-              h.div
-                .attr("aria-hidden", "true")
-                .class("h-1 w-full")
-                .style({ backgroundColor: accent }),
-            h.div.class("p-5 sm:p-6").children(content),
-          ),
-        h.div
-          .class("mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground")
-          .children(
-            h.a
-              .attr("href", localizePath(options.path, "en"))
-              .class(
-                Html.classNames(
-                  "rounded-md px-2 py-1.5 hover:text-foreground",
-                  options.locale === "en" && "font-medium text-foreground",
-                ),
-              )
-              .children("English"),
-            h.span.attr("aria-hidden", "true").children("·"),
-            h.a
-              .attr("href", localizePath(options.path, "fr"))
-              .class(
-                Html.classNames(
-                  "rounded-md px-2 py-1.5 hover:text-foreground",
-                  options.locale === "fr" && "font-medium text-foreground",
-                ),
-              )
-              .children("Français"),
-          ),
-      ),
-    );
-};
 
 /** Setup frame for `/` (first workspace) and `/create` (no sidebar, no bottom bar). */
 export const setupFrame = <Msg, R = never>(
@@ -372,6 +272,95 @@ export const workspaceFrame = <Msg, R = never>(
     const keyPrefix = isMobile ? "mobile-" : "";
     const closeOnPress = isMobile ? { onPress: options.onCloseMobileMenu } : {};
 
+    const pendingRows = h.div
+      .class("flex flex-col gap-1 px-1 py-0.5")
+      .children(
+        uiSkeleton(h, "h-7 w-full rounded-lg"),
+        uiSkeleton(h, "h-7 w-full rounded-lg"),
+        uiSkeleton(h, "h-7 w-full rounded-lg"),
+        uiSkeleton(h, "h-7 w-full rounded-lg"),
+      );
+
+    // Rail footer: quiet Settings, Mode switch, Admin (staff), and consolidated Account menu
+    const footer = h.div
+      .attr("data-slot", "sidebar-footer")
+      .class("flex shrink-0 flex-col gap-px pt-2")
+      .children(
+        nav.section !== "settings" &&
+          uiSidebarItem(h, {
+            collapsed: isCollapsed,
+            href: linkHref(nav.settings.href),
+            icon: Settings,
+            label: options.tr.t("WorkspaceShell.sections.settings"),
+            ...closeOnPress,
+            shortcut: ["G", "S"],
+          }),
+        otherModeHref !== null &&
+          uiSidebarItem(h, {
+            collapsed: isCollapsed,
+            href: linkHref(otherModeHref),
+            icon: ArrowRightLeft,
+            label:
+              nav.mode === "studio"
+                ? options.tr.t("WorkspaceShell.modes.api")
+                : options.tr.t("WorkspaceShell.modes.studio"),
+            ...closeOnPress,
+          }),
+        isStaff &&
+          uiSidebarItem(h, {
+            collapsed: isCollapsed,
+            href: linkHref("/admin"),
+            icon: Shield,
+            label: options.tr.t("WorkspaceShell.admin"),
+            ...closeOnPress,
+          }),
+        h.div.class("mt-1 flex items-center").children(
+          uiAccountMenu(h, {
+            collapsed: isCollapsed,
+            items: accountItems,
+            key: `${keyPrefix}account-menu-${options.workspaceId}`,
+            name: options.user.name || options.user.email,
+            onClose: options.onCloseAccountMenu,
+            onOpen: options.onOpenAccountMenu,
+            onSelect: options.onSelectAccountAction,
+            open: isMobile
+              ? options.accountMenuOpen && options.mobileMenuOpen
+              : options.accountMenuOpen && !options.mobileMenuOpen,
+            unreadBadge: options.unreadNotifications,
+          }),
+        ),
+      );
+
+    // On a settings page the settings sidebar takes the workspace's place
+    // (DESIGN.md, Settings sidebar): the way back, a search over the pages,
+    // and the pages the member may open, in their groups, each with its icon.
+    if (nav.section === "settings") {
+      return h.nav
+        .attr("aria-label", options.tr.t("WorkspaceShell.sections.settings"))
+        .class("flex min-h-0 flex-1 flex-col gap-2")
+        .children(
+          SettingsSidebar(h, {
+            key: `${keyPrefix}settings-sidebar-${options.workspaceId}`,
+            ...(isMobile
+              ? {
+                  onEmit: (event) =>
+                    event._tag === "Navigated" ? options.onCloseMobileMenu : undefined,
+                }
+              : {}),
+            props: {
+              collapsed: isCollapsed,
+              locale: options.locale,
+              pathname: options.pathname,
+              pending: options.permissionsPending === true,
+              permissions: options.permissions,
+              unreadNotifications: options.unreadNotifications,
+              workspaceId: options.workspaceId,
+            },
+          }),
+          footer,
+        );
+    }
+
     return h.nav
       .attr("aria-label", options.tr.t("WorkspaceShell.label"))
       .class("flex min-h-0 flex-1 flex-col gap-2")
@@ -400,40 +389,14 @@ export const workspaceFrame = <Msg, R = never>(
         }),
         h.div.class("flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5").children(
           options.permissionsPending === true
-            ? h.div
-                .class("flex flex-col gap-1 px-1 py-0.5")
-                .children(
-                  uiSkeleton(h, "h-7 w-full rounded-lg"),
-                  uiSkeleton(h, "h-7 w-full rounded-lg"),
-                  uiSkeleton(h, "h-7 w-full rounded-lg"),
-                  uiSkeleton(h, "h-7 w-full rounded-lg"),
-                )
-            : nav.section !== "settings"
-              ? nav.groups.map((group, gi) =>
-                  group.group === null
-                    ? h.div
-                        .key(`g-${gi}`)
-                        .class("flex flex-col gap-px")
-                        .children(
-                          ...group.links.map((item) => {
-                            const itemIcon = pageIconMap[item.page];
-                            const goLetter = goKeys[item.page];
-
-                            return uiSidebarItem(h, {
-                              active: item.current,
-                              collapsed: isCollapsed,
-                              href: linkHref(item.href),
-                              ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
-                              label: pageLabelOf(options.tr, item.page),
-                              ...closeOnPress,
-                              ...(goLetter !== undefined
-                                ? { shortcut: ["G", goLetter.toUpperCase()] }
-                                : {}),
-                            });
-                          }),
-                        )
-                    : uiSidebarSection(h, {
-                        children: group.links.map((item) => {
+            ? pendingRows
+            : nav.groups.map((group, gi) =>
+                group.group === null
+                  ? h.div
+                      .key(`g-${gi}`)
+                      .class("flex flex-col gap-px")
+                      .children(
+                        ...group.links.map((item) => {
                           const itemIcon = pageIconMap[item.page];
                           const goLetter = goKeys[item.page];
 
@@ -449,108 +412,30 @@ export const workspaceFrame = <Msg, R = never>(
                               : {}),
                           });
                         }),
-                        collapsed: isCollapsed,
-                        title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
-                      }),
-                )
-              : h.div.class("flex flex-col").children(
-                  uiSidebarItem(h, {
-                    className: "rounded-full text-ink-tertiary hover:text-foreground",
-                    collapsed: isCollapsed,
-                    href: linkHref(`/${options.workspaceId}`),
-                    icon: ArrowLeft,
-                    label: options.tr.t("WorkspaceShell.back", {
-                      section: options.tr.t(`WorkspaceShell.sections.${nav.section}`),
-                    }),
-                    ...closeOnPress,
-                  }),
-                  ...nav.sectionGroups.map((group, gi) =>
-                    group.group === null
-                      ? h.div
-                          .key(`sg-${gi}`)
-                          .class("mt-2 flex flex-col gap-px")
-                          .children(
-                            ...group.links.map((item) =>
-                              uiSidebarItem(h, {
-                                active: item.current,
-                                ...(item.page === "notifications" && options.unreadNotifications > 0
-                                  ? { badge: options.unreadNotifications }
-                                  : {}),
-                                collapsed: isCollapsed,
-                                href: linkHref(item.href),
-                                label: pageLabelOf(options.tr, item.page),
-                                ...closeOnPress,
-                              }),
-                            ),
-                          )
-                      : uiSidebarSection(h, {
-                          children: group.links.map((item) =>
-                            uiSidebarItem(h, {
-                              active: item.current,
-                              ...(item.page === "notifications" && options.unreadNotifications > 0
-                                ? { badge: options.unreadNotifications }
-                                : {}),
-                              collapsed: isCollapsed,
-                              href: linkHref(item.href),
-                              label: pageLabelOf(options.tr, item.page),
-                              ...closeOnPress,
-                            }),
-                          ),
+                      )
+                  : uiSidebarSection(h, {
+                      children: group.links.map((item) => {
+                        const itemIcon = pageIconMap[item.page];
+                        const goLetter = goKeys[item.page];
+
+                        return uiSidebarItem(h, {
+                          active: item.current,
                           collapsed: isCollapsed,
-                          title: options.tr.t(`WorkspaceShell.sectionGroups.${group.group}`),
-                        }),
-                  ),
-                ),
+                          href: linkHref(item.href),
+                          ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
+                          label: pageLabelOf(options.tr, item.page),
+                          ...closeOnPress,
+                          ...(goLetter !== undefined
+                            ? { shortcut: ["G", goLetter.toUpperCase()] }
+                            : {}),
+                        });
+                      }),
+                      collapsed: isCollapsed,
+                      title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
+                    }),
+              ),
         ),
-        // Rail footer: quiet Settings, Mode switch, Admin (staff), and consolidated Account menu
-        h.div
-          .attr("data-slot", "sidebar-footer")
-          .class("flex shrink-0 flex-col gap-px pt-2")
-          .children(
-            nav.section !== "settings" &&
-              uiSidebarItem(h, {
-                collapsed: isCollapsed,
-                href: linkHref(nav.settings.href),
-                icon: Settings,
-                label: options.tr.t("WorkspaceShell.sections.settings"),
-                ...closeOnPress,
-                shortcut: ["G", "S"],
-              }),
-            otherModeHref !== null &&
-              uiSidebarItem(h, {
-                collapsed: isCollapsed,
-                href: linkHref(otherModeHref),
-                icon: ArrowRightLeft,
-                label:
-                  nav.mode === "studio"
-                    ? options.tr.t("WorkspaceShell.modes.api")
-                    : options.tr.t("WorkspaceShell.modes.studio"),
-                ...closeOnPress,
-              }),
-            isStaff &&
-              uiSidebarItem(h, {
-                collapsed: isCollapsed,
-                href: linkHref("/admin"),
-                icon: Shield,
-                label: options.tr.t("WorkspaceShell.admin"),
-                ...closeOnPress,
-              }),
-            h.div.class("mt-1 flex items-center").children(
-              uiAccountMenu(h, {
-                collapsed: isCollapsed,
-                items: accountItems,
-                key: `${keyPrefix}account-menu-${options.workspaceId}`,
-                name: options.user.name || options.user.email,
-                onClose: options.onCloseAccountMenu,
-                onOpen: options.onOpenAccountMenu,
-                onSelect: options.onSelectAccountAction,
-                open: isMobile
-                  ? options.accountMenuOpen && options.mobileMenuOpen
-                  : options.accountMenuOpen && !options.mobileMenuOpen,
-                unreadBadge: options.unreadNotifications,
-              }),
-            ),
-          ),
+        footer,
       );
   };
 
@@ -809,7 +694,12 @@ export const workspaceFrame = <Msg, R = never>(
     ...(options.headingRef !== undefined ? { headingRef: options.headingRef } : {}),
     main: content,
     mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
-    mobileNavLabel: options.tr.t("WorkspaceShell.label"),
+    // On a settings page the sidebar is the settings sidebar, and the
+    // drawer and the rail say so.
+    mobileNavLabel:
+      nav.section === "settings"
+        ? options.tr.t("WorkspaceShell.sections.settings")
+        : options.tr.t("WorkspaceShell.label"),
     mobileOpen: options.mobileMenuOpen,
     mobileSidebar,
     ...(mobileSidebarBottom !== undefined ? { mobileSidebarBottom } : {}),

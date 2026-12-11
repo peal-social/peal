@@ -10,11 +10,17 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { IconPopover, IconPopoverEvents } from "peal-ui/effect/overlays/icon-popover";
-import { SocialAccountsUI } from "#api/domain-ui.ts";
+import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { ShowToastCommand } from "#app-context.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { ChannelsPage, loadConnectablesCmd, NewChannelPage } from "#pages/channels.ts";
-import { PostsListMsg, PostsPage } from "#pages/posts.ts";
+import {
+  ChannelsPage,
+  loadConnectablesCmd,
+  NewChannelPage,
+  NewChannelSecretForm,
+} from "#pages/channels.ts";
+import { PostsListMsg, PostsPage, retryPostsListCmd } from "#pages/posts.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 
 const atIndex = (locator: Locator.Locator, index: number): Locator.Locator =>
@@ -414,6 +420,134 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
   );
 });
 
+describe("PostsPage list in the accessibility tree", () => {
+  it.effect(
+    "owns only options, one of them the list's tab stop, and focus in a row makes it the active row",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const list = HtmlLocator.role("listbox");
+        const rows = HtmlLocator.role("option");
+        const row0 = atIndex(rows, 0);
+        const row2 = atIndex(rows, 2);
+        const tabStops = Locator.and(rows, Locator.attr("tabindex", "0"));
+        // A focusable element with no role and no name between the listbox
+        // and its options (the row menu's target once was one).
+        const unnamedFocusable = Locator.inside(
+          list,
+          Locator.and(
+            Locator.tag("div"),
+            Locator.attr("tabindex"),
+            Locator.not(Locator.attr("role")),
+          ),
+        );
+        // A link reached by Tab: the posts' links but the tab stop row's
+        // are out of the tab order.
+        const tabbableLinks = Locator.inside(
+          list,
+          Locator.and(Locator.tag("a"), Locator.not(Locator.attr("tabindex", "-1"))),
+        );
+
+        // No row is active yet: the first is the tab stop.
+        scene
+          .expect(unnamedFocusable)
+          .toBeAbsent()
+          .expect(tabStops)
+          .toHaveCount(1)
+          .expect(row0)
+          .toHaveAttributes({ "data-active": "false", tabindex: "0" })
+          .expect(tabbableLinks)
+          .toHaveCount(1);
+
+        // Tab or a click puts focus in a row: it becomes the active row and
+        // the tab stop.
+        scene
+          .fire(row2, "focusin")
+          .expect(row2)
+          .toHaveAttributes({ "data-active": "true", tabindex: "0" })
+          .expect(row0)
+          .toHaveAttribute("tabindex", "-1")
+          .expect(tabStops)
+          .toHaveCount(1)
+          .expect(unnamedFocusable)
+          .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "keeps the tab stop on the row focus is in while the pointer makes another active",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const rows = HtmlLocator.role("option");
+        const row0 = atIndex(rows, 0);
+        const row2 = atIndex(rows, 2);
+        const checkboxOf = (row: Locator.Locator) =>
+          Locator.inside(row, HtmlLocator.role("checkbox"));
+
+        // Focus in the first row, the pointer on the third: the third is
+        // active, but Tab still goes from the focused row to its checkbox.
+        scene
+          .fire(row0, "focusin")
+          .fire(row2, "pointerenter")
+          .expect(row2)
+          .toHaveAttribute("data-active", "true")
+          .expect(row0)
+          .toHaveAttribute("tabindex", "0")
+          .expect(checkboxOf(row0))
+          .toHaveAttribute("tabindex", "0")
+          .expect(row2)
+          .toHaveAttribute("tabindex", "-1")
+          .expect(checkboxOf(row2))
+          .toHaveAttribute("tabindex", "-1");
+
+        // Focus leaves the list: the tab stop follows the active row again.
+        scene
+          .fire(row0, "focusout", { within: false })
+          .expect(row2)
+          .toHaveAttribute("tabindex", "0")
+          .expect(row0)
+          .toHaveAttribute("tabindex", "-1");
+      }),
+  );
+
+  it.effect("gives focus to the row next to a draft discarded from its row menu", () =>
+    Effect.gen(function* () {
+      const scene = yield* loadPostsScene();
+      const rows = HtmlLocator.role("option");
+      // Shown as approval, scheduled, then the draft: the draft is last, so
+      // the row before it takes focus.
+      const scheduledRow = atIndex(rows, 1);
+
+      scene
+        .childEmit(Menu, `post-ctx-${postDraftId}`, MenuEvents.Picked({ value: "delete" }))
+        .expect(HtmlLocator.role("alertdialog"))
+        .toExist()
+        .click(
+          Locator.inside(
+            HtmlLocator.role("alertdialog"),
+            HtmlLocator.role("button", { name: "Discard the draft" }),
+          ),
+        )
+        .expectHas(PublishingUI.DeletePost)
+        .resolve(PublishingUI.DeletePost, {} as never)
+        // Focus moves to that row as the list reads the posts again.
+        .expectExact(
+          HtmlCommand.Focus,
+          HtmlCommand.ScrollIntoView,
+          retryPostsListCmd,
+          ShowToastCommand,
+        )
+        .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
+        .resolve(retryPostsListCmd, undefined as never)
+        .resolve(ShowToastCommand, undefined as never)
+        .expect(scheduledRow)
+        .toHaveAttributes({ "data-active": "true", tabindex: "0" });
+    }),
+  );
+});
+
 describe("PostsPage group headers", () => {
   it.effect(
     "collapses a group under its header's chevron, so its rows hide and j skips them, and expands it again",
@@ -634,41 +768,64 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
         scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
-        const turnedOffBadge = Locator.and(
-          Locator.attr("data-slot", "badge"),
-          Locator.text("Turned off", { exact: true }),
-        );
-        const reconnectBadge = Locator.and(
-          Locator.attr("data-slot", "badge"),
-          Locator.text("Reconnect needed", { exact: true }),
-        );
-        const pendingBadge = Locator.and(
-          Locator.attr("data-slot", "badge"),
-          Locator.text("Waiting for room", { exact: true }),
-        );
+        const status = (label: string) =>
+          Locator.inside(
+            Locator.attr("data-slot", "data-row-status"),
+            Locator.text(label, { exact: true }),
+          );
 
-        // Two disabled channels ("Disabled" + "Disabled Reconnect"), two reconnectNeeded badges, one pending badge.
+        // One status per row: both turned-off channels read "Turned off"
+        // (the one whose token was refused meanwhile too), the refused one
+        // "Reconnect needed", the waiting one "Waiting for room".
         scene
-          .expect(turnedOffBadge)
+          .expect(status("Turned off"))
           .toHaveCount(2)
-          .expect(reconnectBadge)
-          .toHaveCount(2)
-          .expect(pendingBadge)
+          .expect(status("Reconnect needed"))
+          .toHaveCount(1)
+          .expect(status("Waiting for room"))
+          .toHaveCount(1)
+          .expect(status("Connected"))
           .toHaveCount(1);
 
-        // Pending row has no Reconnect link and its Rename / Power / Disconnect buttons are all disabled.
-        scene.expect(Locator.text("Reconnect Pending Channel on Bluesky")).toBeAbsent();
-        const pendingRename = HtmlLocator.role("button", { name: "Rename @pending" });
-        scene.expect(pendingRename).toBeDisabled();
-        const disconnectButtons = HtmlLocator.role("button", { name: "Disconnect" });
-        scene.expect(atIndex(disconnectButtons, 3)).toBeDisabled();
-
-        // Clicking the power toggle on the reconnectNeeded row sends DisableAccount with exact accountId.
-        const turnOffButtons = HtmlLocator.role("button", { name: "Turn off" });
+        // A Reconnect pill only where the platform refused the token, its
+        // address unchanged; none on the healthy or the waiting channel.
         scene
-          .expect(turnOffButtons)
-          .toHaveCount(3)
-          .click(atIndex(turnOffButtons, 1))
+          .expect(HtmlLocator.role("link", { name: "Reconnect Reconnect Channel on Facebook" }))
+          .toHaveAttributes({
+            href: `/${wsId}/channels/new/facebook?reconnect=${reconnectId}`,
+          })
+          .expect(HtmlLocator.role("link", { name: "Reconnect Disabled Reconnect Channel on X" }))
+          .toExist()
+          .expect(HtmlLocator.role("link", { name: "Reconnect Active Channel on Mastodon" }))
+          .toBeAbsent()
+          .expect(HtmlLocator.role("link", { name: "Reconnect Pending Channel on Bluesky" }))
+          .toBeAbsent();
+
+        // Turned-off rows offer Turn on as a pill, which sends EnableAccount
+        // with the exact accountId.
+        const turnOnButtons = HtmlLocator.role("button", { name: /^Turn on / });
+        scene
+          .expect(turnOnButtons)
+          .toHaveCount(2)
+          .click(HtmlLocator.role("button", { name: "Turn on Disabled Channel" }))
+          // The pill goes once the channel is on, so focus moves to the
+          // row's ⋯ with it.
+          .expectExact(
+            Command.match(
+              SocialAccountsUI.EnableAccount.make({ input: { accountId: disabledId } }),
+              { onFailure: () => null, onSuccess: () => null },
+            ),
+            HtmlCommand.Focus,
+          )
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(SocialAccountsUI.EnableAccount, {
+            _tag: "CommandDone",
+          } as never);
+
+        // Turn off is in the row's ⋯ menu, and its context menu picks the
+        // same items: both send DisableAccount with the exact accountId.
+        scene
+          .childEmit(Menu, `channel-menu-${reconnectId}`, MenuEvents.Picked({ value: "turnOff" }))
           .expectExact(
             Command.match(
               SocialAccountsUI.DisableAccount.make({ input: { accountId: reconnectId } }),
@@ -677,26 +834,70 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           )
           .resolve(SocialAccountsUI.DisableAccount, {
             _tag: "CommandDone",
-          } as never);
-
-        // Clicking the power toggle on the disabled row sends EnableAccount with exact accountId.
-        const turnOnButtons = HtmlLocator.role("button", { name: "Turn on" });
-        scene
-          .expect(turnOnButtons)
-          .toHaveCount(2)
-          .click(atIndex(turnOnButtons, 0))
+          } as never)
+          .childEmit(Menu, `channel-ctx-${activeId}`, MenuEvents.Picked({ value: "turnOff" }))
           .expectExact(
             Command.match(
-              SocialAccountsUI.EnableAccount.make({ input: { accountId: disabledId } }),
+              SocialAccountsUI.DisableAccount.make({ input: { accountId: activeId } }),
               { onFailure: () => null, onSuccess: () => null },
             ),
           )
-          .resolve(SocialAccountsUI.EnableAccount, {
+          .resolve(SocialAccountsUI.DisableAccount, {
             _tag: "CommandDone",
           } as never);
 
-        // Pending row's power toggle is disabled.
-        scene.expect(atIndex(turnOffButtons, 2)).toBeDisabled();
+        // Reconnect from the menu opens the platform's sign-in for the account.
+        scene
+          .childEmit(Menu, `channel-menu-${activeId}`, MenuEvents.Picked({ value: "reconnect" }))
+          .expectExact(
+            Router.push(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspaceChannelsNewPlatform({
+                  params: { platform: "mastodon", workspaceId: wsId },
+                  search: { reconnect: activeId },
+                }),
+                "en",
+              ),
+            ).pipe(Command.asNoop),
+          )
+          .resolve(Router.Push, "navigated");
+
+        // Rename and Disconnect from the menu open their dialogs, and send nothing.
+        scene
+          .childEmit(Menu, `channel-menu-${activeId}`, MenuEvents.Picked({ value: "rename" }))
+          .expect(HtmlLocator.role("dialog", { name: "Rename @active" }))
+          .toExist()
+          .click(
+            Locator.inside(
+              HtmlLocator.role("dialog"),
+              HtmlLocator.role("button", { name: "Cancel" }),
+            ),
+          )
+          .expect(HtmlLocator.role("dialog", { name: "Rename @active" }))
+          .toBeAbsent()
+          .childEmit(Menu, `channel-ctx-${activeId}`, MenuEvents.Picked({ value: "disconnect" }))
+          .expect(HtmlLocator.role("alertdialog"))
+          .toExist()
+          .click(
+            Locator.inside(
+              HtmlLocator.role("alertdialog"),
+              HtmlLocator.role("button", { name: "Disconnect" }),
+            ),
+          )
+          .expectExact(
+            Command.match(
+              SocialAccountsUI.DisconnectAccount.make({ input: { accountId: activeId } }),
+              { onFailure: () => null, onSuccess: () => null },
+            ),
+          )
+          // Once it is gone, focus moves to the next row's ⋯.
+          .resolve(SocialAccountsUI.DisconnectAccount, {
+            _tag: "Disconnected",
+            focusAfter: reconnectId,
+          } as never)
+          .expectExact(HtmlCommand.Focus)
+          .resolve(HtmlCommand.Focus, { found: true });
 
         // "Needs attention" view matches canonical viewOfChannel: reconnectNeeded + pending, NOT disabled+reconnectNeeded.
         scene
@@ -759,6 +960,142 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .toBeAbsent()
           .expect(Locator.text("Active Channel", { exact: true }))
           .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage heads a platform's page with its name and features, puts Connect in the meta row, and starts the sign-in",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "bluesky",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .expect(HtmlLocator.role("heading", { name: "Bluesky" }))
+          .toExist()
+          .expect(Locator.text(tr.t("ChannelsPage.catalogue.features"), { exact: true }))
+          .toExist();
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [{ logins: [], platform: "bluesky", server: false, signIn: "page" }],
+        } as never);
+
+        const connect = HtmlLocator.role("button", { name: "Connect Bluesky" });
+
+        scene
+          .expect(connect)
+          .toExist()
+          .expect(HtmlLocator.role("textbox"))
+          .toBeAbsent()
+          .click(connect)
+          .expectHas(StartChannelConnectCommand)
+          .expect(HtmlLocator.role("button", { name: tr.t("PlatformConnect.connecting") }))
+          .toBeDisabled()
+          .resolve(StartChannelConnectCommand, {
+            _tag: "ConnectFailed",
+            message: "Too many attempts. Try again in a minute.",
+          } as never)
+          .expect(Locator.text("Too many attempts. Try again in a minute."))
+          .toExist()
+          .expect(connect)
+          .toExist();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage puts a server's field and Connect in a form, and says when the server doesn't connect the platform",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "mastodon",
+          reconnectAccountId: reconnectId,
+          workspaceId: wsId,
+        });
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [{ logins: [], platform: "mastodon", server: true, signIn: "page" }],
+        } as never);
+
+        const connect = HtmlLocator.role("button", { name: "Connect Mastodon" });
+
+        scene
+          .expect(HtmlLocator.role("textbox", { name: tr.t("ChannelsPage.instance") }))
+          .toExist()
+          .expect(connect)
+          .toHaveCount(1)
+          .expect(connect)
+          .toHaveAttribute("type", "submit")
+          .type(
+            HtmlLocator.role("textbox", { name: tr.t("ChannelsPage.instance") }),
+            "social.example",
+          )
+          .click(connect)
+          // Reconnect mode: the sign-in carries the account to reconnect and the server.
+          .expectHas(
+            StartChannelConnectCommand.make({
+              locale: "en",
+              login: null,
+              platform: "mastodon",
+              reconnectAccountId: reconnectId,
+              server: "social.example",
+              workspaceId: wsId,
+            }),
+          )
+          .resolve(StartChannelConnectCommand, { _tag: "ConnectFailed", message: "" } as never);
+
+        const missing = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "pinterest",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        missing.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [],
+        } as never);
+
+        missing
+          .expect(HtmlLocator.role("heading", { name: "Pinterest" }))
+          .toExist()
+          .expect(Locator.text(tr.t("ChannelsPage.errors.notConfigured")))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Connect Pinterest" }))
+          .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage shows a secret platform's labelled fields in a form whose submit waits for the secret",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelSecretForm, {
+          locale: "en",
+          needsServer: false,
+          platform: "devto",
+          platformDisplayName: "DEV",
+          rawPlatform: "devto",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .expect(HtmlLocator.label(tr.t("ChannelsPage.handle")))
+          .toExist()
+          .expect(HtmlLocator.label(tr.t("ChannelsPage.secret.secret", { platform: "devto" })))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Connect DEV" }))
+          .toBeDisabled();
       }),
   );
 
@@ -951,6 +1288,73 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
       }),
   );
 
+  it.effect(
+    "PostsPage keeps the page empty state for a workspace with no post, not for drafts an order by time leaves out",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(PostsPage, {
+          initialChannel: null,
+          initialGroupBy: null,
+          initialLayout: "list",
+          initialOutcome: null,
+          initialQuery: null,
+          initialQueue: null,
+          initialSort: "scheduledDesc",
+          initialStatus: null,
+          initialTab: "all",
+          initialTag: null,
+          locale: "en",
+          workspaceId: wsId,
+        });
+        const draft = {
+          createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+          postId: PostId.make("pst_00000000000000000000000000000007"),
+          result: null,
+          scheduledAt: null,
+          socialAccountIds: [activeId],
+          status: "draft" as const,
+          tagIds: [],
+        };
+        const noPosts = HtmlLocator.role("heading", { name: tr.t("Posts.List.emptyTitle") });
+        const noScheduled = HtmlLocator.role("heading", {
+          name: tr.t("Posts.List.emptyView", { view: "scheduled" }),
+        });
+
+        // Only drafts, ordered by time: they have no time, so the list shows
+        // none, and says why instead of claiming there are no posts.
+        scene
+          .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("today", CalendarDay.make("2026-12-08"))
+          .expect(noPosts)
+          .toBeAbsent()
+          .expect(Locator.attr("data-variant", "page"))
+          .toBeAbsent()
+          .expect(noScheduled)
+          .toExist()
+          .expect(Locator.text(tr.t("Posts.List.unscheduledEmpty")))
+          .toExist();
+
+        // Ordering by creation brings the draft back.
+        scene
+          .click(HtmlLocator.role("button", { name: tr.t("Posts.List.orderByCreation") }))
+          .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
+          .expect(noScheduled)
+          .toBeAbsent()
+          .expect(HtmlLocator.role("option"))
+          .toHaveCount(1);
+
+        // A workspace with no post at all: the page empty state.
+        scene
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .expect(noPosts)
+          .toExist()
+          .expect(Locator.attr("data-variant", "page"))
+          .toExist();
+      }),
+  );
+
   it.effect("ChannelsPage Filter and Display popovers filter by platform and reorder by name", () =>
     Effect.gen(function* () {
       const tr = createTranslator("en");
@@ -961,7 +1365,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
       scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
-      const rows = Locator.attr("data-slot", "channel-row");
+      const rows = Locator.attr("data-slot", "data-row");
 
       // Reorder channels by Name descending via Display popover -> Reconnect comes before Active.
       scene

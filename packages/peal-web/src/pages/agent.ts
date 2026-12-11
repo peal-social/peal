@@ -4,13 +4,12 @@ import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
-  Bot,
+  ArrowUp,
   Check,
   Maximize2,
   Pencil,
   Plus,
   RefreshCw,
-  Send,
   Sparkles,
   Star,
   Trash2,
@@ -29,7 +28,6 @@ import {
   uiAlert,
   uiBadge,
   uiButton,
-  uiCard,
   uiCopyButton,
   uiInput,
   uiLinkButton,
@@ -37,6 +35,17 @@ import {
   uiSkeleton,
   uiStatusDot,
 } from "peal-ui/effect/primitives";
+import {
+  uiAgentComposer,
+  uiAgentComposerPill,
+  uiAgentNewChat,
+  uiAgentPersonMessage,
+  uiAgentReply,
+  uiAgentSuggestion,
+  uiAgentSuggestions,
+  uiAgentThread,
+  uiAgentWidgetCard,
+} from "peal-ui/effect/workspace/agent-page";
 import { uiSidebarItem } from "peal-ui/effect/workspace/sidebar";
 import { uiSplitPane } from "peal-ui/effect/workspace/split-pane";
 import { emptyDraft, messageIdFor, refusedFrom, sendingFrom, sentFrom } from "#agent/drafts.ts";
@@ -50,6 +59,7 @@ import {
   slashSkillsOf,
   writtenTextOf,
 } from "#agent/skill-picker.ts";
+import { agentSuggestionsOf } from "#agent/suggestions.ts";
 import { markdownOf, timelineOf } from "#agent/timeline.ts";
 import { noTranscript, readTranscript, TranscriptSchema } from "#agent/transcript.ts";
 import { AgentUI } from "#api/domain-ui.ts";
@@ -100,6 +110,7 @@ const AgentMsg = UiSchema.TaggedEnum({
   ClickedCopyMarkdown: { text: Schema.String },
   ClickedDecline: { approvalId: Schema.String },
   ClickedDeleteConfirm: { conversationId: Schema.String },
+  ClickedNewChat: {},
   ClickedNewLocalChat: {},
   ClickedPickSkill: { name: Schema.String, skillId: Schema.String },
   ClickedRefreshTranscript: {},
@@ -183,12 +194,23 @@ const renderInlines = <Msg>(
     }
   });
 
+/**
+ * The agent's text: on the page, `regular` on a detail page's `25.5px` body
+ * line (DESIGN.md, Agent); in the ⌘J panel, `small`.
+ */
+const replyTextClass = (compact: boolean) =>
+  compact
+    ? "text-ui leading-relaxed text-foreground"
+    : "text-regular leading-[25.5px] text-foreground";
+
 const renderMarkdownBlocks = <Msg>(
   h: Html.H<Msg>,
   source: string,
   locale: "en" | "fr",
+  compact: boolean,
 ): readonly View.Input<Msg, never>[] => {
   const blocks: readonly Block[] = parseMarkdown(source);
+  const textClass = replyTextClass(compact);
 
   return blocks.map((block, index) => {
     const key = `md-${String(index)}`;
@@ -196,7 +218,7 @@ const renderMarkdownBlocks = <Msg>(
     if (block._tag === "paragraph") {
       return h.p
         .key(key)
-        .class("text-ui leading-relaxed text-foreground")
+        .class(textClass)
         .children(...renderInlines(h, block.children, locale, key));
     }
 
@@ -205,9 +227,7 @@ const renderMarkdownBlocks = <Msg>(
     return listTag
       .key(key)
       .class(
-        block.ordered
-          ? "flex list-decimal flex-col gap-1 pl-5 text-ui leading-relaxed text-foreground"
-          : "flex list-disc flex-col gap-1 pl-5 text-ui leading-relaxed text-foreground",
+        `flex flex-col gap-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"} ${textClass}`,
       )
       .children(
         ...block.items.map((item, itemIdx) =>
@@ -315,6 +335,8 @@ export const AgentPage = Html.component({
     retryText: Schema.NullOr(Schema.String),
     sending: Schema.Boolean,
     transcript: TranscriptSchema,
+    /** The chat the transcript was read for: its log announces only what comes after. */
+    transcriptChatId: Schema.NullOr(Schema.String),
     transcriptError: Schema.Boolean,
   }),
   name: "AgentPage",
@@ -375,6 +397,7 @@ export const AgentPage = Html.component({
     retryText: null,
     sending: false,
     transcript: noTranscript,
+    transcriptChatId: null,
     transcriptError: false,
   }),
   subscriptions: ({ model, props }) => {
@@ -521,6 +544,19 @@ export const AgentPage = Html.component({
           }),
         ),
       ),
+    // "New chat" on the page starts over: the draft goes with the chat it was
+    // written in, unless a message is on its way.
+    ClickedNewChat: ($) =>
+      $.model.sending
+        ? $.model
+        : $.evolve({
+            copiedMarkdown: false,
+            failure: null,
+            pickedSkills: [],
+            prompt: "",
+            retryMessageId: null,
+            retryText: null,
+          }),
     ClickedNewLocalChat: ($) =>
       $.evolve({
         copiedMarkdown: false,
@@ -901,7 +937,12 @@ export const AgentPage = Html.component({
     },
     TranscriptFailed: ($) => $.evolve({ transcriptError: true }),
     TranscriptLoaded: ($, { nowEpochMs, transcript }) =>
-      $.evolve({ nowEpochMs, transcript, transcriptError: false }),
+      $.evolve({
+        nowEpochMs,
+        transcript,
+        transcriptChatId: activeChatIdOf($.props, $.model),
+        transcriptError: false,
+      }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -925,6 +966,8 @@ export const AgentPage = Html.component({
     );
     const details = Option.getOrNull(detailsState);
     const activeTitle = details?.title ?? null;
+
+    const transcriptReady = activeChatId !== null && model.transcriptChatId === activeChatId;
 
     const timeline =
       activeChatId !== null
@@ -954,91 +997,128 @@ export const AgentPage = Html.component({
     const slashMenuSkills = slashQuery === null ? null : slashSkillsOf(slashQuery, availableSkills);
     const canSubmit = sentTextOf(model.prompt, model.pickedSkills) !== "";
 
-    const composerForm = h.div
-      .class(
-        isCompact
-          ? "flex w-full flex-col gap-1.5"
-          : "mx-auto flex w-full max-w-178 flex-col gap-1.5",
-      )
-      .children(
-        model.pickedSkills.length > 0 &&
-          h.div
-            .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
-            .class("flex flex-wrap items-center gap-1")
-            .children(
-              ...model.pickedSkills.map((skill) =>
-                h.span
-                  .key(skill.skillId)
-                  .class(
-                    "hairline inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-foreground",
-                  )
-                  .children(
-                    icon(h, Sparkles, "size-3 text-brand"),
-                    skill.name,
-                    uiButton(h, {
-                      ariaLabel: tr.t("Agent.add.remove", { name: skill.name }),
-                      className: "size-4 p-0",
-                      onPress: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
-                      size: "icon-xs",
-                      variant: "ghost",
-                    }).children(icon(h, X, "size-2.5")),
-                  ),
+    const pickedSkillChips =
+      model.pickedSkills.length > 0 &&
+      h.div
+        .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
+        .class("flex flex-wrap items-center gap-1")
+        .children(
+          ...model.pickedSkills.map((skill) =>
+            h.span
+              .key(skill.skillId)
+              .class(
+                "hairline inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-foreground",
+              )
+              .children(
+                icon(h, Sparkles, "size-3 text-brand"),
+                skill.name,
+                uiButton(h, {
+                  ariaLabel: tr.t("Agent.add.remove", { name: skill.name }),
+                  className: "size-4 p-0",
+                  onPress: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
+                  size: "icon-xs",
+                  variant: "ghost",
+                }).children(icon(h, X, "size-2.5")),
               ),
-            ),
-        slashMenuSkills !== null &&
-          h.div
+          ),
+        );
+
+    // On the page the skills menu opens over the content, 6px above the
+    // composer card, so the card doesn't move (DESIGN.md, Agent).
+    const slashMenu =
+      slashMenuSkills !== null &&
+      h.div
+        .class(
+          isCompact
+            ? "hairline rounded-card flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card"
+            : "hairline rounded-card absolute inset-x-0 bottom-full z-10 mb-1.5 flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card",
+        )
+        .children(
+          ...slashMenuSkills.map((skill) =>
+            uiButton(h, {
+              className: "justify-start gap-2 text-xs",
+              onPress: AgentMsg.ClickedPickSkill({
+                name: skill.name,
+                skillId: skill.skillId,
+              }),
+              size: "xs",
+              variant: "ghost",
+            })
+              .key(skill.skillId)
+              .children(icon(h, Sparkles, "size-3 text-brand"), skill.name),
+          ),
+          uiLinkButton(h, {
+            className: "justify-start text-xs text-ink-tertiary",
+            href: localizePath(`/${ws}/settings/agent`, h.props.locale),
+            size: "xs",
+            variant: "ghost",
+          }).children(tr.t("Agent.add.createSkill")),
+        );
+
+    // The ⌘J panel keeps its one-line composer; the page draws the composer
+    // card (DESIGN.md, Agent), its picked skills as pills in its toolbar.
+    const composerForm = isCompact
+      ? h.div.class("flex w-full flex-col gap-1.5").children(
+          pickedSkillChips,
+          slashMenu,
+          h.form
+            .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
             .class(
-              "hairline rounded-card flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card",
+              "hairline rounded-card flex w-full items-center gap-2 bg-surface-2/60 p-1.5 pl-3 shadow-card transition-colors duration-150 focus-within:border-brand-focus",
             )
             .children(
-              ...slashMenuSkills.map((skill) =>
-                uiButton(h, {
-                  className: "justify-start gap-2 text-xs",
-                  onPress: AgentMsg.ClickedPickSkill({
-                    name: skill.name,
-                    skillId: skill.skillId,
-                  }),
-                  size: "xs",
-                  variant: "ghost",
-                })
-                  .key(skill.skillId)
-                  .children(icon(h, Sparkles, "size-3 text-brand"), skill.name),
-              ),
-              uiLinkButton(h, {
-                className: "justify-start text-xs text-ink-tertiary",
-                href: localizePath(`/${ws}/settings/agent`, h.props.locale),
-                size: "xs",
-                variant: "ghost",
-              }).children(tr.t("Agent.add.createSkill")),
+              uiInput(h, {
+                ariaLabel: tr.t("Agent.composerLabel"),
+                className: "h-8 flex-1 text-ui",
+                onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
+                placeholder: tr.t("Agent.panelPlaceholder"),
+                type: "text",
+                value: model.prompt,
+                variant: "plain",
+              }),
+              uiButton(h, {
+                ariaLabel: tr.t("Agent.send"),
+                className: "shrink-0",
+                corners: "round",
+                disabled: model.sending || !canSubmit,
+                size: "icon-xs",
+                type: "submit",
+                variant: "brand",
+              }).children(icon(h, ArrowUp, "size-3.5")),
             ),
-        h.form
-          .on("submit", () => AgentMsg.Submitted(), { preventDefault: true })
-          .class(
-            isCompact
-              ? "hairline rounded-card flex w-full items-center gap-2 bg-surface-2/60 p-1.5 pl-3 shadow-card transition-colors duration-150 focus-within:border-brand-focus"
-              : "hairline rounded-card flex w-full items-center gap-2 bg-surface-2/60 p-2 pl-3.5 shadow-card transition-colors duration-150 focus-within:border-brand-focus",
-          )
-          .children(
-            uiInput(h, {
-              ariaLabel: tr.t("Agent.composerLabel"),
-              className: "h-8 flex-1 text-ui",
-              onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
-              placeholder: isCompact ? tr.t("Agent.panelPlaceholder") : tr.t("Agent.placeholder"),
-              type: "text",
-              value: model.prompt,
-              variant: "plain",
-            }),
-            uiButton(h, {
-              ariaLabel: tr.t("Agent.send"),
-              className: "shrink-0",
-              corners: "round",
-              disabled: model.sending || !canSubmit,
-              size: "icon-xs",
-              type: "submit",
-              variant: "brand",
-            }).children(icon(h, Send, "size-3")),
-          ),
-      );
+        )
+      : h.div.class("relative w-full").children(
+          slashMenu,
+          uiAgentComposer(h, {
+            busy: model.sending,
+            canSend: canSubmit,
+            id: `agent-composer-${ws}`,
+            label: tr.t("Agent.composerLabel"),
+            onSubmit: AgentMsg.Submitted(),
+            onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
+            placeholder: tr.t("Agent.placeholder"),
+            sendLabel: tr.t("Agent.send"),
+            tools:
+              model.pickedSkills.length > 0
+                ? [
+                    h.span
+                      .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
+                      .class("flex min-w-0 flex-wrap items-center gap-1")
+                      .children(
+                        ...model.pickedSkills.map((skill) =>
+                          uiAgentComposerPill(h, {
+                            icon: Sparkles,
+                            label: skill.name,
+                            onRemove: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
+                            removeLabel: tr.t("Agent.add.removeSkill", { name: skill.name }),
+                          }).key(skill.skillId),
+                        ),
+                      ),
+                  ]
+                : [],
+            value: model.prompt,
+          }),
+        );
 
     const chatMarkdown =
       timeline !== null
@@ -1051,9 +1131,7 @@ export const AgentPage = Html.component({
 
     const renderTranscriptAndApprovals = () =>
       h.div
-        .class(
-          isCompact ? "flex w-full flex-col gap-3" : "mx-auto flex w-full max-w-178 flex-col gap-4",
-        )
+        .class(isCompact ? "flex w-full flex-col gap-3" : "flex w-full min-w-0 flex-col gap-4")
         .children(
           h.div.class("hairline-b flex items-center justify-between gap-2 pb-2.5").children(
             h.div.class("flex min-w-0 items-center gap-2").children(
@@ -1084,59 +1162,55 @@ export const AgentPage = Html.component({
           ),
           model.transcriptError &&
             uiAlert(h, { description: tr.t("Agent.transcriptUnread"), variant: "destructive" }),
-          // Conversation transcript messages
+          // Conversation transcript messages: the person's in bubbles at the
+          // end of the line, the agent's as plain text (DESIGN.md, Agent).
           timeline !== null &&
             h.div
-              .attrs({ "data-slot": "agent-transcript", id: transcriptIdOf(h.props) })
-              .class("flex flex-col gap-3")
+              // A log, so what the chat adds is read out; it takes the role
+              // once the chat's transcript is read, so opening a chat doesn't
+              // read out its history.
+              .key(transcriptReady ? `agent-log-${activeChatId ?? ""}` : "agent-log-loading")
+              .attrs({
+                "data-slot": "agent-transcript",
+                id: transcriptIdOf(h.props),
+                ...(transcriptReady ? { "aria-live": "polite", role: "log" } : {}),
+              })
+              .class(isCompact ? "flex flex-col gap-3" : "flex flex-col gap-4")
               .children(
                 ...timeline.entries.map((entry) => {
-                  const shownPersonText =
-                    entry._tag === "person"
-                      ? writtenTextOf({ skills: entry.skills, text: entry.text })
-                      : null;
+                  const time = formatEntryTime(entry.at, h.props.locale);
 
-                  return h.div
-                    .key(entry.key)
-                    .class(
-                      entry._tag === "person"
-                        ? "hairline rounded-card ml-auto flex max-w-xl flex-col gap-1.5 bg-surface-2/70 px-3.5 py-2.5 text-ui"
-                        : "hairline rounded-card mr-auto flex max-w-xl flex-col gap-1.5 bg-surface-1 px-3.5 py-2.5 text-ui",
-                    )
-                    .children(
+                  if (entry._tag === "agent") {
+                    return uiAgentReply(
+                      h,
+                      {
+                        meta: [
+                          h.span.class("font-medium").children(tr.t("WorkspaceShell.pages.agent")),
+                          h.span.children(time),
+                        ],
+                      },
+                      ...renderMarkdownBlocks(h, entry.text, h.props.locale, isCompact),
+                    ).key(entry.key);
+                  }
+
+                  const shownPersonText = writtenTextOf({ skills: entry.skills, text: entry.text });
+
+                  return uiAgentPersonMessage(
+                    h,
+                    { meta: `${tr.t("Agent.you")} · ${time}` },
+                    shownPersonText !== "" &&
+                      h.p
+                        .class(`whitespace-pre-wrap wrap-break-word ${replyTextClass(isCompact)}`)
+                        .children(shownPersonText),
+                    entry.skills.length > 0 &&
                       h.div
-                        .class("flex items-center justify-between gap-3 text-xs text-ink-tertiary")
+                        .class("flex flex-wrap gap-1")
                         .children(
-                          h.span
-                            .class("inline-flex items-center gap-1.5 font-medium")
-                            .children(
-                              entry._tag === "agent" && icon(h, Bot, "size-3 text-brand"),
-                              entry._tag === "agent"
-                                ? tr.t("WorkspaceShell.pages.agent")
-                                : tr.t("Agent.you"),
-                            ),
-                          h.span
-                            .class("font-mono tabular-nums")
-                            .children(formatEntryTime(entry.at, h.props.locale)),
-                        ),
-                      entry._tag === "agent"
-                        ? h.div
-                            .class("flex flex-col gap-1.5")
-                            .children(...renderMarkdownBlocks(h, entry.text, h.props.locale))
-                        : shownPersonText !== null &&
-                            h.p
-                              .class("whitespace-pre-wrap text-ui text-foreground")
-                              .children(shownPersonText),
-                      entry._tag === "person" &&
-                        entry.skills.length > 0 &&
-                        h.div
-                          .class("flex flex-wrap gap-1")
-                          .children(
-                            ...entry.skills.map((skill) =>
-                              uiBadge(h, skill.name, "outline").key(skill.skillId),
-                            ),
+                          ...entry.skills.map((skill) =>
+                            uiBadge(h, skill.name, "outline").key(skill.skillId),
                           ),
-                    );
+                        ),
+                  ).key(entry.key);
                 }),
               ),
           // Explicit user-approval cards (STRICT COMPLIANCE: AI suggestions are NEVER auto-applied)
@@ -1152,89 +1226,72 @@ export const AgentPage = Html.component({
                     approval.digest !== null &&
                     model.approvingId === null;
 
-                  return uiCard(h, "gap-2.5 p-3.5")
-                    .key(approval.approvalId)
-                    .children(
-                      h.div
-                        .class("flex flex-wrap items-center justify-between gap-2")
-                        .children(
-                          h.span
-                            .class("text-xs font-semibold text-foreground")
-                            .children(tr.t("Agent.approval.title", { kind: approval.change._tag })),
-                          uiBadge(
-                            h,
-                            tr.t("Agent.approval.state", { state: approval.state }),
-                            approval.state === "waiting"
-                              ? "default"
-                              : approval.state === "refused" || approval.state === "declined"
-                                ? "destructive"
-                                : "secondary",
-                          ),
+                  return uiAgentWidgetCard(
+                    h,
+                    h.div
+                      .class("flex flex-wrap items-center justify-between gap-2")
+                      .children(
+                        h.span
+                          .class("text-ui font-medium text-foreground")
+                          .children(tr.t("Agent.approval.title", { kind: approval.change._tag })),
+                        uiBadge(
+                          h,
+                          tr.t("Agent.approval.state", { state: approval.state }),
+                          approval.state === "waiting"
+                            ? "default"
+                            : approval.state === "refused" || approval.state === "declined"
+                              ? "destructive"
+                              : "secondary",
                         ),
-                      approval.summary !== null &&
-                        h.p
-                          .class("whitespace-pre-wrap text-xs text-ink-muted")
-                          .children(approval.summary),
-                      approval.reason !== null &&
-                        uiAlert(h, {
-                          description: approval.reason,
-                          variant: "destructive",
-                        }),
-                      approval.state === "waiting" &&
-                        approval.digest !== null &&
-                        h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
-                          uiButton(h, {
-                            disabled: !canDecide,
-                            onPress: AgentMsg.ClickedApprove({
-                              approvalId: approval.approvalId,
-                              digest: approval.digest,
-                            }),
-                            size: "xs",
-                            variant: "brand",
-                          }).children(icon(h, Check, "size-3"), tr.t("Agent.approval.approve")),
-                          uiButton(h, {
-                            disabled: !canDecide,
-                            onPress: AgentMsg.ClickedDecline({
-                              approvalId: approval.approvalId,
-                            }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children(icon(h, X, "size-3"), tr.t("Agent.approval.decline")),
-                        ),
-                    );
+                      ),
+                    approval.summary !== null &&
+                      h.p
+                        .class("whitespace-pre-wrap text-ui-xs leading-copy text-ink-muted")
+                        .children(approval.summary),
+                    approval.reason !== null &&
+                      uiAlert(h, {
+                        description: approval.reason,
+                        variant: "destructive",
+                      }),
+                    approval.state === "waiting" &&
+                      approval.digest !== null &&
+                      h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
+                        uiButton(h, {
+                          disabled: !canDecide,
+                          onPress: AgentMsg.ClickedApprove({
+                            approvalId: approval.approvalId,
+                            digest: approval.digest,
+                          }),
+                          size: "xs",
+                          variant: "brand",
+                        }).children(icon(h, Check, "size-3"), tr.t("Agent.approval.approve")),
+                        uiButton(h, {
+                          disabled: !canDecide,
+                          onPress: AgentMsg.ClickedDecline({
+                            approvalId: approval.approvalId,
+                          }),
+                          size: "xs",
+                          variant: "outline",
+                        }).children(icon(h, X, "size-3"), tr.t("Agent.approval.decline")),
+                      ),
+                  ).key(approval.approvalId);
                 }),
               ),
         );
 
-    const starterExamples = h.section
-      .attrs({
-        "aria-label": tr.t("Agent.examples.title"),
-        role: "region",
-      })
-      .class(
-        isCompact ? "flex w-full flex-col gap-2" : "grid w-full max-w-178 gap-2.5 sm:grid-cols-3",
-      )
-      .children(
-        ...(["plan", "draft", "comments"] as const).map((key) =>
-          uiButton(h, {
-            className:
-              "hairline h-auto flex-col items-start justify-start gap-1 rounded-lg bg-transparent p-3.5 text-left whitespace-normal hover:bg-surface-2/55",
-            onPress: AgentMsg.ChangedPrompt({
-              value: tr.t(`Agent.examples.${key}.prompt`),
-            }),
-            variant: "ghost",
-          })
-            .key(key)
-            .children(
-              h.span
-                .class("text-ui font-medium text-foreground")
-                .children(tr.t(`Agent.examples.${key}.title`)),
-              h.span
-                .class("text-xs leading-relaxed text-ink-tertiary")
-                .children(tr.t(`Agent.examples.${key}.line`)),
-            ),
-        ),
-      );
+    // Suggestions fill the composer; they never send (DESIGN.md, Agent).
+    const starterExamples = uiAgentSuggestions(
+      h,
+      { label: tr.t("Agent.examples.title") },
+      ...agentSuggestionsOf(tr).map((suggestion) =>
+        uiAgentSuggestion(h, {
+          description: suggestion.description,
+          icon: suggestion.icon,
+          onPress: AgentMsg.ChangedPrompt({ value: suggestion.prompt }),
+          title: suggestion.title,
+        }).key(suggestion.key),
+      ),
+    );
 
     // Embeddable compact mode for the ⌘J floating Agent drawer
     if (isCompact) {
@@ -1310,61 +1367,42 @@ export const AgentPage = Html.component({
         );
     }
 
+    const failureAlert =
+      model.failure !== null &&
+      commandFailureAlert(h, model.failure.error, {
+        locale: h.props.locale,
+        onRetry: (commandId) => AgentMsg.ClickedRetryCommand({ commandId }),
+        tr,
+        workspaceId: ws,
+      });
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiSplitPane(h, {
         className: "h-full",
-        detail: h.div
-          .class("flex min-h-0 flex-1 flex-col justify-between px-4 py-4 sm:px-6 sm:py-5")
-          .children(
-            h.div
-              .class(
-                activeChatId === null
-                  ? "flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto py-8"
-                  : "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1",
-              )
-              .children(
-                model.failure !== null &&
-                  commandFailureAlert(h, model.failure.error, {
-                    locale: h.props.locale,
-                    onRetry: (commandId) => AgentMsg.ClickedRetryCommand({ commandId }),
-                    tr,
-                    workspaceId: ws,
-                  }),
-                activeChatId === null
-                  ? h.div
-                      .class("flex w-full max-w-178 flex-col gap-6")
-                      .children(
-                        h.div
-                          .class("flex flex-col items-center gap-1.5 text-center")
-                          .children(
-                            h.div
-                              .class(
-                                "hairline rounded-card mb-1 inline-grid size-9 place-items-center bg-surface-2/70 shadow-card",
-                              )
-                              .children(icon(h, Bot, "size-4 text-brand")),
-                            h.h2
-                              .class(
-                                "text-[20px] leading-snug font-medium tracking-[-0.16px] text-foreground",
-                              )
-                              .children(tr.t("Agent.welcome")),
-                            h.p
-                              .class("text-ui text-ink-tertiary")
-                              .children(tr.t("Agent.welcomeLine")),
-                          ),
-                        composerForm,
-                        starterExamples,
-                      )
-                  : renderTranscriptAndApprovals(),
+        detail:
+          activeChatId === null
+            ? uiAgentNewChat(h, {
+                alert: failureAlert,
+                composer: composerForm,
+                description: tr.t("Agent.welcomeLine"),
+                suggestions: starterExamples,
+                title: tr.t("Agent.welcome"),
+              })
+            : uiAgentThread(
+                h,
+                { alert: failureAlert, composer: composerForm },
+                renderTranscriptAndApprovals(),
               ),
-            activeChatId !== null && h.div.class("pt-3").children(composerForm),
-          ),
-        listClassName: "md:w-64",
-        list: h.div.class("flex flex-col gap-1.5 p-2.5").children(
+        // The chat list takes the sidebar's width and its rows' metrics:
+        // `28px` rows `1px` apart, a `29px` pitch (DESIGN.md, Agent).
+        listClassName: "md:w-(--workspace-rail-width)",
+        list: h.div.class("flex flex-col gap-2 p-2").children(
           uiSidebarItem(h, {
             active: activeChatId === null,
             href: localizePath(`/${ws}/agent`, h.props.locale),
             icon: Plus,
             label: tr.t("Agent.newChat"),
+            onPress: AgentMsg.ClickedNewChat(),
           }),
           Option.match(AsyncResult.value(h.queries.history), {
             onNone: () =>
@@ -1400,10 +1438,10 @@ export const AgentPage = Html.component({
 
                   return h.div
                     .key(group.key)
-                    .class("flex flex-col gap-0.5")
+                    .class("flex flex-col gap-px")
                     .children(
                       h.div
-                        .class("px-2 pt-1 text-[11px] font-medium text-ink-tertiary")
+                        .class("flex h-7 items-center px-1 text-ui-xs font-medium text-ink-muted")
                         .children(groupHeading),
                       ...group.chats.map((c) => {
                         const title = c.title || tr.t("Agent.newChat");
