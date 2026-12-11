@@ -14,9 +14,9 @@ import { openedWorkspace } from "./support/workspaces.ts";
 // 203×156 with 10px corners, 16px padding and a 36px tile) in three
 // columns, one at 390px; the search filters the cards and shows the empty
 // state when nothing matches; a card opens the platform's page, whose
-// breadcrumb names the platform, with its 48px tile, and its form still
-// connects a channel. The unit tests' host
-// lays nothing out, so a browser measures it here.
+// breadcrumb names the platform under Connect a channel, with its 48px
+// tile, and its form still connects a channel. The unit tests' host lays
+// nothing out, so a browser measures it here.
 const run = randomUUID();
 const name = "Kai Example";
 
@@ -246,6 +246,12 @@ describe("connecting a channel", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "Mastodon", { level: 2 })
     ).toBeVisible();
+    // The crumb back to the catalogue says the catalogue's own name.
+    await expect(
+      screen
+        .getByRole("navigation", "Where you are")
+        .getByRole("link", "Connect a channel")
+    ).toHaveAttribute("href", `/${workspaceId}/channels/new`);
 
     const tile = await browser.evaluate(
       `document.querySelector('[data-slot="catalog-item-tile"]').getBoundingClientRect().width`

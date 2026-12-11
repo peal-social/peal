@@ -125,7 +125,7 @@ describe("overlay focus", { serial: true }, () => {
     await screen.getByRole("button", "Save as draft").tap();
     await expect(screen.getByText("Draft saved.")).toBeVisible();
 
-    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const row = browser.locator('[data-slot="data-row"]').first();
 
     // The list reads the posts once they are recorded, a moment after the
     // save: open it again until the draft shows.
@@ -165,7 +165,7 @@ describe("overlay focus", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const row = browser.locator('[data-slot="data-row"]').first();
     const menu = screen.getByRole("menu");
 
     await app.open(`/${workspaceId}/posts`);
@@ -185,7 +185,7 @@ describe("overlay focus", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const row = browser.locator('[data-slot="data-row"]').first();
     const confirm = screen.getByRole("alertdialog", "Cancel 1 post?");
 
     await app.open(`/${workspaceId}/posts`);
@@ -208,7 +208,7 @@ describe("overlay focus", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const row = browser.locator('[data-slot="data-row"]').first();
     const menu = screen.getByRole("menu");
 
     await app.open(`/${workspaceId}/posts`);
@@ -225,7 +225,7 @@ describe("overlay focus", { serial: true }, () => {
       .poll(
         async () =>
           await browser.evaluate(
-            "document.querySelector('[data-slot=\"context-menu-trigger\"]')?.contains(document.activeElement) === true"
+            "document.querySelector('[data-slot=\"data-row\"]')?.contains(document.activeElement) === true"
           )
       )
       .toBe(true);

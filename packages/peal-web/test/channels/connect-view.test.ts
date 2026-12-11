@@ -9,6 +9,8 @@ import {
 } from "#channels/connect-view.ts";
 import { categoryOf, channelCategories, featuresOf } from "#channels/platform-features.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { navigationOf } from "#shell/navigation.ts";
+import { pageLabelOf } from "#shell/workspace-commands.ts";
 
 const en = createTranslator("en");
 const fr = createTranslator("fr");
@@ -100,5 +102,20 @@ describe(featureSentenceOf, () => {
 describe(platformNameOf, () => {
   it("names WordPress.com for the breadcrumb, not its id", () => {
     expect(platformNameOf(en, "wordpressCom")).toBe("WordPress.com");
+  });
+
+  it("puts a platform's page under the catalogue, by the catalogue's own name", () => {
+    const { breadcrumb } = navigationOf({
+      pathname: "/ws_1/channels/new/mastodon",
+      permissions: [],
+      workspace: "ws_1",
+    });
+
+    for (const tr of [en, fr]) {
+      expect(breadcrumb.trail.map((crumb) => pageLabelOf(tr, crumb))).toStrictEqual([
+        pageLabelOf(tr, "channels"),
+        tr.t("ChannelsPage.catalogue.title"),
+      ]);
+    }
   });
 });
