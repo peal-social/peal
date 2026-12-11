@@ -16,7 +16,12 @@ import {
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { dataColumnsClass, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
-import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
+import {
+  uiViewBar,
+  viewBarActionClass,
+  viewBarActionLabelClass,
+  viewBarSearchClass,
+} from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
@@ -209,7 +214,7 @@ export const PlatformsPage = Html.component({
     const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
     const failure = readFailureOf(h.queries.roster);
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
           uiSearchField(h, {
@@ -225,10 +230,14 @@ export const PlatformsPage = Html.component({
         ],
         right: [
           uiLinkButton(h, {
+            className: viewBarActionClass,
             href: href("/channels/new"),
             size: "xs",
             variant: "brand",
-          }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
+          }).children(
+            icon(h, Plus, "size-3.5"),
+            h.span.class(viewBarActionLabelClass).children(tr.t("WorkspaceHome.channels.connect")),
+          ),
         ],
       }),
       h.p

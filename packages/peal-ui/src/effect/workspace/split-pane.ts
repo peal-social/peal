@@ -48,8 +48,11 @@ export const uiSplitPane = <Msg, R = never>(
     );
 
 /**
- * Collapsible right-hand inspector pane (`380px` desktop width) with sticky
- * `43px` header (`--workspace-header-height`) and close control.
+ * Collapsible inspector pane: a `380px` right-hand pane from `lg` (`1024px`)
+ * up and a responsive bottom sheet overlay below `lg`. Keeps its `43px` header
+ * clean (title, subtitle, and Close `X` button) and renders any action buttons
+ * in a dedicated wrapping strip below the header so narrow viewports never
+ * crush the title or overflow horizontally.
  */
 export const uiInspectorPane = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -62,47 +65,66 @@ export const uiInspectorPane = <Msg, R = never>(
     readonly body: View.Input<Msg, R>;
     readonly className?: string;
   },
-) =>
-  h.aside
-    .attrs({
-      "aria-label": options.title,
-      "data-slot": "inspector-pane",
-    })
-    .class(
-      cx(
-        "flex max-h-80 min-h-0 w-full shrink-0 flex-col hairline-t bg-surface-1 lg:max-h-none lg:w-95 lg:border-t-0 lg:hairline-l",
-        options.className,
-      ),
-    )
-    .children(
-      h.header
-        .attr("data-slot", "inspector-header")
-        .class(
-          "hairline-b flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 px-3.5",
-        )
-        .children(
-          h.div
-            .class("flex min-w-0 items-center gap-2")
-            .children(
-              h.h2.class("truncate text-xs font-semibold text-foreground").children(options.title),
-              options.subtitle !== undefined &&
-                h.span
-                  .class("truncate font-mono text-xs text-ink-tertiary")
-                  .children(options.subtitle),
-            ),
-          h.div.class("flex shrink-0 items-center gap-1").children(
-            options.actions !== undefined && options.actions,
-            options.onClose !== undefined &&
-              uiButton(h, {
-                ariaLabel: options.closeLabel ?? "Close inspector",
-                onPress: options.onClose,
-                size: "icon-xs",
-                variant: "ghost",
-              }).children(icon(h, X, "size-3.5")),
-          ),
+) => {
+  const onClose = options.onClose;
+  const backdropBase = h.div
+    .attrs({ "aria-hidden": "true", "data-slot": "inspector-backdrop" })
+    .class("fixed inset-0 z-40 lg:hidden");
+  const backdrop = onClose === undefined ? backdropBase : backdropBase.on("click", () => onClose);
+
+  return h.div.class("contents").children(
+    backdrop,
+    h.aside
+      .attrs({
+        "aria-label": options.title,
+        "data-slot": "inspector-pane",
+      })
+      .class(
+        cx(
+          "flex min-h-0 flex-col overflow-hidden max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:w-full max-lg:rounded-t-xl max-lg:hairline-t max-lg:bg-popover max-lg:shadow-dialog lg:w-95 lg:shrink-0 lg:hairline-l lg:bg-surface-1",
+          options.className,
         ),
-      h.div
-        .attr("data-slot", "inspector-body")
-        .class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3")
-        .children(options.body),
-    );
+      )
+      .children(
+        h.header
+          .attr("data-slot", "inspector-header")
+          .class(
+            "hairline-b flex min-h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 px-3.5 py-1.5",
+          )
+          .children(
+            h.div
+              .class("flex min-w-0 flex-1 items-center gap-2")
+              .children(
+                h.h2
+                  .class("truncate text-ui font-semibold text-foreground")
+                  .children(options.title),
+                options.subtitle !== undefined &&
+                  h.span
+                    .class("truncate font-mono text-ui-xs text-ink-tertiary")
+                    .children(options.subtitle),
+              ),
+            onClose !== undefined &&
+              h.div
+                .attr("data-slot", "inspector-close")
+                .class("shrink-0")
+                .children(
+                  uiButton(h, {
+                    ariaLabel: options.closeLabel ?? "Close inspector",
+                    onPress: onClose,
+                    size: "icon-xs",
+                    variant: "ghost",
+                  }).children(icon(h, X, "size-3.5")),
+                ),
+          ),
+        options.actions !== undefined &&
+          h.div
+            .attr("data-slot", "inspector-actions")
+            .class("hairline-b flex shrink-0 flex-wrap items-center gap-1.5 px-3.5 py-2")
+            .children(options.actions),
+        h.div
+          .attr("data-slot", "inspector-body")
+          .class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5")
+          .children(options.body),
+      ),
+  );
+};

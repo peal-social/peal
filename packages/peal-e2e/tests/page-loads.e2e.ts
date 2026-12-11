@@ -75,6 +75,21 @@ interface PageErrors {
   readonly page: string;
 }
 
+// Run async checks sequentially over a list without triggering loop-await lints.
+const runInOrder = async <T>(
+  items: readonly T[],
+  fn: (item: T) => Promise<void>
+): Promise<void> => {
+  const [first, ...rest] = items;
+
+  if (first === undefined) {
+    return;
+  }
+
+  await fn(first);
+  await runInOrder(rest, fn);
+};
+
 // Whether the page settles within 20 seconds.
 const settles = async (browser: Browser): Promise<boolean> => {
   try {
@@ -440,5 +455,142 @@ describe("the workspace shell", () => {
     await browser.keyboard.press("Escape");
     await expect(screen.getByRole("button", "Calendar")).toBeHidden();
     await expect(display).toBeFocused();
+
+    // At 1280×800 laptop width, view-bar search placeholders on Media,
+    // Channels, and Platforms render unclipped inside their search inputs.
+    await browser.setViewport({ height: 800, width: 1280 });
+
+    await runInOrder(
+      [
+        `/${workspaceId}/media`,
+        `/${workspaceId}/channels`,
+        `/${workspaceId}/platforms`,
+        `/fr/${workspaceId}/media`,
+        `/fr/${workspaceId}/channels`,
+        `/fr/${workspaceId}/platforms`,
+      ],
+      async (path) => {
+        await browser.goto(`${app.baseUrl}${path}`);
+        expect(await settles(browser)).toBe(true);
+
+        const placeholderFits = await browser.evaluate<boolean>(`(() => {
+          const input = document.querySelector('[data-slot="view-bar"] input[type="search"]');
+          if (!input) return false;
+          const style = getComputedStyle(input);
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          ctx.font = style.font;
+          const textWidth = ctx.measureText(input.placeholder).width;
+          const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return textWidth <= available + 2;
+        })()`);
+
+        expect(placeholderFits, `Search placeholder clipped on ${path}`).toBe(
+          true
+        );
+      }
+    );
+
+    // At 1280×800 laptop width, Inbox contextual sidebar tabs sit on ONE
+    // horizontal line inside the 244px sidebar in both English and French.
+    await runInOrder(
+      [`/${workspaceId}/inbox`, `/fr/${workspaceId}/inbox`],
+      async (path) => {
+        await browser.goto(`${app.baseUrl}${path}`);
+        expect(await settles(browser)).toBe(true);
+
+        const inboxTabs = Schema.decodeUnknownSync(
+          Schema.Struct({
+            allInside: Schema.Boolean,
+            singleLine: Schema.Boolean,
+            tabCount: Schema.Number,
+          })
+        )(
+          await browser.evaluate(`(() => {
+            const sidebar = document.querySelector('[data-slot="context-sidebar"]').getBoundingClientRect();
+            const tabs = [...document.querySelectorAll('[data-slot="context-sidebar"] [data-slot="view-tab"]')]
+              .map((el) => el.getBoundingClientRect());
+            const tops = tabs.map((t) => Math.round(t.top));
+            return {
+              allInside: tabs.every((t) => t.left >= sidebar.left && t.right <= sidebar.right + 1),
+              singleLine: tabs.length === 3 && Math.max(...tops) - Math.min(...tops) <= 2,
+              tabCount: tabs.length,
+            };
+          })()`)
+        );
+
+        expect(inboxTabs, `Inbox tabs wrapped on ${path}`).toEqual({
+          allInside: true,
+          singleLine: true,
+          tabCount: 3,
+        });
+      }
+    );
+
+    // At 390×844 mobile width, view bars across Posts, Calendar, Media,
+    // Channels, Blogs, and Analytics stay compact (<= 96px), fit within 0..390
+    // with zero horizontal overflow on main, and keep square icon-only `+`
+    // creation buttons (never 28×44).
+    await browser.setViewport({ height: 844, width: 390 });
+
+    await runInOrder(
+      [
+        `/${workspaceId}/posts`,
+        `/${workspaceId}/posts?layout=calendar`,
+        `/${workspaceId}/media`,
+        `/${workspaceId}/channels`,
+        `/${workspaceId}/blogs`,
+        `/${workspaceId}/analytics`,
+        `/${workspaceId}/ads`,
+        `/${workspaceId}/editor`,
+      ],
+      async (path) => {
+        await browser.goto(`${app.baseUrl}${path}`);
+        expect(await settles(browser)).toBe(true);
+
+        const mobileBar = Schema.decodeUnknownSync(
+          Schema.Struct({
+            actionRatioOk: Schema.Boolean,
+            barHeight: Schema.Number,
+            mainOverflows: Schema.Boolean,
+            viewBarOverflows: Schema.Boolean,
+          })
+        )(
+          await browser.evaluate(`(() => {
+            const main = document.querySelector('[data-slot="workspace-main"]');
+            const bar = document.querySelector('[data-slot="view-bar"]');
+            const barBox = bar.getBoundingClientRect();
+            const action = bar.querySelector('.view-bar-action');
+            const actionBox = action ? action.getBoundingClientRect() : null;
+            const actionRatioOk = actionBox === null
+              ? true
+              : Math.abs(actionBox.width - actionBox.height) <= 2;
+            return {
+              actionRatioOk,
+              barHeight: Math.round(barBox.height),
+              mainOverflows: main.scrollWidth > main.clientWidth + 1,
+              viewBarOverflows: barBox.right > innerWidth + 1 || bar.scrollWidth > bar.clientWidth + 1,
+            };
+          })()`)
+        );
+
+        expect(
+          mobileBar.actionRatioOk,
+          `Deformed action button on ${path}`
+        ).toBe(true);
+        expect(
+          mobileBar.barHeight,
+          `Tall view bar on ${path}`
+        ).toBeLessThanOrEqual(96);
+        expect(
+          mobileBar.mainOverflows,
+          `Main horizontal overflow on ${path}`
+        ).toBe(false);
+        expect(
+          mobileBar.viewBarOverflows,
+          `View bar horizontal overflow on ${path}`
+        ).toBe(false);
+      }
+    );
   });
 });

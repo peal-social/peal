@@ -4,7 +4,9 @@ import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
+import { uiButton } from "../src/effect/primitives";
 import { uiSidebarItem } from "../src/effect/workspace/sidebar";
+import { uiInspectorPane } from "../src/effect/workspace/split-pane";
 import { WorkspaceKitCases, WorkspaceKitShowcase } from "./workspace-kit.cases";
 
 describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR)", () => {
@@ -144,5 +146,74 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
       scene.fire(link, "click", { button: 1 }).expectIgnored();
       scene.click(link).emitted(HostEvents.Pressed());
     }),
+  );
+
+  it.effect(
+    "uiInspectorPane separates header from actions strip and closes via close button or backdrop tap",
+    () =>
+      Effect.gen(function* () {
+        const InspectorMsg = UiSchema.TaggedEnum({
+          Closed: {},
+          Opened: {},
+        });
+        const InspectorHost = Html.component({
+          message: InspectorMsg,
+          model: Schema.Boolean,
+          name: "InspectorSheetHost",
+          props: Schema.Struct({}),
+        }).make({
+          init: () => true,
+          update: {
+            Closed: ($) => $.set(false),
+            Opened: ($) => $.set(true),
+          },
+          view: (h, open) =>
+            h.div.children(
+              uiButton(h, { onPress: InspectorMsg.Opened() }).children("Open inspector"),
+              open &&
+                uiInspectorPane(h, {
+                  actions: [
+                    uiButton(h, { size: "xs", variant: "brand" }).children("Open post"),
+                    uiButton(h, { size: "xs", variant: "outline" }).children("Unschedule"),
+                    uiButton(h, { size: "xs", variant: "ghost" }).children("Discard"),
+                  ],
+                  body: h.p.children("Inspector details"),
+                  closeLabel: "Close inspector",
+                  onClose: InspectorMsg.Closed(),
+                  subtitle: "POST-0042",
+                  title: "Spring launch thread",
+                }),
+            ),
+        });
+
+        const scene = yield* HtmlScene.make(InspectorHost, {});
+        const pane = Locator.attr("data-slot", "inspector-pane");
+        const header = Locator.attr("data-slot", "inspector-header");
+        const actions = Locator.attr("data-slot", "inspector-actions");
+        const backdrop = Locator.attr("data-slot", "inspector-backdrop");
+
+        scene.expect(pane).toExist();
+        scene.expect(actions).toExist();
+        // Action buttons sit in their own strip, never inside the header row.
+        scene
+          .expect(Locator.inside(actions, HtmlLocator.role("button", { name: "Open post" })))
+          .toExist();
+        scene
+          .expect(Locator.inside(header, HtmlLocator.role("button", { name: "Open post" })))
+          .toBeAbsent();
+        scene
+          .expect(Locator.inside(header, HtmlLocator.role("button", { name: "Close inspector" })))
+          .toExist();
+
+        // Clicking the backdrop closes the responsive mobile/tablet sheet.
+        scene.click(backdrop);
+        scene.expect(pane).toBeAbsent();
+
+        // Re-opening and clicking the close button also closes the inspector.
+        scene.click(HtmlLocator.role("button", { name: "Open inspector" }));
+        scene.expect(pane).toExist();
+        scene.click(HtmlLocator.role("button", { name: "Close inspector" }));
+        scene.expect(pane).toBeAbsent();
+      }),
   );
 });

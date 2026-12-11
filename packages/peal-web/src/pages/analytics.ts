@@ -32,7 +32,11 @@ import {
   uiTag,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import {
+  uiViewBar,
+  viewBarActionClass,
+  viewBarActionLabelClass,
+} from "peal-ui/effect/workspace/view-bar";
 import { exportUrl } from "#analytics/atoms.ts";
 import type { ExportFormat } from "#analytics/atoms.ts";
 import { channelSeriesOf, dashboardOf } from "#analytics/dashboard.ts";
@@ -1542,9 +1546,10 @@ export const AnalyticsPage = Html.component({
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: [
+        tabs: [
           uiToggleGroup(h, {
             ariaLabel: tr.t("Lists.period"),
+            className: "shrink-0",
             items: ranges.map((r) => ({
               label: `${r}${daySuffix}`,
               value: r,
@@ -1560,7 +1565,11 @@ export const AnalyticsPage = Html.component({
             value: [model.quickRange],
             variant: "pill",
           }),
-          uiTag(h, { full: true, label: tr.t("Analytics.widgets.organicOnly") }),
+          uiTag(h, {
+            className: "shrink-0",
+            full: true,
+            label: tr.t("Analytics.widgets.organicOnly"),
+          }),
         ],
         right: [
           Option.match(quickSummaryRange, {
@@ -1654,10 +1663,14 @@ export const AnalyticsPage = Html.component({
             variant: "ghost",
           }).children(icon(h, RotateCcw, "size-3.5"), tr.t("Analytics.widgets.reset")),
           uiButton(h, {
+            className: viewBarActionClass,
             onPress: AnalyticsMsg.OpenedAddDrawer(),
             size: "sm",
             variant: "brand",
-          }).children(icon(h, Plus, "size-3.5"), tr.t("Analytics.widgets.add")),
+          }).children(
+            icon(h, Plus, "size-3.5"),
+            h.span.class(viewBarActionLabelClass).children(tr.t("Analytics.widgets.add")),
+          ),
         ],
       }),
       // Customizable 4-column Widget Board (strictly organic social metrics)

@@ -216,18 +216,43 @@ describe("the rail", { serial: true }, () => {
       "true"
     );
 
-    // The agent's panel opens above the tray and the tab bar.
+    // Below 640px the desktop Agent bottom tray is hidden (bottom bar already links to Agent).
+    const trayHeight = await browser.evaluate<number>(
+      `document.querySelector('[data-slot="workspace-bottom-tray"]')?.getBoundingClientRect().height ?? 0`
+    );
+
+    expect(trayHeight).toBe(0);
+
+    // The agent's panel opens above the tab bar, stays within the viewport, and
+    // renders only one Open full page control (never duplicated inside compact mode).
     await browser.keyboard.press("ControlOrMeta+j");
     await expect(browser.locator('[data-slot="agent-drawer"]')).toBeVisible();
 
-    const panelClear = await browser.evaluate<boolean>(`(() => {
-      const panel = document.querySelector('[data-slot="agent-drawer"]').getBoundingClientRect();
-      const tabs = document.querySelector('[data-slot="bottom-bar-nav"]').getBoundingClientRect();
-      const tray = document.querySelector('[data-slot="workspace-bottom-tray"]')?.getBoundingClientRect();
-      return panel.bottom <= tabs.top && (tray === undefined || panel.bottom <= tray.top);
-    })()`);
+    const panelState = Schema.decodeUnknownSync(
+      Schema.Struct({
+        clearOfBottomBar: Schema.Boolean,
+        fullPageLinks: Schema.Number,
+        insideViewport: Schema.Boolean,
+      })
+    )(
+      await browser.evaluate(`(() => {
+        const drawer = document.querySelector('[data-slot="agent-drawer"]');
+        const panel = drawer.getBoundingClientRect();
+        const tabs = document.querySelector('[data-slot="bottom-bar-nav"]').getBoundingClientRect();
+        const fullPageLinks = drawer.querySelectorAll('a[aria-label="Open as a page"]').length;
+        return {
+          clearOfBottomBar: panel.bottom <= tabs.top,
+          fullPageLinks,
+          insideViewport: panel.top >= 0 && panel.right <= innerWidth + 1,
+        };
+      })()`)
+    );
 
-    expect(panelClear).toBe(true);
+    expect(panelState).toEqual({
+      clearOfBottomBar: true,
+      fullPageLinks: 1,
+      insideViewport: true,
+    });
     await browser.keyboard.press("ControlOrMeta+j");
     await expect(browser.locator('[data-slot="agent-drawer"]')).toBeHidden();
 

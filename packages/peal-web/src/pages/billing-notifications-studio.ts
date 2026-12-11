@@ -1070,24 +1070,23 @@ export const NotificationsPage = Html.component({
         month: "short",
       }).format(DateTime.toDateUtc(at));
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: [
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
-            items: [
-              { label: tr.t("WorkspaceShell.pages.notifications"), value: "all" },
-              { label: tr.t("Notices.page.unread"), value: "unread" },
-            ],
-            key: "notifications-filter",
-            onChange: (values) =>
-              NotificationsMsg.ChangedFilter({
-                filter: values[0] === "unread" ? "unread" : "all",
-              }),
-            value: [model.filter],
-            variant: "pill",
-          }),
-        ],
+        tabs: uiToggleGroup(h, {
+          ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
+          className: "shrink-0",
+          items: [
+            { label: tr.t("WorkspaceShell.pages.notifications"), value: "all" },
+            { label: tr.t("Notices.page.unread"), value: "unread" },
+          ],
+          key: "notifications-filter",
+          onChange: (values) =>
+            NotificationsMsg.ChangedFilter({
+              filter: values[0] === "unread" ? "unread" : "all",
+            }),
+          value: [model.filter],
+          variant: "pill",
+        }),
         right: [
           IconPopover(h, {
             key: "notifications-display-popover",

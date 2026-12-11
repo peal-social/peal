@@ -19,8 +19,10 @@ export interface ToggleGroupItemOption {
 const currentStateClass =
   "aria-[current=page]:bg-control-pressed aria-[current=page]:text-foreground aria-[current=page]:shadow-control-ring-pressed data-[active]:bg-control-pressed data-[active]:text-foreground data-[active]:shadow-control-ring-pressed data-[pressed]:bg-control-pressed data-[pressed]:text-foreground data-[pressed]:shadow-control-ring-pressed";
 
-const tabStateClass =
-  "cursor-pointer items-center justify-center gap-1.5 text-ui-xs font-medium whitespace-nowrap text-ink-muted outline-none select-none transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0";
+const tabStateCoreClass =
+  "cursor-pointer items-center justify-center text-ui-xs font-medium whitespace-nowrap text-ink-muted outline-none select-none transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0";
+
+const tabStateClass = cx("gap-1.5", tabStateCoreClass);
 
 /**
  * A view tab: a `28px` pill on its own, `0 10px` of padding, `mini` text at
@@ -31,6 +33,17 @@ const tabStateClass =
 export const viewTabClass = cx(
   "inline-flex h-7 shrink-0 rounded-full px-2.5 shadow-control-ring",
   tabStateClass,
+  currentStateClass,
+);
+
+/**
+ * A compact segmented view tab (`uiViewTabs` with `variant: "segmented"`, used
+ * in narrow `244px` contextual sidebars like Inbox): `28px` tall, `5px` radius,
+ * tight `6px` padding and `4px` gap so three localized tabs fit on one row.
+ */
+export const viewTabSegmentedClass = cx(
+  "inline-flex h-7 flex-auto min-w-0 gap-1 rounded-segmented px-1.5",
+  tabStateCoreClass,
   currentStateClass,
 );
 
@@ -63,6 +76,9 @@ export const segmentedCompactItemClass = cx(
 
 /** The row of view tabs: separate pills `6px` apart, no track. */
 export const viewTabListClass = "inline-flex items-center gap-1.5";
+
+/** Compact single-line segmented view-tab strip (`2px` apart, full width). */
+export const viewTabSegmentedListClass = "flex w-full min-w-0 flex-nowrap items-center gap-0.5";
 
 /** The segmented control's track: transparent, equal items `2px` apart. */
 export const segmentedListClass = (fullWidth: boolean): string =>

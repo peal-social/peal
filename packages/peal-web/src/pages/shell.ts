@@ -776,7 +776,7 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
 
   const bottomTray =
     options.onToggleAgentPanel !== undefined
-      ? h.div.class("flex items-center gap-1").children(
+      ? h.div.class("hidden items-center gap-1 sm:flex").children(
           TooltipTrigger(h, {
             key: "agent-dock-toggle",
             onEmit: { Pressed: () => options.onToggleAgentPanel },
@@ -875,7 +875,7 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
           .children(
             h.div
               .class(
-                "hairline-b flex h-(--workspace-header-height) shrink-0 items-center justify-between px-3",
+                "hairline-b flex min-h-(--workspace-header-height) shrink-0 items-center justify-between px-3",
               )
               .children(
                 h.span

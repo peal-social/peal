@@ -236,7 +236,10 @@ export const uiWorkspaceShell = <Msg, R = never>(
                 h.div
                   .attr("data-slot", "workspace-bottom-tray")
                   .class(
-                    "hairline-t flex h-9 shrink-0 items-center justify-end gap-1 px-2 sidebar:border-t-0 sidebar:px-1",
+                    cx(
+                      "hairline-t h-9 shrink-0 items-center justify-end gap-1 px-2 sidebar:border-t-0 sidebar:px-1",
+                      hasBottomBar ? "hidden sm:flex" : "flex",
+                    ),
                   )
                   .children(options.bottomTray),
             ),

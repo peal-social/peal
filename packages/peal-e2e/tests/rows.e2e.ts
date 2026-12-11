@@ -386,5 +386,45 @@ describe("the posts list's rows", { serial: true }, () => {
     await browser.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(rows.nth(1)).toBeFocused();
+
+    // Below lg (390×844 mobile), opening a row's inspector renders a bottom
+    // sheet whose action strip sits below the header so title/subtitle never
+    // crush, with zero horizontal overflow, and Escape dismisses it cleanly.
+    await browser.setViewport({ height: 844, width: 390 });
+    await rows.nth(0).tap();
+
+    const inspector = browser.locator('[data-slot="inspector-pane"]');
+    await expect(inspector).toBeVisible();
+
+    const sheetLayout = Schema.decodeUnknownSync(
+      Schema.Struct({
+        actionsBelowHeader: Schema.Boolean,
+        noOverflow: Schema.Boolean,
+        positionedBottomSheet: Schema.Boolean,
+        titleWidth: Schema.Number,
+      })
+    )(
+      await browser.evaluate(`(() => {
+        const pane = document.querySelector('[data-slot="inspector-pane"]');
+        const header = pane.querySelector('[data-slot="inspector-header"]').getBoundingClientRect();
+        const actions = pane.querySelector('[data-slot="inspector-actions"]').getBoundingClientRect();
+        const title = header && pane.querySelector('[data-slot="inspector-header"] h2').getBoundingClientRect();
+        const paneBox = pane.getBoundingClientRect();
+        return {
+          actionsBelowHeader: actions.top >= header.bottom - 1,
+          noOverflow: pane.scrollWidth <= pane.clientWidth + 1 && paneBox.right <= innerWidth + 1,
+          positionedBottomSheet: getComputedStyle(pane).position === "fixed",
+          titleWidth: Math.round(title.width),
+        };
+      })()`)
+    );
+
+    expect(sheetLayout.actionsBelowHeader).toBe(true);
+    expect(sheetLayout.noOverflow).toBe(true);
+    expect(sheetLayout.positionedBottomSheet).toBe(true);
+    expect(sheetLayout.titleWidth).toBeGreaterThan(80);
+
+    await browser.keyboard.press("Escape");
+    await expect(inspector).toBeHidden();
   });
 });

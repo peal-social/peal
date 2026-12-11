@@ -7,7 +7,6 @@ import {
   ArrowUp,
   Check,
   Ellipsis,
-  Maximize2,
   Pencil,
   Plus,
   RefreshCw,
@@ -1204,11 +1203,6 @@ export const AgentPage = Html.component({
 
     // Embeddable compact mode for the ⌘J floating Agent drawer
     if (isCompact) {
-      const fullPageHref =
-        activeChatId !== null
-          ? localizePath(`/${ws}/agent/${activeChatId}`, h.props.locale)
-          : localizePath(`/${ws}/agent`, h.props.locale);
-
       return h.div
         .attr("data-slot", "agent-compact")
         .class("flex min-h-0 flex-1 flex-col overflow-hidden")
@@ -1248,12 +1242,6 @@ export const AgentPage = Html.component({
                     width: "fit",
                   }),
               ),
-              uiLinkButton(h, {
-                ariaLabel: tr.t("Agent.panel.fullPage"),
-                href: fullPageHref,
-                size: "icon-xs",
-                variant: "ghost",
-              }).children(icon(h, Maximize2, "size-3.5")),
             ),
           h.div.class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3").children(
             model.failure !== null &&

@@ -15,7 +15,7 @@ import {
   uiTag,
   uiToggleGroup,
 } from "../src/effect/primitives.ts";
-import { uiViewTabs } from "../src/effect/workspace/view-bar.ts";
+import { uiViewBar, uiViewTabs } from "../src/effect/workspace/view-bar.ts";
 
 const Msg = UiSchema.TaggedEnum({
   Cleared: {},
@@ -317,5 +317,64 @@ describe("tabs, segmented controls, tag pills, avatars and empty states", () => 
         yield* play.expect(ex).toHaveAttribute("aria-pressed", "false");
         yield* play.expect(why).toHaveAttribute("aria-pressed", "false");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "uiViewTabs variant segmented renders a single-line link strip and uiViewBar separates tabs, start, and end slots",
+    () =>
+      Effect.gen(function* () {
+        const SegMsg = UiSchema.TaggedEnum({
+          Switched: { view: Schema.String },
+        });
+        const SegDemo = Html.component({
+          message: SegMsg,
+          model: Schema.String,
+          name: "SegmentedViewTabsDemo",
+        }).make({
+          init: () => "comments",
+          update: {
+            Switched: ($, { view }) => $.set(view),
+          },
+          view: (h, active) =>
+            uiViewBar(h, {
+              left: h.span.children("Search slot"),
+              right: h.span.children("End slot"),
+              tabs: uiViewTabs(h, {
+                ariaLabel: "Inbox lists",
+                tabs: [
+                  { count: 3, key: "comments", label: "Comments" },
+                  { key: "reviews", label: "Reviews" },
+                  { count: 1, key: "messages", label: "Messages" },
+                ].map((tab) => ({
+                  ...(tab.count !== undefined ? { count: tab.count } : {}),
+                  current: active === tab.key,
+                  href: `/acme/inbox?view=${tab.key}`,
+                  key: tab.key,
+                  label: tab.label,
+                  onSelect: SegMsg.Switched({ view: tab.key }),
+                })),
+                variant: "segmented",
+              }),
+            }),
+        });
+
+        const scene = yield* HtmlScene.make(SegDemo, {});
+
+        scene.expect(Locator.attr("data-slot", "view-bar-tabs")).toExist();
+        scene.expect(Locator.attr("data-slot", "view-bar-start")).toExist();
+        scene.expect(Locator.attr("data-slot", "view-bar-end")).toExist();
+        scene
+          .expect(Locator.attr("data-slot", "view-tabs"))
+          .toHaveAttribute("data-variant", "segmented");
+
+        const comments = HtmlLocator.role("link", { name: "Comments 3" });
+        const messages = HtmlLocator.role("link", { name: "Messages 1" });
+
+        scene.expect(comments).toHaveAttribute("aria-current", "page");
+        scene.fire(messages, "click", { ...plainClick, meta: true }).expectIgnored();
+        scene.expect(comments).toHaveAttribute("aria-current", "page");
+        scene.fire(messages, "click", plainClick);
+        scene.expect(messages).toHaveAttribute("aria-current", "page");
+      }),
   );
 });

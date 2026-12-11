@@ -2460,44 +2460,48 @@ export const PostsPage = Html.component({
             props: { locale: h.props.locale, queueId },
           });
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: [
-          !inCalendar &&
-            uiViewTabs(h, {
-              ariaLabel: tr.t("Posts.List.views"),
-              className: "shrink-0",
-              tabs: (
-                [
-                  { label: tr.t("Posts.List.title"), value: "all" },
-                  { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
-                  { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
-                  { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
-                ] as const
-              ).map((item) => {
-                const matchingCmd = postFilterCommands.find(
-                  (cmd) =>
-                    postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
-                );
-                const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
+        ...(inCalendar
+          ? {}
+          : {
+              tabs: uiViewTabs(h, {
+                ariaLabel: tr.t("Posts.List.views"),
+                className: "shrink-0",
+                tabs: (
+                  [
+                    { label: tr.t("Posts.List.title"), value: "all" },
+                    { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
+                    { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
+                    { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
+                  ] as const
+                ).map((item) => {
+                  const matchingCmd = postFilterCommands.find(
+                    (cmd) =>
+                      postFilterView(cmd) ===
+                      (item.value === "approvals" ? "approval" : item.value),
+                  );
+                  const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
 
-                // A link to the view's own address (opened in a new tab with a
-                // modifier); a plain click filters the list in place, keeping
-                // its layout, grouping and ordering.
-                return {
-                  attrs: { "data-view": item.value },
-                  current: model.tab === item.value && model.statusFilter === "",
-                  href: localizePath(
-                    workspacePath(ws, postViewPath(postViewOfTab(item.value))),
-                    h.props.locale,
-                  ),
-                  key: item.value,
-                  label: item.label,
-                  onSelect: PostsListMsg.ChangedTab({ tab: item.value }),
-                  ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
-                };
+                  // A link to the view's own address (opened in a new tab with a
+                  // modifier); a plain click filters the list in place, keeping
+                  // its layout, grouping and ordering.
+                  return {
+                    attrs: { "data-view": item.value },
+                    current: model.tab === item.value && model.statusFilter === "",
+                    href: localizePath(
+                      workspacePath(ws, postViewPath(postViewOfTab(item.value))),
+                      h.props.locale,
+                    ),
+                    key: item.value,
+                    label: item.label,
+                    onSelect: PostsListMsg.ChangedTab({ tab: item.value }),
+                    ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
+                  };
+                }),
               }),
             }),
+        left: [
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
             className: viewBarSearchClass(hasSearch),

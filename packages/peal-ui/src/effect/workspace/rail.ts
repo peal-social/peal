@@ -347,7 +347,7 @@ export const uiContextList = <Msg, R = never>(
         options.toolbar !== undefined &&
           h.div
             .attr("data-slot", "context-toolbar")
-            .class(cx("shrink-0", isSidebar && "px-3"))
+            .class(cx("shrink-0", isSidebar && (options.bodyInset === "rows" ? "px-2" : "px-3")))
             .children(options.toolbar),
         h.div
           .attr("data-slot", "context-list-scroll")

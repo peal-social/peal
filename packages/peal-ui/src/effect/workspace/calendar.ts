@@ -48,7 +48,7 @@ export const uiCalendarToolbar = <Msg, R = never>(
         ),
       h.div
         .attr("data-slot", "calendar-controls")
-        .class("ms-auto flex items-center gap-2")
+        .class("ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2")
         .children(options.controls),
     );
 
@@ -76,7 +76,7 @@ export const uiCalendarGrid = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "calendar-grid-scroll")
-    .class("min-h-0 flex-1 overflow-x-auto")
+    .class("min-h-0 w-full max-w-full min-w-0 flex-1 overflow-x-auto")
     .children(
       h.table
         .attr("data-slot", "calendar-grid")

@@ -422,6 +422,8 @@ describe("AgentPage hears the chat list's New chat", () => {
         .keepPending("personalSkills")
         .keepPending("workspaceSkills");
       panel.expect(Locator.tag("select")).toBeAbsent();
+      // Full-page expand lives in the floating drawer header (shell.ts), never duplicated here.
+      panel.expect(HtmlLocator.role("link", { name: tr.t("Agent.panel.fullPage") })).toBeAbsent();
       panel.expect(HtmlLocator.role("combobox", { name: tr.t("Agent.menu.switch") })).toExist();
       panel.childEmit(
         Select,

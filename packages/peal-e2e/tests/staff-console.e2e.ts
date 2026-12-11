@@ -113,4 +113,70 @@ describe("the staff console", { serial: true }, () => {
       screen.getByRole("heading", "Audit log", { level: 1 })
     ).toBeVisible();
   });
+
+  test("collapses the sidebar into a mobile drawer below 880px and restores permanent sidebar at desktop width", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 844, width: 390 });
+    await app.open("/admin");
+
+    await expect(
+      screen.getByRole("heading", "System", { level: 1 })
+    ).toBeVisible();
+
+    // Below 880px the desktop sidebar is hidden and main starts directly under the header.
+    const railWidth = await browser.evaluate<number>(
+      `document.querySelector('[data-slot="workspace-rail"]').getBoundingClientRect().width`
+    );
+
+    const headerBottom = await browser.evaluate<number>(
+      `document.querySelector('[data-slot="workspace-header"]').getBoundingClientRect().bottom`
+    );
+
+    const mainTop = await browser.evaluate<number>(
+      `document.querySelector('[data-slot="workspace-main"]').getBoundingClientRect().top`
+    );
+
+    expect(railWidth).toBe(0);
+    expect(Math.abs(mainTop - headerBottom)).toBeLessThanOrEqual(2);
+
+    // Header menu button opens the Staff drawer; Escape closes and restores focus.
+    const menu = screen.getByRole("button", "Open the menu");
+    await expect(menu).toBeVisible();
+    await menu.tap();
+
+    const drawer = screen.getByRole("dialog", "Staff console");
+    await expect(drawer).toBeVisible();
+    await expect(
+      drawer
+        .getByRole("navigation", "Staff console")
+        .getByRole("link", "Accounts")
+    ).toBeVisible();
+
+    await browser.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    // Following a nav link in the drawer navigates and auto-closes the drawer.
+    await menu.tap();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("link", "Accounts").tap();
+    await expect(browser).toHaveURL(/\/admin\/users$/u);
+    await expect(drawer).toBeHidden();
+    await expect(
+      screen.getByRole("heading", "Accounts", { level: 1 })
+    ).toBeVisible();
+
+    // Widening back past 880px restores the permanent sidebar and hides the menu button.
+    await browser.setViewport({ height: 800, width: 1280 });
+
+    const desktopRailWidth = await browser.evaluate<number>(
+      `document.querySelector('[data-slot="workspace-rail"]').getBoundingClientRect().width`
+    );
+
+    expect(desktopRailWidth).toBeGreaterThan(200);
+    await expect(menu).toBeHidden();
+  });
 });

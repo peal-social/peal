@@ -32,6 +32,7 @@ import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   labelClasses,
   uiAlert,
+  buttonClasses,
   uiBadge,
   uiButton,
   uiEmptyState,
@@ -57,7 +58,12 @@ import {
   uiDisplayRow,
 } from "peal-ui/effect/workspace/list-popovers";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
+import {
+  uiViewBar,
+  viewBarActionClass,
+  viewBarActionLabelClass,
+  viewBarSearchClass,
+} from "peal-ui/effect/workspace/view-bar";
 import { uiSelectableCard } from "peal-ui/effect/workspace/widget-card";
 import { MediaUI, UploadMediaAssetCommand } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -1229,51 +1235,50 @@ export const MediaPage = Html.component({
         onSome: (value) => value.items.length === 0,
       });
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: [
-          uiSearchField(h, {
-            ariaLabel: tr.t("Media.library.search"),
-            className: viewBarSearchClass(model.search !== ""),
-            clearOnEscape: true,
-            maxLength: maxMediaQueryLength,
-            name: "media-search",
-            onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
-            placeholder: tr.t("Media.library.searchPlaceholder"),
-            value: model.search,
-          }),
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("Media.library.kindFilter"),
-            items: [
-              { label: tr.t("Lists.all"), value: "" },
-              {
-                icon: Image,
-                label: tr.t("Media.library.kind", { kind: "image" }),
-                value: "image",
-              },
-              {
-                icon: Film,
-                label: tr.t("Media.library.kind", { kind: "video" }),
-                value: "video",
-              },
-              {
-                icon: Music,
-                label: tr.t("Media.library.kind", { kind: "audio" }),
-                value: "audio",
-              },
-              {
-                icon: FileText,
-                label: tr.t("Media.library.kind", { kind: "document" }),
-                value: "document",
-              },
-            ],
-            key: "media-kind-filter",
-            onChange: (values) =>
-              MediaMsg.ChangedKind({ kind: Option.getOrNull(decodeMediaKind(values[0])) }),
-            value: [model.kind ?? ""],
-            variant: "pill",
-          }),
-        ],
+        tabs: uiToggleGroup(h, {
+          ariaLabel: tr.t("Media.library.kindFilter"),
+          className: "shrink-0",
+          items: [
+            { label: tr.t("Lists.all"), value: "" },
+            {
+              icon: Image,
+              label: tr.t("Media.library.kind", { kind: "image" }),
+              value: "image",
+            },
+            {
+              icon: Film,
+              label: tr.t("Media.library.kind", { kind: "video" }),
+              value: "video",
+            },
+            {
+              icon: Music,
+              label: tr.t("Media.library.kind", { kind: "audio" }),
+              value: "audio",
+            },
+            {
+              icon: FileText,
+              label: tr.t("Media.library.kind", { kind: "document" }),
+              value: "document",
+            },
+          ],
+          key: "media-kind-filter",
+          onChange: (values) =>
+            MediaMsg.ChangedKind({ kind: Option.getOrNull(decodeMediaKind(values[0])) }),
+          value: [model.kind ?? ""],
+          variant: "pill",
+        }),
+        left: uiSearchField(h, {
+          ariaLabel: tr.t("Media.library.search"),
+          className: viewBarSearchClass(model.search !== ""),
+          clearOnEscape: true,
+          maxLength: maxMediaQueryLength,
+          name: "media-search",
+          onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
+          placeholder: tr.t("Media.library.searchPlaceholder"),
+          value: model.search,
+        }),
         right: [
           IconPopover(h, {
             key: "media-display-popover",
@@ -1353,11 +1358,15 @@ export const MediaPage = Html.component({
           h.label
             .attr("data-slot", "button")
             .class(
-              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-3 text-ui-xs font-medium text-white shadow-panel transition-colors duration-(--speed-control-fade) ease-control hover:bg-brand-hover",
+              buttonClasses(
+                "brand",
+                "xs",
+                `${viewBarActionClass} focus-within:ring-1 focus-within:ring-brand-focus`,
+              ),
             )
             .children(
               icon(h, Upload, "size-3.5"),
-              tr.t("Media.library.upload"),
+              h.span.class(viewBarActionLabelClass).children(tr.t("Media.library.upload")),
               uiFileInput(h, {
                 accept: pickerAccept,
                 multiple: true,
