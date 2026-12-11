@@ -33,7 +33,7 @@ const run = <A, E, R>(
   const world = billingWorld(MemoryPayments, terms);
   return effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(world, asMember(actor).pipe(Layer.provide(world)))),
+    Effect.provide([world, asMember(actor).pipe(Layer.provide(world))]),
   );
 };
 

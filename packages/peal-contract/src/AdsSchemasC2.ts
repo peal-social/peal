@@ -339,7 +339,7 @@ export const ConversionEventInputSchema = Schema.Struct({
     Schema.Literals(["website", "app", "email", "phoneCall", "chat", "physicalStore", "other"]),
   ),
   eventSourceUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
-  value: Schema.optionalKey(Schema.Number),
+  value: Schema.optionalKey(Schema.Finite),
   currency: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u))),
   orderId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
   userData: ConversionUserDataSchema,
@@ -372,7 +372,7 @@ export const SendConversionEventsResultSchema = Schema.Struct({
   deduplicatedCount: Schema.Int,
   hashedServerSide: Schema.Literal(true),
   testMode: Schema.Boolean,
-  eventMatchQualityScore: Schema.Number,
+  eventMatchQualityScore: Schema.Finite,
   eventMatchQualityHints: Schema.Array(Schema.String),
 }).annotate({
   identifier: "SendConversionEventsResult",

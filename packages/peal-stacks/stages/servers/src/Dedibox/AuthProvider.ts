@@ -43,11 +43,14 @@ const scalewayAuth = makeStoredAuthProvider<ScalewayResolvedCredentials>({
     apiUrl: storedValueText(values["apiUrl"]),
     source: { type: "stored" },
   }),
-  readEnvironment: Effect.all({
-    secretKey: getEnvRedactedRequired(SCW_SECRET_KEY_ENV),
-    zone: getEnv(SCW_DEFAULT_ZONE_ENV),
-    apiUrl: getEnv(SCW_API_URL_ENV),
-  }).pipe(
+  readEnvironment: Effect.all(
+    {
+      secretKey: getEnvRedactedRequired(SCW_SECRET_KEY_ENV),
+      zone: getEnv(SCW_DEFAULT_ZONE_ENV),
+      apiUrl: getEnv(SCW_API_URL_ENV),
+    },
+    { concurrency: 1 },
+  ).pipe(
     Effect.map(({ secretKey, zone, apiUrl }) => ({
       type: "secretKey" as const,
       secretKey,

@@ -18,6 +18,7 @@ const PendingSchema = Schema.Struct({
 export type PendingConnection = typeof PendingSchema.Type;
 
 const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingSchema));
+const encodePending = Schema.encodeEffect(Schema.fromJsonString(PendingSchema));
 
 /**
  * Remembers the connection about to leave for the platform. The tab is on
@@ -33,7 +34,10 @@ export const rememberConnectionEffect = (
 
     const { session } = yield* BrowserStorage;
 
-    yield* session.set(storageKey, JSON.stringify(pending)).pipe(Effect.ignore);
+    yield* encodePending(pending).pipe(
+      Effect.flatMap((json) => session.set(storageKey, json)),
+      Effect.ignore,
+    );
   });
 
 /**

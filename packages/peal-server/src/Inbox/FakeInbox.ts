@@ -52,7 +52,7 @@ export type FakeComment = typeof FakeComment.Type;
 export const FakeReview = Schema.Struct({
   platformReviewId: Schema.String,
   reviewer: Schema.NullOr(Schema.String),
-  stars: Schema.NullOr(Schema.Number),
+  stars: Schema.NullOr(Schema.Finite),
   recommendationType: Schema.Literals(["positive", "negative"]).pipe(
     Schema.NullOr,
     Schema.optionalKey,

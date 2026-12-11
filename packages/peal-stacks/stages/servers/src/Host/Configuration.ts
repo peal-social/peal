@@ -64,13 +64,13 @@ export const ConfigurationProvider = () =>
       return Configuration.Provider.of({
         diff: Effect.fn(function* ({ news, output }) {
           if (!isResolved(news) || output === undefined) return undefined;
-          if (digestOf(news.steps) !== output.digest) return { action: "update" } as const;
+          if ((yield* digestOf(news.steps)) !== output.digest) return { action: "update" } as const;
           // The same steps: whether the server still holds them.
           const { statuses, exitCode, stderr } = yield* run(news.target, news.steps, "check");
           const missing = missingSteps(news.steps, statuses);
           if (exitCode !== 0 || missing.length > 0) {
             const tail = stderr.trim().slice(-2000);
-            return yield* new HostUnreachable({
+            return yield* HostUnreachable.make({
               reason:
                 missing.length > 0
                   ? `host check exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
@@ -85,7 +85,7 @@ export const ConfigurationProvider = () =>
           const { statuses, exitCode, stderr } = yield* run(news.target, news.steps, "apply");
           const failed = statuses.find(({ status }) => status === "failed");
           if (failed !== undefined)
-            return yield* new HostRefused({
+            return yield* HostRefused.make({
               step: failed.step,
               stderr: stderr.trim().slice(-4000),
             });
@@ -95,7 +95,7 @@ export const ConfigurationProvider = () =>
           );
           if (exitCode !== 0 || missing.length > 0 || unexpected !== undefined) {
             const tail = stderr.trim().slice(-2000);
-            return yield* new HostUnreachable({
+            return yield* HostUnreachable.make({
               reason:
                 missing.length > 0
                   ? `host apply exited ${exitCode} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
@@ -114,7 +114,7 @@ export const ConfigurationProvider = () =>
           if (scheduled.length > 0)
             yield* session.note(`scheduled once this deploy has returned: ${scheduled.join(", ")}`);
           return {
-            digest: digestOf(news.steps),
+            digest: yield* digestOf(news.steps),
             steps: news.steps.map(({ name }) => name),
             changed,
             scheduled,

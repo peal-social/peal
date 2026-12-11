@@ -70,10 +70,10 @@ export const AdRuleConditionSchema = Schema.Struct({
   value: Schema.optionalKey(
     Schema.Union([
       Schema.String,
-      Schema.Number,
+      Schema.Finite,
       Schema.Boolean,
       Schema.Null,
-      Schema.Array(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
+      Schema.Array(Schema.Union([Schema.String, Schema.Finite, Schema.Boolean])),
     ]),
   ),
 }).annotate({ identifier: "AdRuleCondition" });
@@ -88,7 +88,7 @@ export const AdRuleActionTypeSchema = Schema.Literals([
 export const AdRuleActionSchema = Schema.Struct({
   type: AdRuleActionTypeSchema,
   mode: Schema.optionalKey(Schema.Literals(["percent", "flat"])),
-  delta: Schema.optionalKey(Schema.Number),
+  delta: Schema.optionalKey(Schema.Finite),
   minBudget: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(
     Schema.NullOr,
     Schema.optionalKey,
@@ -149,7 +149,7 @@ export const AdRulePageSchema = Schema.Struct({
 
 export const AdStateSnapshotSchema = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
-  budgetAmount: Schema.NullOr(Schema.Number),
+  budgetAmount: Schema.NullOr(Schema.Finite),
 }).annotate({ identifier: "AdStateSnapshot" });
 
 export const AdRuleActivitySummarySchema = Schema.Struct({
@@ -163,7 +163,7 @@ export const AdRuleActivitySummarySchema = Schema.Struct({
   previousState: Schema.NullOr(AdStateSnapshotSchema),
   appliedState: Schema.NullOr(AdStateSnapshotSchema),
   budgetRaiseAmount: Schema.Int,
-  budgetRaisePercent: Schema.Number,
+  budgetRaisePercent: Schema.Finite,
   reason: Schema.NullOr(Schema.String),
   executedAt: Schema.DateTimeUtc,
   undoneAt: Schema.NullOr(Schema.DateTimeUtc),

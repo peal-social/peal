@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { RuntimeContext } from "alchemy";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -30,6 +29,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth } from "../Auth/Auth.ts";
 import type { Captcha } from "../Auth/AuthSettings.ts";
 import { roleTable } from "../Auth/Roles.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { RequestLinks } from "./RequestLinks.ts";
 import { stripeSettings } from "./StripeSettings.ts";
 
@@ -146,15 +146,18 @@ const contractsOf = Effect.fn("Peal.Billing.contractsOf")(function* (email: stri
   const managed = workspaces.filter(({ role }) =>
     (roleTable[role] as ReadonlyArray<string>).includes(manageBilling),
   );
-  const held = yield* Effect.forEach(managed, ({ workspaceId, name }) =>
-    billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(
-      Effect.orDie,
-      Effect.map(({ customerId, plan }) =>
-        customerId === workspaceId && plan !== null && plan !== "free"
-          ? [{ workspaceId, workspaceName: name, plan }]
-          : [],
+  const held = yield* Effect.forEach(
+    managed,
+    ({ workspaceId, name }) =>
+      billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(
+        Effect.orDie,
+        Effect.map(({ customerId, plan }) =>
+          customerId === workspaceId && plan !== null && plan !== "free"
+            ? [{ workspaceId, workspaceName: name, plan }]
+            : [],
+        ),
       ),
-    ),
+    { concurrency: 1 },
   );
   return held.flat();
 });
@@ -251,7 +254,7 @@ const routesWith = (enabled: boolean) =>
             const day = form.value.desiredOn ?? null;
             const desiredAt = day === null ? Option.some(null) : endOfDay(day);
             if (Option.isNone(desiredAt)) return refused(400, "InvalidRequest");
-            const requestId = ContractRequestId.make(randomUUID());
+            const requestId = ContractRequestId.make(yield* randomUuid);
             const billing = yield* BillingInternalApi.Client;
             const links = yield* RequestLinks;
             // Sealed under the request's own key as it reaches the model, and counted by a pseudonym.

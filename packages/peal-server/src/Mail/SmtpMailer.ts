@@ -12,7 +12,7 @@ import { Mailer } from "./Mailer.ts";
 // An SMTP server replies 5xx for what will fail again (an unknown address,
 // a refused sender) and 4xx for what may pass later; an error without a
 // reply is the connection failing, which may pass too.
-const decodeReply = Schema.decodeUnknownOption(Schema.Struct({ responseCode: Schema.Number }));
+const decodeReply = Schema.decodeUnknownOption(Schema.Struct({ responseCode: Schema.Finite }));
 
 const isRetryable = (cause: unknown) =>
   Option.match(decodeReply(cause), {

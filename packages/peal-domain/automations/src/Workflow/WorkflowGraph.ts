@@ -85,7 +85,7 @@ export const WorkflowGraph = Schema.Struct({
   edges: Schema.Array(WorkflowEdge).check(Schema.isMaxLength(200)),
   /** Optional per-contact cooldown in hours (0-720). */
   cooldownHours: Schema.optionalKey(
-    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 720 })),
+    Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 720 })),
   ),
 });
 export type WorkflowGraph = typeof WorkflowGraph.Type;

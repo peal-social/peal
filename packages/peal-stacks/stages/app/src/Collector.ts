@@ -1,13 +1,13 @@
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as Docker from "@alchemy.run/docker";
 import type * as Output from "alchemy/Output";
 import { Stack } from "alchemy/Stack";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import {
   type AxiomExport,
@@ -159,18 +159,25 @@ export const Collector = (destinations: TelemetryDestinations) =>
       },
     });
     const dockerfile = yield* collectorDockerfile;
-    const tag = createHash("sha256").update(dockerfile).update(config).digest("hex").slice(0, 16);
-    const folder = yield* sharedFolder(join(tmpdir(), `peal-collector-${tag}`));
-    yield* writeShared(join(folder, "config.yaml"), config);
+    const path = yield* Path.Path;
+    const tag = (yield* Effect.flatMap(Digest.Digest, (digest) =>
+      digest.digestHex(Digest.sha256, new TextEncoder().encode(dockerfile + config)),
+    ).pipe(Effect.provide(Digest.layerWebCrypto))).slice(0, 16);
+    const folder = yield* sharedFolder(path.join(tmpdir(), `peal-collector-${tag}`));
+    yield* writeShared(path.join(folder, "config.yaml"), config);
     // The text of its Dockerfile in peal-docker, copied into the context:
     // with the Dockerfile outside it, a server's engine gave the image a
     // new id though nothing had changed, rolling its service.
-    yield* writeShared(join(folder, "Dockerfile"), dockerfile);
+    yield* writeShared(path.join(folder, "Dockerfile"), dockerfile);
     const image = yield* Docker.Image("CollectorImage", {
       ...engine,
       name: "peal-collector",
       tag,
-      build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
+      build: {
+        context: folder,
+        dockerfile: path.join(folder, "Dockerfile"),
+        options: steadyBuild(),
+      },
     });
 
     // The secrets travel in the service's environment, which the

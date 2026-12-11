@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as Docker from "@alchemy.run/docker";
 import type { Input } from "alchemy/Input";
 import type * as Output from "alchemy/Output";
@@ -6,6 +5,7 @@ import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import { adminUser } from "peal-stacks-topology";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
+import { sha256Hex } from "./Sha256.ts";
 
 /**
  * The connector's image, pinned by digest: the cloudflared release the App
@@ -38,22 +38,20 @@ export const sshConnectorCommand = [
 export const sshConnectorDigest = (
   image: string = sshConnectorImage,
   command: ReadonlyArray<string> = sshConnectorCommand,
-): string =>
-  createHash("sha256")
-    .update(JSON.stringify([image, command]))
-    .digest("hex")
-    .slice(0, 8);
+): Effect.Effect<string> =>
+  Effect.map(sha256Hex(JSON.stringify([image, command])), (hex) => hex.slice(0, 8));
 
 /** Where the deploy reaches the server's engine: SSH through the SSH name, the way the operators sign in. */
 export const sshConnectorEngine = (settings: EnvironmentSettings): string =>
   `host=ssh://${adminUser}@${hostOf(settings, settings.hostnames.ssh)}`;
 
-/** The container's props, but its engine. */
+/** The container's props, but its engine, for the `digest` of what it runs (`sshConnectorDigest`). */
 export const sshConnectorProps = (
   settings: EnvironmentSettings,
   token: Input<Redacted.Redacted<string>>,
+  digest: string,
 ) => ({
-  name: `peal-${settings.environment}-ssh-connector-${sshConnectorDigest()}`,
+  name: `peal-${settings.environment}-ssh-connector-${digest}`,
   image: sshConnectorImage,
   command: [...sshConnectorCommand],
   environment: { TUNNEL_TOKEN: token },
@@ -102,8 +100,9 @@ export const sshConnector = (
       docker: sshConnectorEngine(settings),
       description: `The ${settings.environment} server's engine, for SSH's own tunnel's connector`,
     });
-    return yield* Docker.Container(`SshConnector-${sshConnectorDigest()}`, {
-      ...sshConnectorProps(settings, token),
+    const digest = yield* sshConnectorDigest();
+    return yield* Docker.Container(`SshConnector-${digest}`, {
+      ...sshConnectorProps(settings, token, digest),
       context: engine,
     });
   });

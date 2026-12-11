@@ -33,7 +33,7 @@ import { CountUnavailable, SendCounts } from "./SendCounts.ts";
 const RowJson = Schema.toCodecJson(Row);
 const encodeRow = (row: Row) => Schema.encodeEffect(RowJson)(row).pipe(Effect.orDie);
 const decodeRow = Schema.decodeUnknownEffect(RowJson);
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 
 /**
  * The model's `DeliveryIndex` on Postgres (`webhooks.deliveries`): each
@@ -133,7 +133,7 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${deliveries.createdAt}, ${deliveries.deliveryId}) < (${new Date(end.createdAt).toISOString()}::timestamptz, ${end.id})`,
+                        sql`(${deliveries.createdAt}, ${deliveries.deliveryId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
                       ],
                     }),
                   ),
@@ -141,8 +141,10 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
                 .orderBy(desc(deliveries.createdAt), desc(deliveries.deliveryId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), ({ row }) =>
-              decodeRow(row).pipe(Effect.orDie),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              ({ row }) => decodeRow(row).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {
@@ -158,10 +160,16 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
               .where(eq(deliveries.workspaceId, workspaceId)),
           ).pipe(
             Effect.flatMap((rows) =>
-              Effect.forEach(rows, (row) =>
-                Schema.decodeEffect(
-                  Schema.Struct({ deliveryId: Row.fields.deliveryId, eventId: Row.fields.eventId }),
-                )(row).pipe(Effect.orDie),
+              Effect.forEach(
+                rows,
+                (row) =>
+                  Schema.decodeEffect(
+                    Schema.Struct({
+                      deliveryId: Row.fields.deliveryId,
+                      eventId: Row.fields.eventId,
+                    }),
+                  )(row).pipe(Effect.orDie),
+                { concurrency: 1 },
               ),
             ),
           ),

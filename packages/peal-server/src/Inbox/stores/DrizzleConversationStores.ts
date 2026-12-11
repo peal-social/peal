@@ -87,9 +87,7 @@ export const DrizzleConversationStore = <E, R>(
               ),
             ),
         ).pipe(
-          Effect.map((rows) =>
-            rows[0]?.at == null ? null : DateTime.makeUnsafe(new Date(rows[0].at)),
-          ),
+          Effect.map((rows) => (rows[0]?.at == null ? null : DateTime.makeUnsafe(rows[0].at))),
         );
       return {
         write: (read) =>
@@ -942,7 +940,7 @@ export const DrizzleMatchIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 db.delete(automationMisses).where(eq(automationMisses.automationId, automationId)),
               ),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       };
     }),

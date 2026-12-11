@@ -6,7 +6,10 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { NotifyChannel } from "../RuleSpec.ts";
 
 /** Failure returned by an external action execution. */
-export class ActionFailed extends Schema.TaggedError<ActionFailed>()("ActionFailed", {
+export class ActionFailed extends Schema.TaggedError<
+  ActionFailed,
+  { readonly brand: unique symbol }
+>()("ActionFailed", {
   code: Schema.String,
   retryable: Schema.Boolean,
 }) {}

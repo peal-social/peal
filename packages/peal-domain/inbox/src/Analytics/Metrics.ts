@@ -22,7 +22,7 @@ export interface ResolvedDateRange {
 const dayStartMs = (day: CalendarDay): number => Date.parse(`${day}T00:00:00.000Z`);
 
 const utcDayOf = (ms: number): CalendarDay =>
-  CalendarDay.make(new Date(ms).toISOString().slice(0, 10));
+  CalendarDay.make(DateTime.formatIsoDateUtc(DateTime.makeUnsafe(ms)));
 
 /** Resolves an optional `[from, to]` UTC calendar day range (inclusive). */
 export const resolveInboxDateRange = (
@@ -91,7 +91,7 @@ const zonedPartsOf = (at: DateTime.Utc, timeZone: string) => {
     hour: "2-digit",
     hourCycle: "h23",
   });
-  const parts = formatter.formatToParts(new Date(DateTime.toEpochMillis(at)));
+  const parts = formatter.formatToParts(DateTime.toDateUtc(at));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   const date = `${get("year")}-${get("month")}-${get("day")}`;
   const dayOfWeek = weekdayIndex[get("weekday")] ?? 0;

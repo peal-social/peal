@@ -178,23 +178,23 @@ const TargetingNode = Schema.Struct({
   type: Schema.optional(Schema.String),
   path: Schema.String.pipe(Schema.Array, Schema.optional),
   description: Schema.optional(Schema.String),
-  audience_size_lower_bound: Schema.optional(Schema.Number),
-  audience_size_upper_bound: Schema.optional(Schema.Number),
+  audience_size_lower_bound: Schema.optional(Schema.Finite),
+  audience_size_upper_bound: Schema.optional(Schema.Finite),
 });
 const TargetingPage = Schema.Struct({ data: Schema.Array(TargetingNode) });
 
 const ReachEstimateRow = Schema.Struct({
   estimate_ready: Schema.optional(Schema.Boolean),
-  users_lower_bound: Schema.optional(Schema.Number),
-  users_upper_bound: Schema.optional(Schema.Number),
+  users_lower_bound: Schema.optional(Schema.Finite),
+  users_upper_bound: Schema.optional(Schema.Finite),
 });
 const ReachEstimatePage = Schema.Struct({ data: Schema.Array(ReachEstimateRow) });
 
 const DeliveryEstimateRow = Schema.Struct({
   estimate_ready: Schema.optional(Schema.Boolean),
-  estimate_dau: Schema.optional(Schema.Number),
-  estimate_mau_lower_bound: Schema.optional(Schema.Number),
-  estimate_mau_upper_bound: Schema.optional(Schema.Number),
+  estimate_dau: Schema.optional(Schema.Finite),
+  estimate_mau_lower_bound: Schema.optional(Schema.Finite),
+  estimate_mau_upper_bound: Schema.optional(Schema.Finite),
 });
 const DeliveryEstimatePage = Schema.Struct({ data: Schema.Array(DeliveryEstimateRow) });
 
@@ -203,11 +203,11 @@ const AudienceDetail = Schema.Struct({
   name: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
   subtype: Schema.optional(Schema.String),
-  approximate_count_lower_bound: Schema.optional(Schema.Number),
-  approximate_count_upper_bound: Schema.optional(Schema.Number),
+  approximate_count_lower_bound: Schema.optional(Schema.Finite),
+  approximate_count_upper_bound: Schema.optional(Schema.Finite),
   customer_file_source: Schema.optional(Schema.String),
-  time_created: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
-  time_updated: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
+  time_created: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
+  time_updated: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
 });
 const AudiencePage = Schema.Struct({ data: Schema.Array(AudienceDetail), paging: Paging });
 
@@ -215,8 +215,8 @@ const SavedAudienceDetail = Schema.Struct({
   id: IdText,
   name: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
-  approximate_count_lower_bound: Schema.optional(Schema.Number),
-  approximate_count_upper_bound: Schema.optional(Schema.Number),
+  approximate_count_lower_bound: Schema.optional(Schema.Finite),
+  approximate_count_upper_bound: Schema.optional(Schema.Finite),
   time_created: Schema.optional(Schema.String),
   time_updated: Schema.optional(Schema.String),
 });
@@ -226,8 +226,8 @@ const SavedAudiencePage = Schema.Struct({
 });
 
 const UsersMutationReply = Schema.Struct({
-  num_received: Schema.optional(Schema.Number),
-  session_id: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
+  num_received: Schema.optional(Schema.Finite),
+  session_id: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
 });
 
 const parseMetaTimestamp = (raw: string | number | undefined): DateTime.Utc | null => {
@@ -343,8 +343,10 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(TargetingPage)),
-      Effect.map((page) => page.data.map(toTargetingOption)),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => page.data.map(toTargetingOption),
+      }),
     );
   },
 
@@ -359,8 +361,10 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(TargetingPage)),
-      Effect.map((page) => page.data.map(toTargetingOption)),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => page.data.map(toTargetingOption),
+      }),
     );
   },
 
@@ -373,17 +377,19 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(ReachEstimatePage)),
-      Effect.map((page) => {
-        const first = page.data[0];
-        return {
-          estimateReady: first?.estimate_ready ?? false,
-          usersLowerBound:
-            first?.users_lower_bound === undefined ? null : Math.round(first.users_lower_bound),
-          usersUpperBound:
-            first?.users_upper_bound === undefined ? null : Math.round(first.users_upper_bound),
-        };
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => {
+          const first = page.data[0];
+          return {
+            estimateReady: first?.estimate_ready ?? false,
+            usersLowerBound:
+              first?.users_lower_bound === undefined ? null : Math.round(first.users_lower_bound),
+            usersUpperBound:
+              first?.users_upper_bound === undefined ? null : Math.round(first.users_upper_bound),
+          };
+        },
       }),
-      Effect.mapError(readFailure),
     ),
 
   estimateBidPricing: (reach) =>
@@ -396,27 +402,29 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(DeliveryEstimatePage)),
-      Effect.map((page) => {
-        const first = page.data[0];
-        const lower =
-          first?.estimate_mau_lower_bound === undefined
-            ? null
-            : Math.round(first.estimate_mau_lower_bound);
-        const upper =
-          first?.estimate_mau_upper_bound === undefined
-            ? null
-            : Math.round(first.estimate_mau_upper_bound);
-        return {
-          estimateReady: first?.estimate_ready ?? false,
-          suggestedBidMin: null,
-          suggestedBidMedian: null,
-          suggestedBidMax: null,
-          estimatedDailyReachLowerBound:
-            first?.estimate_dau === undefined ? lower : Math.round(first.estimate_dau),
-          estimatedDailyReachUpperBound: upper,
-        };
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => {
+          const first = page.data[0];
+          const lower =
+            first?.estimate_mau_lower_bound === undefined
+              ? null
+              : Math.round(first.estimate_mau_lower_bound);
+          const upper =
+            first?.estimate_mau_upper_bound === undefined
+              ? null
+              : Math.round(first.estimate_mau_upper_bound);
+          return {
+            estimateReady: first?.estimate_ready ?? false,
+            suggestedBidMin: null,
+            suggestedBidMedian: null,
+            suggestedBidMax: null,
+            estimatedDailyReachLowerBound:
+              first?.estimate_dau === undefined ? lower : Math.round(first.estimate_dau),
+            estimatedDailyReachUpperBound: upper,
+          };
+        },
       }),
-      Effect.mapError(readFailure),
     ),
 
   listAudiences: (reach) =>
@@ -430,11 +438,13 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(AudiencePage)),
-      Effect.map((page) => ({
-        items: page.data.map(toManagedAudience),
-        nextCursor: nextCursor(page.paging),
-      })),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => ({
+          items: page.data.map(toManagedAudience),
+          nextCursor: nextCursor(page.paging),
+        }),
+      }),
     ),
 
   getAudience: (reach) =>
@@ -446,8 +456,7 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(AudienceDetail)),
-      Effect.map(toManagedAudience),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAudience }),
     ),
 
   createAudience: (reach) =>
@@ -479,19 +488,21 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(Made)),
-      Effect.map((made): ManagedAudience => ({
-        id: idOf(made.id),
-        name: reach.name,
-        description: reach.description ?? null,
-        subtype: reach.subtype,
-        approximateCountLowerBound: 0,
-        approximateCountUpperBound: 0,
-        customerFileSource: reach.customerFileSource ?? null,
-        status: "ready",
-        createdAt: null,
-        updatedAt: null,
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (made): ManagedAudience => ({
+          id: idOf(made.id),
+          name: reach.name,
+          description: reach.description ?? null,
+          subtype: reach.subtype,
+          approximateCountLowerBound: 0,
+          approximateCountUpperBound: 0,
+          customerFileSource: reach.customerFileSource ?? null,
+          status: "ready",
+          createdAt: null,
+          updatedAt: null,
+        }),
+      }),
     ),
 
   updateAudience: (reach) =>
@@ -513,8 +524,7 @@ export const makeMetaAdsTargeting = (
         ),
       ),
       Effect.flatMap(decoded(AudienceDetail)),
-      Effect.map(toManagedAudience),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({ onFailure: writeFailure, onSuccess: toManagedAudience }),
     ),
 
   deleteAudience: (reach) =>
@@ -532,11 +542,13 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(UsersMutationReply)),
-      Effect.map((reply) => ({
-        receivedCount: reply.num_received ?? reach.users.length,
-        sessionId: reply.session_id === undefined ? null : String(reply.session_id),
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (reply) => ({
+          receivedCount: reply.num_received ?? reach.users.length,
+          sessionId: reply.session_id === undefined ? null : String(reply.session_id),
+        }),
+      }),
     ),
 
   removeAudienceUsers: (reach) =>
@@ -548,11 +560,13 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(UsersMutationReply)),
-      Effect.map((reply) => ({
-        receivedCount: reply.num_received ?? reach.users.length,
-        sessionId: reply.session_id === undefined ? null : String(reply.session_id),
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (reply) => ({
+          receivedCount: reply.num_received ?? reach.users.length,
+          sessionId: reply.session_id === undefined ? null : String(reply.session_id),
+        }),
+      }),
     ),
 
   listSavedAudiences: (reach) =>
@@ -574,25 +588,27 @@ export const makeMetaAdsTargeting = (
       }),
     ).pipe(
       Effect.flatMap(decoded(SavedAudiencePage)),
-      Effect.map((page) => ({
-        items: page.data.map((row): ManagedSavedAudience => ({
-          id: idOf(row.id),
-          name: row.name ?? idOf(row.id),
-          description: row.description ?? null,
-          approximateCountLowerBound:
-            row.approximate_count_lower_bound === undefined
-              ? null
-              : Math.round(row.approximate_count_lower_bound),
-          approximateCountUpperBound:
-            row.approximate_count_upper_bound === undefined
-              ? null
-              : Math.round(row.approximate_count_upper_bound),
-          targeting: null,
-          createdAt: parseUtc(row.time_created),
-          updatedAt: parseUtc(row.time_updated),
-        })),
-        nextCursor: nextCursor(page.paging),
-      })),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => ({
+          items: page.data.map((row): ManagedSavedAudience => ({
+            id: idOf(row.id),
+            name: row.name ?? idOf(row.id),
+            description: row.description ?? null,
+            approximateCountLowerBound:
+              row.approximate_count_lower_bound === undefined
+                ? null
+                : Math.round(row.approximate_count_lower_bound),
+            approximateCountUpperBound:
+              row.approximate_count_upper_bound === undefined
+                ? null
+                : Math.round(row.approximate_count_upper_bound),
+            targeting: null,
+            createdAt: parseUtc(row.time_created),
+            updatedAt: parseUtc(row.time_updated),
+          })),
+          nextCursor: nextCursor(page.paging),
+        }),
+      }),
     ),
 });

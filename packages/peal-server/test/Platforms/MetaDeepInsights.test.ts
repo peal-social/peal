@@ -357,7 +357,7 @@ describe("Meta deep insights & demographics (Instagram & Facebook)", () => {
                 .ConnectAccount(
                   {
                     accountId,
-                    claim: claimOf(wsId, platform, nativeId),
+                    claim: yield* claimOf(wsId, platform, nativeId),
                     workspaceId: wsId,
                     platform,
                     login: null,

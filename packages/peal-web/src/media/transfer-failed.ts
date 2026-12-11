@@ -5,6 +5,9 @@ import { Schema } from "effect";
  * status, or nothing came back (`status` is null), as when the connection
  * dropped.
  */
-export class TransferFailed extends Schema.TaggedError<TransferFailed>()("TransferFailed", {
+export class TransferFailed extends Schema.TaggedError<
+  TransferFailed,
+  { readonly brand: unique symbol }
+>()("TransferFailed", {
   status: Schema.NullOr(Schema.Int),
 }) {}

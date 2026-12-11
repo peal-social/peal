@@ -99,10 +99,19 @@ export const TargetLive = Target.toLayer(
       }
       const { uploadId } = s;
       if (uploadId === null) return yield* PartsNotOpen.make({ assetId });
-      const parts = yield* Effect.forEach(partsOf(byteSize, s.plan.partSize), (part) =>
-        signer
-          .part({ key, uploadId, partNumber: part.partNumber, byteSize: part.byteSize, expiresAt })
-          .pipe(Effect.map((request) => ({ ...part, request }))),
+      const parts = yield* Effect.forEach(
+        partsOf(byteSize, s.plan.partSize),
+        (part) =>
+          signer
+            .part({
+              key,
+              uploadId,
+              partNumber: part.partNumber,
+              byteSize: part.byteSize,
+              expiresAt,
+            })
+            .pipe(Effect.map((request) => ({ ...part, request }))),
+        { concurrency: 1 },
       );
       return { _tag: "Multipart" as const, partSize: s.plan.partSize, parts };
     });

@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -15,6 +14,8 @@ import { retentionPeriods } from "peal-contract/data-processing";
 import { Replay, type ReplayRule } from "peal-contract/Replay";
 import type { Actor } from "peal-domain-shared/Actor";
 import { dateAt } from "../Dates.ts";
+import * as Hashes from "../Hashes.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { canonical } from "./Domain.ts";
 
 /**
@@ -136,29 +137,31 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
   const records = new Map<string, MemoryRecord>();
   return IdempotencyKeys.of({
     claim: ({ scopeKey, requestHash, workspaceId, now, pendingUntil }) =>
-      Effect.sync(() => {
-        const existing = records.get(scopeKey);
-        if (existing !== undefined && existing.expiresAt > now.getTime()) {
-          if (existing.requestHash !== requestHash) return { _tag: "Conflict" } as const;
-          return existing.status === "completed"
-            ? ({
-                _tag: "Completed",
-                answer: existing.answerExpiresAt > now.getTime() ? existing.answer : undefined,
-              } as const)
-            : ({ _tag: "InFlight" } as const);
-        }
-        const token = randomUUID();
-        records.set(scopeKey, {
-          requestHash,
-          workspaceId,
-          status: "pending",
-          token,
-          expiresAt: pendingUntil.getTime(),
-          answer: undefined,
-          answerExpiresAt: 0,
-        });
-        return { _tag: "Claimed", token } as const;
-      }),
+      // The token is drawn first, so the check and the write below run as one step.
+      Effect.flatMap(randomUuid, (token) =>
+        Effect.sync(() => {
+          const existing = records.get(scopeKey);
+          if (existing !== undefined && existing.expiresAt > now.getTime()) {
+            if (existing.requestHash !== requestHash) return { _tag: "Conflict" } as const;
+            return existing.status === "completed"
+              ? ({
+                  _tag: "Completed",
+                  answer: existing.answerExpiresAt > now.getTime() ? existing.answer : undefined,
+                } as const)
+              : ({ _tag: "InFlight" } as const);
+          }
+          records.set(scopeKey, {
+            requestHash,
+            workspaceId,
+            status: "pending",
+            token,
+            expiresAt: pendingUntil.getTime(),
+            answer: undefined,
+            answerExpiresAt: 0,
+          });
+          return { _tag: "Claimed", token } as const;
+        }),
+      ),
     renew: (scopeKey, token, pendingUntil) =>
       Effect.sync(() => {
         const existing = records.get(scopeKey);
@@ -208,8 +211,8 @@ export const MemoryIdempotencyKeys = Layer.sync(IdempotencyKeys, () => {
   });
 });
 
-const sha256 = (...parts: ReadonlyArray<string>): string =>
-  createHash("sha256").update(parts.join("\u0000")).digest("hex");
+const sha256 = (...parts: ReadonlyArray<string>): Effect.Effect<string> =>
+  Hashes.sha256Hex(parts.join("\u0000"));
 
 const canonicalQuery = (params: URLSearchParams): string =>
   canonical(
@@ -284,7 +287,9 @@ const parseRequestBody = (raw: string): ParsedBody => {
  * another member, another key, or the same one with other permissions
  * runs the request, and the endpoint judges it.
  */
-export const principalOf = (actor: Extract<Actor, { readonly _tag: "Member" }>): string =>
+export const principalOf = (
+  actor: Extract<Actor, { readonly _tag: "Member" }>,
+): Effect.Effect<string> =>
   sha256(
     canonical({
       userId: actor.userId,
@@ -408,9 +413,9 @@ export const withIdempotencyGuard = <E, R>(
         .map(([name, value]) => [name, value ?? null])
         .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
     );
-    const scopeKey = sha256(actor.workspaceId, route.method, route.path, params, key);
-    const requestHash = sha256(canonicalQuery(url.searchParams), canonicalBody);
-    const principal = principalOf(actor);
+    const scopeKey = yield* sha256(actor.workspaceId, route.method, route.path, params, key);
+    const requestHash = yield* sha256(canonicalQuery(url.searchParams), canonicalBody);
+    const principal = yield* principalOf(actor);
     const keepsAnswer = route.rule === undefined;
 
     /** The record's own write, which never takes the endpoint's answer away. */

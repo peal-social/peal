@@ -95,10 +95,10 @@ export const AutomationConditionOperatorSchema = Schema.Literals([
 
 export const AutomationConditionValueSchema = Schema.Union([
   Schema.String,
-  Schema.Number,
+  Schema.Finite,
   Schema.Boolean,
   Schema.Null,
-  Schema.Array(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
+  Schema.Array(Schema.Union([Schema.String, Schema.Finite, Schema.Boolean])),
 ]).annotate({ identifier: "AutomationConditionValue" });
 
 export const AutomationConditionSchema = Schema.Struct({
@@ -375,7 +375,7 @@ const updateHeaders = {
 
 export const AdAccountControlSchema = Schema.Struct({
   paused: Schema.Boolean,
-  dailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+  dailyRaiseLimitPercent: Schema.NullOr(Schema.Finite),
   dailyRaiseLimitAmount: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "AdAccountControl" });
 
@@ -383,13 +383,13 @@ export const AutomationControlsSchema = Schema.Struct({
   paused: Schema.Boolean,
   allowancePaused: Schema.Boolean,
   allowancePauseReason: Schema.NullOr(Schema.String),
-  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Finite),
   adAccounts: Schema.Record(Schema.String, AdAccountControlSchema),
 }).annotate({ identifier: "AutomationControls" });
 
 export const UpdateControlsBodySchema = Schema.Struct({
   paused: Schema.optionalKey(Schema.Boolean),
-  defaultDailyRaiseLimitPercent: Schema.Number.check(
+  defaultDailyRaiseLimitPercent: Schema.Finite.check(
     Schema.isBetween({ minimum: 0, maximum: 1000 }),
   ).pipe(Schema.NullOr, Schema.optionalKey),
 }).annotate({ identifier: "UpdateControlsBody" });
@@ -397,7 +397,7 @@ export const UpdateControlsBodySchema = Schema.Struct({
 export const UpdateAdAccountControlsBodySchema = Schema.Struct({
   adAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   paused: Schema.optionalKey(Schema.Boolean),
-  dailyRaiseLimitPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1000 })).pipe(
+  dailyRaiseLimitPercent: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1000 })).pipe(
     Schema.NullOr,
     Schema.optionalKey,
   ),
@@ -423,9 +423,9 @@ export const BacktestMatchEventSchema = Schema.Struct({
   action: Schema.String,
   wouldApply: Schema.Boolean,
   blockedReason: Schema.NullOr(Schema.String),
-  spend: Schema.Number,
-  previousBudget: Schema.NullOr(Schema.Number),
-  proposedBudget: Schema.NullOr(Schema.Number),
+  spend: Schema.Finite,
+  previousBudget: Schema.NullOr(Schema.Finite),
+  proposedBudget: Schema.NullOr(Schema.Finite),
 }).annotate({ identifier: "BacktestMatchEvent" });
 
 export const BacktestReportSchema = Schema.Struct({
@@ -437,7 +437,7 @@ export const BacktestReportSchema = Schema.Struct({
   matchedCount: Schema.Int,
   wouldActCount: Schema.Int,
   blockedCount: Schema.Int,
-  estimatedSpendAffected: Schema.Number,
+  estimatedSpendAffected: Schema.Finite,
   events: Schema.Array(BacktestMatchEventSchema),
 }).annotate({ identifier: "BacktestReport" });
 

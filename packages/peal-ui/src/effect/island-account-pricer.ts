@@ -24,31 +24,31 @@ const AccountPricerIslandPropsSchema = Schema.Struct({
       label: Schema.String,
     }),
   ),
-  initial: Schema.Number,
+  initial: Schema.Finite,
   locale: Schema.String,
-  max: Schema.Number,
+  max: Schema.Finite,
   sidePlans: Schema.Array(AccountPricerSidePlanSchema),
   text: AccountPricerTextSchema,
 });
 
 const AccountPricerModel = Schema.Struct({
-  accounts: Schema.Number,
-  seq: Schema.Number,
+  accounts: Schema.Finite,
+  seq: Schema.Finite,
 });
 
 const AccountPricerMsg = UiSchema.TaggedEnum({
-  SetAccounts: { accounts: Schema.Number },
-  Settle: { accounts: Schema.Number, band: Schema.Number, seq: Schema.Number },
-  Step: { delta: Schema.Number },
+  SetAccounts: { accounts: Schema.Finite },
+  Settle: { accounts: Schema.Finite, band: Schema.Finite, seq: Schema.Finite },
+  Step: { delta: Schema.Finite },
 });
 
 const ScheduleSettleCmd = Command.make(
   "PealAccountPricerSettle",
   {
     args: {
-      accounts: Schema.Number,
-      band: Schema.Number,
-      seq: Schema.Number,
+      accounts: Schema.Finite,
+      band: Schema.Finite,
+      seq: Schema.Finite,
     },
   },
   ({ accounts, band, seq }) =>
@@ -57,7 +57,7 @@ const ScheduleSettleCmd = Command.make(
 
 const DispatchPricingChangedCmd = Command.make(
   "PealAccountPricerDispatch",
-  { args: { accounts: Schema.Number, band: Schema.Number } },
+  { args: { accounts: Schema.Finite, band: Schema.Finite } },
   ({ accounts, band }) =>
     Effect.sync(() => {
       globalThis.dispatchEvent?.(new PricingChanged({ accounts, band }));

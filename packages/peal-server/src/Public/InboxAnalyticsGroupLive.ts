@@ -231,18 +231,21 @@ export const InboxAnalyticsGroupLive = HttpApiBuilder.group(
             );
             const range = yield* resolveRangeOrFail(query.from, query.to);
             const scope = scopeOf(query);
-            const [events, convs] = yield* Effect.all([
-              store.events(workspaceId, {
-                fromUtc: range.fromUtc,
-                toUtcExclusive: range.toUtcExclusive,
-                ...scope,
-              }),
-              store.conversations(workspaceId, {
-                fromUtc: range.fromUtc,
-                toUtcExclusive: range.toUtcExclusive,
-                ...scope,
-              }),
-            ]);
+            const [events, convs] = yield* Effect.all(
+              [
+                store.events(workspaceId, {
+                  fromUtc: range.fromUtc,
+                  toUtcExclusive: range.toUtcExclusive,
+                  ...scope,
+                }),
+                store.conversations(workspaceId, {
+                  fromUtc: range.fromUtc,
+                  toUtcExclusive: range.toUtcExclusive,
+                  ...scope,
+                }),
+              ],
+              { concurrency: 1 },
+            );
             const rows = computeTopAccounts(events, convs, query.limit ?? defaultTopAccountsLimit);
             return {
               period: { from: range.from, to: range.to },

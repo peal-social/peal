@@ -403,28 +403,32 @@ describe("TikTok Business inbox adapter", () => {
 });
 
 describe("TikTok webhook signature verification", () => {
-  it("accepts a fresh valid HMAC-SHA256 signature and rejects tampered or stale headers", () => {
-    const webhookSecret = Redacted.make("synthetic-tiktok-webhook-secret");
-    const now = DateTime.makeUnsafe("2026-11-30T12:00:00Z");
-    const ts = Math.floor(DateTime.toEpochMillis(now) / 1000);
-    const body = JSON.stringify({
-      event: "comment.update",
-      business_id: "biz-1001",
-      content: JSON.stringify({ video_id: "vid-777", comment_id: "tt-c1" }),
-    });
-    const sig = createHmac("sha256", "synthetic-tiktok-webhook-secret")
-      .update(`${ts}.${body}`)
-      .digest("hex");
+  it.effect(
+    "accepts a fresh valid HMAC-SHA256 signature and rejects tampered or stale headers",
+    () =>
+      Effect.gen(function* () {
+        const webhookSecret = Redacted.make("synthetic-tiktok-webhook-secret");
+        const now = DateTime.makeUnsafe("2026-11-30T12:00:00Z");
+        const ts = Math.floor(DateTime.toEpochMillis(now) / 1000);
+        const body = JSON.stringify({
+          event: "comment.update",
+          business_id: "biz-1001",
+          content: JSON.stringify({ video_id: "vid-777", comment_id: "tt-c1" }),
+        });
+        const sig = createHmac("sha256", "synthetic-tiktok-webhook-secret")
+          .update(`${ts}.${body}`)
+          .digest("hex");
 
-    assert.isTrue(signedByTikTok(webhookSecret, body, `t=${ts},s=${sig}`, now));
-    assert.isFalse(signedByTikTok(webhookSecret, `${body} `, `t=${ts},s=${sig}`, now));
-    assert.isFalse(signedByTikTok(webhookSecret, body, undefined, now));
+        assert.isTrue(yield* signedByTikTok(webhookSecret, body, `t=${ts},s=${sig}`, now));
+        assert.isFalse(yield* signedByTikTok(webhookSecret, `${body} `, `t=${ts},s=${sig}`, now));
+        assert.isFalse(yield* signedByTikTok(webhookSecret, body, undefined, now));
 
-    // Stale (> 300s old) is rejected even with valid HMAC.
-    const oldTs = ts - 600;
-    const oldSig = createHmac("sha256", "synthetic-tiktok-webhook-secret")
-      .update(`${oldTs}.${body}`)
-      .digest("hex");
-    assert.isFalse(signedByTikTok(webhookSecret, body, `t=${oldTs},s=${oldSig}`, now));
-  });
+        // Stale (> 300s old) is rejected even with valid HMAC.
+        const oldTs = ts - 600;
+        const oldSig = createHmac("sha256", "synthetic-tiktok-webhook-secret")
+          .update(`${oldTs}.${body}`)
+          .digest("hex");
+        assert.isFalse(yield* signedByTikTok(webhookSecret, body, `t=${oldTs},s=${oldSig}`, now));
+      }),
+  );
 });

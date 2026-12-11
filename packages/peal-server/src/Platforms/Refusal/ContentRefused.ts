@@ -6,6 +6,9 @@ import * as Schema from "effect/Schema";
  * the HTTP status (`http422`), for support: never its message, which may
  * quote the content.
  */
-export class ContentRefused extends Schema.TaggedError<ContentRefused>()("ContentRefused", {
+export class ContentRefused extends Schema.TaggedError<
+  ContentRefused,
+  { readonly brand: unique symbol }
+>()("ContentRefused", {
   code: Schema.String,
 }) {}
