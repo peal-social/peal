@@ -100,7 +100,7 @@ export const descriptionOf = (card: RateCard, line: "accounts" | Meter): string 
       .join(", ");
     return `First ${formatCount(free)} accounts free (${formatCount(freeDays)} account-days/mo), then ${paidBands}. Billed by account-day (${card.daysPerMonth}/mo).`;
   }
-  const { allowance } = card.meters[line];
+  const { allowance, perAccountCap } = card.meters[line];
   const { cents, per } = card.prices.usd.meters[line];
   switch (line) {
     case "outboundMessages":
@@ -109,10 +109,20 @@ export const descriptionOf = (card: RateCard, line: "accounts" | Meter): string 
       return `${formatCount(allowance)} active ads/mo included, then ${formatUsd(cents)} per active ad.`;
     case "automationRuns":
       return `${formatCount(allowance)} runs/mo included, then ${formatUsd(cents)} per ${formatCount(per)} runs.`;
-    case "assistantRequests":
-      return "Server-hosted writing assistant text requests past the monthly allowance (BYO keys are never metered).";
-    case "assistantImages":
-      return "Server-hosted writing assistant images past the monthly allowance (BYO keys are never metered).";
+    case "assistantRequests": {
+      const cap =
+        perAccountCap === undefined
+          ? `${formatCount(allowance)}/mo`
+          : `${formatCount(allowance)}/account (up to ${formatCount(allowance * perAccountCap)}/mo)`;
+      return `${cap} included with a payment method, then ${formatUsd(cents)} per request with an optional spend cap (BYO keys are never metered).`;
+    }
+    case "assistantImages": {
+      const cap =
+        perAccountCap === undefined
+          ? `${formatCount(allowance)}/mo`
+          : `${formatCount(allowance)}/account (up to ${formatCount(allowance * perAccountCap)}/mo)`;
+      return `${cap} included with a payment method, then ${formatUsd(cents)} per image with an optional spend cap (BYO keys are never metered).`;
+    }
     case "xApi":
       return `X API calls passed through at X's published rates ($0.001 per unit), capped at ${formatUsd(card.x.defaultCeiling)}/mo by default.`;
   }

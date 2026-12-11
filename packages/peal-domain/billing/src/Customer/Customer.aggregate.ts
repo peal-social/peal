@@ -5,6 +5,7 @@ import { memberInPerson, staffOnly } from "peal-domain-shared/Permission";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { limitsOf } from "../Limits/LimitsOf.ts";
+import { CalendarMonth } from "../Period/Period.id.ts";
 import { capOffered } from "../RateCard.ts";
 import { CustomerOpened, WorkspaceAdded } from "../Workspace/AddWorkspace.command.ts";
 import { AlreadySubscribed } from "./AlreadySubscribed.rejection.ts";
@@ -313,9 +314,13 @@ export class Customer extends Domain.Aggregate(
       OrderPlaced: (s, e) => ({ ...s, lastOrderId: e.orderId }),
       PeakRaised: (s, e) => {
         const reported = s.today !== null && s.today.day === e.day ? s.today.reported : 0;
+        const month = CalendarMonth.make(e.day.slice(0, 7));
+        const previousMonthPeak =
+          s.monthPeak !== undefined && s.monthPeak.month === month ? s.monthPeak.peak : 0;
         return {
           ...s,
           today: { day: e.day, peak: e.peak, reported: reported + (e.report?.value ?? 0) },
+          monthPeak: { month, peak: Math.max(previousMonthPeak, e.peak) },
         };
       },
     },

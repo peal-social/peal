@@ -20,6 +20,7 @@ import { BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
 import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
 import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
 import { AppRoute } from "#routes.ts";
+import { unmeteredBillingLayer } from "../unmetered-billing-layer.ts";
 
 const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
 const userId = UserId.make("user_owner_synthetic");
@@ -648,6 +649,7 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
     Layer.mergeAll(
       TestHost.layer(),
       Query.layer(),
+      unmeteredBillingLayer,
       Router.memory({ routes: AppRoute, url: `/${wsId}/agent` }),
       noopToast,
       fixedSuffix,

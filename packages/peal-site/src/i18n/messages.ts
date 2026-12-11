@@ -564,6 +564,8 @@ const en = {
     },
     meters: {
       allowance: "{count} a month included",
+      allowancePerAccount:
+        "{count} per connected account (up to {max} a month)",
       xIncluded: "Nothing included",
       lead: "Each billing account gets a monthly allowance. Once you're past it, usage pauses if you have no payment method, and is billed if you have one.",
       names: {
@@ -576,9 +578,9 @@ const en = {
       },
       notes: {
         assistantImages:
-          "Needs a payment method. A workspace's own image provider costs nothing, on any plan.",
+          "Included with a payment method; pauses at the allowance unless you set a monthly spend cap. A workspace's own image provider costs nothing, on any plan.",
         assistantRequests:
-          "Needs a payment method. A workspace's own text provider costs nothing, on any plan.",
+          "Included with a payment method; pauses at the allowance unless you set a monthly spend cap. A workspace's own text provider costs nothing, on any plan.",
         automationRuns:
           "Each automation, workflow, sequence, or ad-rule run executed on behalf of the workspace.",
         managedAds:
@@ -1207,6 +1209,8 @@ const fr: Messages = {
     },
     meters: {
       allowance: "{count} inclus par mois",
+      allowancePerAccount:
+        "{count} par compte connecté (jusqu’à {max} par mois)",
       xIncluded: "Rien d’inclus",
       lead: "Chaque compte de facturation a une franchise mensuelle. Une fois la franchise dépassée, l’usage s’arrête si vous n’avez pas de moyen de paiement, et il est facturé si vous en avez un.",
       names: {
@@ -1219,9 +1223,9 @@ const fr: Messages = {
       },
       notes: {
         assistantImages:
-          "Demande un moyen de paiement. Le fournisseur d’images d’un espace de travail ne coûte rien, quelle que soit l’offre.",
+          "Inclus avec un moyen de paiement ; s’arrête à la franchise sauf si vous fixez un plafond mensuel. Le fournisseur d’images d’un espace de travail ne coûte rien, quelle que soit l’offre.",
         assistantRequests:
-          "Demande un moyen de paiement. Le fournisseur de texte d’un espace de travail ne coûte rien, quelle que soit l’offre.",
+          "Inclus avec un moyen de paiement ; s’arrête à la franchise sauf si vous fixez un plafond mensuel. Le fournisseur de texte d’un espace de travail ne coûte rien, quelle que soit l’offre.",
         automationRuns:
           "Chaque exécution d’automatisation, de flux, de séquence ou de règle publicitaire pour l’espace de travail.",
         managedAds:

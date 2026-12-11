@@ -67,6 +67,7 @@ import { AgentUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import { AssistantQuotaIndicator } from "#assistant/quota-exhausted-dialog.ts";
 import { selectTextOf, writeClipboard } from "#browser/clipboard-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -1007,8 +1008,8 @@ export const AgentPage = Html.component({
             onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
             placeholder: tr.t("Agent.placeholder"),
             sendLabel: tr.t("Agent.send"),
-            tools:
-              model.pickedSkills.length > 0
+            tools: [
+              ...(model.pickedSkills.length > 0
                 ? [
                     h.span
                       .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
@@ -1024,7 +1025,16 @@ export const AgentPage = Html.component({
                         ),
                       ),
                   ]
-                : [],
+                : []),
+              AssistantQuotaIndicator(h, {
+                key: `agent-ai-quota-${ws}`,
+                props: {
+                  locale: h.props.locale,
+                  meter: "assistantRequests",
+                  workspaceId: ws,
+                },
+              }),
+            ],
             value: model.prompt,
           }),
         );

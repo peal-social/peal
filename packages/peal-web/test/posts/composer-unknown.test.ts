@@ -11,6 +11,7 @@ import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { PostComposerPage } from "#pages/posts.ts";
 import { AppRoute } from "#routes.ts";
+import { unmeteredBillingLayer } from "../unmetered-billing-layer.ts";
 
 const wsId = WorkspaceId.make("ws_00000000000000000000000000000001");
 const tr = createTranslator("en");
@@ -180,6 +181,7 @@ const makeComposerLayer = (options: {
       url: `/${wsId}/posts/new`,
     }),
     Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+    unmeteredBillingLayer,
   ).pipe(Layer.provideMerge(Query.layer()));
 };
 

@@ -37,6 +37,13 @@ export const isExternalPartnerMeter = (meter: Meter): boolean =>
   meter === "xApi" || meter === "assistantRequests" || meter === "assistantImages";
 
 /**
+ * Whether a meter's included allowance scales per peak connected social account
+ * (Peal's hosted writing assistant requests and images).
+ */
+export const isPerAccountMeter = (meter: Meter): boolean =>
+  meter === "assistantRequests" || meter === "assistantImages";
+
+/**
  * The meters whose spend past what is included a customer bounds with a
  * spend cap of its own: the writing assistant's two (one cap for both) and
  * X's. Messages and ads have none.

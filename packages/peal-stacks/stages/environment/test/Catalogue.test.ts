@@ -205,6 +205,8 @@ describe("the payment provider's catalogue", () => {
       );
       assert.strictEqual(find(recorded, "PriceXApi")["unitAmountDecimal"], "0.1");
       assert.strictEqual(find(recorded, "PriceManagedAds")["unitAmountDecimal"], "1");
+      assert.strictEqual(find(recorded, "PriceAssistantRequests")["unitAmountDecimal"], "1");
+      assert.strictEqual(find(recorded, "PriceAssistantImages")["unitAmountDecimal"], "8");
       assert.strictEqual(find(recorded, "PriceAutomationRuns")["unitAmountDecimal"], "0.2");
       assert.strictEqual(
         Math.round(5_000 * Number(find(recorded, "PriceAutomationRuns")["unitAmountDecimal"])),

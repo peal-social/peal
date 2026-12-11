@@ -466,6 +466,33 @@
     "retry": "Réessayer",
     "close": "Fermer",
     "accepted": "Suggestion appliquée.",
+    "quota": {
+      "byokBadge": "Clé propre · sans frais Peal",
+      "freeIndicator": "Moyen de paiement ou clé propre requis",
+      "requestsLeft": "{remaining} / {included} requêtes IA restantes",
+      "imagesLeft": "{remaining} / {included} images IA restantes"
+    },
+    "exhausted": {
+      "dialogTitle": "Franchise IA mensuelle atteinte",
+      "dialogSubtitle": "Peal s’est mis en pause automatiquement pour éviter toute facture surprise.",
+      "requestsTitle": "Vous avez utilisé vos {included} requêtes IA incluses ce mois-ci — aucun surcoût facturé",
+      "imagesTitle": "Vous avez utilisé vos {included} images IA incluses ce mois-ci — aucun surcoût facturé",
+      "pausedDescription": "Votre franchise incluse repart à zéro le {resetDate} (UTC). Comme votre plafond IA mensuel est désactivé par défaut, Peal s’est mis en pause automatiquement au lieu de vous facturer.",
+      "paymentTitle": "Ajoutez un moyen de paiement pour utiliser l’IA hébergée par Peal",
+      "paymentDescription": "L’ajout d’un moyen de paiement inclut {requestsPerAccount} requêtes IA et {imagesPerAccount} images IA par compte connecté chaque mois (avec un plafond par défaut sans dépassement).",
+      "paymentCtaDescription": "Ajoutez un moyen de paiement sur la page Facturation pour débloquer les quotas IA inclus, ou connectez votre propre clé API ci-dessous sans frais Peal.",
+      "thresholdDescription": "Votre compte de facturation a atteint son seuil initial avant première facture payée. Réglez votre facture depuis la facturation pour continuer.",
+      "optionCapTitle": "Fixer un plafond IA mensuel",
+      "optionCapBadge": "Optionnel",
+      "ratesNote": "Ne payez que l’usage au-delà de votre franchise incluse ({requestPrice}/requête · {imagePrice}/image). Alertes à 80 %, pause automatique à 100 % — jamais facturé au-delà de votre plafond.",
+      "customCapLabel": "Plafond mensuel IA en dollars US",
+      "saveAndRetry": "Enregistrer le plafond et réessayer",
+      "savingCap": "Enregistrement…",
+      "capSavedToast": "Plafond IA enregistré — nouvelle tentative en cours.",
+      "optionByokTitle": "Connecter votre propre clé API (BYOK)",
+      "optionByokAction": "Configurer une clé",
+      "addPaymentMethod": "Ajouter un moyen de paiement"
+    },
     "images": {
       "noImagesOnPlan": "L’abonnement de votre espace de travail ne crée pas d’image aujourd’hui : une image coûte plus de demandes à l’assistant que l’abonnement n’en réserve aux images (aucune pendant un essai).",
       "open": "Générer une image",
@@ -3230,6 +3257,76 @@
       "title": "Passer au tarif par compte",
       "description": "{plan} est tarifé par paliers de canaux et n’est plus vendu. Commander le tarif par compte ouvre un paiement qui lui est propre : dès que le tarif par compte commence, la formule {plan} prend fin aussitôt, et sa part non utilisée est remboursée sur le moyen de paiement qui l’a réglée. Les comptes sont ensuite facturés au jour, aux tarifs ci-dessous.",
       "trial": "{plan} est tarifé par paliers de canaux et n’est plus vendu. Commander le tarif par compte ouvre un paiement qui lui est propre, et met fin à l’essai dès que le tarif par compte commence : rien n’est facturé pour l’essai."
+    },
+    "usageLink": {
+      "summary": "{month} · {charge} de dépassement facturé pour l’instant",
+      "open": "Voir l’utilisation"
+    },
+    "spendCaps": {
+      "title": "Plafonds de dépense mensuels",
+      "description": "Maîtrisez vos dépenses au-delà des franchises incluses. Les compteurs IA bloquent par défaut tout dépassement pour éviter toute facture surprise.",
+      "aiTitle": "Plafond mensuel IA",
+      "zeroBadge": "Pause à 100 %",
+      "activeBadge": "Plafond {cap}/mois",
+      "aiRates": "{requestsPerAccount, number} requêtes et {imagesPerAccount, number} images incluses par compte connecté · puis {requestPrice}/requête et {imagePrice}/image",
+      "aiTransparency": "Alertes à 80 %, pause automatique à 100 % — jamais facturé au-delà de votre plafond.",
+      "xTransparency": "Les appels à l’API X sont refacturés aux tarifs publiés par X sans marge. Alertes à 80 %, pause automatique à 100 %."
+    },
+    "byok": {
+      "title": "Utiliser votre propre clé API (BYOK)",
+      "description": "Utilisez la clé API de votre fournisseur sans aucun frais Peal.",
+      "action": "Paramètres des fournisseurs"
+    }
+  },
+  "Usage": {
+    "description": "Consommation du mois civil UTC en cours, franchises par compte et plafonds de dépense sur votre compte de facturation.",
+    "period": {
+      "title": "Période de facturation · {month} (UTC)",
+      "resetsIn": "{days, plural, one {Réinitialisation le 1er (UTC) · dans # jour} other {Réinitialisation le 1er (UTC) · dans # jours}}",
+      "manageBilling": "Paramètres de facturation"
+    },
+    "badges": {
+      "remaining": "{count} restant(s)",
+      "paused": "En pause à 100 %",
+      "paymentRequired": "Moyen de paiement requis"
+    },
+    "accounts": {
+      "title": "Comptes connectés et jours-comptes",
+      "description": "Les {free, number} premiers comptes connectés sont gratuits ; chaque jour UTC compte votre pic de comptes connectés et divise par {days, number} en fin de mois.",
+      "current": "Connectés",
+      "peak": "Pic du mois",
+      "accountDays": "Jours-comptes",
+      "estimatedCharge": "Estimation comptes",
+      "monotonicNote": "Les franchises IA mensuelles suivent le pic de comptes connectés du mois (plafonné à {cap, number} comptes) : déconnecter un compte en cours de mois ne réduit jamais votre franchise."
+    },
+    "ai": {
+      "title": "Copilote IA et images",
+      "description": "Inclut {requestsPerAccount, number} requêtes IA et {imagesPerAccount, number} images IA par compte connecté chaque mois avec un moyen de paiement (plafonné à {cap, number} comptes). Aucun pack IA — plafond optionnel ou clé propre gratuite.",
+      "perAccountFormula": "{perAccount, number}/compte × {accounts, number} comptes (pic) · puis {rate} l’unité",
+      "freeHint": "Ajoutez un moyen de paiement pour inclure {perAccount, number}/compte par mois, ou utilisez votre clé propre.",
+      "zeroIncluded": "0 inclus",
+      "pausedAtCap": "Pause automatique à 100 % — aucun dépassement facturé sauf si vous fixez un plafond.",
+      "spendVsCap": "{spent} utilisés sur votre plafond IA mensuel de {cap}",
+      "requiresPaymentMethod": "Nécessite un moyen de paiement sur la page Facturation, ou votre propre clé API (BYOK).",
+      "adjustSpendCap": "Modifier le plafond"
+    },
+    "platform": {
+      "title": "Compteurs de l’espace et de la plateforme",
+      "description": "Franchises mensuelles partagées entre tous les espaces de ce compte de facturation, réinitialisées le 1er (UTC).",
+      "overagePer": "Puis {price} par tranche de {per} au-delà de la franchise",
+      "overageEach": "Puis {price} l’unité au-delà de la franchise",
+      "xApiSubtitle": "Refacturée aux tarifs publiés par X sans aucune marge.",
+      "storagePaying": "Usage raisonnable : {perAccount} par compte connecté (minimum {minimum}).",
+      "storageFree": "Usage raisonnable : {limit} inclus sans moyen de paiement."
+    },
+    "meters": {
+      "assistantRequests": "Requêtes Copilote IA",
+      "assistantImages": "Images IA",
+      "automationRuns": "Exécutions d’automatisations",
+      "outboundMessages": "Messages envoyés (boîte de réception)",
+      "managedAds": "Publicités gérées",
+      "xApi": "Dépense API X",
+      "mediaStorage": "Stockage média"
     }
   },
   "BillingAccount": {
@@ -3754,6 +3851,7 @@
       "members": "Membres",
       "security": "Sécurité",
       "billing": "Facturation",
+      "usage": "Utilisation",
       "tags": "Étiquettes",
       "signatures": "Signatures",
       "channelSets": "Groupes de canaux",

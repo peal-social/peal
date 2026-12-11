@@ -16,13 +16,17 @@ import type { MeterTerms, PlanLimits, RateCard, Terms } from "peal-domain-billin
  */
 const threshold = 10_000;
 
-const termsOf = (meter: Meter): MeterTerms => ({
-  included: rateCard.meters[meter].allowance,
-  includedWithout: rateCard.meters[meter].allowanceWithout,
-  price: rateCard.prices.usd.meters[meter],
-  spendCap: rateCard.meters[meter].ceiling,
-  confirmed: !unconfirmedMeters.includes(meter),
-});
+const termsOf = (meter: Meter): MeterTerms => {
+  const terms = rateCard.meters[meter];
+  return {
+    included: terms.allowance,
+    includedWithout: terms.allowanceWithout,
+    price: rateCard.prices.usd.meters[meter],
+    spendCap: terms.ceiling,
+    confirmed: !unconfirmedMeters.includes(meter),
+    ...(terms.perAccountCap === undefined ? {} : { perAccountCap: terms.perAccountCap }),
+  };
+};
 
 const limitsOf = (limits: ContractLimits): PlanLimits => ({
   socialAccounts: limits.channels,

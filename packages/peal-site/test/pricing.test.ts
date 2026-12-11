@@ -8,6 +8,7 @@ import {
   accountsCharge,
   accountsMonthly,
   defaultApiRequestsPerMinute,
+  maxMeterAllowanceOf,
   pricingExamples,
   rateCard,
   unconfirmedMeters,
@@ -115,12 +116,21 @@ describe("the pricing page", () => {
       for (const meter of pricedMeters) {
         const row = page.meters.find((each) => each.meter === meter);
         const { cents, per } = rateCard.prices.usd.meters[meter];
+        const terms = rateCard.meters[meter];
 
-        expect(row?.allowance).toContain(
-          new Intl.NumberFormat(locale).format(
-            rateCard.meters[meter].allowanceWithout
-          )
-        );
+        if (terms.perAccountCap === undefined) {
+          expect(row?.allowance).toContain(
+            new Intl.NumberFormat(locale).format(terms.allowanceWithout)
+          );
+        } else {
+          expect(row?.allowance).toContain(
+            new Intl.NumberFormat(locale).format(terms.allowance)
+          );
+          expect(row?.allowance).toContain(
+            new Intl.NumberFormat(locale).format(maxMeterAllowanceOf(meter))
+          );
+        }
+
         expect(row?.price?.excluded).toBe(dollars(locale, cents));
         expect(row?.per).toBe(per);
       }

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { type Meter, Meter as MeterSchema } from "../Meter.ts";
+import { type Meter, Meter as MeterSchema, isBilled } from "../Meter.ts";
 import { type RateCard, chargeOf, termsOf } from "../RateCard.ts";
 import { billableOf } from "./Bound.ts";
 import type { CalendarMonth } from "./Period.id.ts";
@@ -46,13 +46,54 @@ export const countAfter = (
   billedAs: string,
   customerId: WorkspaceId,
   month: CalendarMonth,
+  payingIncluded: number,
 ): {
   readonly usedAfter: number;
   readonly billedAfter: number;
   readonly chargeAfter: number;
   readonly report: Report | null;
 } => {
-  const billedAfter = bills ? billableOf(card, meter, usedAfter) : count.billed;
+  const billedAfter = bills ? billableOf(meter, usedAfter, payingIncluded) : count.billed;
+  const value = billedAfter - count.billed;
+  return {
+    usedAfter,
+    billedAfter,
+    chargeAfter: chargeOf(termsOf(card, meter), billedAfter),
+    report:
+      !bills || value === 0
+        ? null
+        : {
+            identifier: `${meter}:${customerId}:${month}:${count.reports + 1}`,
+            providerCustomerId: billedAs,
+            meter,
+            value,
+          },
+  };
+};
+
+/**
+ * A meter's count once `units` are returned or forgiven (`usedAfter = count.used - units`).
+ * When per-social-account pricing bills the customer, giving back `units` reduces
+ * `count.billed` by at most `units` down to zero, matching `max(0, usedAfter - included)`
+ * without recomputing nonlinear per-account allowances.
+ */
+export const countAfterReturn = (
+  card: RateCard,
+  meter: Meter,
+  count: MeterCount,
+  units: number,
+  bills: boolean,
+  billedAs: string,
+  customerId: WorkspaceId,
+  month: CalendarMonth,
+): {
+  readonly usedAfter: number;
+  readonly billedAfter: number;
+  readonly chargeAfter: number;
+  readonly report: Report | null;
+} => {
+  const usedAfter = count.used - units;
+  const billedAfter = bills && isBilled(meter) ? Math.max(0, count.billed - units) : count.billed;
   const value = billedAfter - count.billed;
   return {
     usedAfter,

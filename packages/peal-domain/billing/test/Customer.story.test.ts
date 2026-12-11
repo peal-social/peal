@@ -55,6 +55,7 @@ import { Payer } from "../src/Workspace/Payer.view.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 import {
   at,
+  card,
   customer,
   metered,
   payer,
@@ -269,7 +270,7 @@ describe("carrying closed periods' charges", () => {
 });
 
 describe("spend caps", () => {
-  it.effect("a manager of the paying workspace sets X's spend cap, and may set it again", () =>
+  it.effect("a manager of the paying workspace sets X and assistant spend caps", () =>
     story(
       ...enrolled,
       Story.provide(CurrentActor, manager),
@@ -277,11 +278,14 @@ describe("spend caps", () => {
       Story.when(SetSpendCap.make({ customerId: payer, group: "x", cents: 5000 })),
       Story.then(customer, SpendCapSet.make({ group: "x", cents: 5000 })),
       Story.replied({ assistant: null, x: 5_000 }),
+      Story.when(SetSpendCap.make({ customerId: payer, group: "assistant", cents: 2500 })),
+      Story.then(customer, SpendCapSet.make({ group: "assistant", cents: 2500 })),
+      Story.replied({ assistant: 2_500, x: 5_000 }),
       Story.when(SetSpendCap.make({ customerId: payer, group: "x", cents: 5000 })),
       Story.then(customer),
       Story.when(SetSpendCap.make({ customerId: payer, group: "x", cents: 0 })),
       Story.then(customer, SpendCapSet.make({ group: "x", cents: 0 })),
-      Story.view(Standing, customer, { spendCaps: { assistant: null, x: 0 } }),
+      Story.view(Standing, customer, { spendCaps: { assistant: 2_500, x: 0 } }),
     ),
   );
 
@@ -298,6 +302,16 @@ describe("spend caps", () => {
         Story.when(SetSpendCap.make({ customerId: second, group: "x", cents: 1 })),
         Story.rejected(NotBillingWorkspace.make({ customerId: second })),
         Story.provide(CurrentActor, manager),
+        Story.provide(CurrentTerms, {
+          _tag: "Metered",
+          card: {
+            ...card,
+            meters: {
+              ...card.meters,
+              assistantRequests: { ...card.meters.assistantRequests, confirmed: false },
+            },
+          },
+        }),
         Story.when(SetSpendCap.make({ customerId: payer, group: "assistant", cents: 1 })),
         Story.rejected(SpendCapNotOffered.make({ group: "assistant" })),
         Story.provide(CurrentTerms, unmetered),

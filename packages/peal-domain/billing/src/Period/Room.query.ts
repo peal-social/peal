@@ -5,7 +5,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { initialCustomer } from "../Customer/CustomerState.ts";
-import { isClosed, standingOf } from "../Customer/Entitlements.ts";
+import { isClosed, payingIncludedOf, standingOf } from "../Customer/Entitlements.ts";
 import { Meter, Units } from "../Meter.ts";
 import { Pricing } from "../Pricing.middleware.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
@@ -67,7 +67,14 @@ export const RoomLive = Room.toLayer(
           ? initialPeriod
           : yield* periods.get(Period.ref(periodId(customerId, month)));
       const standing = standingOf(customer);
-      const bound = boundOf(terms.card, meter, standing, customer, period);
+      const bound = boundOf(
+        terms.card,
+        meter,
+        standing,
+        customer,
+        period,
+        payingIncludedOf(terms.card, customer, month, meter),
+      );
       const used = period.meters[meter].used;
       // A customer closed with its paying workspace grants nothing more.
       if (isClosed(customer))

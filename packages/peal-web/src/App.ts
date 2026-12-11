@@ -128,6 +128,7 @@ import { setupFrame, workspaceFrame } from "#pages/shell.ts";
 import type { ContextListSurface } from "#pages/shell.ts";
 import { notFoundPage, signedOutFrame, signedOutSignIn } from "#pages/signed-out.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
+import { UsagePage } from "#pages/usage.ts";
 import { shortPostCode } from "#posts/post-code.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import type { AppRouteValue, Locale } from "#routes.ts";
@@ -2509,6 +2510,15 @@ export const WorkspaceArea = Html.component({
           BillingPage(h, {
             key: `billing-${wsId}`,
             props: { locale, origin, workspaceId: wsId },
+          }),
+        );
+      }
+
+      case "WorkspaceUsage": {
+        return wrap(
+          UsagePage(h, {
+            key: `usage-${wsId}`,
+            props: { locale, workspaceId: wsId },
           }),
         );
       }
