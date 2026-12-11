@@ -36,8 +36,13 @@ export const TooltipTriggerProps = Schema.Struct({
   wrapperClassName: Schema.optional(Schema.String),
   /** The trigger's `data-slot`. */
   slot: Schema.optional(Schema.String),
-  /** A link to the current page: `aria-current="page"`. */
+  /** A link to the current page: `aria-current="page"` (or `currentToken`'s value). */
   current: Schema.optional(Schema.Boolean),
+  /**
+   * What `aria-current` says when `current`: `page` by default; `true` for
+   * an item that marks the context open rather than the page, as the rail's.
+   */
+  currentToken: Schema.optional(Schema.Literals(["page", "true"])),
   /** The trigger's `data-active`, for a navigation row. */
   active: Schema.optional(Schema.Boolean),
   /** The trigger's `data-highlighted`, for a navigation row drawn as under the pointer. */
@@ -84,7 +89,7 @@ export const TooltipTrigger = Html.component({
       ...(props.slot !== undefined ? { triggerSlot: props.slot } : {}),
       ...(props.wrapperClassName !== undefined ? { wrapperClassName: props.wrapperClassName } : {}),
       triggerAttrs: {
-        ...(props.current === true ? { "aria-current": "page" } : {}),
+        ...(props.current === true ? { "aria-current": props.currentToken ?? "page" } : {}),
         ...(props.active !== undefined ? { "data-active": props.active ? "true" : "false" } : {}),
         ...(props.highlighted === true ? { "data-highlighted": "true" } : {}),
       },

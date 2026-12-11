@@ -181,6 +181,67 @@ describe(navigationOf, () => {
     ]);
   });
 
+  it("marks the rail's context: the inbox and the agent their own, Settings its pages and Notifications, Home every other page", () => {
+    const contextAt = (path: string) =>
+      navigationOf({
+        pathname: `${base}${path}`,
+        permissions: [...owner, "assistant:use"],
+        workspace,
+      }).context;
+
+    expect(
+      [
+        "",
+        "/posts",
+        "/posts/p1",
+        "/channels",
+        "/inbox",
+        "/inbox/t1",
+        "/agent",
+        "/agent/c1",
+        "/settings/tags",
+        "/notifications",
+        "/settings/api-keys",
+        "/unknown",
+      ].map(contextAt),
+    ).toStrictEqual([
+      "home",
+      "home",
+      "home",
+      "home",
+      "inbox",
+      "inbox",
+      "agent",
+      "agent",
+      "settings",
+      "settings",
+      "home",
+      "home",
+    ]);
+  });
+
+  it("leads the rail's Home to the mode's first page, and its Inbox only for who may read it", () => {
+    const owners = navigationOf({ pathname: `${base}/posts`, permissions: owner, workspace });
+    const api = navigationOf({
+      pathname: `${base}/settings/api-keys`,
+      permissions: owner,
+      workspace,
+    });
+    const reader = navigationOf({ pathname: base, permissions: ["post:read"], workspace });
+
+    expect([
+      owners.rail,
+      api.rail.home,
+      reader.rail,
+      pagesOf(owners).includes("inbox"),
+    ]).toStrictEqual([
+      { agent: `${base}/agent`, home: base, inbox: `${base}/inbox` },
+      api.modes.api,
+      { agent: null, home: base, inbox: null },
+      false,
+    ]);
+  });
+
   it("names the calendar's, the drafts' and the approvals' own addresses as Posts, the page they show", () => {
     for (const path of ["/calendar", "/drafts", "/approvals"]) {
       const shown = navigationOf({
@@ -221,7 +282,7 @@ describe(navigationOf, () => {
     expect(elsewhere.breadcrumb).toStrictEqual({ page: null, trail: [] });
   });
 
-  it("lists the agent after Home for those who may use the assistant, a chat under it", () => {
+  it("opens the agent from the rail for those who may use the assistant, a chat under it, and leaves it out of the Home context", () => {
     const asks: readonly Permission[] = [...owner, "assistant:use"];
 
     const page = navigationOf({
@@ -237,17 +298,23 @@ describe(navigationOf, () => {
     });
 
     expect([
-      pagesOf(page).slice(0, 2),
+      pagesOf(page).includes("agent"),
       page.current,
+      page.context,
+      chat.context,
+      page.rail.agent,
       chat.breadcrumb,
       crumbHrefOf(workspace, "agent", null),
-      pagesOf(at("/agent")).includes("agent"),
+      at("/agent").rail.agent,
     ]).toStrictEqual([
-      ["home", "agent"],
+      false,
       "agent",
+      "agent",
+      "agent",
+      `${base}/agent`,
       { page: "agentChat", trail: ["agent"] },
       `${base}/agent`,
-      false,
+      null,
     ]);
   });
 

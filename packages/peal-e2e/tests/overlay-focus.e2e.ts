@@ -48,7 +48,7 @@ describe("overlay focus", { serial: true }, () => {
     screen,
   }) => {
     const trigger = browser.locator(
-      '[data-slot="sidebar-header"] [data-slot="dropdown-menu-trigger"]'
+      '[data-slot="rail-switcher"] [data-slot="icon-menu-trigger"]'
     );
 
     const menu = screen.getByRole("menu");

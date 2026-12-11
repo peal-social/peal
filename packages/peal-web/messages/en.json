@@ -3727,7 +3727,8 @@
     "workspaces": {
       "label": "Switch workspace",
       "switch": "Your other workspaces",
-      "create": "New workspace"
+      "create": "New workspace",
+      "tooltip": "{name} — Switch workspace"
     },
     "pages": {
       "calendar": "Calendar",
@@ -3788,7 +3789,12 @@
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "closeMenu": "Close menu",
-    "admin": "Admin"
+    "admin": "Admin",
+    "rail": {
+      "label": "Main navigation",
+      "more": "More"
+    },
+    "moreOptions": "More options for {name}"
   },
   "CommandPalette": {
     "footer": {

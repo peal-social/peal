@@ -73,7 +73,6 @@ export const SettingsSidebar = Html.component({
   model: Schema.String,
   name: "SettingsSidebar",
   props: Schema.Struct({
-    collapsed: Schema.Boolean,
     locale: Schema.Literals(["en", "fr"]),
     /** The path open, without its locale. */
     pathname: Schema.String,
@@ -108,7 +107,6 @@ export const SettingsSidebar = Html.component({
     return uiSettingsSidebar(h, {
       backHref: linkHref(`/${props.workspaceId}`),
       backLabel: tr.t("WorkspaceShell.back"),
-      collapsed: props.collapsed,
       emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
       emptyText: tr.t("WorkspaceShell.settingsSearch.empty", { query: query.trim() }),
       groups,

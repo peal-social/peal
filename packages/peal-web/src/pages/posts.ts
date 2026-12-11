@@ -96,7 +96,13 @@ import {
   uiPropertyValue,
 } from "peal-ui/effect/workspace/detail-page";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
+import {
+  uiViewBar,
+  uiViewTabs,
+  viewBarActionClass,
+  viewBarActionLabelClass,
+  viewBarSearchClass,
+} from "peal-ui/effect/workspace/view-bar";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
@@ -1907,11 +1913,14 @@ export const PostsPage = Html.component({
             },
           }),
           uiLinkButton(h, {
-            className: "h-7 rounded-full px-3 text-ui-xs",
+            className: viewBarActionClass,
             href: newPostHref,
             size: "xs",
             variant: "brand",
-          }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.List.newPost")),
+          }).children(
+            icon(h, Plus, "size-3.5"),
+            h.span.class(viewBarActionLabelClass).children(tr.t("Posts.List.newPost")),
+          ),
         ],
       }),
       hasChipFilters &&

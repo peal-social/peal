@@ -26,7 +26,7 @@ export const uiViewBar = <Msg, R = never>(
     .attr("data-slot", "view-bar")
     .class(
       cx(
-        "flex min-h-11 shrink-0 flex-wrap items-center gap-2 px-2 py-1.5 md:min-h-(--workspace-view-bar-height)",
+        "@container/view-bar flex min-h-11 shrink-0 flex-wrap items-center gap-2 px-2 py-1.5 md:min-h-(--workspace-view-bar-height)",
         options.bordered !== false && "hairline-b",
         options.className,
       ),
@@ -46,6 +46,18 @@ export const uiViewBar = <Msg, R = never>(
           .class("ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5")
           .children(options.right),
     );
+
+/**
+ * A view bar's creation action ("New post"), a `28px` `brand` text pill that
+ * turns into a `28px` icon pill in a bar narrower than `624px`
+ * (`viewBarPx.narrowBelow`, the `bar-narrow:` variant): `viewBarActionClass`
+ * on the button, `viewBarActionLabelClass` on its label, which stays its
+ * accessible name.
+ */
+export const viewBarActionClass =
+  "h-7 rounded-full px-3 text-ui-xs bar-narrow:w-7 bar-narrow:justify-center bar-narrow:px-0";
+
+export const viewBarActionLabelClass = "bar-narrow:sr-only";
 
 /**
  * A view bar's search field (`uiSearchField`'s `className`): `96px` at least,

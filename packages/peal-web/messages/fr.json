@@ -3727,7 +3727,8 @@
     "workspaces": {
       "label": "Changer d’espace de travail",
       "switch": "Vos autres espaces",
-      "create": "Nouvel espace de travail"
+      "create": "Nouvel espace de travail",
+      "tooltip": "{name} — Changer d’espace de travail"
     },
     "pages": {
       "calendar": "Calendrier",
@@ -3788,7 +3789,12 @@
     "collapseSidebar": "Réduire la barre latérale",
     "expandSidebar": "Développer la barre latérale",
     "closeMenu": "Fermer le menu",
-    "admin": "Administration"
+    "admin": "Administration",
+    "rail": {
+      "label": "Navigation principale",
+      "more": "Plus"
+    },
+    "moreOptions": "Plus d’options pour {name}"
   },
   "CommandPalette": {
     "footer": {

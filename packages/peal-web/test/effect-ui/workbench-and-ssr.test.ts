@@ -13,6 +13,8 @@ import { createTranslator } from "#i18n/translator.ts";
 import {
   AgentWorkbench,
   AgentWorkbenchCases,
+  BottomBarWorkbench,
+  BottomBarWorkbenchCases,
   AnalyticsWidgetWorkbench,
   AnalyticsWidgetWorkbenchCases,
   CalendarWorkbench,
@@ -36,6 +38,8 @@ import {
   OverlaysWorkbenchCases,
   PrimitivesWorkbench,
   PrimitivesWorkbenchCases,
+  RailWorkbench,
+  RailWorkbenchCases,
   SettingsSidebarWorkbench,
   SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
@@ -103,7 +107,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
   );
 
   it.effect(
-    "mounts every SidebarWorkbench case: the current row, a highlighted row, the icon rail",
+    "mounts every SidebarWorkbench case: the current row, a highlighted row, long French labels",
     () =>
       Effect.gen(function* () {
         for (const item of Object.values(SidebarWorkbenchCases)) {
@@ -131,12 +135,6 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           )
           .toExist();
 
-        // Collapsed to the icon rail, the section's heading goes and each row
-        // stays, named by its tooltip's label.
-        const rail = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.iconRail);
-        yield* rail.expect(Locator.text("Workspace")).toBeAbsent();
-        yield* rail.expect(HtmlLocator.role("link", { name: "Posts" })).toExist();
-
         // Long French labels keep their whole name for assistive tech.
         const french = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.longFrenchLabels);
         yield* french
@@ -146,6 +144,168 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             }),
           )
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every RailWorkbench case: the rail marks its context, Home's sidebar leaves out Inbox and Agent, the account menu holds the footer and the staff console for staff",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(RailWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(RailWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const rail = Locator.attr("data-slot", "app-rail");
+        const context = Locator.attr("data-slot", "context-sidebar");
+        const railLink = (name: string) => Locator.inside(rail, HtmlLocator.role("link", { name }));
+
+        // Home: its rail item is the page, its sidebar has a header with New
+        // post and the workspace's rows, without Inbox and Agent.
+        const home = yield* HtmlPlay.fromCase(RailWorkbenchCases.default);
+        // The rail marks the context (aria-current="true"), the sidebar's row the page.
+        const railCurrent = Locator.inside(rail, Locator.attr("aria-current", "true"));
+        yield* home.expect(railLink("Home")).toHaveAttribute("aria-current", "true");
+        yield* home.expect(Locator.inside(rail, Locator.attr("aria-current", "page"))).toBeAbsent();
+        yield* home.expect(railCurrent).toHaveAttribute("href", "/northwind-studio");
+        yield* home.expect(railLink("Agent")).toExist();
+        yield* home
+          .expect(Locator.inside(rail, HtmlLocator.role("button", { name: /Search/u })))
+          .toExist();
+        yield* home
+          .expect(Locator.inside(rail, HtmlLocator.role("button", { name: "Help" })))
+          .toExist();
+        yield* home
+          .expect(Locator.inside(context, Locator.attr("data-slot", "context-title")))
+          .toHaveText("Home");
+        yield* home
+          .expect(Locator.inside(context, HtmlLocator.role("button", { name: "New post" })))
+          .toExist();
+        yield* home
+          .expect(Locator.inside(context, HtmlLocator.role("link", { name: "Channels" })))
+          .toExist();
+        yield* home
+          .expect(Locator.inside(context, HtmlLocator.role("link", { name: "Inbox" })))
+          .toBeAbsent();
+        yield* home
+          .expect(Locator.inside(context, HtmlLocator.role("link", { name: "Agent" })))
+          .toBeAbsent();
+
+        for (const key of ["inbox", "agent"] as const) {
+          const play = yield* HtmlPlay.fromCase(RailWorkbenchCases[key]);
+          yield* play.expect(railCurrent).toHaveAttribute("href", `/northwind-studio/${key}`);
+        }
+
+        // Settings: the settings sidebar, and no rail item is the page.
+        const settings = yield* HtmlPlay.fromCase(RailWorkbenchCases.settings);
+        yield* settings
+          .expect(
+            Locator.inside(
+              context,
+              HtmlLocator.role("link", { name: en.t("WorkspaceShell.back") }),
+            ),
+          )
+          .toExist();
+        yield* settings.expect(railCurrent).toBeAbsent();
+
+        // A viewer: no agent, no New post.
+        const viewer = yield* HtmlPlay.fromCase(RailWorkbenchCases.viewer);
+        yield* viewer.expect(railLink("Agent")).toBeAbsent();
+        yield* viewer
+          .expect(Locator.inside(context, HtmlLocator.role("button", { name: "New post" })))
+          .toBeAbsent();
+
+        // The account menu: the footer's rows, the theme, Sign out; the
+        // staff console for staff only.
+        const menu = HtmlLocator.role("menu");
+        const account = yield* HtmlPlay.fromCase(RailWorkbenchCases.accountOpen);
+        // Settings' row ends in its keys, which its name holds too.
+        for (const name of [/^Settings/u, "PealAPI", "Profile", "Docs", "Sign out"]) {
+          yield* account
+            .expect(Locator.inside(menu, HtmlLocator.role("menuitem", { name })))
+            .toExist();
+        }
+        yield* account
+          .expect(Locator.inside(menu, HtmlLocator.role("menuitemradio", { name: "System" })))
+          .toHaveAttribute("aria-checked", "true");
+        yield* account
+          .expect(Locator.inside(menu, HtmlLocator.role("menuitem", { name: "Admin" })))
+          .toBeAbsent();
+        const staff = yield* HtmlPlay.fromCase(RailWorkbenchCases.staffAccountOpen);
+        yield* staff
+          .expect(Locator.inside(menu, HtmlLocator.role("menuitem", { name: "Admin" })))
+          .toExist();
+
+        // French: the rail and its items in French.
+        const fr = createTranslator("fr");
+        const french = yield* HtmlPlay.fromCase(RailWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("navigation", { name: fr.t("WorkspaceShell.rail.label") }))
+          .toExist();
+        yield* french
+          .expect(
+            Locator.inside(
+              rail,
+              HtmlLocator.role("link", { name: fr.t("WorkspaceShell.pages.inbox") }),
+            ),
+          )
+          .toExist();
+
+        // Below 640px More opens its sheet, which holds the workspaces and Sign out.
+        const more = yield* HtmlPlay.fromCase(RailWorkbenchCases.moreOpen);
+        const sheet = HtmlLocator.role("dialog", { name: en.t("WorkspaceShell.rail.more") });
+        yield* more.expect(sheet).toExist();
+        yield* more
+          .expect(Locator.inside(sheet, HtmlLocator.role("button", { name: "Harbor Bakery" })))
+          .toExist();
+        yield* more
+          .expect(Locator.inside(sheet, HtmlLocator.role("button", { name: "Sign out" })))
+          .toExist();
+        // The workspace open is the current one.
+        yield* more
+          .expect(Locator.inside(sheet, HtmlLocator.role("button", { name: "Northwind Studio" })))
+          .toHaveAttribute("aria-current", "true");
+
+        // While permissions load, Inbox and Agent keep their places.
+        const pending = yield* HtmlPlay.fromCase(RailWorkbenchCases.pending);
+        yield* pending
+          .expect(Locator.inside(rail, Locator.attr("data-slot", "rail-item-placeholder")))
+          .toExist();
+        yield* pending.expect(railLink("Inbox")).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every BottomBarWorkbench case: the current item is the page, a viewer has no compose button",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(BottomBarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(BottomBarWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const inbox = yield* HtmlPlay.fromCase(BottomBarWorkbenchCases.inbox);
+        yield* inbox
+          .expect(HtmlLocator.role("link", { name: "Inbox" }))
+          .toHaveAttribute("aria-current", "true");
+        yield* inbox.expect(Locator.attr("data-slot", "bottom-bar-dot")).toExist();
+        yield* inbox.expect(HtmlLocator.role("button", { name: "New post" })).toExist();
+
+        // More opens a sheet and says whether it is open.
+        const more = yield* HtmlPlay.fromCase(BottomBarWorkbenchCases.more);
+        yield* more
+          .expect(HtmlLocator.role("button", { name: "More" }))
+          .toHaveAttribute("aria-expanded", "true");
+        yield* inbox
+          .expect(HtmlLocator.role("button", { name: "More" }))
+          .toHaveAttribute("aria-expanded", "false");
+
+        const viewer = yield* HtmlPlay.fromCase(BottomBarWorkbenchCases.viewer);
+        yield* viewer.expect(HtmlLocator.role("link", { name: "Inbox" })).toBeAbsent();
+        yield* viewer.expect(HtmlLocator.role("button", { name: "New post" })).toBeAbsent();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

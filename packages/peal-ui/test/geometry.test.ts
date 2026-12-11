@@ -8,11 +8,13 @@ import {
   agentPagePx,
   analyticsWidgetPx,
   avatarPx,
+  bottomBarPx,
   breakpointsPx,
   calendarPx,
   catalogPagePx,
   commandPalettePx,
   commandScopeChipPx,
+  contextSidebarPx,
   controlHeightsPx,
   dataListPx,
   detailPagePx,
@@ -28,6 +30,7 @@ import {
   motionMs,
   overlayPlacementPx,
   radiiPx,
+  railPx,
   segmentedPx,
   selectPx,
   settingsPx,
@@ -45,6 +48,7 @@ import {
   togglePx,
   tooltipPx,
   typeScalePx,
+  viewBarPx,
   viewTabPx,
   workspaceGeometryPx,
 } from "../src/lib/design-tokens.ts";
@@ -90,7 +94,6 @@ describe("workspace geometry and motion tokens", () => {
     const expectedVars: ReadonlyArray<readonly [string, string]> = [
       ["--workspace-gutter", `${workspaceGeometryPx.canvasGutter}px`],
       ["--workspace-rail-width", `${workspaceGeometryPx.railWidth}px`],
-      ["--workspace-rail-collapsed-width", `${workspaceGeometryPx.railCollapsedWidth}px`],
       ["--workspace-header-height", `${workspaceGeometryPx.locationBarHeight}px`],
       ["--workspace-view-bar-height", `${workspaceGeometryPx.viewBarHeight}px`],
       ["--workspace-nav-item-height", `${workspaceGeometryPx.navItemHeight}px`],
@@ -471,6 +474,49 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(`(\`@media (width > ${breakpointsPx.sidebar}px)\`)`);
     expect(designDoc).toContain(`- **Wider than \`${breakpointsPx.sidebar}px\`** (\`sidebar:\`)`);
     expect(designDoc).toContain(`- **\`${breakpointsPx.sidebar}px\` and narrower:**`);
+  });
+
+  it("keeps the rail, the contextual sidebar and the bottom tab bar in lockstep with DESIGN.md", () => {
+    // The contextual sidebar is the old sidebar's width, --workspace-rail-width.
+    expect(contextSidebarPx.width).toBe(workspaceGeometryPx.railWidth);
+    // The view bar's narrow variant reads its threshold.
+    expect(globalsCss).toContain(
+      `@custom-variant bar-narrow (@container view-bar (width < ${viewBarPx.narrowBelow}px));`,
+    );
+    expect(designDoc).toContain(`a view bar narrower than \`${viewBarPx.narrowBelow}px\``);
+
+    const rail = designDoc.slice(designDoc.indexOf("- **Rail** (`uiRail`"));
+    expect(rail).toContain(`\`${railPx.width}px\` wide, full height on the canvas`);
+    expect(rail).toContain(
+      `the workspace's \`${railPx.switcher.mark}px\` mark (its first letter, \`mini\` at weight \`600\`, white on \`--brand\`, \`6px\` corners) in a \`${railPx.switcher.width}×${railPx.switcher.height}\` button, radius \`${railPx.radius}px\`, \`${railPx.switcher.top}px\` from the top and \`${railPx.inset}px\` from the start`,
+    );
+    expect(rail).toContain(
+      `\`${railPx.item}px\` squares, radius \`${railPx.radius}px\`, \`${railPx.inset}px\` from the start, the first \`${railPx.itemsTop}px\` from the top, then one every \`${railPx.pitch}px\``,
+    );
+    expect(rail).toContain(`a \`${railPx.icon}px\` icon in \`--ink-tertiary\``);
+    expect(rail).toContain(`the last \`${railPx.bottomInset}px\` from the window's bottom`);
+    expect(rail).toContain(
+      `the person's \`${railPx.account.avatar}px\` avatar in a \`${railPx.account.size}px\` round button`,
+    );
+    expect(rail).toContain(
+      `\`${contextSidebarPx.width}px\` wide, transparent over the canvas, right of the rail`,
+    );
+    expect(rail).toContain(
+      `a \`${contextSidebarPx.header.height}px\` header row \`${contextSidebarPx.header.top}px\` from the top (\`uiContextHeader\`), padded \`0 ${contextSidebarPx.header.paddingEnd}px 0 ${contextSidebarPx.header.paddingStart}px\``,
+    );
+    expect(rail).toContain(`its \`${contextSidebarPx.header.action}px\` ⋯ menu`);
+    expect(rail).toContain(
+      `padded \`${contextSidebarPx.body.paddingTop}px ${contextSidebarPx.body.paddingX}px 0\``,
+    );
+    expect(designDoc).toContain(
+      `\`${bottomBarPx.height}px\` tall, radius \`${bottomBarPx.radius}px\`, on \`--popover\` with a \`1px\` \`--hairline\` and \`--shadow-overlay\`, \`${bottomBarPx.inset}px\` from the start and from the bottom`,
+    );
+    expect(designDoc).toContain(
+      `padded \`${bottomBarPx.padding}px\`; its items share its width as \`${bottomBarPx.item}px\` pills with a \`${bottomBarPx.icon}px\` icon`,
+    );
+    expect(designDoc).toContain(
+      `\`${bottomBarPx.gap}px\` after the bar, the round \`${bottomBarPx.compose}px\` compose button`,
+    );
   });
 
   it("keeps the settings sidebar's values in lockstep with the main sidebar and DESIGN.md", () => {
@@ -1319,7 +1365,7 @@ describe("workspace geometry and motion tokens", () => {
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {
     expect(designDoc).toContain("Workspace Geometry, Density & Motion");
     expect(designDoc).toContain(
-      `\`${workspaceGeometryPx.railWidth}px\` expanded / \`${workspaceGeometryPx.railCollapsedWidth}px\` collapsed`,
+      `the \`${workspaceGeometryPx.railWidth}px\` contextual sidebar (\`--workspace-rail-width\`, \`contextSidebarPx\``,
     );
     expect(designDoc).toContain(
       `Sticky \`${workspaceGeometryPx.locationBarHeight}px\` location header (\`--workspace-header-height\``,

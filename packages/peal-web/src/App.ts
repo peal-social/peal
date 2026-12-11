@@ -160,6 +160,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClosedAgentTab: { chatId: Schema.String },
   ClosedCommandMenu: {},
   ClosedMobileMenu: {},
+  ClosedMore: {},
   ClosedShortcuts: {},
   ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
@@ -173,7 +174,9 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   NavigatedToPath: { path: Schema.String },
   OpenedAccountMenu: {},
   OpenedCommandMenu: {},
+  OpenedHelp: {},
   OpenedMobileMenu: {},
+  OpenedMore: {},
   OpenedShortcuts: {},
   OpenedSwitcher: {},
   PoppedCommandSubpage: {},
@@ -185,6 +188,8 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
   ToggledMobileMenu: {},
+  ChangedRailTooltip: { tooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])) },
+  LostSidebarFocus: {},
   ToggledSidebar: {},
   TriggeredKeymapBinding: { id: Schema.String },
   TwoStepRequired: {},
@@ -258,6 +263,26 @@ const wideNow = () =>
 // or expand the sidebar; at 880px and narrower, where the sidebar is a
 // drawer, they open or close the drawer. The width is read when the key is
 // pressed, never to draw.
+// Hiding the contextual sidebar hides what had focus when it was inside it
+// (its ⋯ menu's Collapse sidebar, or [ pressed on one of its rows): focus
+// then goes to the page heading, as when the drawer closes by itself. Read
+// once the sidebar is hidden, never to draw.
+const SidebarFocusCmd = Command.make("WorkspaceSidebarFocus", {}, () =>
+  Effect.sync(() => {
+    if (typeof globalThis.document === "undefined") {
+      return Component.noop;
+    }
+
+    const active = globalThis.document.activeElement;
+    const lost =
+      active === null ||
+      active === globalThis.document.body ||
+      active.closest('[data-slot="context-sidebar"]') !== null;
+
+    return lost ? WorkspaceMsg.LostSidebarFocus() : Component.noop;
+  }),
+);
+
 const SidebarKeyCmd = Command.make("WorkspaceSidebarKey", {}, () =>
   Effect.sync(() => (wideNow() ? WorkspaceMsg.ToggledSidebar() : WorkspaceMsg.ToggledMobileMenu())),
 );
@@ -392,6 +417,10 @@ export const WorkspaceArea = Html.component({
     measurementError: Schema.Boolean,
     measurementSaving: Schema.Boolean,
     mobileMenuOpen: Schema.Boolean,
+    /** The bottom tab bar's More sheet, below 640px. */
+    moreOpen: Schema.Boolean,
+    /** Which of the rail's menus shows its tooltip. */
+    railTooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])),
     shortcutsOpen: Schema.Boolean,
     /** The palette's Keyboard shortcuts ran: the sheet opens once the palette has settled closed. */
     shortcutsPending: Schema.Boolean,
@@ -434,6 +463,8 @@ export const WorkspaceArea = Html.component({
     commandQuery: "",
     commandSubpage: null,
     mobileMenuOpen: false,
+    moreOpen: false,
+    railTooltip: null,
     shortcutsOpen: false,
     shortcutsPending: false,
     shortcutsQuery: "",
@@ -452,6 +483,8 @@ export const WorkspaceArea = Html.component({
       measurementError: false,
       measurementSaving: false,
       mobileMenuOpen: false,
+      moreOpen: false,
+      railTooltip: null,
       shortcutsOpen: false,
       shortcutsPending: false,
       shortcutsQuery: "",
@@ -612,8 +645,14 @@ export const WorkspaceArea = Html.component({
     },
     ClosedCommandMenu: ($) =>
       $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
+    ClosedMore: ($) => $.evolve({ moreOpen: false }),
     ClosedMobileMenu: ($) =>
-      $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }),
+      $.evolve({
+        accountMenuOpen: false,
+        mobileMenuOpen: false,
+        moreOpen: false,
+        switcherOpen: false,
+      }),
     ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false, shortcutsQuery: "" }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
@@ -641,8 +680,18 @@ export const WorkspaceArea = Html.component({
       const cmd = pushRouteForPath(path, $.props.locale);
 
       return cmd === null
-        ? $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
-        : $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
+        ? $.evolve({
+            accountMenuOpen: false,
+            mobileMenuOpen: false,
+            moreOpen: false,
+            switcherOpen: false,
+          })
+        : $.evolve({
+            accountMenuOpen: false,
+            mobileMenuOpen: false,
+            moreOpen: false,
+            switcherOpen: false,
+          })
             .run(cmd)
             .viewTransition(["nav"]);
     },
@@ -654,18 +703,45 @@ export const WorkspaceArea = Html.component({
         commandQuery: "",
         commandSubpage: null,
         mobileMenuOpen: false,
+        moreOpen: false,
+        shortcutsOpen: false,
+        shortcutsPending: false,
+        switcherOpen: false,
+      }),
+    // The rail's Help, as ? opens it: the command menu on its Help page.
+    OpenedHelp: ($) =>
+      $.evolve({
+        accountMenuOpen: false,
+        commandOpen: true,
+        commandQuery: "",
+        commandSubpage: "help",
+        mobileMenuOpen: false,
+        moreOpen: false,
         shortcutsOpen: false,
         shortcutsPending: false,
         switcherOpen: false,
       }),
     OpenedMobileMenu: ($) =>
-      $.evolve({ accountMenuOpen: false, mobileMenuOpen: true, switcherOpen: false }),
+      $.evolve({
+        accountMenuOpen: false,
+        mobileMenuOpen: true,
+        moreOpen: false,
+        switcherOpen: false,
+      }),
+    OpenedMore: ($) =>
+      $.evolve({
+        accountMenuOpen: false,
+        mobileMenuOpen: false,
+        moreOpen: true,
+        switcherOpen: false,
+      }),
     OpenedShortcuts: ($) =>
       $.evolve({
         accountMenuOpen: false,
         commandOpen: false,
         commandSubpage: null,
         mobileMenuOpen: false,
+        moreOpen: false,
         shortcutsOpen: true,
         shortcutsPending: false,
         shortcutsQuery: "",
@@ -685,35 +761,93 @@ export const WorkspaceArea = Html.component({
       );
     },
     RanAccountAction: ($, { action }) => {
+      if (action === "theme:system" || action === "theme:light" || action === "theme:dark") {
+        const preference =
+          action === "theme:dark" ? "dark" : action === "theme:light" ? "light" : "system";
+
+        return $.evolve({
+          accountMenuOpen: false,
+          mobileMenuOpen: false,
+          moreOpen: false,
+          switcherOpen: false,
+          theme: preference,
+        }).run(ApplyWorkspaceThemeCmd.make({ preference }));
+      }
+
+      // The contextual sidebar's ⋯ menu: hide the sidebar, as [ does.
+      if (action === "action:sidebar") {
+        return $.model.sidebarCollapsed
+          ? $.evolve({ sidebarCollapsed: false })
+          : $.evolve({ sidebarCollapsed: true }).run(SidebarFocusCmd.make({}));
+      }
+
+      if (action === "action:shortcuts") {
+        return $.evolve({
+          accountMenuOpen: false,
+          commandOpen: false,
+          commandSubpage: null,
+          mobileMenuOpen: false,
+          moreOpen: false,
+          shortcutsOpen: true,
+          shortcutsPending: false,
+          shortcutsQuery: "",
+          switcherOpen: false,
+        });
+      }
+
       if (action === "action:signout") {
-        return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
-          SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop),
-        );
+        return $.evolve({
+          accountMenuOpen: false,
+          mobileMenuOpen: false,
+          moreOpen: false,
+          switcherOpen: false,
+        }).run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop));
       }
 
       if (action === "action:support") {
-        return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
-          OpenSupportChatCmd.make({}),
-        );
+        return $.evolve({
+          accountMenuOpen: false,
+          mobileMenuOpen: false,
+          moreOpen: false,
+          switcherOpen: false,
+        }).run(OpenSupportChatCmd.make({}));
       }
 
       if (action === "external:docs") {
-        return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
-          OpenExternalUrlCmd.make({ url: helpLinkOf("docs", $.props.locale) }),
-        );
+        return $.evolve({
+          accountMenuOpen: false,
+          mobileMenuOpen: false,
+          moreOpen: false,
+          switcherOpen: false,
+        }).run(OpenExternalUrlCmd.make({ url: helpLinkOf("docs", $.props.locale) }));
       }
 
       if (action.startsWith("nav:")) {
         const cmd = pushRouteForPath(action.slice(4), $.props.locale);
 
         return cmd === null
-          ? $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
-          : $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false })
+          ? $.evolve({
+              accountMenuOpen: false,
+              mobileMenuOpen: false,
+              moreOpen: false,
+              switcherOpen: false,
+            })
+          : $.evolve({
+              accountMenuOpen: false,
+              mobileMenuOpen: false,
+              moreOpen: false,
+              switcherOpen: false,
+            })
               .run(cmd)
               .viewTransition(["nav"]);
       }
 
-      return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false });
+      return $.evolve({
+        accountMenuOpen: false,
+        mobileMenuOpen: false,
+        moreOpen: false,
+        switcherOpen: false,
+      });
     },
     RanCommandItem: ($, { value }) => {
       if (
@@ -851,9 +985,16 @@ export const WorkspaceArea = Html.component({
       $.evolve({
         accountMenuOpen: false,
         mobileMenuOpen: (open) => !open,
+        moreOpen: false,
         switcherOpen: false,
       }),
-    ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: (collapsed) => !collapsed }),
+    ToggledSidebar: ($) =>
+      $.model.sidebarCollapsed
+        ? $.evolve({ sidebarCollapsed: false })
+        : $.evolve({ sidebarCollapsed: true }).run(SidebarFocusCmd.make({})),
+    ChangedRailTooltip: ($, { tooltip }) => $.evolve({ railTooltip: tooltip }),
+    LostSidebarFocus: ($) =>
+      $.run(HtmlCommand.focus(WorkspaceHeading, (found) => found).pipe(Command.asNoop)),
     TriggeredKeymapBinding: ($, { id }) => {
       if (id === "close-agent-panel") {
         const next = minimize($.model.agentPanel);
@@ -930,9 +1071,12 @@ export const WorkspaceArea = Html.component({
     TwoStepRequired: ($) => $.evolve({ twoStepRequired: true }),
     WidenedPastSidebar: ($) =>
       $.model.mobileMenuOpen
-        ? $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
-            HtmlCommand.focus(WorkspaceHeading, (found) => found).pipe(Command.asNoop),
-          )
+        ? $.evolve({
+            accountMenuOpen: false,
+            mobileMenuOpen: false,
+            moreOpen: false,
+            switcherOpen: false,
+          }).run(HtmlCommand.focus(WorkspaceHeading, (found) => found).pipe(Command.asNoop))
         : $.model,
   },
   view: (h, model) => {
@@ -1013,7 +1157,8 @@ export const WorkspaceArea = Html.component({
       !model.shortcutsOpen &&
       !model.switcherOpen &&
       !model.accountMenuOpen &&
-      !model.mobileMenuOpen;
+      !model.mobileMenuOpen &&
+      !model.moreOpen;
 
     const keymapBindings = [
       ...workspaceKeymapBindings({
@@ -1148,6 +1293,9 @@ export const WorkspaceArea = Html.component({
                     agentPanelOpen: model.agentPanel.shown !== null,
                     locale,
                     mobileMenuOpen: model.mobileMenuOpen,
+                    moreOpen: model.moreOpen,
+                    onRailTooltip: (tooltip) => WorkspaceMsg.ChangedRailTooltip({ tooltip }),
+                    railTooltip: model.railTooltip,
                     notice:
                       showConsentCard &&
                       h.aside
@@ -1189,7 +1337,21 @@ export const WorkspaceArea = Html.component({
                             }).children(tr.t("Measurement.card.allow")),
                           ),
                         ),
-                    onAdoptAgentChat: (chatId) => WorkspaceMsg.AdoptedAgentChat({ chatId }),
+                    agentPanelPage: (chatId) =>
+                      AgentPage(h, {
+                        key: `agent-drawer-${wsId}-${chatId ?? "new"}`,
+                        onEmit: (event) =>
+                          event._tag === "StartedChat"
+                            ? WorkspaceMsg.AdoptedAgentChat({ chatId: event.chatId })
+                            : undefined,
+                        props: {
+                          chatId,
+                          compact: true,
+                          locale,
+                          userId: user.id,
+                          workspaceId: wsId,
+                        },
+                      }),
                     onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
                     onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
                     onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
@@ -1202,7 +1364,10 @@ export const WorkspaceArea = Html.component({
                       : {}),
                     onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
                     onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
+                    onCloseMore: WorkspaceMsg.ClosedMore(),
+                    onOpenHelp: WorkspaceMsg.OpenedHelp(),
                     onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
+                    onOpenMore: WorkspaceMsg.OpenedMore(),
                     onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
                     onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
                     onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),

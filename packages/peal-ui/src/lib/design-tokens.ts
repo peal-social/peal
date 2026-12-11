@@ -746,7 +746,6 @@ export const workspaceGeometryPx = {
   locationBarHeight: 43,
   navItemHeight: 28,
   navSectionHeight: 28,
-  railCollapsedWidth: 52,
   railWidth: 244,
   rowHeight: 44,
   rowInset: 8,
@@ -869,12 +868,66 @@ export const settingsSidebarPx = {
 } as const;
 
 /**
+ * The icon rail (DESIGN.md, Workspace Geometry: Rail), `48px` wide on the
+ * canvas with a `1px` hairline on its end edge: the workspace switcher (a
+ * `24px` mark in a `38×32` button, radius `8px`) `14px` from the top and
+ * `8px` from the start; the items, `32px` squares with radius `8px` and a
+ * `14px` icon, from `59px` down on a `38px` pitch; at the bottom Help and
+ * the account (a `24px` avatar in a `32px` round button), on the same
+ * pitch, the last `3px` from the window's bottom.
+ */
+export const railPx = {
+  account: { avatar: 24, size: 32 },
+  bottomInset: 3,
+  icon: 14,
+  inset: 8,
+  item: 32,
+  itemsTop: 59,
+  pitch: 38,
+  radius: 8,
+  switcher: { height: 32, mark: 24, top: 14, width: 38 },
+  width: 48,
+} as const;
+
+/**
+ * The contextual sidebar beside the rail (DESIGN.md, Workspace Geometry:
+ * Contextual sidebar), `244px` wide: a `28px` header row `16px` from the top,
+ * padded `20px` at the start, its title in `small` at weight `500`, a `28px`
+ * ⋯ menu after it and the context's `28px` actions at its end; under it the
+ * rows' scroll container, padded `26px 12px 0`.
+ */
+export const contextSidebarPx = {
+  body: { paddingTop: 26, paddingX: 12 },
+  header: { action: 28, height: 28, paddingEnd: 12, paddingStart: 20, top: 16 },
+  width: 244,
+} as const;
+
+/**
+ * The bottom tab bar below `640px` (DESIGN.md, Breakpoints): a floating
+ * `56px` pill (radius `28px`) `12px` from the start and the bottom (plus the
+ * safe area), as wide as the window less `88px`, padded `4px`, its items
+ * `48px` tall sharing its width with a `20px` icon; `8px` after it the
+ * `56px` round compose button.
+ */
+export const bottomBarPx = {
+  compose: 56,
+  gap: 8,
+  height: 56,
+  icon: 20,
+  inset: 12,
+  item: 48,
+  padding: 4,
+  radius: 28,
+} as const;
+
+/**
  * Window widths the workspace shell changes at (DESIGN.md, Breakpoints):
  * at `880px` and narrower the sidebar hides (the header's menu button opens
  * it as a drawer) and the panel goes full-bleed. The `sidebar:` variant in
  * globals.css (`width > 880px`) is the one place it is written for CSS.
  */
 export const breakpointsPx = {
+  bottomBar: 640,
   sidebar: 880,
 } as const;
 
@@ -884,6 +937,14 @@ export const breakpointsPx = {
  * Script never reads it to draw: the `sidebar:` variant does that in CSS.
  */
 export const sidebarWideQuery = `(width > ${breakpointsPx.sidebar}px)`;
+
+/**
+ * The view bar (DESIGN.md, View bar wrap rule): narrower than `624px` its
+ * creation action is a `28px` icon pill (`bar-narrow:` in globals.css).
+ */
+export const viewBarPx = {
+  narrowBelow: 624,
+} as const;
 
 /**
  * View tabs: the separate pills of a view bar or an in-place tab list
@@ -1195,6 +1256,7 @@ export const designTokens = {
   analyticsWidgetPx,
   avatarPx,
   brand,
+  bottomBarPx,
   breakpointsPx,
   calendarPx,
   catalogPagePx,
@@ -1202,6 +1264,7 @@ export const designTokens = {
   codeSyntax,
   commandPalettePx,
   commandScopeChipPx,
+  contextSidebarPx,
   controlHeightsPx,
   darkBrand,
   darkCharts,
@@ -1233,6 +1296,7 @@ export const designTokens = {
   overlayPlacementPx,
   radiiPx,
   radiusPx,
+  railPx,
   segmentedPx,
   selectPx,
   semantic,
@@ -1251,6 +1315,7 @@ export const designTokens = {
   togglePx,
   tooltipPx,
   typeScalePx,
+  viewBarPx,
   viewTabPx,
   workspaceGeometryPx,
 } as const;

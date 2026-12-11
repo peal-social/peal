@@ -12,11 +12,11 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { Search } from "lucide";
+import { LayoutList, Search } from "lucide";
 import { icon } from "../src/effect/icon.ts";
 import { uiDropdownMenu, uiSelect, withTooltips } from "../src/effect/overlays.ts";
 import { TooltipTrigger } from "../src/effect/overlays/tooltip-trigger.ts";
-import { uiSidebarItem } from "../src/effect/workspace/sidebar.ts";
+import { uiRailItem } from "../src/effect/workspace/rail.ts";
 import { motionMs } from "../src/lib/design-tokens.ts";
 
 describe("overlay primitives", () => {
@@ -40,9 +40,10 @@ describe("overlay primitives", () => {
             props: { label: "Command menu", shortcut: ["⌘", "K"] },
             slots: { content: icon(h, Search, "size-3.5") },
           }),
-          uiSidebarItem(h, {
-            collapsed: true,
+          uiRailItem(h, {
             href: "/posts",
+            icon: LayoutList,
+            key: "rail-posts",
             label: "Posts",
             shortcut: ["G", "P"],
           }),
@@ -101,7 +102,7 @@ describe("overlay primitives", () => {
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
-  it.effect("a collapsed sidebar link is named by a tooltip, not a native title", () =>
+  it.effect("a rail link is named by a tooltip, not a native title", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(TipDemo, {});
       const link = HtmlLocator.role("link", { name: "Posts" });

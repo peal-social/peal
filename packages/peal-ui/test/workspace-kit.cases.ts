@@ -18,17 +18,14 @@ import { uiFilterChip, uiKeyValueRow, uiMetricTile } from "../src/effect/primiti
 import { uiToggleGroup } from "../src/effect/primitives/toggle";
 import { uiToolbar } from "../src/effect/primitives/toolbar";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "../src/effect/workspace/data-list";
+import { uiRail, uiRailAccount, uiRailItem, uiRailSwitcher } from "../src/effect/workspace/rail";
 import { uiWorkspaceShell } from "../src/effect/workspace/shell";
-import {
-  uiAccountMenu,
-  uiSidebarItem,
-  uiSidebarSection,
-  uiWorkspaceSwitcher,
-} from "../src/effect/workspace/sidebar";
+import { uiSidebarItem, uiSidebarSection } from "../src/effect/workspace/sidebar";
 import { uiInspectorPane, uiSplitPane } from "../src/effect/workspace/split-pane";
 import { uiViewBar } from "../src/effect/workspace/view-bar";
 
 export const WorkspaceKitMsg = UiSchema.TaggedEnum({
+  ChangedTooltip: { tooltip: Schema.NullOr(Schema.String) },
   ChangedCommandQuery: { query: Schema.String },
   ChangedShortcutsQuery: { query: Schema.String },
   ChangedLayout: { value: Schema.Array(Schema.String) },
@@ -54,6 +51,7 @@ export const WorkspaceKitMsg = UiSchema.TaggedEnum({
 
 export const WorkspaceKitModel = Schema.Struct({
   accountOpen: Schema.Boolean,
+  tooltip: Schema.NullOr(Schema.String),
   collapsed: Schema.Boolean,
   commandOpen: Schema.Boolean,
   commandQuery: Schema.String,
@@ -114,6 +112,7 @@ export const WorkspaceKitShowcase = Html.component({
   init: () => ({
     accountOpen: false,
     collapsed: false,
+    tooltip: null,
     commandOpen: false,
     commandQuery: "",
     commandSubpage: null,
@@ -163,6 +162,7 @@ export const WorkspaceKitShowcase = Html.component({
     },
     SelectedRow: ($, { key }) =>
       $.evolve({ selection: (sel) => toggleSelected(sel, demoKeys, key) }),
+    ChangedTooltip: ($, { tooltip }) => $.evolve({ tooltip }),
     ToggledCollapsed: ($) => $.evolve({ collapsed: (value) => !value }),
     ToggledSection: ($, { open }) => $.evolve({ sectionOpen: open }),
   },
@@ -327,54 +327,8 @@ export const WorkspaceKitShowcase = Html.component({
           title: "Keyboard shortcuts",
         }),
       ],
-      sidebar: h.div.class("flex min-h-0 flex-1 flex-col justify-between gap-2").children(
-        h.div.class("flex flex-col gap-2").children(
-          uiWorkspaceSwitcher(h, {
-            collapsed: model.collapsed,
-            currentName: "Peal Studio",
-            key: "ws-switcher",
-            newActionShortcut: ["C"],
-            onClose: () => WorkspaceKitMsg.ClosedSwitcher(),
-            onOpen: () => WorkspaceKitMsg.OpenedSwitcher(),
-            onOpenCommand: WorkspaceKitMsg.OpenedCommand(),
-            onSelectWorkspace: () => WorkspaceKitMsg.ClosedSwitcher(),
-            open: model.switcherOpen,
-            searchShortcut: ["⌘", "K"],
-            workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
-          }),
-          uiSidebarSection(h, {
-            children: [
-              uiSidebarItem(h, {
-                active: true,
-                badge: 12,
-                collapsed: model.collapsed,
-                icon: LayoutList,
-                label: "Posts",
-                shortcut: ["G", "P"],
-              }),
-              uiSidebarItem(h, {
-                badge: 3,
-                collapsed: model.collapsed,
-                icon: Inbox,
-                label: "Inbox",
-                shortcut: ["G", "I"],
-              }),
-            ],
-            collapsed: model.collapsed,
-            title: "Workspace",
-          }),
-          !model.collapsed &&
-            uiCollapsible(h, {
-              children: [uiSidebarItem(h, { label: "Calendar", shortcut: ["G", "C"] })],
-              count: 1,
-              key: "views-section",
-              onToggle: (open) => WorkspaceKitMsg.ToggledSection({ open }),
-              open: model.sectionOpen,
-              title: "Views",
-            }),
-        ),
-        uiAccountMenu(h, {
-          collapsed: model.collapsed,
+      rail: uiRail(h, {
+        foot: uiRailAccount(h, {
           items: [
             { label: "Keyboard shortcuts", shortcut: "?", value: "shortcuts" },
             { label: "Sign out", value: "signout" },
@@ -384,9 +338,72 @@ export const WorkspaceKitShowcase = Html.component({
           onClose: () => WorkspaceKitMsg.ClosedAccountMenu(),
           onOpen: () => WorkspaceKitMsg.OpenedAccountMenu(),
           onSelect: () => WorkspaceKitMsg.ClosedAccountMenu(),
+          onTooltipClose: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: null }),
+          onTooltipOpen: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: "account" }),
           open: model.accountOpen,
-          subtitle: "Owner",
-          unreadBadge: 3,
+          tooltipLabel: "Account of Alex",
+          tooltipOpen: model.tooltip === "account",
+          unread: true,
+        }),
+        items: [
+          uiRailItem(h, {
+            current: true,
+            href: "#home",
+            icon: LayoutList,
+            key: "rail-home",
+            label: "Home",
+            shortcut: ["G", "H"],
+          }),
+          uiRailItem(h, {
+            href: "#inbox",
+            icon: Inbox,
+            key: "rail-inbox",
+            label: "Inbox",
+            shortcut: ["G", "I"],
+          }),
+        ],
+        label: "Main navigation",
+        switcher: uiRailSwitcher(h, {
+          createLabel: "New workspace",
+          currentName: "Peal Studio",
+          key: "ws-switcher",
+          onClose: () => WorkspaceKitMsg.ClosedSwitcher(),
+          onOpen: () => WorkspaceKitMsg.OpenedSwitcher(),
+          onSelectWorkspace: () => WorkspaceKitMsg.ClosedSwitcher(),
+          onTooltipClose: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: null }),
+          onTooltipOpen: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: "switcher" }),
+          open: model.switcherOpen,
+          tooltipLabel: "Peal Studio — Switch workspace",
+          tooltipOpen: model.tooltip === "switcher",
+          workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
+        }),
+      }),
+      sidebar: h.div.class("flex min-h-0 flex-1 flex-col gap-2 px-3").children(
+        uiSidebarSection(h, {
+          children: [
+            uiSidebarItem(h, {
+              active: true,
+              badge: 12,
+              icon: LayoutList,
+              label: "Posts",
+              shortcut: ["G", "P"],
+            }),
+            uiSidebarItem(h, {
+              badge: 3,
+              icon: Calendar,
+              label: "Calendar",
+              shortcut: ["G", "C"],
+            }),
+          ],
+          title: "Workspace",
+        }),
+        uiCollapsible(h, {
+          children: [uiSidebarItem(h, { label: "Drafts", shortcut: ["G", "D"] })],
+          count: 1,
+          key: "views-section",
+          onToggle: (open) => WorkspaceKitMsg.ToggledSection({ open }),
+          open: model.sectionOpen,
+          title: "Views",
         }),
       ),
       title: "Posts",
