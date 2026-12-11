@@ -1,13 +1,13 @@
 import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import type { Renderer } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
 import {
-  labelClasses,
+  buttonClasses,
   uiAlert,
   uiButton,
   uiCheckbox,
-  uiInput,
   uiLinkButton,
 } from "peal-ui/effect/primitives";
 import { loadAnew, ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
@@ -23,6 +23,8 @@ import {
   TakeSignedOutNoticeCommand,
 } from "#auth/commands.ts";
 import { authErrorKey, providerErrorKey } from "#auth/errors.ts";
+import { fieldOfError } from "#auth/field-errors.ts";
+import type { SignedOutField } from "#auth/field-errors.ts";
 import { nextPathOf } from "#auth/next-path.ts";
 import {
   cameFromProvider,
@@ -32,7 +34,14 @@ import {
 } from "#auth/provider-return.ts";
 import { invitationOf, offersSignUp, signUpFormShown } from "#auth/sign-up-mode.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { plainFrame } from "#pages/shell.ts";
+import {
+  SignedOutHeading,
+  signedOutField,
+  signedOutFooter,
+  signedOutFrame,
+  signedOutLabelLink,
+  signedOutText,
+} from "#pages/signed-out.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
 import { PealTurnstile } from "#ui/widgets.ts";
@@ -45,6 +54,33 @@ const navigateAuthCmd = Command.make(
       loadAnew(href);
     }),
 );
+
+// Moves focus to the field the server refused, whose error is under it.
+const focusField = (ref: Renderer.Ref<HTMLInputElement>) =>
+  HtmlCommand.focus(ref, (found) => found).pipe(Command.asNoop);
+
+// A form swapped for a status: focus goes to the page's heading, so a
+// screen reader reads the new state.
+const focusHeading = HtmlCommand.focus(SignedOutHeading, (found) => found).pipe(Command.asNoop);
+
+// The text of an `Auth.errors` key, or the key itself when the catalogue has
+// none (an error that is already text).
+const errorTextOf = (tr: ReturnType<typeof createTranslator>, key: string): string =>
+  tr.has(`Auth.errors.${key}`) ? tr.t(`Auth.errors.${key}`) : key;
+
+// The signed-out pages' primary action: a 44px brand pill, full width.
+const primaryButton = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly disabled?: boolean; readonly onPress?: Msg; readonly submit?: boolean },
+) =>
+  uiButton(h, {
+    className: "w-full",
+    ...(options.disabled === undefined ? {} : { disabled: options.disabled }),
+    ...(options.onPress === undefined ? {} : { onPress: options.onPress }),
+    size: "xl",
+    type: options.submit === true ? "submit" : "button",
+    variant: "brand",
+  });
 
 const authErrorAlert = <Msg>(
   h: Html.H<Msg>,
@@ -84,6 +120,12 @@ const LoginMsg = UiSchema.TaggedEnum({
   SubmittedTwoFactor: {},
   ToggledTrustDevice: { checked: Schema.Boolean },
 });
+
+const LoginEmailInput = Html.ref("LoginEmailInput", "input");
+const LoginCodeInput = Html.ref("LoginCodeInput", "input");
+
+const loginFieldsOf = (step: "credentials" | "twoFactor"): readonly SignedOutField[] =>
+  step === "twoFactor" ? ["code"] : ["email", "password"];
 
 export const LoginPage = Html.component({
   message: LoginMsg,
@@ -164,12 +206,20 @@ export const LoginPage = Html.component({
         ),
       );
     },
-    Failed: ($, { message }) =>
-      $.evolve({
+    Failed: ($, { message }) => {
+      const failed = $.evolve({
         error: message === "" ? null : message,
         submitting: false,
         submittingProvider: null,
-      }),
+      });
+      const field = fieldOfError(message, loginFieldsOf($.model.step));
+
+      return field === "email"
+        ? failed.run(focusField(LoginEmailInput))
+        : field === "code"
+          ? failed.run(focusField(LoginCodeInput))
+          : failed;
+    },
     LoadedNotice: ($, { notice }) =>
       notice === "accountDeleted"
         ? $.run(
@@ -260,14 +310,15 @@ export const LoginPage = Html.component({
       : null;
     const activeError = model.error ?? initialErrorKey;
     const isTwoStepPasswordNotice = activeError === "PROVIDER_TWO_STEP_PASSWORD";
-    const errorText =
-      activeError === null
-        ? null
-        : tr.has(`Auth.errors.${activeError}`)
-          ? tr.t(`Auth.errors.${activeError}`)
-          : activeError;
+    const errorText = activeError === null ? null : errorTextOf(tr, activeError);
+    const errorField = fieldOfError(activeError, loginFieldsOf(model.step));
+    const fieldError = (field: SignedOutField) => (errorField === field ? errorText : null);
+    const formAlert =
+      activeError !== null && errorText !== null && errorField === null
+        ? authErrorAlert(h, tr, activeError, errorText)
+        : null;
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
@@ -281,16 +332,11 @@ export const LoginPage = Html.component({
             .on("submit", () => LoginMsg.SubmittedTwoFactor(), { preventDefault: true })
             .class("flex flex-col gap-4")
             .children(
-              errorText !== null &&
-                uiAlert(h, {
-                  description: errorText,
-                  variant: "destructive",
-                }),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.label.attr("for", "totp-code").class(labelClasses).children(tr.t("TwoStep.code")),
-                uiInput(h, {
+              signedOutField(h, {
+                error: fieldError("code"),
+                id: "totp-code",
+                input: {
                   autocomplete: "one-time-code",
-                  id: "totp-code",
                   inputMode: "numeric",
                   name: "code",
                   onUpdate: (value) => LoginMsg.ChangedCode({ value: Redacted.make(value) }),
@@ -298,11 +344,14 @@ export const LoginPage = Html.component({
                   required: true,
                   type: "text",
                   value: Redacted.value(model.code),
-                }),
-              ),
+                },
+                key: "totp-code",
+                label: tr.t("TwoStep.code"),
+                ref: LoginCodeInput,
+              }),
               h.label
                 .attr("for", "trust-device")
-                .class("flex cursor-pointer items-center gap-2 text-xs text-muted-foreground")
+                .class("flex cursor-pointer items-center gap-2 text-ui-xs text-ink-muted")
                 .children(
                   uiCheckbox(h, {
                     checked: model.trustDevice,
@@ -311,23 +360,19 @@ export const LoginPage = Html.component({
                   }),
                   h.span(tr.t("TwoStep.trust")),
                 ),
-              uiButton(h, {
-                className: "w-full",
-                disabled: model.submitting,
-                type: "submit",
-              }).children(tr.t("TwoStep.verify")),
+              formAlert,
+              primaryButton(h, { disabled: model.submitting, submit: true }).children(
+                model.submitting ? tr.t("TwoStep.verifying") : tr.t("TwoStep.verify"),
+              ),
             )
-        : h.form
-            .on("submit", () => LoginMsg.Submitted(), { preventDefault: true })
-            .class("flex flex-col gap-4")
-            .children(
-              activeError !== null &&
-                errorText !== null &&
-                authErrorAlert(h, tr, activeError, errorText),
-              settings.signInProviders.length > 0 &&
-                !isTwoStepPasswordNotice &&
-                h.div.class("flex flex-col gap-2").children(
-                  ...settings.signInProviders.map((provider) =>
+        : h.div.children(
+            h.form
+              .on("submit", () => LoginMsg.Submitted(), { preventDefault: true })
+              .class("flex flex-col gap-4")
+              .children(
+                settings.signInProviders.length > 0 &&
+                  !isTwoStepPasswordNotice &&
+                  settings.signInProviders.map((provider) =>
                     uiButton(h, {
                       className: "w-full",
                       disabled: model.submitting,
@@ -335,72 +380,63 @@ export const LoginPage = Html.component({
                         providerId: provider.id,
                         signUpOffered,
                       }),
-                      variant: "outline",
+                      size: "xl",
+                      variant: "secondary",
                     })
                       .key(provider.id)
                       .children(tr.t("Auth.providers.continueWith", { name: provider.name })),
                   ),
-                ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.label.attr("for", "login-email").class(labelClasses).children(tr.t("Auth.email")),
-                uiInput(h, {
-                  autocomplete: "email",
+                signedOutField(h, {
+                  error: fieldError("email"),
                   id: "login-email",
-                  name: "email",
-                  onUpdate: (value) => LoginMsg.ChangedEmail({ value }),
-                  required: true,
-                  type: "email",
-                  value: model.email,
+                  input: {
+                    autocomplete: "username",
+                    name: "email",
+                    onUpdate: (value) => LoginMsg.ChangedEmail({ value }),
+                    required: true,
+                    type: "email",
+                    value: model.email,
+                  },
+                  key: "login-email",
+                  label: tr.t("Auth.email"),
+                  ref: LoginEmailInput,
                 }),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.div
-                  .class("flex items-center justify-between")
-                  .children(
-                    h.label
-                      .attr("for", "login-password")
-                      .class(labelClasses)
-                      .children(tr.t("Auth.password")),
-                    h.a
-                      .attr("href", localizePath("/forgot-password", h.props.locale))
-                      .class("text-xs text-muted-foreground hover:text-foreground")
-                      .children(tr.t("SignInPage.forgotPassword")),
-                  ),
-                uiInput(h, {
-                  autocomplete: "current-password",
+                signedOutField(h, {
+                  error: fieldError("password"),
                   id: "login-password",
-                  name: "password",
-                  onUpdate: (value) => LoginMsg.ChangedPassword({ value: Redacted.make(value) }),
-                  required: true,
-                  type: "password",
-                  value: Redacted.value(model.password),
+                  input: {
+                    autocomplete: "current-password",
+                    name: "password",
+                    onUpdate: (value) => LoginMsg.ChangedPassword({ value: Redacted.make(value) }),
+                    required: true,
+                    type: "password",
+                    value: Redacted.value(model.password),
+                  },
+                  key: "login-password",
+                  label: tr.t("Auth.password"),
+                  labelEnd: signedOutLabelLink(h, {
+                    href: localizePath("/forgot-password", h.props.locale),
+                    label: tr.t("SignInPage.forgotPassword"),
+                  }),
                 }),
+                settings.turnstileSiteKey !== null &&
+                  PealTurnstile(h)
+                    .siteKey(settings.turnstileSiteKey)
+                    .on("turnstile-token", ({ token }) => LoginMsg.ChangedCaptcha({ token })),
+                formAlert,
+                primaryButton(h, { disabled: model.submitting, submit: true }).children(
+                  model.submitting && model.submittingProvider === null
+                    ? tr.t("SignInPage.submitting")
+                    : tr.t("SignInPage.submit"),
+                ),
               ),
-              settings.turnstileSiteKey !== null &&
-                PealTurnstile(h)
-                  .siteKey(settings.turnstileSiteKey)
-                  .on("turnstile-token", ({ token }) => LoginMsg.ChangedCaptcha({ token })),
-              uiButton(h, {
-                className: "w-full",
-                disabled: model.submitting,
-                type: "submit",
-              }).children(
-                model.submitting && model.submittingProvider === null
-                  ? tr.t("SignInPage.submitting")
-                  : tr.t("SignInPage.submit"),
-              ),
-              signUpOffered &&
-                h.p
-                  .class("text-center text-xs text-muted-foreground")
-                  .children(
-                    tr.t("SignInPage.noAccount"),
-                    " ",
-                    h.a
-                      .attr("href", localizePath("/signup", h.props.locale))
-                      .class("font-medium text-foreground underline underline-offset-4")
-                      .children(tr.t("SignInPage.signUp")),
-                  ),
-            ),
+            signUpOffered &&
+              signedOutFooter(h, {
+                href: localizePath("/signup", h.props.locale),
+                link: tr.t("SignInPage.signUp"),
+                text: tr.t("SignInPage.noAccount"),
+              }),
+          ),
     );
   },
 });
@@ -423,6 +459,11 @@ const SignupMsg = UiSchema.TaggedEnum({
   SignedIn: { redirectUrl: Schema.optionalKey(Schema.String) },
   Submitted: {},
 });
+
+const SignupNameInput = Html.ref("SignupNameInput", "input");
+const SignupEmailInput = Html.ref("SignupEmailInput", "input");
+const SignupPasswordInput = Html.ref("SignupPasswordInput", "input");
+const signupFields: readonly SignedOutField[] = ["name", "email", "password"];
 
 export const SignupPage = Html.component({
   message: SignupMsg,
@@ -494,19 +535,29 @@ export const SignupPage = Html.component({
         ),
       );
     },
-    Failed: ($, { message }) =>
-      $.evolve({
+    Failed: ($, { message }) => {
+      const failed = $.evolve({
         error: message === "" ? null : message,
         submitting: false,
         submittingProvider: null,
-      }),
+      });
+      const field = fieldOfError(message, signupFields);
+
+      return field === "name"
+        ? failed.run(focusField(SignupNameInput))
+        : field === "email"
+          ? failed.run(focusField(SignupEmailInput))
+          : field === "password"
+            ? failed.run(focusField(SignupPasswordInput))
+            : failed;
+    },
     NeedsConfirmation: ($) =>
       $.evolve({
         confirmedPrompt: true,
         error: null,
         submitting: false,
         submittingProvider: null,
-      }),
+      }).run(focusHeading),
     SignedIn: ($, { redirectUrl }) => {
       const inviteId = invitationOf($.props.invitation ?? undefined);
       const fallback = signUpLanding(inviteId);
@@ -570,12 +621,9 @@ export const SignupPage = Html.component({
       : null;
     const activeError = model.error ?? initialErrorKey;
     const isTwoStepPasswordNotice = activeError === "PROVIDER_TWO_STEP_PASSWORD";
-    const errorText =
-      activeError === null
-        ? null
-        : tr.has(`Auth.errors.${activeError}`)
-          ? tr.t(`Auth.errors.${activeError}`)
-          : activeError;
+    const errorText = activeError === null ? null : errorTextOf(tr, activeError);
+    const errorField = fieldOfError(activeError, signupFields);
+    const fieldError = (field: SignedOutField) => (errorField === field ? errorText : null);
     const loginParams = new URLSearchParams({
       error: "two_step_password",
       from: "provider",
@@ -587,107 +635,103 @@ export const SignupPage = Html.component({
     }
 
     const twoStepLoginHref = localizePath(`/login?${loginParams.toString()}`, h.props.locale);
+    const haveAccount = signedOutFooter(h, {
+      href: localizePath("/login", h.props.locale),
+      link: tr.t("SignUpPage.signIn"),
+      text: tr.t("SignUpPage.haveAccount"),
+    });
 
-    return plainFrame(
+    if (model.confirmedPrompt) {
+      return signedOutFrame(
+        h,
+        { locale: h.props.locale, path: "/signup", title: tr.t("SignUpPage.checkInbox") },
+        signedOutText(h, tr.t("SignUpPage.sent", { email: model.email })),
+      );
+    }
+
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
         path: "/signup",
-        title: tr.t("SignUpPage.title"),
+        // A server that makes accounts by invitation shows no form: the
+        // title says so, and the line under it what to do.
+        title:
+          !formShown && !(isTwoStepPasswordNotice && errorText !== null)
+            ? tr.t("SignUpPage.byInvitation")
+            : tr.t("SignUpPage.title"),
       },
-      model.confirmedPrompt
-        ? uiAlert(h, {
-            description: tr.t("SignUpPage.sent", {
-              email: model.email,
-            }),
-            title: tr.t("SignUpPage.checkInbox"),
-          })
-        : isTwoStepPasswordNotice && errorText !== null
-          ? h.div.class("flex flex-col gap-4").children(
-              authErrorAlert(h, tr, activeError, errorText),
-              uiLinkButton(h, {
-                className: "w-full",
-                href: twoStepLoginHref,
-              }).children(tr.t("SignInPage.submit")),
+      isTwoStepPasswordNotice && errorText !== null
+        ? h.div.class("flex flex-col gap-4").children(
+            authErrorAlert(h, tr, activeError, errorText),
+            uiLinkButton(h, {
+              className: "w-full",
+              href: twoStepLoginHref,
+              size: "xl",
+              variant: "brand",
+            }).children(tr.t("SignInPage.submit")),
+          )
+        : !formShown
+          ? h.div.children(
+              signedOutText(h, tr.t("SignUpPage.byInvitationDescription")),
+              haveAccount,
             )
-          : !formShown
-            ? h.div.class("flex flex-col gap-4").children(
-                uiAlert(h, {
-                  description: tr.t("SignUpPage.byInvitationDescription"),
-                  title: tr.t("SignUpPage.byInvitation"),
-                }),
-                h.p
-                  .class("text-center text-xs text-muted-foreground")
-                  .children(
-                    tr.t("SignUpPage.haveAccount"),
-                    " ",
-                    h.a
-                      .attr("href", localizePath("/login", h.props.locale))
-                      .class("font-medium text-foreground underline underline-offset-4")
-                      .children(tr.t("SignUpPage.signIn")),
-                  ),
-              )
-            : h.form
+          : h.div.children(
+              h.form
                 .on("submit", () => SignupMsg.Submitted(), { preventDefault: true })
                 .class("flex flex-col gap-4")
                 .children(
-                  activeError !== null &&
-                    errorText !== null &&
-                    authErrorAlert(h, tr, activeError, errorText),
                   settings.signInProviders.length > 0 &&
-                    h.div.class("flex flex-col gap-2").children(
-                      ...settings.signInProviders.map((provider) =>
-                        uiButton(h, {
-                          className: "w-full",
-                          disabled: model.submitting,
-                          onPress: SignupMsg.ClickedProvider({
-                            invitationId: inviteId,
-                            providerId: provider.id,
-                          }),
-                          variant: "outline",
-                        })
-                          .key(provider.id)
-                          .children(tr.t("Auth.providers.continueWith", { name: provider.name })),
-                      ),
+                    settings.signInProviders.map((provider) =>
+                      uiButton(h, {
+                        className: "w-full",
+                        disabled: model.submitting,
+                        onPress: SignupMsg.ClickedProvider({
+                          invitationId: inviteId,
+                          providerId: provider.id,
+                        }),
+                        size: "xl",
+                        variant: "secondary",
+                      })
+                        .key(provider.id)
+                        .children(tr.t("Auth.providers.continueWith", { name: provider.name })),
                     ),
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "signup-name")
-                      .class(labelClasses)
-                      .children(tr.t("Auth.name")),
-                    uiInput(h, {
+                  signedOutField(h, {
+                    error: fieldError("name"),
+                    id: "signup-name",
+                    input: {
                       autocomplete: "name",
-                      id: "signup-name",
                       name: "name",
                       onUpdate: (value) => SignupMsg.ChangedName({ value }),
                       required: true,
                       type: "text",
                       value: model.name,
-                    }),
-                  ),
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "signup-email")
-                      .class(labelClasses)
-                      .children(tr.t("Auth.email")),
-                    uiInput(h, {
+                    },
+                    key: "signup-name",
+                    label: tr.t("Auth.name"),
+                    ref: SignupNameInput,
+                  }),
+                  signedOutField(h, {
+                    error: fieldError("email"),
+                    id: "signup-email",
+                    input: {
                       autocomplete: "email",
-                      id: "signup-email",
                       name: "email",
                       onUpdate: (value) => SignupMsg.ChangedEmail({ value }),
                       required: true,
                       type: "email",
                       value: model.email,
-                    }),
-                  ),
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "signup-password")
-                      .class(labelClasses)
-                      .children(tr.t("Auth.password")),
-                    uiInput(h, {
+                    },
+                    key: "signup-email",
+                    label: tr.t("Auth.email"),
+                    ref: SignupEmailInput,
+                  }),
+                  signedOutField(h, {
+                    description: tr.t("Auth.passwordHint"),
+                    error: fieldError("password"),
+                    id: "signup-password",
+                    input: {
                       autocomplete: "new-password",
-                      id: "signup-password",
                       minLength: 12,
                       name: "password",
                       onUpdate: (value) =>
@@ -695,33 +739,27 @@ export const SignupPage = Html.component({
                       required: true,
                       type: "password",
                       value: Redacted.value(model.password),
-                    }),
-                    h.p.class("text-xs text-muted-foreground").children(tr.t("Auth.passwordHint")),
-                  ),
+                    },
+                    key: "signup-password",
+                    label: tr.t("Auth.password"),
+                    ref: SignupPasswordInput,
+                  }),
                   settings.turnstileSiteKey !== null &&
                     PealTurnstile(h)
                       .siteKey(settings.turnstileSiteKey)
                       .on("turnstile-token", ({ token }) => SignupMsg.ChangedCaptcha({ token })),
-                  uiButton(h, {
-                    className: "w-full",
-                    disabled: model.submitting,
-                    type: "submit",
-                  }).children(
+                  activeError !== null &&
+                    errorText !== null &&
+                    errorField === null &&
+                    authErrorAlert(h, tr, activeError, errorText),
+                  primaryButton(h, { disabled: model.submitting, submit: true }).children(
                     model.submitting && model.submittingProvider === null
                       ? tr.t("SignUpPage.submitting")
                       : tr.t("SignUpPage.submit"),
                   ),
-                  h.p
-                    .class("text-center text-xs text-muted-foreground")
-                    .children(
-                      tr.t("SignUpPage.haveAccount"),
-                      " ",
-                      h.a
-                        .attr("href", localizePath("/login", h.props.locale))
-                        .class("font-medium text-foreground underline underline-offset-4")
-                        .children(tr.t("SignUpPage.signIn")),
-                    ),
                 ),
+              haveAccount,
+            ),
     );
   },
 });
@@ -736,6 +774,13 @@ const ConfirmMsg = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   Succeeded: {},
 });
+
+// What a confirmation that signed nobody in says: a link that no longer
+// works, or a failure to try again.
+const confirmationErrorText = (tr: ReturnType<typeof createTranslator>, result: string): string =>
+  result === "expired" || result === "invalid"
+    ? tr.t("VerifyEmailPage.invalidTitle")
+    : tr.t("VerifyEmailPage.failedDescription");
 
 export const ConfirmEmailPage = Html.component({
   message: ConfirmMsg,
@@ -795,7 +840,8 @@ export const ConfirmEmailPage = Html.component({
           ),
     ClickedContinue: ($, { href }) => $.run(navigateAuthCmd.make({ href }).pipe(Command.asNoop)),
     Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-    Succeeded: ($) => $.evolve({ confirmed: true, error: null, submitting: false }),
+    Succeeded: ($) =>
+      $.evolve({ confirmed: true, error: null, submitting: false }).run(focusHeading),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -809,41 +855,43 @@ export const ConfirmEmailPage = Html.component({
 
       const continueHref = localizePath(safeNext, h.props.locale);
 
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           locale: h.props.locale,
           path: confirmPath,
           title: tr.t("VerifyEmailPage.title"),
         },
-        h.div.class("flex flex-col gap-4").children(
-          h.p.class("text-sm text-muted-foreground").children(tr.t("VerifyEmailPage.description")),
+        h.div.class("flex flex-col gap-6").children(
+          signedOutText(h, tr.t("VerifyEmailPage.description")),
           h.a
-            .attr("href", continueHref)
+            .attrs({ "data-size": "xl", "data-slot": "button", href: continueHref })
             .on("click", () => ConfirmMsg.ClickedContinue({ href: continueHref }), {
               preventDefault: true,
             })
-            .class(
-              "inline-flex h-8 w-full items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/80",
-            )
+            .class(buttonClasses("brand", "xl", "w-full"))
             .children(tr.t("VerifyEmailPage.continue")),
         ),
       );
     }
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
         path: h.props.routeTag === "VerifyEmail" ? "/verify-email" : "/confirm-email",
         title: tr.t("VerifyEmailPage.confirmTitle"),
       },
-      h.div.class("flex flex-col gap-4").children(
-        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-        model.token === null
-          ? h.p.class("text-sm text-muted-foreground").children(tr.t("SignUpPage.checkInbox"))
-          : uiButton(h, {
-              className: "w-full",
+      model.token === null
+        ? signedOutText(h, tr.t("SignUpPage.checkInbox"))
+        : h.div.class("flex flex-col gap-4").children(
+            signedOutText(h, tr.t("VerifyEmailPage.confirmDescription")),
+            model.error !== null &&
+              uiAlert(h, {
+                description: confirmationErrorText(tr, model.error),
+                variant: "destructive",
+              }),
+            primaryButton(h, {
               disabled: model.submitting,
               onPress: ConfirmMsg.ClickedConfirm(),
             }).children(
@@ -851,7 +899,7 @@ export const ConfirmEmailPage = Html.component({
                 ? tr.t("VerifyEmailPage.confirming")
                 : tr.t("VerifyEmailPage.confirm"),
             ),
-      ),
+          ),
     );
   },
 });
@@ -888,7 +936,7 @@ export const ForgotPasswordPage = Html.component({
   update: {
     ChangedCaptcha: ($, { token }) => $.evolve({ captchaToken: token }),
     ChangedEmail: ($, { value }) => $.evolve({ email: value }),
-    Sent: ($) => $.evolve({ sent: true, submitting: false }),
+    Sent: ($) => $.evolve({ sent: true, submitting: false }).run(focusHeading),
     Submitted: ($) =>
       $.model.submitting
         ? $.model
@@ -908,41 +956,54 @@ export const ForgotPasswordPage = Html.component({
       turnstileSiteKey: null as string | null,
     }));
 
-    return plainFrame(
+    const backToSignIn = signedOutFooter(h, {
+      href: localizePath("/login", h.props.locale),
+      link: tr.t("ForgotPasswordPage.back"),
+    });
+
+    return signedOutFrame(
       h,
-      { locale: h.props.locale, path: "/forgot-password", title: tr.t("ForgotPasswordPage.title") },
+      {
+        locale: h.props.locale,
+        path: "/forgot-password",
+        title: model.sent ? tr.t("SignUpPage.checkInbox") : tr.t("ForgotPasswordPage.title"),
+      },
       model.sent
-        ? uiAlert(h, {
-            description: tr.t("ForgotPasswordPage.sent", { email: model.email }),
-          })
-        : h.form
-            .on("submit", () => ForgotMsg.Submitted(), { preventDefault: true })
-            .class("flex flex-col gap-4")
-            .children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.label
-                  .attr("for", "forgot-email")
-                  .class(labelClasses)
-                  .children(tr.t("Auth.email")),
-                uiInput(h, {
-                  autocomplete: "email",
+        ? h.div.children(
+            signedOutText(h, tr.t("ForgotPasswordPage.sent", { email: model.email })),
+            backToSignIn,
+          )
+        : h.div.children(
+            h.form
+              .on("submit", () => ForgotMsg.Submitted(), { preventDefault: true })
+              .class("flex flex-col gap-4")
+              .children(
+                signedOutText(h, tr.t("ForgotPasswordPage.description")),
+                signedOutField(h, {
                   id: "forgot-email",
-                  onUpdate: (value) => ForgotMsg.ChangedEmail({ value }),
-                  required: true,
-                  type: "email",
-                  value: model.email,
+                  input: {
+                    autocomplete: "email",
+                    name: "email",
+                    onUpdate: (value) => ForgotMsg.ChangedEmail({ value }),
+                    required: true,
+                    type: "email",
+                    value: model.email,
+                  },
+                  key: "forgot-email",
+                  label: tr.t("Auth.email"),
                 }),
+                settings.turnstileSiteKey !== null &&
+                  PealTurnstile(h)
+                    .siteKey(settings.turnstileSiteKey)
+                    .on("turnstile-token", ({ token }) => ForgotMsg.ChangedCaptcha({ token })),
+                primaryButton(h, { disabled: model.submitting, submit: true }).children(
+                  model.submitting
+                    ? tr.t("ForgotPasswordPage.submitting")
+                    : tr.t("ForgotPasswordPage.submit"),
+                ),
               ),
-              settings.turnstileSiteKey !== null &&
-                PealTurnstile(h)
-                  .siteKey(settings.turnstileSiteKey)
-                  .on("turnstile-token", ({ token }) => ForgotMsg.ChangedCaptcha({ token })),
-              uiButton(h, {
-                className: "w-full",
-                disabled: model.submitting,
-                type: "submit",
-              }).children(tr.t("ForgotPasswordPage.submit")),
-            ),
+            backToSignIn,
+          ),
     );
   },
 });
@@ -953,6 +1014,8 @@ const ResetMsg = UiSchema.TaggedEnum({
   Submitted: {},
   Succeeded: {},
 });
+
+const ResetPasswordInput = Html.ref("ResetPasswordInput", "input");
 
 export const ResetPasswordPage = Html.component({
   message: ResetMsg,
@@ -970,7 +1033,13 @@ export const ResetPasswordPage = Html.component({
   init: () => ({ error: null, password: Redacted.make(""), submitting: false }),
   update: {
     ChangedPassword: ($, { value }) => $.evolve({ error: null, password: value }),
-    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Failed: ($, { message }) => {
+      const failed = $.evolve({ error: message, submitting: false });
+
+      return fieldOfError(message, ["password"]) === null
+        ? failed
+        : failed.run(focusField(ResetPasswordInput));
+    },
     Submitted: ($) =>
       $.props.token === null || $.model.submitting
         ? $.model
@@ -980,7 +1049,10 @@ export const ResetPasswordPage = Html.component({
               token: $.props.token,
             }).pipe(
               Command.match({
-                onFailure: () => ResetMsg.Failed({ message: "RESET_FAILED" }),
+                onFailure: (error) =>
+                  ResetMsg.Failed({
+                    message: authErrorKey({ code: error.code, status: error.status ?? 400 }),
+                  }),
                 onSuccess: () => ResetMsg.Succeeded(),
               }),
             ),
@@ -997,46 +1069,63 @@ export const ResetPasswordPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return plainFrame(
+    if (h.props.token === null) {
+      return signedOutFrame(
+        h,
+        {
+          locale: h.props.locale,
+          path: "/reset-password",
+          title: tr.t("ResetPasswordPage.invalidTitle"),
+        },
+        h.div.class("flex flex-col gap-6").children(
+          signedOutText(h, tr.t("ResetPasswordPage.invalidDescription")),
+          uiLinkButton(h, {
+            className: "w-full",
+            href: localizePath("/forgot-password", h.props.locale),
+            size: "xl",
+            variant: "brand",
+          }).children(tr.t("ResetPasswordPage.requestAgain")),
+        ),
+      );
+    }
+
+    const errorText = model.error === null ? null : errorTextOf(tr, model.error);
+    const onField = fieldOfError(model.error, ["password"]) !== null;
+
+    return signedOutFrame(
       h,
       { locale: h.props.locale, path: "/reset-password", title: tr.t("ResetPasswordPage.title") },
-      h.props.token === null
-        ? uiAlert(h, {
-            description: tr.t("ResetPasswordPage.invalidDescription"),
-            title: tr.t("ResetPasswordPage.invalidTitle"),
-            variant: "destructive",
-          })
-        : h.form
-            .on("submit", () => ResetMsg.Submitted(), { preventDefault: true })
-            .class("flex flex-col gap-4")
-            .children(
-              model.error !== null &&
-                uiAlert(h, {
-                  description: model.error,
-                  variant: "destructive",
-                }),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.label
-                  .attr("for", "reset-password")
-                  .class(labelClasses)
-                  .children(tr.t("Auth.newPassword")),
-                uiInput(h, {
-                  autocomplete: "new-password",
-                  id: "reset-password",
-                  minLength: 12,
-                  name: "newPassword",
-                  onUpdate: (value) => ResetMsg.ChangedPassword({ value: Redacted.make(value) }),
-                  required: true,
-                  type: "password",
-                  value: Redacted.value(model.password),
-                }),
-              ),
-              uiButton(h, {
-                className: "w-full",
-                disabled: model.submitting,
-                type: "submit",
-              }).children(tr.t("ResetPasswordPage.submit")),
-            ),
+      h.form
+        .on("submit", () => ResetMsg.Submitted(), { preventDefault: true })
+        .class("flex flex-col gap-4")
+        .children(
+          signedOutText(h, tr.t("ResetPasswordPage.description")),
+          signedOutField(h, {
+            description: tr.t("Auth.passwordHint"),
+            error: onField ? errorText : null,
+            id: "reset-password",
+            input: {
+              autocomplete: "new-password",
+              minLength: 12,
+              name: "newPassword",
+              onUpdate: (value) => ResetMsg.ChangedPassword({ value: Redacted.make(value) }),
+              required: true,
+              type: "password",
+              value: Redacted.value(model.password),
+            },
+            key: "reset-password",
+            label: tr.t("Auth.newPassword"),
+            ref: ResetPasswordInput,
+          }),
+          errorText !== null &&
+            !onField &&
+            uiAlert(h, { description: errorText, variant: "destructive" }),
+          primaryButton(h, { disabled: model.submitting, submit: true }).children(
+            model.submitting
+              ? tr.t("ResetPasswordPage.submitting")
+              : tr.t("ResetPasswordPage.submit"),
+          ),
+        ),
     );
   },
 });
@@ -1072,7 +1161,10 @@ export const InvitationPage = Html.component({
         : $.evolve({ error: null, submitting: true }).run(
             AuthAcceptInvitationCommand.make({ id: $.props.id }).pipe(
               Command.match({
-                onFailure: () => InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
+                onFailure: (error) =>
+                  InviteMsg.Failed({
+                    message: authErrorKey({ code: error.code, status: error.status ?? 400 }),
+                  }),
                 onSuccess: () => InviteMsg.Succeeded(),
               }),
             ),
@@ -1086,43 +1178,57 @@ export const InvitationPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return plainFrame(
+    const invitationPath = `/invitations/${h.props.id}`;
+    const returning = `?next=${encodeURIComponent(invitationPath)}`;
+    // A refusal Peal explains (the plan has no room, a rate limit) says so;
+    // anything else is an invitation that no longer works for this account.
+    const errorText =
+      model.error === null
+        ? null
+        : model.error !== "UNKNOWN" && tr.has(`Auth.errors.${model.error}`)
+          ? tr.t(`Auth.errors.${model.error}`)
+          : tr.t("InvitationPage.failed");
+
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
-        path: `/invitations/${h.props.id}`,
+        path: invitationPath,
         title: tr.t("InvitationPage.title"),
       },
-      h.div.class("flex flex-col gap-4").children(
-        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-        h.props.signedIn
-          ? uiButton(h, {
-              className: "w-full",
-              disabled: model.submitting,
-              onPress: InviteMsg.ClickedAccept(),
-            }).children(tr.t("InvitationPage.accept"))
-          : h.div.class("flex flex-col gap-2").children(
-              h.a
-                .attr(
-                  "href",
-                  localizePath(
-                    `/login?next=${encodeURIComponent(`/invitations/${h.props.id}`)}`,
-                    h.props.locale,
-                  ),
-                )
-                .class("text-center text-sm font-medium text-primary underline")
-                .children(tr.t("SignInPage.submit")),
-              h.a
-                .attr(
-                  "href",
-                  localizePath(
-                    `/signup?next=${encodeURIComponent(`/invitations/${h.props.id}`)}`,
-                    h.props.locale,
-                  ),
-                )
-                .class("text-center text-sm text-muted-foreground underline")
-                .children(tr.t("SignInPage.signUp")),
-            ),
+      h.div.class("flex flex-col gap-6").children(
+        signedOutText(
+          h,
+          h.props.signedIn ? tr.t("InvitationPage.description") : tr.t("InvitationPage.signedOut"),
+        ),
+        h.div.class("flex flex-col gap-4").children(
+          errorText !== null && uiAlert(h, { description: errorText, variant: "destructive" }),
+          h.props.signedIn
+            ? primaryButton(h, {
+                disabled: model.submitting,
+                onPress: InviteMsg.ClickedAccept(),
+              }).children(
+                model.submitting ? tr.t("InvitationPage.accepting") : tr.t("InvitationPage.accept"),
+              )
+            : [
+                uiLinkButton(h, {
+                  className: "w-full",
+                  href: localizePath(`/login${returning}`, h.props.locale),
+                  size: "xl",
+                  variant: "brand",
+                })
+                  .key("sign-in")
+                  .children(tr.t("InvitationPage.signIn")),
+                uiLinkButton(h, {
+                  className: "w-full",
+                  href: localizePath(`/signup${returning}`, h.props.locale),
+                  size: "xl",
+                  variant: "secondary",
+                })
+                  .key("sign-up")
+                  .children(tr.t("InvitationPage.signUp")),
+              ],
+        ),
       ),
     );
   },

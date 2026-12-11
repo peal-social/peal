@@ -250,10 +250,10 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           });
 
           yield* play
-            .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.submit") }))
+            .expect(HtmlLocator.role("link", { name: tr.t("InvitationPage.signIn") }))
             .toHaveAttribute("href", "/login?next=%2Finvitations%2Finv_123");
           yield* play
-            .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.signUp") }))
+            .expect(HtmlLocator.role("link", { name: tr.t("InvitationPage.signUp") }))
             .toHaveAttribute("href", "/signup?next=%2Finvitations%2Finv_123");
         }).pipe(
           Effect.provide(
@@ -291,7 +291,7 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
 
           yield* play.click(HtmlLocator.role("button", { name: tr.t("InvitationPage.accept") }));
           expect(acceptedIds).toEqual(["inv_123"]);
-          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.expect(HtmlLocator.role("alert")).toHaveText(tr.t("InvitationPage.failed"));
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

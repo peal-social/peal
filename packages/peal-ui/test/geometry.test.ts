@@ -28,6 +28,7 @@ import {
   selectPx,
   settingsPx,
   shortcutSheetPx,
+  signedOutPx,
   sidebarPx,
   springEasingParams,
   springLinear,
@@ -584,6 +585,41 @@ describe("workspace geometry and motion tokens", () => {
     // The search icon and the chevron sit inside the padding they reserve.
     expect(searchField.iconStart + searchField.icon).toBeLessThan(searchField.paddingStart);
     expect(selectTrigger.chevronEnd + selectTrigger.chevron).toBeLessThan(selectTrigger.paddingEnd);
+  });
+
+  it("sizes the signed-out pages' column and controls as DESIGN.md says", () => {
+    const { largeButton, largeInput } = formControlPx;
+    const section = designDoc.slice(
+      designDoc.indexOf("### Signed-out pages"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // Every control is one touch target tall, and one starts every pitch.
+    expect(largeButton.height).toBe(controlHeightsPx.touchMin);
+    expect(largeInput.height).toBe(controlHeightsPx.touchMin);
+    expect(signedOutPx.controlPitch).toBe(largeInput.height + signedOutPx.controlGap);
+    // A field's text line fits its box with no vertical padding.
+    expect(typeScalePx.small.lineHeight + largeInput.border * 2).toBeLessThan(largeInput.height);
+    // The field's radius is the card's (`rounded-card`), between a control's and an overlay's.
+    expect(largeInput.radius).toBeGreaterThan(radiiPx.md);
+    expect(largeInput.radius).toBeLessThan(radiiPx.overlay);
+
+    expect(section).toContain(`one column \`${signedOutPx.column}px\` wide`);
+    expect(section).toContain(`\`${signedOutPx.inset}px\` on each side`);
+    expect(section).toContain(`Peal's mark, \`${signedOutPx.mark}px\` square`);
+    expect(section).toContain(`\`${signedOutPx.markGap}px\` under it`);
+    expect(section).toContain(`\`${signedOutPx.contentGap}px\` under the title`);
+    expect(section).toContain(
+      `\`${largeInput.height}px\` tall and full width, \`${signedOutPx.controlGap}px\` apart, so one starts every \`${signedOutPx.controlPitch}px\``,
+    );
+    expect(section).toContain(`\`${signedOutPx.labelGap}px\` above the input`);
+    expect(section).toContain(
+      `\`${largeInput.height}px\` tall with a \`${largeInput.radius}px\` radius (\`rounded-card\`), padding \`0 ${largeInput.paddingX}px\``,
+    );
+    expect(section).toContain(
+      `padding \`0 ${largeButton.paddingX}px\`, a \`${largeButton.gap}px\` gap`,
+    );
+    expect(section).toContain(`\`${signedOutPx.footerGap}px\` under the last control`);
   });
 
   it("sizes the settings layout from its rows", () => {

@@ -111,3 +111,11 @@ Focus when an overlay opens:
 
 - Components holding secrets (`Schema.Redacted`) isolate secret input state in leaf components so parent route models stay serializable and hydrate cleanly during SSR. `KeymapProvider` opts out of state restoration with `restore: false`.
 - Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
+
+## 7. Signed-out pages' focus
+
+The signed-out pages (`/login` and its second step, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email`, `/confirm-email`, `/invitations/:id`, `/device`) and the workspace creation form (DESIGN.md, Signed-out pages):
+
+- On submit the browser checks what it can (a required field, an email's shape, a new password's `12` characters) and focuses the first invalid field; nothing is sent until they pass.
+- When the server refuses what one field holds (an invalid email, a password too short or too long, an address already in use, a wrong code, the device code), its error shows under the field and focus moves to that field (`HtmlCommand.focus` on the field's ref), whose `aria-describedby` reads the error. A refusal about no one field ("The email or the password is incorrect.", a rate limit) is the form's alert above the main action, and focus stays where it was.
+- When a form gives way to its status on the same page (Check your inbox after signing up or asking for a reset link, Email confirmed, the command line connected), focus moves to the page's `h1` (`tabindex="-1"`, `SignedOutHeading`), so a screen reader reads the new state.

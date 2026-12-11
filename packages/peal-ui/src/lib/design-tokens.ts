@@ -347,6 +347,10 @@ export const formControlPx = {
   inlineLink: { paddingX: 4, paddingY: 1, radius: 8 },
   /** Text inputs and textareas. */
   input: { border: 1, height: 32, paddingX: 12, paddingY: 6, radius: 8 },
+  /** The 44px pill (`uiButton` size `xl`): the signed-out pages' actions. */
+  largeButton: { gap: 6, height: 44, paddingX: 18 },
+  /** The 44px text input (`uiInput` size `large`): the signed-out pages' fields. */
+  largeInput: { border: 1, height: 44, paddingX: 12, radius: 10 },
   /** The search field: a 28px pill with its icon inside, at the start. */
   searchField: {
     height: 28,
@@ -452,6 +456,30 @@ export const homePagePx = {
    */
   top: 70,
   wideAbove: 800,
+} as const;
+
+/**
+ * The signed-out pages (`/login`, `/signup`, password reset, email
+ * confirmation, invitations, `/device`) and the workspace creation form: one
+ * centred column, no card (DESIGN.md, Signed-out pages).
+ */
+export const signedOutPx = {
+  column: 288,
+  /** Peal's mark at the top of the column. */
+  mark: 48,
+  /** From the mark to the title's line box. */
+  markGap: 32,
+  /** From the title (or the line under it) to the first control. */
+  contentGap: 24,
+  /** Between controls: 44px tall, so one starts every 60px. */
+  controlGap: 16,
+  controlPitch: 60,
+  /** From a field's label to its input. */
+  labelGap: 6,
+  /** From the last control to the footer line, and from it to the language switch. */
+  footerGap: 32,
+  /** The column keeps this much of the viewport free on each side. */
+  inset: 16,
 } as const;
 
 export const keycapPx = {
@@ -885,6 +913,7 @@ export const designTokens = {
   semantic,
   settingsPx,
   shadows,
+  signedOutPx,
   shortcutSheetPx,
   sidebarPx,
   stateDots,
