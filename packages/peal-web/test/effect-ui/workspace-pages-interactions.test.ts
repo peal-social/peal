@@ -501,64 +501,68 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
       }).pipe(Effect.scoped),
   );
 
+  const agentPageLayers = (
+    startedIds: string[],
+    sentMessages: Array<{ readonly conversationId: string; readonly text: string }>,
+  ) =>
+    Layer.mergeAll(
+      TestHost.layer(),
+      Query.layer(),
+      Router.memory({ routes: AppRoute, url: `/${wsId}/agent` }),
+      noopToast,
+      fixedSuffix,
+      AgentUI.History.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.PersonalSkills.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.WorkspaceSkills.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.Details.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.ApproveChange.toLayer(Effect.succeed(unexpected)),
+      AgentUI.DeleteConversation.toLayer(Effect.succeed(unexpected)),
+      AgentUI.RejectChange.toLayer(Effect.succeed(unexpected)),
+      AgentUI.RenameConversation.toLayer(Effect.succeed(unexpected)),
+      AgentUI.StarConversation.toLayer(Effect.succeed(unexpected)),
+      AgentUI.StartConversation.toLayer(
+        Effect.succeed(({ input }) => {
+          startedIds.push(input.conversationId);
+
+          return Effect.succeed({
+            commandId: "cmd-agent-start-1",
+            commits: [],
+            receipt: { stream: "agent", version: 1 },
+            reply: { messages: 0, starred: false, title: null },
+          });
+        }),
+      ),
+      AgentUI.SendMessage.toLayer(
+        Effect.succeed(({ input }) => {
+          sentMessages.push({
+            conversationId: input.conversationId,
+            text: input.text,
+          });
+
+          return Effect.succeed({
+            commandId: "cmd-agent-msg-1",
+            commits: [],
+            receipt: { stream: "agent", version: 2 },
+            reply: { messages: 1, starred: false, title: null },
+          });
+        }),
+      ),
+    );
+
   it.effect(
     "AgentPage mounts desk history, starts a conversation, and sends the initial prompt",
     () =>
       Effect.gen(function* () {
         const startedIds: string[] = [];
         const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
-
-        const layers = Layer.mergeAll(
-          TestHost.layer(),
-          Query.layer(),
-          Router.memory({ routes: AppRoute, url: `/${wsId}/agent` }),
-          noopToast,
-          fixedSuffix,
-          AgentUI.History.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.PersonalSkills.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.WorkspaceSkills.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.Details.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.ApproveChange.toLayer(Effect.succeed(unexpected)),
-          AgentUI.DeleteConversation.toLayer(Effect.succeed(unexpected)),
-          AgentUI.RejectChange.toLayer(Effect.succeed(unexpected)),
-          AgentUI.RenameConversation.toLayer(Effect.succeed(unexpected)),
-          AgentUI.StarConversation.toLayer(Effect.succeed(unexpected)),
-          AgentUI.StartConversation.toLayer(
-            Effect.succeed(({ input }) => {
-              startedIds.push(input.conversationId);
-
-              return Effect.succeed({
-                commandId: "cmd-agent-start-1",
-                commits: [],
-                receipt: { stream: "agent", version: 1 },
-                reply: { messages: 0, starred: false, title: null },
-              });
-            }),
-          ),
-          AgentUI.SendMessage.toLayer(
-            Effect.succeed(({ input }) => {
-              sentMessages.push({
-                conversationId: input.conversationId,
-                text: input.text,
-              });
-
-              return Effect.succeed({
-                commandId: "cmd-agent-msg-1",
-                commits: [],
-                receipt: { stream: "agent", version: 2 },
-                reply: { messages: 1, starred: false, title: null },
-              });
-            }),
-          ),
-        );
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(AgentPage, {
@@ -579,7 +583,55 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
               text: "Draft three LinkedIn launch posts.",
             },
           ]);
-        }).pipe(Effect.provide(layers));
+        }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "AgentPage: a suggestion row fills the composer and never sends; Send stays disabled until there is text",
+    () =>
+      Effect.gen(function* () {
+        const startedIds: string[] = [];
+        const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
+        const tr = createTranslator("fr");
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AgentPage, {
+            chatId: null,
+            locale: "fr",
+            userId,
+            workspaceId: wsId,
+          });
+
+          const composer = HtmlLocator.role("textbox", { name: tr.t("Agent.composerLabel") });
+          const send = HtmlLocator.role("button", { name: tr.t("Agent.send") });
+
+          yield* play.expect(send).toBeDisabled();
+          yield* play
+            .expect(HtmlLocator.role("list", { name: tr.t("Agent.examples.title") }))
+            .toExist();
+
+          // The row's name is its whole text: the title and the description.
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: new RegExp(tr.t("Agent.examples.comments.title"), "u"),
+            }),
+          );
+
+          yield* play.expect(composer).toHaveValue(tr.t("Agent.examples.comments.prompt"));
+          expect(startedIds).toEqual([]);
+          expect(sentMessages).toEqual([]);
+          yield* play.expect(send).toBeDisabled(false);
+
+          yield* play.click(send);
+
+          expect(sentMessages).toEqual([
+            {
+              conversationId: startedIds[0]!,
+              text: tr.t("Agent.examples.comments.prompt"),
+            },
+          ]);
+        }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
       }).pipe(Effect.scoped),
   );
 

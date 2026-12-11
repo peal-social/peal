@@ -267,6 +267,8 @@ export const radiiPx = {
   lg: 12,
   md: 8,
   overlay: 12,
+  /** The agent's composer card and the person's messages (DESIGN.md, Agent). */
+  prompt: 15,
   /** The segmented control and its items (DESIGN.md, Tabs and segmented controls). */
   segmented: 5,
   sm: 6,
@@ -452,6 +454,43 @@ export const homePagePx = {
    */
   top: 70,
   wideAbove: 800,
+} as const;
+
+/**
+ * The agent's page (DESIGN.md, Agent): one column at most `columnWidth`
+ * wide, the composer card's `prompt` radius and insets, the suggestion rows
+ * under it and the chat list's width, the sidebar's.
+ */
+export const agentPagePx = {
+  /** The composer, the suggestions and a chat's messages, at most. */
+  columnWidth: 700,
+  composer: {
+    minHeight: 110,
+    /** The field's text and placeholder: `regular` on this line. */
+    lineHeight: 24,
+    /** The card's padding, around the field and the toolbar. */
+    padding: 15,
+    /** The field's text from the card's side, `4px` inside the padding. */
+    textInsetX: 19,
+    /** A picked skill: a pill this tall, padded `0 6px`, its `14px` icon. */
+    pill: 24,
+    pillPaddingX: 6,
+    pillIcon: 14,
+    sendButton: 28,
+  },
+  /** From a chat's composer to the panel's bottom. */
+  bottom: 16,
+  /** From the title and its description to the composer card. */
+  headerGap: 24,
+  /** The chat list beside the chat: the sidebar's width. */
+  listWidth: 244,
+  /** The agent's text in a chat, a detail page's body line. */
+  replyLineHeight: 25.5,
+  suggestion: { icon: 16, paddingX: 8, radius: 8, row: 44 },
+  /** From the composer card to the suggestion rows. */
+  suggestionsGap: 18,
+  /** An approval in a chat: a card padded this much. */
+  widgetPadding: 16,
 } as const;
 
 export const keycapPx = {
@@ -842,6 +881,7 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  agentPagePx,
   avatarPx,
   brand,
   breakpointsPx,

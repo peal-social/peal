@@ -92,6 +92,8 @@
   --radius-highlight: 8px;
   --radius-overlay: 12px;
   --radius-composer: 21px;
+  /* The agent's composer card and the person's messages (DESIGN.md, Agent). */
+  --radius-prompt: 15px;
   --radius-segmented: 5px;
   --workspace-header-height: 43px;
   --workspace-view-bar-height: 43px;
@@ -129,6 +131,9 @@
   /* Home's column under the location header, wider than 800px: its mark
      sits lower than a detail page's title (--detail-top). */
   --home-top: 70px;
+  /* The agent's column (DESIGN.md, Agent): its composer, suggestions and a
+     chat's messages at most. */
+  --agent-column-width: 700px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

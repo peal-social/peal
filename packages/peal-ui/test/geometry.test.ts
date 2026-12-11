@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  agentPagePx,
   avatarPx,
   breakpointsPx,
   commandPalettePx,
@@ -151,6 +152,53 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(`\`${homePagePx.sectionGap}px\` apart (as in settings)`);
     expect(homePagePx.sectionGap).toBe(settingsPx.groupGap);
     expect(homePagePx.titleHeight).toBe(settingsPx.titleHeight);
+  });
+
+  it("keeps the agent's column, composer card and rows in lockstep with tokens.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Agent"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+    const { composer, suggestion } = agentPagePx;
+
+    expect(tokensCss).toContain(`--agent-column-width: ${agentPagePx.columnWidth}px;`);
+    expect(section).toContain(
+      `at most \`${agentPagePx.columnWidth}px\` wide (\`--agent-column-width\`)`,
+    );
+    expect(composer.textInsetX).toBeGreaterThan(composer.padding);
+    expect(section).toContain(
+      `\`${radiiPx.prompt}px\` corners (\`rounded-prompt\`), a \`1px\` \`--hairline\` border, \`--card\` fill and \`--shadow-panel\`, at least \`${composer.minHeight}px\` tall, padded \`${composer.padding}px\``,
+    );
+    expect(section).toContain(
+      `starts \`${composer.textInsetX}px\` from the card's side (\`${composer.textInsetX - composer.padding}px\` inside the padding)`,
+    );
+    expect(section).toContain(`on a \`${composer.lineHeight}px\` line`);
+    expect(section).toContain(`the \`${composer.sendButton}px\` round send button`);
+    expect(composer.sendButton).toBe(detailPagePx.sendButton);
+    expect(section).toContain(
+      `a \`${composer.pill}px\` pill padded \`0 ${composer.pillPaddingX}px\``,
+    );
+    expect(section).toContain(`its \`${composer.pillIcon}px\` icon`);
+    expect(section).toContain(`sit \`${agentPagePx.headerGap}px\` above the card`);
+    expect(section).toContain(`start \`${agentPagePx.suggestionsGap}px\` under it`);
+    expect(suggestion.row).toBe(workspaceGeometryPx.rowHeight);
+    expect(section).toContain(
+      `a \`${suggestion.row}px\` ghost row (padding \`6px ${suggestion.paddingX}px\`, \`${suggestion.radius}px\` radius): a \`${suggestion.icon}px\` icon`,
+    );
+    // The chat list takes the sidebar's width and rows.
+    expect(agentPagePx.listWidth).toBe(workspaceGeometryPx.railWidth);
+    expect(section).toContain(`\`${agentPagePx.listWidth}px\` wide (the sidebar's`);
+    expect(section).toContain(
+      `\`${workspaceGeometryPx.navItemHeight}px\` rows \`${sidebarPx.rowGap}px\` apart, a \`${sidebarPx.pitch}px\` pitch`,
+    );
+    expect(agentPagePx.replyLineHeight).toBe(detailPagePx.bodyLineHeight);
+    expect(section).toContain(
+      `on a \`${agentPagePx.replyLineHeight}px\` line (a detail page's body)`,
+    );
+    expect(section).toContain(`\`${agentPagePx.bottom}px\` from the panel's bottom`);
+    expect(section).toContain(
+      `padded \`${agentPagePx.widgetPadding}px\`, \`--shadow-settings-card\``,
+    );
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {
@@ -468,6 +516,7 @@ describe("workspace geometry and motion tokens", () => {
       ["--radius-highlight", `${radiiPx.highlight}px`],
       ["--radius-overlay", `${radiiPx.overlay}px`],
       ["--radius-composer", `${radiiPx.composer}px`],
+      ["--radius-prompt", `${radiiPx.prompt}px`],
       ["--overlay-popover-offset", `${overlayPlacementPx.popoverOffset}px`],
       ["--overlay-tooltip-offset", `${overlayPlacementPx.tooltipOffset}px`],
       ["--keycap-height", `${keycapPx.height}px`],
@@ -483,7 +532,7 @@ describe("workspace geometry and motion tokens", () => {
     expect(keycapPx.fontSize).toBe(typeScalePx.mini.size);
     expect(keycapPx.fontWeight).toBe(fontWeights.normal);
 
-    for (const name of ["keycap", "highlight", "overlay", "composer"]) {
+    for (const name of ["keycap", "highlight", "overlay", "composer", "prompt"]) {
       expect(globalsCss).toContain(`--radius-${name}: var(--radius-${name});`);
     }
   });

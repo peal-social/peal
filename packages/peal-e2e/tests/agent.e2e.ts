@@ -7,8 +7,10 @@ import { emailedLink } from "./support/mailpit.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // A member opens the agent, which the run's server answers with its own
-// text model (the local entry's), and the panel opens, minimizes and
-// closes from the bottom bar. No test sends a message.
+// text model (the local entry's, in memory), and the panel opens, minimizes
+// and closes from the bottom bar. On the agent's page a suggestion fills the
+// composer without sending; the person sends it, and "New chat" comes back
+// to an empty composer.
 const run = randomUUID();
 
 const address = () =>
@@ -58,5 +60,49 @@ describe("the agent", { serial: true }, () => {
 
     await panel.getByRole("button", "Close").tap();
     await expect(panel).toBeHidden();
+  });
+
+  test("fills the composer from a suggestion, never sending it", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await app.open(`/${workspaceId}/agent`);
+    const composer = screen.getByRole("textbox", "Message to Peal");
+    const send = screen.getByRole("button", "Send");
+
+    await expect(screen.getByRole("heading", "Welcome to Peal")).toBeVisible();
+    await expect(send).toBeDisabled();
+
+    await screen.getByRole("button", /^Check this week/u).tap();
+    await expect(composer).toHaveValue(
+      "What's scheduled this week, and which days have nothing going out?"
+    );
+    // Filling it sent nothing: the page is still the new chat's.
+    await expect(browser).toHaveURL(`/${workspaceId}/agent`);
+    await expect(send).toBeEnabled();
+  });
+
+  test("sends the message and opens its chat, then starts a new one", async ({
+    browser,
+    screen,
+  }) => {
+    await screen.getByRole("button", "Send").tap();
+    await expect
+      .poll(async () => await browser.url(), { timeout: 15_000 })
+      .toMatch(new RegExp(`/${workspaceId}/agent/[^/]+$`, "u"));
+    await expect(
+      screen
+        .getByRole("main")
+        .getByText(
+          "What's scheduled this week, and which days have nothing going out?"
+        )
+    ).toBeVisible();
+
+    await screen.getByRole("link", "New chat").tap();
+    await expect(browser).toHaveURL(`/${workspaceId}/agent`);
+    await expect(screen.getByRole("textbox", "Message to Peal")).toHaveValue(
+      ""
+    );
   });
 });
