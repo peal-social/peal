@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { Channel } from "#channels/accounts.ts";
-import { channelRowMenuItems, channelStatusOf, reconnectHrefOf } from "#channels/channel-row.ts";
+import {
+  channelRowMenuItems,
+  channelStatusOf,
+  focusAfterDisconnect,
+  reconnectHrefOf,
+} from "#channels/channel-row.ts";
 import { createTranslator } from "#i18n/translator.ts";
 
 const tr = createTranslator("en");
@@ -82,5 +87,20 @@ describe(reconnectHrefOf, () => {
     expect(reconnectHrefOf(target, "ws_1", "fr")).toBe(
       "/fr/ws_1/channels/new/wordpressCom?reconnect=sa_1",
     );
+  });
+});
+
+describe(focusAfterDisconnect, () => {
+  const drawn = [{ id: "a" }, { id: "b" }, { id: "c" }];
+
+  it("moves focus to the next row, or the one before the last", () => {
+    expect(focusAfterDisconnect(drawn, "a")).toBe("b");
+    expect(focusAfterDisconnect(drawn, "b")).toBe("c");
+    expect(focusAfterDisconnect(drawn, "c")).toBe("b");
+  });
+
+  it("leaves no row to focus when the last one goes, or the channel isn't shown", () => {
+    expect(focusAfterDisconnect([{ id: "a" }], "a")).toBeNull();
+    expect(focusAfterDisconnect(drawn, "z")).toBeNull();
   });
 });

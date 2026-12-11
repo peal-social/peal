@@ -588,12 +588,16 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .expect(turnOnButtons)
           .toHaveCount(2)
           .click(HtmlLocator.role("button", { name: "Turn on Disabled Channel" }))
+          // The pill goes once the channel is on, so focus moves to the
+          // row's ⋯ with it.
           .expectExact(
             Command.match(
               SocialAccountsUI.EnableAccount.make({ input: { accountId: disabledId } }),
               { onFailure: () => null, onSuccess: () => null },
             ),
+            HtmlCommand.Focus,
           )
+          .resolve(HtmlCommand.Focus, { found: true })
           .resolve(SocialAccountsUI.EnableAccount, {
             _tag: "CommandDone",
           } as never);
@@ -654,7 +658,26 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .toBeAbsent()
           .childEmit(Menu, `channel-ctx-${activeId}`, MenuEvents.Picked({ value: "disconnect" }))
           .expect(HtmlLocator.role("alertdialog"))
-          .toExist();
+          .toExist()
+          .click(
+            Locator.inside(
+              HtmlLocator.role("alertdialog"),
+              HtmlLocator.role("button", { name: "Disconnect" }),
+            ),
+          )
+          .expectExact(
+            Command.match(
+              SocialAccountsUI.DisconnectAccount.make({ input: { accountId: activeId } }),
+              { onFailure: () => null, onSuccess: () => null },
+            ),
+          )
+          // Once it is gone, focus moves to the next row's ⋯.
+          .resolve(SocialAccountsUI.DisconnectAccount, {
+            _tag: "Disconnected",
+            focusAfter: reconnectId,
+          } as never)
+          .expectExact(HtmlCommand.Focus)
+          .resolve(HtmlCommand.Focus, { found: true });
 
         // "Needs attention" view matches canonical viewOfChannel: reconnectNeeded + pending, NOT disabled+reconnectNeeded.
         scene

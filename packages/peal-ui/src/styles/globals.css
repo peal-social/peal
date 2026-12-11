@@ -781,6 +781,14 @@
   }
 }
 
+/* A column header keeps the row menu's room: 44px wide on coarse pointers,
+   where the row menu's button is (DESIGN.md, Data lists). */
+@media (pointer: coarse) {
+  [data-slot="data-column-menu"] {
+    min-width: 2.75rem;
+  }
+}
+
 /* A data list's groups sit --workspace-group-gap apart, so a group header
    keeps its distance from the last row of the group above (DESIGN.md, Data
    lists). */

@@ -1263,6 +1263,7 @@
     "expires": "Must be reconnected by {date, date, long}",
     "reconnect": "Reconnect",
     "reconnectAccount": "Reconnect {handle} on {platform}",
+    "moreActionsFor": "More actions for {channel}",
     "reconnecting": "Opening…",
     "disconnect": "Disconnect",
     "disconnectAccount": "Disconnect {handle}",

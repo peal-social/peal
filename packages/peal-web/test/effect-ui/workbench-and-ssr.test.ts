@@ -364,13 +364,29 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const healthy = yield* HtmlPlay.fromCase(ChannelsWorkbenchCases.healthy);
         yield* healthy.expect(items).toHaveCount(1);
         yield* healthy.expect(HtmlLocator.role("option")).toBeAbsent();
-        yield* healthy.expect(Locator.and(items, Locator.attr("tabindex", "-1"))).toBeAbsent();
-        yield* healthy.expect(Locator.and(items, Locator.attr("tabindex", "0"))).toBeAbsent();
+        // The list item is the context menu's target, out of the tab order;
+        // the row inside it has no role of its own (one listitem only).
+        yield* healthy.expect(items).toHaveAttribute("tabindex", "-1");
         yield* healthy.expect(status(en.t("ChannelsPage.status.active"))).toExist();
+        // Each ⋯ is named for its channel; its tooltip says "More actions".
         yield* healthy
-          .expect(HtmlLocator.role("button", { name: en.t("PostDetail.moreActions") }))
+          .expect(
+            HtmlLocator.role("button", {
+              name: en.t("ChannelsPage.moreActionsFor", { channel: "Northwind on Mastodon" }),
+            }),
+          )
           .toExist();
+        // The date says what it is to assistive tech, as its header is hidden from it.
+        yield* healthy.expect(Locator.attr("data-slot", "data-row-date")).toHaveText(/^Added /u);
+        // No picture: the platform's mark stands in.
+        yield* healthy.expect(Locator.attr("data-slot", "avatar")).toBeAbsent();
         yield* healthy.expect(HtmlLocator.role("link")).toBeAbsent();
+
+        // With a picture: the 24px avatar, the platform's mark in its place
+        // until it loads (the test host loads no image).
+        const avatar = yield* HtmlPlay.fromCase(ChannelsWorkbenchCases.avatar);
+        yield* avatar.expect(Locator.attr("data-slot", "avatar")).toExist();
+        yield* avatar.expect(Locator.attr("data-slot", "avatar-fallback")).toExist();
 
         // To reconnect: the Reconnect pill, named for the channel.
         const attention = yield* HtmlPlay.fromCase(ChannelsWorkbenchCases.attention);
@@ -407,7 +423,11 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const french = yield* HtmlPlay.fromCase(ChannelsWorkbenchCases.french);
         yield* french.expect(status(fr.t("ChannelsPage.status.pending"))).toExist();
         yield* french
-          .expect(HtmlLocator.role("button", { name: fr.t("PostDetail.moreActions") }))
+          .expect(
+            HtmlLocator.role("button", {
+              name: fr.t("ChannelsPage.moreActionsFor", { channel: "Boulangerie du Port" }),
+            }),
+          )
           .toExist();
         yield* french.expect(HtmlLocator.role("link")).toBeAbsent();
 

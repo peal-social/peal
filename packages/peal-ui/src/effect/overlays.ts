@@ -1,5 +1,5 @@
 import { DateTime, Schema } from "effect";
-import type { Component, View } from "effect/ui";
+import type { Component, Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import {
   Accordion,
@@ -809,7 +809,7 @@ const menuEntries = <Msg>(
     readonly entries: readonly MenuEntry[];
     readonly slot: "context-menu" | "dropdown-menu";
     readonly keyPrefix: string;
-    readonly onSelect: (value: string) => Msg;
+    readonly onSelect: (value: string) => Msg | undefined;
   },
 ): readonly View.Input<Msg>[] => {
   const { entries, slot } = options;
@@ -1022,7 +1022,7 @@ const uiDropdownMenu = <Msg>(
     readonly openedByKeyboard?: boolean;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
-    readonly onSelect: (value: string) => Msg;
+    readonly onSelect: (value: string) => Msg | undefined;
   },
 ) =>
   Menu(h, {
@@ -1089,6 +1089,12 @@ const uiDropdownMenu = <Msg>(
     },
   });
 
+// An icon menu's button, with the page's ref when it gives one.
+const iconMenuTrigger = <Msg>(
+  button: Html.Element<Msg, never, Html.EventsOf<"button">, HTMLButtonElement, "button">,
+  ref: Renderer.Ref<HTMLButtonElement> | undefined,
+) => (ref === undefined ? button : button.ref(ref));
+
 /**
  * A `⋯` menu behind an icon (DESIGN.md, Detail pages): a `28×28` ghost pill
  * with its `14px` icon in `--ink-tertiary`, named by `label` for assistive
@@ -1103,6 +1109,13 @@ const uiIconMenu = <Msg>(
     readonly key: string;
     readonly open: boolean;
     readonly label: string;
+    /**
+     * The button's name when the tooltip's `label` is too short to tell
+     * rows apart ("More actions for @northwind"); the tooltip keeps `label`.
+     */
+    readonly ariaLabel?: string;
+    /** The trigger, so a page can move focus to it. */
+    readonly ref?: Renderer.Ref<HTMLButtonElement>;
     readonly icon: View.Input<Msg>;
     /**
      * `"row"`: a list row's menu (DESIGN.md, Data lists), a `32px` pill for a
@@ -1113,7 +1126,7 @@ const uiIconMenu = <Msg>(
     readonly align?: "center" | "end" | "start";
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
-    readonly onSelect: (value: string) => Msg;
+    readonly onSelect: (value: string) => Msg | undefined;
     readonly tooltipOpen: boolean;
     readonly onTooltipOpen: () => Msg;
     readonly onTooltipClose: () => Msg;
@@ -1171,14 +1184,17 @@ const uiIconMenu = <Msg>(
               menu
                 .trigger({
                   element: tooltip.trigger(
-                    h.button
-                      .attrs({
-                        "aria-label": options.label,
-                        "data-final-focus": options.finalFocusFor,
-                        "data-slot": "icon-menu-trigger",
-                        type: "button",
-                      })
-                      .class(buttonClasses("ghost", options.size === "row" ? "icon" : "icon-sm")),
+                    iconMenuTrigger(
+                      h.button
+                        .attrs({
+                          "aria-label": options.ariaLabel ?? options.label,
+                          "data-final-focus": options.finalFocusFor,
+                          "data-slot": "icon-menu-trigger",
+                          type: "button",
+                        })
+                        .class(buttonClasses("ghost", options.size === "row" ? "icon" : "icon-sm")),
+                      options.ref,
+                    ),
                   ),
                 })
                 .children(options.icon),
@@ -1231,10 +1247,18 @@ const uiContextMenu = <Msg>(
     readonly target: View.Input<Msg>;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
-    readonly onSelect: (value: string) => Msg;
+    readonly onSelect: (value: string) => Msg | undefined;
     readonly className?: string;
     /** The `id` of a dialog this menu opened: closing, it gives focus back to the target. */
     readonly finalFocusFor?: string;
+    /**
+     * Attributes of the element the menu opens on, which wraps `target`: in
+     * a list of rows it is the list item (`role: "listitem"`), and
+     * `tabindex: "-1"` keeps it out of the tab order (the kit makes it a
+     * tab stop otherwise), so the Menu key and Shift+F10 open the menu from
+     * a control inside it.
+     */
+    readonly triggerAttributes?: Readonly<Record<string, string>>;
   },
 ) =>
   ContextMenu(h, {
@@ -1270,6 +1294,7 @@ const uiContextMenu = <Msg>(
         menu
           .trigger(
             h.div.attrs({
+              ...options.triggerAttributes,
               "data-final-focus": options.finalFocusFor,
               "data-slot": "context-menu-trigger",
             }),

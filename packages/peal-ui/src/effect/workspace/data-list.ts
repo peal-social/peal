@@ -171,10 +171,17 @@ export const uiDataRow = <Msg, R = never>(
     /** `"entity"`: the 50px two-line row of an entity list (the Channels list). */
     readonly density?: "default" | "entity" | "inbox";
     /**
-     * `"list"`: a `listitem` of a `uiDataList` with `semantics: "list"`, for
-     * rows that hold links and buttons; no row is a tab stop of its own.
+     * `"list"`: a row of a `uiDataList` with `semantics: "list"`, for rows
+     * that hold links and buttons. It has no role and no tab stop of its
+     * own: the element around it is the list item (`uiContextMenu`'s
+     * `triggerAttributes`).
      */
     readonly semantics?: "list" | "listbox";
+    /**
+     * Said before the date for assistive tech only ("Added"), when a column
+     * header names the date column for sighted readers.
+     */
+    readonly timestampLabel?: string;
     /** The line under the title (entity rows): `mini` 500, `--ink-muted`. */
     readonly subtitle?: string;
     /** The status column (entity rows): a 6px dot and its label. */
@@ -207,7 +214,7 @@ export const uiDataRow = <Msg, R = never>(
       ...(options.highlighted === true ? { "data-highlighted": "true" } : {}),
       "data-selected": isSelected ? "true" : "false",
       "data-slot": "data-row",
-      role: isListItem ? "listitem" : "option",
+      ...(isListItem ? {} : { role: "option" }),
       ...(isListItem ? {} : { tabindex: isActive ? "0" : "-1" }),
     })
     .class(
@@ -317,7 +324,11 @@ export const uiDataRow = <Msg, R = never>(
           ),
         )
         .on("click", () => onOpen)
-        .children(options.timestamp),
+        .children(
+          options.timestampLabel !== undefined &&
+            h.span.class("sr-only").children(`${options.timestampLabel} `),
+          options.timestamp,
+        ),
     options.menu !== undefined &&
       h.span
         .attr("data-slot", "data-row-menu")
@@ -361,7 +372,10 @@ export const uiDataColumnHeader = <Msg>(
         h.span
           .class("w-(--workspace-row-date-width) shrink-0 truncate text-right")
           .children(options.date),
-      options.menu === true && h.span.class("size-8 shrink-0"),
+      // Room for the row menu, as wide as it on coarse pointers too
+      // (globals.css).
+      options.menu === true &&
+        h.span.attr("data-slot", "data-column-menu").class("size-8 shrink-0"),
     );
 
 /**

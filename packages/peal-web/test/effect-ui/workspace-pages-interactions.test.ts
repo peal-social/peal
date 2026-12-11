@@ -480,7 +480,11 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           yield* play.expect(Locator.text("Maple Blog")).toBeAbsent();
 
           // Disconnect is in the row's ⋯ menu, and asks first.
-          yield* play.click(HtmlLocator.role("button", { name: tr.t("PostDetail.moreActions") }));
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: tr.t("ChannelsPage.moreActionsFor", { channel: "Maple Social" }),
+            }),
+          );
           yield* play.click(
             HtmlLocator.role("menuitem", { name: tr.t("ChannelsPage.disconnect") }),
           );

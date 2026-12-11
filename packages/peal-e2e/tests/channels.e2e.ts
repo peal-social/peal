@@ -44,6 +44,7 @@ const RowsSchema = Schema.Struct({
       highlightRight: Schema.String,
       left: Schema.Number,
       menuOpacity: Schema.String,
+      menuTransition: Schema.String,
       panelLeft: Schema.Number,
       top: Schema.Number,
       width: Schema.Number,
@@ -73,6 +74,7 @@ const rowsNow = async (browser: Browser) =>
             highlightRight: before.right,
             left: box.left,
             menuOpacity: getComputedStyle(menu).opacity,
+            menuTransition: getComputedStyle(menu).transitionDuration,
             panelLeft: panel.left,
             panelWidth: panel.width,
             top: box.top,
@@ -83,11 +85,60 @@ const rowsNow = async (browser: Browser) =>
     })()`)
   );
 
+// A row's ⋯, named for its channel.
+const moreFor = (channel: string) => `More actions for ${channel}`;
+
 // One row's ⋯ opacity, as the browser computes it now.
 const menuOpacityOf = async (browser: Browser, index: number) => {
   const now = await rowsNow(browser);
 
   return now.rows[index]?.menuOpacity;
+};
+
+interface Pass {
+  readonly colorScheme: "dark" | "light";
+  readonly width: number;
+}
+
+// The rows' geometry in one theme at one width, the pointer away from them.
+const measuredPass = async (browser: Browser, pass: Pass) => {
+  const at = `${pass.colorScheme} ${String(pass.width)}`;
+
+  await browser.emulateMedia({ colorScheme: pass.colorScheme });
+  await browser.setViewport({ height: 900, width: pass.width });
+  await browser.mouse.move(pass.width - 10, 890);
+  await expect
+    .poll(async () => await menuOpacityOf(browser, 0), { timeout: 5000 })
+    .toBe("0");
+
+  const rest = await rowsNow(browser);
+  const [first, second] = rest.rows;
+
+  expect(rest.header, at).toBe(true);
+  expect(first?.height, at).toBe(50);
+  expect((second?.top ?? 0) - (first?.top ?? 0), at).toBe(50);
+  expect(first?.highlightLeft, at).toBe("8px");
+  expect(first?.highlightRight, at).toBe("8px");
+  // Edge to edge in the list, which runs the panel's width: no card.
+  expect(first?.left, at).toBe(first?.panelLeft);
+  expect(first?.width, at).toBe(first?.panelWidth);
+  // The ⋯ fades on the control fade.
+  expect(first?.menuTransition, at).toBe("0.15s");
+};
+
+// Each pass after the last, as one browser takes them.
+const measuredPasses = async (
+  browser: Browser,
+  passes: readonly Pass[]
+): Promise<void> => {
+  const [pass, ...rest] = passes;
+
+  if (pass === undefined) {
+    return;
+  }
+
+  await measuredPass(browser, pass);
+  await measuredPasses(browser, rest);
 };
 
 describe("the channels list", { serial: true }, () => {
@@ -111,15 +162,16 @@ describe("the channels list", { serial: true }, () => {
     expect(channelIds).toHaveLength(3);
   });
 
-  test("rows run the list's width, 50px apart with their highlight inset 8px, and their ⋯ shows under the pointer", async ({
+  test("rows run the list's width, 50px apart with their highlight inset 8px, at 1440 and 1024, light and dark, and their ⋯ shows under the pointer", async ({
     app,
     browser,
     screen,
   }) => {
-    await browser.setViewport({ height: 900, width: 1440 });
-    const list = screen.getByRole("list", "Connected accounts");
-    const rows = list.getByRole("listitem");
+    const rows = screen
+      .getByRole("list", "Connected accounts")
+      .getByRole("listitem");
 
+    await browser.setViewport({ height: 900, width: 1440 });
     await expect
       .poll(
         async () => {
@@ -131,23 +183,18 @@ describe("the channels list", { serial: true }, () => {
       )
       .toBe(3);
 
-    // The pointer rests away from the rows.
-    await browser.mouse.move(1430, 890);
-    await expect
-      .poll(async () => await menuOpacityOf(browser, 0), { timeout: 5000 })
-      .toBe("0");
+    await measuredPasses(browser, [
+      { colorScheme: "light", width: 1440 },
+      { colorScheme: "light", width: 1024 },
+      { colorScheme: "dark", width: 1440 },
+      { colorScheme: "dark", width: 1024 },
+    ]);
 
-    const rest = await rowsNow(browser);
-    const [first, second] = rest.rows;
+    await browser.emulateMedia({ colorScheme: "light" });
+    await browser.setViewport({ height: 900, width: 1440 });
 
-    expect(rest.header).toBe(true);
-    expect(first?.height).toBe(50);
-    expect((second?.top ?? 0) - (first?.top ?? 0)).toBe(50);
-    expect(first?.highlightLeft).toBe("8px");
-    expect(first?.highlightRight).toBe("8px");
-    // Edge to edge in the list, which runs the panel's width: no card.
-    expect(first?.left).toBe(first?.panelLeft);
-    expect(first?.width).toBe(first?.panelWidth);
+    const atRest = await rowsNow(browser);
+    const [first] = atRest.rows;
 
     // Under the pointer, the row's ⋯ fades in.
     await browser.mouse.move(
@@ -157,6 +204,14 @@ describe("the channels list", { serial: true }, () => {
     await expect
       .poll(async () => await menuOpacityOf(browser, 0), { timeout: 5000 })
       .toBe("1");
+
+    // Under reduced motion it shows at once.
+    await browser.emulateMedia({ reducedMotion: "reduce" });
+
+    const reduced = await rowsNow(browser);
+
+    expect(reduced.rows[0]?.menuTransition).toBe("0s");
+    await browser.emulateMedia({ reducedMotion: "no-preference" });
   });
 
   test("Rename from the ⋯ menu names the channel and gives focus back to the ⋯ button", async ({
@@ -167,12 +222,11 @@ describe("the channels list", { serial: true }, () => {
       .getByRole("listitem")
       .nth(0);
 
-    const more = row.getByRole("button", "More actions");
-
-    await more.tap();
+    await row.getByRole("button", moreFor(handles[0])).tap();
     await screen.getByRole("menuitem", "Rename").tap();
 
     const dialog = screen.getByRole("dialog");
+
     await expect(dialog).toBeVisible();
     await screen.getByLabel("Name in Peal").fill("Synthetic launch feed");
     await dialog.getByRole("button", "Save").tap();
@@ -181,10 +235,13 @@ describe("the channels list", { serial: true }, () => {
     await expect(row.getByText("Synthetic launch feed")).toBeVisible();
     // The handle moves to the sub-line, after the platform.
     await expect(row.getByText(`Mastodon · ${handles[0]}`)).toBeVisible();
-    await expect(more).toBeFocused();
+    // The ⋯ takes focus back, named by the new name now.
+    await expect(
+      row.getByRole("button", moreFor("Synthetic launch feed"))
+    ).toBeFocused();
   });
 
-  test("Turn off from the row's context menu (Shift+F10), then the Turn on pill", async ({
+  test("Turn off from the keyboard; the Turn on pill shows the ⋯ while focused, opens the row's context menu on Shift+F10, and gives focus to the ⋯ once pressed", async ({
     browser,
     screen,
   }) => {
@@ -193,35 +250,52 @@ describe("the channels list", { serial: true }, () => {
       .getByRole("listitem")
       .nth(1);
 
-    const more = row.getByRole("button", "More actions");
+    const more = row.getByRole("button", moreFor(handles[1]));
 
-    // Focus on the row's ⋯ shows it.
+    // Focus on the row's ⋯ shows it; from the keyboard its menu opens on
+    // its first item.
     await more.focus();
     await expect
       .poll(async () => await menuOpacityOf(browser, 1), { timeout: 5000 })
       .toBe("1");
+    await browser.keyboard.press("Enter");
 
-    // The row itself (its context menu's target) is the stop before its
-    // ⋯: Shift+Tab reaches it, and Shift+F10 opens the row's menu there.
-    await browser.keyboard.press("Shift+Tab");
-    await expect(
-      browser.locator('[data-slot="context-menu-trigger"]').nth(1)
-    ).toBeFocused();
-    await browser.keyboard.press("Shift+F10");
     const menu = screen.getByRole("menu");
+
     await expect(menu).toBeVisible();
     await menu.getByRole("menuitem", "Turn off").tap();
 
     await expect(row.getByText("Turned off")).toBeVisible();
+
     const turnOn = row.getByRole("button", `Turn on ${handles[1]}`);
+
     await expect(turnOn).toBeVisible();
 
+    // Focus on the pill shows the ⋯ too; the list item stays out of the
+    // tab order.
+    await turnOn.focus();
+    await expect
+      .poll(async () => await menuOpacityOf(browser, 1), { timeout: 5000 })
+      .toBe("1");
+    await expect(row).toHaveAttribute("tabindex", "-1");
+
+    // Shift+F10 on the pill opens the row's context menu; Escape gives
+    // focus back to the pill.
+    await browser.keyboard.press("Shift+F10");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", "Turn on")).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(turnOn).toBeFocused();
+
+    // The pill goes once the channel is on: focus is on the row's ⋯.
     await turnOn.tap();
     await expect(row.getByText("Connected")).toBeVisible();
     await expect(turnOn).toBeHidden();
+    await expect(more).toBeFocused();
   });
 
-  test("Disconnect from the ⋯ menu asks first, opening on Cancel; Escape gives focus back to ⋯, and confirming takes the row away", async ({
+  test("Disconnect from the ⋯ menu asks first, opening on Cancel; Escape gives focus back to ⋯, and once confirmed the row goes and focus moves to the row before", async ({
     browser,
     screen,
   }) => {
@@ -229,13 +303,17 @@ describe("the channels list", { serial: true }, () => {
       .getByRole("list", "Connected accounts")
       .getByRole("listitem");
 
-    const row = rows.nth(2);
-    const more = row.getByRole("button", "More actions");
+    const more = rows.nth(2).getByRole("button", moreFor(handles[2]));
 
+    // The last test left focus on the row above's ⋯, whose tooltip shows
+    // under it, over this row's ⋯: Escape closes it.
+    await browser.keyboard.press("Escape");
+    await expect(screen.getByRole("tooltip")).toBeHidden();
     await more.tap();
     await screen.getByRole("menuitem", "Disconnect").tap();
 
     const confirm = screen.getByRole("alertdialog");
+
     await expect(confirm).toBeVisible();
     await expect(confirm.getByRole("button", "Cancel")).toBeFocused();
 
@@ -250,6 +328,10 @@ describe("the channels list", { serial: true }, () => {
 
     await expect(rows).toHaveCount(2);
     await expect(screen.getByText(handles[2])).toBeHidden();
+    // It was the last row: the one before takes focus, on its ⋯.
+    await expect(
+      rows.nth(1).getByRole("button", moreFor(handles[1]))
+    ).toBeFocused();
   });
 
   test("Reconnect from the ⋯ menu opens the platform's sign-in for the account", async ({
@@ -262,7 +344,7 @@ describe("the channels list", { serial: true }, () => {
       .getByRole("listitem")
       .nth(0);
 
-    await row.getByRole("button", "More actions").tap();
+    await row.getByRole("button", moreFor("Synthetic launch feed")).tap();
     await screen.getByRole("menuitem", "Reconnect").tap();
 
     await expect(browser).toHaveURL(

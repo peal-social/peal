@@ -55,9 +55,10 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 ### Channels List (`/:ws/channels`)
 
-- The list has no cursor of its own (no `j`/`k`): Tab reaches each row in turn, first the row itself (its context menu's target), then a "Reconnect" or "Turn on" pill where the row needs one, then its `⋯` button ("More actions"), which shows while it has focus. Enter on a row does nothing.
-- The `⋯` button opens the row's menu (Reconnect, Rename, Turn off or Turn on, then Disconnect after a separator); from the keyboard it highlights the first item, as every dropdown menu does. A right-click on the row, or the Menu key or Shift+F10 with focus on the row, opens the same items as a context menu. A waiting channel's items are disabled, and it has no Reconnect.
-- Rename opens the rename dialog on its field and Disconnect its confirm on the safe answer ("Cancel"). When either closes, focus goes back to the row's `⋯` button (the dialog's `id` is its `finalFocusFor`); once a channel is disconnected its row goes.
+- The list has no cursor of its own (no `j`/`k`), and no row is a tab stop: Tab reaches each row's controls in turn, a "Reconnect" or "Turn on" pill where the row needs one, then its `⋯` button (named "More actions for" the channel), which shows while focus is anywhere in the row. Enter on a row does nothing.
+- The `⋯` button opens the row's menu (Reconnect, Rename, Turn off or Turn on, then Disconnect after a separator); from the keyboard it highlights the first item, as every dropdown menu does. A right-click on the row, or the Menu key or Shift+F10 on one of its pills, opens the same items as a context menu on the list item (out of the tab order, `tabindex="-1"`); Escape gives focus back to the element that had it. A waiting channel's items are disabled, and it has no Reconnect.
+- Rename opens the rename dialog on its field and Disconnect its confirm on the safe answer ("Cancel"). When either closes, focus goes back to the row's `⋯` button (the dialog's `id` is its `finalFocusFor`). Once a channel is disconnected its row goes and focus moves to the next row's `⋯` (the one before, when it was the last row drawn, in the groups' order when grouped), or to "New channel" when no row is left.
+- "Turn on" on a row goes once the channel is on, so pressing it moves focus to the row's `⋯` with the command.
 
 ### Post Page (`/:ws/posts/:postId`)
 

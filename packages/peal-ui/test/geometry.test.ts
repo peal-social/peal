@@ -478,18 +478,35 @@ describe("workspace geometry and motion tokens", () => {
     expect(row).toContain('[data-slot="data-row-menu"]');
     expect(row).toContain("transition: opacity var(--speed-control-fade) var(--ease-control);");
 
-    for (const name of [
-      `h-${step(rowButton.height)}`,
-      `gap-${step(rowButton.gap)}`,
-      `px-${step(rowButton.paddingEnd)}`,
-      `has-[>svg:first-child]:pl-${step(rowButton.paddingStart)}`,
-    ]) {
-      expect(has(primitives, name), name).toBe(true);
-    }
+    // The 2xs size's whole class list, from the tokens: height, gap, pill,
+    // padding (less before the icon), mini text at 500 and the icon's size.
+    expect(primitives).toContain(
+      `"2xs":\n    "h-${step(rowButton.height)} gap-${step(rowButton.gap)} rounded-full px-${step(rowButton.paddingEnd)} text-ui-xs font-medium has-[>svg:first-child]:pl-${step(rowButton.paddingStart)} [&_svg:not([class*='size-'])]:size-${step(rowButton.icon)}"`,
+    );
+    // An entity row's height and padding, and its column header's, as one
+    // class list each; the picture is the 24px avatar, as wide as the slot.
+    expect(dataList).toContain(
+      `"h-${step(entityRow.height)} pr-${step(entityRow.paddingEnd)} pl-${step(entityRow.paddingStart)}"`,
+    );
+    expect(dataList).toContain(
+      `h-${step(entityRow.columnHeaderHeight)} shrink-0 items-center gap-${step(dataListPx.gap)} pr-${step(entityRow.paddingEnd)} pl-${step(entityRow.paddingStart)}`,
+    );
+    expect(avatarPx.sm).toBe(entityRow.leadingSlot);
+
+    // On coarse pointers the row menu always shows, and the column header
+    // keeps it as much room as its 44px button.
+    expect(row).toMatch(
+      /@media \(pointer: coarse\) \{\s*& \[data-slot="data-row-menu"\] \{\s*opacity: 1;/u,
+    );
+    expect(globalsCss).toMatch(
+      /@media \(pointer: coarse\) \{\s*\[data-slot="data-column-menu"\] \{\s*min-width: 2\.75rem;/u,
+    );
+    expect(globalsCss).toContain('[data-slot="icon-menu-trigger"],');
 
     expect(designDoc).toContain(
-      `\`${entityRow.height}px\` tall and edge to edge, padding \`0 ${entityRow.paddingEnd}px 0 ${entityRow.paddingStart}px\`, two lines: in a \`${entityRow.leadingSlot}px\` leading slot the entity's \`${entityRow.leadingIcon}px\` icon centred`,
+      `\`${entityRow.height}px\` tall and edge to edge, padding \`0 ${entityRow.paddingEnd}px 0 ${entityRow.paddingStart}px\`, two lines: in a \`${entityRow.leadingSlot}px\` leading slot the entity's picture, a \`${avatarPx.sm}px\` avatar`,
     );
+    expect(designDoc).toContain(`its \`${entityRow.leadingIcon}px\` icon centred in its place`);
     expect(designDoc).toContain(
       `a status column \`${entityRow.statusColumnCh}ch\` wide in \`mini\``,
     );
