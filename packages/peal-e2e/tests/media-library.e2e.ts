@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { describe, test } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
+import { Schema } from "effect";
 
 import { emailedLink } from "./support/mailpit.ts";
 import { seedImage, seedVideo } from "./support/media.ts";
@@ -106,5 +107,76 @@ describe("a member's media library", { serial: true }, () => {
     await main.getByRole("button", "Clear the search").tap();
 
     await expect(main.getByText("3 files shown.")).toBeVisible();
+  });
+
+  // DESIGN.md, Form controls (File drop): files dragged over the drop zone
+  // turn its border --brand and its fill --brand-tint.
+  test("the drop zone takes the brand colours while files are dragged over it", async ({
+    browser,
+    screen,
+  }) => {
+    const main = screen.getByRole("main");
+
+    await main.getByRole("button", "Upload media").tap();
+    await expect(browser.locator('[data-slot="file-drop"]')).toBeVisible();
+
+    const Looks = Schema.Struct({
+      background: Schema.String,
+      border: Schema.String,
+      brand: Schema.String,
+      tint: Schema.String,
+    });
+
+    const looksNow = async (drag: "enter" | "leave" | null) =>
+      Schema.decodeUnknownSync(Looks)(
+        await browser.evaluate(`(() => {
+          const zone = document.querySelector('[data-slot="file-drop"]');
+          const drag = ${JSON.stringify(drag)};
+          if (drag !== null) {
+            const data = new DataTransfer();
+            data.items.add(new File(["synthetic"], "synthetic.png", { type: "image/png" }));
+            zone.dispatchEvent(new DragEvent("drag" + drag, { bubbles: true, cancelable: true, dataTransfer: data }));
+          }
+          const probe = document.createElement("div");
+          probe.style.color = "var(--brand)";
+          probe.style.backgroundColor = "var(--brand-tint)";
+          document.body.append(probe);
+          const probed = getComputedStyle(probe);
+          const looks = {
+            brand: probed.color,
+            tint: probed.backgroundColor,
+          };
+          probe.remove();
+          const style = getComputedStyle(zone);
+          return { ...looks, background: style.backgroundColor, border: style.borderTopColor };
+        })()`)
+      );
+
+    const rest = await looksNow(null);
+    expect(rest.border).not.toBe(rest.brand);
+
+    await looksNow("enter");
+    await expect(browser.locator('[data-slot="file-drop"]')).toHaveAttribute(
+      "data-drag-over",
+      ""
+    );
+    // The colours fade in: read them once the transition has ended.
+    await expect
+      .poll(async () => {
+        const looks = await looksNow(null);
+
+        return looks.border === looks.brand && looks.background === looks.tint;
+      })
+      .toBe(true);
+
+    await looksNow("leave");
+    await expect
+      .poll(
+        async () =>
+          await browser.evaluate(
+            "document.querySelector('[data-slot=file-drop]').hasAttribute('data-drag-over')"
+          )
+      )
+      .toBe(false);
   });
 });

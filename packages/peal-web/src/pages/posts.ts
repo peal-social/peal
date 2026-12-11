@@ -226,6 +226,7 @@ const CalendarFilterSchema = Schema.Struct({
 const PostsGroupBySchema = Schema.Literals(["status", "none"]);
 
 export const PostsListMsg = UiSchema.TaggedEnum({
+  BlurredRow: { postId: Schema.String },
   BulkItemSettled: {
     kind: BulkActionKind,
     ok: Schema.Boolean,
@@ -268,6 +269,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
     keys: Schema.Array(Schema.String),
   },
   FollowedAddress: { outcome: Schema.String, status: Schema.String, tab: Schema.String },
+  FocusedRow: { postId: Schema.String },
   HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
   MovedCursor: {
@@ -298,7 +300,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   ToggledPostSelected: { keys: Schema.Array(Schema.String), postId: Schema.String },
 });
 
-const retryPostsListCmd = Command.make("PostsPage/RetryList", {}, () =>
+export const retryPostsListCmd = Command.make("PostsPage/RetryList", {}, () =>
   PublishingUI.List.invalidate(),
 );
 
@@ -640,6 +642,14 @@ const focusPostRow = (key: string | null) =>
         ),
       ];
 
+// The row next to `key` in the order shown: the one after it, else the one
+// before, else none.
+const neighbourOf = (keys: readonly string[], key: string): string | null => {
+  const at = keys.indexOf(key);
+
+  return at === -1 ? null : (keys[at + 1] ?? keys[at - 1] ?? null);
+};
+
 export const PostsPage = Html.component({
   message: PostsListMsg,
   model: Schema.Struct({
@@ -663,6 +673,12 @@ export const PostsPage = Html.component({
     contextMenuPostId: Schema.NullOr(Schema.String),
     displayPopoverOpen: Schema.Boolean,
     filterPopoverOpen: Schema.Boolean,
+    // The row a discard from its row menu gives focus to once the post is
+    // gone: the next row shown, or the one before.
+    focusAfterDiscard: Schema.NullOr(Schema.String),
+    // The row keyboard focus is in, kept as the list's tab stop while the
+    // pointer makes another row active.
+    focusedPostId: Schema.NullOr(Schema.String),
     groupBy: PostsGroupBySchema,
     inspectedPostId: Schema.NullOr(Schema.String),
     layout: Schema.Literals(["calendar", "list"]),
@@ -785,6 +801,8 @@ export const PostsPage = Html.component({
     contextMenuPostId: null,
     displayPopoverOpen: false,
     filterPopoverOpen: false,
+    focusAfterDiscard: null,
+    focusedPostId: null,
     modality: initialModality,
   }),
 }).make({
@@ -815,6 +833,8 @@ export const PostsPage = Html.component({
       contextMenuPostId: null,
       displayPopoverOpen: false,
       filterPopoverOpen: false,
+      focusAfterDiscard: null,
+      focusedPostId: null,
       groupBy: normalizeInitialGroupBy($.props.initialGroupBy),
       inspectedPostId: null,
       layout: $.props.initialLayout,
@@ -985,6 +1005,9 @@ export const PostsPage = Html.component({
       : [followAddress, HtmlSubscription.keySequences(bindings, { preventDefault: true })];
   },
   update: {
+    // Focus left the row (not for a control inside it).
+    BlurredRow: ($, { postId }) =>
+      $.model.focusedPostId === postId ? $.evolve({ focusedPostId: null }) : $.model,
     BulkItemSettled: ($, { kind, ok }) => {
       const done = $.model.bulkDone + (ok ? 1 : 0);
       const failed = $.model.bulkFailed + (ok ? 0 : 1);
@@ -1008,15 +1031,25 @@ export const PostsPage = Html.component({
               ? tr.t("Posts.Selection.done.cancelled", { count: done })
               : tr.t("Posts.Composer.discarded");
 
+      // A post discarded from its row menu takes its row away, and focus
+      // with it: it moves to the row next to it (INTERACTIONS.md, Posts
+      // List).
+      const focusAfter =
+        kind === "delete" && done > 0 && $.model.confirmFromRow !== null
+          ? $.model.focusAfterDiscard
+          : null;
+
       return $.evolve({
         bulkBusy: false,
         bulkConfirm: null,
         bulkDone: 0,
         bulkFailed: 0,
         bulkPending: 0,
+        focusAfterDiscard: null,
         inspectedPostId: null,
-        selection: initialListSelection,
+        selection: { ...initialListSelection, activeKey: focusAfter },
       }).run(
+        ...focusPostRow(focusAfter),
         retryPostsListCmd.make().pipe(Command.asNoop),
         ShowToastCommand.make({
           id: `posts-bulk-${kind}-${String(done)}-${String(failed)}`,
@@ -1270,6 +1303,7 @@ export const PostsPage = Html.component({
           bulkConfirm: { ids: [postId], kind: "delete" as const },
           confirmFromRow: postId,
           contextMenuPostId: null,
+          focusAfterDiscard: neighbourOf(keys, postId),
         });
       }
 
@@ -1291,6 +1325,15 @@ export const PostsPage = Html.component({
             selection: initialListSelection,
             statusFilter: status,
             tab,
+          }),
+    // Tab, or a click, put focus in a row: it becomes the active row, so it
+    // draws the cursor's ring and `x` and `o` act on it.
+    FocusedRow: ($, { postId }) =>
+      $.model.contextMenuPostId !== null || $.model.selection.activeKey === postId
+        ? $.evolve({ focusedPostId: postId })
+        : $.evolve({
+            focusedPostId: postId,
+            selection: (sel) => ({ ...sel, activeKey: postId }),
           }),
     HoveredRow: ($, { postId }) =>
       $.model.contextMenuPostId !== null ||
@@ -1912,6 +1955,16 @@ export const PostsPage = Html.component({
           const items = filterVisiblePosts(value.items, model, postDisplayTitle);
           const grouped = groupPostsForList(items);
           const visibleKeys = orderedListKeysOf(items, model.groupBy, model.collapsedGroups);
+          // The list's one tab stop: the row focus is in, so the pointer
+          // making another row active never moves it from under focus; else
+          // the active row; else the first row shown.
+          const shownKey = (key: string | null) =>
+            key !== null && visibleKeys.includes(key) ? key : null;
+          const tabStopKey =
+            shownKey(model.focusedPostId) ??
+            shownKey(model.selection.activeKey) ??
+            visibleKeys[0] ??
+            null;
 
           if (model.layout === "calendar") {
             const todayKey = Option.getOrElse(
@@ -2068,6 +2121,10 @@ export const PostsPage = Html.component({
             ];
             const timeLabel = formatPostTime(post.scheduledAt ?? post.createdAt, h.props.locale);
             const bulkStatus = toBulkPostStatus(post.status);
+            const active = model.selection.activeKey === post.postId;
+            // The list's one tab stop: the active row, or the first row
+            // shown while none is.
+            const tabStop = post.postId === tabStopKey;
             // The post's own actions are the ones its page's ⋯ menu offers
             // (pages/posts/post-actions.ts), after the row's Open and Select.
             const rowMenuItems: MenuItemEntry[] = [
@@ -2099,55 +2156,66 @@ export const PostsPage = Html.component({
                   postId: post.postId,
                 }),
               open: model.contextMenuPostId === post.postId,
-              target: uiDataRow(h, {
-                active: model.selection.activeKey === post.postId,
-                current: model.inspectedPostId === post.postId,
-                identifier: shortPostCode(post.postId),
-                leading:
-                  platforms.length > 0
-                    ? h.span
-                        .class("inline-flex shrink-0 items-center gap-1")
-                        .children(
-                          ...platforms
-                            .slice(0, 3)
-                            .map((platform) => platformMark(h, platform, "size-3.5 shrink-0")),
-                        )
-                    : undefined,
-                onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
-                onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
-                onToggleSelect: PostsListMsg.ToggledPostSelected({
-                  keys: visibleKeys,
-                  postId: post.postId,
+              // The option itself is the menu's target: no element sits
+              // between the listbox and it, and it keeps the list's one
+              // roving tab stop (INTERACTIONS.md, Posts List).
+              row: (trigger) =>
+                uiDataRow(h, {
+                  active,
+                  current: model.inspectedPostId === post.postId,
+                  identifier: shortPostCode(post.postId),
+                  leading:
+                    platforms.length > 0
+                      ? h.span
+                          .class("inline-flex shrink-0 items-center gap-1")
+                          .children(
+                            ...platforms
+                              .slice(0, 3)
+                              .map((platform) => platformMark(h, platform, "size-3.5 shrink-0")),
+                          )
+                      : undefined,
+                  onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
+                  onFocusIn: PostsListMsg.FocusedRow({ postId: post.postId }),
+                  onFocusOut: PostsListMsg.BlurredRow({ postId: post.postId }),
+                  onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
+                  onToggleSelect: PostsListMsg.ToggledPostSelected({
+                    keys: visibleKeys,
+                    postId: post.postId,
+                  }),
+                  ref: PostRow.at(post.postId),
+                  rowKey: post.postId,
+                  selectable: true,
+                  selected: model.selection.selectedKeys.includes(post.postId),
+                  tabStop,
+                  timestamp: timeLabel,
+                  title: postDisplayTitle(post),
+                  tone: postStatusTone(post.status, post.result),
+                  trigger,
+                  trailing: [
+                    post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
+                    post.result !== null &&
+                      post.result !== "published" &&
+                      uiBadge(
+                        h,
+                        localizedPostStatus(tr, post.status, post.result),
+                        post.result === "failed"
+                          ? "destructive"
+                          : post.result === "unconfirmed"
+                            ? "unconfirmed"
+                            : "warning",
+                      ),
+                    h.a
+                      .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
+                      .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
+                      // Only the tab stop row's link is a tab stop, as its
+                      // checkbox: the others are reached through their row.
+                      .attr("tabindex", tabStop ? undefined : "-1")
+                      .class(
+                        "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
+                      )
+                      .children(icon(h, ExternalLink, "size-3")),
+                  ],
                 }),
-                ref: PostRow.at(post.postId),
-                rowKey: post.postId,
-                selectable: true,
-                selected: model.selection.selectedKeys.includes(post.postId),
-                timestamp: timeLabel,
-                title: postDisplayTitle(post),
-                tone: postStatusTone(post.status, post.result),
-                trailing: [
-                  post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
-                  post.result !== null &&
-                    post.result !== "published" &&
-                    uiBadge(
-                      h,
-                      localizedPostStatus(tr, post.status, post.result),
-                      post.result === "failed"
-                        ? "destructive"
-                        : post.result === "unconfirmed"
-                          ? "unconfirmed"
-                          : "warning",
-                    ),
-                  h.a
-                    .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
-                    .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
-                    .class(
-                      "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
-                    )
-                    .children(icon(h, ExternalLink, "size-3")),
-                ],
-              }),
             });
           };
 

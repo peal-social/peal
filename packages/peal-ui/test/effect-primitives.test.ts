@@ -26,6 +26,7 @@ import {
 import {
   uiButton,
   uiCheckbox,
+  uiFileDrop,
   uiForm,
   uiInput,
   uiRadioGroup,
@@ -1190,6 +1191,181 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const RowMenuMsg = UiSchema.TaggedEnum({
+    Closed: {},
+    Focused: { key: Schema.String },
+    Opened: { key: Schema.String },
+    Picked: { key: Schema.String, value: Schema.String },
+  });
+
+  const rowMenuRows = [
+    { key: "launch", title: "Launch thread" },
+    { key: "holiday", title: "Holiday hours" },
+    { key: "recap", title: "Weekly recap" },
+  ] as const;
+
+  // A listbox whose rows each open a context menu, as the Posts list's do:
+  // the option itself is the menu's target (`uiContextMenu`'s `row`).
+  const RowMenuDemo = Html.component({
+    message: RowMenuMsg,
+    model: Schema.Struct({
+      active: Schema.NullOr(Schema.String),
+      open: Schema.NullOr(Schema.String),
+      picked: Schema.String,
+    }),
+    name: "RowMenuDemo",
+  }).make({
+    init: () => ({ active: null, open: null, picked: "none" }),
+    update: {
+      Closed: ($) => $.evolve({ open: null }),
+      Focused: ($, { key }) => $.evolve({ active: key }),
+      Opened: ($, { key }) => $.evolve({ open: key }),
+      Picked: ($, { key, value }) => $.evolve({ open: null, picked: `${key}:${value}` }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.p.attr("data-testid", "row-menu-picked").children(model.picked),
+        uiDataList(h, {
+          ariaLabel: "Posts",
+          children: rowMenuRows.map((row) =>
+            uiContextMenu(h, {
+              items: [{ label: "Open the post", value: "open" }],
+              key: `row-ctx-${row.key}`,
+              onClose: () => RowMenuMsg.Closed(),
+              onOpen: () => RowMenuMsg.Opened({ key: row.key }),
+              onSelect: (value) => RowMenuMsg.Picked({ key: row.key, value }),
+              open: model.open === row.key,
+              row: (trigger) =>
+                uiDataRow(h, {
+                  active: model.active === row.key,
+                  onFocusIn: RowMenuMsg.Focused({ key: row.key }),
+                  rowKey: row.key,
+                  selectable: true,
+                  tabStop: row.key === (model.active ?? rowMenuRows[0].key),
+                  title: row.title,
+                  trigger,
+                }),
+            }),
+          ),
+          multiselectable: true,
+        }),
+      ),
+  });
+
+  it.effect(
+    "uiContextMenu on a listbox's rows: the options are the menu's targets, with no unnamed tab stop between them and the list",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(RowMenuDemo, {});
+        const list = HtmlLocator.role("listbox", { name: "Posts" });
+        const options = Locator.inside(list, HtmlLocator.role("option"));
+        const holiday = HtmlLocator.role("option", { name: /Holiday hours/u });
+        // WCAG 4.1.2 and axe's aria-required-children: a focusable element
+        // with no role and no name inside the listbox.
+        const unnamedFocusable = Locator.inside(
+          list,
+          Locator.and(
+            Locator.tag("div"),
+            Locator.attr("tabindex"),
+            Locator.not(Locator.attr("role")),
+          ),
+        );
+        const tabStops = Locator.and(options, Locator.attr("tabindex", "0"));
+
+        yield* play.expect(options).toHaveCount(3);
+        yield* play.expect(unnamedFocusable).toBeAbsent();
+        // One way in by Tab: the first row while none is active.
+        yield* play.expect(tabStops).toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("option", { name: /Launch thread/u }))
+          .toHaveAttribute("tabindex", "0");
+
+        // Focus in a row makes it the active row and the tab stop.
+        yield* play.fire(holiday, "focusin");
+        yield* play.expect(holiday).toHaveAttribute("data-active", "true");
+        yield* play.expect(holiday).toHaveAttribute("tabindex", "0");
+        yield* play.expect(tabStops).toHaveCount(1);
+
+        // The Menu key on the row itself opens its menu.
+        yield* play.keydown(holiday, "ContextMenu");
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Open the post" }));
+        yield* play.expect(Locator.testId("row-menu-picked")).toHaveText("holiday:open");
+
+        // A right click on another row opens that row's menu.
+        yield* play.fire(HtmlLocator.role("option", { name: /Weekly recap/u }), "contextmenu", {
+          x: 10,
+          y: 10,
+        });
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Open the post" }));
+        yield* play.expect(Locator.testId("row-menu-picked")).toHaveText("recap:open");
+        yield* play.expect(unnamedFocusable).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const FileDropMsg = UiSchema.TaggedEnum({
+    Picked: {},
+    ToggledDisabled: {},
+  });
+
+  const FileDropDemo = Html.component({
+    message: FileDropMsg,
+    model: Schema.Struct({ disabled: Schema.Boolean }),
+    name: "FileDropDemo",
+  }).make({
+    init: () => ({ disabled: false }),
+    update: {
+      Picked: ($) => $.model,
+      ToggledDisabled: ($) => $.evolve({ disabled: !$.model.disabled }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.button
+          .attr("type", "button")
+          .on("click", () => FileDropMsg.ToggledDisabled())
+          .children("Toggle"),
+        uiFileDrop(h, {
+          disabled: model.disabled,
+          key: "demo-file-drop",
+          label: "Choose files",
+          onPick: () => FileDropMsg.Picked(),
+        }),
+      ),
+  });
+
+  // DESIGN.md, Form controls (File drop): the zone draws its drag and
+  // disabled states from the attributes the kit sets on it, so every state
+  // its look keys on must be one the kit sets.
+  it.effect("uiFileDrop styles only the states the kit marks on it, and marks a drag over it", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(FileDropDemo, {});
+      const zone = Locator.attr("data-slot", "file-drop");
+      const marked = new Set<string>();
+      const zoneAttrs = (): Readonly<Record<string, string | undefined>> =>
+        play.root.get(zone).attrs ?? {};
+      const markedNow = () => {
+        for (const name of Object.keys(zoneAttrs())) marked.add(name);
+      };
+
+      yield* play.expect(Locator.and(zone, Locator.attr("data-drag-over"))).toBeAbsent();
+      yield* play.fire(zone, "dragenter");
+      yield* play.expect(Locator.and(zone, Locator.attr("data-drag-over"))).toExist();
+      markedNow();
+      yield* play.fire(zone, "dragleave");
+      yield* play.expect(Locator.and(zone, Locator.attr("data-drag-over"))).toBeAbsent();
+
+      yield* play.click(HtmlLocator.role("button", { name: "Toggle" }));
+      yield* play.expect(Locator.and(zone, Locator.attr("data-disabled"))).toExist();
+      markedNow();
+
+      const styled = [...(zoneAttrs()["class"] ?? "").matchAll(/data-\[([a-z-]+)\]:/gu)].map(
+        (match) => `data-${match[1] ?? ""}`,
+      );
+
+      expect(styled.length).toBeGreaterThan(0);
+      for (const name of styled) expect(marked).toContain(name);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const RowAriaMsg = UiSchema.TaggedEnum({
     ToggleSelect: {},
   });
@@ -1235,6 +1411,72 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         yield* play.click(checkbox);
         yield* play.expect(row).toHaveAttribute("aria-selected", "true");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  const LinkRowsMsg = UiSchema.TaggedEnum({ Focused: { key: Schema.String } });
+
+  const linkRows = [
+    { key: "launch", title: "Launch thread" },
+    { key: "holiday", title: "Holiday hours" },
+  ] as const;
+
+  // Link rows (the inbox's): each its own tab stop, or, given `tabStop`,
+  // one roving tab stop with the list's keyboard model.
+  const LinkRowsDemo = Html.component({
+    message: LinkRowsMsg,
+    model: Schema.Struct({ focused: Schema.NullOr(Schema.String) }),
+    name: "LinkRowsDemo",
+  }).make({
+    init: () => ({ focused: null }),
+    update: { Focused: ($, { key }) => $.evolve({ focused: key }) },
+    view: (h, model) =>
+      h.div.children(
+        h.ul
+          .attr("aria-label", "Own stops")
+          .children(
+            ...linkRows.map((row) =>
+              h.li.children(
+                uiDataRow(h, { href: `/own/${row.key}`, rowKey: row.key, title: row.title }),
+              ),
+            ),
+          ),
+        h.ul.attr("aria-label", "One stop").children(
+          ...linkRows.map((row) =>
+            h.li.children(
+              uiDataRow(h, {
+                href: `/one/${row.key}`,
+                onFocusIn: LinkRowsMsg.Focused({ key: row.key }),
+                rowKey: row.key,
+                tabStop: row.key === (model.focused ?? linkRows[0].key),
+                title: row.title,
+              }),
+            ),
+          ),
+        ),
+      ),
+  });
+
+  it.effect("uiDataRow link rows are their own tab stops, or one roving stop given tabStop", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(LinkRowsDemo, {});
+      const own = HtmlLocator.role("list", { name: "Own stops" });
+      const one = HtmlLocator.role("list", { name: "One stop" });
+      const ownLinks = Locator.inside(own, HtmlLocator.role("link"));
+      const oneStops = Locator.inside(
+        one,
+        Locator.and(HtmlLocator.role("link"), Locator.attr("tabindex", "0")),
+      );
+      const oneHoliday = Locator.inside(one, HtmlLocator.role("link", { name: /Holiday hours/u }));
+
+      yield* play.expect(ownLinks).toHaveCount(2);
+      yield* play.expect(Locator.and(ownLinks, Locator.attr("tabindex"))).toBeAbsent();
+      yield* play.expect(oneStops).toHaveCount(1);
+      yield* play.expect(oneHoliday).toHaveAttribute("tabindex", "-1");
+
+      yield* play.fire(oneHoliday, "focusin");
+      yield* play.expect(oneHoliday).toHaveAttribute("tabindex", "0");
+      yield* play.expect(oneStops).toHaveCount(1);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
   const GroupHeaderMsg = UiSchema.TaggedEnum({

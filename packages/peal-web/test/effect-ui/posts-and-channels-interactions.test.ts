@@ -10,11 +10,12 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { IconPopover, IconPopoverEvents } from "peal-ui/effect/overlays/icon-popover";
-import { SocialAccountsUI } from "#api/domain-ui.ts";
+import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { ShowToastCommand } from "#app-context.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ChannelsPage, loadConnectablesCmd, NewChannelPage } from "#pages/channels.ts";
-import { PostsListMsg, PostsPage } from "#pages/posts.ts";
+import { PostsListMsg, PostsPage, retryPostsListCmd } from "#pages/posts.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 
 const atIndex = (locator: Locator.Locator, index: number): Locator.Locator =>
@@ -408,6 +409,134 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
           .expect(row2)
           .toHaveAttributes({ "data-active": "false" });
       }),
+  );
+});
+
+describe("PostsPage list in the accessibility tree", () => {
+  it.effect(
+    "owns only options, one of them the list's tab stop, and focus in a row makes it the active row",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const list = HtmlLocator.role("listbox");
+        const rows = HtmlLocator.role("option");
+        const row0 = atIndex(rows, 0);
+        const row2 = atIndex(rows, 2);
+        const tabStops = Locator.and(rows, Locator.attr("tabindex", "0"));
+        // A focusable element with no role and no name between the listbox
+        // and its options (the row menu's target once was one).
+        const unnamedFocusable = Locator.inside(
+          list,
+          Locator.and(
+            Locator.tag("div"),
+            Locator.attr("tabindex"),
+            Locator.not(Locator.attr("role")),
+          ),
+        );
+        // A link reached by Tab: the posts' links but the tab stop row's
+        // are out of the tab order.
+        const tabbableLinks = Locator.inside(
+          list,
+          Locator.and(Locator.tag("a"), Locator.not(Locator.attr("tabindex", "-1"))),
+        );
+
+        // No row is active yet: the first is the tab stop.
+        scene
+          .expect(unnamedFocusable)
+          .toBeAbsent()
+          .expect(tabStops)
+          .toHaveCount(1)
+          .expect(row0)
+          .toHaveAttributes({ "data-active": "false", tabindex: "0" })
+          .expect(tabbableLinks)
+          .toHaveCount(1);
+
+        // Tab or a click puts focus in a row: it becomes the active row and
+        // the tab stop.
+        scene
+          .fire(row2, "focusin")
+          .expect(row2)
+          .toHaveAttributes({ "data-active": "true", tabindex: "0" })
+          .expect(row0)
+          .toHaveAttribute("tabindex", "-1")
+          .expect(tabStops)
+          .toHaveCount(1)
+          .expect(unnamedFocusable)
+          .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "keeps the tab stop on the row focus is in while the pointer makes another active",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const rows = HtmlLocator.role("option");
+        const row0 = atIndex(rows, 0);
+        const row2 = atIndex(rows, 2);
+        const checkboxOf = (row: Locator.Locator) =>
+          Locator.inside(row, HtmlLocator.role("checkbox"));
+
+        // Focus in the first row, the pointer on the third: the third is
+        // active, but Tab still goes from the focused row to its checkbox.
+        scene
+          .fire(row0, "focusin")
+          .fire(row2, "pointerenter")
+          .expect(row2)
+          .toHaveAttribute("data-active", "true")
+          .expect(row0)
+          .toHaveAttribute("tabindex", "0")
+          .expect(checkboxOf(row0))
+          .toHaveAttribute("tabindex", "0")
+          .expect(row2)
+          .toHaveAttribute("tabindex", "-1")
+          .expect(checkboxOf(row2))
+          .toHaveAttribute("tabindex", "-1");
+
+        // Focus leaves the list: the tab stop follows the active row again.
+        scene
+          .fire(row0, "focusout", { within: false })
+          .expect(row2)
+          .toHaveAttribute("tabindex", "0")
+          .expect(row0)
+          .toHaveAttribute("tabindex", "-1");
+      }),
+  );
+
+  it.effect("gives focus to the row next to a draft discarded from its row menu", () =>
+    Effect.gen(function* () {
+      const scene = yield* loadPostsScene();
+      const rows = HtmlLocator.role("option");
+      // Shown as approval, scheduled, then the draft: the draft is last, so
+      // the row before it takes focus.
+      const scheduledRow = atIndex(rows, 1);
+
+      scene
+        .childEmit(Menu, `post-ctx-${postDraftId}`, MenuEvents.Picked({ value: "delete" }))
+        .expect(HtmlLocator.role("alertdialog"))
+        .toExist()
+        .click(
+          Locator.inside(
+            HtmlLocator.role("alertdialog"),
+            HtmlLocator.role("button", { name: "Discard the draft" }),
+          ),
+        )
+        .expectHas(PublishingUI.DeletePost)
+        .resolve(PublishingUI.DeletePost, {} as never)
+        // Focus moves to that row as the list reads the posts again.
+        .expectExact(
+          HtmlCommand.Focus,
+          HtmlCommand.ScrollIntoView,
+          retryPostsListCmd,
+          ShowToastCommand,
+        )
+        .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
+        .resolve(retryPostsListCmd, undefined as never)
+        .resolve(ShowToastCommand, undefined as never)
+        .expect(scheduledRow)
+        .toHaveAttributes({ "data-active": "true", tabindex: "0" });
+    }),
   );
 });
 
