@@ -177,16 +177,17 @@ export const orderedChannels = (
   },
 ): readonly Channel[] => {
   const collator = new Intl.Collator(words.locale, { sensitivity: "base" });
-  const joined = new Map(channels.map((channel, index) => [channel.id, index]));
   const compareSign = (delta: number): -1 | 0 | 1 => (delta < 0 ? -1 : delta > 0 ? 1 : 0);
 
-  // When each was let in, those still waiting last; then as the list came.
+  // When each was let in, those still waiting last; then by id, so rows let
+  // in at the same moment keep one order from load to load, whatever order
+  // the list came in.
   const byAdded: Order.Order<Channel> = Order.combine(
     Order.mapInput(
       Order.Number,
       (channel: Channel) => channel.connectedAt ?? Number.MAX_SAFE_INTEGER,
     ),
-    Order.mapInput(Order.Number, (channel: Channel) => joined.get(channel.id) ?? 0),
+    Order.mapInput(Order.String, (channel: Channel) => channel.id),
   );
 
   const by: Readonly<Record<ChannelOrder, Order.Order<Channel>>> = {

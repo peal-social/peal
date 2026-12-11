@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  analyticsWidgetPx,
   avatarPx,
   bottomBarPx,
   breakpointsPx,
@@ -130,7 +131,7 @@ describe("workspace geometry and motion tokens", () => {
   it("keeps Home's column and breakpoint in lockstep with tokens.css, globals.css and DESIGN.md", () => {
     const section = designDoc.slice(
       designDoc.indexOf("### Home"),
-      designDoc.indexOf("### Workspace Geometry"),
+      designDoc.indexOf("### Analytics widgets"),
     );
 
     for (const [name, value] of [
@@ -154,6 +155,50 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(`\`${homePagePx.sectionGap}px\` apart (as in settings)`);
     expect(homePagePx.sectionGap).toBe(settingsPx.groupGap);
     expect(homePagePx.titleHeight).toBe(settingsPx.titleHeight);
+  });
+
+  it("keeps an analytics widget's card, header and breakpoint in lockstep with globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Analytics widgets"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    expect(globalsCss).toContain(
+      `@custom-variant widget-wide (@container analytics-widget (width >= ${analyticsWidgetPx.wideFrom}px));`,
+    );
+    expect(section).toContain(`(width >= ${analyticsWidgetPx.wideFrom}px)`);
+    // The card is the measured catalog card: card corners, the settings card's surface.
+    expect(utilityBlock("rounded-card")).toContain(
+      `border-radius: ${analyticsWidgetPx.cardRadius / 16}rem;`,
+    );
+    expect(section).toContain(`\`rounded-card\` (\`${analyticsWidgetPx.cardRadius}px\`)`);
+    expect(section).toContain("`--shadow-settings-card`");
+    expect(section).toContain(`padding \`${analyticsWidgetPx.cardPadding}px\``);
+    expect(section).toContain(`\`${analyticsWidgetPx.gridGap}px\` apart`);
+    // The header is one toolbar line: its selects and the ⋯ are toolbar controls.
+    expect(analyticsWidgetPx.headerHeight).toBe(controlHeightsPx.toolbar);
+    expect(section).toContain(`one \`${analyticsWidgetPx.headerHeight}px\` line`);
+    expect(section).toContain(`up to \`${analyticsWidgetPx.selectMaxWidth}px\``);
+    // From the breakpoint up, the line holds the title, two selects at their
+    // widest and the ⋯ (a toolbar icon button), each gap included, and still
+    // leaves the title its minimum.
+    const line =
+      analyticsWidgetPx.titleMinWidth +
+      analyticsWidgetPx.titleGap +
+      2 * analyticsWidgetPx.selectMaxWidth +
+      analyticsWidgetPx.controlGap +
+      analyticsWidgetPx.controlGap +
+      controlHeightsPx.toolbar;
+    expect(analyticsWidgetPx.wideFrom - 2 * analyticsWidgetPx.cardPadding).toBeGreaterThanOrEqual(
+      line,
+    );
+    expect(section).toContain(`at least \`${analyticsWidgetPx.titleMinWidth}px\``);
+    // Narrower, the selects' line sits under the range line, a range gap plus
+    // the space above the selects.
+    expect(analyticsWidgetPx.narrowControlsGap).toBeGreaterThan(analyticsWidgetPx.rangeGap);
+    expect(section).toContain(
+      `\`${analyticsWidgetPx.narrowControlsGap}px\` under the range line (\`analyticsWidgetPx.narrowControlsGap\`)`,
+    );
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {
@@ -270,6 +315,25 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain(`--tooltip-delay: ${motionMs.tooltipDelay}ms;`);
     expect(tokensCss).toContain(`--ease-control: ${motionEasing.ease};`);
     expect(tokensCss).toContain(`--speed-control-fade: ${motionMs.controlFade}ms;`);
+  });
+
+  it("keeps the loading placeholder's delay and fade in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    expect(tokensCss).toContain(`--skeleton-delay: ${motionMs.skeletonDelay}ms;`);
+    expect(themeValue("--animate-skeleton-appear")?.replaceAll(/\s+/g, " ")).toBe(
+      "skeleton-appear var(--speed-control-fade) var(--ease-control) var(--skeleton-delay) both",
+    );
+
+    const shimmer = nestedUtility("bg-shimmer");
+    expect(shimmer).toContain("var(--animate-skeleton-appear),");
+    expect(shimmer).toContain("animation-duration: var(--speed-control-fade), 1.6s;");
+    expect(shimmer).toContain("animation: skeleton-appear 0s linear var(--skeleton-delay) both;");
+
+    expect(designDoc).toContain(
+      `stays invisible for \`${motionMs.skeletonDelay}ms\` (\`--skeleton-delay\`, \`motionMs.skeletonDelay\`), then fades in over \`${motionMs.controlFade}ms\` on plain \`${motionEasing.ease}\` (\`--speed-control-fade\`, \`ease-control\`)`,
+    );
+    expect(designDoc).toContain(
+      `Under reduced motion the skeleton appears at \`${motionMs.skeletonDelay}ms\` with no fade`,
+    );
   });
 
   it("keeps menu, select and command palette geometry in lockstep with tokens.css", () => {
@@ -502,6 +566,101 @@ describe("workspace geometry and motion tokens", () => {
     );
     expect(designDoc).toContain(
       `\`${dataListPx.selectionBarClearance.fine}px\` of scroll padding at the bottom (\`--selection-bar-clearance\`; \`${dataListPx.selectionBarClearance.coarse}px\` on coarse pointers`,
+    );
+  });
+
+  it("sizes entity rows, their column header and row menu, and the row action pill from the tokens, in lockstep with the CSS and DESIGN.md", () => {
+    const read = (file: string) =>
+      readFileSync(path.join(import.meta.dirname, `../src/effect/${file}`), "utf-8");
+    const dataList = read("workspace/data-list.ts");
+    const primitives = read("primitives.ts");
+    const step = (px: number) => `${px / 4}`;
+    const has = (source: string, name: string) =>
+      new RegExp(`(?<![\\w.-])${escapeRegExp(name)}(?![\\w.-])`).test(source);
+    const { entityRow } = dataListPx;
+    const { rowButton } = formControlPx;
+
+    for (const name of [
+      `h-${step(entityRow.height)}`,
+      `pl-${step(entityRow.paddingStart)}`,
+      `pr-${step(entityRow.paddingEnd)}`,
+      `size-${step(entityRow.leadingSlot)}`,
+      `size-${step(entityRow.statusDot)}`,
+      `gap-${step(entityRow.statusGap)}`,
+      `h-${step(entityRow.columnHeaderHeight)}`,
+      `size-${step(entityRow.menuButton)}`,
+      "w-(--workspace-row-status-width)",
+      "w-(--workspace-row-date-width)",
+      "columns-wide:flex",
+    ]) {
+      expect(has(dataList, name), name).toBe(true);
+    }
+
+    // The leading icon is centred in its slot, the menu's icon fills its button's middle.
+    expect(entityRow.leadingIcon).toBeLessThan(entityRow.leadingSlot);
+    expect(entityRow.menuIcon).toBeLessThan(entityRow.menuButton);
+    // The row keeps the row menu's 44px touch target inside it.
+    expect(entityRow.height).toBeGreaterThanOrEqual(44);
+
+    expect(tokensCss).toContain(`--workspace-row-status-width: ${entityRow.statusColumnCh}ch;`);
+    expect(tokensCss).toContain(`--workspace-row-date-width: ${entityRow.dateColumnCh}ch;`);
+    expect(globalsCss).toContain(
+      `@custom-variant columns-wide (@container data-columns (width > ${entityRow.narrowPanel}px));`,
+    );
+
+    // The row menu shows under the pointer, with focus in the row or its menu
+    // open, and always on coarse pointers; it fades on the control fade.
+    const row = nestedUtility("list-row");
+    expect(row).toContain('[data-slot="data-row-menu"]');
+    expect(row).toContain("transition: opacity var(--speed-control-fade) var(--ease-control);");
+
+    // The 2xs size's whole class list, from the tokens: height, gap, pill,
+    // padding (less before the icon), mini text at 500 and the icon's size.
+    expect(primitives).toContain(
+      `"2xs":\n    "h-${step(rowButton.height)} gap-${step(rowButton.gap)} rounded-full px-${step(rowButton.paddingEnd)} text-ui-xs font-medium has-[>svg:first-child]:pl-${step(rowButton.paddingStart)} [&_svg:not([class*='size-'])]:size-${step(rowButton.icon)}"`,
+    );
+    // An entity row's height and padding, and its column header's, as one
+    // class list each; the picture is the 24px avatar, as wide as the slot.
+    expect(dataList).toContain(
+      `"h-${step(entityRow.height)} pr-${step(entityRow.paddingEnd)} pl-${step(entityRow.paddingStart)}"`,
+    );
+    expect(dataList).toContain(
+      `h-${step(entityRow.columnHeaderHeight)} shrink-0 items-center gap-${step(dataListPx.gap)} pr-${step(entityRow.paddingEnd)} pl-${step(entityRow.paddingStart)}`,
+    );
+    expect(avatarPx.sm).toBe(entityRow.leadingSlot);
+
+    // On coarse pointers the row menu always shows, and the column header
+    // keeps it as much room as its 44px button.
+    expect(row).toMatch(
+      /@media \(pointer: coarse\) \{\s*& \[data-slot="data-row-menu"\] \{\s*opacity: 1;/u,
+    );
+    expect(globalsCss).toMatch(
+      /@media \(pointer: coarse\) \{\s*\[data-slot="data-column-menu"\] \{\s*min-width: 2\.75rem;/u,
+    );
+    expect(globalsCss).toContain('[data-slot="icon-menu-trigger"],');
+
+    expect(designDoc).toContain(
+      `\`${entityRow.height}px\` tall and edge to edge, padding \`0 ${entityRow.paddingEnd}px 0 ${entityRow.paddingStart}px\`, two lines: in a \`${entityRow.leadingSlot}px\` leading slot the entity's picture, a \`${avatarPx.sm}px\` avatar`,
+    );
+    expect(designDoc).toContain(`its \`${entityRow.leadingIcon}px\` icon centred in its place`);
+    expect(designDoc).toContain(
+      `a status column \`${entityRow.statusColumnCh}ch\` wide in \`mini\``,
+    );
+    expect(designDoc).toContain(
+      `a \`${entityRow.statusDot}px\` status dot \`${entityRow.statusGap}px\` before its label`,
+    );
+    expect(designDoc).toContain(`the date column, \`${entityRow.dateColumnCh}ch\` wide`);
+    expect(designDoc).toContain(
+      `a \`${entityRow.menuButton}px\` ghost pill with a \`${entityRow.menuIcon}px\` "⋯" icon`,
+    );
+    expect(designDoc).toContain(
+      `\`${entityRow.columnHeaderHeight}px\` tall above the list, padding \`0 ${entityRow.paddingEnd}px 0 ${entityRow.paddingStart}px\``,
+    );
+    expect(designDoc).toContain(
+      `at \`${entityRow.narrowPanel}px\` and narrower the header and the date column hide`,
+    );
+    expect(designDoc).toContain(
+      `Size \`2xs\` is a row's action (\`formControlPx.rowButton\`): \`${rowButton.height}px\` tall with padding \`0 ${rowButton.paddingEnd}px\` (\`${rowButton.paddingStart}px\` before a leading icon), a \`${rowButton.gap}px\` gap, \`mini\` text and a \`${rowButton.icon}px\` icon`,
     );
   });
 

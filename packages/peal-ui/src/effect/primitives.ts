@@ -44,6 +44,7 @@ type ButtonVariant =
   | "secondary";
 
 type ButtonSize =
+  | "2xs"
   | "default"
   | "icon"
   | "icon-lg"
@@ -101,6 +102,10 @@ const buttonToolbarSizeClass =
   "h-7 gap-1 rounded-full px-2.5 text-ui-xs font-medium has-[>svg:first-child]:pl-2 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
+  // A row's action (formControlPx.rowButton): 24px, 8px of padding, 6px
+  // before its 12px leading icon.
+  "2xs":
+    "h-6 gap-1 rounded-full px-2 text-ui-xs font-medium has-[>svg:first-child]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
   default: "h-8 gap-1 rounded-full px-3 text-ui font-medium",
   icon: "size-8 rounded-full font-medium",
   "icon-lg": "size-9.5 rounded-full font-medium",
@@ -939,12 +944,17 @@ const uiTagDot = <Msg>(h: Html.H<Msg>, colour: TagColour = "gray", className?: s
  * A label or tag pill: `24px` tall, padding `0 8px`, a `1px` `--input` border
  * on a transparent fill, a colour dot or a `14px` icon `6px` before `mini`
  * text at weight `450`, truncated at `160px`. The whole label stays in its
- * text for assistive technology; no `title` reads it a second time.
+ * text for assistive technology; no `title` reads it a second time. A
+ * `value` (a breakdown's count) follows the label `4px` after it and never
+ * truncates: only the label does. A `full` pill (a guardrail such as
+ * "Organic metrics only") has no maximum width and never truncates.
  */
 const uiTag = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly label: string;
+    readonly value?: string;
+    readonly full?: boolean;
     readonly colour?: TagColour;
     readonly icon?: IconNode;
     readonly className?: string;
@@ -954,7 +964,8 @@ const uiTag = <Msg>(
     .attr("data-slot", "tag")
     .class(
       cx(
-        "inline-flex h-6 w-fit max-w-40 shrink-0 items-center gap-1.5 rounded-full border border-input bg-transparent px-2 text-ui-xs font-normal whitespace-nowrap text-ink-muted tabular-nums transition-[border-color,color,background-color] duration-(--speed-control-fade) ease-control",
+        options.full === true ? "max-w-none" : "max-w-40",
+        "inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-full border border-input bg-transparent px-2 text-ui-xs font-normal whitespace-nowrap text-ink-muted tabular-nums transition-[border-color,color,background-color] duration-(--speed-control-fade) ease-control",
         options.className,
       ),
     )
@@ -963,7 +974,15 @@ const uiTag = <Msg>(
       options.icon === undefined
         ? undefined
         : icon(h, options.icon, "size-3.5 shrink-0 text-ink-tertiary"),
-      h.span.class("min-w-0 truncate").children(options.label),
+      h.span
+        .class(options.full === true ? "whitespace-nowrap" : "min-w-0 truncate")
+        .children(options.label),
+      options.value === undefined
+        ? undefined
+        : h.span
+            .attr("data-slot", "tag-value")
+            .class("-ms-0.5 shrink-0 tabular-nums")
+            .children(options.value),
     );
 
 /**
@@ -1441,23 +1460,36 @@ const uiAvatar = <Msg>(
     readonly src?: string | null;
     readonly alt: string;
     readonly fallback: string;
+    /**
+     * Drawn instead of the initials while the picture isn't there (none, or
+     * it failed to load), on no fill: an entity's icon (DESIGN.md, Data
+     * lists, entity rows).
+     */
+    readonly fallbackIcon?: View.Input<Msg>;
+    /** Sent with the picture's request; `"no-referrer"` for a third party's. */
+    readonly referrerPolicy?: string;
     readonly size?: "lg" | "md" | "sm" | "xs";
     readonly className?: string;
   },
 ) => {
   const sizeClass = avatarSizeClasses[options.size ?? "md"];
+  const hasIcon = options.fallbackIcon !== undefined;
 
   return Avatar(h, {
     key: options.key,
-    props: { src: options.src ?? "" },
+    props: {
+      src: options.src ?? "",
+      ...(options.referrerPolicy === undefined ? {} : { referrerPolicy: options.referrerPolicy }),
+    },
     view: (avatar) =>
       avatar
         .root(
           h.span
-            .attr("data-slot", "avatar")
+            .attrs({ "data-slot": "avatar", "data-status": avatar.imageLoadingStatus })
             .class(
               cx(
-                "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-3 text-micro font-medium text-muted-foreground transition-[filter] duration-(--speed-control-fade) ease-control select-none",
+                "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full text-micro font-medium text-muted-foreground transition-[filter] duration-(--speed-control-fade) ease-control select-none",
+                !hasIcon && "bg-surface-3",
                 sizeClass,
                 options.className,
               ),
@@ -1476,7 +1508,7 @@ const uiAvatar = <Msg>(
                 .attr("data-slot", "avatar-fallback")
                 .class("flex size-full items-center justify-center uppercase"),
             )
-            ?.children(options.fallback),
+            ?.children(hasIcon ? options.fallbackIcon : options.fallback),
         ),
   });
 };
@@ -1571,7 +1603,7 @@ const uiFileDrop = <Msg>(
             .attr("data-slot", "file-drop")
             .class(
               cx(
-                "border-border bg-card data-[dragging]:border-brand data-[dragging]:bg-brand-tint flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors data-[disabled]:opacity-50",
+                "border-border bg-card data-[drag-over]:border-brand data-[drag-over]:bg-brand-tint data-[drag-over]:[&_p]:text-foreground flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors data-[disabled]:opacity-50",
                 options.className,
               ),
             ),

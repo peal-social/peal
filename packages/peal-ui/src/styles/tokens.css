@@ -106,6 +106,11 @@
   /* The identifier's column in a data row: the widest real identifier,
      "POST-WMWM" in text-ui-id, is 84.4px; 9ch (80px) cut it, 10ch is 88.8px. */
   --workspace-row-id-width: 10ch;
+  /* An entity row's status and date columns (DESIGN.md, Data lists), in ch
+     of mini: "En attente de place" and its dot take 121.4px of 15ch
+     (123.2px); "Sept 30, 2026" is 82.3px, 11ch is 90.3px. */
+  --workspace-row-status-width: 15ch;
+  --workspace-row-date-width: 11ch;
   /* Between a data list's groups, under the last row of the one before. */
   --workspace-group-gap: 4px;
   /* While the selection bar shows: its height and its 24px offset from the
@@ -142,6 +147,9 @@
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --ease-control: ease;
   --speed-control-fade: 150ms;
+  /* A loading placeholder stays invisible this long, then fades in over
+     --speed-control-fade (bg-shimmer). */
+  --skeleton-delay: 300ms;
   /* A critically damped spring, omega * T = 6.4, sampled at 32 stops
      (design-tokens.ts, springLinear): dialogs and their backdrop. */
   --ease-spring: linear(0, 0.0188, 0.0659, 0.1299, 0.203, 0.2795, 0.3557, 0.4289, 0.4977, 0.5611, 0.6188, 0.6706, 0.7169, 0.7577, 0.7936, 0.825, 0.8523, 0.8759, 0.8963, 0.9138, 0.9289, 0.9417, 0.9527, 0.962, 0.9699, 0.9767, 0.9824, 0.9872, 0.9913, 0.9947, 0.9976, 1);

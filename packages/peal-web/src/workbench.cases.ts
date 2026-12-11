@@ -171,7 +171,17 @@ import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pan
 import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import {
+  activityView,
+  analyticsWidgetCard,
+  widgetBreakdown,
+  widgetEmpty,
+  widgetMetric,
+} from "#analytics/widget-view.ts";
+import type { Figures } from "#analytics/widgets.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import type { Channel } from "#channels/accounts.ts";
+import { channelListView, channelRowView } from "#channels/channel-row.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -433,6 +443,25 @@ export const PrimitivesWorkbench = Html.component({
               preference: model.theme,
             }),
           ),
+          // Loading placeholders: invisible for 300ms, then fading in, so the
+          // case shows them only once the page has been open that long; the
+          // darkTheme and lightTheme cases show them in each theme.
+          h.section
+            .attr("data-slot", "workbench-skeletons")
+            .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
+            .children(
+              h.h2.class("text-ui font-medium text-ink-muted").children("Loading placeholders"),
+              h.div
+                .class("flex items-center gap-3")
+                .children(uiSkeleton(h, "size-5.5 rounded-sm"), uiSkeleton(h, "h-6 w-48")),
+              h.div
+                .class("flex flex-col gap-2")
+                .children(
+                  uiSkeleton(h, "h-3 w-2/3"),
+                  uiSkeleton(h, "h-3 w-1/2"),
+                  uiSkeleton(h, "h-9 w-full"),
+                ),
+            ),
           h.section
             .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
             .children(
@@ -928,6 +957,16 @@ export const PrimitivesWorkbenchCases = Case.make(PrimitivesWorkbench, {
   },
   default: {
     layer: WorkbenchServicesLayer,
+    props: {},
+  },
+  darkTheme: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.ChangedTheme({ preference: "dark" })],
+    props: {},
+  },
+  lightTheme: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.ChangedTheme({ preference: "light" })],
     props: {},
   },
 });
@@ -4269,6 +4308,471 @@ export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
   french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
   newWorkspace: { layer: WorkbenchServicesLayer, props: { state: "newWorkspace" as const } },
   setUp: { layer: WorkbenchServicesLayer, props: { state: "setUp" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 9. Channels list rows (DESIGN.md, Data lists, entity rows)
+// ---------------------------------------------------------------------------
+
+const ChannelsWbMsg = UiSchema.TaggedEnum({
+  Acted: {},
+  ClosedContextMenu: {},
+  ClosedMenu: {},
+  ClosedTooltip: {},
+  OpenedContextMenu: { key: Schema.String },
+  OpenedMenu: { key: Schema.String },
+  OpenedTooltip: { key: Schema.String },
+});
+
+const ChannelsStateSchema = Schema.Literals([
+  "all",
+  "healthy",
+  "hover",
+  "avatar",
+  "attention",
+  "off",
+  "longName",
+  "customLabel",
+  "french",
+  "groups",
+]);
+
+type ChannelsState = typeof ChannelsStateSchema.Type;
+
+// Synthetic channels, on the platforms' sample handles.
+const wbChannel = (id: string, overrides: Partial<Channel>): Channel => ({
+  avatarUrl: null,
+  connectedAt: Date.UTC(2026, 10, 14, 9, 30),
+  displayName: null,
+  handle: "@northwind@social.example",
+  id,
+  label: null,
+  login: null,
+  platform: "mastodon",
+  reconnectNeeded: false,
+  status: "active",
+  ...overrides,
+});
+
+const wbChannels: Readonly<Record<Exclude<ChannelsState, "all" | "groups">, Channel>> = {
+  attention: wbChannel("wb-ch-attention", {
+    displayName: "Northwind Studio",
+    handle: "@northwind.studio",
+    platform: "instagram",
+    reconnectNeeded: true,
+    status: "reconnectNeeded",
+  }),
+  customLabel: wbChannel("wb-ch-label", {
+    displayName: "Northwind",
+    handle: "@northwind",
+    label: "Spring campaign",
+    platform: "x",
+  }),
+  french: wbChannel("wb-ch-french", {
+    displayName: "Boulangerie du Port",
+    handle: "@boulangerie.port",
+    platform: "facebook",
+    status: "pending",
+  }),
+  // A synthetic picture, drawn in place: a blue disc.
+  avatar: wbChannel("wb-ch-avatar", {
+    avatarUrl:
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23415eee'/%3E%3C/svg%3E",
+    displayName: "Northwind Photos",
+    handle: "@northwind.photos",
+    platform: "pinterest",
+  }),
+  healthy: wbChannel("wb-ch-healthy", { displayName: "Northwind on Mastodon" }),
+  hover: wbChannel("wb-ch-hover", {
+    displayName: "Northwind Studio",
+    handle: "northwind-studio",
+    platform: "linkedin",
+  }),
+  longName: wbChannel("wb-ch-long", {
+    displayName:
+      "Northwind Studio — the long-form newsletter of the design team, read across three continents",
+    handle: "@northwind.studio.newsletter.example",
+    platform: "bluesky",
+  }),
+  off: wbChannel("wb-ch-off", {
+    displayName: "Northwind Videos",
+    handle: "@northwindvideos",
+    platform: "youtube",
+    status: "disabled",
+  }),
+};
+
+/**
+ * The Channels list's rows, drawn by the page's own `channelRowView`, one
+ * panel per state, each a `1186px` panel (the panel at a `1440px` window)
+ * with the list's column header: a healthy channel, one under the pointer
+ * (its `⋯` button shown), one to reconnect (its "Reconnect" pill), one
+ * turned off ("Turn on"), a long name that truncates, a custom label (the
+ * handle on the sub-line), one waiting for room in French, and the list
+ * grouped by status.
+ */
+export const ChannelsWorkbench = Html.component({
+  message: ChannelsWbMsg,
+  model: Schema.Struct({
+    contextKey: Schema.NullOr(Schema.String),
+    menuKey: Schema.NullOr(Schema.String),
+    tooltipKey: Schema.NullOr(Schema.String),
+  }),
+  name: "ChannelsWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ChannelsStateSchema) }),
+}).make({
+  init: () => ({ contextKey: null, menuKey: null, tooltipKey: null }),
+  update: {
+    Acted: ($) => $.evolve({ contextKey: null, menuKey: null }),
+    ClosedContextMenu: ($) => $.evolve({ contextKey: null }),
+    ClosedMenu: ($) => $.evolve({ menuKey: null }),
+    ClosedTooltip: ($) => $.evolve({ tooltipKey: null }),
+    OpenedContextMenu: ($, { key }) => $.evolve({ contextKey: key, menuKey: null }),
+    OpenedMenu: ($, { key }) => $.evolve({ contextKey: null, menuKey: key, tooltipKey: null }),
+    OpenedTooltip: ($, { key }) => $.evolve({ tooltipKey: key }),
+  },
+  view: (h, model) => {
+    const shown = h.props.state ?? "all";
+
+    const row = (channel: Channel, locale: "en" | "fr", highlighted = false) =>
+      channelRowView(h, {
+        channel,
+        contextMenuOpen: model.contextKey === channel.id,
+        highlighted,
+        locale,
+        menuOpen: model.menuKey === channel.id,
+        onAction: () => ChannelsWbMsg.Acted(),
+        onContextMenuClose: () => ChannelsWbMsg.ClosedContextMenu(),
+        onContextMenuOpen: () => ChannelsWbMsg.OpenedContextMenu({ key: channel.id }),
+        onMenuClose: () => ChannelsWbMsg.ClosedMenu(),
+        onMenuOpen: () => ChannelsWbMsg.OpenedMenu({ key: channel.id }),
+        onTooltipClose: () => ChannelsWbMsg.ClosedTooltip(),
+        onTooltipOpen: () => ChannelsWbMsg.OpenedTooltip({ key: channel.id }),
+        onTurnOn: () => ChannelsWbMsg.Acted(),
+        tooltipOpen: model.tooltipKey === channel.id,
+        workspaceId: "ws_00000000000000000000000000000001",
+      });
+
+    // The page's own list view: the column header, then the rows flat or
+    // grouped by status. The grouped case shows four channels again under
+    // keys of their own.
+    const list = (state: Exclude<ChannelsState, "all">, title: string) => {
+      const locale = state === "french" ? ("fr" as const) : ("en" as const);
+      const grouped = state === "groups";
+
+      return channelListView(h, {
+        ariaLabel: title,
+        channels:
+          state === "groups"
+            ? [
+                wbChannels.attention,
+                wbChannels.healthy,
+                wbChannels.customLabel,
+                wbChannels.off,
+              ].map((channel) => ({ ...channel, id: `${channel.id}-grouped` }))
+            : [wbChannels[state]],
+        groupBy: grouped ? "status" : "none",
+        locale,
+        row: (channel) => row(channel, locale, state === "hover"),
+      });
+    };
+
+    const panels: readonly (readonly [Exclude<ChannelsState, "all">, string])[] = [
+      ["healthy", "Healthy"],
+      ["hover", "Under the pointer"],
+      ["avatar", "With the account's picture"],
+      ["attention", "Needs reconnecting"],
+      ["off", "Turned off"],
+      ["longName", "Long name"],
+      ["customLabel", "Custom label"],
+      ["french", "Waiting for room, in French"],
+      ["groups", "Grouped by status"],
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-channels")
+      .class("flex min-h-dvh flex-col gap-4 bg-canvas p-6 text-foreground")
+      .children(
+        ...panels
+          .filter(([state]) => shown === "all" || shown === state)
+          .map(([state, title]) =>
+            h.section
+              .key(state)
+              .class("hairline flex w-296.5 max-w-full flex-col gap-1 rounded-card bg-card py-2")
+              .children(
+                h.h2.class("px-4 text-ui-xs text-ink-tertiary").children(title),
+                list(state, title),
+              ),
+          ),
+      );
+  },
+});
+
+export const ChannelsWorkbenchCases = Case.make(ChannelsWorkbench, {
+  attention: { props: { state: "attention" as const } },
+  avatar: { props: { state: "avatar" as const } },
+  customLabel: { props: { state: "customLabel" as const } },
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  groups: { props: { state: "groups" as const } },
+  healthy: { props: { state: "healthy" as const } },
+  hover: { props: { state: "hover" as const } },
+  longName: { props: { state: "longName" as const } },
+  off: { props: { state: "off" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 9. Analytics widgets (DESIGN.md, Analytics widgets)
+// ---------------------------------------------------------------------------
+
+const AnalyticsWbMsg = UiSchema.TaggedEnum({
+  ChangedMode: { mode: Schema.Literals(["chart", "table"]) },
+  ChangedPeriod: { value: Schema.String },
+  ClosedMenu: { id: Schema.String },
+  ClosedSelect: { key: Schema.String },
+  ClosedTooltip: { id: Schema.String },
+  OpenedMenu: { id: Schema.String },
+  OpenedSelect: { key: Schema.String },
+  OpenedTooltip: { id: Schema.String },
+});
+
+const AnalyticsWbStateSchema = Schema.Literals([
+  "metric",
+  "chart",
+  "table",
+  "empty",
+  "narrow",
+  "french",
+  "frenchTwoColumns",
+]);
+
+const wbTotals = {
+  clicks: 18,
+  engagement: 140,
+  impressions: 2400,
+  likes: 75,
+  posts: 3,
+  quotes: 4,
+  reach: 1900,
+  replies: 9,
+  reposts: 12,
+  saves: 11,
+};
+
+/** Synthetic figures: five days of a workspace's organic engagement. */
+const wbFigures: Figures = {
+  days: [
+    ["2026-12-07", 12, 3, 2, 1],
+    ["2026-12-08", 20, 4, 1, 0],
+    ["2026-12-09", 8, 1, 3, 1],
+    ["2026-12-10", 25, 2, 2, 1],
+    ["2026-12-11", 10, 2, 1, 1],
+  ].map(([date, likes, reposts, replies, quotes]) => {
+    const [l, rp, rl, q] = [Number(likes), Number(reposts), Number(replies), Number(quotes)];
+
+    return {
+      date: String(date),
+      engagement: l + rp + rl + q,
+      followers: 1200,
+      likes: l,
+      quotes: q,
+      reach: null,
+      replies: rl,
+      reposts: rp,
+      views: null,
+    };
+  }),
+  followers: { current: 1200, gained: 35 },
+  platforms: [],
+  previousFollowers: { current: 1165, gained: 20 },
+  previousKept: true,
+  previousTotals: { ...wbTotals, engagement: 112, likes: 60 },
+  totals: wbTotals,
+};
+
+/**
+ * Analytics widgets drawn by the page's own `analyticsWidgetCard`, with
+ * synthetic figures: a metric with its breakdown, Engagement over time as a
+ * chart and as its table, an empty widget (text only), a metric and posts by
+ * platform in `264px` cards (one board column at a `1440px` window: the `⋯`
+ * beside the title, the selects on their own line; a long platform name
+ * truncates, its count never), the metric and chart in French, and the
+ * French metric in a `388px` card (a two-column board at a `1100px` window,
+ * under `480px`, so its title keeps the line to itself).
+ */
+export const AnalyticsWidgetWorkbench = Html.component({
+  message: AnalyticsWbMsg,
+  model: Schema.Struct({
+    openMenu: Schema.NullOr(Schema.String),
+    mode: Schema.Literals(["chart", "table"]),
+    openSelect: Schema.NullOr(Schema.String),
+    period: Schema.String,
+    tooltip: Schema.NullOr(Schema.String),
+  }),
+  name: "AnalyticsWidgetWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(AnalyticsWbStateSchema) }),
+}).make({
+  init: ($) => ({
+    openMenu: null,
+    mode: $.props.state === "table" ? ("table" as const) : ("chart" as const),
+    openSelect: null,
+    period: "30",
+    tooltip: null,
+  }),
+  update: {
+    ChangedMode: ($, { mode }) => $.evolve({ mode }),
+    ChangedPeriod: ($, { value }) => $.evolve({ openSelect: null, period: value }),
+    ClosedMenu: ($, { id }) => ($.model.openMenu === id ? $.evolve({ openMenu: null }) : $.model),
+    ClosedSelect: ($, { key }) =>
+      $.model.openSelect === key ? $.evolve({ openSelect: null }) : $.model,
+    ClosedTooltip: ($, { id }) => ($.model.tooltip === id ? $.evolve({ tooltip: null }) : $.model),
+    OpenedMenu: ($, { id }) => $.evolve({ openMenu: id, openSelect: null, tooltip: null }),
+    OpenedSelect: ($, { key }) => $.evolve({ openMenu: null, openSelect: key }),
+    OpenedTooltip: ($, { id }) => $.evolve({ tooltip: id }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "metric";
+    const locale =
+      state === "french" || state === "frenchTwoColumns" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const periods = ["7", "30", "90"];
+    const from =
+      model.period === "7" ? "2026-12-05" : model.period === "90" ? "2026-09-13" : "2026-11-12";
+    const card = (
+      id: string,
+      kind: "activity" | "engagement" | "posts" | "topPosts",
+      body: View.Input<typeof AnalyticsWbMsg.Type>,
+      className?: string,
+    ) =>
+      analyticsWidgetCard(
+        h,
+        {
+          channel:
+            kind === "topPosts"
+              ? null
+              : {
+                  items: [
+                    { label: tr.t("Analytics.totals.all"), value: "" },
+                    { label: "Northwind Studio", value: "sa_1" },
+                  ],
+                  onChange: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:channel` }),
+                  onClose: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:channel` }),
+                  onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:channel` }),
+                  open: model.openSelect === `${id}:channel`,
+                  value: "",
+                },
+          ...(className !== undefined ? { className } : {}),
+          from,
+          id,
+          menu: {
+            items: [
+              { label: tr.t("Analytics.widgets.duplicate"), value: "duplicate" },
+              { label: tr.t("Analytics.widgets.rename"), value: "rename" },
+              {
+                destructive: true,
+                label: tr.t("Analytics.widgets.remove"),
+                separatorBefore: true,
+                value: "remove",
+              },
+            ],
+            onClose: () => AnalyticsWbMsg.ClosedMenu({ id }),
+            onOpen: () => AnalyticsWbMsg.OpenedMenu({ id }),
+            onSelect: () => AnalyticsWbMsg.ClosedMenu({ id }),
+            onTooltipClose: () => AnalyticsWbMsg.ClosedTooltip({ id }),
+            onTooltipOpen: () => AnalyticsWbMsg.OpenedTooltip({ id }),
+            open: model.openMenu === id,
+            tooltipOpen: model.tooltip === id,
+          },
+          period: {
+            items: periods.map((period) => ({
+              label: tr.t("Analytics.widgets.period", { period }),
+              value: period,
+            })),
+            onChange: (value) => AnalyticsWbMsg.ChangedPeriod({ value }),
+            onClose: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:period` }),
+            onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:period` }),
+            open: model.openSelect === `${id}:period`,
+            value: model.period,
+          },
+          title: tr.t("Analytics.widgets.name", { kind }),
+          to: "2026-12-11",
+          tr,
+        },
+        body,
+      );
+    const engagement = h.div.class("flex min-w-0 flex-col gap-3").children(
+      widgetMetric(h, tr, {
+        caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
+        current: wbFigures.totals.engagement,
+        label: tr.t("Analytics.metric", { metric: "engagement" }),
+        previous: wbFigures.previousTotals.engagement,
+        previousKept: true,
+      }),
+      widgetBreakdown(
+        h,
+        (["likes", "reposts", "replies", "quotes"] as const).map((key) => ({
+          key,
+          label: tr.t("Analytics.metric", { metric: key }),
+          value: tr.number(wbTotals[key]),
+        })),
+      ),
+    );
+    // Posts by platform: a long platform name truncates, its count never.
+    const posts = h.div.class("flex min-w-0 flex-col gap-3").children(
+      widgetMetric(h, tr, {
+        caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
+        current: 1234,
+        label: tr.t("Analytics.metric", { metric: "posts" }),
+      }),
+      widgetBreakdown(
+        h,
+        (["googleBusiness", "bluesky"] as const).map((platform) => ({
+          key: platform,
+          label: tr.t("ChannelsPage.platform", { platform }),
+          value: tr.number(platform === "bluesky" ? 12 : 1222),
+        })),
+      ),
+    );
+    const activity = activityView(h, {
+      figures: wbFigures,
+      from,
+      mode: model.mode,
+      onMode: (mode) => AnalyticsWbMsg.ChangedMode({ mode }),
+      to: "2026-12-11",
+      tr,
+    });
+
+    return h.div
+      .attr("data-slot", "workbench-analytics")
+      .class("flex min-h-dvh justify-center bg-card p-6 text-foreground")
+      .children(
+        h.div
+          .class("flex w-full max-w-276 flex-col items-start gap-4")
+          .children(
+            state === "metric" && card("engagement", "engagement", engagement, "w-136"),
+            (state === "chart" || state === "table") &&
+              card("activity", "activity", activity, "w-full"),
+            state === "empty" &&
+              card("top-posts", "topPosts", widgetEmpty(h, tr.t("Analytics.top.empty")), "w-136"),
+            state === "narrow" && card("engagement", "engagement", engagement, "w-66"),
+            state === "narrow" && card("posts", "posts", posts, "w-66"),
+            state === "french" && card("engagement", "engagement", engagement, "w-136"),
+            state === "french" && card("activity", "activity", activity, "w-full"),
+            state === "frenchTwoColumns" && card("engagement", "engagement", engagement, "w-97"),
+          ),
+      );
+  },
+});
+
+export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench, {
+  chart: { props: { state: "chart" as const } },
+  default: { props: {} },
+  empty: { props: { state: "empty" as const } },
+  french: { props: { state: "french" as const } },
+  frenchTwoColumns: { props: { state: "frenchTwoColumns" as const } },
+  metric: { props: { state: "metric" as const } },
+  narrow: { props: { state: "narrow" as const } },
+  table: { props: { state: "table" as const } },
 });
 
 export { FIXED_MONTH };

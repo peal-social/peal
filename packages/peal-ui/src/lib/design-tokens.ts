@@ -366,6 +366,8 @@ export const formControlPx = {
     paddingY: 1,
     radius: 8,
   },
+  /** A row's action (size 2xs): a 24px pill, a little less padding before its 12px icon. */
+  rowButton: { gap: 4, height: 24, icon: 12, paddingEnd: 8, paddingStart: 6 },
   /** Toolbar text buttons (sizes sm and xs): 28px, a little less padding before the icon. */
   toolbarButton: { gap: 4, height: 28, icon: 14, paddingEnd: 10, paddingStart: 8 },
 } as const;
@@ -454,6 +456,35 @@ export const homePagePx = {
   wideAbove: 800,
 } as const;
 
+/**
+ * An analytics widget (DESIGN.md, Analytics widgets): a card with the settings
+ * card's surface, `cardRadius` corners and `cardPadding`, its header and body
+ * `sectionGap` apart, on a grid `gridGap` apart. From a `wideFrom` card (a size
+ * container) the header is one `headerHeight` line: the title, then `titleGap`
+ * after it the selects (at most `selectMaxWidth` wide) and the `⋯`, `controlGap`
+ * apart; the range line sits `rangeGap` under it. `wideFrom` leaves the title
+ * at least `titleMinWidth` beside two selects at their widest and the `⋯`.
+ * Narrower, the selects take a line `narrowControlsGap` under the range line.
+ * A metric's value sits `metricGap` under its label, its change `deltaGap`
+ * after it on its baseline.
+ */
+export const analyticsWidgetPx = {
+  cardPadding: 16,
+  cardRadius: 10,
+  controlGap: 4,
+  deltaGap: 8,
+  gridGap: 16,
+  headerHeight: 28,
+  metricGap: 4,
+  narrowControlsGap: 8,
+  rangeGap: 2,
+  sectionGap: 12,
+  selectMaxWidth: 160,
+  titleGap: 8,
+  titleMinWidth: 84,
+  wideFrom: 480,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -504,6 +535,30 @@ export const dataListPx = {
    * the date, and at least this.
    */
   dateColumnMin: 60,
+  /**
+   * A two-line entity row (the Channels list): its height, its padding, the
+   * leading slot and the icon centred in it, the status column (in `ch` of
+   * `mini`: "En attente de place" and its dot take `121.4px` of `15ch`,
+   * `123.2px`) with its dot and the dot's gap, the date column (in `ch` of
+   * `mini`: "Sept 30, 2026" is `82.3px`, `11ch` is `90.3px`), the row menu's
+   * button and icon, and the column header's height; at `narrowPanel` and
+   * narrower the header and the date column hide.
+   */
+  entityRow: {
+    columnHeaderHeight: 30,
+    dateColumnCh: 11,
+    height: 50,
+    leadingIcon: 16,
+    leadingSlot: 24,
+    menuButton: 32,
+    menuIcon: 16,
+    narrowPanel: 640,
+    paddingEnd: 12,
+    paddingStart: 16,
+    statusColumnCh: 15,
+    statusDot: 6,
+    statusGap: 6,
+  },
   /** Between a row's columns, and between a group header's parts. */
   gap: 8,
   /** Between two groups: under the last row of one, above the next header. */
@@ -680,6 +735,8 @@ export const tagPillPx = {
   icon: 14,
   maxWidth: 160,
   paddingX: 8,
+  /** From a pill's label to its value (a breakdown's count). */
+  valueGap: 4,
 } as const;
 
 /** Avatar sizes (`uiAvatar`, DESIGN.md, Tags and avatars): `xs` is the list row's. */
@@ -840,6 +897,8 @@ export const motionMs = {
   highlightOut: 150,
   quick: 100,
   regular: 250,
+  /** A loading placeholder (`bg-shimmer`) stays invisible this long, then fades in over `controlFade`. */
+  skeletonDelay: 300,
   slow: 350,
   /** The switch thumb: each edge moves over `quick`, the trailing one this much later. */
   switchStretch: 50,
@@ -914,6 +973,7 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  analyticsWidgetPx,
   avatarPx,
   brand,
   bottomBarPx,

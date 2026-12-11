@@ -1,19 +1,8 @@
 import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import {
-  ArrowDown,
-  ArrowUp,
-  ListFilter,
-  LoaderCircle,
-  Pencil,
-  Plus,
-  Power,
-  RefreshCw,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide";
+import { Html, HtmlCommand } from "effect/ui/html";
+import { ArrowDown, ArrowUp, ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
@@ -32,13 +21,11 @@ import {
   uiFilterChip,
   uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
-import { uiDataGroupHeader } from "peal-ui/effect/workspace/data-list";
 import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -56,12 +43,19 @@ import {
   isReordered,
   noChannelFilter,
   orderedChannels,
-  viewOfChannel,
 } from "#channels/channel-filter.ts";
 import type { ChannelFilter } from "#channels/channel-filter.ts";
 import { labelUpdateOf, maxChannelLabelLength } from "#channels/channel-label.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
+import {
+  ChannelMenuButton,
+  ChannelRowActionSchema,
+  channelListView,
+  channelRowView,
+  channelStatusGroupsOf,
+  focusAfterDisconnect,
+} from "#channels/channel-row.ts";
 import { ConnectableSchema, connectWithSecret, fetchConnectables } from "#channels/connect-api.ts";
 import { channelCategories, channelFeatures } from "#channels/platform-features.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -92,7 +86,12 @@ const toggleValue = <A extends string>(list: readonly A[], value: A): A[] =>
 
 const ChannelAction = Schema.Union([
   Schema.TaggedStruct("Disable", { accountId: Schema.String }),
-  Schema.TaggedStruct("Disconnect", { accountId: Schema.String }),
+  // `focusAfter`: the channel whose ⋯ takes focus once it is gone (the
+  // next row, or the one before the last); null for the New channel link.
+  Schema.TaggedStruct("Disconnect", {
+    accountId: Schema.String,
+    focusAfter: Schema.NullOr(Schema.String),
+  }),
   Schema.TaggedStruct("Enable", { accountId: Schema.String }),
   Schema.TaggedStruct("Rename", { accountId: Schema.String, label: Schema.NullOr(Schema.String) }),
 ]);
@@ -111,23 +110,29 @@ const ChannelsMsg = UiSchema.TaggedEnum({
   ChangedRenameLabel: { value: Schema.String },
   ChangedSearch: { value: Schema.String },
   ChangedView: { view: ChannelViewFilter },
+  ChoseRowAction: { accountId: Schema.String, action: ChannelRowActionSchema },
   ClearedFilters: {},
   ClickedClearRename: {},
   ClickedConfirmDisconnect: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClickedSaveRename: {},
-  ClickedToggle: { accountId: Schema.String, enabled: Schema.Boolean },
   ClosedDisconnectDialog: {},
   ClosedDisplayPopover: {},
   ClosedFilterPopover: {},
   ClosedRenameDialog: {},
+  ClosedRowContextMenu: {},
+  ClosedRowMenu: {},
+  ClosedRowTooltip: {},
   CommandDone: {},
   CommandFailed: { action: ChannelAction, failure: ChannelFailure },
+  Disconnected: { focusAfter: Schema.NullOr(Schema.String) },
   OpenedDisplayPopover: {},
   OpenedFilterPopover: {},
-  OpenedRenameDialog: { accountId: Schema.String, currentLabel: Schema.NullOr(Schema.String) },
-  RequestedDisconnect: { accountId: Schema.String },
+  OpenedRowContextMenu: { accountId: Schema.String },
+  OpenedRowMenu: { accountId: Schema.String },
+  OpenedRowTooltip: { accountId: Schema.String },
+  PressedTurnOn: { accountId: Schema.String },
   ToggledCategory: { category: ChannelCategorySchema },
   ToggledFeature: { feature: ChannelFeatureSchema },
   ToggledPlatform: { platform: ChannelPlatformSchema },
@@ -150,7 +155,7 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
     }).pipe(
       Command.match({
         onFailure: (failure) => ChannelsMsg.CommandFailed({ action, failure }),
-        onSuccess: () => ChannelsMsg.CommandDone(),
+        onSuccess: () => ChannelsMsg.Disconnected({ focusAfter: action.focusAfter }),
       }),
     );
   }
@@ -198,11 +203,53 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
   );
 };
 
+// The "New channel" link, which takes focus when the last channel goes.
+const NewChannelLink = Html.ref("NewChannelLink", "a");
+
+const focusChannelMenu = (accountId: string) =>
+  HtmlCommand.focus(ChannelMenuButton.at(accountId), (found) => found).pipe(Command.asNoop);
+
+/** What the list shows: the channels the filter and the search keep, in their order. */
+const shownChannelsOf = (
+  channels: readonly Channel[],
+  filter: ChannelFilter,
+  options: { readonly search: string; readonly locale: "en" | "fr" },
+): readonly Channel[] => {
+  const tr = createTranslator(options.locale);
+  const q = options.search.trim().toLowerCase();
+  const matched = channels.filter((acc) => {
+    if (!channelMatches(acc, filter)) {
+      return false;
+    }
+
+    if (q === "") {
+      return true;
+    }
+
+    const platformLabel = tr.t("ChannelsPage.platform", { platform: acc.platform }).toLowerCase();
+
+    return (
+      channelTitle(acc).toLowerCase().includes(q) ||
+      acc.handle.toLowerCase().includes(q) ||
+      platformLabel.includes(q) ||
+      acc.platform.toLowerCase().includes(q)
+    );
+  });
+
+  return orderedChannels(matched, filter, {
+    locale: options.locale,
+    nameOf: channelTitle,
+    platformNameOf: (platform) => tr.t("ChannelsPage.platform", { platform }),
+  });
+};
+
 export const ChannelsPage = Html.component({
   message: ChannelsMsg,
   model: Schema.Struct({
     categories: Schema.Array(ChannelCategorySchema),
     confirmDisconnectId: Schema.NullOr(Schema.String),
+    /** The row whose context menu is open. */
+    contextMenuAccountId: Schema.NullOr(Schema.String),
     direction: ChannelDirectionSchema,
     displayPopoverOpen: Schema.Boolean,
     failedAction: Schema.NullOr(ChannelAction),
@@ -210,11 +257,24 @@ export const ChannelsPage = Html.component({
     features: Schema.Array(ChannelFeatureSchema),
     filterPopoverOpen: Schema.Boolean,
     groupBy: ChannelGroupBySchema,
+    /**
+     * The row whose menu opened the rename dialog or the disconnect confirm,
+     * kept after it closes so the row's `⋯` button takes focus back.
+     */
+    lastDialog: Schema.NullOr(
+      Schema.Struct({
+        accountId: Schema.String,
+        dialog: Schema.Literals(["disconnect", "rename"]),
+      }),
+    ),
+    /** The row whose `⋯` menu is open, and the row whose `⋯` tooltip shows. */
+    menuAccountId: Schema.NullOr(Schema.String),
     order: ChannelOrderSchema,
     platforms: Schema.Array(ChannelPlatformSchema),
     renameAccountId: Schema.NullOr(Schema.String),
     renameLabel: Schema.String,
     search: Schema.String,
+    tooltipAccountId: Schema.NullOr(Schema.String),
     view: ChannelViewFilter,
   }),
   name: "ChannelsPage",
@@ -237,8 +297,11 @@ export const ChannelsPage = Html.component({
   },
   restore: (model) => ({
     ...model,
+    contextMenuAccountId: null,
     displayPopoverOpen: false,
     filterPopoverOpen: false,
+    menuAccountId: null,
+    tooltipAccountId: null,
   }),
 }).make({
   init: ($) => {
@@ -273,6 +336,7 @@ export const ChannelsPage = Html.component({
     return {
       categories: [...parsed.categories],
       confirmDisconnectId: null,
+      contextMenuAccountId: null,
       direction: parsed.direction,
       displayPopoverOpen: false,
       failedAction: null,
@@ -280,11 +344,14 @@ export const ChannelsPage = Html.component({
       features: [...parsed.features],
       filterPopoverOpen: false,
       groupBy: "none" as const,
+      lastDialog: null,
+      menuAccountId: null,
       order: parsed.order,
       platforms: [...parsed.platforms],
       renameAccountId: null,
       renameLabel: "",
       search: $.props.initialQuery ?? "",
+      tooltipAccountId: null,
       view: parsed.view,
     };
   },
@@ -320,6 +387,58 @@ export const ChannelsPage = Html.component({
           ),
         ).pipe(Command.asNoop),
       ),
+    // A row's menu (its ⋯ button or its context menu) closes, then does what
+    // its row's buttons did: Reconnect opens the platform's sign-in for the
+    // account, Rename its dialog, Disconnect its confirm.
+    ChoseRowAction: ($, { accountId, action }) => {
+      const closed = { contextMenuAccountId: null, menuAccountId: null };
+      const channel = Option.match(AsyncResult.value($.queries.roster), {
+        onNone: () => undefined,
+        onSome: ({ state }) =>
+          Option.match(state, {
+            onNone: () => undefined,
+            onSome: (roster) => channelsOf(roster).find((acc) => acc.id === accountId),
+          }),
+      });
+
+      if (channel === undefined) {
+        return $.evolve(closed);
+      }
+
+      switch (action) {
+        case "disconnect":
+          return $.evolve({
+            ...closed,
+            confirmDisconnectId: accountId,
+            lastDialog: { accountId, dialog: "disconnect" as const },
+          });
+        case "reconnect":
+          return $.evolve(closed).run(
+            Router.push(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspaceChannelsNewPlatform({
+                  params: { platform: channel.platform, workspaceId: $.props.workspaceId },
+                  search: { reconnect: accountId },
+                }),
+                $.props.locale,
+              ),
+            ).pipe(Command.asNoop),
+          );
+        case "rename":
+          return $.evolve({
+            ...closed,
+            lastDialog: { accountId, dialog: "rename" as const },
+            renameAccountId: accountId,
+            renameLabel: channel.label ?? "",
+          });
+        case "turnOff":
+        case "turnOn":
+          return $.evolve({ ...closed, failedAction: null, failure: null }).run(
+            runChannelAction({ _tag: action === "turnOff" ? "Disable" : "Enable", accountId }),
+          );
+      }
+    },
     ClearedFilters: ($) =>
       $.evolve({
         categories: [],
@@ -350,11 +469,42 @@ export const ChannelsPage = Html.component({
         return $.model;
       }
 
+      const roster = Option.match(AsyncResult.value($.queries.roster), {
+        onNone: () => [] as readonly Channel[],
+        onSome: ({ state }) =>
+          Option.match(state, { onNone: () => [] as readonly Channel[], onSome: channelsOf }),
+      });
+      const filter: ChannelFilter = {
+        categories: $.model.categories,
+        direction: $.model.direction,
+        features: $.model.features,
+        order: $.model.order,
+        platforms: $.model.platforms,
+        view: $.model.view,
+      };
+      const shown = shownChannelsOf(roster, filter, {
+        locale: $.props.locale,
+        search: $.model.search,
+      });
+      // In the order the rows are drawn: grouped, the groups' order.
+      const drawn =
+        $.model.groupBy === "status"
+          ? channelStatusGroupsOf(createTranslator($.props.locale), shown).flatMap(
+              (group) => group.rows,
+            )
+          : shown;
+
       return $.evolve({
         confirmDisconnectId: null,
         failedAction: null,
         failure: null,
-      }).run(runChannelAction({ _tag: "Disconnect", accountId }));
+      }).run(
+        runChannelAction({
+          _tag: "Disconnect",
+          accountId,
+          focusAfter: focusAfterDisconnect(drawn, accountId),
+        }),
+      );
     },
     ClickedRetryCommand: ($, { commandId }) =>
       $.model.failedAction === null
@@ -390,24 +540,39 @@ export const ChannelsPage = Html.component({
         }),
       );
     },
-    ClickedToggle: ($, { accountId, enabled }) =>
-      $.evolve({ failedAction: null, failure: null }).run(
-        runChannelAction({ _tag: enabled ? "Disable" : "Enable", accountId }),
-      ),
     ClosedDisconnectDialog: ($) => $.evolve({ confirmDisconnectId: null }),
     ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
     ClosedFilterPopover: ($) => $.evolve({ filterPopoverOpen: false }),
     ClosedRenameDialog: ($) => $.evolve({ renameAccountId: null, renameLabel: "" }),
+    ClosedRowContextMenu: ($) => $.evolve({ contextMenuAccountId: null }),
+    ClosedRowMenu: ($) => $.evolve({ menuAccountId: null }),
+    ClosedRowTooltip: ($) => $.evolve({ tooltipAccountId: null }),
     CommandDone: ($) => $.evolve({ failedAction: null, failure: null }),
     CommandFailed: ($, { action, failure }) => $.evolve({ failedAction: action, failure }),
+    // The row went: focus moves to the next row's ⋯ (or the one before),
+    // or to "New channel" when none is left (INTERACTIONS.md, Channels List).
+    Disconnected: ($, { focusAfter }) =>
+      $.evolve({ failedAction: null, failure: null }).run(
+        focusAfter === null
+          ? HtmlCommand.focus(NewChannelLink, (found) => found).pipe(Command.asNoop)
+          : focusChannelMenu(focusAfter),
+      ),
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true, filterPopoverOpen: false }),
     OpenedFilterPopover: ($) => $.evolve({ displayPopoverOpen: false, filterPopoverOpen: true }),
-    OpenedRenameDialog: ($, { accountId, currentLabel }) =>
-      $.evolve({
-        renameAccountId: accountId,
-        renameLabel: currentLabel ?? "",
-      }),
-    RequestedDisconnect: ($, { accountId }) => $.evolve({ confirmDisconnectId: accountId }),
+    OpenedRowContextMenu: ($, { accountId }) =>
+      $.evolve({ contextMenuAccountId: accountId, menuAccountId: null, tooltipAccountId: null }),
+    // Opening the menu closes its tooltip, so it doesn't come back over the
+    // button when the menu closes.
+    OpenedRowMenu: ($, { accountId }) =>
+      $.evolve({ contextMenuAccountId: null, menuAccountId: accountId, tooltipAccountId: null }),
+    OpenedRowTooltip: ($, { accountId }) => $.evolve({ tooltipAccountId: accountId }),
+    // The pill goes once the channel is on, so focus moves to the row's ⋯
+    // first rather than fall to the page.
+    PressedTurnOn: ($, { accountId }) =>
+      $.evolve({ failedAction: null, failure: null }).run(
+        runChannelAction({ _tag: "Enable", accountId }),
+        focusChannelMenu(accountId),
+      ),
     ToggledCategory: ($, { category }) =>
       $.evolve({ categories: (prev) => toggleValue(prev, category) }),
     ToggledFeature: ($, { feature }) =>
@@ -457,93 +622,34 @@ export const ChannelsPage = Html.component({
     const isCustomDisplay = isReordered(currentFilter) || model.groupBy !== "none";
     const connectedPlatforms = [...new Set(allChannels.map((channel) => channel.platform))];
 
-    const renderChannelRow = (acc: Channel) => {
-      const isPending = acc.status === "pending";
-      const isEnabled = acc.status !== "disabled";
-      const title = channelTitle(acc);
-      const platformLabel = tr.t("ChannelsPage.platform", {
-        platform: acc.platform,
-      });
-      const reconnectHref = localizePath(
-        `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.id)}`,
-        h.props.locale,
-      );
+    const renameDialogId = h.id("channel-rename");
+    const disconnectDialogId = h.id("channel-disconnect");
 
-      return h.div
-        .key(acc.id)
-        .attr("data-slot", "channel-row")
-        .class(
-          "flex flex-col gap-3 px-4 py-3 transition-colors duration-150 hover:bg-surface-2/60 sm:flex-row sm:items-center sm:justify-between",
-        )
-        .children(
-          h.div
-            .class("min-w-0 flex-1")
-            .children(
-              h.div
-                .class("flex flex-wrap items-center gap-2")
-                .children(
-                  uiStatusDot(
-                    h,
-                    acc.reconnectNeeded === true
-                      ? "destructive"
-                      : isPending
-                        ? "warning"
-                        : isEnabled
-                          ? "success"
-                          : "neutral",
-                  ),
-                  platformMark(h, acc.platform, "size-4 shrink-0"),
-                  h.span.class("truncate text-ui font-medium text-foreground").children(title),
-                  uiBadge(h, platformLabel, "secondary"),
-                  acc.reconnectNeeded === true &&
-                    uiBadge(h, tr.t("ChannelsPage.status.refreshNeeded"), "destructive"),
-                  isPending && uiBadge(h, tr.t("ChannelsPage.status.pending"), "secondary"),
-                  !isEnabled && uiBadge(h, tr.t("ChannelsPage.status.disabled"), "destructive"),
-                ),
-              acc.handle !== title &&
-                h.p.class("truncate pl-4 text-ui-xs text-ink-tertiary").children(acc.handle),
-            ),
-          h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
-            !isPending &&
-              uiLinkButton(h, {
-                ariaLabel: `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
-                href: reconnectHref,
-                size: "xs",
-                variant: "outline",
-              }).children(icon(h, RefreshCw, "size-3"), tr.t("ChannelsPage.reconnect")),
-            uiButton(h, {
-              ariaLabel: tr.t("ChannelsPage.rename.account", {
-                handle: acc.handle,
-              }),
-              disabled: isPending,
-              onPress: ChannelsMsg.OpenedRenameDialog({
-                accountId: acc.id,
-                currentLabel: acc.label,
-              }),
-              size: "icon-sm",
-              variant: "ghost",
-            }).children(icon(h, Pencil, "size-3.5")),
-            uiButton(h, {
-              ariaLabel: isEnabled ? tr.t("ChannelsPage.power.off") : tr.t("ChannelsPage.power.on"),
-              disabled: isPending,
-              onPress: ChannelsMsg.ClickedToggle({
-                accountId: acc.id,
-                enabled: isEnabled,
-              }),
-              size: "icon-sm",
-              variant: "ghost",
-            }).children(icon(h, Power, "size-3.5")),
-            uiButton(h, {
-              ariaLabel: tr.t("ChannelsPage.disconnect"),
-              disabled: isPending,
-              onPress: ChannelsMsg.RequestedDisconnect({
-                accountId: acc.id,
-              }),
-              size: "icon-sm",
-              variant: "ghost",
-            }).children(icon(h, Trash2, "size-3.5")),
-          ),
-        );
+    const renderChannelRow = (acc: Channel) => {
+      const dialogFromRow =
+        model.lastDialog?.accountId !== acc.id
+          ? undefined
+          : model.lastDialog.dialog === "rename"
+            ? renameDialogId
+            : disconnectDialogId;
+
+      return channelRowView(h, {
+        channel: acc,
+        contextMenuOpen: model.contextMenuAccountId === acc.id,
+        ...(dialogFromRow === undefined ? {} : { finalFocusFor: dialogFromRow }),
+        locale: h.props.locale,
+        menuOpen: model.menuAccountId === acc.id,
+        onAction: (action) => ChannelsMsg.ChoseRowAction({ accountId: acc.id, action }),
+        onContextMenuClose: () => ChannelsMsg.ClosedRowContextMenu(),
+        onContextMenuOpen: () => ChannelsMsg.OpenedRowContextMenu({ accountId: acc.id }),
+        onMenuClose: () => ChannelsMsg.ClosedRowMenu(),
+        onMenuOpen: () => ChannelsMsg.OpenedRowMenu({ accountId: acc.id }),
+        onTooltipClose: () => ChannelsMsg.ClosedRowTooltip(),
+        onTooltipOpen: () => ChannelsMsg.OpenedRowTooltip({ accountId: acc.id }),
+        onTurnOn: () => ChannelsMsg.PressedTurnOn({ accountId: acc.id }),
+        tooltipOpen: model.tooltipAccountId === acc.id,
+        workspaceId: h.props.workspaceId,
+      });
     };
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
@@ -766,7 +872,9 @@ export const ChannelsPage = Html.component({
             href: newHref,
             size: "xs",
             variant: "brand",
-          }).children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
+          })
+            .ref(NewChannelLink)
+            .children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
         ],
       }),
       hasChipFilters &&
@@ -824,145 +932,100 @@ export const ChannelsPage = Html.component({
               variant: "ghost",
             }).children(tr.t("Lists.clear")),
           ),
-      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-        model.failure !== null &&
-          commandFailureAlert(h, model.failure, {
-            locale: h.props.locale,
-            onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
-            tr,
-            workspaceId: h.props.workspaceId,
-          }),
-        Option.match(snapshot, {
-          onNone: () =>
-            AsyncResult.isFailure(h.queries.roster)
-              ? readFailureAlert(h, readFailure, {
-                  fallbackKey: "ChannelsPage.loadFailed",
-                  locale: h.props.locale,
-                  onRetry: ChannelsMsg.ClickedRetryRead(),
-                  tr,
-                  workspaceId: h.props.workspaceId,
-                })
-              : h.div
-                  .class("flex flex-col gap-2")
-                  .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
-          onSome: () => {
-            const q = model.search.trim().toLowerCase();
-            const matched = allChannels.filter((acc) => {
-              if (!channelMatches(acc, currentFilter)) {
-                return false;
-              }
-
-              if (q === "") {
-                return true;
-              }
-
-              const title = channelTitle(acc).toLowerCase();
-              const platformLabel = tr
-                .t("ChannelsPage.platform", { platform: acc.platform })
-                .toLowerCase();
-
-              return (
-                title.includes(q) ||
-                acc.handle.toLowerCase().includes(q) ||
-                platformLabel.includes(q) ||
-                acc.platform.toLowerCase().includes(q)
-              );
-            });
-            const ordered = orderedChannels(matched, currentFilter, {
+      // Alerts and the empty states keep a readable column; the list itself
+      // runs the panel's full width (DESIGN.md, Data lists).
+      (model.failure !== null || AsyncResult.isFailure(h.queries.roster)) &&
+        h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-3 px-4 pt-4 sm:px-6").children(
+          model.failure !== null &&
+            commandFailureAlert(h, model.failure, {
               locale: h.props.locale,
-              nameOf: channelTitle,
-              platformNameOf: (platform) => tr.t("ChannelsPage.platform", { platform }),
-            });
+              onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
+              tr,
+              workspaceId: h.props.workspaceId,
+            }),
+          AsyncResult.isFailure(h.queries.roster) &&
+            readFailureAlert(h, readFailure, {
+              fallbackKey: "ChannelsPage.loadFailed",
+              locale: h.props.locale,
+              onRetry: ChannelsMsg.ClickedRetryRead(),
+              tr,
+              workspaceId: h.props.workspaceId,
+            }),
+        ),
+      Option.match(snapshot, {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.roster)
+            ? null
+            : // Three rows on the entity rows' 50px pitch, each a 44px block
+              // inset like their highlight (DESIGN.md, Data lists).
+              h.div
+                .attr("data-slot", "channels-skeleton")
+                .class("flex flex-col py-1.5")
+                .children(
+                  ...[0, 1, 2].map((index) =>
+                    h.div
+                      .key(`skeleton-${String(index)}`)
+                      .class("flex h-12.5 items-center px-(--workspace-row-inset)")
+                      .children(uiSkeleton(h, "h-11 w-full")),
+                  ),
+                ),
+        onSome: () => {
+          const ordered = shownChannelsOf(allChannels, currentFilter, {
+            locale: h.props.locale,
+            search: model.search,
+          });
 
-            const statusGroups = [
-              {
-                key: "attention",
-                rows: ordered.filter((acc) => viewOfChannel(acc) === "attention"),
-                title: tr.t("ChannelsPage.list.view", { view: "attention" }),
-                tone: "destructive" as const,
-              },
-              {
-                key: "active",
-                rows: ordered.filter((acc) => viewOfChannel(acc) === null),
-                title: tr.t("ChannelsPage.list.view", { view: "all" }),
-                tone: "success" as const,
-              },
-              {
-                key: "off",
-                rows: ordered.filter((acc) => viewOfChannel(acc) === "off"),
-                title: tr.t("ChannelsPage.list.view", { view: "off" }),
-                tone: "neutral" as const,
-              },
-            ].filter((group) => group.rows.length > 0);
-
-            return h.div.class("flex flex-col gap-3").children(
-              AsyncResult.isFailure(h.queries.roster) &&
-                readFailureAlert(h, readFailure, {
-                  fallbackKey: "ChannelsPage.loadFailed",
-                  locale: h.props.locale,
-                  onRetry: ChannelsMsg.ClickedRetryRead(),
-                  tr,
-                  workspaceId: h.props.workspaceId,
-                }),
-              ordered.length === 0
-                ? uiEmptyState(h, {
-                    ...(allChannels.length === 0
-                      ? {
-                          action: uiLinkButton(h, {
-                            className: "rounded-full",
-                            href: newHref,
-                            size: "sm",
-                            variant: "brand",
-                          }).children(
-                            icon(h, Plus, "size-3.5"),
-                            tr.t("WorkspaceHome.channels.connect"),
-                          ),
-                          illustration: emptyChannelsIllustration(h),
-                        }
-                      : {
-                          ...(hasChipFilters
-                            ? {
-                                action: uiButton(h, {
-                                  onPress: ChannelsMsg.ClearedFilters(),
-                                  variant: "ghost",
-                                }).children(tr.t("Lists.clear")),
-                              }
-                            : {}),
-                          variant: "list" as const,
-                        }),
-                    description:
-                      allChannels.length === 0
-                        ? tr.t("ChannelsPage.connectDescription")
-                        : tr.t("ChannelsPage.list.viewText", { view: model.view }),
-                    title:
-                      allChannels.length === 0
-                        ? tr.t("ChannelsPage.empty")
-                        : tr.t("ChannelsPage.list.noMatchTitle"),
-                  })
-                : model.groupBy === "status"
-                  ? h.div.class("flex flex-col gap-3").children(
-                      ...statusGroups.map((group) =>
-                        h.div
-                          .key(group.key)
-                          .class("flex flex-col gap-1.5")
-                          .children(
-                            uiDataGroupHeader(h, {
-                              className: "mx-0",
-                              count: group.rows.length,
-                              title: group.title,
-                              tone: group.tone,
-                            }),
-                            uiListFrame(h, ...group.rows.map(renderChannelRow)),
-                          ),
+          if (ordered.length === 0) {
+            return h.div.class("mx-auto w-full max-w-4xl p-4 sm:p-6").children(
+              uiEmptyState(h, {
+                ...(allChannels.length === 0
+                  ? {
+                      action: uiLinkButton(h, {
+                        className: "rounded-full",
+                        href: newHref,
+                        size: "sm",
+                        variant: "brand",
+                      }).children(
+                        icon(h, Plus, "size-3.5"),
+                        tr.t("WorkspaceHome.channels.connect"),
                       ),
-                    )
-                  : uiListFrame(h, ...ordered.map(renderChannelRow)),
+                      illustration: emptyChannelsIllustration(h),
+                    }
+                  : {
+                      ...(hasChipFilters
+                        ? {
+                            action: uiButton(h, {
+                              onPress: ChannelsMsg.ClearedFilters(),
+                              variant: "ghost",
+                            }).children(tr.t("Lists.clear")),
+                          }
+                        : {}),
+                      variant: "list" as const,
+                    }),
+                description:
+                  allChannels.length === 0
+                    ? tr.t("ChannelsPage.connectDescription")
+                    : tr.t("ChannelsPage.list.viewText", { view: model.view }),
+                title:
+                  allChannels.length === 0
+                    ? tr.t("ChannelsPage.empty")
+                    : tr.t("ChannelsPage.list.noMatchTitle"),
+              }),
             );
-          },
-        }),
-      ),
+          }
+
+          return channelListView(h, {
+            ariaLabel: tr.t("ChannelsPage.listTitle"),
+            channels: ordered,
+            groupBy: model.groupBy,
+            locale: h.props.locale,
+            row: renderChannelRow,
+          });
+        },
+      }),
       uiDialog(h, {
         closeLabel: tr.t("ChannelsPage.rename.close"),
+        id: renameDialogId,
         content: h.div.class("flex flex-col gap-2").children(
           h.label
             .attr("for", "channel-rename-input")
@@ -1020,6 +1083,7 @@ export const ChannelsPage = Html.component({
           platform: disconnectTarget?.platform ?? "",
         }),
         destructive: true,
+        id: disconnectDialogId,
         key: "channel-disconnect-confirm",
         onCancel: () => ChannelsMsg.ClosedDisconnectDialog(),
         onConfirm: () => ChannelsMsg.ClickedConfirmDisconnect(),
