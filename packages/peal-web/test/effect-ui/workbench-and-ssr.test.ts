@@ -149,8 +149,10 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         // Home: its rail item is the page, its sidebar has a header with New
         // post and the workspace's rows, without Inbox and Agent.
         const home = yield* HtmlPlay.fromCase(RailWorkbenchCases.default);
-        const railCurrent = Locator.inside(rail, Locator.attr("aria-current", "page"));
-        yield* home.expect(railLink("Home")).toHaveAttribute("aria-current", "page");
+        // The rail marks the context (aria-current="true"), the sidebar's row the page.
+        const railCurrent = Locator.inside(rail, Locator.attr("aria-current", "true"));
+        yield* home.expect(railLink("Home")).toHaveAttribute("aria-current", "true");
+        yield* home.expect(Locator.inside(rail, Locator.attr("aria-current", "page"))).toBeAbsent();
         yield* home.expect(railCurrent).toHaveAttribute("href", "/northwind-studio");
         yield* home.expect(railLink("Agent")).toExist();
         yield* home
@@ -245,6 +247,17 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* more
           .expect(Locator.inside(sheet, HtmlLocator.role("button", { name: "Sign out" })))
           .toExist();
+        // The workspace open is the current one.
+        yield* more
+          .expect(Locator.inside(sheet, HtmlLocator.role("button", { name: "Northwind Studio" })))
+          .toHaveAttribute("aria-current", "true");
+
+        // While permissions load, Inbox and Agent keep their places.
+        const pending = yield* HtmlPlay.fromCase(RailWorkbenchCases.pending);
+        yield* pending
+          .expect(Locator.inside(rail, Locator.attr("data-slot", "rail-item-placeholder")))
+          .toExist();
+        yield* pending.expect(railLink("Inbox")).toBeAbsent();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
@@ -261,7 +274,8 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const inbox = yield* HtmlPlay.fromCase(BottomBarWorkbenchCases.inbox);
         yield* inbox
           .expect(HtmlLocator.role("link", { name: "Inbox" }))
-          .toHaveAttribute("aria-current", "page");
+          .toHaveAttribute("aria-current", "true");
+        yield* inbox.expect(Locator.attr("data-slot", "bottom-bar-dot")).toExist();
         yield* inbox.expect(HtmlLocator.role("button", { name: "New post" })).toExist();
 
         // More opens a sheet and says whether it is open.

@@ -3,10 +3,10 @@ import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
-import { uiDropdownMenu } from "../overlays";
+import { uiIconMenu } from "../overlays";
 import type { MenuItemEntry } from "../overlays";
 import { TooltipTrigger } from "../overlays/tooltip-trigger";
-import { uiAvatar } from "../primitives";
+import { uiAvatar, uiSkeleton } from "../primitives";
 
 // The rail's square controls (DESIGN.md, Workspace Geometry: Rail): 32px,
 // radius 8, a 14px icon in --ink-tertiary, the --control-hover tint under
@@ -18,8 +18,9 @@ const railControlClass =
 /**
  * One item of the icon rail: a `32px` square link or button with its `14px`
  * icon, named by `label` (its accessible name and its tooltip, at the rail's
- * end side, with the keys that reach it). A link to the context open is
- * `aria-current="page"` with the `--control-pressed` fill.
+ * end side, with the keys that reach it). The link to the context open is
+ * `aria-current="true"` (it marks the context, not the page) with the
+ * `--control-pressed` fill.
  */
 export const uiRailItem = <Msg>(
   h: Html.H<Msg>,
@@ -49,6 +50,7 @@ export const uiRailItem = <Msg>(
         isCurrent && "bg-control-pressed text-foreground hover:bg-control-pressed",
       ),
       current: isCurrent && options.href !== undefined,
+      currentToken: "true",
       label: options.label,
       side: "right",
       slot: "rail-item",
@@ -68,6 +70,17 @@ export const uiRailItem = <Msg>(
     },
   });
 };
+
+/**
+ * A `32px` placeholder holding an item's place while the member's
+ * permissions load, so the items under it don't move when it comes.
+ */
+export const uiRailItemPlaceholder = <Msg>(h: Html.H<Msg>, key: string) =>
+  h.span
+    .key(key)
+    .attrs({ "aria-hidden": "true", "data-slot": "rail-item-placeholder" })
+    .class("inline-grid size-8 shrink-0 place-items-center")
+    .children(uiSkeleton(h, "size-3.5 rounded-sm"));
 
 /** A workspace the switcher lists. */
 export interface RailWorkspace {
@@ -98,6 +111,11 @@ export const uiRailSwitcher = <Msg>(
     readonly onClose: () => Msg;
     readonly onSelectWorkspace: (workspaceId: string) => Msg;
     readonly onCreateWorkspace?: Msg;
+    /** The tooltip, such as "Northwind Studio — Switch workspace". */
+    readonly tooltipLabel: string;
+    readonly tooltipOpen: boolean;
+    readonly onTooltipOpen: () => Msg;
+    readonly onTooltipClose: () => Msg;
   },
 ) => {
   const items: MenuItemEntry[] = [
@@ -112,25 +130,30 @@ export const uiRailSwitcher = <Msg>(
   ];
 
   return h.div.attr("data-slot", "rail-switcher").children(
-    uiDropdownMenu(h, {
+    uiIconMenu(h, {
       align: "start",
+      ariaLabel: options.currentName,
+      icon: h.span
+        .attr("aria-hidden", "true")
+        .class(
+          "inline-grid size-6 place-items-center rounded-md bg-brand text-ui-xs font-semibold text-white",
+        )
+        .children(markLetterOf(options.currentName)),
       items,
       key: options.key,
+      label: options.tooltipLabel,
       onClose: options.onClose,
       onOpen: options.onOpen,
       onSelect: (value) =>
         value === "ws:__create__" && options.onCreateWorkspace !== undefined
           ? options.onCreateWorkspace
           : options.onSelectWorkspace(value.slice(3)),
+      onTooltipClose: options.onTooltipClose,
+      onTooltipOpen: options.onTooltipOpen,
       open: options.open,
       side: "right",
-      trigger: h.span
-        .attr("aria-hidden", "true")
-        .class(
-          "inline-grid size-6 place-items-center rounded-md bg-brand text-ui-xs font-semibold text-white",
-        )
-        .children(markLetterOf(options.currentName)),
-      triggerAriaLabel: options.currentName,
+      tooltipOpen: options.tooltipOpen,
+      tooltipSide: "right",
       triggerClassName:
         "inline-grid h-8 w-9.5 cursor-pointer place-items-center rounded-lg outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover aria-expanded:bg-control-pressed focus-visible:ring-1 focus-visible:ring-brand-focus",
     }),
@@ -166,19 +189,18 @@ export const uiRailAccount = <Msg>(
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg;
+    /** The tooltip, such as "Account of Alex Martin, 3 unread notifications". */
+    readonly tooltipLabel: string;
+    readonly tooltipOpen: boolean;
+    readonly onTooltipOpen: () => Msg;
+    readonly onTooltipClose: () => Msg;
   },
 ) =>
   h.div.attr("data-slot", "rail-account").children(
-    uiDropdownMenu(h, {
+    uiIconMenu(h, {
       align: "end",
-      items: options.items,
-      key: options.key,
-      onClose: options.onClose,
-      onOpen: options.onOpen,
-      onSelect: options.onSelect,
-      open: options.open,
-      side: "right",
-      trigger: [
+      ariaLabel: options.name,
+      icon: h.span.class("contents").children(
         uiAvatar(h, {
           alt: "",
           fallback: initialsOf(options.name),
@@ -190,8 +212,19 @@ export const uiRailAccount = <Msg>(
           h.span
             .attrs({ "aria-hidden": "true", "data-slot": "rail-account-dot" })
             .class("absolute top-0.5 right-0.5 size-1.5 rounded-full bg-brand"),
-      ],
-      triggerAriaLabel: options.name,
+      ),
+      items: options.items,
+      key: options.key,
+      label: options.tooltipLabel,
+      onClose: options.onClose,
+      onOpen: options.onOpen,
+      onSelect: options.onSelect,
+      onTooltipClose: options.onTooltipClose,
+      onTooltipOpen: options.onTooltipOpen,
+      open: options.open,
+      side: "right",
+      tooltipOpen: options.tooltipOpen,
+      tooltipSide: "right",
       triggerClassName:
         "relative inline-grid size-8 cursor-pointer place-items-center rounded-full outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover aria-expanded:bg-control-pressed focus-visible:ring-1 focus-visible:ring-brand-focus",
     }),
@@ -305,6 +338,8 @@ export interface BottomBarItem<Msg> {
   readonly current?: boolean;
   /** The item opens a sheet: `aria-haspopup="dialog"`, `aria-expanded`. */
   readonly expanded?: boolean;
+  /** A `6px` `--brand` dot at the icon's top end, such as unread notifications. */
+  readonly dot?: boolean;
 }
 
 /**
@@ -313,7 +348,7 @@ export interface BottomBarItem<Msg> {
  * and the overlay shadow, `12px` from the start and the bottom (above the
  * safe area), as wide as the window less `88px`; its items share its width,
  * `48px` tall pills with a `20px` icon, named by their label, the current
- * one `aria-current="page"` on the `--control-pressed` fill. `8px` after it
+ * one `aria-current="true"` on the `--control-pressed` fill. `8px` after it
  * the round `56px` compose button, with the same surface. From `640px` up
  * it hides: the rail is there.
  */
@@ -356,14 +391,22 @@ export const uiBottomBar = <Msg>(
         )
         .children(
           ...options.items.map((item) => {
-            const content = icon(h, item.icon, "size-5");
+            const content = h.span
+              .class("relative inline-grid place-items-center")
+              .children(
+                icon(h, item.icon, "size-5"),
+                item.dot === true &&
+                  h.span
+                    .attrs({ "aria-hidden": "true", "data-slot": "bottom-bar-dot" })
+                    .class("absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-brand"),
+              );
             const isCurrent = item.current === true;
 
             if (item.href !== undefined) {
               const link = h.a
                 .key(item.key)
                 .attrs({
-                  ...(isCurrent ? { "aria-current": "page" } : {}),
+                  ...(isCurrent ? { "aria-current": "true" } : {}),
                   "aria-label": item.label,
                   "data-slot": "bottom-bar-item",
                   href: item.href,

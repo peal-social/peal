@@ -1122,8 +1122,12 @@ const uiIconMenu = <Msg>(
      * `16px` icon; the default is the header's `28px` one.
      */
     readonly size?: "default" | "row";
+    /** The trigger's own look, in place of the ghost pill (the rail's switcher and account). */
+    readonly triggerClassName?: string;
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly align?: "center" | "end" | "start";
+    /** Where the tooltip opens, below the trigger by default. */
+    readonly tooltipSide?: "bottom" | "left" | "right" | "top";
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg | undefined;
@@ -1151,7 +1155,7 @@ const uiIconMenu = <Msg>(
       delay: motionMs.tooltipDelay,
       disabled: options.open,
       open: options.tooltipOpen && !options.open,
-      side: "bottom",
+      side: options.tooltipSide ?? "bottom",
       sideOffset: overlayPlacementPx.tooltipOffset,
     },
     view: (tooltip) =>
@@ -1192,7 +1196,10 @@ const uiIconMenu = <Msg>(
                           "data-slot": "icon-menu-trigger",
                           type: "button",
                         })
-                        .class(buttonClasses("ghost", options.size === "row" ? "icon" : "icon-sm")),
+                        .class(
+                          options.triggerClassName ??
+                            buttonClasses("ghost", options.size === "row" ? "icon" : "icon-sm"),
+                        ),
                       options.ref,
                     ),
                   ),

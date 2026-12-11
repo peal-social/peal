@@ -2673,6 +2673,7 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
 // ---------------------------------------------------------------------------
 
 const WorkspaceMsg = UiSchema.TaggedEnum({
+  ChangedTooltip: { tooltip: Schema.NullOr(Schema.String) },
   ChangedCommandQuery: { query: Schema.String },
   ChangedShortcutsQuery: { query: Schema.String },
   ChangedLayout: { value: Schema.Array(Schema.String) },
@@ -2698,6 +2699,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
 
 const WorkspaceModel = Schema.Struct({
   accountOpen: Schema.Boolean,
+  tooltip: Schema.NullOr(Schema.String),
   collapsed: Schema.Boolean,
   commandOpen: Schema.Boolean,
   commandQuery: Schema.String,
@@ -2747,6 +2749,7 @@ export const WorkspaceWorkbench = Html.component({
   init: () => ({
     accountOpen: false,
     collapsed: false,
+    tooltip: null,
     commandOpen: false,
     commandQuery: "",
     commandSubpage: null,
@@ -2788,6 +2791,7 @@ export const WorkspaceWorkbench = Html.component({
         : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     SelectedRow: ($, { key }) =>
       $.evolve({ selection: (sel) => toggleSelected(sel, workspaceKeys, key) }),
+    ChangedTooltip: ($, { tooltip }) => $.evolve({ tooltip }),
     ToggledCollapsed: ($) => $.evolve({ collapsed: (v) => !v }),
     ToggledSection: ($, { open }) => $.evolve({ sectionOpen: open }),
   },
@@ -3001,7 +3005,11 @@ export const WorkspaceWorkbench = Html.component({
             onClose: () => WorkspaceMsg.ClosedAccountMenu(),
             onOpen: () => WorkspaceMsg.OpenedAccountMenu(),
             onSelect: () => WorkspaceMsg.ClosedAccountMenu(),
+            onTooltipClose: () => WorkspaceMsg.ChangedTooltip({ tooltip: null }),
+            onTooltipOpen: () => WorkspaceMsg.ChangedTooltip({ tooltip: "account" }),
             open: model.accountOpen,
+            tooltipLabel: "Account of Alex",
+            tooltipOpen: model.tooltip === "account",
             unread: true,
           }),
         ],
@@ -3043,7 +3051,11 @@ export const WorkspaceWorkbench = Html.component({
           onClose: () => WorkspaceMsg.ClosedSwitcher(),
           onOpen: () => WorkspaceMsg.OpenedSwitcher(),
           onSelectWorkspace: () => WorkspaceMsg.ClosedSwitcher(),
+          onTooltipClose: () => WorkspaceMsg.ChangedTooltip({ tooltip: null }),
+          onTooltipOpen: () => WorkspaceMsg.ChangedTooltip({ tooltip: "switcher" }),
           open: model.switcherOpen,
+          tooltipLabel: "Peal Studio — Switch workspace",
+          tooltipOpen: model.tooltip === "switcher",
           workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
         }),
       }),
@@ -3257,6 +3269,7 @@ export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
 // ---------------------------------------------------------------------------
 
 const RailWorkbenchMsg = UiSchema.TaggedEnum({
+  ChangedRailTooltip: { tooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])) },
   ChangedTheme: { preference: Schema.Literals(["system", "light", "dark"]) },
   ClosedAccount: {},
   ClosedDrawer: {},
@@ -3280,6 +3293,7 @@ const RailStateSchema = Schema.Literals([
   "viewer",
   "french",
   "collapsed",
+  "pending",
 ]);
 
 type RailState = typeof RailStateSchema.Type;
@@ -3291,6 +3305,7 @@ const railPaths: Readonly<Record<RailState, string>> = {
   french: "/posts",
   home: "",
   inbox: "/inbox",
+  pending: "",
   settings: "/settings/tags",
   staff: "/posts",
   viewer: "",
@@ -3313,6 +3328,7 @@ export const RailWorkbench = Html.component({
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
     moreOpen: Schema.Boolean,
+    railTooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])),
     switcherOpen: Schema.Boolean,
     theme: Schema.Literals(["system", "light", "dark"]),
   }),
@@ -3327,10 +3343,12 @@ export const RailWorkbench = Html.component({
     collapsed: $.props.state === "collapsed",
     mobileOpen: false,
     moreOpen: $.props.open === "more",
+    railTooltip: null,
     switcherOpen: $.props.open === "switcher",
     theme: "system" as const,
   }),
   update: {
+    ChangedRailTooltip: ($, { tooltip }) => $.evolve({ railTooltip: tooltip }),
     ChangedTheme: ($, { preference }) => $.evolve({ accountOpen: false, theme: preference }),
     ClosedAccount: ($) => $.evolve({ accountOpen: false }),
     ClosedDrawer: ($) => $.evolve({ mobileOpen: false }),
@@ -3380,8 +3398,11 @@ export const RailWorkbench = Html.component({
             : RailWorkbenchMsg.Ignored(),
         onSelectWorkspace: () => RailWorkbenchMsg.Ignored(),
         onToggleSidebar: RailWorkbenchMsg.ToggledSidebar(),
+        onRailTooltip: (tooltip) => RailWorkbenchMsg.ChangedRailTooltip({ tooltip }),
         pathname: `/${workspaceId}${railPaths[state]}`,
-        permissions,
+        permissions: state === "pending" ? [] : permissions,
+        permissionsPending: state === "pending",
+        railTooltip: model.railTooltip,
         sidebarCollapsed: model.collapsed,
         switcherOpen: model.switcherOpen,
         theme: model.theme,
@@ -3422,6 +3443,7 @@ export const RailWorkbenchCases = Case.make(RailWorkbench, {
   french: { props: { state: "french" as const } },
   inbox: { props: { state: "inbox" as const } },
   moreOpen: { props: { open: "more" as const } },
+  pending: { props: { state: "pending" as const } },
   settings: { props: { state: "settings" as const } },
   staffAccountOpen: { props: { open: "account" as const, state: "staff" as const } },
   switcherOpen: { props: { open: "switcher" as const } },
@@ -3445,6 +3467,7 @@ export const BottomBarWorkbench = Html.component({
 }).make({
   init: () => ({}),
   update: {
+    ChangedRailTooltip: ($) => $.model,
     ChangedTheme: ($) => $.model,
     ClosedAccount: ($) => $.model,
     ClosedDrawer: ($) => $.model,
@@ -3523,6 +3546,7 @@ export const BottomBarWorkbench = Html.component({
                       onPress: RailWorkbenchMsg.Ignored(),
                     },
                     {
+                      dot: state !== "viewer",
                       expanded: state === "more",
                       icon: Ellipsis,
                       key: "more",

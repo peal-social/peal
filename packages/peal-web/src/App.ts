@@ -185,6 +185,8 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
   ToggledMobileMenu: {},
+  ChangedRailTooltip: { tooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])) },
+  LostSidebarFocus: {},
   ToggledSidebar: {},
   TriggeredKeymapBinding: { id: Schema.String },
   TwoStepRequired: {},
@@ -258,6 +260,26 @@ const wideNow = () =>
 // or expand the sidebar; at 880px and narrower, where the sidebar is a
 // drawer, they open or close the drawer. The width is read when the key is
 // pressed, never to draw.
+// Hiding the contextual sidebar hides what had focus when it was inside it
+// (its ⋯ menu's Collapse sidebar, or [ pressed on one of its rows): focus
+// then goes to the page heading, as when the drawer closes by itself. Read
+// once the sidebar is hidden, never to draw.
+const SidebarFocusCmd = Command.make("WorkspaceSidebarFocus", {}, () =>
+  Effect.sync(() => {
+    if (typeof globalThis.document === "undefined") {
+      return Component.noop;
+    }
+
+    const active = globalThis.document.activeElement;
+    const lost =
+      active === null ||
+      active === globalThis.document.body ||
+      active.closest('[data-slot="context-sidebar"]') !== null;
+
+    return lost ? WorkspaceMsg.LostSidebarFocus() : Component.noop;
+  }),
+);
+
 const SidebarKeyCmd = Command.make("WorkspaceSidebarKey", {}, () =>
   Effect.sync(() => (wideNow() ? WorkspaceMsg.ToggledSidebar() : WorkspaceMsg.ToggledMobileMenu())),
 );
@@ -394,6 +416,8 @@ export const WorkspaceArea = Html.component({
     mobileMenuOpen: Schema.Boolean,
     /** The bottom tab bar's More sheet, below 640px. */
     moreOpen: Schema.Boolean,
+    /** Which of the rail's menus shows its tooltip. */
+    railTooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])),
     shortcutsOpen: Schema.Boolean,
     /** The palette's Keyboard shortcuts ran: the sheet opens once the palette has settled closed. */
     shortcutsPending: Schema.Boolean,
@@ -437,6 +461,7 @@ export const WorkspaceArea = Html.component({
     commandSubpage: null,
     mobileMenuOpen: false,
     moreOpen: false,
+    railTooltip: null,
     shortcutsOpen: false,
     shortcutsPending: false,
     shortcutsQuery: "",
@@ -456,6 +481,7 @@ export const WorkspaceArea = Html.component({
       measurementSaving: false,
       mobileMenuOpen: false,
       moreOpen: false,
+      railTooltip: null,
       shortcutsOpen: false,
       shortcutsPending: false,
       shortcutsQuery: "",
@@ -747,7 +773,9 @@ export const WorkspaceArea = Html.component({
 
       // The contextual sidebar's ⋯ menu: hide the sidebar, as [ does.
       if (action === "action:sidebar") {
-        return $.evolve({ sidebarCollapsed: (collapsed) => !collapsed });
+        return $.model.sidebarCollapsed
+          ? $.evolve({ sidebarCollapsed: false })
+          : $.evolve({ sidebarCollapsed: true }).run(SidebarFocusCmd.make({}));
       }
 
       if (action === "action:shortcuts") {
@@ -957,7 +985,13 @@ export const WorkspaceArea = Html.component({
         moreOpen: false,
         switcherOpen: false,
       }),
-    ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: (collapsed) => !collapsed }),
+    ToggledSidebar: ($) =>
+      $.model.sidebarCollapsed
+        ? $.evolve({ sidebarCollapsed: false })
+        : $.evolve({ sidebarCollapsed: true }).run(SidebarFocusCmd.make({})),
+    ChangedRailTooltip: ($, { tooltip }) => $.evolve({ railTooltip: tooltip }),
+    LostSidebarFocus: ($) =>
+      $.run(HtmlCommand.focus(WorkspaceHeading, (found) => found).pipe(Command.asNoop)),
     TriggeredKeymapBinding: ($, { id }) => {
       if (id === "close-agent-panel") {
         const next = minimize($.model.agentPanel);
@@ -1257,6 +1291,8 @@ export const WorkspaceArea = Html.component({
                     locale,
                     mobileMenuOpen: model.mobileMenuOpen,
                     moreOpen: model.moreOpen,
+                    onRailTooltip: (tooltip) => WorkspaceMsg.ChangedRailTooltip({ tooltip }),
+                    railTooltip: model.railTooltip,
                     notice:
                       showConsentCard &&
                       h.aside

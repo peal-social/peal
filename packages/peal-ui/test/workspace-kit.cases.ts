@@ -25,6 +25,7 @@ import { uiInspectorPane, uiSplitPane } from "../src/effect/workspace/split-pane
 import { uiViewBar } from "../src/effect/workspace/view-bar";
 
 export const WorkspaceKitMsg = UiSchema.TaggedEnum({
+  ChangedTooltip: { tooltip: Schema.NullOr(Schema.String) },
   ChangedCommandQuery: { query: Schema.String },
   ChangedShortcutsQuery: { query: Schema.String },
   ChangedLayout: { value: Schema.Array(Schema.String) },
@@ -50,6 +51,7 @@ export const WorkspaceKitMsg = UiSchema.TaggedEnum({
 
 export const WorkspaceKitModel = Schema.Struct({
   accountOpen: Schema.Boolean,
+  tooltip: Schema.NullOr(Schema.String),
   collapsed: Schema.Boolean,
   commandOpen: Schema.Boolean,
   commandQuery: Schema.String,
@@ -110,6 +112,7 @@ export const WorkspaceKitShowcase = Html.component({
   init: () => ({
     accountOpen: false,
     collapsed: false,
+    tooltip: null,
     commandOpen: false,
     commandQuery: "",
     commandSubpage: null,
@@ -159,6 +162,7 @@ export const WorkspaceKitShowcase = Html.component({
     },
     SelectedRow: ($, { key }) =>
       $.evolve({ selection: (sel) => toggleSelected(sel, demoKeys, key) }),
+    ChangedTooltip: ($, { tooltip }) => $.evolve({ tooltip }),
     ToggledCollapsed: ($) => $.evolve({ collapsed: (value) => !value }),
     ToggledSection: ($, { open }) => $.evolve({ sectionOpen: open }),
   },
@@ -334,7 +338,11 @@ export const WorkspaceKitShowcase = Html.component({
           onClose: () => WorkspaceKitMsg.ClosedAccountMenu(),
           onOpen: () => WorkspaceKitMsg.OpenedAccountMenu(),
           onSelect: () => WorkspaceKitMsg.ClosedAccountMenu(),
+          onTooltipClose: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: null }),
+          onTooltipOpen: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: "account" }),
           open: model.accountOpen,
+          tooltipLabel: "Account of Alex",
+          tooltipOpen: model.tooltip === "account",
           unread: true,
         }),
         items: [
@@ -362,7 +370,11 @@ export const WorkspaceKitShowcase = Html.component({
           onClose: () => WorkspaceKitMsg.ClosedSwitcher(),
           onOpen: () => WorkspaceKitMsg.OpenedSwitcher(),
           onSelectWorkspace: () => WorkspaceKitMsg.ClosedSwitcher(),
+          onTooltipClose: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: null }),
+          onTooltipOpen: () => WorkspaceKitMsg.ChangedTooltip({ tooltip: "switcher" }),
           open: model.switcherOpen,
+          tooltipLabel: "Peal Studio — Switch workspace",
+          tooltipOpen: model.tooltip === "switcher",
           workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
         }),
       }),

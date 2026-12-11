@@ -3709,7 +3709,8 @@
     "workspaces": {
       "label": "Switch workspace",
       "switch": "Your other workspaces",
-      "create": "New workspace"
+      "create": "New workspace",
+      "tooltip": "{name} — Switch workspace"
     },
     "pages": {
       "calendar": "Calendar",

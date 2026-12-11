@@ -42,6 +42,11 @@
    is one 28px line, the selects and the ⋯ at its end. */
 @custom-variant widget-wide (@container analytics-widget (width >= 480px));
 
+/* A view bar (DESIGN.md, View bar wrap rule; viewBarPx.narrowBelow): the bar
+   is a size container named view-bar; narrower than 624px its creation
+   action is a 28px icon pill, so the bar keeps one line down to 881px. */
+@custom-variant bar-narrow (@container view-bar (width < 624px));
+
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
@@ -504,6 +509,11 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    /* The app's viewport covers the whole screen (viewport-fit=cover, for
+       the bottom tab bar's safe area): keep the page clear of a notch at
+       the sides in landscape. */
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
   }
   html {
     @apply font-sans;
@@ -1082,8 +1092,6 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="drawer-close"],
   [data-slot="toast-close"],
   [data-slot="rail-item"],
-  [data-slot="rail-switcher"] [data-slot="dropdown-menu-trigger"],
-  [data-slot="rail-account"] [data-slot="dropdown-menu-trigger"],
   [data-slot="context-compose"],
   [data-slot="tooltip-trigger"],
   [data-slot="icon-popover-trigger"],
@@ -1189,4 +1197,18 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
    Unlayered, so it wins over the viewport's bottom utilities. */
 html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
   bottom: var(--toast-raised-bottom);
+}
+
+/* Below 640px the bottom tab bar floats at the window's foot (DESIGN.md,
+   Breakpoints): the selection bar sits 8px above it, and toasts above
+   whichever of the two is the highest, so nothing covers the bar. */
+@media (width < 40rem) {
+  html:has([data-slot="bottom-bar"]) [data-slot="selection-bar"],
+  html:has([data-slot="bottom-bar"]) [data-slot="toaster"] {
+    bottom: var(--bottom-bar-raised);
+  }
+
+  html:has([data-slot="bottom-bar"]):has([data-slot="selection-bar"]) [data-slot="toaster"] {
+    bottom: calc(var(--bottom-bar-raised) + var(--selection-bar-clearance) - 1rem);
+  }
 }

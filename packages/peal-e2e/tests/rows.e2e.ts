@@ -292,6 +292,26 @@ describe("the posts list's rows", { serial: true }, () => {
     expect(bar.scrollPadding).toBeGreaterThanOrEqual(bar.barReach);
     expect(bar.rowBottom).toBeLessThanOrEqual(bar.barTop);
 
+    // Below 640px the selection bar sits 8px above the bottom tab bar,
+    // never over it (DESIGN.md, Breakpoints).
+    const size = Schema.decodeUnknownSync(Schema.Array(Schema.Number))(
+      await browser.evaluate("[innerWidth, innerHeight]")
+    );
+
+    await browser.setViewport({ height: 844, width: 390 });
+
+    const gap = await browser.evaluate<number>(`(() => {
+      const selection = document.querySelector('[data-slot="selection-bar"]').getBoundingClientRect();
+      const tabs = document.querySelector('[data-slot="bottom-bar-nav"]').getBoundingClientRect();
+      return Math.round(tabs.top - selection.bottom);
+    })()`);
+
+    expect(gap).toBeGreaterThanOrEqual(8);
+    await browser.setViewport({
+      height: size[1] ?? 900,
+      width: size[0] ?? 1440,
+    });
+
     await browser.keyboard.press("Escape");
     await expect(rows.nth(0)).toHaveAttribute("aria-selected", "false");
   });

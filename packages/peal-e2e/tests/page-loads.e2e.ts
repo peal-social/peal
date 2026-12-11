@@ -257,7 +257,7 @@ const shellLayout = `(() => {
       const frameTop = document
         .querySelector('[data-slot="workspace-frame"]')
         .getBoundingClientRect().top;
-      const switcher = box('[data-slot="rail-switcher"] [data-slot="dropdown-menu-trigger"]');
+      const switcher = box('[data-slot="rail-switcher"] [data-slot="icon-menu-trigger"]');
 
       return {
         // The items' tops, from the frame's.
@@ -353,22 +353,39 @@ describe("the workspace shell", () => {
     expect(wide.rowPitches.length).toBeGreaterThan(0);
     expect(new Set(wide.rowHeights)).toEqual(new Set([28]));
     expect(new Set(wide.rowPitches)).toEqual(new Set([29]));
-    // At 881px, past the rail and the sidebar, the Posts bar's end group
-    // takes a line of its own, still at the bar's right edge (DESIGN.md,
-    // View bar wrap rule).
-    expect(wide.viewBar.controlsInside).toBe(true);
-    expect(wide.viewBar.endAligned).toBe(true);
-
-    // From 924px it is one 43px line again, every control inside.
-    await browser.setViewport({ height: 900, width: 924 });
-
-    const oneLine = await layoutAt(browser);
-
-    expect(oneLine.viewBar).toEqual({
+    // At 881px, past the rail and the sidebar, the Posts bar keeps one 43px
+    // line: narrower than 624px its New post is an icon pill (DESIGN.md,
+    // View bar wrap rule), in English and in French.
+    expect(wide.viewBar).toEqual({
       controlsInside: true,
       endAligned: true,
       height: 43,
     });
+
+    // New post is a 28px icon pill that keeps its name.
+    const newPost = Schema.decodeUnknownSync(
+      Schema.Struct({ name: Schema.String, width: Schema.Number })
+    )(
+      await browser.evaluate(`(() => {
+        const link = document.querySelector('[data-slot="view-bar-end"] a[href$="/posts/new"]');
+        return { name: link.textContent.trim(), width: link.getBoundingClientRect().width };
+      })()`)
+    );
+
+    expect(newPost).toEqual({ name: "New post", width: 28 });
+
+    await browser.goto(`${app.baseUrl}/fr/${workspaceId}/posts`);
+    expect(await settles(browser)).toBe(true);
+
+    const french = await layoutAt(browser);
+
+    expect(french.viewBar).toEqual({
+      controlsInside: true,
+      endAligned: true,
+      height: 43,
+    });
+    await browser.goto(`${app.baseUrl}/${workspaceId}/posts`);
+    expect(await settles(browser)).toBe(true);
 
     await browser.setViewport({ height: 900, width: 880 });
 

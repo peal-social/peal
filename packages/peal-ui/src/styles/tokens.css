@@ -92,6 +92,11 @@
      Breakpoints). */
   --bottom-bar-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   --bottom-bar-clearance: calc(5rem + env(safe-area-inset-bottom));
+  /* What floats over the page's foot below 640px (the selection bar, toasts)
+     sits 8px above the bottom tab bar; the agent's panel sits above the
+     36px tray, which rests on the bar's clearance. */
+  --bottom-bar-raised: calc(var(--bottom-bar-clearance) + 0.5rem);
+  --bottom-bar-tray-top: calc(var(--bottom-bar-clearance) + 2.75rem);
   --radius-keycap: 3px;
   --radius-highlight: 8px;
   --radius-overlay: 12px;

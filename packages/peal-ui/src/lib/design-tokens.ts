@@ -699,6 +699,14 @@ export const breakpointsPx = {
 export const sidebarWideQuery = `(width > ${breakpointsPx.sidebar}px)`;
 
 /**
+ * The view bar (DESIGN.md, View bar wrap rule): narrower than `624px` its
+ * creation action is a `28px` icon pill (`bar-narrow:` in globals.css).
+ */
+export const viewBarPx = {
+  narrowBelow: 624,
+} as const;
+
+/**
  * View tabs: the separate pills of a view bar or an in-place tab list
  * (DESIGN.md, Tabs and segmented controls). The view bar is padded `6px 8px`,
  * so its first tab sits `8px` from the panel's edge.
@@ -1030,6 +1038,7 @@ export const designTokens = {
   togglePx,
   tooltipPx,
   typeScalePx,
+  viewBarPx,
   viewTabPx,
   workspaceGeometryPx,
 } as const;

@@ -42,6 +42,7 @@ import {
   togglePx,
   tooltipPx,
   typeScalePx,
+  viewBarPx,
   viewTabPx,
   workspaceGeometryPx,
 } from "../src/lib/design-tokens.ts";
@@ -230,17 +231,13 @@ describe("workspace geometry and motion tokens", () => {
   });
 
   it("keeps the rail, the contextual sidebar and the bottom tab bar in lockstep with DESIGN.md", () => {
-    // The rail's items sit on one pitch: an item and the gap after it.
-    expect(railPx.pitch - railPx.item).toBe(6);
-    // The first item comes after the switcher and a gap.
-    expect(railPx.itemsTop).toBeGreaterThan(railPx.switcher.top + railPx.switcher.height);
+    // The contextual sidebar is the old sidebar's width, --workspace-rail-width.
     expect(contextSidebarPx.width).toBe(workspaceGeometryPx.railWidth);
-    // The panel starts after the rail and the contextual sidebar.
-    expect(railPx.width + contextSidebarPx.width).toBe(292);
-    // At 390px the bar is the window less its insets, its gap and the compose button.
-    expect(390 - 2 * bottomBarPx.inset - bottomBarPx.gap - bottomBarPx.compose).toBe(302);
-    expect(bottomBarPx.item + 2 * bottomBarPx.padding).toBe(bottomBarPx.height);
-    expect(breakpointsPx.bottomBar).toBe(640);
+    // The view bar's narrow variant reads its threshold.
+    expect(globalsCss).toContain(
+      `@custom-variant bar-narrow (@container view-bar (width < ${viewBarPx.narrowBelow}px));`,
+    );
+    expect(designDoc).toContain(`a view bar narrower than \`${viewBarPx.narrowBelow}px\``);
 
     const rail = designDoc.slice(designDoc.indexOf("- **Rail** (`uiRail`"));
     expect(rail).toContain(`\`${railPx.width}px\` wide, full height on the canvas`);

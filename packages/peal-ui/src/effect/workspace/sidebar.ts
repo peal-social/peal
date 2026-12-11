@@ -95,8 +95,11 @@ export const uiSidebarItem = <Msg>(
     return link.children(inner);
   }
 
+  // A button row that is the one in use (the More sheet's current
+  // workspace) says so: it is no page, so `aria-current="true"`.
   return h.button
     .attrs({
+      ...(isActive ? { "aria-current": "true" } : {}),
       "data-active": isActive ? "true" : "false",
       ...(isHighlighted ? { "data-highlighted": "true" } : {}),
       "data-slot": "sidebar-item",

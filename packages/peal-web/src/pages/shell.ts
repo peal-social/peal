@@ -52,6 +52,7 @@ import {
   uiRail,
   uiRailAccount,
   uiRailItem,
+  uiRailItemPlaceholder,
   uiRailSwitcher,
 } from "peal-ui/effect/workspace/rail";
 import type { RailWorkspace } from "peal-ui/effect/workspace/rail";
@@ -243,6 +244,9 @@ const pageIconMap: Partial<Record<Page, IconNode>> = {
   webhooks: Webhook,
 };
 
+/** The rail's menus whose tooltip the caller holds open. */
+export type RailTooltip = "account" | "switcher" | null;
+
 export interface WorkspaceFrameOptions<Msg, R = never, RA = never> {
   readonly locale: Locale;
   readonly tr: Translator;
@@ -260,6 +264,9 @@ export interface WorkspaceFrameOptions<Msg, R = never, RA = never> {
   readonly mobileMenuOpen: boolean;
   /** The bottom tab bar's More sheet, below `640px`. */
   readonly moreOpen?: boolean;
+  /** Which of the rail's menus shows its tooltip: the switcher's, the account's, or none. */
+  readonly railTooltip: RailTooltip;
+  readonly onRailTooltip: (tooltip: RailTooltip) => Msg;
   readonly agentPanel?: PanelState;
   readonly agentPanelOpen?: boolean;
   /**
@@ -598,7 +605,19 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
       : h.nav
           .attr("aria-label", tr.t("WorkspaceShell.label"))
           .class("flex min-h-0 flex-1 flex-col")
-          .children(homeRows({ onPress: options.onCloseMobileMenu }));
+          .children(
+            // The context header's New post, which the drawer has no room
+            // for, as its first row (below 640px the compose button has it too).
+            options.onNewPost !== undefined &&
+              h.div.class("mb-2 flex flex-col").children(
+                uiSidebarItem(h, {
+                  icon: SquarePen,
+                  label: tr.t("WorkspaceShell.pages.newPost"),
+                  onPress: options.onNewPost,
+                }),
+              ),
+            homeRows({ onPress: options.onCloseMobileMenu }),
+          );
 
   const railLabel = tr.t("WorkspaceShell.rail.label");
   const searchLabel = tr.t("CommandMenu.trigger");
@@ -621,7 +640,14 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
         onClose: options.onCloseAccountMenu,
         onOpen: options.onOpenAccountMenu,
         onSelect: options.onSelectAccountAction,
+        onTooltipClose: () => options.onRailTooltip(null),
+        onTooltipOpen: () => options.onRailTooltip("account"),
         open: options.accountMenuOpen,
+        tooltipLabel: tr.t("UserMenu.trigger", {
+          count: options.unreadNotifications,
+          name: personName,
+        }),
+        tooltipOpen: options.railTooltip === "account",
         unread: options.unreadNotifications > 0,
       }),
     ],
@@ -632,8 +658,14 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
         icon: Home,
         key: "rail-home",
         label: pageLabelOf(tr, "home"),
-        shortcut: ["G", "H"],
+        // G then H opens PealCreative's Home, so PealAPI's doesn't claim it.
+        ...(nav.mode === "studio" ? { shortcut: ["G", "H"] } : {}),
       }),
+      // While the permissions load, Inbox and Agent keep their places, so
+      // Search doesn't jump when they come.
+      ...(options.permissionsPending === true
+        ? [uiRailItemPlaceholder(h, "rail-inbox"), uiRailItemPlaceholder(h, "rail-agent")]
+        : []),
       nav.rail.inbox !== null &&
         uiRailItem(h, {
           current: nav.context === "inbox",
@@ -669,7 +701,11 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
       onCreateWorkspace: options.onCreateWorkspace,
       onOpen: options.onOpenSwitcher,
       onSelectWorkspace: options.onSelectWorkspace,
+      onTooltipClose: () => options.onRailTooltip(null),
+      onTooltipOpen: () => options.onRailTooltip("switcher"),
       open: options.switcherOpen,
+      tooltipLabel: tr.t("WorkspaceShell.workspaces.tooltip", { name: options.workspaceName }),
+      tooltipOpen: options.railTooltip === "switcher",
       workspaces: options.workspaces,
     }),
   });
@@ -722,6 +758,7 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
       ...(options.onOpenMore !== undefined
         ? [
             {
+              dot: options.unreadNotifications > 0,
               expanded: options.moreOpen === true,
               icon: Ellipsis,
               key: "more",
@@ -903,7 +940,7 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
             role: "region",
           })
           .class(
-            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
+            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog max-sm:bottom-(--bottom-bar-tray-top) sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
           )
           .children(
             h.div

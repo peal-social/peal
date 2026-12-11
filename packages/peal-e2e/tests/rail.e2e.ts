@@ -71,7 +71,7 @@ describe("the rail", { serial: true }, () => {
     const home = rail.getByRole("link", "Home");
     const inbox = rail.getByRole("link", "Inbox");
 
-    await expect(home).toHaveAttribute("aria-current", "page");
+    await expect(home).toHaveAttribute("aria-current", "true");
 
     const header = Schema.decodeUnknownSync(Box)(
       await browser.evaluate(boxOf('[data-slot="context-header"]'))
@@ -95,8 +95,8 @@ describe("the rail", { serial: true }, () => {
     await expect
       .poll(async () => await pathOf(browser))
       .toBe(`/${workspaceId}/inbox`);
-    await expect(inbox).toHaveAttribute("aria-current", "page");
-    await expect(home).not.toHaveAttribute("aria-current", "page");
+    await expect(inbox).toHaveAttribute("aria-current", "true");
+    await expect(home).not.toHaveAttribute("aria-current", "true");
 
     // [ hides the contextual sidebar; the panel keeps 8px from the rail.
     const panelX = async () =>
@@ -106,6 +106,17 @@ describe("the rail", { serial: true }, () => {
 
     await browser.keyboard.press("[");
     await expect.poll(panelX).toBe(56);
+    await browser.keyboard.press("[");
+    await expect.poll(panelX).toBe(292);
+
+    // Collapse sidebar in the context's ⋯ menu hides what had focus: focus
+    // goes to the page heading, not to the page's body.
+    await screen.getByRole("button", "More options for Home").tap();
+    await screen.getByRole("menuitem", /^Collapse sidebar/u).tap();
+    await expect.poll(panelX).toBe(56);
+    await expect(
+      browser.locator('[data-slot="workspace-header"] h1')
+    ).toBeFocused();
     await browser.keyboard.press("[");
     await expect.poll(panelX).toBe(292);
   });
@@ -188,8 +199,23 @@ describe("the rail", { serial: true }, () => {
 
     await expect(nav.getByRole("link", "Home")).toHaveAttribute(
       "aria-current",
-      "page"
+      "true"
     );
+
+    // The agent's panel opens above the tray and the tab bar.
+    await browser.keyboard.press("ControlOrMeta+j");
+    await expect(browser.locator('[data-slot="agent-drawer"]')).toBeVisible();
+
+    const panelClear = await browser.evaluate<boolean>(`(() => {
+      const panel = document.querySelector('[data-slot="agent-drawer"]').getBoundingClientRect();
+      const tabs = document.querySelector('[data-slot="bottom-bar-nav"]').getBoundingClientRect();
+      const tray = document.querySelector('[data-slot="workspace-bottom-tray"]')?.getBoundingClientRect();
+      return panel.bottom <= tabs.top && (tray === undefined || panel.bottom <= tray.top);
+    })()`);
+
+    expect(panelClear).toBe(true);
+    await browser.keyboard.press("ControlOrMeta+j");
+    await expect(browser.locator('[data-slot="agent-drawer"]')).toBeHidden();
 
     const more = nav.getByRole("button", "More");
 
