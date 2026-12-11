@@ -448,9 +448,25 @@
   }
 }
 
-/* A block that waits, a skeleton: muted grey with the same light passing
-   across it, as where a dragged widget will land; with reduced motion,
-   still. */
+/* A block that waits, a skeleton (DESIGN.md, Motion): it holds its box
+   from the first frame but shows only once the wait lasts, invisible for
+   --skeleton-delay and then fading in over --speed-control-fade, so a fast
+   load never flashes it. Then muted grey with a light passing across it.
+   With reduced motion it appears after the same delay with no fade, still. */
+@theme {
+  --animate-skeleton-appear: skeleton-appear var(--speed-control-fade) var(--ease-control)
+    var(--skeleton-delay) both;
+
+  @keyframes skeleton-appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
 @utility bg-shimmer {
   background-color: color-mix(in oklab, var(--muted) 60%, transparent);
   background-image: linear-gradient(
@@ -460,11 +476,13 @@
     transparent 70%
   );
   background-size: 200% 100%;
-  animation: var(--animate-shimmer);
-  animation-duration: 1.6s;
+  animation:
+    var(--animate-skeleton-appear),
+    var(--animate-shimmer);
+  animation-duration: var(--speed-control-fade), 1.6s;
 
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
+    animation: skeleton-appear 0s linear var(--skeleton-delay) both;
     background-image: none;
   }
 }
