@@ -113,7 +113,8 @@ export const signedOutFrame = <Msg, R = never>(
                 .children(pealMark(h, "size-12"))
             : brand.logoUrl !== null
               ? h.img
-                  .attrs({ alt: brand.name, src: brand.logoUrl })
+                  // Its height set before it loads, so nothing under it moves.
+                  .attrs({ alt: brand.name, height: "48", src: brand.logoUrl })
                   .class("h-12 max-w-44 object-contain")
               : h.p
                   .class("flex min-h-12 items-center text-large font-medium text-foreground")
@@ -250,4 +251,22 @@ export const notFoundPage = <Msg>(
         variant: "brand",
       }).children(options.tr.t("NotFoundPage.home")),
     ),
+  );
+
+/**
+ * A page that needs a session, opened without one: why, then Sign in, which
+ * comes back to it. Nothing failed, so the line is plain text, not an alert.
+ */
+export const signedOutSignIn = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly href: string; readonly text: string; readonly tr: Translator },
+) =>
+  h.div.class("flex flex-col gap-6").children(
+    signedOutText(h, options.text),
+    uiLinkButton(h, {
+      className: "w-full",
+      href: options.href,
+      size: "xl",
+      variant: "brand",
+    }).children(options.tr.t("SignInPage.submit")),
   );

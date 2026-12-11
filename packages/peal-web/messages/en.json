@@ -1574,7 +1574,8 @@
       "notFound": "This link opens nothing. Check that you have the whole address, or ask for a new link.",
       "tooMany": "Too many tries from your network for now. Try again in an hour.",
       "unknown": "Something went wrong. Try again."
-    }
+    },
+    "connectedTitle": "{count, plural, one {Account connected} other {Accounts connected}}"
   },
   "MetaChannels": {
     "title": "{platform, select, facebook {Facebook Pages} instagram {Instagram} threads {Threads} other {{platform}}}",
@@ -2852,7 +2853,8 @@
       "use": "Use {name}",
       "picking": "Continuing…",
       "empty": "You do not belong to any workspace yet. Create one, then connect the application again.",
-      "create": "Create a workspace"
+      "create": "Create a workspace",
+      "continueWith": "Continue with {workspace}"
     },
     "consent": {
       "title": "Allow {client} to use Peal?",
@@ -2867,7 +2869,11 @@
       "publish": "Let it schedule and publish posts to your connected accounts, and answer comments in public as those accounts, where everyone can see them",
       "publishHint": "{rest, select, drafts {Without this, it can still write drafts, which you review and schedule yourself.} other {Without this, it can still read the workspace, and nothing more.}}",
       "ads": "Let it connect ad accounts and, where it may also publish, spend on ads from them, within the monthly ceiling an owner set",
-      "adsHint": "Without this, it does nothing with ads: it connects no ad account and spends nothing."
+      "adsHint": "Without this, it does nothing with ads: it connects no ad account and spends nothing.",
+      "context": "Workspace: {workspace}{client, select, none {} other { · Client {client}}}",
+      "publishToggle": "{state, select, on {Allow publishing: ON} other {Allow publishing: OFF}}",
+      "adsToggle": "{state, select, on {Allow ads: ON} other {Allow ads: OFF}}",
+      "failed": "Could not complete authorization."
     }
   },
   "Notices": {
@@ -3317,7 +3323,8 @@
       "applied": "{kind, select, cancellation {The contract ends on {effectiveAt, date, long}. Nothing more is charged.} other {The contract has ended.}} A confirmation was emailed to the members who manage billing.",
       "refunded": "{refund} is refunded to the payment method used.",
       "pending": "The request is being applied as of the date it was received. Open the link again in a moment to see when the contract ends; the members who manage billing are emailed a confirmation.",
-      "refused": "{refusal, select, nothingToCancel {There was nothing to cancel: the subscription is already set to end, or has ended.} notSubscribed {The contract has no subscription to withdraw from.} expired {The 14 days to withdraw were over when your statement came. You can cancel the contract instead.} business {The contract was concluded by a business with a verified VAT number, which has no right to withdraw. You can cancel it instead.} other {The request could not be applied.}}"
+      "refused": "{refusal, select, nothingToCancel {There was nothing to cancel: the subscription is already set to end, or has ended.} notSubscribed {The contract has no subscription to withdraw from.} expired {The 14 days to withdraw were over when your statement came. You can cancel the contract instead.} business {The contract was concluded by a business with a verified VAT number, which has no right to withdraw. You can cancel it instead.} other {The request could not be applied.}}",
+      "refusedTitle": "Request not applied"
     }
   },
   "Upgrade": {

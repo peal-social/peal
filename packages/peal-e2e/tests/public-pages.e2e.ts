@@ -88,6 +88,34 @@ describe("the public pages", { serial: true }, () => {
     ).toBeVisible();
     expectColumn(await layoutOf(browser), 288);
 
+    await app.open("/withdraw");
+    await expect(
+      screen.getByRole("heading", "Withdraw from contract here")
+    ).toBeVisible();
+    expectColumn(await layoutOf(browser), 288);
+
+    await app.open("/oauth/workspace");
+    await expect(
+      screen.getByText("Sign in to Peal to continue.")
+    ).toBeVisible();
+    expectColumn(await layoutOf(browser), 288);
+
+    // A connect link opened without its end: the page says it opens nothing.
+    await app.open("/connect/link");
+    await expect(
+      screen
+        .getByRole("main")
+        .getByText(
+          "This link opens nothing. Check that you have the whole address, or ask for a new link."
+        )
+    ).toBeVisible();
+    expectColumn(await layoutOf(browser), 288);
+
+    // A review link opened without its end takes the document column.
+    await app.open("/review");
+    await expect(screen.getByText("This link is incomplete")).toBeVisible();
+    expectColumn(await layoutOf(browser), 640);
+
     // The request's page takes the document column.
     await app.open("/contract-request");
     await expect(

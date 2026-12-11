@@ -123,7 +123,7 @@ import {
   SecuritySettingsPage,
 } from "#pages/settings/security.ts";
 import { setupFrame, workspaceFrame } from "#pages/shell.ts";
-import { notFoundPage, signedOutFrame } from "#pages/signed-out.ts";
+import { notFoundPage, signedOutFrame, signedOutSignIn } from "#pages/signed-out.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { shortPostCode } from "#posts/post-code.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
@@ -2544,18 +2544,7 @@ export const App = Html.component({
             return signedOutFrame(
               h,
               { locale, path: returnTo, title: tr.t("SignInPage.title") },
-              h.div.class("flex flex-col gap-6").children(
-                uiAlert(h, {
-                  description: tr.t("OAuth.signedOut"),
-                  variant: "destructive",
-                }),
-                uiLinkButton(h, {
-                  className: "w-full",
-                  href: loginHref,
-                  size: "xl",
-                  variant: "brand",
-                }).children(tr.t("SignInPage.submit")),
-              ),
+              signedOutSignIn(h, { href: loginHref, text: tr.t("OAuth.signedOut"), tr }),
             );
           }
 

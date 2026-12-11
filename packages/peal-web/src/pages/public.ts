@@ -41,13 +41,14 @@ import { frameOf } from "#connect-link/frame.ts";
 import { PendingBrandSchema } from "#connect-link/pending-link.ts";
 import { returnAddressOf } from "#connect-link/return-address.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import type { Translator } from "#i18n/translator.ts";
 import { setupFrame } from "#pages/shell.ts";
 import {
+  notFoundPage,
   pathWithSearch,
   SignedOutHeading,
   signedOutField,
   signedOutFrame,
+  signedOutSignIn,
   signedOutText,
 } from "#pages/signed-out.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
@@ -845,7 +846,17 @@ export const ContractPage = Html.component({
           locale: h.props.locale,
           path: "/contract-request",
           subtitle: tr.t("Contract.confirmation.description"),
-          title: tr.t("Contract.confirmation.title"),
+          // Once confirmed, the heading is the outcome, and focus goes there.
+          title:
+            model.confirmedOutcome === null
+              ? tr.t("Contract.confirmation.title")
+              : model.confirmedOutcome.refusal !== null
+                ? tr.t("Contract.confirmation.refusedTitle")
+                : tr.t(
+                    model.confirmedOutcome.kind === "cancellation"
+                      ? "Contract.cancel.doneTitle"
+                      : "Contract.withdraw.doneTitle",
+                  ),
           width: "document",
         },
         h.div.class("flex flex-col gap-4").children(
@@ -894,7 +905,12 @@ export const ContractPage = Html.component({
                                   workspaceId: c.workspaceId,
                                 }),
                                 size: "xl",
-                                variant: "brand",
+                                // One brand action on the page: with several
+                                // contracts, each row's is secondary.
+                                variant:
+                                  (model.preview?.contracts.length ?? 0) === 1
+                                    ? "brand"
+                                    : "secondary",
                               }).children(
                                 model.submittingWorkspaceId === c.workspaceId
                                   ? tr.t("Contract.confirmation.applying")
@@ -919,7 +935,14 @@ export const ContractPage = Html.component({
       {
         locale: h.props.locale,
         path: h.props.kind === "cancel" ? "/cancel" : "/withdraw",
-        title: tr.t(titleKey),
+        // Once sent, the heading is the status, and focus goes there.
+        title: tr.t(
+          model.step !== "done"
+            ? titleKey
+            : h.props.kind === "cancel"
+              ? "Contract.cancel.doneTitle"
+              : "Contract.withdraw.doneTitle",
+        ),
       },
       h.div.class("flex flex-col gap-6").children(
         signedOutText(h, tr.t(descriptionKey)),
@@ -940,11 +963,6 @@ export const ContractPage = Html.component({
                             onSome: DateTime.toDateUtc,
                           }),
                   }),
-                  title: tr.t(
-                    h.props.kind === "cancel"
-                      ? "Contract.cancel.doneTitle"
-                      : "Contract.withdraw.doneTitle",
-                  ),
                 })
               : model.step === "summary"
                 ? h.div.class("flex flex-col gap-4").children(
@@ -1116,6 +1134,10 @@ export const renderContractPage = <Msg>(
 // Data Deletion Status (/data-deletion/:code)
 // ---------------------------------------------------------------------------
 
+// The server's confirmation codes are base64url (`randomBase64Url` in
+// SocialAccounts/DataDeletionRoutes.ts); older ones stay in this shape too.
+const dataDeletionCode = /^[A-Za-z0-9_-]{1,64}$/u;
+
 export const renderDataDeletionPage = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -1125,11 +1147,17 @@ export const renderDataDeletionPage = <Msg>(
 ) => {
   const tr = createTranslator(options.locale);
 
+  // Only a code the server could have made opens a status: anything else is
+  // an address that holds nothing.
+  if (!dataDeletionCode.test(options.code)) {
+    return notFoundPage(h, { locale: options.locale, path: "/", tr });
+  }
+
   return signedOutFrame(
     h,
     {
       locale: options.locale,
-      path: `/data-deletion/${options.code}`,
+      path: `/data-deletion/${encodeURIComponent(options.code)}`,
       title: tr.t("DataDeletionPage.title"),
     },
     h.div
@@ -1294,22 +1322,6 @@ export const DevicePage = Html.component({
   },
 });
 
-// A page that needs a session, opened without one: its status, then Sign
-// in, which comes back to it.
-const signedOutSignIn = <Msg>(
-  h: Html.H<Msg>,
-  options: { readonly href: string; readonly text: string; readonly tr: Translator },
-) =>
-  h.div.class("flex flex-col gap-6").children(
-    signedOutText(h, options.text),
-    uiLinkButton(h, {
-      className: "w-full",
-      href: options.href,
-      size: "xl",
-      variant: "brand",
-    }).children(options.tr.t("SignInPage.submit")),
-  );
-
 const OAuthWorkspaceMsg = UiSchema.TaggedEnum({
   ClickedChoose: { workspaceId: Schema.String },
   ClickedRetryLoad: {},
@@ -1431,7 +1443,13 @@ export const OAuthWorkspacePage = Html.component({
                           onPress: OAuthWorkspaceMsg.ClickedChoose({ workspaceId: ws.workspaceId }),
                           size: "xl",
                           variant: "secondary",
-                        }).children(tr.t("OAuth.device.continue")),
+                        })
+                          // Named with its workspace, its visible word first.
+                          .attr(
+                            "aria-label",
+                            tr.t("OAuth.workspace.continueWith", { workspace: ws.name }),
+                          )
+                          .children(tr.t("OAuth.device.continue")),
                       ),
                   ),
                 ),
@@ -1583,13 +1601,15 @@ export const OAuthConsentPage = Html.component({
       },
       h.div.class("flex flex-col gap-4").children(
         model.completed && uiAlert(h, { description: tr.t("OAuth.device.approved") }),
-        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+        model.error !== null &&
+          uiAlert(h, { description: tr.t("OAuth.consent.failed"), variant: "destructive" }),
         // Every scope asked for stays on the page: nothing folds away.
-        h.p
-          .class("text-center text-ui-xs text-ink-muted")
-          .children(
-            `Workspace: ${activeWsName}${model.clientId === "" ? "" : ` · Client ${model.clientId}`}`,
-          ),
+        h.p.class("text-center text-ui-xs text-ink-muted").children(
+          tr.t("OAuth.consent.context", {
+            client: model.clientId === "" ? "none" : model.clientId,
+            workspace: activeWsName,
+          }),
+        ),
         model.scopes.length > 0 &&
           h.div
             .attr("data-slot", "consent-scopes")
@@ -1599,16 +1619,20 @@ export const OAuthConsentPage = Html.component({
           uiButton(h, {
             className: "w-full",
             onPress: OAuthConsentMsg.ToggledPublishing(),
+            pressed: model.allowPublishing,
             size: "xl",
             variant: "secondary",
-          }).children(model.allowPublishing ? "Allow publishing: ON" : "Allow publishing: OFF"),
+          }).children(
+            tr.t("OAuth.consent.publishToggle", { state: model.allowPublishing ? "on" : "off" }),
+          ),
         canLeaveOutAds &&
           uiButton(h, {
             className: "w-full",
             onPress: OAuthConsentMsg.ToggledAds(),
+            pressed: model.allowAds,
             size: "xl",
             variant: "secondary",
-          }).children(model.allowAds ? "Allow ads: ON" : "Allow ads: OFF"),
+          }).children(tr.t("OAuth.consent.adsToggle", { state: model.allowAds ? "on" : "off" })),
         // Deny sits next to Allow, as tall and as wide: refusing is as easy
         // as allowing.
         h.div
@@ -1617,14 +1641,14 @@ export const OAuthConsentPage = Html.component({
           .children(
             uiButton(h, {
               className: "w-full",
-              disabled: model.submitting,
+              disabled: model.submitting || model.completed,
               onPress: OAuthConsentMsg.ClickedDeny(),
               size: "xl",
               variant: "secondary",
             }).children(tr.t("OAuth.device.deny")),
             uiButton(h, {
               className: "w-full",
-              disabled: model.submitting,
+              disabled: model.submitting || model.completed,
               onPress: OAuthConsentMsg.ClickedAllow(),
               size: "xl",
               variant: "brand",
@@ -2232,7 +2256,8 @@ export const ConnectLinkPage = Html.component({
           ...frameBrand,
           locale: h.props.locale,
           path: "/connect/link",
-          title: tr.t("ConnectLink.heading", { platform: model.platform }),
+          // The status, which focus moves to once the last account connects.
+          title: tr.t("ConnectLink.connectedTitle", { count: model.connectedHandles.length }),
         },
         h.div.class("flex flex-col gap-6").children(
           h.div.class("flex flex-col gap-2").children(

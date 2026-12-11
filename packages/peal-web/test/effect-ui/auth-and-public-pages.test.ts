@@ -385,7 +385,11 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           });
 
           yield* play.expect(Locator.text("Maple Studio")).toExist();
-          yield* play.click(HtmlLocator.role("button", { name: tr.t("OAuth.device.continue") }));
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: tr.t("OAuth.workspace.continueWith", { workspace: "Maple Studio" }),
+            }),
+          );
           expect(chosen).toEqual([wsId]);
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),

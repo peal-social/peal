@@ -5,7 +5,7 @@
 // Allow, a partner's look on its hosted pages, and focus on the heading when
 // a page gives way to its status.
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Redacted, Schema } from "effect";
 import { Query, Router } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -14,14 +14,23 @@ import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AccessUI } from "#api/domain-ui.ts";
 import { AuthOAuthConsentCommand } from "#auth/commands.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import {
   CompletePlatformCallbackCommand,
+  RememberConnectLinkCommand,
   SubmitPlatformChoiceCommand,
 } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
-import { OAuthConsentPage, renderContractPage } from "#pages/public.ts";
-import { notFoundPage } from "#pages/signed-out.ts";
+import {
+  ConnectLinkPage,
+  ContractPage,
+  OAuthConsentPage,
+  renderContractPage,
+  renderDataDeletionPage,
+} from "#pages/public.ts";
+import { notFoundPage, signedOutFrame } from "#pages/signed-out.ts";
+import type { HostedBrand } from "#pages/signed-out.ts";
 import { AppRoute } from "#routes.ts";
 import {
   AdsCallbackWorkbenchCases,
@@ -205,10 +214,14 @@ describe("public pages on the signed-out column", () => {
         yield* play.expect(notify).toExist();
         yield* play.click(notify);
 
+        // The heading is the status now, and focus is on it.
         yield* play
-          .expect(HtmlLocator.role("heading", { level: 1, name: tr.t("Contract.cancel.title") }))
+          .expect(
+            HtmlLocator.role("heading", { level: 1, name: tr.t("Contract.cancel.doneTitle") }),
+          )
           .toBeFocused();
-        yield* play.expect(Locator.text(tr.t("Contract.cancel.doneTitle"))).toExist();
+        yield* play.expect(HtmlLocator.role("heading", { level: 1 })).toHaveCount(1);
+        yield* play.expect(Locator.text(tr.t("Contract.cancel.description"))).toExist();
         expect(sent).toHaveLength(1);
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
@@ -245,7 +258,13 @@ describe("public pages on the signed-out column", () => {
       Effect.gen(function* () {
         const tr = createTranslator("en");
         const answers: boolean[] = [];
-        const scopes = ["openid", "profile", "workspace:read", "workspace:publish"];
+        const scopes = [
+          "openid",
+          "profile",
+          "workspace:read",
+          "workspace:publish",
+          "workspace:ads",
+        ];
 
         const layers = Layer.mergeAll(
           TestHost.layer(),
@@ -287,16 +306,51 @@ describe("public pages on the signed-out column", () => {
             yield* play.expect(Locator.text(scope)).toExist();
           }
 
+          yield* play
+            .expect(
+              Locator.text(
+                tr.t("OAuth.consent.context", {
+                  client: "synthetic-client",
+                  workspace: "Synthetic Bakery",
+                }),
+              ),
+            )
+            .toExist();
+
+          // Each choice the person may leave out is a toggle that says its state.
+          const publishOn = HtmlLocator.role("button", {
+            name: tr.t("OAuth.consent.publishToggle", { state: "on" }),
+          });
+
+          yield* play.expect(publishOn).toHaveAttribute("aria-pressed", "true");
+          yield* play.click(publishOn);
+          yield* play
+            .expect(
+              HtmlLocator.role("button", {
+                name: tr.t("OAuth.consent.publishToggle", { state: "off" }),
+              }),
+            )
+            .toHaveAttribute("aria-pressed", "false");
+          yield* play
+            .expect(
+              HtmlLocator.role("button", {
+                name: tr.t("OAuth.consent.adsToggle", { state: "on" }),
+              }),
+            )
+            .toHaveAttribute("aria-pressed", "true");
+
           const deny = HtmlLocator.role("button", { name: tr.t("OAuth.device.deny") });
+          const allow = HtmlLocator.role("button", { name: tr.t("OAuth.device.approve") });
 
           yield* play.expect(deny).toBeDisabled(false);
-          yield* play
-            .expect(HtmlLocator.role("button", { name: tr.t("OAuth.device.approve") }))
-            .toBeDisabled(false);
+          yield* play.expect(allow).toBeDisabled(false);
           yield* play.click(deny);
 
           expect(answers).toEqual([false]);
           yield* play.expect(Locator.text(tr.t("OAuth.device.approved"))).toExist();
+          // Answered: neither answer sends again.
+          yield* play.expect(deny).toBeDisabled();
+          yield* play.expect(allow).toBeDisabled();
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );
@@ -352,5 +406,189 @@ describe("public pages on the signed-out column", () => {
           .toHaveAttribute("href", `/${wsId}/channels`);
       }).pipe(Effect.provide(layers));
     }).pipe(Effect.scoped),
+  );
+  it.effect("names the outcome in the heading once a contract request is confirmed", () =>
+    Effect.gen(function* () {
+      const tr = createTranslator("en");
+
+      yield* fetchAnswering((url) => {
+        if (url.endsWith("/api/contract-requests/preview")) {
+          return Response.json({
+            contracts: [{ plan: "pro", workspaceId: "ws_synthetic", workspaceName: "Bakery" }],
+            desiredAt: null,
+            kind: "cancellation",
+            receivedAt: "2026-12-06T09:30:00Z",
+          });
+        }
+
+        if (url.endsWith("/api/contract-requests/confirm")) {
+          return Response.json({
+            effectiveAt: null,
+            kind: "cancellation",
+            refusal: null,
+            status: "pending",
+          });
+        }
+
+        return new Response("not mocked", { status: 404 });
+      });
+
+      const play = yield* HtmlPlay.make(ContractPage, {
+        kind: "request",
+        locale: "en",
+        token: Redacted.make("synthetic-request-token"),
+      });
+
+      yield* play.click(
+        HtmlLocator.role("button", {
+          name: tr.t("Contract.confirmation.apply", { kind: "cancellation" }),
+        }),
+      );
+
+      yield* play
+        .expect(HtmlLocator.role("heading", { level: 1, name: tr.t("Contract.cancel.doneTitle") }))
+        .toBeFocused();
+      yield* play.expect(Locator.text(tr.t("Contract.confirmation.pending"))).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect("names the connection in the heading once a link's one account connects", () =>
+    Effect.gen(function* () {
+      yield* fetchAnswering((url) => {
+        if (url.endsWith("/api/connect-links/hosted")) {
+          return Response.json({
+            connect: [{ platform: "bluesky", server: false, signIn: "secret" }],
+            partner: null,
+            platforms: ["bluesky"],
+            returnUrl: null,
+            status: "open",
+            waiting: ["bluesky"],
+            workspaceName: "Synthetic Bakery",
+          });
+        }
+
+        if (url.endsWith("/api/connect-links/secret")) {
+          return Response.json({ handles: ["bakery.bsky.social"] });
+        }
+
+        return new Response("not mocked", { status: 404 });
+      });
+
+      const tr = createTranslator("en");
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        ReadRouterHashCommand.toLayer(Effect.succeed(() => Effect.succeed(""))),
+        RememberConnectLinkCommand.toLayer(Effect.succeed(() => Effect.void)),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ConnectLinkPage, {
+          locale: "en",
+          token: Redacted.make("synthetic-link-token"),
+        });
+
+        yield* play.type(HtmlLocator.label("Your Bluesky handle"), "bakery.bsky.social");
+        yield* play.type(HtmlLocator.label("App password"), "synthetic-app-password");
+        yield* play.submit(Locator.tag("form"));
+
+        yield* play
+          .expect(
+            HtmlLocator.role("heading", {
+              level: 1,
+              name: tr.t("ConnectLink.connectedTitle", { count: 1 }),
+            }),
+          )
+          .toBeFocused();
+        yield* play.expect(Locator.text("bakery.bsky.social is connected.")).toExist();
+      }).pipe(Effect.provide(layers));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows a data deletion status only for a code the server could have made", () =>
+    Effect.gen(function* () {
+      const tr = createTranslator("en");
+      const DeletionHost = Html.component({
+        message: Schema.Never,
+        model: Schema.Null,
+        name: "PublicDeletionHost",
+        props: Schema.Struct({ code: Schema.String }),
+      }).make({
+        init: () => null,
+        update: {},
+        view: (h) => renderDataDeletionPage(h, { code: h.props.code, locale: "en" }),
+      });
+
+      const valid = yield* HtmlPlay.make(DeletionHost, { code: "Abc_123-xyz" });
+
+      yield* valid
+        .expect(HtmlLocator.role("heading", { level: 1, name: tr.t("DataDeletionPage.title") }))
+        .toExist();
+      yield* valid.expect(Locator.text("Abc_123-xyz")).toExist();
+
+      const odd = yield* HtmlPlay.make(DeletionHost, { code: "a?b=<x>" });
+
+      yield* odd
+        .expect(HtmlLocator.role("heading", { level: 1, name: tr.t("NotFoundPage.title") }))
+        .toExist();
+      yield* odd.expect(Locator.text("a?b=<x>")).toBeAbsent();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+});
+
+const BrandHost = Html.component({
+  message: Schema.Never,
+  model: Schema.Null,
+  name: "PublicBrandHost",
+  props: Schema.Struct({
+    accentColor: Schema.NullOr(Schema.String),
+    logoUrl: Schema.NullOr(Schema.String),
+  }),
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const brand: HostedBrand = {
+      accentColor: h.props.accentColor,
+      logoUrl: h.props.logoUrl,
+      name: "Acme Embed",
+    };
+
+    return signedOutFrame(
+      h,
+      { brand, locale: "en", path: "/connect/link", title: "Connect an account" },
+      h.p("content"),
+    );
+  },
+});
+
+describe("a partner's look on its hosted pages", () => {
+  it.effect("draws the accent only from a six-digit hex colour", () =>
+    Effect.gen(function* () {
+      const unsafe = yield* HtmlPlay.make(BrandHost, {
+        accentColor: "red;background:url(x)",
+        logoUrl: null,
+      });
+
+      yield* unsafe.expect(Locator.attr("data-slot", "brand-accent")).toBeAbsent();
+      yield* unsafe.expect(Locator.text("Acme Embed")).toExist();
+
+      const hex = yield* HtmlPlay.make(BrandHost, { accentColor: "#1D4ED8", logoUrl: null });
+
+      yield* hex.expect(Locator.attr("data-slot", "brand-accent")).toHaveCount(1);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect("shows the partner's logo, named and 48px tall, and no link to Peal", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(BrandHost, {
+        accentColor: null,
+        logoUrl: "https://cdn.example.com/acme-embed.svg",
+      });
+      const logo = HtmlLocator.role("img", { name: "Acme Embed" });
+
+      yield* play.expect(logo).toHaveAttribute("height", "48");
+      yield* play.expect(logo).toHaveAttribute("src", "https://cdn.example.com/acme-embed.svg");
+      yield* play.expect(HtmlLocator.role("link", { name: "Peal" })).toBeAbsent();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 });
