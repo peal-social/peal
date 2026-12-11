@@ -143,15 +143,22 @@ export const widgetMetric = <Msg>(
 export const widgetEmpty = <Msg>(h: Html.H<Msg>, title: string) =>
   uiEmptyState(h, { headingLevel: 3, title, variant: "list" });
 
-/** The breakdown of a metric, as tag pills (likes, reposts, replies, quotes). */
+/**
+ * The breakdown of a metric, as tag pills (likes, reposts, replies, quotes;
+ * posts by platform): a long name truncates, its count never.
+ */
 export const widgetBreakdown = <Msg>(
   h: Html.H<Msg>,
-  items: readonly { readonly key: string; readonly label: string }[],
+  items: readonly { readonly key: string; readonly label: string; readonly value: string }[],
 ) =>
   h.div
     .attr("data-slot", "widget-breakdown")
-    .class("flex flex-wrap gap-1.5")
-    .children(...items.map((item) => uiTag(h, { label: item.label }).key(item.key)));
+    .class("flex min-w-0 flex-wrap gap-1.5")
+    .children(
+      ...items.map((item) =>
+        uiTag(h, { label: `${item.label}:`, value: item.value }).key(item.key),
+      ),
+    );
 
 /**
  * Engagement over time: the description sentence and, at the end of its
@@ -166,8 +173,6 @@ export const activityView = <Msg>(
     readonly mode: "chart" | "table";
     readonly onMode: (mode: "chart" | "table") => Msg;
     readonly tr: Translator;
-    /** Keeps the switch's state apart when two widgets draw one. */
-    readonly key: string;
   },
 ) => {
   const { figures, tr } = options;
@@ -188,7 +193,7 @@ export const activityView = <Msg>(
           { label: tr.t("Analytics.chart.chart"), value: "chart" },
           { label: tr.t("Analytics.chart.table"), value: "table" },
         ],
-        key: `${options.key}-activity-mode`,
+        key: "activity-mode",
         onChange: (values) => options.onMode(values[0] === "table" ? "table" : "chart"),
         value: [options.mode],
         variant: "pill",

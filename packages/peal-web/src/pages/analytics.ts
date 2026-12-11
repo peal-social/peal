@@ -1060,7 +1060,8 @@ const DashboardWidgetBody = Html.component({
 
                     return {
                       key,
-                      label: `${tr.t("Analytics.metric", { metric: key })}: ${val === null ? "—" : tr.number(val)}`,
+                      label: tr.t("Analytics.metric", { metric: key }),
+                      value: val === null ? "—" : tr.number(val),
                     };
                   }),
                 ),
@@ -1106,7 +1107,8 @@ const DashboardWidgetBody = Html.component({
                     h,
                     figures.platforms.map((pf) => ({
                       key: pf.platform,
-                      label: `${tr.t("ChannelsPage.platform", { platform: pf.platform })}: ${tr.number(pf.totals.posts)}`,
+                      label: tr.t("ChannelsPage.platform", { platform: pf.platform }),
+                      value: tr.number(pf.totals.posts),
                     })),
                   ),
               );
@@ -1165,7 +1167,6 @@ const DashboardWidgetBody = Html.component({
               return activityView(h, {
                 figures,
                 from: h.props.from,
-                key: h.props.kind,
                 mode: model.activityMode,
                 onMode: (mode) => DashboardWidgetMsg.ChangedActivityMode({ mode }),
                 to: h.props.to,
@@ -1237,9 +1238,9 @@ const AnalyticsMsg = UiSchema.TaggedEnum({
   ClosedAddDrawer: {},
   ClosedExportPopover: {},
   ClosedRenameDialog: {},
-  ClosedWidgetMenu: {},
-  ClosedWidgetSelect: {},
-  ClosedWidgetTooltip: {},
+  ClosedWidgetMenu: { id: Schema.String },
+  ClosedWidgetSelect: { key: Schema.String },
+  ClosedWidgetTooltip: { id: Schema.String },
   FinishedQuickExport: { outcome: ExportOutcomeSchema },
   LoadedBoard: { board: BoardSchema },
   OpenedAddDrawer: {},
@@ -1396,9 +1397,12 @@ export const AnalyticsPage = Html.component({
     ClosedAddDrawer: ($) => $.evolve({ addDrawerOpen: false, widgetSearch: "" }),
     ClosedExportPopover: ($) => $.evolve({ exportPopoverOpen: false }),
     ClosedRenameDialog: ($) => $.evolve({ renameDraft: "", renameWidgetId: null }),
-    ClosedWidgetMenu: ($) => $.evolve({ openMenuWidgetId: null }),
-    ClosedWidgetSelect: ($) => $.evolve({ openSelect: null }),
-    ClosedWidgetTooltip: ($) => $.evolve({ tooltipWidgetId: null }),
+    ClosedWidgetMenu: ($, { id }) =>
+      $.model.openMenuWidgetId === id ? $.evolve({ openMenuWidgetId: null }) : $.model,
+    ClosedWidgetSelect: ($, { key }) =>
+      $.model.openSelect === key ? $.evolve({ openSelect: null }) : $.model,
+    ClosedWidgetTooltip: ($, { id }) =>
+      $.model.tooltipWidgetId === id ? $.evolve({ tooltipWidgetId: null }) : $.model,
     FinishedQuickExport: ($, { outcome }) =>
       $.evolve({
         quickExportDownloading: null,
@@ -1554,7 +1558,7 @@ export const AnalyticsPage = Html.component({
             value: [model.quickRange],
             variant: "pill",
           }),
-          uiTag(h, { label: tr.t("Analytics.widgets.organicOnly") }),
+          uiTag(h, { full: true, label: tr.t("Analytics.widgets.organicOnly") }),
         ],
         right: [
           Option.match(quickSummaryRange, {
@@ -1753,7 +1757,8 @@ export const AnalyticsPage = Html.component({
                                         channelId: value === "" ? null : value,
                                         id: widget.id,
                                       }),
-                                    onClose: () => AnalyticsMsg.ClosedWidgetSelect(),
+                                    onClose: () =>
+                                      AnalyticsMsg.ClosedWidgetSelect({ key: channelKey }),
                                     onOpen: () =>
                                       AnalyticsMsg.OpenedWidgetSelect({ key: channelKey }),
                                     open: model.openSelect === channelKey,
@@ -1765,11 +1770,12 @@ export const AnalyticsPage = Html.component({
                             id: widget.id,
                             menu: {
                               items: menuItems,
-                              onClose: () => AnalyticsMsg.ClosedWidgetMenu(),
+                              onClose: () => AnalyticsMsg.ClosedWidgetMenu({ id: widget.id }),
                               onOpen: () => AnalyticsMsg.OpenedWidgetMenu({ id: widget.id }),
                               onSelect: (action) =>
                                 AnalyticsMsg.SelectedWidgetAction({ action, id: widget.id }),
-                              onTooltipClose: () => AnalyticsMsg.ClosedWidgetTooltip(),
+                              onTooltipClose: () =>
+                                AnalyticsMsg.ClosedWidgetTooltip({ id: widget.id }),
                               onTooltipOpen: () =>
                                 AnalyticsMsg.OpenedWidgetTooltip({ id: widget.id }),
                               open: model.openMenuWidgetId === widget.id,
@@ -1785,7 +1791,7 @@ export const AnalyticsPage = Html.component({
                                   period: Option.getOrElse(parsed, () => activePeriod),
                                 });
                               },
-                              onClose: () => AnalyticsMsg.ClosedWidgetSelect(),
+                              onClose: () => AnalyticsMsg.ClosedWidgetSelect({ key: periodKey }),
                               onOpen: () => AnalyticsMsg.OpenedWidgetSelect({ key: periodKey }),
                               open: model.openSelect === periodKey,
                               value: activePeriod,

@@ -176,15 +176,26 @@ describe("workspace geometry and motion tokens", () => {
     expect(analyticsWidgetPx.headerHeight).toBe(controlHeightsPx.toolbar);
     expect(section).toContain(`one \`${analyticsWidgetPx.headerHeight}px\` line`);
     expect(section).toContain(`up to \`${analyticsWidgetPx.selectMaxWidth}px\``);
-    expect(analyticsWidgetPx.selectMaxWidth).toBe(tagPillPx.maxWidth);
-    // Two selects, the ⋯ and their gaps leave the title room from the breakpoint up.
-    const controls =
-      2 * analyticsWidgetPx.selectMaxWidth * 0.5 +
-      analyticsWidgetPx.headerHeight +
-      2 * analyticsWidgetPx.controlGap;
-    expect(
-      analyticsWidgetPx.wideFrom - 2 * analyticsWidgetPx.cardPadding - controls,
-    ).toBeGreaterThan(analyticsWidgetPx.titleGap);
+    // From the breakpoint up, the line holds the title, two selects at their
+    // widest and the ⋯ (a toolbar icon button), each gap included, and still
+    // leaves the title its minimum.
+    const line =
+      analyticsWidgetPx.titleMinWidth +
+      analyticsWidgetPx.titleGap +
+      2 * analyticsWidgetPx.selectMaxWidth +
+      analyticsWidgetPx.controlGap +
+      analyticsWidgetPx.controlGap +
+      controlHeightsPx.toolbar;
+    expect(analyticsWidgetPx.wideFrom - 2 * analyticsWidgetPx.cardPadding).toBeGreaterThanOrEqual(
+      line,
+    );
+    expect(section).toContain(`at least \`${analyticsWidgetPx.titleMinWidth}px\``);
+    // Narrower, the selects' line sits under the range line, a range gap plus
+    // the space above the selects.
+    expect(analyticsWidgetPx.narrowControlsGap).toBeGreaterThan(analyticsWidgetPx.rangeGap);
+    expect(section).toContain(
+      `\`${analyticsWidgetPx.narrowControlsGap}px\` under the range line (\`analyticsWidgetPx.narrowControlsGap\`)`,
+    );
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

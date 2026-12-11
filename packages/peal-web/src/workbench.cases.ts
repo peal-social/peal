@@ -3870,12 +3870,12 @@ export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
 const AnalyticsWbMsg = UiSchema.TaggedEnum({
   ChangedMode: { mode: Schema.Literals(["chart", "table"]) },
   ChangedPeriod: { value: Schema.String },
-  ClosedMenu: {},
-  ClosedSelect: {},
-  ClosedTooltip: {},
-  OpenedMenu: {},
+  ClosedMenu: { id: Schema.String },
+  ClosedSelect: { key: Schema.String },
+  ClosedTooltip: { id: Schema.String },
+  OpenedMenu: { id: Schema.String },
   OpenedSelect: { key: Schema.String },
-  OpenedTooltip: {},
+  OpenedTooltip: { id: Schema.String },
 });
 
 const AnalyticsWbStateSchema = Schema.Literals([
@@ -3885,6 +3885,7 @@ const AnalyticsWbStateSchema = Schema.Literals([
   "empty",
   "narrow",
   "french",
+  "frenchTwoColumns",
 ]);
 
 const wbTotals = {
@@ -3934,49 +3935,54 @@ const wbFigures: Figures = {
 /**
  * Analytics widgets drawn by the page's own `analyticsWidgetCard`, with
  * synthetic figures: a metric with its breakdown, Engagement over time as a
- * chart and as its table, an empty widget (text only), a metric in a
- * `264px` card (one board column at a `1440px` window, so its selects and
- * `⋯` take their own line), and the metric and chart in French.
+ * chart and as its table, an empty widget (text only), a metric and posts by
+ * platform in `264px` cards (one board column at a `1440px` window: the `⋯`
+ * beside the title, the selects on their own line; a long platform name
+ * truncates, its count never), the metric and chart in French, and the
+ * French metric in a `388px` card (a two-column board at a `1100px` window,
+ * under `480px`, so its title keeps the line to itself).
  */
 export const AnalyticsWidgetWorkbench = Html.component({
   message: AnalyticsWbMsg,
   model: Schema.Struct({
-    menuOpen: Schema.Boolean,
+    openMenu: Schema.NullOr(Schema.String),
     mode: Schema.Literals(["chart", "table"]),
     openSelect: Schema.NullOr(Schema.String),
     period: Schema.String,
-    tooltipOpen: Schema.Boolean,
+    tooltip: Schema.NullOr(Schema.String),
   }),
   name: "AnalyticsWidgetWorkbench",
   props: Schema.Struct({ state: Schema.optionalKey(AnalyticsWbStateSchema) }),
 }).make({
   init: ($) => ({
-    menuOpen: false,
+    openMenu: null,
     mode: $.props.state === "table" ? ("table" as const) : ("chart" as const),
     openSelect: null,
     period: "30",
-    tooltipOpen: false,
+    tooltip: null,
   }),
   update: {
     ChangedMode: ($, { mode }) => $.evolve({ mode }),
     ChangedPeriod: ($, { value }) => $.evolve({ openSelect: null, period: value }),
-    ClosedMenu: ($) => $.evolve({ menuOpen: false }),
-    ClosedSelect: ($) => $.evolve({ openSelect: null }),
-    ClosedTooltip: ($) => $.evolve({ tooltipOpen: false }),
-    OpenedMenu: ($) => $.evolve({ menuOpen: true, openSelect: null, tooltipOpen: false }),
-    OpenedSelect: ($, { key }) => $.evolve({ menuOpen: false, openSelect: key }),
-    OpenedTooltip: ($) => $.evolve({ tooltipOpen: true }),
+    ClosedMenu: ($, { id }) => ($.model.openMenu === id ? $.evolve({ openMenu: null }) : $.model),
+    ClosedSelect: ($, { key }) =>
+      $.model.openSelect === key ? $.evolve({ openSelect: null }) : $.model,
+    ClosedTooltip: ($, { id }) => ($.model.tooltip === id ? $.evolve({ tooltip: null }) : $.model),
+    OpenedMenu: ($, { id }) => $.evolve({ openMenu: id, openSelect: null, tooltip: null }),
+    OpenedSelect: ($, { key }) => $.evolve({ openMenu: null, openSelect: key }),
+    OpenedTooltip: ($, { id }) => $.evolve({ tooltip: id }),
   },
   view: (h, model) => {
     const state = h.props.state ?? "metric";
-    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const locale =
+      state === "french" || state === "frenchTwoColumns" ? ("fr" as const) : ("en" as const);
     const tr = createTranslator(locale);
     const periods = ["7", "30", "90"];
     const from =
       model.period === "7" ? "2026-12-05" : model.period === "90" ? "2026-09-13" : "2026-11-12";
     const card = (
       id: string,
-      kind: "activity" | "engagement" | "topPosts",
+      kind: "activity" | "engagement" | "posts" | "topPosts",
       body: View.Input<typeof AnalyticsWbMsg.Type>,
       className?: string,
     ) =>
@@ -3991,8 +3997,8 @@ export const AnalyticsWidgetWorkbench = Html.component({
                     { label: tr.t("Analytics.totals.all"), value: "" },
                     { label: "Northwind Studio", value: "sa_1" },
                   ],
-                  onChange: () => AnalyticsWbMsg.ClosedSelect(),
-                  onClose: () => AnalyticsWbMsg.ClosedSelect(),
+                  onChange: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:channel` }),
+                  onClose: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:channel` }),
                   onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:channel` }),
                   open: model.openSelect === `${id}:channel`,
                   value: "",
@@ -4011,13 +4017,13 @@ export const AnalyticsWidgetWorkbench = Html.component({
                 value: "remove",
               },
             ],
-            onClose: () => AnalyticsWbMsg.ClosedMenu(),
-            onOpen: () => AnalyticsWbMsg.OpenedMenu(),
-            onSelect: () => AnalyticsWbMsg.ClosedMenu(),
-            onTooltipClose: () => AnalyticsWbMsg.ClosedTooltip(),
-            onTooltipOpen: () => AnalyticsWbMsg.OpenedTooltip(),
-            open: model.menuOpen,
-            tooltipOpen: model.tooltipOpen,
+            onClose: () => AnalyticsWbMsg.ClosedMenu({ id }),
+            onOpen: () => AnalyticsWbMsg.OpenedMenu({ id }),
+            onSelect: () => AnalyticsWbMsg.ClosedMenu({ id }),
+            onTooltipClose: () => AnalyticsWbMsg.ClosedTooltip({ id }),
+            onTooltipOpen: () => AnalyticsWbMsg.OpenedTooltip({ id }),
+            open: model.openMenu === id,
+            tooltipOpen: model.tooltip === id,
           },
           period: {
             items: periods.map((period) => ({
@@ -4025,7 +4031,7 @@ export const AnalyticsWidgetWorkbench = Html.component({
               value: period,
             })),
             onChange: (value) => AnalyticsWbMsg.ChangedPeriod({ value }),
-            onClose: () => AnalyticsWbMsg.ClosedSelect(),
+            onClose: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:period` }),
             onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:period` }),
             open: model.openSelect === `${id}:period`,
             value: model.period,
@@ -4048,14 +4054,30 @@ export const AnalyticsWidgetWorkbench = Html.component({
         h,
         (["likes", "reposts", "replies", "quotes"] as const).map((key) => ({
           key,
-          label: `${tr.t("Analytics.metric", { metric: key })}: ${tr.number(wbTotals[key])}`,
+          label: tr.t("Analytics.metric", { metric: key }),
+          value: tr.number(wbTotals[key]),
+        })),
+      ),
+    );
+    // Posts by platform: a long platform name truncates, its count never.
+    const posts = h.div.class("flex min-w-0 flex-col gap-3").children(
+      widgetMetric(h, tr, {
+        caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
+        current: 1234,
+        label: tr.t("Analytics.metric", { metric: "posts" }),
+      }),
+      widgetBreakdown(
+        h,
+        (["googleBusiness", "bluesky"] as const).map((platform) => ({
+          key: platform,
+          label: tr.t("ChannelsPage.platform", { platform }),
+          value: tr.number(platform === "bluesky" ? 12 : 1222),
         })),
       ),
     );
     const activity = activityView(h, {
       figures: wbFigures,
       from,
-      key: "wb-activity",
       mode: model.mode,
       onMode: (mode) => AnalyticsWbMsg.ChangedMode({ mode }),
       to: "2026-12-11",
@@ -4075,8 +4097,10 @@ export const AnalyticsWidgetWorkbench = Html.component({
             state === "empty" &&
               card("top-posts", "topPosts", widgetEmpty(h, tr.t("Analytics.top.empty")), "w-136"),
             state === "narrow" && card("engagement", "engagement", engagement, "w-66"),
+            state === "narrow" && card("posts", "posts", posts, "w-66"),
             state === "french" && card("engagement", "engagement", engagement, "w-136"),
             state === "french" && card("activity", "activity", activity, "w-full"),
+            state === "frenchTwoColumns" && card("engagement", "engagement", engagement, "w-97"),
           ),
       );
   },
@@ -4087,6 +4111,7 @@ export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench,
   default: { props: {} },
   empty: { props: { state: "empty" as const } },
   french: { props: { state: "french" as const } },
+  frenchTwoColumns: { props: { state: "frenchTwoColumns" as const } },
   metric: { props: { state: "metric" as const } },
   narrow: { props: { state: "narrow" as const } },
   table: { props: { state: "table" as const } },

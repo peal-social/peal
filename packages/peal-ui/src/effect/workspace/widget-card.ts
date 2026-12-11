@@ -24,12 +24,13 @@ const metricToneClass: Readonly<Record<WidgetMetricTone, string>> = {
  * An analytics widget (DESIGN.md, Analytics widgets; `analyticsWidgetPx`): a
  * card with the settings card's surface (`10px` corners, `--card`, no border,
  * `--shadow-settings-card`), padding `16px`, a size container named
- * `analytics-widget`. From a `360px` card (`widget-wide:`) the header is one
+ * `analytics-widget`. From a `480px` card (`widget-wide:`) the header is one
  * `28px` line: the `h2` title (`small` at weight `500`, truncating), then
  * `8px` after it the `controls` (the selects) and the `menu` (the `⋯`), `4px`
- * apart; the range line sits under the title. Narrower, the `⋯` stays at the
+ * apart; the range line sits under them, across the card. Narrower, the `⋯` stays at the
  * end of the title's line and the selects take their own line under the range
- * line, from the start. The body follows `12px` below.
+ * line, `8px` below it, from the start (a trigger's text `10px` in, as its
+ * box starts at the card's content edge). The body follows `12px` below.
  */
 export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
   h: Html.H<Msg>,
@@ -70,7 +71,7 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
             h.p
               .attr("data-slot", "widget-range")
               .class(
-                "col-span-2 col-start-1 row-start-2 truncate text-ui-xs font-normal text-ink-muted tabular-nums widget-wide:col-span-1",
+                "col-span-2 col-start-1 row-start-2 truncate text-ui-xs font-normal text-ink-muted tabular-nums widget-wide:col-span-3",
               )
               .children(
                 ...options.range.map((part) =>

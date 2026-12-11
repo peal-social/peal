@@ -12,7 +12,8 @@ import { openedWorkspace } from "./support/workspaces.ts";
 // The Analytics board (DESIGN.md, Analytics widgets): a widget's period
 // select redraws its range, Engagement over time switches to its table and
 // back, the export still downloads, and a widget's header is one line from a
-// 360px card while a narrower card keeps its ⋯ on the title's line. The unit
+// 480px card while a narrower card keeps its ⋯ on the title's line; in
+// French at 1100px no title, range or the organic notice is cut. The unit
 // tests' host lays nothing out, so a browser checks the geometry here.
 const run = randomUUID();
 const name = "Sam Example";
@@ -81,14 +82,14 @@ describe("the analytics board", { serial: true }, () => {
   }) => {
     const wide = await headerOf(browser, "Top posts");
 
-    expect(wide.width).toBeGreaterThanOrEqual(360);
+    expect(wide.width).toBeGreaterThanOrEqual(480);
     expect(Math.abs(wide.controlsTop - wide.titleTop)).toBeLessThanOrEqual(1);
     expect(Math.abs(wide.menuTop - wide.titleTop)).toBeLessThanOrEqual(1);
 
-    // One column of the four-column board at 1440 is under 360px.
+    // One column of the four-column board at 1440 is under 480px.
     const narrow = await headerOf(browser, "Followers");
 
-    expect(narrow.width).toBeLessThan(360);
+    expect(narrow.width).toBeLessThan(480);
     expect(Math.abs(narrow.menuTop - narrow.titleTop)).toBeLessThanOrEqual(1);
     expect(narrow.controlsTop).toBeGreaterThan(narrow.titleTop);
   });
@@ -135,5 +136,68 @@ describe("the analytics board", { serial: true }, () => {
     });
 
     expect(file.suggestedFilename).toMatch(/\.csv$/u);
+  });
+  test("in French at 1100px every widget's title and range show whole, and the organic notice keeps its last word", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    // The app follows the account's language, whatever the address.
+    await app.open(`/${workspaceId}/settings/account/preferences`);
+    await screen.getByLabel("Language").selectOption("Français");
+    await expect(screen.getByLabel("Langue")).toBeVisible({ timeout: 20_000 });
+
+    await browser.setViewport({ height: 900, width: 1100 });
+    await app.open(`/fr/${workspaceId}/analytics`);
+    // The French page has drawn its board and its view bar.
+    await expect
+      .poll(
+        async () =>
+          await browser.evaluate(`(() => {
+            const organic = [...document.querySelectorAll('[data-slot="tag"]')].some((tag) =>
+              tag.textContent.startsWith("Statistiques organiques"),
+            );
+            const ranges = document.querySelectorAll('[data-slot="widget-range"] time').length;
+            return organic && ranges > 0;
+          })()`),
+        { timeout: 20_000 }
+      )
+      .toBe(true);
+
+    const cut = Schema.decodeUnknownSync(
+      Schema.Struct({
+        cards: Schema.Number,
+        cutTexts: Schema.Array(Schema.String),
+        organic: Schema.String,
+      })
+    )(
+      await browser.evaluate(`(() => {
+        const cut = (each) => each.scrollWidth > each.clientWidth + 0.5;
+        const cards = [...document.querySelectorAll('[data-slot="widget-card"]')];
+        const texts = cards.flatMap((card) => [
+          card.querySelector('[data-slot="widget-title"] span'),
+          card.querySelector('[data-slot="widget-range"]'),
+        ]);
+        const organic = [...document.querySelectorAll('[data-slot="tag"]')].find((tag) =>
+          tag.textContent.startsWith("Statistiques organiques"),
+        );
+        return {
+          cards: cards.length,
+          cutTexts: texts
+            .filter((each) => each !== null && cut(each))
+            .map((each) => each.textContent),
+          organic:
+            organic === undefined
+              ? "missing"
+              : cut(organic) || cut(organic.firstElementChild ?? organic)
+                ? "cut: " + organic.scrollWidth + " > " + organic.clientWidth
+                : organic.textContent,
+        };
+      })()`)
+    );
+
+    expect(cut.cards).toBeGreaterThan(0);
+    expect(cut.cutTexts).toEqual([]);
+    expect(cut.organic).toMatch(/uniquement$/u);
   });
 });

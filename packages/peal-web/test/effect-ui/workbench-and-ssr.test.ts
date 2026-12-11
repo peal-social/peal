@@ -244,6 +244,12 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const narrow = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.narrow);
         yield* narrow.expect(engagement.period).toExist();
         yield* narrow.expect(engagement.more).toExist();
+        // A breakdown's count is the pill's value, kept apart from its (truncating) name.
+        yield* narrow
+          .expect(
+            Locator.and(Locator.attr("data-slot", "tag-value"), Locator.text(en.number(1222))),
+          )
+          .toExist();
 
         // An empty widget is a text-only list empty state under the widget's heading.
         const empty = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.empty);

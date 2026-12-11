@@ -32,9 +32,9 @@
 @custom-variant home-wide (@container home-page (width > 800px));
 
 /* An analytics widget (DESIGN.md, Analytics widgets; analyticsWidgetPx.wideFrom):
-   the card is a size container named analytics-widget; from 360px its header
+   the card is a size container named analytics-widget; from 480px its header
    is one 28px line, the selects and the ⋯ at its end. */
-@custom-variant widget-wide (@container analytics-widget (width >= 360px));
+@custom-variant widget-wide (@container analytics-widget (width >= 480px));
 
 @theme inline {
   --font-heading: var(--font-geist-sans);
