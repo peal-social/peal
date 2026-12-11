@@ -37,7 +37,10 @@ export type UploadFailureReason = typeof UploadFailureReasonSchema.Type;
  * file's kind in bytes, the plan's media storage in bytes, or the longest
  * description in characters, when the reason is about one.
  */
-export class UploadFailed extends Schema.TaggedError<UploadFailed>()("UploadFailed", {
+export class UploadFailed extends Schema.TaggedError<
+  UploadFailed,
+  { readonly brand: unique symbol }
+>()("UploadFailed", {
   limit: Schema.optionalKey(Schema.Int),
   reason: UploadFailureReasonSchema,
 }) {}

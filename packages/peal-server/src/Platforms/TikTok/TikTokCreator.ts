@@ -60,7 +60,7 @@ const CreatorInfo = tiktokAnswer(
     creator_nickname: Schema.optionalKey(Schema.String),
     creator_username: Schema.optionalKey(Schema.String),
     duet_disabled: Schema.optionalKey(Schema.Boolean),
-    max_video_post_duration_sec: Schema.optionalKey(Schema.Number),
+    max_video_post_duration_sec: Schema.optionalKey(Schema.Finite),
     privacy_level_options: Schema.String.pipe(Schema.Array, Schema.optionalKey),
     stitch_disabled: Schema.optionalKey(Schema.Boolean),
   }),

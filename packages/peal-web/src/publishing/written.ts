@@ -12,7 +12,7 @@ export const keptWrites = 20;
 
 const CommitSchema = Schema.Struct({
   stream: Schema.String,
-  version: Schema.Number,
+  version: Schema.Finite,
 });
 
 // An aggregate's command answers its stream and version; a decision's,

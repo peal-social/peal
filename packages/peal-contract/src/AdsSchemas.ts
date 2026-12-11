@@ -598,7 +598,7 @@ export const AdTreeMetricsSchema = Schema.Struct({
   impressions: Schema.Int,
   clicks: Schema.Int,
   results: Schema.NullOr(Schema.Int),
-  ctr: Schema.NullOr(Schema.Number),
+  ctr: Schema.NullOr(Schema.Finite),
   cpc: Schema.NullOr(Schema.Int),
   cpm: Schema.NullOr(Schema.Int),
 }).annotate({

@@ -30,6 +30,12 @@ import {
 // in the staff's audit log (`accountsStaff.<action>`), bans and their
 // lifting five years, the rest a year.
 
+/** Better Auth would not end the session's acting as someone. */
+class NotActing extends Schema.TaggedError<NotActing, { readonly brand: unique symbol }>()(
+  "NotActing",
+  {},
+) {}
+
 const answer = (status: number, body: unknown) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
@@ -360,9 +366,10 @@ const stop = Effect.gen(function* () {
   if (Option.isNone(via) || Option.isNone(userId))
     return answer(401, { _tag: "NotActingAsSomeone" });
   const instance = yield* inAuth(auth.auth);
-  const ended = yield* Effect.tryPromise(() =>
-    instance.api.stopImpersonating({ headers: headersOf(request), returnHeaders: true }),
-  ).pipe(Effect.option);
+  const ended = yield* Effect.tryPromise({
+    try: () => instance.api.stopImpersonating({ headers: headersOf(request), returnHeaders: true }),
+    catch: () => NotActing.make(),
+  }).pipe(Effect.option);
   if (Option.isNone(ended)) return answer(401, { _tag: "NotActingAsSomeone" });
   yield* keep({
     staffId: via.value,

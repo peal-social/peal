@@ -677,7 +677,7 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
   const ControlsMsg = UiSchema.TaggedEnum({
     Checked: { checked: Schema.Boolean },
     Radio: { value: Schema.String },
-    Slide: { value: Schema.Number },
+    Slide: { value: Schema.Finite },
     Submitted: {},
     Switch: { checked: Schema.Boolean },
     Theme: { preference: Schema.Literals(["system", "light", "dark"]) },
@@ -694,8 +694,8 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       enabled: Schema.Boolean,
       mode: Schema.String,
       name: Schema.String,
-      slider: Schema.Number,
-      submitted: Schema.Number,
+      slider: Schema.Finite,
+      submitted: Schema.Finite,
       theme: Schema.Literals(["system", "light", "dark"]),
       toolbarAction: Schema.String,
     }),
@@ -956,9 +956,7 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         yield* play.expect(Locator.text("Scheduled for 09:00 UTC")).toExist();
         yield* play.expect(HtmlLocator.role("button", { name: "Close" })).toBeAbsent();
       }).pipe(
-        Effect.provide(
-          Layer.mergeAll(TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)),
-        ),
+        Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
         Effect.scoped,
       ),
   );
@@ -974,9 +972,7 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         .expect(Locator.attr("data-slot", "toast"))
         .toHaveAttribute("data-ending-style", "");
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)),
-      ),
+      Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
       Effect.scoped,
     ),
   );

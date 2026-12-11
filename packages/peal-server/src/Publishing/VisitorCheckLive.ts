@@ -1,4 +1,3 @@
-import { createHmac, randomBytes } from "node:crypto";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
@@ -8,6 +7,8 @@ import * as Redacted from "effect/Redacted";
 import { Visitor } from "peal-domain-publishing/Review/Visitor.context";
 import { VisitorCheck } from "peal-domain-publishing/Review/VisitorCheck.middleware";
 import { secretOrStandIn } from "../DeployStandIns.ts";
+import * as Hashes from "../Hashes.ts";
+import { randomHex } from "../RandomIds.ts";
 
 /**
  * The visitor's address, as the server's proxy reports it: the first of
@@ -38,10 +39,9 @@ export const VisitorCheckLive = Layer.effect(
   VisitorCheck,
   Effect.gen(function* () {
     const configured = yield* secretOrStandIn("PEAL_VISITOR_SALT");
-    const salt = Option.match(configured, {
-      onNone: () => randomBytes(32).toString("hex"),
-      onSome: (value) => Redacted.value(value),
-    });
+    const salt = Option.isSome(configured)
+      ? Redacted.value(configured.value)
+      : yield* randomHex(32);
     const names = (yield* Config.String("AUTH_IP_HEADERS").pipe(
       Config.withDefault("x-forwarded-for"),
     ))
@@ -49,10 +49,13 @@ export const VisitorCheckLive = Layer.effect(
       .map((name) => name.trim())
       .filter((name) => name !== "");
     return (effect, { headers }) =>
-      Effect.provideService(effect, Visitor, {
-        addressDigest: createHmac("sha256", salt)
-          .update(addressOf(headers, names) ?? "unknown")
-          .digest("hex"),
-      });
+      Effect.provideServiceEffect(
+        effect,
+        Visitor,
+        Effect.map(
+          Hashes.hmacSha256Hex(salt, addressOf(headers, names) ?? "unknown"),
+          (addressDigest) => ({ addressDigest }),
+        ),
+      );
   }),
 ).pipe(Layer.orDie);

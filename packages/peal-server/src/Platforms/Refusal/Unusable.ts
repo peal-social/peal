@@ -12,13 +12,16 @@ import * as Schema from "effect/Schema";
  * - `noToken`: no token set the server can open (one handed over and not
  *   rebound yet, a keyring that lost its key).
  */
-export class Unusable extends Schema.TaggedError<Unusable>()("Unusable", {
-  reason: Schema.Literals([
-    "disconnected",
-    "pending",
-    "disabled",
-    "reconnectNeeded",
-    "noAdapter",
-    "noToken",
-  ]),
-}) {}
+export class Unusable extends Schema.TaggedError<Unusable, { readonly brand: unique symbol }>()(
+  "Unusable",
+  {
+    reason: Schema.Literals([
+      "disconnected",
+      "pending",
+      "disabled",
+      "reconnectNeeded",
+      "noAdapter",
+      "noToken",
+    ]),
+  },
+) {}

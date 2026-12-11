@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import type { Input } from "alchemy/Input";
 import type * as Output from "alchemy/Output";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -93,15 +93,17 @@ export const treeTag = Effect.fn("treeTag")(function* (
   args: Readonly<Record<string, string>>,
   root: string = repositoryRoot,
 ) {
-  const hash = createHash("sha256");
+  const parts: Array<string> = [];
   for (const path of paths) {
-    hash.update((yield* gitOutput(["rev-parse", `HEAD:${path}`], root)).trim());
-    hash.update("\0");
+    parts.push(`${(yield* gitOutput(["rev-parse", `HEAD:${path}`], root)).trim()}\0`);
   }
   for (const [key, value] of Object.entries(args).toSorted(([a], [b]) => a.localeCompare(b))) {
-    hash.update(`${key}=${value}\0`);
+    parts.push(`${key}=${value}\0`);
   }
-  return hash.digest("hex").slice(0, 16);
+  const hex = yield* Effect.flatMap(Digest.Digest, (digest) =>
+    digest.digestHex(Digest.sha256, new TextEncoder().encode(parts.join(""))),
+  ).pipe(Effect.provide(Digest.layerWebCrypto));
+  return hex.slice(0, 16);
 });
 
 /**

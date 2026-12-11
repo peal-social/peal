@@ -20,12 +20,12 @@ import { snapchatSettings } from "./SnapchatSettings.ts";
 // against real wire responses.
 
 const StatCounters = Schema.Struct({
-  views: Schema.optional(Schema.Number),
-  reach: Schema.optional(Schema.Number),
-  shares: Schema.optional(Schema.Number),
-  favorites: Schema.optional(Schema.Number),
-  likes: Schema.optional(Schema.Number),
-  comments: Schema.optional(Schema.Number),
+  views: Schema.optional(Schema.Finite),
+  reach: Schema.optional(Schema.Finite),
+  shares: Schema.optional(Schema.Finite),
+  favorites: Schema.optional(Schema.Finite),
+  likes: Schema.optional(Schema.Finite),
+  comments: Schema.optional(Schema.Finite),
 });
 
 const SpotlightStatsResponse = Schema.Struct({
@@ -45,8 +45,8 @@ const PublicProfileResponse = Schema.Struct({
   request_status: Schema.String,
   public_profile: Schema.optional(
     Schema.Struct({
-      subscriber_count: Schema.optional(Schema.Number),
-      subscribers_count: Schema.optional(Schema.Number),
+      subscriber_count: Schema.optional(Schema.Finite),
+      subscribers_count: Schema.optional(Schema.Finite),
     }),
   ),
 });

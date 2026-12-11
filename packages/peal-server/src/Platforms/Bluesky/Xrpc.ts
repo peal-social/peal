@@ -54,8 +54,8 @@ const XrpcBody = Schema.Struct({ error: Schema.String });
 // `optional`, not `optionalKey`: the SDK sets a field it has no value for to
 // `undefined` (an unknown error without a code), which must not fail the read.
 const Fields = Schema.Struct({
-  status: Schema.optional(Schema.Number),
-  code: Schema.optional(Schema.Union([Schema.Number, Schema.String])),
+  status: Schema.optional(Schema.Finite),
+  code: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   body: Schema.optional(Schema.Unknown),
 });
 

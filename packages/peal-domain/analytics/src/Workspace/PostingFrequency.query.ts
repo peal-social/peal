@@ -21,8 +21,8 @@ export const PostingFrequencyWeek = Schema.Struct({
   weekStart: CalendarDay,
   posts: Schema.Int,
   totalEngagement: Schema.Int,
-  averageEngagement: Schema.NullOr(Schema.Number),
-  averageEngagementRate: Schema.NullOr(Schema.Number),
+  averageEngagement: Schema.NullOr(Schema.Finite),
+  averageEngagementRate: Schema.NullOr(Schema.Finite),
   totalImpressions: Schema.NullOr(Schema.Int),
   totalViews: Schema.NullOr(Schema.Int),
 });
@@ -33,16 +33,16 @@ export const PostingFrequencyBucket = Schema.Struct({
   minPostsPerWeek: Schema.Int,
   maxPostsPerWeek: Schema.NullOr(Schema.Int),
   weeks: Schema.Int,
-  averageEngagement: Schema.NullOr(Schema.Number),
-  averageEngagementRate: Schema.NullOr(Schema.Number),
+  averageEngagement: Schema.NullOr(Schema.Finite),
+  averageEngagementRate: Schema.NullOr(Schema.Finite),
 });
 export type PostingFrequencyBucket = typeof PostingFrequencyBucket.Type;
 
 export const PostingFrequencyReport = Schema.Struct({
   totalWeeks: Schema.Int,
   activeWeeks: Schema.Int,
-  averagePostsPerWeek: Schema.Number,
-  correlation: Schema.NullOr(Schema.Number),
+  averagePostsPerWeek: Schema.Finite,
+  correlation: Schema.NullOr(Schema.Finite),
   weeks: Schema.Array(PostingFrequencyWeek),
   buckets: Schema.Array(PostingFrequencyBucket),
 });
@@ -63,9 +63,9 @@ const sumGiven = (values: ReadonlyArray<number | null>): number | null =>
 /** Monday UTC calendar day of the ISO week containing `day`. */
 const isoWeekStart = (day: CalendarDay): CalendarDay => {
   const ms = DateTime.toEpochMillis(instantOf(day));
-  const weekday = new Date(ms).getUTCDay(); // 0 = Sun, 1 = Mon, ...
+  const weekday = DateTime.getPartUtc(DateTime.makeUnsafe(ms), "weekDay"); // 0 = Sun, 1 = Mon, ...
   const offset = (weekday + 6) % 7;
-  return CalendarDay.make(new Date(ms - offset * dayMillis).toISOString().slice(0, 10));
+  return CalendarDay.make(DateTime.formatIsoDateUtc(DateTime.makeUnsafe(ms - offset * dayMillis)));
 };
 
 /** Every ISO Monday covering `[range.from, range.to]`. */
@@ -78,7 +78,7 @@ const weeksInRange = (range: Range): ReadonlyArray<CalendarDay> => {
     ms <= DateTime.toEpochMillis(instantOf(last));
     ms += 7 * dayMillis
   ) {
-    result.push(CalendarDay.make(new Date(ms).toISOString().slice(0, 10)));
+    result.push(CalendarDay.make(DateTime.formatIsoDateUtc(DateTime.makeUnsafe(ms))));
   }
   return result;
 };

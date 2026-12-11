@@ -9,13 +9,13 @@
 // `peal --version` prints. npm refuses the bare name `peal`, as too close
 // to other packages' names, so the package lives in Peal's organisation
 // beside the SDK (`@peal-social/sdk`); its command is `peal`.
-import path from "node:path";
 import { parseArgs } from "node:util";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
@@ -27,7 +27,11 @@ export const mainPackage = "@peal-social/cli";
 /** The oldest Node.js it runs on: `@effect/platform-node`'s own floor. */
 export const nodeFloor = ">=22.19.0";
 
-const root = path.join(import.meta.dirname, "..");
+/** The package's folder, packages/peal-cli, and the `Path` service to join under it. */
+const located = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  return { path, root: path.join(import.meta.dirname, "..") };
+});
 
 const decodeManifest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
@@ -36,6 +40,7 @@ const decodeManifest = Schema.decodeUnknownEffect(
 /** The version packages/peal-cli/package.json carries. */
 export const workspaceVersion = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const { path, root } = yield* located;
   const manifest = yield* decodeManifest(yield* fs.readFileString(path.join(root, "package.json")));
   return manifest.version;
 });
@@ -107,6 +112,7 @@ export const writePackage = (out: string, version: string) =>
       });
     }
     const fs = yield* FileSystem.FileSystem;
+    const { path, root } = yield* located;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const folder = path.join(out, mainPackage);
     const bin = path.join(folder, "bin", "peal.js");

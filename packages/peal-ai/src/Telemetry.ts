@@ -134,7 +134,7 @@ export const recordGenAiOutcome = (input: {
       ),
     );
   }
-  return Effect.all(effects, { discard: true });
+  return Effect.all(effects, { concurrency: 1, discard: true });
 };
 
 /**

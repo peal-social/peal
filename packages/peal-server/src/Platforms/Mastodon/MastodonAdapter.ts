@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -26,6 +25,7 @@ import type {
 import { bodyAs, form, json, outage, readAs, unanswered, unknownOutcome } from "../Exchange.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { streamedMultipart } from "../Multipart.ts";
+import { randomBase64Url, sha256Base64Url } from "../PlatformCrypto.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
@@ -166,7 +166,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
     const http = yield* PlatformHttp;
     const files = yield* MediaFiles;
     const apps = yield* MastodonApps;
-    const now = () => Date.now();
+    const now = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
 
     const instanceOfSecret = (secret: Secret) =>
       secret.account?.server === undefined || secret.account.server === null
@@ -242,15 +242,16 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           body: null,
         })
         .pipe(
-          Effect.map((answer) =>
-            answer.status === 200 &&
-            Option.exists(bodyAs(ServerMetadata)(answer), (meta) =>
-              (meta.scopes_supported ?? []).includes("profile"),
-            )
-              ? profileScopes
-              : legacyScopes,
-          ),
-          Effect.mapError(unreachable),
+          Effect.mapBoth({
+            onFailure: unreachable,
+            onSuccess: (answer) =>
+              answer.status === 200 &&
+              Option.exists(bodyAs(ServerMetadata)(answer), (meta) =>
+                (meta.scopes_supported ?? []).includes("profile"),
+              )
+                ? profileScopes
+                : legacyScopes,
+          }),
         );
 
     /** The instance's app for this address: registered the first time, again when an older one cannot read statuses. */
@@ -303,7 +304,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const instance = Option.flatMap(Option.fromNullOr(server), instanceOf);
         if (Option.isNone(instance)) return yield* SignInRefused.make({ reason: "invalidServer" });
         const app = yield* appFor(instance.value, redirectUri);
-        const verifier = randomBytes(32).toString("base64url");
+        const verifier = randomBase64Url(32);
         const url = new URL("/oauth/authorize", instance.value);
         const requestedScope =
           scopes !== undefined && scopes !== null && scopes.length > 0
@@ -311,7 +312,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
             : app.scopes;
         url.search = new URLSearchParams({
           client_id: app.clientId,
-          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+          code_challenge: yield* sha256Base64Url(verifier),
           code_challenge_method: "S256",
           redirect_uri: redirectUri,
           response_type: "code",

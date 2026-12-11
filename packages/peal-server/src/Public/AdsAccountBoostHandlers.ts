@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -37,6 +36,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { networkCapabilities } from "../Ads/NetworkCapabilities.ts";
 import { promotableOf } from "../Ads/PostsLive.ts";
+import { randomUuid } from "../RandomIds.ts";
 import {
   type AdsGroupHandlers,
   type AdsGroupContext,
@@ -150,7 +150,13 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         yield* ads
           .DisconnectAdAccount(
             { adAccountId },
-            commandOptions(workspaceId, "ads.disconnectAccount", headers, request.headers, params),
+            yield* commandOptions(
+              workspaceId,
+              "ads.disconnectAccount",
+              headers,
+              request.headers,
+              params,
+            ),
           )
           .pipe(answer({ AdAccountNotFound, BoostsRunning }));
       }),
@@ -164,7 +170,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         yield* ads
           .AllowSpending(
             { adAccountId, ceiling },
-            commandOptions(workspaceId, "ads.allowSpending", headers, request.headers, {
+            yield* commandOptions(workspaceId, "ads.allowSpending", headers, request.headers, {
               params,
               payload,
             }),
@@ -189,7 +195,13 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         yield* ads
           .StopSpending(
             { adAccountId },
-            commandOptions(workspaceId, "ads.stopSpending", headers, request.headers, params),
+            yield* commandOptions(
+              workspaceId,
+              "ads.stopSpending",
+              headers,
+              request.headers,
+              params,
+            ),
           )
           .pipe(answer({ AdAccountNotFound, BoostsRunning }));
       }),
@@ -275,7 +287,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
           }
           const dryRunBoostId =
             payload.boostId === undefined
-              ? BoostId.make(randomUUID())
+              ? BoostId.make(yield* randomUuid)
               : yield* decodeWith(BoostId, ["body", "boostId"])(payload.boostId);
           const ceilingState = yield* answers.Spending.get(networkAccountId, asCaller).pipe(
             Effect.catchTag("MissingPermission", () => Effect.succeed(null)),
@@ -340,7 +352,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         }
 
         const { validateOnly: _ignored, ...canonicalBody } = payload;
-        const keys = idempotency(
+        const keys = yield* idempotency(
           workspaceId,
           "ads.boost",
           headers["idempotency-key"],
@@ -349,7 +361,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         const callerBoostId = payload.boostId !== undefined;
         const boostId = callerBoostId
           ? yield* decodeWith(BoostId, ["body", "boostId"])(payload.boostId)
-          : BoostId.make(keys.idOf("boost"));
+          : BoostId.make(yield* keys.idOf("boost"));
         yield* ads
           .RequestBoost(
             {
@@ -455,7 +467,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         yield* ads
           .PauseBoost(
             { boostId },
-            commandOptions(workspaceId, "ads.pauseBoost", headers, request.headers, params),
+            yield* commandOptions(workspaceId, "ads.pauseBoost", headers, request.headers, params),
           )
           .pipe(answer({ BoostNotFound, CallInFlight }));
         return yield* readBoost(boostId, request.headers, answers);
@@ -469,7 +481,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         yield* ads
           .ResumeBoost(
             { boostId },
-            commandOptions(workspaceId, "ads.resumeBoost", headers, request.headers, params),
+            yield* commandOptions(workspaceId, "ads.resumeBoost", headers, request.headers, params),
           )
           .pipe(answer({ BoostNotFound, CallInFlight }));
         return yield* readBoost(boostId, request.headers, answers);
@@ -483,7 +495,7 @@ export const withAccountBoostHandlers = (handlers: AdsGroupHandlers, ctx: AdsGro
         yield* ads
           .StopBoost(
             { boostId },
-            commandOptions(workspaceId, "ads.stopBoost", headers, request.headers, params),
+            yield* commandOptions(workspaceId, "ads.stopBoost", headers, request.headers, params),
           )
           .pipe(answer({ BoostNotFound, CallInFlight }));
         return yield* readBoost(boostId, request.headers, answers);

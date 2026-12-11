@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Option from "effect/Option";
@@ -9,6 +8,7 @@ import { PublicApi } from "peal-contract/PublicApi";
 import { connectSocialAccounts } from "peal-domain-social-accounts/Permissions";
 import { Platform } from "peal-domain-social-accounts/Platform";
 import { OAuthAppsStore } from "../Platforms/Connect/OAuthAppsStore.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { callerOf, idempotency } from "./Domain.ts";
 
 /** Validates a redirect URI: HTTPS anywhere, or HTTP only on loopback (`localhost`/`127.0.0.1`), with no embedded credentials. */
@@ -109,7 +109,7 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
             payload.redirectUri === undefined || payload.redirectUri === null
               ? null
               : yield* validateRedirectUrl(payload.redirectUri, "body.redirectUri");
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "oauthApps.create",
             headers["idempotency-key"],
@@ -117,8 +117,8 @@ export const OAuthAppsGroupLive = HttpApiBuilder.group(PublicApi, "oauthApps", (
           );
           const id =
             headers["idempotency-key"] === undefined
-              ? `oa_${randomUUID().replaceAll("-", "")}`
-              : `oa_${keys.idOf("oauth-app").replaceAll("-", "")}`;
+              ? `oa_${(yield* randomUuid).replaceAll("-", "")}`
+              : `oa_${(yield* keys.idOf("oauth-app")).replaceAll("-", "")}`;
           const existing = yield* store.get(workspaceId, id);
           if (Option.isSome(existing)) return summaryResponse(existing.value);
           const created = yield* store.create({

@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
  * (its own schema of the fields it uses, `answerAs`). Read as an SDK's
  * own parse error is (`sdkFailureOf`): unreadable, never a refusal.
  */
-export class AnswerParseError extends Schema.TaggedError<AnswerParseError>()(
-  "AnswerParseError",
-  {},
-) {}
+export class AnswerParseError extends Schema.TaggedError<
+  AnswerParseError,
+  { readonly brand: unique symbol }
+>()("AnswerParseError", {}) {}

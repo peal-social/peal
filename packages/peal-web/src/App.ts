@@ -160,7 +160,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClosedShortcuts: {},
   ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
-  HeardSupportUnread: { count: Schema.Number },
+  HeardSupportUnread: { count: Schema.Finite },
   LoadedAgentPanel: { state: PanelStateSchema },
   MeasurementChoiceSaved: {
     choice: Schema.Literals(["granted", "refused"]),
@@ -395,7 +395,7 @@ export const WorkspaceArea = Html.component({
     shortcutsQuery: Schema.String,
     sidebarCollapsed: Schema.Boolean,
     stoppingImpersonation: Schema.Boolean,
-    supportUnread: Schema.Number,
+    supportUnread: Schema.Finite,
     switcherOpen: Schema.Boolean,
     theme: ThemePrefSchema,
     twoStepRequired: Schema.Boolean,

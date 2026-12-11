@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
+import { randomUuid } from "../RandomIds.ts";
 import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { type IdempotencyClaim, IdempotencyKeys } from "./Idempotency.ts";
 import { idempotencyKeys } from "./schema.ts";
@@ -36,7 +36,7 @@ export const DrizzleIdempotencyKeys = <E, R>(url: Effect.Effect<Redacted.Redacte
         readonly pendingUntil: Date;
       }): Effect.Effect<IdempotencyClaim | undefined> =>
         Effect.gen(function* () {
-          const token = randomUUID();
+          const token = yield* randomUuid;
           const inserted = yield* run(
             db
               .insert(idempotencyKeys)

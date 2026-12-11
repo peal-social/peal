@@ -52,10 +52,15 @@ const decodeSource = (value: unknown) =>
   Schema.decodeUnknownEffect(PostSource)(value).pipe(Effect.orDie);
 
 const dayMillis = 24 * 60 * 60_000;
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
-const utcOf = (at: Date | string) => DateTime.makeUnsafe(at);
-const startOf = (day: string) => new Date(`${day}T00:00:00Z`);
-const endOf = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + dayMillis);
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
+const utcOf = (at: Date | string | number) => DateTime.makeUnsafe(at);
+const startOf = (day: string) => DateTime.toDateUtc(DateTime.makeUnsafe(`${day}T00:00:00Z`));
+const endOf = (day: string) =>
+  DateTime.toDateUtc(
+    DateTime.makeUnsafe(
+      DateTime.toEpochMillis(DateTime.makeUnsafe(`${day}T00:00:00Z`)) + dayMillis,
+    ),
+  );
 /** A count as a SQL parameter typed integer, so a null stays an integer null. */
 const int = (value: number | null) => sql`${value}::integer`;
 
@@ -394,7 +399,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .from(posts)
               .where(and(eq(posts.socialAccountId, socialAccountId), eq(posts.held, true))),
           ).pipe(
-            Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeTargetId(row.targetId))),
+            Effect.flatMap((rows) =>
+              Effect.forEach(rows, (row) => decodeTargetId(row.targetId), { concurrency: 1 }),
+            ),
           ),
         postsIn: (workspaceId) =>
           run(
@@ -403,7 +410,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .from(posts)
               .where(and(eq(posts.workspaceId, workspaceId), eq(posts.held, true))),
           ).pipe(
-            Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeTargetId(row.targetId))),
+            Effect.flatMap((rows) =>
+              Effect.forEach(rows, (row) => decodeTargetId(row.targetId), { concurrency: 1 }),
+            ),
           ),
         socialAccountsIn: (workspaceId) =>
           run(
@@ -413,7 +422,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               .where(eq(socialAccounts.workspaceId, workspaceId)),
           ).pipe(
             Effect.flatMap((rows) =>
-              Effect.forEach(rows, (row) => decodeAccountId(row.socialAccountId)),
+              Effect.forEach(rows, (row) => decodeAccountId(row.socialAccountId), {
+                concurrency: 1,
+              }),
             ),
           ),
         activeSocialAccounts: (workspaceId) =>
@@ -435,12 +446,18 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               ),
           ).pipe(
             Effect.flatMap((rows) =>
-              Effect.forEach(rows, (row) =>
-                Effect.all({
-                  socialAccountId: decodeAccountId(row.socialAccountId),
-                  workspaceId: decodeWorkspaceId(row.workspaceId),
-                  platform: decodePlatform(row.platform),
-                }),
+              Effect.forEach(
+                rows,
+                (row) =>
+                  Effect.all(
+                    {
+                      socialAccountId: decodeAccountId(row.socialAccountId),
+                      workspaceId: decodeWorkspaceId(row.workspaceId),
+                      platform: decodePlatform(row.platform),
+                    },
+                    { concurrency: 1 },
+                  ),
+                { concurrency: 1 },
               ),
             ),
           ),
@@ -520,9 +537,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             Effect.flatMap((rows) => {
               const found = rows[0];
               if (found === undefined) return Effect.succeedNone;
-              return Effect.all([decodeTargetId(found.targetId), decodeSource(found.source)]).pipe(
-                Effect.map(([targetId, source]) => Option.some({ targetId, source })),
-              );
+              return Effect.all([decodeTargetId(found.targetId), decodeSource(found.source)], {
+                concurrency: 1,
+              }).pipe(Effect.map(([targetId, source]) => Option.some({ targetId, source })));
             }),
           ),
         likesOf: (socialAccountId, platformPostId) =>
@@ -565,7 +582,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(posts.publishedAt), asc(posts.targetId))
                 .limit(size + 1),
             );
-            const page = yield* Effect.forEach(rows.slice(0, size), postRowOf);
+            const page = yield* Effect.forEach(rows.slice(0, size), postRowOf, { concurrency: 1 });
             const last = page.at(-1);
             return {
               posts: page,
@@ -598,17 +615,20 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 )
                 .orderBy(asc(days.socialAccountId), asc(days.day)),
             );
-            return yield* Effect.forEach(rows, (row) =>
-              decodeDayRow({
-                socialAccountId: row.socialAccountId,
-                platform: row.platform,
-                followers: row.followers,
-                following: row.following,
-                posts: row.posts,
-                day: row.day,
-                views: row.views,
-                reach: row.reach,
-              }).pipe(Effect.orDie),
+            return yield* Effect.forEach(
+              rows,
+              (row) =>
+                decodeDayRow({
+                  socialAccountId: row.socialAccountId,
+                  platform: row.platform,
+                  followers: row.followers,
+                  following: row.following,
+                  posts: row.posts,
+                  day: row.day,
+                  views: row.views,
+                  reach: row.reach,
+                }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
           }),
         socialAccount: (workspaceId, socialAccountId, range) =>
@@ -640,15 +660,18 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 )
                 .orderBy(asc(days.day)),
             );
-            const kept = yield* Effect.forEach(rows, (row) =>
-              decodeDay({
-                followers: row.followers,
-                following: row.following,
-                posts: row.posts,
-                day: row.day,
-                views: row.views,
-                reach: row.reach,
-              }).pipe(Effect.orDie),
+            const kept = yield* Effect.forEach(
+              rows,
+              (row) =>
+                decodeDay({
+                  followers: row.followers,
+                  following: row.following,
+                  posts: row.posts,
+                  day: row.day,
+                  views: row.views,
+                  reach: row.reach,
+                }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             return Option.some({
               socialAccountId,
@@ -686,18 +709,21 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 AND published_at >= ${startOf(range.from)}::timestamptz AND published_at < ${endOf(range.to)}::timestamptz
               GROUP BY social_account_id`);
             const byAccount = new Map(sums.map((row) => [row.socialAccountId, row]));
-            const lines = yield* Effect.forEach(present, (account) =>
-              Effect.all([
-                decodeAccountId(account.socialAccountId),
-                decodePlatform(account.platform),
-              ]).pipe(
-                Effect.map(([socialAccountId, platform]) => ({
-                  socialAccountId,
-                  platform,
-                  followers: account.counted ? account.followers : null,
-                  totals: totalsFrom(byAccount.get(account.socialAccountId)),
-                })),
-              ),
+            const lines = yield* Effect.forEach(
+              present,
+              (account) =>
+                Effect.all(
+                  [decodeAccountId(account.socialAccountId), decodePlatform(account.platform)],
+                  { concurrency: 1 },
+                ).pipe(
+                  Effect.map(([socialAccountId, platform]) => ({
+                    socialAccountId,
+                    platform,
+                    followers: account.counted ? account.followers : null,
+                    totals: totalsFrom(byAccount.get(account.socialAccountId)),
+                  })),
+                ),
+              { concurrency: 1 },
             );
             return { socialAccounts: lines, totals: addTotals(lines.map((line) => line.totals)) };
           }),
@@ -727,7 +753,9 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .limit(size + 1),
             );
             const hasMorePosts = rawPosts.length > size;
-            const pagePosts = yield* Effect.forEach(rawPosts.slice(0, size), postRowOf);
+            const pagePosts = yield* Effect.forEach(rawPosts.slice(0, size), postRowOf, {
+              concurrency: 1,
+            });
 
             const accountConditions: Array<SQL> = [
               eq(socialAccounts.workspaceId, workspaceId),
@@ -753,22 +781,25 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .limit(size + 1),
             );
             const hasMoreAccounts = rawAccounts.length > size;
-            const pageAccounts = yield* Effect.forEach(rawAccounts.slice(0, size), (account) =>
-              Effect.all([
-                decodeAccountId(account.socialAccountId),
-                decodePlatform(account.platform),
-              ]).pipe(
-                Effect.map(([id, plat]) => ({
-                  socialAccountId: id,
-                  platform: plat,
-                  refreshedAt: utcOf(account.refreshedAt ?? new Date(0)),
-                  counters: {
-                    followers: account.followers,
-                    following: account.following,
-                    posts: account.posts,
-                  },
-                })),
-              ),
+            const pageAccounts = yield* Effect.forEach(
+              rawAccounts.slice(0, size),
+              (account) =>
+                Effect.all(
+                  [decodeAccountId(account.socialAccountId), decodePlatform(account.platform)],
+                  { concurrency: 1 },
+                ).pipe(
+                  Effect.map(([id, plat]) => ({
+                    socialAccountId: id,
+                    platform: plat,
+                    refreshedAt: utcOf(account.refreshedAt ?? 0),
+                    counters: {
+                      followers: account.followers,
+                      following: account.following,
+                      posts: account.posts,
+                    },
+                  })),
+                ),
+              { concurrency: 1 },
             );
 
             const lastPost = pagePosts.at(-1);
@@ -811,7 +842,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(posts.publishedAt), asc(posts.targetId)),
             );
             if (rawPosts.length === 0) return [];
-            const decodedPosts = yield* Effect.forEach(rawPosts, postRowOf);
+            const decodedPosts = yield* Effect.forEach(rawPosts, postRowOf, { concurrency: 1 });
             const ids = decodedPosts.map((row) => row.targetId);
             const rawSnaps = yield* run(
               db

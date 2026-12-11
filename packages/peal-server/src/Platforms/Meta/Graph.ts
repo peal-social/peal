@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import {
   Credentials as BusinessCredentials,
   check as checkBusiness,
@@ -12,6 +11,7 @@ import {
 import type { MetaThreadsOpContext } from "@distilled.cloud/meta-threads/Protocol";
 import { Retry as ThreadsRetry } from "@distilled.cloud/meta-threads/Retry";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -23,6 +23,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Outcome } from "../Adapter.ts";
 import { form, retryAfterMillis, unanswered } from "../Exchange.ts";
+import { hmacSha256Hex } from "../PlatformCrypto.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
@@ -100,8 +101,18 @@ export const pause = (polling: Polling) =>
   Duration.isZero(polling.every) ? Effect.void : Effect.sleep(polling.every);
 
 /** The `appsecret_proof` of a token: the HMAC-SHA256 of the token under the app's secret, in hexadecimal. */
-export const appSecretProof = (token: string, secret: Redacted.Redacted<string>): string =>
-  createHmac("sha256", Redacted.value(secret)).update(token).digest("hex");
+export const appSecretProof = (
+  token: string,
+  secret: Redacted.Redacted<string>,
+): Effect.Effect<string> => hmacSha256Hex(Redacted.value(secret), token);
+
+/** Adds the `appsecret_proof` of `token` to `url`'s query where the token is the app's; nothing without an app. */
+export const addProof = (url: URL, token: string, app: MetaApp | null): Effect.Effect<void> =>
+  app === null
+    ? Effect.void
+    : Effect.map(appSecretProof(token, app.appSecret), (proof) => {
+        url.searchParams.set("appsecret_proof", proof);
+      });
 
 // --- How a call failed -------------------------------------------------------
 
@@ -126,13 +137,13 @@ export type Failed =
 const ErrorBody = Schema.Union([
   Schema.Struct({
     error: Schema.Struct({
-      code: Schema.optional(Schema.Number),
-      error_subcode: Schema.optional(Schema.Number),
+      code: Schema.optional(Schema.Finite),
+      error_subcode: Schema.optional(Schema.Finite),
       is_transient: Schema.optional(Schema.Boolean),
     }),
   }),
   Schema.Struct({
-    code: Schema.optional(Schema.Number),
+    code: Schema.optional(Schema.Finite),
     error_type: Schema.optional(Schema.String),
   }),
 ]);
@@ -168,7 +179,7 @@ const statusOfClass: Readonly<Record<string, number>> = {
 };
 
 const Fields = Schema.Struct({
-  status: Schema.optional(Schema.Number),
+  status: Schema.optional(Schema.Finite),
   body: Schema.optional(Schema.Unknown),
 });
 
@@ -384,10 +395,10 @@ export interface GraphUsage {
 }
 
 const Shares = Schema.Struct({
-  call_count: Schema.optional(Schema.Number),
-  total_cputime: Schema.optional(Schema.Number),
-  total_time: Schema.optional(Schema.Number),
-  estimated_time_to_regain_access: Schema.optional(Schema.Number),
+  call_count: Schema.optional(Schema.Finite),
+  total_cputime: Schema.optional(Schema.Finite),
+  total_time: Schema.optional(Schema.Finite),
+  estimated_time_to_regain_access: Schema.optional(Schema.Finite),
 });
 const decodeAppUsage = Schema.decodeUnknownOption(Schema.fromJsonString(Shares));
 const decodeBusinessUsage = Schema.decodeUnknownOption(
@@ -396,8 +407,8 @@ const decodeBusinessUsage = Schema.decodeUnknownOption(
 const decodeAccountUsage = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
-      acc_id_util_pct: Schema.optional(Schema.Number),
-      reset_time_duration: Schema.optional(Schema.Number),
+      acc_id_util_pct: Schema.optional(Schema.Finite),
+      reset_time_duration: Schema.optional(Schema.Finite),
     }),
   ),
 );
@@ -485,7 +496,8 @@ export const graph =
         apiVersion: graphVersion,
         apiBaseUrl: as.origin,
       }).pipe(Effect.orDie);
-      const proof = as.proofOf === null ? null : appSecretProof(as.token, as.proofOf.appSecret);
+      const proof =
+        as.proofOf === null ? null : yield* appSecretProof(as.token, as.proofOf.appSecret);
       const proven =
         proof === null && observe === undefined
           ? call
@@ -567,14 +579,9 @@ export const exchange = <A>(
       .pipe(Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })));
     if (answer.status < 200 || answer.status >= 300)
       return yield* Effect.fail(failedAnswer(answer, yield* Clock.currentTimeMillis));
-    const body = yield* Effect.try({
-      try: (): unknown => JSON.parse(new TextDecoder().decode(answer.body)),
-      catch: (): Failed => ({ _tag: "Unreadable" }),
-    });
-    return yield* Option.match(Schema.decodeUnknownOption(schema)(body), {
-      onNone: () => Effect.fail<Failed>({ _tag: "Unreadable" }),
-      onSome: (value) => Effect.succeed(value),
-    });
+    return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(
+      new TextDecoder().decode(answer.body),
+    ).pipe(Effect.mapError((): Failed => ({ _tag: "Unreadable" })));
   });
 
 /** A form POST over `PlatformHttp` (the OAuth code exchanges). */
@@ -611,9 +618,11 @@ export const graphGet = <A>(
 ) => {
   const url = versioned(as.origin, graphVersion, path);
   for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-  if (as.proofOf !== null)
-    url.searchParams.set("appsecret_proof", appSecretProof(as.token, as.proofOf.appSecret));
-  return exchange({ url, method: "GET", headers: { authorization: `Bearer ${as.token}` } }, schema);
+  return addProof(url, as.token, as.proofOf).pipe(
+    Effect.andThen(
+      exchange({ url, method: "GET", headers: { authorization: `Bearer ${as.token}` } }, schema),
+    ),
+  );
 };
 
 /** An address at the API's version: `<origin>/<version><path>`. */
@@ -625,8 +634,9 @@ export const versioned = (origin: string, version: string, path: string) =>
 /** An instant as Meta writes it: ISO 8601 with a `+0000` offset, or with a colon. */
 export const instantOf = (written: string | undefined): Date | null => {
   if (written === undefined) return null;
-  const parsed = new Date(written.replace(/([+-]\d{2})(\d{2})$/u, "$1:$2"));
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  return Option.getOrNull(
+    Option.map(DateTime.make(written.replace(/([+-]\d{2})(\d{2})$/u, "$1:$2")), DateTime.toDateUtc),
+  );
 };
 
 /** Graph's paging, as far as Peal follows it. */
@@ -653,7 +663,7 @@ export const decoded =
     });
 
 /** Meta's ids, which its pages write as text or as numbers. */
-export const IdText = Schema.Union([Schema.String, Schema.Number]);
+export const IdText = Schema.Union([Schema.String, Schema.Finite]);
 
 /** The answer of a call that makes something: its id. */
 export const Made = Schema.Struct({ id: IdText });

@@ -40,7 +40,7 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 byteSize: row.byteSize,
                 status: row.status,
                 aiGenerated: row.aiGenerated,
-                createdAt: new Date(DateTime.toEpochMillis(row.createdAt)),
+                createdAt: DateTime.toDateUtc(row.createdAt),
                 fileName:
                   row.fileName === undefined || row.fileName === null
                     ? null
@@ -82,11 +82,14 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   .where(inArray(assets.assetId, [...assetIds])),
               ).pipe(
                 Effect.flatMap((rows) =>
-                  Effect.forEach(rows, (row) =>
-                    decodeStatus(row).pipe(
-                      Effect.map((known) => [known.assetId, known.status] as const),
-                      Effect.orDie,
-                    ),
+                  Effect.forEach(
+                    rows,
+                    (row) =>
+                      decodeStatus(row).pipe(
+                        Effect.map((known) => [known.assetId, known.status] as const),
+                        Effect.orDie,
+                      ),
+                    { concurrency: 1 },
                   ),
                 ),
                 Effect.map((pairs) => new Map(pairs)),
@@ -124,7 +127,7 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${assets.createdAt}, ${assets.assetId}) < (${new Date(end.createdAt).toISOString()}::timestamptz, ${end.id})`,
+                        sql`(${assets.createdAt}, ${assets.assetId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
                       ],
                     }),
                   ),
@@ -132,10 +135,13 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 .orderBy(desc(assets.createdAt), desc(assets.assetId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeRow({ ...row, createdAt: DateTime.makeUnsafe(row.createdAt) }).pipe(
-                Effect.orDie,
-              ),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              (row) =>
+                decodeRow({ ...row, createdAt: DateTime.makeUnsafe(row.createdAt) }).pipe(
+                  Effect.orDie,
+                ),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {

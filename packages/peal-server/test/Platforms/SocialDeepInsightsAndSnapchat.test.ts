@@ -495,7 +495,7 @@ describe("Snapchat metrics adapter & TikTok/LinkedIn deep insights", () => {
                 .ConnectAccount(
                   {
                     accountId,
-                    claim: claimOf(wsId, platform, nativeId),
+                    claim: yield* claimOf(wsId, platform, nativeId),
                     workspaceId: wsId,
                     platform,
                     login: null,

@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { SqlSchema } from "effect/sql";
 import { migrate, migrationsFolder } from "../../src/Migrations.ts";
 import { databaseMissing, databaseUrl, unique } from "./support.ts";
 
@@ -11,6 +13,10 @@ const fromFolder = readMigrationFiles({
   migrationsFolder: new URL("../../drizzle", import.meta.url).pathname,
 });
 const committed = fromFolder.length;
+
+const Count = Schema.Struct({ count: Schema.Int });
+const Named = Schema.Struct({ name: Schema.String });
+const Database = Schema.Struct({ datname: Schema.String });
 
 describe("Migrations.generated.ts", () => {
   it.effect("carries the committed migrations as Drizzle reads them (bun run db:generate)", () =>
@@ -41,13 +47,20 @@ describe.skipIf(databaseUrl === "")(
           concurrency: "unbounded",
         });
         const fresh = yield* SQL.Postgres({ url: Effect.succeed(urlOf(database)) });
-        const [applied] = yield* fresh<{
-          readonly count: number;
-        }>`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`;
-        assert.strictEqual(applied?.count, committed);
-        const tables = yield* fresh<{ readonly name: string }>`
+        const appliedCount = SqlSchema.findOne({
+          Request: Schema.Void,
+          Result: Count,
+          execute: () => fresh`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`,
+        });
+        const applied = yield* appliedCount(undefined);
+        assert.strictEqual(applied.count, committed);
+        const tables = yield* SqlSchema.findAll({
+          Request: Schema.Void,
+          Result: Named,
+          execute: () => fresh`
         SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-        WHERE table_schema IN ('short_links', 'audit_logs') ORDER BY 1`;
+        WHERE table_schema IN ('short_links', 'audit_logs') ORDER BY 1`,
+        })(undefined);
         assert.deepStrictEqual(
           tables.map((row) => row.name),
           [
@@ -59,17 +72,18 @@ describe.skipIf(databaseUrl === "")(
         );
         // A later start finds nothing pending.
         yield* urlOf(database).pipe(Effect.succeed, migrate);
-        const [again] = yield* fresh<{
-          readonly count: number;
-        }>`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`;
-        assert.strictEqual(again?.count, committed);
+        const again = yield* appliedCount(undefined);
+        assert.strictEqual(again.count, committed);
       }).pipe(
         Effect.ensuring(
           Effect.gen(function* () {
             const admin = yield* SQL.Postgres({ url: Effect.succeed(Redacted.make(databaseUrl)) });
-            const rows = yield* admin<{
-              readonly datname: string;
-            }>`SELECT datname FROM pg_database WHERE datname LIKE 'peal_domain_migrations_%'`;
+            const rows = yield* SqlSchema.findAll({
+              Request: Schema.Void,
+              Result: Database,
+              execute: () =>
+                admin`SELECT datname FROM pg_database WHERE datname LIKE 'peal_domain_migrations_%'`,
+            })(undefined);
             for (const row of rows)
               yield* admin.unsafe(`DROP DATABASE "${row.datname}" WITH (FORCE)`);
           }).pipe(Effect.scoped, Effect.orDie),
