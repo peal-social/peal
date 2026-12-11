@@ -220,6 +220,7 @@ const detailLayers = (
           entries: [
             {
               createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+              firstLine: null,
               postId,
               queueId: null,
               result: null,
