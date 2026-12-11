@@ -408,3 +408,20 @@ describe("a data row's keyboard cursor", () => {
     },
   );
 });
+
+describe("composer dialog tokens", () => {
+  it("keeps composer dialog geometry tokens in tokens.css in lockstep with design-tokens.ts", () => {
+    expect(lightTokens.get("composer-dialog-width")).toBe(
+      `${designTokens.composerDialogPx.width}px`,
+    );
+    expect(lightTokens.get("composer-dialog-header-height")).toBe(
+      `${designTokens.composerDialogPx.headerHeight}px`,
+    );
+    expect(lightTokens.get("composer-dialog-top")).toBe(`${designTokens.composerDialogPx.topVh}vh`);
+    expect(lightTokens.get("composer-dialog-max-height")).toBe(
+      `calc(100dvh - ${designTokens.composerDialogPx.maxHeightOffsetVh}vh)`,
+    );
+    expect(lightTokens.get("radius-composer")).toBe(`${designTokens.radiiPx.composer}px`);
+    expect(designTokens.composerDialogPx.radius).toBe(designTokens.radiiPx.composer);
+  });
+});

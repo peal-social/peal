@@ -550,4 +550,35 @@ describe("MediaPage wired #media/* behaviors", () => {
         yield* play.expect(firstRow).toHaveText(/Audio file · MPEG/u);
       }).pipe(Effect.provide(TestHost.layer())),
   );
+
+  it.effect(
+    "MediaPage grid cards are keyboard-accessible selection buttons that open the inspector with MIME, size, and dimensions",
+    () =>
+      Effect.gen(function* () {
+        const layer = makeMediaLayer();
+        const play = yield* HtmlPlay.make(Component.provide(MediaPage, layer), {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        const cards = Locator.attr("data-slot", "media-card");
+        yield* play.expect(cards).toHaveCount(2);
+        // Valid HTML5 phrasing content inside <button data-slot="media-card">: no nested <div>s.
+        yield* play.expect(Locator.inside(cards, Locator.tag("div"))).toBeAbsent();
+
+        const imageCard = HtmlLocator.role("button", { name: /Image · JPEG/u });
+        yield* play.expect(imageCard).toHaveAttributes({ "aria-pressed": "false" });
+
+        // Selecting a grid card marks it pressed and opens the inspector pane.
+        yield* play.click(imageCard);
+        yield* play.expect(imageCard).toHaveAttributes({ "aria-pressed": "true" });
+        yield* play.expect(Locator.text("image/jpeg")).toExist();
+        yield* play.expect(Locator.text("1200")).toExist();
+
+        // Clicking the same card again toggles the inspector closed.
+        yield* play.click(imageCard);
+        yield* play.expect(imageCard).toHaveAttributes({ "aria-pressed": "false" });
+        yield* play.expect(Locator.text("image/jpeg")).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
 });

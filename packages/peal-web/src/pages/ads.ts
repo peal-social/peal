@@ -1,6 +1,7 @@
 import { DateTime, Effect, Exit, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
+import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ExternalLink, Pause, Play, Plus, SlidersHorizontal, Trash2, TrendingUp } from "lucide";
 import { AccountListed } from "peal-domain-ads/AdAccount/Accounts.query";
@@ -24,21 +25,18 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { uiBarChart } from "peal-ui/effect/chart";
 import { emptyAdsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiDialog, uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
-  uiCard,
   uiCheckbox,
   uiEmptyState,
   uiInput,
   uiLinkButton,
-  uiListFrame,
-  uiMetricTile,
-  uiNativeSelect,
   uiRadioGroup,
+  uiSettingsCard,
   uiSkeleton,
   uiStatusDot,
   uiTable,
@@ -50,6 +48,7 @@ import {
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiWidgetCard, uiWidgetMetric } from "peal-ui/effect/workspace/widget-card";
 import { checkBoost, emptyBoostDraft, parseCountries, targetsEu } from "#ads/boost-draft.ts";
 import type { BoostDraft, BoostProblem } from "#ads/boost-draft.ts";
 import { adsErrorOf, explainAdsError } from "#ads/errors.ts";
@@ -335,34 +334,51 @@ const problemMessage = (problem: BoostProblem, tr: Translator): string =>
     problem: problem === "declaration" ? "other" : problem,
   });
 
-const boostField = <Msg>(
+const boostField = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
-    readonly control: ReturnType<typeof uiInput<Msg>> | ReturnType<typeof uiNativeSelect<Msg>>;
+    readonly control: View.Input<Msg, R>;
     readonly error?: string | null;
     readonly hint?: string | undefined;
     readonly id: string;
     readonly label: string;
+    readonly labelFor?: boolean;
     readonly required?: boolean;
   },
 ) =>
   h.div.class("flex flex-col gap-1").children(
-    h.label
-      .attr("for", options.id)
-      .class(labelClasses)
-      .children(
-        options.label,
-        options.required === true &&
-          h.span.attr("aria-hidden", "true").class("ml-0.5 text-destructive-text").children("*"),
-      ),
+    options.labelFor === false
+      ? h.span
+          .attr("aria-hidden", "true")
+          .class(labelClasses)
+          .children(
+            options.label,
+            options.required === true &&
+              h.span
+                .attr("aria-hidden", "true")
+                .class("ml-0.5 text-destructive-text")
+                .children("*"),
+          )
+      : h.label
+          .attr("for", options.id)
+          .class(labelClasses)
+          .children(
+            options.label,
+            options.required === true &&
+              h.span
+                .attr("aria-hidden", "true")
+                .class("ml-0.5 text-destructive-text")
+                .children("*"),
+          ),
     options.control,
-    options.hint !== undefined && h.p.class("text-xs text-muted-foreground").children(options.hint),
+    options.hint !== undefined &&
+      h.p.class("text-mini leading-copy text-muted-foreground").children(options.hint),
     options.error !== undefined &&
       options.error !== null &&
       options.error !== "" &&
       h.p
         .attr("role", "alert")
-        .class("text-xs font-medium text-destructive-text")
+        .class("text-mini leading-copy font-medium text-destructive-text")
         .children(options.error),
   );
 
@@ -500,11 +516,11 @@ const AdAccountInsightsPanel = Html.component({
           h.div
             .class("flex min-w-0 flex-col gap-0.5")
             .children(
-              h.h3
-                .class("text-sm font-semibold text-foreground")
+              h.h4
+                .class("text-ui font-medium text-foreground")
                 .children(tr.t("Ads.campaigns.title")),
               h.p
-                .class("text-xs text-muted-foreground")
+                .class("text-mini leading-copy text-muted-foreground")
                 .children(tr.t("Ads.campaigns.description", { network: h.props.network })),
             ),
           uiToggleGroup(h, {
@@ -529,11 +545,13 @@ const AdAccountInsightsPanel = Html.component({
         campaignsLoading
           ? uiSkeleton(h, "h-16 w-full")
           : mergedCampaigns.length === 0
-            ? h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.campaigns.empty"))
+            ? h.p
+                .class("text-mini leading-copy text-muted-foreground")
+                .children(tr.t("Ads.campaigns.empty"))
             : h.div.class("flex min-w-0 flex-col gap-2.5").children(
                 uiTable(
                   h,
-                  { className: "text-xs" },
+                  {},
                   uiTableHeader(
                     h,
                     uiTableRow(
@@ -563,20 +581,20 @@ const AdAccountInsightsPanel = Html.component({
                             camp.status === "active" ? "outline" : "secondary",
                           ),
                         ),
-                        uiTableCell(h, "text-right font-mono tabular-nums", fmtMoney(camp.spend)),
+                        uiTableCell(h, "text-right text-mini tabular-nums", fmtMoney(camp.spend)),
                         uiTableCell(
                           h,
-                          "text-right font-mono tabular-nums",
+                          "text-right text-mini tabular-nums",
                           formatInt(camp.impressions, h.props.locale),
                         ),
                         uiTableCell(
                           h,
-                          "text-right font-mono tabular-nums",
+                          "text-right text-mini tabular-nums",
                           formatInt(camp.clicks, h.props.locale),
                         ),
                         uiTableCell(
                           h,
-                          "text-right font-mono tabular-nums",
+                          "text-right text-mini tabular-nums",
                           camp.results === null
                             ? tr.t("Ads.campaigns.noResults")
                             : formatInt(camp.results, h.props.locale),
@@ -603,26 +621,28 @@ const AdAccountInsightsPanel = Html.component({
             h.div
               .class("flex min-w-0 flex-col gap-0.5")
               .children(
-                h.h3
-                  .class("text-sm font-semibold text-foreground")
+                h.h4
+                  .class("text-ui font-medium text-foreground")
                   .children(tr.t("Ads.insights.title")),
                 h.p
-                  .class("text-xs text-muted-foreground")
+                  .class("text-mini leading-copy text-muted-foreground")
                   .children(tr.t("Ads.insights.description", { network: h.props.network })),
               ),
             h.span
-              .class("font-mono text-xs tabular-nums text-ink-tertiary")
+              .class("text-mini tabular-nums text-ink-tertiary")
               .children(tr.t("Lists.lastDays", { days: model.days })),
           ),
         Option.match(AsyncResult.value(h.queries.accountInsights), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.accountInsights)
-              ? h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.insights.empty"))
+              ? h.p
+                  .class("text-mini leading-copy text-muted-foreground")
+                  .children(tr.t("Ads.insights.empty"))
               : uiSkeleton(h, "h-36 w-full"),
           onSome: (value) => {
             if (value.days.length === 0) {
               return h.p
-                .class("text-xs text-muted-foreground")
+                .class("text-mini leading-copy text-muted-foreground")
                 .children(tr.t("Ads.insights.empty"));
             }
 
@@ -632,20 +652,20 @@ const AdAccountInsightsPanel = Html.component({
             }));
 
             return h.div.class("flex min-w-0 flex-col gap-3").children(
-              h.div.class("grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-4").children(
-                uiMetricTile(h, {
+              h.div.class("grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4").children(
+                uiWidgetMetric(h, {
                   label: tr.t("Ads.insights.spend"),
                   value: fmtMoney(value.totals.spend),
                 }),
-                uiMetricTile(h, {
+                uiWidgetMetric(h, {
                   label: tr.t("Ads.insights.impressions"),
                   value: formatInt(value.totals.impressions, h.props.locale),
                 }),
-                uiMetricTile(h, {
+                uiWidgetMetric(h, {
                   label: tr.t("Ads.insights.clicks"),
                   value: formatInt(value.totals.clicks, h.props.locale),
                 }),
-                uiMetricTile(h, {
+                uiWidgetMetric(h, {
                   label: tr.t("Ads.insights.results"),
                   value:
                     value.totals.results === null
@@ -654,7 +674,7 @@ const AdAccountInsightsPanel = Html.component({
                 }),
               ),
               h.div
-                .class("hairline rounded-card min-w-0 overflow-hidden bg-surface-2/35 p-3")
+                .class("min-w-0 overflow-hidden rounded-card border border-hairline bg-card p-3")
                 .children(
                   uiBarChart(h, chartData, {
                     ariaLabel: tr.t("Ads.insights.caption", {
@@ -926,13 +946,17 @@ const AdAccountCard = Html.component({
             ? tr.t("Ads.accounts.spendingOff")
             : tr.t("Ads.accounts.readOnly");
 
-    return uiCard(h, "min-w-0 gap-4 p-5").children(
-      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+    return uiWidgetCard(
+      h,
+      {
+        headingLevel: 3,
+        title: account.name,
+      },
+      h.div.class("flex min-w-0 flex-wrap items-center justify-between gap-2").children(
         h.div
           .class("flex min-w-0 flex-wrap items-center gap-2")
           .children(
             uiStatusDot(h, account.status === "active" ? "success" : "destructive"),
-            h.span.class("truncate text-base font-semibold text-foreground").children(account.name),
             uiBadge(h, tr.t("Ads.network", { network: account.network }), "secondary"),
             uiBadge(
               h,
@@ -940,7 +964,7 @@ const AdAccountCard = Html.component({
               account.status === "active" ? "outline" : "destructive",
             ),
           ),
-        h.div.class("flex flex-wrap items-center gap-1.5").children(
+        h.div.class("flex min-w-0 flex-wrap items-center gap-1.5").children(
           account.boosts &&
             account.spendingEnabled &&
             uiButton(h, {
@@ -967,33 +991,35 @@ const AdAccountCard = Html.component({
           }).children(icon(h, Trash2, "size-3.5"), tr.t("Ads.accounts.disconnect")),
         ),
       ),
-      h.dl.class("grid grid-cols-2 gap-3 text-xs sm:grid-cols-3").children(
+      h.dl.class("grid grid-cols-2 gap-3 text-mini sm:grid-cols-3").children(
         h.div
           .class("flex min-w-0 flex-col gap-0.5")
           .children(
             h.dt.class("text-muted-foreground").children(tr.t("Ads.accounts.currency")),
             h.dd
-              .class("font-mono font-medium tabular-nums text-foreground")
+              .class("text-ui font-medium tabular-nums text-foreground")
               .children(account.currency),
           ),
         h.div
           .class("flex min-w-0 flex-col gap-0.5")
           .children(
             h.dt.class("text-muted-foreground").children(tr.t("Ads.accounts.timeZone")),
-            h.dd.class("truncate font-mono font-medium text-foreground").children(account.timeZone),
+            h.dd.class("truncate text-ui font-medium text-foreground").children(account.timeZone),
           ),
         h.div
           .class("flex min-w-0 flex-col gap-0.5")
           .children(
             h.dt.class("text-muted-foreground").children(tr.t("Ads.accounts.spending")),
-            h.dd.class("font-medium text-foreground").children(spendingSummary),
+            h.dd
+              .class("text-ui font-medium tabular-nums text-foreground")
+              .children(spendingSummary),
           ),
         h.div
           .class("flex min-w-0 flex-col gap-0.5")
           .children(
             h.dt.class("text-muted-foreground").children(tr.t("Ads.accounts.spendCap")),
             h.dd
-              .class("font-mono font-medium tabular-nums text-foreground")
+              .class("text-ui font-medium tabular-nums text-foreground")
               .children(
                 account.spendCap === null ? tr.t("Ads.accounts.noSpendCap") : fmt(account.spendCap),
               ),
@@ -1003,7 +1029,7 @@ const AdAccountCard = Html.component({
           .children(
             h.dt.class("text-muted-foreground").children(tr.t("Ads.accounts.amountSpent")),
             h.dd
-              .class("font-mono font-medium tabular-nums text-foreground")
+              .class("text-ui font-medium tabular-nums text-foreground")
               .children(
                 account.amountSpent === null
                   ? tr.t("Ads.accounts.neverSynced")
@@ -1018,7 +1044,7 @@ const AdAccountCard = Html.component({
                 ? tr.t("Ads.accounts.committed")
                 : tr.t("Ads.accounts.synced"),
             ),
-          h.dd.class("font-mono font-medium tabular-nums text-foreground").children(
+          h.dd.class("text-ui font-medium tabular-nums text-foreground").children(
             account.committedThisMonth !== null
               ? fmt(account.committedThisMonth)
               : account.syncedAt === null
@@ -1040,16 +1066,16 @@ const AdAccountCard = Html.component({
       account.boosts &&
         model.editingSpending &&
         h.div
-          .class("hairline rounded-card flex flex-col gap-3 bg-surface-2/45 p-4 text-xs")
+          .class("flex flex-col gap-3 rounded-card border border-hairline bg-card p-4 text-ui")
           .children(
             h.div
               .class("flex flex-col gap-1")
               .children(
-                h.h3
-                  .class("text-sm font-semibold text-foreground")
+                h.h4
+                  .class("text-ui font-medium text-foreground")
                   .children(tr.t("Ads.spending.title")),
                 h.p
-                  .class("text-xs text-muted-foreground")
+                  .class("text-mini leading-copy text-muted-foreground")
                   .children(tr.t("Ads.spending.ownersOnly")),
               ),
             boostField(h, {
@@ -1070,7 +1096,7 @@ const AdAccountCard = Html.component({
               id: `ceiling-${account.id}`,
               label: tr.t("Ads.spending.ceiling", { currency: account.currency }),
             }),
-            h.p.class("text-xs text-muted-foreground").children(
+            h.p.class("text-mini leading-copy tabular-nums text-muted-foreground").children(
               tr.t("Ads.spending.notice", {
                 amount: Option.match(parsedCeiling, {
                   onNone: () => "",
@@ -1079,7 +1105,9 @@ const AdAccountCard = Html.component({
                 known: Option.isSome(parsedCeiling) ? "true" : "false",
               }),
             ),
-            h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.spending.lowering")),
+            h.p
+              .class("text-mini leading-copy text-muted-foreground")
+              .children(tr.t("Ads.spending.lowering")),
             h.div.class("flex flex-wrap items-center justify-end gap-2").children(
               account.spendingEnabled &&
                 uiButton(h, {
@@ -1291,7 +1319,7 @@ const BoostListRow = Html.component({
                       : "secondary",
               ),
             ),
-          h.span.class("text-xs text-ink-tertiary").children(
+          h.span.class("text-mini leading-copy tabular-nums text-ink-tertiary").children(
             boost.budget !== null
               ? tr.t("Ads.paid.boostLine", {
                   account: h.props.accountName,
@@ -1303,15 +1331,19 @@ const BoostListRow = Html.component({
               : `${committedLabel} · ${formatDateShort(boost.endsAt, h.props.locale)}`,
           ),
           boost.state === "requested" &&
-            h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.paid.requested")),
+            h.p
+              .class("text-mini leading-copy text-muted-foreground")
+              .children(tr.t("Ads.paid.requested")),
           boost.stopping &&
-            h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.paid.stopping")),
+            h.p
+              .class("text-mini leading-copy text-muted-foreground")
+              .children(tr.t("Ads.paid.stopping")),
           boost.state === "unconfirmed" &&
             h.p
-              .class("text-xs font-medium text-destructive-text")
+              .class("text-mini leading-copy font-medium text-destructive-text")
               .children(tr.t("Ads.paid.unconfirmed")),
           boost.state === "failed" &&
-            h.p.class("text-xs text-destructive-text").children(
+            h.p.class("text-mini leading-copy text-destructive-text").children(
               [
                 tr.t("Ads.paid.failed", {
                   reason: tr.t("Ads.paid.failureReason", {
@@ -1403,6 +1435,12 @@ const BoostComposerMsg = UiSchema.TaggedEnum({
   ClickedRetryConfirm: { commandId: Schema.String },
   ClickedReviewInvalid: {},
   ClickedReviewReady: { postId: Schema.String, targetId: Schema.String },
+  ClosedAccountSelect: {},
+  ClosedPostSelect: {},
+  ClosedTargetSelect: {},
+  OpenedAccountSelect: {},
+  OpenedPostSelect: {},
+  OpenedTargetSelect: {},
   RequestFailed: { failure: AdsUI.RequestBoost.error },
   RequestSucceeded: {},
 });
@@ -1443,6 +1481,7 @@ const BoostComposerDialog = Html.component({
   message: BoostComposerMsg,
   model: Schema.Struct({
     accountId: Schema.String,
+    accountSelectOpen: Schema.Boolean,
     ageMax: Schema.String,
     ageMin: Schema.String,
     amount: Schema.String,
@@ -1456,11 +1495,13 @@ const BoostComposerDialog = Html.component({
     lastSubmit: Schema.NullOr(BoostSubmitPayload),
     payer: Schema.String,
     postId: Schema.String,
+    postSelectOpen: Schema.Boolean,
     showProblems: Schema.Boolean,
     startDate: Schema.String,
     step: Schema.Literals(["edit", "review"]),
     submitting: Schema.Boolean,
     targetId: Schema.String,
+    targetSelectOpen: Schema.Boolean,
   }),
   name: "BoostComposerDialog",
   props: Schema.Struct({
@@ -1498,9 +1539,16 @@ const BoostComposerDialog = Html.component({
       query: CurrentCalendarDayQuery,
     },
   },
+  restore: (model) => ({
+    ...model,
+    accountSelectOpen: false,
+    postSelectOpen: false,
+    targetSelectOpen: false,
+  }),
 }).make({
   init: ($) => ({
     accountId: $.props.initialAccountId,
+    accountSelectOpen: false,
     ageMax: emptyBoostDraft.ageMax,
     ageMin: emptyBoostDraft.ageMin,
     amount: emptyBoostDraft.amount,
@@ -1514,34 +1562,55 @@ const BoostComposerDialog = Html.component({
     lastSubmit: null,
     payer: emptyBoostDraft.payer,
     postId: "",
+    postSelectOpen: false,
     showProblems: false,
     startDate: emptyBoostDraft.startDate,
     step: "edit" as const,
     submitting: false,
     targetId: "",
+    targetSelectOpen: false,
   }),
   update: {
     AllocatedBoostId: ($, { boostId }) =>
       $.evolve({
+        accountSelectOpen: false,
         boostId,
         commandFailure: null,
+        postSelectOpen: false,
         showProblems: false,
         step: "review" as const,
+        targetSelectOpen: false,
       }),
-    ChangedAccount: ($, { value }) => $.evolve({ accountId: value, commandFailure: null }),
+    ChangedAccount: ($, { value }) =>
+      $.evolve({ accountId: value, accountSelectOpen: false, commandFailure: null }),
     ChangedAgeMax: ($, { value }) => $.evolve({ ageMax: value, commandFailure: null }),
     ChangedAgeMin: ($, { value }) => $.evolve({ ageMin: value, commandFailure: null }),
     ChangedAmount: ($, { value }) => $.evolve({ amount: value, commandFailure: null }),
     ChangedBeneficiary: ($, { value }) => $.evolve({ beneficiary: value, commandFailure: null }),
-    ChangedCountries: ($, { value }) => $.evolve({ countries: value, commandFailure: null }),
+    ChangedCountries: ($, { value }) => $.evolve({ commandFailure: null, countries: value }),
     ChangedDeclared: ($, { checked }) => $.evolve({ commandFailure: null, declared: checked }),
     ChangedEndDate: ($, { value }) => $.evolve({ commandFailure: null, endDate: value }),
     ChangedKind: ($, { value }) => $.evolve({ commandFailure: null, kind: value }),
     ChangedPayer: ($, { value }) => $.evolve({ commandFailure: null, payer: value }),
-    ChangedPost: ($, { value }) => $.evolve({ commandFailure: null, postId: value, targetId: "" }),
+    ChangedPost: ($, { value }) =>
+      $.evolve({
+        commandFailure: null,
+        postId: value,
+        postSelectOpen: false,
+        targetId: "",
+        targetSelectOpen: false,
+      }),
     ChangedStartDate: ($, { value }) => $.evolve({ commandFailure: null, startDate: value }),
-    ChangedTarget: ($, { value }) => $.evolve({ commandFailure: null, targetId: value }),
-    ClickedBack: ($) => $.evolve({ commandFailure: null, step: "edit" as const }),
+    ChangedTarget: ($, { value }) =>
+      $.evolve({ commandFailure: null, targetId: value, targetSelectOpen: false }),
+    ClickedBack: ($) =>
+      $.evolve({
+        accountSelectOpen: false,
+        commandFailure: null,
+        postSelectOpen: false,
+        step: "edit" as const,
+        targetSelectOpen: false,
+      }),
     ClickedClose: ($) => $.emit(BoostComposerEvents.Closed()),
     ClickedConfirm: ($, { payload }) => {
       if ($.model.submitting || $.model.boostId === null) {
@@ -1580,24 +1649,50 @@ const BoostComposerDialog = Html.component({
         ),
       );
     },
-    ClickedReviewInvalid: ($) => $.evolve({ showProblems: true }),
+    ClickedReviewInvalid: ($) =>
+      $.evolve({
+        accountSelectOpen: false,
+        postSelectOpen: false,
+        showProblems: true,
+        targetSelectOpen: false,
+      }),
     ClickedReviewReady: ($, { postId, targetId }) => {
       if ($.model.boostId !== null) {
         return $.evolve({
+          accountSelectOpen: false,
           commandFailure: null,
           postId,
+          postSelectOpen: false,
           showProblems: false,
           step: "review" as const,
           targetId,
+          targetSelectOpen: false,
         });
       }
 
-      return $.evolve({ commandFailure: null, postId, showProblems: false, targetId }).run(
+      return $.evolve({
+        accountSelectOpen: false,
+        commandFailure: null,
+        postId,
+        postSelectOpen: false,
+        showProblems: false,
+        targetId,
+        targetSelectOpen: false,
+      }).run(
         AllocateIdCommand.make({ prefix: "bst" }).pipe(
           Command.map((boostId) => BoostComposerMsg.AllocatedBoostId({ boostId })),
         ),
       );
     },
+    ClosedAccountSelect: ($) => $.evolve({ accountSelectOpen: false }),
+    ClosedPostSelect: ($) => $.evolve({ postSelectOpen: false }),
+    ClosedTargetSelect: ($) => $.evolve({ targetSelectOpen: false }),
+    OpenedAccountSelect: ($) =>
+      $.evolve({ accountSelectOpen: true, postSelectOpen: false, targetSelectOpen: false }),
+    OpenedPostSelect: ($) =>
+      $.evolve({ accountSelectOpen: false, postSelectOpen: true, targetSelectOpen: false }),
+    OpenedTargetSelect: ($) =>
+      $.evolve({ accountSelectOpen: false, postSelectOpen: false, targetSelectOpen: true }),
     RequestFailed: ($, { failure }) => $.evolve({ commandFailure: failure, submitting: false }),
     RequestSucceeded: ($) =>
       $.evolve({ commandFailure: null, submitting: false })
@@ -1769,11 +1864,11 @@ const BoostComposerDialog = Html.component({
       spendableAccounts.length === 0 &&
         uiAlert(h, { description: tr.t("Ads.boost.noAccount"), variant: "default" }),
       boostField(h, {
-        control: uiNativeSelect(h, {
+        control: uiSelect(h, {
+          ariaLabel: tr.t("Ads.boost.account"),
           disabled: spendableAccounts.length === 0,
-          id: "boost-account-select",
-          onChange: (value) => BoostComposerMsg.ChangedAccount({ value }),
-          options: [
+          invalid: problemSet.has("account"),
+          items: [
             { label: tr.t("Ads.boost.accountPlaceholder"), value: "" },
             ...spendableAccounts.map((acc) => ({
               label: tr.t("Ads.boost.accountChoice", {
@@ -1783,11 +1878,18 @@ const BoostComposerDialog = Html.component({
               value: acc.adAccountId,
             })),
           ],
+          key: "boost-account-select",
+          onChange: (value) => BoostComposerMsg.ChangedAccount({ value }),
+          onClose: () => BoostComposerMsg.ClosedAccountSelect(),
+          onOpen: () => BoostComposerMsg.OpenedAccountSelect(),
+          open: model.accountSelectOpen,
+          size: "sm",
           value: model.accountId,
         }),
         error: problemOf("account"),
         id: "boost-account-select",
         label: tr.t("Ads.boost.account"),
+        labelFor: false,
         required: true,
       }),
       selectedAccount !== undefined &&
@@ -1802,22 +1904,29 @@ const BoostComposerDialog = Html.component({
             variant: "default",
           })
         : boostField(h, {
-            control: uiNativeSelect(h, {
-              id: "boost-post-select",
-              onChange: (value) => BoostComposerMsg.ChangedPost({ value }),
-              options: [
+            control: uiSelect(h, {
+              ariaLabel: tr.t("Ads.boost.summary.post"),
+              invalid: model.showProblems && model.postId === "",
+              items: [
                 { label: tr.t("Ads.boost.postPlaceholder"), value: "" },
                 ...publishedPosts.map((post) => ({
                   label: `${formatDateShort(post.scheduledAt ?? post.createdAt, h.props.locale)} · ${post.socialAccountIds.map(channelLabelOf).join(", ")}`,
                   value: post.postId,
                 })),
               ],
+              key: "boost-post-select",
+              onChange: (value) => BoostComposerMsg.ChangedPost({ value }),
+              onClose: () => BoostComposerMsg.ClosedPostSelect(),
+              onOpen: () => BoostComposerMsg.OpenedPostSelect(),
+              open: model.postSelectOpen,
+              size: "sm",
               value: model.postId,
             }),
             error:
               model.showProblems && model.postId === "" ? tr.t("Ads.boost.postPlaceholder") : null,
             id: "boost-post-select",
             label: tr.t("Ads.boost.summary.post"),
+            labelFor: false,
             required: true,
           }),
       model.postId !== "" &&
@@ -1829,16 +1938,22 @@ const BoostComposerDialog = Html.component({
                 variant: "default",
               })
             : boostField(h, {
-                control: uiNativeSelect(h, {
-                  id: "boost-target-select",
-                  onChange: (value) => BoostComposerMsg.ChangedTarget({ value }),
-                  options: [
+                control: uiSelect(h, {
+                  ariaLabel: tr.t("Ads.boost.summary.channel"),
+                  invalid: model.showProblems && effectiveTargetId === "",
+                  items: [
                     { label: tr.t("Ads.boost.targetPlaceholder"), value: "" },
                     ...publishedTargets.map((target) => ({
                       label: channelLabelOf(target.socialAccountId),
                       value: target.targetId,
                     })),
                   ],
+                  key: "boost-target-select",
+                  onChange: (value) => BoostComposerMsg.ChangedTarget({ value }),
+                  onClose: () => BoostComposerMsg.ClosedTargetSelect(),
+                  onOpen: () => BoostComposerMsg.OpenedTargetSelect(),
+                  open: model.targetSelectOpen,
+                  size: "sm",
                   value: effectiveTargetId,
                 }),
                 error:
@@ -1847,6 +1962,7 @@ const BoostComposerDialog = Html.component({
                     : null,
                 id: "boost-target-select",
                 label: tr.t("Ads.boost.summary.channel"),
+                labelFor: false,
                 required: true,
               })),
       h.div.class("flex flex-col gap-1.5").children(
@@ -1957,17 +2073,19 @@ const BoostComposerDialog = Html.component({
         }),
       ),
       h.p
-        .class("text-xs text-muted-foreground")
+        .class("text-mini leading-copy text-muted-foreground")
         .children(tr.t("Ads.boost.agesHint", { max: maxAge, min: minAge })),
       problemSet.has("ages") &&
         h.p
           .attr("role", "alert")
-          .class("text-xs font-medium text-destructive-text")
+          .class("text-mini leading-copy font-medium text-destructive-text")
           .children(problemMessage("ages", tr)),
       // Mandatory EU Digital Services Act (DSA) beneficiary & payer disclosure
       euTargeted &&
-        h.div.class("hairline rounded-card flex flex-col gap-3 bg-surface-2/45 p-3.5").children(
-          h.p.class("text-xs font-medium text-foreground").children(tr.t("Ads.boost.partiesHint")),
+        h.div.class("flex flex-col gap-3 rounded-card border border-hairline bg-card p-4").children(
+          h.p
+            .class("text-mini leading-copy font-medium text-foreground")
+            .children(tr.t("Ads.boost.partiesHint")),
           boostField(h, {
             control: uiInput(h, {
               id: "boost-beneficiary-input",
@@ -1998,20 +2116,24 @@ const BoostComposerDialog = Html.component({
           }),
         ),
       // Mandatory special ad category / political ad declaration (undeclared draft is never sent)
-      h.div.class("hairline rounded-card flex flex-col gap-1.5 p-3.5").children(
-        h.label.class("flex cursor-pointer items-start gap-2.5 text-xs text-foreground").children(
-          uiCheckbox(h, {
-            checked: model.declared,
-            id: "boost-declaration-checkbox",
-            onToggle: (checked) => BoostComposerMsg.ChangedDeclared({ checked }),
-          }),
-          h.span.children(tr.t("Ads.boost.declaration")),
-        ),
-        h.p.class("pl-6 text-xs text-muted-foreground").children(tr.t("Ads.boost.declarationHint")),
+      h.div.class("flex flex-col gap-1.5 rounded-card border border-hairline bg-card p-4").children(
+        h.label
+          .class("flex cursor-pointer items-start gap-2.5 text-mini leading-copy text-foreground")
+          .children(
+            uiCheckbox(h, {
+              checked: model.declared,
+              id: "boost-declaration-checkbox",
+              onToggle: (checked) => BoostComposerMsg.ChangedDeclared({ checked }),
+            }),
+            h.span.children(tr.t("Ads.boost.declaration")),
+          ),
+        h.p
+          .class("pl-6 text-mini leading-copy text-muted-foreground")
+          .children(tr.t("Ads.boost.declarationHint")),
         problemSet.has("declaration") &&
           h.p
             .attr("role", "alert")
-            .class("pl-6 text-xs font-medium text-destructive-text")
+            .class("pl-6 text-mini leading-copy font-medium text-destructive-text")
             .children(problemMessage("declaration", tr)),
       ),
     );
@@ -2038,7 +2160,7 @@ const BoostComposerDialog = Html.component({
             );
       const budgetKind = reviewBoost.budget._tag === "Daily" ? "daily" : "total";
 
-      return h.div.class("flex flex-col gap-4 text-xs").children(
+      return h.div.class("flex flex-col gap-4 text-mini leading-copy").children(
         reviewPlan._tag === "Invalid" &&
           uiAlert(h, {
             description: formatAdsError(
@@ -2117,7 +2239,7 @@ const BoostComposerDialog = Html.component({
             ),
           h.div.class("flex flex-col gap-0.5").children(
             h.dt.class("text-muted-foreground").children(tr.t("Ads.boost.summary.budget")),
-            h.dd.class("font-mono font-medium tabular-nums text-foreground").children(
+            h.dd.class("text-ui font-medium tabular-nums text-foreground").children(
               tr.t("Ads.boost.summary.budgetValue", {
                 amount: fmt(reviewBoost.budget.amount),
                 kind: budgetKind,
@@ -2130,7 +2252,7 @@ const BoostComposerDialog = Html.component({
               .children(
                 h.dt.class("text-muted-foreground").children(tr.t("Ads.boost.summary.most")),
                 h.dd
-                  .class("font-mono font-semibold tabular-nums text-foreground")
+                  .class("text-ui font-semibold tabular-nums text-foreground")
                   .children(fmt(planValid.committed)),
               ),
           selectedAccount.monthlyCeiling !== null &&
@@ -2139,7 +2261,7 @@ const BoostComposerDialog = Html.component({
               .children(
                 h.dt.class("text-muted-foreground").children(tr.t("Ads.boost.summary.ceiling")),
                 h.dd
-                  .class("font-mono tabular-nums text-foreground")
+                  .class("text-ui tabular-nums text-foreground")
                   .children(fmt(selectedAccount.monthlyCeiling)),
               ),
           selectedAccount.committedThisMonth !== null &&
@@ -2148,12 +2270,12 @@ const BoostComposerDialog = Html.component({
               .children(
                 h.dt.class("text-muted-foreground").children(tr.t("Ads.boost.summary.committed")),
                 h.dd
-                  .class("font-mono tabular-nums text-foreground")
+                  .class("text-ui tabular-nums text-foreground")
                   .children(fmt(selectedAccount.committedThisMonth)),
               ),
         ),
         planValid !== null &&
-          h.p.class("text-xs text-muted-foreground").children(
+          h.p.class("text-mini leading-copy text-muted-foreground").children(
             tr.t("Ads.boost.summary.mostExplained", {
               days: runDays,
               kind: budgetKind,
@@ -2161,8 +2283,12 @@ const BoostComposerDialog = Html.component({
               week: weeklySpendLimitDays,
             }),
           ),
-        h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.boost.summary.billing")),
-        h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.boost.summary.after")),
+        h.p
+          .class("text-mini leading-copy text-muted-foreground")
+          .children(tr.t("Ads.boost.summary.billing")),
+        h.p
+          .class("text-mini leading-copy text-muted-foreground")
+          .children(tr.t("Ads.boost.summary.after")),
       );
     })();
 
@@ -2654,7 +2780,6 @@ export const AdsPage = Html.component({
         });
 
         return uiButton(h, {
-          ...(size === "xs" ? { className: "h-7 px-3 text-xs" } : {}),
           corners: "round",
           disabled: model.connectingNetwork !== null,
           onPress:
@@ -2673,10 +2798,13 @@ export const AdsPage = Html.component({
 
     // Mandatory Google Ads disclosure before redirecting to Google OAuth
     const googleDisclosure = () =>
-      uiCard(h, "border-brand/40 bg-surface-2/65 p-5").children(
-        h.h2.class("text-sm font-semibold text-foreground").children(tr.t("Ads.google.title")),
+      uiWidgetCard(
+        h,
+        {
+          title: tr.t("Ads.google.title"),
+        },
         h.div
-          .class("flex flex-col gap-2 text-xs text-muted-foreground")
+          .class("flex flex-col gap-2 text-mini leading-copy text-muted-foreground")
           .children(
             h.p(tr.t("Ads.google.reads")),
             h.p(tr.t("Ads.google.changes")),
@@ -2702,7 +2830,7 @@ export const AdsPage = Html.component({
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: h.span
-          .class("text-xs font-medium text-ink-muted")
+          .class("text-mini font-medium text-ink-muted")
           .children(tr.t("Ads.accounts.title")),
         right: enabledNetworks.length > 0 ? connectButtons("xs") : undefined,
       }),
@@ -2711,18 +2839,21 @@ export const AdsPage = Html.component({
           model.error !== null ||
           model.commandFailure !== null ||
           model.googleDisclosureOpen) &&
-        h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 px-6 pt-6").children(
-          model.notice !== null && uiAlert(h, { description: model.notice, variant: "default" }),
-          model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-          model.commandFailure !== null &&
-            adsCommandFailureAlert(h, model.commandFailure.error, {
-              locale: h.props.locale,
-              onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
-              tr,
-              workspaceId: h.props.workspaceId,
-            }),
-          model.googleDisclosureOpen && googleDisclosure(),
-        ),
+        h.div
+          .class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 px-4 pt-4 sm:px-6 sm:pt-6")
+          .children(
+            model.notice !== null && uiAlert(h, { description: model.notice, variant: "default" }),
+            model.error !== null &&
+              uiAlert(h, { description: model.error, variant: "destructive" }),
+            model.commandFailure !== null &&
+              adsCommandFailureAlert(h, model.commandFailure.error, {
+                locale: h.props.locale,
+                onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
+                tr,
+                workspaceId: h.props.workspaceId,
+              }),
+            model.googleDisclosureOpen && googleDisclosure(),
+          ),
       pageEmpty &&
         uiEmptyState(h, {
           ...(enabledNetworks.length > 0 ? { action: connectButtons("sm") } : {}),
@@ -2737,15 +2868,21 @@ export const AdsPage = Html.component({
       // With the page empty state only the dialogs are left in the column,
       // so it keeps no room of its own.
       h.div
-        .class(pageEmpty ? "contents" : "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6")
+        .class(
+          pageEmpty
+            ? "contents"
+            : "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-4 sm:p-6",
+        )
         .children(
           !pageEmpty &&
             h.p
-              .class("text-xs leading-relaxed text-ink-tertiary")
+              .class("text-mini leading-copy text-ink-tertiary")
               .children(tr.t("Ads.page.description")),
           !pageEmpty &&
             readOnlyServer &&
-            h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),
+            h.p
+              .class("text-mini leading-copy text-muted-foreground")
+              .children(tr.t("Ads.page.readOnlyServer")),
           !pageEmpty &&
             model.notice !== null &&
             uiAlert(h, { description: model.notice, variant: "default" }),
@@ -2769,10 +2906,10 @@ export const AdsPage = Html.component({
                 .class("flex flex-col gap-0.5")
                 .children(
                   h.h2
-                    .class("text-sm font-medium text-foreground")
+                    .class("text-ui font-medium text-foreground")
                     .children(tr.t("Ads.connections.title")),
                   h.p
-                    .class("text-xs text-muted-foreground")
+                    .class("text-mini leading-copy text-muted-foreground")
                     .children(tr.t("Ads.connections.description")),
                 ),
               AsyncResult.isFailure(h.queries.signIns) &&
@@ -2792,7 +2929,7 @@ export const AdsPage = Html.component({
                         title: tr.t("Ads.connections.empty"),
                         variant: "list",
                       })
-                    : uiListFrame(
+                    : uiSettingsCard(
                         h,
                         ...signInsList.map((signIn) => {
                           const networkLabel = tr.t("Ads.network", { network: signIn.network });
@@ -2822,14 +2959,14 @@ export const AdsPage = Html.component({
                                     signIn.access === "working" ? "outline" : "destructive",
                                   ),
                                 ),
-                                h.p.class("text-xs text-muted-foreground").children(
+                                h.p.class("text-mini leading-copy text-muted-foreground").children(
                                   tr.t("Ads.connections.maySpend", {
                                     maySpend: signIn.maySpend ? "true" : "false",
                                   }),
                                 ),
                                 signIn.access === "reconnectNeeded" &&
                                   h.p
-                                    .class("text-xs text-destructive-text")
+                                    .class("text-mini leading-copy text-destructive-text")
                                     .children(tr.t("Ads.connections.reconnect")),
                               ),
                               uiButton(h, {
@@ -2855,7 +2992,7 @@ export const AdsPage = Html.component({
           !pageEmpty &&
             h.section.class("flex min-w-0 flex-col gap-4").children(
               h.h2
-                .class("text-sm font-medium text-foreground")
+                .class("text-ui font-medium text-foreground")
                 .children(tr.t("Ads.accounts.title")),
               AsyncResult.isFailure(h.queries.accounts) &&
                 adsReadFailureAlert(h, accountsFailure, {
@@ -2924,9 +3061,11 @@ export const AdsPage = Html.component({
                     .class("flex flex-col gap-0.5")
                     .children(
                       h.h2
-                        .class("text-sm font-medium text-foreground")
+                        .class("text-ui font-medium text-foreground")
                         .children(tr.t("Ads.paid.boostsTitle")),
-                      h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.paid.note")),
+                      h.p
+                        .class("text-mini leading-copy text-muted-foreground")
+                        .children(tr.t("Ads.paid.note")),
                     ),
                   anySpend &&
                     accountList.length > 0 &&
@@ -2943,7 +3082,7 @@ export const AdsPage = Html.component({
                       variant: "list",
                     })
                   : h.div.class("flex min-w-0 flex-col gap-3").children(
-                      uiListFrame(
+                      uiSettingsCard(
                         h,
                         ...list.map((boost) =>
                           BoostListRow(h, {

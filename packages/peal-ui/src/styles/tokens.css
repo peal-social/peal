@@ -201,6 +201,11 @@
   /* Dialogs, the shortcut sheet and toasts (DESIGN.md, Dialogs; Toasts) */
   --dialog-width: 480px;
   --dialog-top: 21vh;
+  /* The composer dialog (DESIGN.md, Dialogs: Composer dialog) */
+  --composer-dialog-width: 750px;
+  --composer-dialog-top: 13vh;
+  --composer-dialog-max-height: calc(100dvh - 16vh);
+  --composer-dialog-header-height: 44px;
   /* The settings dialog (DESIGN.md, Dialogs: Settings dialog) */
   --settings-dialog-width: 1020px;
   --settings-dialog-height: 632px;

@@ -51,6 +51,7 @@ import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
+import { uiSelectableCard } from "peal-ui/effect/workspace/widget-card";
 import { MediaUI, UploadMediaAssetCommand } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -249,30 +250,36 @@ const MediaAssetPreview = Html.component({
           ? "size-8 text-ink-tertiary"
           : "size-6 text-ink-tertiary";
 
+    const frame = h.props.mode === "card" ? h.span : h.div;
+
     if (!needsDownload) {
-      return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
+      return frame.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
     }
 
     return Option.match(AsyncResult.value(h.queries.download), {
       onNone: () =>
-        h.div
+        frame
           .class(containerClass)
           .children(
             AsyncResult.isFailure(h.queries.download)
               ? icon(h, KindIcon, fallbackIconSize)
               : h.props.mode === "row"
                 ? icon(h, KindIcon, fallbackIconSize)
-                : uiSkeleton(h, "h-full w-full"),
+                : h.props.mode === "card"
+                  ? h.span
+                      .attr("data-slot", "skeleton")
+                      .class("bg-shimmer block h-full w-full rounded-md")
+                  : uiSkeleton(h, "h-full w-full"),
           ),
       onSome: ({ download }) => {
         const url = download.url;
 
         if (!isSafePreviewUrl(url)) {
-          return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
+          return frame.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
         }
 
         if (kind === "image") {
-          return h.div.class(containerClass).children(
+          return frame.class(containerClass).children(
             h.img
               .attrs({
                 alt: kindLabel,
@@ -288,7 +295,7 @@ const MediaAssetPreview = Html.component({
         }
 
         if (kind === "video") {
-          return h.div.class(containerClass).children(
+          return frame.class(containerClass).children(
             h.video
               .attrs({
                 ...(h.props.mode === "inspector"
@@ -326,13 +333,13 @@ const MediaAssetPreview = Html.component({
                   target: "_blank",
                 })
                 .class(
-                  "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-1 px-3 text-ui-xs font-medium text-foreground transition-colors duration-150 hover:bg-surface-3",
+                  "inline-flex h-7 items-center gap-1.5 rounded-full border border-hairline bg-card px-3 text-ui-xs font-medium text-foreground transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover",
                 )
                 .children(tr.t("Media.library.openDocument"), icon(h, ExternalLink, "size-3")),
             );
         }
 
-        return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
+        return frame.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
       },
     });
   },
@@ -609,13 +616,11 @@ const MediaInspectorDetails = Html.component({
       media.fileName !== null &&
         h.p.class("truncate text-ui-xs font-medium text-foreground").children(media.fileName),
       uiKeyValueRow(h, {
-        children: h.span.class("font-mono text-xs").children(media.contentType),
+        children: h.span.class("font-mono text-mini").children(media.contentType),
         label: tr.t("Media.library.kindFilter"),
       }),
       uiKeyValueRow(h, {
-        children: h.span
-          .class("font-mono text-xs tabular-nums")
-          .children(formatBytes(media.byteSize, tr)),
+        children: h.span.class("text-mini tabular-nums").children(formatBytes(media.byteSize, tr)),
         label: tr.t("Media.library.title"),
       }),
       uiKeyValueRow(h, {
@@ -625,7 +630,7 @@ const MediaInspectorDetails = Html.component({
       metadataBadges.length > 0 &&
         h.div.class("flex flex-wrap items-center gap-1.5").children(...metadataBadges),
       h.p
-        .class("font-mono text-ui-xs tabular-nums text-ink-tertiary")
+        .class("text-mini tabular-nums text-ink-tertiary")
         .children(tr.t("Media.library.added", { date: DateTime.toDateUtc(media.createdAt) })),
       media.status === "uploaded" &&
         probeState !== null &&
@@ -1097,7 +1102,6 @@ export const MediaPage = Html.component({
     };
     const dropzone = uiFileDrop(h, {
       ...dropOptions,
-      className: "hairline rounded-card bg-surface-2/40",
       description: tr.t("Media.uploader.accepted"),
       key: "media-library-drop",
     });
@@ -1218,7 +1222,7 @@ export const MediaPage = Html.component({
           h.label
             .attr("data-slot", "button")
             .class(
-              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-3 text-ui-xs font-medium text-white transition-colors duration-150 hover:bg-brand-hover surface-highlight",
+              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-3 text-ui-xs font-medium text-white shadow-panel transition-colors duration-(--speed-control-fade) ease-control hover:bg-brand-hover",
             )
             .children(
               icon(h, Upload, "size-3.5"),
@@ -1235,7 +1239,7 @@ export const MediaPage = Html.component({
         h.div
           .attr("data-slot", "active-filters-bar")
           .class(
-            "hairline-b flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2/25 px-3 py-1.5 md:px-3.5",
+            "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-card px-3 py-1.5 md:px-3.5",
           )
           .children(
             model.search.trim() !== "" &&
@@ -1286,7 +1290,7 @@ export const MediaPage = Html.component({
         ),
       model.dropzoneOpen && !libraryEmpty && h.div.class("px-4 pt-3").children(dropzone),
       model.uploads.length > 0 &&
-        h.div.class("hairline-b flex flex-col gap-1.5 bg-surface-2/60 px-4 py-2").children(
+        h.div.class("flex flex-col gap-1.5 border-b border-hairline bg-card px-4 py-2").children(
           ...model.uploads.map((upload) => {
             const retryable =
               upload.status === "failed" &&
@@ -1305,7 +1309,7 @@ export const MediaPage = Html.component({
                         .class("truncate font-medium text-foreground")
                         .children(upload.fileName),
                       h.span
-                        .class("shrink-0 font-mono text-ui-xs tabular-nums text-ink-tertiary")
+                        .class("shrink-0 text-mini tabular-nums text-ink-tertiary")
                         .children(formatBytes(upload.byteSize, tr)),
                     ),
                   h.div.class("flex shrink-0 items-center gap-2").children(
@@ -1412,7 +1416,7 @@ export const MediaPage = Html.component({
           const countLine = h.div
             .class("flex items-center justify-between gap-2 px-3 pt-2")
             .children(
-              h.p.class("font-mono text-ui-xs tabular-nums text-ink-tertiary").children(
+              h.p.class("text-mini tabular-nums text-ink-tertiary").children(
                 tr.t("Media.library.resultsShown", {
                   count: items.length,
                   more: value.more._tag === "Available" ? "true" : "false",
@@ -1436,48 +1440,47 @@ export const MediaPage = Html.component({
                       const isActive = model.inspectedAssetId === item.assetId;
                       const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
 
-                      return h.div
-                        .key(item.assetId)
-                        .class(
-                          isActive
-                            ? "hairline-strong rounded-card flex cursor-pointer flex-col gap-2 bg-surface-2 p-2.5 ring-1 ring-brand"
-                            : "hairline rounded-card flex cursor-pointer flex-col gap-2 bg-surface-2/45 p-2.5 shadow-card transition-colors duration-150 hover:bg-surface-2/75",
-                        )
-                        .on("click", () => MediaMsg.InspectedAsset({ assetId: item.assetId }))
-                        .children(
-                          MediaAssetPreview(h, {
-                            key: `preview-card-${item.assetId}`,
-                            props: {
-                              locale: h.props.locale,
-                              mode: "card",
-                              row: item,
-                            },
-                          }),
-                          h.div
-                            .class("flex items-center justify-between gap-2 px-0.5")
-                            .children(
-                              h.span
-                                .class(
-                                  "inline-flex items-center gap-1.5 text-ui-xs font-medium text-foreground",
-                                )
-                                .children(
-                                  uiStatusDot(h, assetStatusTone(item.status)),
-                                  `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
-                                ),
-                              h.span
-                                .class("font-mono text-ui-xs tabular-nums text-ink-tertiary")
-                                .children(formatBytes(media.byteSize, tr)),
-                            ),
-                          h.div
-                            .class("flex items-center justify-between gap-2 px-0.5")
-                            .children(
-                              h.span
-                                .class("font-mono text-ui-xs tabular-nums text-ink-tertiary")
-                                .children(formatDate(item.createdAt)),
-                              item.aiGenerated &&
-                                uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
-                            ),
-                        );
+                      return uiSelectableCard(
+                        h,
+                        {
+                          key: item.assetId,
+                          onPress: MediaMsg.InspectedAsset({ assetId: item.assetId }),
+                          selected: isActive,
+                          slot: "media-card",
+                        },
+                        MediaAssetPreview(h, {
+                          key: `preview-card-${item.assetId}`,
+                          props: {
+                            locale: h.props.locale,
+                            mode: "card",
+                            row: item,
+                          },
+                        }),
+                        h.span
+                          .class("flex w-full items-center justify-between gap-2 px-0.5")
+                          .children(
+                            h.span
+                              .class(
+                                "inline-flex items-center gap-1.5 text-mini font-medium text-foreground",
+                              )
+                              .children(
+                                uiStatusDot(h, assetStatusTone(item.status)),
+                                `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
+                              ),
+                            h.span
+                              .class("text-mini tabular-nums text-ink-tertiary")
+                              .children(formatBytes(media.byteSize, tr)),
+                          ),
+                        h.span
+                          .class("flex w-full items-center justify-between gap-2 px-0.5")
+                          .children(
+                            h.span
+                              .class("text-mini tabular-nums text-ink-tertiary")
+                              .children(formatDate(item.createdAt)),
+                            item.aiGenerated &&
+                              uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
+                          ),
+                      );
                     }),
                   )
                 : uiDataList(h, {

@@ -14,6 +14,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { BlogsUI } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import { createTranslator } from "#i18n/translator.ts";
 import { ArticleEditorPage } from "#pages/blogs.ts";
 import { AppRoute } from "#routes.ts";
 
@@ -404,6 +405,46 @@ describe("ArticleEditorPage", () => {
       yield* play.expect(HtmlLocator.label("Time")).toHaveAttribute("aria-invalid", "true");
       yield* play.expect(Locator.text("Pick a valid date and time.")).toExist();
       assert.strictEqual(yield* Ref.get(calls), 0);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("changes site status through uiSelect with zero native select elements", async () => {
+    await Effect.gen(function* () {
+      const saved = yield* Ref.make<readonly Content[]>([]);
+
+      const layer = makeEditorLayer({
+        detailsStream: Stream.make({
+          cursor: 1,
+          state: Option.some(existingCreatedState),
+        }),
+        onEdit: (content) => Ref.update(saved, (all) => [...all, content]),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(Editor, layer), {
+        articleId: existingArticleId,
+        channelId,
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      yield* play.expect(Locator.tag("select")).toBeAbsent();
+
+      const tr = createTranslator("en");
+      const statusTrigger = HtmlLocator.role("combobox", {
+        name: tr.t("Articles.editor.siteStatus"),
+      });
+      yield* play.expect(statusTrigger).toExist();
+      yield* play.click(statusTrigger);
+      yield* play.click(
+        HtmlLocator.role("option", { name: tr.t("Articles.editor.status.publish") }),
+      );
+      yield* play.click(HtmlLocator.role("button", { name: "Save" }));
+
+      const edits = yield* Ref.get(saved);
+
+      assert.strictEqual(edits.length, 1);
+      assert.strictEqual(edits[0]?.siteStatus, "publish");
+      assert.strictEqual(edits[0]?.title, existingContent.title);
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
 });
