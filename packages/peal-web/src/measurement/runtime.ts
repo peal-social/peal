@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { ClientErrorReport } from "#errors/client-error.ts";
 import { reportOf } from "#errors/report.ts";
 import { makeReportChannel } from "#errors/reporter.ts";
@@ -15,6 +17,30 @@ import type { WorkspaceAddress } from "#shell/workspace-path.ts";
 
 let controller: MeasurementController | null = null;
 let mounted = false;
+
+/**
+ * Posts a report to `/api/client-errors` with `keepalive`, so it outlives a
+ * page being left. A failure is dropped: reporting never cascades into
+ * further errors.
+ */
+const postClientError = (body: string): Effect.Effect<void> =>
+  Effect.gen(function* post() {
+    const client = yield* HttpClient.HttpClient;
+
+    yield* client.execute(
+      HttpClientRequest.post(`${globalThis.location.origin}/api/client-errors`).pipe(
+        HttpClientRequest.bodyText(body, "application/json"),
+      ),
+    );
+  }).pipe(
+    Effect.ignore,
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, {
+      credentials: "same-origin",
+      keepalive: true,
+    }),
+    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+  );
 
 const sendClientError = (report: ClientErrorReport): void => {
   if (typeof globalThis.window === "undefined") {
@@ -35,17 +61,7 @@ const sendClientError = (report: ClientErrorReport): void => {
     // Fall back to keepalive fetch below.
   }
 
-  void globalThis
-    .fetch("/api/client-errors", {
-      body,
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      keepalive: true,
-      method: "POST",
-    })
-    .catch(() => {
-      // Never cascade reporting errors into further unhandled rejections.
-    });
+  Effect.runFork(postClientError(body));
 };
 
 const errorChannel = makeReportChannel(sendClientError);

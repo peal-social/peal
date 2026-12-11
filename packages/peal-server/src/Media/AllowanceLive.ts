@@ -45,9 +45,7 @@ export const MediaAllowanceLive = Layer.effect(
       Option.match(workspaceOf(payload), {
         onNone: () => Effect.provideService(effect, CurrentAllowance, unlimited),
         onSome: ({ input }) =>
-          Effect.flatMap(allowanceOf(input.workspaceId), (allowance) =>
-            Effect.provideService(effect, CurrentAllowance, allowance),
-          ),
+          Effect.provideServiceEffect(effect, CurrentAllowance, allowanceOf(input.workspaceId)),
       });
   }),
 );

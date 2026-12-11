@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { ReadFailure } from "peal-domain-publishing/Feeds/Entry";
 import { type Answer as ReadAnswer, Reader } from "peal-domain-publishing/Feeds/Reader.external";
+import * as Hashes from "../../Hashes.ts";
 import type { OutboundRefused } from "../../Outbound/OutboundRefused.ts";
 import { type OutboundTimedOut, PublicHttp } from "../../Outbound/PublicHttp.ts";
 import type { Answer, TransportFailed } from "../../Outbound/Transport.ts";
@@ -68,8 +68,7 @@ const validatorOf = (answer: Answer, name: string): string | null =>
     ),
   );
 
-const digestOf = (identity: string): string =>
-  createHash("sha256").update(identity, "utf8").digest("hex");
+const digestOf = (identity: string): Effect.Effect<string> => Hashes.sha256Hex(identity);
 
 const hostOf = (address: string): string =>
   URL.canParse(address) ? new URL(address).host : "unparsable";
@@ -144,14 +143,19 @@ export const FeedReaderLive = Reader.toLayer(
           title: Option.getOrNull(feed.value.title),
           etag: validatorOf(answer, "etag"),
           lastModified: validatorOf(answer, "last-modified"),
-          items: feed.value.items.map((item) => ({
-            digest: digestOf(item.identity),
-            title: Option.getOrNull(item.title),
-            link: Option.getOrNull(item.link),
-            summary: Option.getOrNull(item.summary),
-            picture: Option.getOrNull(item.picture),
-            publishedAt: Option.getOrNull(item.publishedAt),
-          })),
+          items: yield* Effect.forEach(
+            feed.value.items,
+            (item) =>
+              Effect.map(digestOf(item.identity), (digest) => ({
+                digest,
+                title: Option.getOrNull(item.title),
+                link: Option.getOrNull(item.link),
+                summary: Option.getOrNull(item.summary),
+                picture: Option.getOrNull(item.picture),
+                publishedAt: Option.getOrNull(item.publishedAt),
+              })),
+            { concurrency: "unbounded" },
+          ),
         } as const;
       }).pipe(
         Effect.catch((failure: Failed) => Effect.succeed(failure)),

@@ -111,7 +111,7 @@ const PostValue = Schema.Struct({
   text: Schema.optionalKey(Schema.String),
 });
 
-const JwtClaims = Schema.fromJsonString(Schema.Struct({ exp: Schema.Number }));
+const JwtClaims = Schema.fromJsonString(Schema.Struct({ exp: Schema.Finite }));
 
 /** A JWT's expiry, read without checking it: it is the platform's to check. */
 const expiryOf = (jwt: string): DateTime.Utc | null => {
@@ -585,12 +585,13 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         as: "none",
         service: videoService.origin,
       }).pipe(
-        Effect.map(({ jobStatus: found }) => statusOf(found)),
-        Effect.mapError((failed) =>
-          failed._tag === "TokenRefused"
-            ? Unavailable.make({ code: "videoJob" })
-            : readRefusal(failed),
-        ),
+        Effect.mapBoth({
+          onFailure: (failed) =>
+            failed._tag === "TokenRefused"
+              ? Unavailable.make({ code: "videoJob" })
+              : readRefusal(failed),
+          onSuccess: ({ jobStatus: found }) => statusOf(found),
+        }),
       );
 
     /**
@@ -691,9 +692,11 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           return yield* uploadVideo(call_, first.attached, first.file);
         }
         if (delivered.length > maxImages) return yield* MediaRefused.make({ code: "tooManyFiles" });
-        const images = [];
-        for (const { attached, file } of delivered)
-          images.push(yield* uploadImage(call_, attached, file));
+        const images = yield* Effect.forEach(
+          delivered,
+          ({ attached, file }) => uploadImage(call_, attached, file),
+          { concurrency: 1 },
+        );
         return { $type: "app.bsky.embed.images", images };
       });
 

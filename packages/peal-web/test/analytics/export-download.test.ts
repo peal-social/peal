@@ -194,16 +194,14 @@ describe("downloadExportEffect & DownloadExportCommand", () => {
       yield* play.expect(HtmlLocator.role("button", { name: "SignedOut" })).toExist();
       assert.strictEqual(files.saved.length, 0);
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          Query.layer(),
-          files.layer,
-          DownloadExportCommand.layer.pipe(
-            Layer.provide(mockClientLayer(() => new Response(null, { status: 401 }))),
-          ),
+      Effect.provide([
+        TestHost.layer(),
+        Query.layer(),
+        files.layer,
+        DownloadExportCommand.layer.pipe(
+          Layer.provide(mockClientLayer(() => new Response(null, { status: 401 }))),
         ),
-      ),
+      ]),
     );
   });
 });

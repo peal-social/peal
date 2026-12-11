@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -200,14 +199,12 @@ describe("StripeReconciliationRunner", () => {
           assert.isNull(report);
           yield* jobs.billingReconciliation.run(now);
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              host.jobs,
-              host.clients,
-              host.models,
-              ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
-            ),
-          ),
+          Effect.provide([
+            host.jobs,
+            host.clients,
+            host.models,
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+          ]),
         );
 
         const afterSkipped = (yield* Metric.value(

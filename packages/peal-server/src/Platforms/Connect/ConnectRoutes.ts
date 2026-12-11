@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -14,6 +13,7 @@ import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-acc
 import { Login, Platform, SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { atSurface } from "../../Public/Domain.ts";
 import { makesPosts, type AnyAdapter } from "../Adapter.ts";
+import { randomBase64Url, sha256Hex as sha256 } from "../PlatformCrypto.ts";
 import { PlatformAdapters } from "../Registry.ts";
 import { ConnectFlow, type ConnectFailure, type Ended } from "./ConnectFlow.ts";
 import { LinkClients } from "./LinkClients.ts";
@@ -273,8 +273,6 @@ export const linkTokenHeader = "x-connect-link-token";
 /** The cookie that binds a link's sign-in to the browser that started it. */
 export const linkCookie = "peal_connect_link";
 
-const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
-
 /**
  * The hosted page of a connect link, for whoever holds its token, with no
  * session: `GET /api/connect-links/hosted` (what the page shows: the
@@ -298,7 +296,9 @@ export const LinkRoutes = Layer.mergeAll(
       const token = request.headers[linkTokenHeader];
       if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
       const internal = yield* SocialAccountsInternalApi.Client;
-      const hosted = yield* internal.Hosted.get(ConnectLinkId.make(sha256(token)), { atLeast: [] });
+      const hosted = yield* internal.Hosted.get(ConnectLinkId.make(yield* sha256(token)), {
+        atLeast: [],
+      });
       if (hosted === null || hosted._tag === "Unknown")
         return yield* refused({ _tag: "LinkNotFound" });
       if (hosted._tag === "Closed") {
@@ -350,16 +350,16 @@ export const LinkRoutes = Layer.mergeAll(
       const request = yield* HttpServerRequest;
       const token = request.headers[linkTokenHeader];
       if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
-      const linkId = ConnectLinkId.make(sha256(token));
+      const linkId = ConnectLinkId.make(yield* sha256(token));
       const body = yield* Schema.decodeUnknownEffect(LinkStart)(yield* request.json);
       const internal = yield* SocialAccountsInternalApi.Client;
       const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
       if (hosted === null || hosted._tag !== "Open" || !hosted.waiting.includes(body.platform)) {
         return yield* refused({ _tag: "LinkNotFound" });
       }
-      const nonce = randomBytes(32).toString("base64url");
+      const nonce = randomBase64Url(32);
       yield* internal.StartLink(
-        { linkId, platform: body.platform, browser: sha256(nonce) },
+        { linkId, platform: body.platform, browser: yield* sha256(nonce) },
         { consistency: "strong" },
       );
       const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
@@ -422,7 +422,7 @@ export const LinkRoutes = Layer.mergeAll(
       const request = yield* HttpServerRequest;
       const token = request.headers[linkTokenHeader];
       if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
-      const linkId = ConnectLinkId.make(sha256(token));
+      const linkId = ConnectLinkId.make(yield* sha256(token));
       const body = yield* Schema.decodeUnknownEffect(LinkSecret)(yield* request.json);
       const internal = yield* SocialAccountsInternalApi.Client;
       const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
@@ -430,7 +430,7 @@ export const LinkRoutes = Layer.mergeAll(
         return yield* refused({ _tag: "LinkNotFound" });
       }
       // Started and finished in one request: the browser is bound for this request alone.
-      const browser = sha256(randomBytes(32).toString("base64url"));
+      const browser = yield* sha256(randomBase64Url(32));
       yield* internal.StartLink(
         { linkId, platform: body.platform, browser },
         { consistency: "strong" },
@@ -534,7 +534,7 @@ function linkStep<A>(
     const token = request.headers[linkTokenHeader];
     const nonce = request.cookies[linkCookie];
     if (token === undefined || nonce === undefined) return yield* refused({ _tag: "LinkNotFound" });
-    const linkId = ConnectLinkId.make(sha256(token));
+    const linkId = ConnectLinkId.make(yield* sha256(token));
     const json = (yield* request.json) as Record<string, unknown>;
     const platform = yield* Schema.decodeUnknownEffect(SocialPlatform)(json["platform"]);
     const body = yield* Schema.decodeEffect(read)(json);
@@ -546,7 +546,7 @@ function linkStep<A>(
     // address spends neither the code nor the attempt, and a link taken back connects nothing
     // more. Once it went on, what it connects is recorded whatever happens to the link meanwhile.
     yield* internal.ContinueLink(
-      { linkId, platform, browser: sha256(nonce) },
+      { linkId, platform, browser: yield* sha256(nonce) },
       { consistency: "strong" },
     );
     const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
@@ -555,7 +555,7 @@ function linkStep<A>(
       const [first, ...rest] = ended.socialAccountIds;
       if (first !== undefined) {
         yield* internal.RecordLinkConnection(
-          { linkId, platform, browser: sha256(nonce), accountIds: [first, ...rest] },
+          { linkId, platform, browser: yield* sha256(nonce), accountIds: [first, ...rest] },
           { consistency: "strong" },
         );
       }

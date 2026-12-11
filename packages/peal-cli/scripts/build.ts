@@ -8,11 +8,11 @@
 //     the release's, at dist/peal-<os>-<arch> (.exe for Windows), from any
 //     machine. The release workflow builds macOS's on macOS, where Bun signs
 //     them, and the others on Linux.
-import path from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ScriptFailed } from "./ScriptFailed.ts";
@@ -30,13 +30,13 @@ type Target = keyof typeof targets;
 
 const isTarget = (name: string): name is Target => Object.hasOwn(targets, name);
 
-const root = path.join(import.meta.dirname, "..");
-
 const requested = process.argv
   .slice(2)
   .flatMap((argument, index, all) => (all[index - 1] === "--target" ? [argument] : []));
 
 Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const root = path.join(import.meta.dirname, "..");
   const unknown = requested.filter((name) => !isTarget(name));
   if (unknown.length > 0) {
     return yield* ScriptFailed.make({

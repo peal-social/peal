@@ -1,16 +1,21 @@
 import { RuntimeContext } from "alchemy/RuntimeContext";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { suggest } from "peal-ai/Suggest";
 import type { Task } from "peal-ai/Suggestion";
 import type { Actor } from "peal-domain-shared/Actor";
-import { Owners, type Refusal } from "./Rounds.ts";
+import { Owners } from "./Rounds.ts";
 
 /** The assistant refused the request (quota, no model, busy, permission): its rejection, as the route answers it. */
-export class SuggestionRefused extends Data.TaggedError("SuggestionRefused")<{
-  readonly refusal: Refusal;
-}> {}
+export class SuggestionRefused extends Schema.TaggedError<
+  SuggestionRefused,
+  { readonly brand: unique symbol }
+>()("SuggestionRefused", {
+  refusal: Schema.StructWithRest(Schema.Struct({ _tag: Schema.String }), [
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]),
+}) {}
 
 /**
  * A writing suggestion for `actor`, the member the route judged: the

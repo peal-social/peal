@@ -124,19 +124,20 @@ const collected = (
         chunks.push(chunk);
         return Effect.void;
       }),
-      Effect.mapError((error) =>
-        error instanceof HttpClientError.HttpClientError
-          ? error
-          : notEncoded(request, "body unreadable"),
-      ),
-      Effect.map(() => {
-        const bytes = new Uint8Array(size);
-        let offset = 0;
-        for (const chunk of chunks) {
-          bytes.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
-        return bytes;
+      Effect.mapBoth({
+        onFailure: (error) =>
+          error instanceof HttpClientError.HttpClientError
+            ? error
+            : notEncoded(request, "body unreadable"),
+        onSuccess: () => {
+          const bytes = new Uint8Array(size);
+          let offset = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          return bytes;
+        },
       }),
     );
   });

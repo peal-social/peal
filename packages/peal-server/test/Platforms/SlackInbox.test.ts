@@ -296,9 +296,11 @@ describe("Slack DMs & bot mentions inbox adapter and Events API", () => {
           },
         });
         const sig = `v0=${createHmac("sha256", Redacted.value(secret)).update(`v0:${ts}:${sampleBody}`).digest("hex")}`;
-        assert.isTrue(signedBySlack(secret, ts, sampleBody, sig, now));
-        assert.isFalse(signedBySlack(secret, ts, sampleBody, "v0=bad", now));
-        assert.isFalse(signedBySlack(secret, String(Number(ts) - 600), sampleBody, sig, now));
+        assert.isTrue(yield* signedBySlack(secret, ts, sampleBody, sig, now));
+        assert.isFalse(yield* signedBySlack(secret, ts, sampleBody, "v0=bad", now));
+        assert.isFalse(
+          yield* signedBySlack(secret, String(Number(ts) - 600), sampleBody, sig, now),
+        );
 
         const ws = WorkspaceId.make("ws-slack-1");
         const sa = SocialAccountId.make("sa-slack-1");

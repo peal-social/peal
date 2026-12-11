@@ -12,7 +12,7 @@ import { articleFiles, articles, siteFiles } from "./schema.ts";
 import { SiteFiles } from "./SiteFiles.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(ArticleRow);
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 
 /** The ArticleIndex on Postgres (`blogs.articles`, `blogs.article_files`), with Drizzle. */
 export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
@@ -49,10 +49,13 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               );
         },
         remove: (articleId) =>
-          Effect.all([
-            run(db.delete(articleFiles).where(eq(articleFiles.articleId, articleId))),
-            run(db.delete(articles).where(eq(articles.articleId, articleId))),
-          ]).pipe(Effect.asVoid),
+          Effect.all(
+            [
+              run(db.delete(articleFiles).where(eq(articleFiles.articleId, articleId))),
+              run(db.delete(articles).where(eq(articles.articleId, articleId))),
+            ],
+            { concurrency: 1 },
+          ).pipe(Effect.asVoid),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const rows = yield* run(
@@ -73,7 +76,7 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${articles.createdAt}, ${articles.articleId}) < (${new Date(end.createdAt).toISOString()}::timestamptz, ${end.id})`,
+                        sql`(${articles.createdAt}, ${articles.articleId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.id})`,
                       ],
                     }),
                   ),
@@ -90,6 +93,7 @@ export const DrizzleArticleIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     row.scheduledAt === null ? null : DateTime.makeUnsafe(row.scheduledAt),
                   createdAt: DateTime.makeUnsafe(row.createdAt),
                 }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {

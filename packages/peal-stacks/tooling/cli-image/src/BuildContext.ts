@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -63,7 +63,9 @@ export const writeBuildContext = (options: {
     yield* fs.makeDirectory(options.context, { recursive: true });
     for (const [arch, file] of Object.entries(executables)) {
       const bytes = yield* fs.readFile(path.join(options.release, file));
-      const sum = yield* Effect.sync(() => createHash("sha256").update(bytes).digest("hex"));
+      const sum = yield* Effect.flatMap(Digest.Digest, (digest) =>
+        digest.digestHex(Digest.sha256, bytes),
+      ).pipe(Effect.provide(Digest.layerWebCrypto));
       if (checksums.get(file) !== sum) {
         return yield* ChecksumMismatch.make({ file });
       }

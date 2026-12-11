@@ -45,14 +45,17 @@ export const RequestMatchingLive = RequestMatching.toLayer(
         return;
       }
       const { workspaceIds } = yield* holders.managedBy({ email: identity.value.email });
-      const held = yield* Effect.forEach(workspaceIds, (workspaceId) =>
-        Effect.gen(function* () {
-          const { customerId } = yield* workspaces.get(Workspace.ref(workspaceId));
-          // Only the paying workspace's members manage its contract.
-          if (customerId !== workspaceId) return false;
-          const customer = yield* customers.get(Customer.ref(customerId));
-          return Object.values(customer.subscriptions).some(({ status }) => entitles(status));
-        }),
+      const held = yield* Effect.forEach(
+        workspaceIds,
+        (workspaceId) =>
+          Effect.gen(function* () {
+            const { customerId } = yield* workspaces.get(Workspace.ref(workspaceId));
+            // Only the paying workspace's members manage its contract.
+            if (customerId !== workspaceId) return false;
+            const customer = yield* customers.get(Customer.ref(customerId));
+            return Object.values(customer.subscriptions).some(({ status }) => entitles(status));
+          }),
+        { concurrency: 1 },
       );
       yield* requests.send(
         held.some(Boolean)

@@ -60,14 +60,17 @@ export const PendingInvitationsLive = PendingInvitations.toLayer(
           ([, a], [, b]) =>
             DateTime.toEpochMillis(a.expiresAt) - DateTime.toEpochMillis(b.expiresAt),
         );
-      const invitations = yield* Effect.forEach(waiting, ([invitationId, invitation]) =>
-        Effect.map(vault.open(Invitee, invitation.invitee).pipe(Effect.orDie), (email) => ({
-          invitationId: InvitationId.make(invitationId),
-          email: Option.getOrNull(email),
-          role: invitation.role,
-          invitedBy: invitation.invitedBy,
-          expiresAt: invitation.expiresAt,
-        })),
+      const invitations = yield* Effect.forEach(
+        waiting,
+        ([invitationId, invitation]) =>
+          Effect.map(vault.open(Invitee, invitation.invitee).pipe(Effect.orDie), (email) => ({
+            invitationId: InvitationId.make(invitationId),
+            email: Option.getOrNull(email),
+            role: invitation.role,
+            invitedBy: invitation.invitedBy,
+            expiresAt: invitation.expiresAt,
+          })),
+        { concurrency: 1 },
       );
       return { invitations };
     });

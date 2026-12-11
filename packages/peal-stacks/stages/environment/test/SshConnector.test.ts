@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { environmentSettings } from "../src/Settings.ts";
 import {
@@ -14,7 +15,7 @@ const token = Redacted.make("synthetic-ssh-tunnel-token");
 
 describe("SSH's own tunnel's connector", () => {
   it("runs on the host's network, where the tunnel's route reaches sshd on the loopback", () => {
-    const props = sshConnectorProps(production, token);
+    const props = sshConnectorProps(production, token, "0123abcd");
     assert.strictEqual(props.networkMode, "host");
     assert.strictEqual(props.restart, "always");
     assert.isTrue(props.start);
@@ -30,15 +31,18 @@ describe("SSH's own tunnel's connector", () => {
     assert.notInclude(props.command.join(" "), "synthetic");
   });
 
-  it("is named after what it runs, so a new release starts beside the old one", () => {
-    const props = sshConnectorProps(production, token);
-    assert.strictEqual(props.name, `peal-production-ssh-connector-${sshConnectorDigest()}`);
-    assert.match(sshConnectorDigest(), /^[0-9a-f]{8}$/u);
-    assert.notStrictEqual(
-      sshConnectorDigest(`${sshConnectorImage}-next`, sshConnectorCommand),
-      sshConnectorDigest(),
-    );
-  });
+  it.effect("is named after what it runs, so a new release starts beside the old one", () =>
+    Effect.gen(function* () {
+      const digest = yield* sshConnectorDigest();
+      const props = sshConnectorProps(production, token, digest);
+      assert.strictEqual(props.name, `peal-production-ssh-connector-${digest}`);
+      assert.match(digest, /^[0-9a-f]{8}$/u);
+      assert.notStrictEqual(
+        yield* sshConnectorDigest(`${sshConnectorImage}-next`, sshConnectorCommand),
+        digest,
+      );
+    }),
+  );
 
   it("runs the cloudflared release the App stack's connector runs, pinned by digest", () => {
     const dockerfile = readFileSync(

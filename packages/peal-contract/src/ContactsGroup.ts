@@ -39,7 +39,7 @@ export const CustomFieldTypeSchema = Schema.Literals([
 
 export const CustomFieldValueSchema = Schema.Union([
   Schema.String,
-  Schema.Number,
+  Schema.Finite,
   Schema.Boolean,
 ]).annotate({
   identifier: "CustomFieldValue",

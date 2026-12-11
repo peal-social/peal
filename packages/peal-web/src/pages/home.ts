@@ -7,6 +7,7 @@ import { countedPlatforms } from "peal-domain-analytics/Platform";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
+import { copyText } from "peal-ui/effect/clipboard";
 import { emptySearchIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
@@ -56,7 +57,7 @@ const copyTextCmd = Command.make(
   "Home/CopyText",
   { args: Schema.Struct({ key: Schema.String, text: Schema.String }) },
   ({ key, text }) =>
-    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+    copyText(text).pipe(
       Effect.as(HomeMsg.Copied({ key })),
       Effect.orElseSucceed(() => HomeMsg.Copied({ key })),
     ),

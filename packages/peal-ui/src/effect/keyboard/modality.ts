@@ -7,8 +7,8 @@ export const InputModality = Schema.Literals(["keyboard", "pointer"]);
 export type InputModality = typeof InputModality.Type;
 
 export const ModalityState = Schema.Struct({
-  lastPointerX: Schema.NullOr(Schema.Number),
-  lastPointerY: Schema.NullOr(Schema.Number),
+  lastPointerX: Schema.NullOr(Schema.Finite),
+  lastPointerY: Schema.NullOr(Schema.Finite),
   modality: InputModality,
 });
 

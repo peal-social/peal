@@ -203,20 +203,20 @@ const nestComments = (built: ReadonlyArray<PublicReply>): ReadonlyArray<PublicCo
   }));
 };
 
-const commandOptionsOf = (
+const commandOptionsOf = Effect.fn("commandOptionsOf")(function* (
   workspaceId: string,
   operation: string,
   key: string | undefined,
   requestHeaders: Headers.Headers,
   body: unknown,
-) => {
-  const { commandId } = idempotency(workspaceId, operation, key, body);
+) {
+  const { commandId } = yield* idempotency(workspaceId, operation, key, body);
   return {
     headers: atSurface("api", requestHeaders),
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
   };
-};
+});
 
 type InboxClient = Effect.Success<typeof InboxApi.Client>;
 
@@ -239,7 +239,7 @@ const resolveThreadIdForWriteWith = Effect.fn(function* (
           onSuccess: (page) => Effect.succeed(page.entries[0]),
           onFailure: (err) =>
             (err as { readonly _tag?: string })._tag === "MissingPermission"
-              ? Effect.succeed(undefined)
+              ? Effect.undefined
               : Effect.fail(err),
         }),
         answer({}),
@@ -302,20 +302,20 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
     const inbox = yield* InboxApi.Client;
     const socialAccountsInternal = yield* SocialAccountsInternalApi.Client;
 
-    const commandOptions = (
+    const commandOptions = Effect.fn("commandOptions")(function* (
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
       body: unknown,
-    ) => {
-      const { commandId } = idempotency(workspaceId, operation, key, body);
+    ) {
+      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
       return {
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
       };
-    };
+    });
 
     const resolveThread = Effect.fn(function* (
       workspaceId: WorkspaceId,
@@ -475,11 +475,17 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         yield* inbox
           .ModerateComment(
             { commentId, action },
-            commandOptions(workspaceId, operation, headers["idempotency-key"], request.headers, {
-              threadId,
-              commentId,
-              action,
-            }),
+            yield* commandOptions(
+              workspaceId,
+              operation,
+              headers["idempotency-key"],
+              request.headers,
+              {
+                threadId,
+                commentId,
+                action,
+              },
+            ),
           )
           .pipe(
             answer({
@@ -542,11 +548,17 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         yield* inbox
           .ReactToComment(
             { commentId, action },
-            commandOptions(workspaceId, operation, headers["idempotency-key"], request.headers, {
-              threadId,
-              commentId,
-              action,
-            }),
+            yield* commandOptions(
+              workspaceId,
+              operation,
+              headers["idempotency-key"],
+              request.headers,
+              {
+                threadId,
+                commentId,
+                action,
+              },
+            ),
           )
           .pipe(
             answer({
@@ -609,11 +621,17 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
         yield* inbox
           .PinComment(
             { commentId, action },
-            commandOptions(workspaceId, operation, headers["idempotency-key"], request.headers, {
-              threadId,
-              commentId,
-              action,
-            }),
+            yield* commandOptions(
+              workspaceId,
+              operation,
+              headers["idempotency-key"],
+              request.headers,
+              {
+                threadId,
+                commentId,
+                action,
+              },
+            ),
           )
           .pipe(
             answer({
@@ -697,25 +715,28 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             query.platformPostId,
             request.headers,
           );
-          const [commentsPage, abilities, threadHandling, now] = yield* Effect.all([
-            inbox
-              .Comments(
-                { threadId: thread.threadId, includeOwn: true },
-                {
-                  headers: apiHeaders,
-                  take: query.limit ?? defaultCommentPageSize,
-                  ...(query.cursor === undefined ? {} : { after: query.cursor }),
-                },
-              )
-              .pipe(answer({ ThreadNotFound, InvalidCursor })),
-            inbox
-              .Abilities({ socialAccountId: thread.socialAccountId }, { headers: apiHeaders })
-              .pipe(Effect.orElseSucceed((): AbilitiesRow | null => null)),
-            inbox.ThreadHandling.get(thread.threadId, { headers: apiHeaders }).pipe(
-              Effect.orElseSucceed(() => null),
-            ),
-            DateTime.now,
-          ]);
+          const [commentsPage, abilities, threadHandling, now] = yield* Effect.all(
+            [
+              inbox
+                .Comments(
+                  { threadId: thread.threadId, includeOwn: true },
+                  {
+                    headers: apiHeaders,
+                    take: query.limit ?? defaultCommentPageSize,
+                    ...(query.cursor === undefined ? {} : { after: query.cursor }),
+                  },
+                )
+                .pipe(answer({ ThreadNotFound, InvalidCursor })),
+              inbox
+                .Abilities({ socialAccountId: thread.socialAccountId }, { headers: apiHeaders })
+                .pipe(Effect.orElseSucceed((): AbilitiesRow | null => null)),
+              inbox.ThreadHandling.get(thread.threadId, { headers: apiHeaders }).pipe(
+                Effect.orElseSucceed(() => null),
+              ),
+              DateTime.now,
+            ],
+            { concurrency: 1 },
+          );
           const handlings = yield* Effect.forEach(
             commentsPage.entries,
             (row) => handlingOf(row.commentId, apiHeaders),
@@ -756,7 +777,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                     ? {}
                     : { attachmentUrl: payload.attachmentUrl }),
                 },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "comments.reply",
                   headers["idempotency-key"],
@@ -797,7 +818,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
                   ? {}
                   : { attachmentUrl: payload.attachmentUrl }),
               },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "comments.commentOnPost",
                 headers["idempotency-key"],
@@ -854,7 +875,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           yield* inbox
             .ModerateComment(
               { commentId, action },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "comments.setModerationStatus",
                 headers["idempotency-key"],
@@ -904,7 +925,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           const { reply } = yield* inbox
             .ReplyPrivately(
               { commentId, text: payload.text },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "comments.privateReply",
                 headers["idempotency-key"],
@@ -948,7 +969,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           yield* inbox
             .ArchiveComment(
               { commentId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "comments.archive",
                 headers["idempotency-key"],
@@ -984,7 +1005,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
           yield* inbox
             .OpenComment(
               { commentId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "comments.reopen",
                 headers["idempotency-key"],
@@ -1021,7 +1042,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             yield* inbox
               .ConfirmPostComment(
                 { threadId, replyId, found: payload.found },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "comments.confirmPostComment",
                   headers["idempotency-key"],
@@ -1049,7 +1070,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             yield* inbox
               .ConfirmPrivateReply(
                 { commentId, replyId, found: payload.found },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "comments.confirmPrivateReply",
                   headers["idempotency-key"],
@@ -1070,7 +1091,7 @@ export const CommentsGroupLive = HttpApiBuilder.group(PublicApi, "comments", (ha
             yield* inbox
               .ConfirmReply(
                 { commentId, replyId, found: payload.found },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "comments.confirmReply",
                   headers["idempotency-key"],
@@ -1134,25 +1155,28 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
             .pipe(answer({}));
           const thread = threadPage.entries[0];
           if (thread === undefined) return yield* ThreadNotFound.make({ postId: params.adId });
-          const [commentsPage, abilities, threadHandling, now] = yield* Effect.all([
-            inbox
-              .Comments(
-                { threadId: thread.threadId, includeOwn: true },
-                {
-                  headers: apiHeaders,
-                  take: query.limit ?? defaultCommentPageSize,
-                  ...(query.cursor === undefined ? {} : { after: query.cursor }),
-                },
-              )
-              .pipe(answer({ ThreadNotFound, InvalidCursor })),
-            inbox
-              .Abilities({ socialAccountId: thread.socialAccountId }, { headers: apiHeaders })
-              .pipe(Effect.orElseSucceed((): AbilitiesRow | null => null)),
-            inbox.ThreadHandling.get(thread.threadId, { headers: apiHeaders }).pipe(
-              Effect.orElseSucceed(() => null),
-            ),
-            DateTime.now,
-          ]);
+          const [commentsPage, abilities, threadHandling, now] = yield* Effect.all(
+            [
+              inbox
+                .Comments(
+                  { threadId: thread.threadId, includeOwn: true },
+                  {
+                    headers: apiHeaders,
+                    take: query.limit ?? defaultCommentPageSize,
+                    ...(query.cursor === undefined ? {} : { after: query.cursor }),
+                  },
+                )
+                .pipe(answer({ ThreadNotFound, InvalidCursor })),
+              inbox
+                .Abilities({ socialAccountId: thread.socialAccountId }, { headers: apiHeaders })
+                .pipe(Effect.orElseSucceed((): AbilitiesRow | null => null)),
+              inbox.ThreadHandling.get(thread.threadId, { headers: apiHeaders }).pipe(
+                Effect.orElseSucceed(() => null),
+              ),
+              DateTime.now,
+            ],
+            { concurrency: 1 },
+          );
           const handlings = yield* Effect.forEach(
             commentsPage.entries,
             (row) => handlingOf(row.commentId, apiHeaders),
@@ -1194,7 +1218,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
                     ? {}
                     : { attachmentUrl: payload.attachmentUrl }),
                 },
-                commandOptionsOf(
+                yield* commandOptionsOf(
                   workspaceId,
                   "adComments.reply",
                   headers["idempotency-key"],
@@ -1241,7 +1265,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
                   ? {}
                   : { attachmentUrl: payload.attachmentUrl }),
               },
-              commandOptionsOf(
+              yield* commandOptionsOf(
                 workspaceId,
                 "adComments.commentOnAd",
                 headers["idempotency-key"],
@@ -1296,7 +1320,7 @@ export const AdCommentsGroupLive = HttpApiBuilder.group(PublicApi, "adComments",
           yield* inbox
             .ModerateComment(
               { commentId, action: "delete" },
-              commandOptionsOf(
+              yield* commandOptionsOf(
                 workspaceId,
                 "adComments.delete",
                 headers["idempotency-key"],
@@ -1376,10 +1400,16 @@ export const InboxPostsGroupLive = HttpApiBuilder.group(PublicApi, "inboxPosts",
         yield* inbox
           .ReactToPost(
             { threadId, action },
-            commandOptionsOf(workspaceId, operation, headers["idempotency-key"], request.headers, {
-              threadId,
-              action,
-            }),
+            yield* commandOptionsOf(
+              workspaceId,
+              operation,
+              headers["idempotency-key"],
+              request.headers,
+              {
+                threadId,
+                action,
+              },
+            ),
           )
           .pipe(
             answer({

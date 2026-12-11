@@ -37,7 +37,7 @@ const dediboxServer = (settings: DediboxSettings) =>
       tags: settings.tags,
     });
     for (const key of keys) {
-      const label = keyLabelOf(key);
+      const label = yield* keyLabelOf(key);
       yield* SshKey(`AdminKey-${label}`, {
         name: `${settings.hostname}-admin-${label}`,
         publicKey: key,

@@ -117,7 +117,7 @@ export class ShortLinksGroup extends HttpApiGroup.make("links")
         ),
         from: Schema.optionalKey(CalendarDay),
         limit: Schema.optionalKey(
-          Schema.NumberFromString.pipe(
+          Schema.FiniteFromString.pipe(
             Schema.decodeTo(
               Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxShortLinkPageSize })),
             ),

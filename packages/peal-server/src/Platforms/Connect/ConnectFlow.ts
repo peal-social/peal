@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -28,6 +27,7 @@ import type { Reached, RedirectSignIn } from "../Adapter.ts";
 import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
 // The server's quota ledger (`platforms.quota_days`), which counts LinkedIn's and Google's calls too.
 import { QuotaLedger } from "../Google/Quota.ts";
+import { randomBase64Url, sha256Hex as digestOf } from "../PlatformCrypto.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import type { Unavailable } from "../Refusal/Unavailable.ts";
 import { PlatformAdapters } from "../Registry.ts";
@@ -64,7 +64,10 @@ const refusedOnPage = (platform: string, error: string) =>
         Effect.andThen(Effect.fail(SignInRefused.make({ reason: "failed" }))),
       );
 
-export class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotConnectable", {}) {}
+export class NotConnectable extends Schema.TaggedError<
+  NotConnectable,
+  { readonly brand: unique symbol }
+>()("NotConnectable", {}) {}
 
 /**
  * The workspace tried too many secrets this hour: a secret sign-in (a
@@ -72,7 +75,10 @@ export class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotCon
  * hands the platform what the member typed, so a workspace cannot have
  * Peal try secrets at will. Nothing was sent.
  */
-export class ConnectLimited extends Schema.TaggedError<ConnectLimited>()("ConnectLimited", {}) {}
+export class ConnectLimited extends Schema.TaggedError<
+  ConnectLimited,
+  { readonly brand: unique symbol }
+>()("ConnectLimited", {}) {}
 
 /** The secret sign-ins a workspace may try an hour: enough to fix a mistyped address or token many times over. */
 export const secretTriesPerHour = 30;
@@ -88,12 +94,10 @@ export const callbackPath = (platform: Platform): string =>
   `/connect/${platform === "wordpressCom" ? "wordpress-com" : platform}/callback`;
 
 /** A random secret a browser holds, and the digest the server keeps it under. */
-const drawn = () => {
-  const value = randomBytes(32).toString("base64url");
-  return { value, digest: createHash("sha256").update(value).digest("hex") };
-};
-
-const digestOf = (value: string) => createHash("sha256").update(value).digest("hex");
+const drawn = Effect.gen(function* () {
+  const value = randomBase64Url(32);
+  return { value, digest: yield* digestOf(value) };
+});
 
 /** One account offered in a choice, as kept: its profile and token set. */
 const KeptReached = Schema.Struct({
@@ -183,6 +187,16 @@ export type HandoffActorClient = (actor: {
 /** Where a choice's picks go, kept with it. */
 const ChoiceKept = Schema.fromJsonString(
   Schema.Struct({ workspaceId: WorkspaceIdSchema, login: Schema.NullOr(Login) }),
+);
+
+/** What a sign-in's attempt keeps for its callback: the adapter's own value, the server, where the platform returns. */
+const AttemptKept = Schema.fromJsonString(
+  Schema.Struct({
+    kept: Schema.String,
+    server: Schema.NullOr(Schema.String),
+    redirectUri: Schema.optionalKey(Schema.String),
+    oauthAppId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
+  }),
 );
 
 /** One account a sign-in connected, with what the platform shows of it, for the browser to name it. */
@@ -506,15 +520,18 @@ const ConnectFlowOverLedger = Layer.effect(
           return endedWith([yield* connect(only)]);
         }
         if (rest.length === 0) return endedWith([yield* connect(only)]);
-        const selection = drawn();
+        const selection = yield* drawn;
         const choiceId = ChoiceId.make(selection.digest);
         yield* keep(
           `choice:${choiceId}`,
-          JSON.stringify({ workspaceId: destination.workspaceId, login: destination.login }),
+          yield* Schema.encodeEffect(ChoiceKept)({
+            workspaceId: destination.workspaceId,
+            login: destination.login,
+          }).pipe(Effect.orDie),
         );
         for (const each of reached) {
           yield* keep(
-            `choice:${choiceId}:${digestOf(each.platformAccountId)}`,
+            `choice:${choiceId}:${yield* digestOf(each.platformAccountId)}`,
             yield* Schema.encodeEffect(KeptReached)(each).pipe(Effect.orDie),
           );
         }
@@ -527,7 +544,7 @@ const ConnectFlowOverLedger = Layer.effect(
             options: [
               {
                 platformAccountId: only.platformAccountId,
-                claim: claimOf(
+                claim: yield* claimOf(
                   destination.workspaceId,
                   destination.platform,
                   only.platformAccountId,
@@ -536,17 +553,21 @@ const ConnectFlowOverLedger = Layer.effect(
                 displayName: only.displayName,
                 avatarUrl: only.avatarUrl,
               },
-              ...rest.map((each) => ({
-                platformAccountId: each.platformAccountId,
-                claim: claimOf(
-                  destination.workspaceId,
-                  destination.platform,
-                  each.platformAccountId,
-                ),
-                handle: each.handle,
-                displayName: each.displayName,
-                avatarUrl: each.avatarUrl,
-              })),
+              ...(yield* Effect.forEach(
+                rest,
+                (each) =>
+                  Effect.map(
+                    claimOf(destination.workspaceId, destination.platform, each.platformAccountId),
+                    (claim) => ({
+                      platformAccountId: each.platformAccountId,
+                      claim,
+                      handle: each.handle,
+                      displayName: each.displayName,
+                      avatarUrl: each.avatarUrl,
+                    }),
+                  ),
+                { concurrency: 1 },
+              )),
             ],
           },
           { headers, consistency: "strong" },
@@ -593,7 +614,7 @@ const ConnectFlowOverLedger = Layer.effect(
     ): Effect.Effect<Ended, ConnectFailure> =>
       Effect.gen(function* () {
         const signIn = yield* redirectOf(platform);
-        const attemptId = AttemptId.make(digestOf(state));
+        const attemptId = AttemptId.make(yield* digestOf(state));
         const attempt = yield* client.CompleteAttempt(
           { attemptId, platform },
           { headers, consistency: "strong" },
@@ -607,16 +628,7 @@ const ConnectFlowOverLedger = Layer.effect(
           server,
           redirectUri,
           oauthAppId,
-        } = yield* Schema.decodeEffect(
-          Schema.fromJsonString(
-            Schema.Struct({
-              kept: Schema.String,
-              server: Schema.NullOr(Schema.String),
-              redirectUri: Schema.optionalKey(Schema.String),
-              oauthAppId: Schema.NullOr(Schema.String).pipe(Schema.optionalKey),
-            }),
-          ),
-        )(kept.value).pipe(Effect.orDie);
+        } = yield* Schema.decodeEffect(AttemptKept)(kept.value).pipe(Effect.orDie);
         const { reply } = attempt;
         const byo =
           oauthAppId === undefined || oauthAppId === null
@@ -670,7 +682,7 @@ const ConnectFlowOverLedger = Layer.effect(
       },
     ): Effect.Effect<Ended, ConnectFailure> =>
       Effect.gen(function* () {
-        const choiceId = ChoiceId.make(digestOf(selection));
+        const choiceId = ChoiceId.make(yield* digestOf(selection));
         const [first, ...others] = picked;
         if (first === undefined) return yield* SignInRefused.make({ reason: "denied" });
         const made = yield* client.MakeChoice(
@@ -685,7 +697,9 @@ const ConnectFlowOverLedger = Layer.effect(
         );
         const accounts: Array<ConnectedAccount> = [];
         for (const option of made.reply.picked) {
-          const plain = yield* taken(`choice:${choiceId}:${digestOf(option.platformAccountId)}`);
+          const plain = yield* taken(
+            `choice:${choiceId}:${yield* digestOf(option.platformAccountId)}`,
+          );
           if (Option.isNone(plain)) continue;
           const each = yield* Schema.decodeEffect(KeptReached)(plain.value).pipe(Effect.orDie);
           const id = yield* connectReached(
@@ -756,7 +770,7 @@ const ConnectFlowOverLedger = Layer.effect(
               : byo !== null && byo !== undefined && byo.scopes.length > 0
                 ? byo.scopes
                 : null;
-          const state = drawn();
+          const state = yield* drawn;
           const attemptId = AttemptId.make(state.digest);
           const started = yield* client.StartAttempt(
             { attemptId, workspaceId, platform, login, instance: server, accountId },
@@ -774,12 +788,12 @@ const ConnectFlowOverLedger = Layer.effect(
           });
           yield* keep(
             `attempt:${attemptId}`,
-            JSON.stringify({
+            yield* Schema.encodeEffect(AttemptKept)({
               kept: answer.kept,
               server: answer.server,
               redirectUri: resolvedRedirectUri,
               oauthAppId: byo?.id ?? null,
-            }),
+            }).pipe(Effect.orDie),
           );
           if (handoff !== undefined && handoff !== null) {
             yield* keep(
@@ -804,7 +818,7 @@ const ConnectFlowOverLedger = Layer.effect(
       choose: runChoose,
       getSelection: ({ workspaceId, platform, selection }) =>
         Effect.gen(function* () {
-          const choiceId = ChoiceId.make(digestOf(selection));
+          const choiceId = ChoiceId.make(yield* digestOf(selection));
           const key = `choice-preview:${choiceId}`;
           const kept = yield* taken(key);
           if (Option.isNone(kept)) return yield* InvalidConnectState.make();
@@ -826,7 +840,7 @@ const ConnectFlowOverLedger = Layer.effect(
         }),
       handoffCallback: (asActor, { platform, state, code, error, issuer }) =>
         Effect.gen(function* () {
-          const attemptId = AttemptId.make(digestOf(state));
+          const attemptId = AttemptId.make(yield* digestOf(state));
           const kept = yield* taken(`handoff-attempt:${attemptId}`);
           if (Option.isNone(kept)) return yield* InvalidConnectState.make();
           const meta = yield* Schema.decodeEffect(HandoffAttemptKept)(kept.value).pipe(
@@ -874,7 +888,7 @@ const ConnectFlowOverLedger = Layer.effect(
               }),
             };
           }
-          const choiceId = ChoiceId.make(digestOf(result.selection));
+          const choiceId = ChoiceId.make(yield* digestOf(result.selection));
           yield* keep(
             `handoff-choice:${choiceId}`,
             yield* Schema.encodeEffect(HandoffChoiceKept)({
@@ -896,7 +910,7 @@ const ConnectFlowOverLedger = Layer.effect(
         }),
       handoffChoose: (asActor, { platform, selection, picked }) =>
         Effect.gen(function* () {
-          const choiceId = ChoiceId.make(digestOf(selection));
+          const choiceId = ChoiceId.make(yield* digestOf(selection));
           const kept = yield* taken(`handoff-choice:${choiceId}`);
           if (Option.isNone(kept)) return yield* InvalidConnectState.make();
           const meta = yield* Schema.decodeEffect(HandoffChoiceKept)(kept.value).pipe(Effect.orDie);
@@ -941,7 +955,7 @@ const ConnectFlowOverLedger = Layer.effect(
           if (signIn?._tag !== "Secret") return yield* NotConnectable.make();
           const login = yield* loginOf(platform, chosen ?? null);
           // The attempt is the sign-in's record and its permission check, before the platform sees the secret.
-          const attemptId = AttemptId.make(drawn().digest);
+          const attemptId = AttemptId.make((yield* drawn).digest);
           yield* client.StartAttempt(
             { attemptId, workspaceId, platform, login, instance: null, accountId },
             { headers, consistency: "strong" },

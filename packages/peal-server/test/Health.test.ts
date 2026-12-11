@@ -35,7 +35,9 @@ const get = (path: string) =>
   );
 
 const answers = (readiness: Layer.Layer<Readiness>) =>
-  Effect.all([get(healthPath), get(readyPath)]).pipe(Effect.provide(served(readiness)));
+  Effect.all([get(healthPath), get(readyPath)], { concurrency: 1 }).pipe(
+    Effect.provide(served(readiness)),
+  );
 
 describe("the probes", () => {
   it.live("answer 204 when the server is ready, without a credential", () =>

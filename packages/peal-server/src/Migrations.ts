@@ -1,9 +1,10 @@
-import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodePath from "@effect/platform-node/NodePath";
 import { sql } from "drizzle-orm";
 import { migrate as migrateDrizzle } from "drizzle-orm/effect-postgres/migrator";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import type * as Redacted from "effect/Redacted";
 import { migrations } from "./Migrations.generated.ts";
 import { sharedDrizzle } from "./SharedDrizzle.ts";
@@ -17,13 +18,14 @@ import { sharedDrizzle } from "./SharedDrizzle.ts";
  */
 export const migrationsFolder = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const { join } = yield* Path.Path;
   const folder = yield* fs.makeTempDirectoryScoped({ prefix: "peal-domain-migrations-" });
   for (const { name, sql } of migrations) {
     yield* fs.makeDirectory(join(folder, name));
     yield* fs.writeFileString(join(folder, name, "migration.sql"), sql);
   }
   return folder;
-}).pipe(Effect.orDie, Effect.provide(NodeFileSystem.layer));
+}).pipe(Effect.orDie, Effect.provide([NodeFileSystem.layer, NodePath.layer]));
 
 /**
  * Applies the pending migrations with Drizzle's migrator, which records them

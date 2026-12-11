@@ -38,7 +38,7 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                     rows.map((row) => ({
                       id: row.id,
                       day: row.day,
-                      occurredAt: new Date(DateTime.toEpochMillis(row.occurredAt)),
+                      occurredAt: DateTime.toDateUtc(row.occurredAt),
                       staffId: row.staffId,
                       action: row.action,
                       reason: row.reason,
@@ -73,7 +73,7 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${staffEntries.occurredAt}, ${staffEntries.id}) < (${new Date(end.occurredAt).toISOString()}::timestamptz, ${end.id})`,
+                        sql`(${staffEntries.occurredAt}, ${staffEntries.id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.occurredAt))}::timestamptz, ${end.id})`,
                       ],
                     }),
                   ),
@@ -87,6 +87,7 @@ export const DrizzleStaffIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 decodeRow({ ...row, occurredAt: DateTime.makeUnsafe(row.occurredAt) }).pipe(
                   Effect.orDie,
                 ),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {

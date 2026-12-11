@@ -492,10 +492,13 @@ describe("the webhooks model, hosted", () => {
         assert.isTrue(signedWith(exchange, Redacted.value(rotated.secret)));
         assert.isTrue(signedWith(exchange, Redacted.value(created.secret)));
         // The SDK's verifier accepts the delivery under either secret.
-        const verified = yield* Effect.all([
-          verifiedWith(exchange, Redacted.value(rotated.secret)),
-          verifiedWith(exchange, Redacted.value(created.secret)),
-        ]);
+        const verified = yield* Effect.all(
+          [
+            verifiedWith(exchange, Redacted.value(rotated.secret)),
+            verifiedWith(exchange, Redacted.value(created.secret)),
+          ],
+          { concurrency: 1 },
+        );
         assert.deepStrictEqual(
           verified.map(({ id }) => id),
           [eventId, eventId],
@@ -854,6 +857,7 @@ describe("the webhooks model, hosted", () => {
                 yield* aged(drawn.secretId);
                 return drawn.secretId;
               }),
+            { concurrency: 1 },
           );
 
           const outcome = yield* jobs.webhooksSettle.run(yield* DateTime.now);
@@ -1223,6 +1227,7 @@ describe("the daily settling, when the model does not answer", () => {
                 createdAt: new Date((yield* Clock.currentTimeMillis) - 20 * 60_000),
               });
             }),
+          { concurrency: 1 },
         );
         const run = yield* Effect.forkChild(settleAll);
         for (let n = 0; n < failuresInARow; n += 1) {

@@ -5,7 +5,10 @@ import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** Failure returned by an ads action (including ceiling or kill-switch refusals). */
-export class AdsActionFailed extends Schema.TaggedError<AdsActionFailed>()("AdsActionFailed", {
+export class AdsActionFailed extends Schema.TaggedError<
+  AdsActionFailed,
+  { readonly brand: unique symbol }
+>()("AdsActionFailed", {
   code: Schema.String,
   reason: Schema.String,
 }) {}
