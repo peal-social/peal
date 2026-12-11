@@ -227,16 +227,35 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
             workspaceId: wsId,
           });
 
-          // Read-only server notice must show when no enabled network supports spend.
-          yield* play.expect(Locator.text(tr.t("Ads.page.readOnlyServer"))).toExist();
+          // With nobody signed in and no ad account, one page empty state
+          // takes the sections' place: its heading, the billing disclosure
+          // whole, and the read-only server notice when no enabled network
+          // supports spend.
+          const pageEmpty = Locator.attr("data-variant", "page");
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 2, name: tr.t("Ads.accounts.empty") }))
+            .toExist();
+          yield* play
+            .expect(Locator.inside(pageEmpty, Locator.text(tr.t("Ads.page.description"))))
+            .toExist();
+          yield* play
+            .expect(Locator.inside(pageEmpty, Locator.text(tr.t("Ads.page.readOnlyServer"))))
+            .toExist();
+          yield* play.expect(Locator.text(tr.t("Ads.connections.title"))).toBeAbsent();
 
           const connectGoogleLabel = tr.t("Ads.connections.connect", {
             network: tr.t("Ads.network", { network: "google" }),
             several: "true",
           });
+          // The view bar keeps its connect buttons; the page empty state
+          // offers the same ones as its actions.
+          const connectGoogle = Locator.inside(
+            pageEmpty,
+            HtmlLocator.role("button", { name: connectGoogleLabel }),
+          );
 
           // Clicking Connect Google Ads opens the mandatory disclosure first without starting OAuth.
-          yield* play.click(HtmlLocator.role("button", { name: connectGoogleLabel }));
+          yield* play.click(connectGoogle);
           expect(startedNetworks).toEqual([]);
           yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toExist();
           yield* play.expect(Locator.text(tr.t("Ads.google.reads"))).toExist();
@@ -247,8 +266,14 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
           yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toBeAbsent();
           expect(startedNetworks).toEqual([]);
 
-          // Continuing after disclosure starts Google OAuth once.
-          yield* play.click(HtmlLocator.role("button", { name: connectGoogleLabel }));
+          // Continuing after disclosure starts Google OAuth once; the view
+          // bar's button opens the same disclosure.
+          yield* play.click(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              HtmlLocator.role("button", { name: connectGoogleLabel }),
+            ),
+          );
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.google.continue") }));
           expect(startedNetworks).toEqual(["google"]);
         }).pipe(Effect.provide(layers));

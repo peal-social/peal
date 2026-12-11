@@ -1592,6 +1592,70 @@ const uiFileDrop = <Msg>(
         ),
   });
 
+/**
+ * DESIGN.md, Empty states: Page with a drop target. The whole area takes
+ * dropped files, drawing a `1px` dashed `--hairline-strong` outline inset
+ * `8px` while files are dragged over it; `content` gets the picker button (a
+ * `28px` pill, the drop's keyboard and screen-reader alternative) to place,
+ * as a page empty state's primary action.
+ */
+const uiFileDropArea = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly key: string;
+    readonly label: string;
+    readonly icon?: IconNode;
+    readonly accept?: readonly string[];
+    readonly multiple?: boolean;
+    readonly maxSize?: ByteSize.ByteSize;
+    readonly disabled?: boolean;
+    readonly onPick: (files: readonly File[]) => Msg;
+    readonly onReject?: (reason: string) => Msg;
+    readonly className?: string;
+    readonly content: (trigger: View.Content<Msg, R>) => View.Content<Msg, R>;
+  },
+) =>
+  FileDrop(h, {
+    key: options.key,
+    onEmit: {
+      Picked: ({ files }) => options.onPick(files),
+      Rejected: ({ reason }) =>
+        options.onReject === undefined ? undefined : options.onReject(reason),
+    },
+    props: {
+      accept: options.accept,
+      disabled: options.disabled,
+      maxSize: options.maxSize,
+      multiple: options.multiple,
+    },
+    view: (drop) =>
+      drop
+        .root(
+          h.div
+            .attr("data-slot", "file-drop-area")
+            .class(
+              cx(
+                "flex min-h-0 flex-1 flex-col rounded-xl outline-hairline-strong data-[drag-over]:outline-1 data-[drag-over]:outline-dashed data-[drag-over]:-outline-offset-8",
+                options.className,
+              ),
+            ),
+        )
+        .children(
+          options.content(
+            drop
+              .trigger(
+                h.button
+                  .attrs({ "data-size": "sm", "data-slot": "button" })
+                  .class(buttonClasses("brand", "sm")),
+              )
+              .children(
+                options.icon !== undefined && icon(h, options.icon, "size-3.5"),
+                options.label,
+              ),
+          ),
+        ),
+  });
+
 // ---------------------------------------------------------------------------
 // ThemeToggle (system | light | dark)
 // ---------------------------------------------------------------------------
@@ -1967,29 +2031,90 @@ const uiListFrame = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.
     .children(...children);
 
 /**
- * DESIGN.md, Empty states. `panel` (the default: an empty page, nothing
- * selected in a split view) shows the illustration, then one `small` line at
+ * DESIGN.md, Empty states. `panel` (the default: nothing selected in a split
+ * view, an empty section) shows the illustration, then one `small` line at
  * weight `450` in `--muted-foreground` `16px` below it, the description as a
  * `mini` line `4px` under that, and the button `12px` below. `list` (an empty
  * or filtered list, a narrow pane) is text only: the line, the description
- * under it, and a ghost button `8px` below. The line is a heading at
+ * under it, and a ghost button `8px` below. `page` (a whole page that has
+ * nothing yet) is one left-aligned `340px` block centred in the panel: the
+ * illustration at most `80px` tall, the title `24px` below it (`regular` at
+ * `600` on a `23px` line in `--ink-muted`), the description `8px` under it, an
+ * optional second paragraph (`note`) `17px` under that, and the actions
+ * (`28px` pills `8px` apart) `24px` below. The line is a heading at
  * `headingLevel` (`2` by default) so heading navigation finds it.
  */
 const uiEmptyState = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
-    readonly description?: string;
+    readonly description?: string | View.Content<Msg, R>;
+    /** A second paragraph, `page` only: copy, inline keycaps allowed. */
+    readonly note?: string | View.Content<Msg, R> | View.Children<Msg, R>;
     readonly illustration?: View.Content<Msg, R>;
-    readonly action?: View.Content<Msg, R>;
-    readonly variant?: "list" | "panel";
+    /** One button, or two (a page's primary and secondary). */
+    readonly action?: View.Content<Msg, R> | View.Children<Msg, R>;
+    readonly variant?: "list" | "page" | "panel";
     readonly headingLevel?: 2 | 3 | 4;
     readonly className?: string;
   },
 ) => {
+  const heading = options.headingLevel === 4 ? h.h4 : options.headingLevel === 3 ? h.h3 : h.h2;
+
+  if (options.variant === "page") {
+    const hasIllustration = options.illustration !== undefined;
+    const paragraphClass =
+      "text-ui leading-(--text-regular--line-height) font-normal text-pretty text-muted-foreground";
+
+    // The wrapper fills the panel under the view bar and is the size
+    // container the narrow width reads; the block centres itself in it with
+    // auto margins, so a block taller than the panel starts at its top and
+    // the panel scrolls.
+    return h.div
+      .attr("data-slot", "empty-state-page")
+      .class(cx("@container flex min-h-0 w-full flex-1 flex-col py-6", options.className))
+      .children(
+        h.div
+          .attrs({ "data-slot": "empty-state", "data-variant": "page" })
+          .class(
+            "m-auto flex w-85 flex-col items-start text-start @max-[400px]:w-[calc(100cqw-2rem)]",
+          )
+          .children(
+            hasIllustration &&
+              h.div
+                .attr("data-slot", "empty-state-illustration")
+                .class("flex max-h-20 items-end [&>svg]:h-20 [&>svg]:w-auto")
+                .children(options.illustration),
+            heading
+              .attr("data-slot", "empty-state-title")
+              .class(
+                cx(
+                  "text-regular leading-5.75 font-semibold text-pretty text-ink-muted",
+                  hasIllustration && "mt-6",
+                ),
+              )
+              .children(options.title),
+            options.description !== undefined &&
+              h.p
+                .attr("data-slot", "empty-state-description")
+                .class(cx("mt-2", paragraphClass))
+                .children(options.description),
+            options.note !== undefined &&
+              h.p
+                .attr("data-slot", "empty-state-note")
+                .class(cx("mt-4.25", paragraphClass))
+                .children(options.note),
+            options.action !== undefined &&
+              h.div
+                .attr("data-slot", "empty-state-actions")
+                .class("mt-6 flex flex-wrap items-center gap-2")
+                .children(options.action),
+          ),
+      );
+  }
+
   const isList = options.variant === "list";
   const hasIllustration = !isList && options.illustration !== undefined;
-  const heading = options.headingLevel === 4 ? h.h4 : options.headingLevel === 3 ? h.h3 : h.h2;
 
   return h.div
     .attrs({ "data-slot": "empty-state", "data-variant": isList ? "list" : "panel" })
@@ -2050,6 +2175,7 @@ export {
   uiCardTitle,
   uiCheckbox,
   uiEmptyState,
+  uiFileDropArea,
   uiField,
   uiFieldset,
   uiFileDrop,

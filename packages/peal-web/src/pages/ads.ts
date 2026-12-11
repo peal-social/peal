@@ -22,10 +22,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { uiBarChart } from "peal-ui/effect/chart";
-import {
-  emptyAdsIllustration,
-  emptyChannelsIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyAdsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
 import {
@@ -2624,358 +2621,423 @@ export const AdsPage = Html.component({
     });
 
     const anySpend = enabledNetworks.some((n) => n.mode === "spend" && n.spends);
+    const readOnlyServer = enabledNetworks.length > 0 && !anySpend;
+    // Nobody signed in, no ad account and no boost: the page empty state
+    // takes the sections' place (DESIGN.md, Empty states: Page).
+    const signInsRead = AsyncResult.value(h.queries.signIns);
+    const accountsRead = AsyncResult.value(h.queries.accounts);
+    const pageEmpty =
+      Option.isSome(signInsRead) &&
+      Option.isSome(accountsRead) &&
+      !AsyncResult.isFailure(h.queries.signIns) &&
+      !AsyncResult.isFailure(h.queries.accounts) &&
+      signInsList.length === 0 &&
+      accountList.length === 0 &&
+      Option.match(AsyncResult.value(h.queries.boosts), {
+        onNone: () => true,
+        onSome: (value) => value.items.length === 0,
+      });
+    // Meta's is the brand button, the other networks' outline: in the view
+    // bar at the toolbar size, in the page empty state at its size.
+    const connectButtons = (size: "sm" | "xs") =>
+      enabledNetworks.map((offer) => {
+        const networkLabel = tr.t("Ads.network", { network: offer.network });
+        const label = tr.t("Ads.connections.connect", {
+          network: networkLabel,
+          several: "true",
+        });
+
+        return uiButton(h, {
+          ...(size === "xs" ? { className: "h-7 px-3 text-xs" } : {}),
+          corners: "round",
+          disabled: model.connectingNetwork !== null,
+          onPress:
+            offer.network === "google"
+              ? AdsMsg.ClickedOpenGoogleDisclosure()
+              : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
+          size,
+          variant: offer.network === "meta" ? "brand" : "outline",
+        })
+          .key(`connect-${offer.network}`)
+          .children(
+            icon(h, Plus, "size-3.5"),
+            model.connectingNetwork === offer.network ? tr.t("Ads.connections.connecting") : label,
+          );
+      });
+
+    // Mandatory Google Ads disclosure before redirecting to Google OAuth
+    const googleDisclosure = () =>
+      uiCard(h, "border-brand/40 bg-surface-2/65 p-5").children(
+        h.h2.class("text-sm font-semibold text-foreground").children(tr.t("Ads.google.title")),
+        h.div
+          .class("flex flex-col gap-2 text-xs text-muted-foreground")
+          .children(
+            h.p(tr.t("Ads.google.reads")),
+            h.p(tr.t("Ads.google.changes")),
+            h.p(tr.t("Ads.google.every")),
+            h.p(tr.t("Ads.google.passkey")),
+            h.p(tr.t("Ads.google.remove")),
+          ),
+        h.div.class("flex flex-wrap items-center justify-end gap-2 pt-2").children(
+          uiButton(h, {
+            onPress: AdsMsg.ClosedGoogleDisclosure(),
+            size: "sm",
+            variant: "outline",
+          }).children(tr.t("Ads.google.cancel")),
+          uiButton(h, {
+            disabled: model.connectingNetwork !== null,
+            onPress: AdsMsg.ClickedConnectNetwork({ network: "google" }),
+            size: "sm",
+            variant: "brand",
+          }).children(icon(h, ExternalLink, "size-3.5"), tr.t("Ads.google.continue")),
+        ),
+      );
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: h.span
           .class("text-xs font-medium text-ink-muted")
           .children(tr.t("Ads.accounts.title")),
-        right:
-          enabledNetworks.length > 0
-            ? enabledNetworks.map((offer) => {
-                const networkLabel = tr.t("Ads.network", { network: offer.network });
-                const label = tr.t("Ads.connections.connect", {
-                  network: networkLabel,
-                  several: "true",
-                });
-
-                return uiButton(h, {
-                  className: "h-7 px-3 text-xs",
-                  corners: "round",
-                  disabled: model.connectingNetwork !== null,
-                  onPress:
-                    offer.network === "google"
-                      ? AdsMsg.ClickedOpenGoogleDisclosure()
-                      : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
-                  size: "xs",
-                  variant: offer.network === "meta" ? "brand" : "outline",
-                }).children(
-                  icon(h, Plus, "size-3.5"),
-                  model.connectingNetwork === offer.network
-                    ? tr.t("Ads.connections.connecting")
-                    : label,
-                );
-              })
-            : undefined,
+        right: enabledNetworks.length > 0 ? connectButtons("xs") : undefined,
       }),
-      h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6").children(
-        h.p
-          .class("text-xs leading-relaxed text-ink-tertiary")
-          .children(tr.t("Ads.page.description")),
-        enabledNetworks.length > 0 &&
-          !anySpend &&
-          h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),
-        model.notice !== null && uiAlert(h, { description: model.notice, variant: "default" }),
-        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-        model.commandFailure !== null &&
-          adsCommandFailureAlert(h, model.commandFailure.error, {
-            locale: h.props.locale,
-            onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
-            tr,
-            workspaceId: h.props.workspaceId,
-          }),
-        // Mandatory Google Ads disclosure before redirecting to Google OAuth
-        model.googleDisclosureOpen &&
-          uiCard(h, "border-brand/40 bg-surface-2/65 p-5").children(
-            h.h2.class("text-sm font-semibold text-foreground").children(tr.t("Ads.google.title")),
-            h.div
-              .class("flex flex-col gap-2 text-xs text-muted-foreground")
-              .children(
-                h.p(tr.t("Ads.google.reads")),
-                h.p(tr.t("Ads.google.changes")),
-                h.p(tr.t("Ads.google.every")),
-                h.p(tr.t("Ads.google.passkey")),
-                h.p(tr.t("Ads.google.remove")),
-              ),
-            h.div.class("flex flex-wrap items-center justify-end gap-2 pt-2").children(
-              uiButton(h, {
-                onPress: AdsMsg.ClosedGoogleDisclosure(),
-                size: "sm",
-                variant: "outline",
-              }).children(tr.t("Ads.google.cancel")),
-              uiButton(h, {
-                disabled: model.connectingNetwork !== null,
-                onPress: AdsMsg.ClickedConnectNetwork({ network: "google" }),
-                size: "sm",
-                variant: "brand",
-              }).children(icon(h, ExternalLink, "size-3.5"), tr.t("Ads.google.continue")),
-            ),
-          ),
-        // Sign-ins section wired to `AdsUI.SignIns`, `signInsOf`, and `RemoveAdSignInCommand`
-        h.section.class("flex min-w-0 flex-col gap-3").children(
-          h.div
-            .class("flex flex-col gap-0.5")
-            .children(
-              h.h2
-                .class("text-sm font-medium text-foreground")
-                .children(tr.t("Ads.connections.title")),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(tr.t("Ads.connections.description")),
-            ),
-          AsyncResult.isFailure(h.queries.signIns) &&
-            adsReadFailureAlert(h, signInsFailure, {
-              fallbackKey: "Ads.errors.unknown",
+      pageEmpty &&
+        (model.notice !== null ||
+          model.error !== null ||
+          model.commandFailure !== null ||
+          model.googleDisclosureOpen) &&
+        h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 px-6 pt-6").children(
+          model.notice !== null && uiAlert(h, { description: model.notice, variant: "default" }),
+          model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+          model.commandFailure !== null &&
+            adsCommandFailureAlert(h, model.commandFailure.error, {
               locale: h.props.locale,
+              onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
               tr,
               workspaceId: h.props.workspaceId,
             }),
-          Option.match(AsyncResult.value(h.queries.signIns), {
-            onNone: () =>
-              AsyncResult.isFailure(h.queries.signIns) ? null : uiSkeleton(h, "h-16 w-full"),
-            onSome: () =>
-              signInsList.length === 0
-                ? uiEmptyState(h, {
-                    illustration: emptyChannelsIllustration(h, { className: "h-20 w-22.5" }),
-                    title: tr.t("Ads.connections.empty"),
-                  })
-                : uiListFrame(
-                    h,
-                    ...signInsList.map((signIn) => {
-                      const networkLabel = tr.t("Ads.network", { network: signIn.network });
-                      const removingThis = model.removingSignInId === signIn.id;
-
-                      return h.div
-                        .key(signIn.id)
-                        .class(
-                          "flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui",
-                        )
-                        .children(
-                          h.div.class("flex min-w-0 flex-col gap-1").children(
-                            h.div.class("flex flex-wrap items-center gap-2").children(
-                              uiStatusDot(
-                                h,
-                                signIn.access === "working" ? "success" : "destructive",
-                              ),
-                              h.span.class("font-medium text-foreground").children(
-                                tr.t("Ads.connections.item", {
-                                  date: DateTime.toDateUtc(signIn.signedInAt),
-                                  network: networkLabel,
-                                }),
-                              ),
-                              uiBadge(
-                                h,
-                                tr.t("Ads.connections.access", { access: signIn.access }),
-                                signIn.access === "working" ? "outline" : "destructive",
-                              ),
-                            ),
-                            h.p.class("text-xs text-muted-foreground").children(
-                              tr.t("Ads.connections.maySpend", {
-                                maySpend: signIn.maySpend ? "true" : "false",
-                              }),
-                            ),
-                            signIn.access === "reconnectNeeded" &&
-                              h.p
-                                .class("text-xs text-destructive-text")
-                                .children(tr.t("Ads.connections.reconnect")),
-                          ),
-                          uiButton(h, {
-                            disabled: model.removingSignInId !== null,
-                            onPress: AdsMsg.OpenedRemoveSignInConfirm({
-                              network: signIn.network,
-                              signInId: signIn.id,
-                            }),
-                            size: "xs",
-                            variant: "ghost",
-                          }).children(
-                            icon(h, Trash2, "size-3.5"),
-                            removingThis
-                              ? tr.t("Ads.connections.removing")
-                              : tr.t("Ads.connections.remove"),
-                          ),
-                        );
-                    }),
-                  ),
-          }),
+          model.googleDisclosureOpen && googleDisclosure(),
         ),
-        // Connected ad accounts
-        h.section.class("flex min-w-0 flex-col gap-4").children(
-          h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.accounts.title")),
-          AsyncResult.isFailure(h.queries.accounts) &&
-            adsReadFailureAlert(h, accountsFailure, {
-              fallbackKey: "Ads.errors.unknown",
+      pageEmpty &&
+        uiEmptyState(h, {
+          ...(enabledNetworks.length > 0 ? { action: connectButtons("sm") } : {}),
+          // The required disclosure: the ad network bills each ad account
+          // directly and Peal never handles the money.
+          description: tr.t("Ads.page.description"),
+          illustration: emptyAdsIllustration(h),
+          ...(readOnlyServer ? { note: tr.t("Ads.page.readOnlyServer") } : {}),
+          title: tr.t("Ads.accounts.empty"),
+          variant: "page",
+        }),
+      // With the page empty state only the dialogs are left in the column,
+      // so it keeps no room of its own.
+      h.div
+        .class(pageEmpty ? "contents" : "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6")
+        .children(
+          !pageEmpty &&
+            h.p
+              .class("text-xs leading-relaxed text-ink-tertiary")
+              .children(tr.t("Ads.page.description")),
+          !pageEmpty &&
+            readOnlyServer &&
+            h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.page.readOnlyServer")),
+          !pageEmpty &&
+            model.notice !== null &&
+            uiAlert(h, { description: model.notice, variant: "default" }),
+          !pageEmpty &&
+            model.error !== null &&
+            uiAlert(h, { description: model.error, variant: "destructive" }),
+          !pageEmpty &&
+            model.commandFailure !== null &&
+            adsCommandFailureAlert(h, model.commandFailure.error, {
               locale: h.props.locale,
+              onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
               tr,
               workspaceId: h.props.workspaceId,
             }),
-          Option.match(AsyncResult.value(h.queries.accounts), {
-            onNone: () =>
-              AsyncResult.isFailure(h.queries.accounts) ? null : uiSkeleton(h, "h-24 w-full"),
-            onSome: (value) => {
-              const list = value.items;
-
-              if (list.length === 0) {
-                return uiEmptyState(h, {
-                  illustration: emptyAdsIllustration(h),
-                  title: tr.t("Ads.accounts.empty"),
-                });
-              }
-
-              return h.div.class("flex min-w-0 flex-col gap-4").children(
-                ...list.map((acc) =>
-                  AdAccountCard(h, {
-                    key: `account-${acc.adAccountId}`,
-                    onEmit: {
-                      RequestedBoost: ({ adAccountId }) =>
-                        AdsMsg.OpenedBoostDialog({ accountId: adAccountId }),
-                      RequestedDisconnect: ({ adAccountId, name }) =>
-                        AdsMsg.OpenedDisconnectConfirm({ adAccountId, name }),
-                    },
-                    props: {
-                      account: acc,
-                      locale: h.props.locale,
-                      offers: networkOffers,
-                      workspaceId: h.props.workspaceId,
-                    },
-                  }),
+          // Mandatory Google Ads disclosure before redirecting to Google OAuth
+          !pageEmpty && model.googleDisclosureOpen && googleDisclosure(),
+          // Sign-ins section wired to `AdsUI.SignIns`, `signInsOf`, and `RemoveAdSignInCommand`
+          !pageEmpty &&
+            h.section.class("flex min-w-0 flex-col gap-3").children(
+              h.div
+                .class("flex flex-col gap-0.5")
+                .children(
+                  h.h2
+                    .class("text-sm font-medium text-foreground")
+                    .children(tr.t("Ads.connections.title")),
+                  h.p
+                    .class("text-xs text-muted-foreground")
+                    .children(tr.t("Ads.connections.description")),
                 ),
-                value.more._tag === "Available" &&
-                  h.div.class("flex justify-center").children(
-                    uiButton(h, {
-                      onPress: AdsMsg.ClickedLoadMoreAccounts(),
-                      size: "xs",
-                      variant: "outline",
-                    }).children(tr.t("InboxList.showMore")),
-                  ),
-              );
-            },
-          }),
-        ),
-        // Boosts section (paid metrics strictly separate from organic analytics)
-        Option.match(AsyncResult.value(h.queries.boosts), {
-          onNone: () => null,
-          onSome: (value) => {
-            const list = value.items;
+              AsyncResult.isFailure(h.queries.signIns) &&
+                adsReadFailureAlert(h, signInsFailure, {
+                  fallbackKey: "Ads.errors.unknown",
+                  locale: h.props.locale,
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              Option.match(AsyncResult.value(h.queries.signIns), {
+                onNone: () =>
+                  AsyncResult.isFailure(h.queries.signIns) ? null : uiSkeleton(h, "h-16 w-full"),
+                onSome: () =>
+                  signInsList.length === 0
+                    ? uiEmptyState(h, {
+                        headingLevel: 3,
+                        title: tr.t("Ads.connections.empty"),
+                        variant: "list",
+                      })
+                    : uiListFrame(
+                        h,
+                        ...signInsList.map((signIn) => {
+                          const networkLabel = tr.t("Ads.network", { network: signIn.network });
+                          const removingThis = model.removingSignInId === signIn.id;
 
-            if (!anySpend && list.length === 0) {
-              return null;
-            }
-
-            return h.section.class("flex min-w-0 flex-col gap-3").children(
-              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                h.div
-                  .class("flex flex-col gap-0.5")
-                  .children(
-                    h.h2
-                      .class("text-sm font-medium text-foreground")
-                      .children(tr.t("Ads.paid.boostsTitle")),
-                    h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.paid.note")),
-                  ),
-                anySpend &&
-                  accountList.length > 0 &&
-                  uiButton(h, {
-                    onPress: AdsMsg.OpenedBoostDialog({ accountId: "" }),
-                    size: "xs",
-                    variant: "brand",
-                  }).children(icon(h, TrendingUp, "size-3.5"), tr.t("Ads.boost.open")),
-              ),
-              list.length === 0
-                ? uiEmptyState(h, {
-                    illustration: emptyAdsIllustration(h, { className: "h-20 w-22.5" }),
-                    title: tr.t("Ads.paid.noBoosts"),
-                  })
-                : h.div.class("flex min-w-0 flex-col gap-3").children(
-                    uiListFrame(
-                      h,
-                      ...list.map((boost) =>
-                        BoostListRow(h, {
-                          key: boost.boostId,
-                          onEmit: {
-                            RequestedStop: ({ boostId }) =>
-                              AdsMsg.OpenedStopBoostConfirm({ boostId }),
-                          },
-                          props: {
-                            accountName:
-                              accountsById.get(boost.adAccountId) ??
-                              tr.t("Ads.paid.unknownAccount"),
-                            boost,
-                            locale: h.props.locale,
-                            workspaceId: h.props.workspaceId,
-                          },
+                          return h.div
+                            .key(signIn.id)
+                            .class(
+                              "flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui",
+                            )
+                            .children(
+                              h.div.class("flex min-w-0 flex-col gap-1").children(
+                                h.div.class("flex flex-wrap items-center gap-2").children(
+                                  uiStatusDot(
+                                    h,
+                                    signIn.access === "working" ? "success" : "destructive",
+                                  ),
+                                  h.span.class("font-medium text-foreground").children(
+                                    tr.t("Ads.connections.item", {
+                                      date: DateTime.toDateUtc(signIn.signedInAt),
+                                      network: networkLabel,
+                                    }),
+                                  ),
+                                  uiBadge(
+                                    h,
+                                    tr.t("Ads.connections.access", { access: signIn.access }),
+                                    signIn.access === "working" ? "outline" : "destructive",
+                                  ),
+                                ),
+                                h.p.class("text-xs text-muted-foreground").children(
+                                  tr.t("Ads.connections.maySpend", {
+                                    maySpend: signIn.maySpend ? "true" : "false",
+                                  }),
+                                ),
+                                signIn.access === "reconnectNeeded" &&
+                                  h.p
+                                    .class("text-xs text-destructive-text")
+                                    .children(tr.t("Ads.connections.reconnect")),
+                              ),
+                              uiButton(h, {
+                                disabled: model.removingSignInId !== null,
+                                onPress: AdsMsg.OpenedRemoveSignInConfirm({
+                                  network: signIn.network,
+                                  signInId: signIn.id,
+                                }),
+                                size: "xs",
+                                variant: "ghost",
+                              }).children(
+                                icon(h, Trash2, "size-3.5"),
+                                removingThis
+                                  ? tr.t("Ads.connections.removing")
+                                  : tr.t("Ads.connections.remove"),
+                              ),
+                            );
                         }),
                       ),
+              }),
+            ),
+          // Connected ad accounts
+          !pageEmpty &&
+            h.section.class("flex min-w-0 flex-col gap-4").children(
+              h.h2
+                .class("text-sm font-medium text-foreground")
+                .children(tr.t("Ads.accounts.title")),
+              AsyncResult.isFailure(h.queries.accounts) &&
+                adsReadFailureAlert(h, accountsFailure, {
+                  fallbackKey: "Ads.errors.unknown",
+                  locale: h.props.locale,
+                  tr,
+                  workspaceId: h.props.workspaceId,
+                }),
+              Option.match(AsyncResult.value(h.queries.accounts), {
+                onNone: () =>
+                  AsyncResult.isFailure(h.queries.accounts) ? null : uiSkeleton(h, "h-24 w-full"),
+                onSome: (value) => {
+                  const list = value.items;
+
+                  if (list.length === 0) {
+                    return uiEmptyState(h, {
+                      headingLevel: 3,
+                      title: tr.t("Ads.accounts.empty"),
+                      variant: "list",
+                    });
+                  }
+
+                  return h.div.class("flex min-w-0 flex-col gap-4").children(
+                    ...list.map((acc) =>
+                      AdAccountCard(h, {
+                        key: `account-${acc.adAccountId}`,
+                        onEmit: {
+                          RequestedBoost: ({ adAccountId }) =>
+                            AdsMsg.OpenedBoostDialog({ accountId: adAccountId }),
+                          RequestedDisconnect: ({ adAccountId, name }) =>
+                            AdsMsg.OpenedDisconnectConfirm({ adAccountId, name }),
+                        },
+                        props: {
+                          account: acc,
+                          locale: h.props.locale,
+                          offers: networkOffers,
+                          workspaceId: h.props.workspaceId,
+                        },
+                      }),
                     ),
                     value.more._tag === "Available" &&
                       h.div.class("flex justify-center").children(
                         uiButton(h, {
-                          onPress: AdsMsg.ClickedLoadMoreBoosts(),
+                          onPress: AdsMsg.ClickedLoadMoreAccounts(),
                           size: "xs",
                           variant: "outline",
                         }).children(tr.t("InboxList.showMore")),
                       ),
-                  ),
-            );
-          },
-        }),
-        model.boostDialog !== null &&
-          BoostComposerDialog(h, {
-            key: `boost-composer-${String(model.boostDialog.nonce)}`,
-            onEmit: {
-              Closed: () => AdsMsg.ClosedBoostDialog(),
-              Created: () => AdsMsg.BoostCreated(),
+                  );
+                },
+              }),
+            ),
+          // Boosts section (paid metrics strictly separate from organic analytics)
+          Option.match(AsyncResult.value(h.queries.boosts), {
+            onNone: () => null,
+            onSome: (value) => {
+              const list = value.items;
+
+              if (pageEmpty || (!anySpend && list.length === 0)) {
+                return null;
+              }
+
+              return h.section.class("flex min-w-0 flex-col gap-3").children(
+                h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                  h.div
+                    .class("flex flex-col gap-0.5")
+                    .children(
+                      h.h2
+                        .class("text-sm font-medium text-foreground")
+                        .children(tr.t("Ads.paid.boostsTitle")),
+                      h.p.class("text-xs text-muted-foreground").children(tr.t("Ads.paid.note")),
+                    ),
+                  anySpend &&
+                    accountList.length > 0 &&
+                    uiButton(h, {
+                      onPress: AdsMsg.OpenedBoostDialog({ accountId: "" }),
+                      size: "xs",
+                      variant: "brand",
+                    }).children(icon(h, TrendingUp, "size-3.5"), tr.t("Ads.boost.open")),
+                ),
+                list.length === 0
+                  ? uiEmptyState(h, {
+                      headingLevel: 3,
+                      title: tr.t("Ads.paid.noBoosts"),
+                      variant: "list",
+                    })
+                  : h.div.class("flex min-w-0 flex-col gap-3").children(
+                      uiListFrame(
+                        h,
+                        ...list.map((boost) =>
+                          BoostListRow(h, {
+                            key: boost.boostId,
+                            onEmit: {
+                              RequestedStop: ({ boostId }) =>
+                                AdsMsg.OpenedStopBoostConfirm({ boostId }),
+                            },
+                            props: {
+                              accountName:
+                                accountsById.get(boost.adAccountId) ??
+                                tr.t("Ads.paid.unknownAccount"),
+                              boost,
+                              locale: h.props.locale,
+                              workspaceId: h.props.workspaceId,
+                            },
+                          }),
+                        ),
+                      ),
+                      value.more._tag === "Available" &&
+                        h.div.class("flex justify-center").children(
+                          uiButton(h, {
+                            onPress: AdsMsg.ClickedLoadMoreBoosts(),
+                            size: "xs",
+                            variant: "outline",
+                          }).children(tr.t("InboxList.showMore")),
+                        ),
+                    ),
+              );
             },
-            props: {
-              accounts: accountList,
-              initialAccountId: model.boostDialog.accountId,
-              locale: h.props.locale,
-              offers: networkOffers,
-              workspaceId: h.props.workspaceId,
-            },
           }),
-        uiAlertDialog(h, {
-          cancelLabel: tr.t("Ads.google.cancel"),
-          confirmLabel: tr.t("Ads.connections.remove"),
-          description: tr.t("Ads.connections.removeDescription"),
-          destructive: true,
-          key: "ads-remove-sign-in-confirm",
-          onCancel: () => AdsMsg.ClosedRemoveSignInConfirm(),
-          onConfirm: () =>
-            model.confirmRemoveSignIn !== null
-              ? AdsMsg.ClickedRemoveSignIn({
-                  signInId: model.confirmRemoveSignIn.signInId,
-                })
-              : AdsMsg.ClosedRemoveSignInConfirm(),
-          open: model.confirmRemoveSignIn !== null,
-          title: tr.t("Ads.connections.removeTitle", {
-            network:
-              model.confirmRemoveSignIn === null
-                ? ""
-                : tr.t("Ads.network", { network: model.confirmRemoveSignIn.network }),
+          model.boostDialog !== null &&
+            BoostComposerDialog(h, {
+              key: `boost-composer-${String(model.boostDialog.nonce)}`,
+              onEmit: {
+                Closed: () => AdsMsg.ClosedBoostDialog(),
+                Created: () => AdsMsg.BoostCreated(),
+              },
+              props: {
+                accounts: accountList,
+                initialAccountId: model.boostDialog.accountId,
+                locale: h.props.locale,
+                offers: networkOffers,
+                workspaceId: h.props.workspaceId,
+              },
+            }),
+          uiAlertDialog(h, {
+            cancelLabel: tr.t("Ads.google.cancel"),
+            confirmLabel: tr.t("Ads.connections.remove"),
+            description: tr.t("Ads.connections.removeDescription"),
+            destructive: true,
+            key: "ads-remove-sign-in-confirm",
+            onCancel: () => AdsMsg.ClosedRemoveSignInConfirm(),
+            onConfirm: () =>
+              model.confirmRemoveSignIn !== null
+                ? AdsMsg.ClickedRemoveSignIn({
+                    signInId: model.confirmRemoveSignIn.signInId,
+                  })
+                : AdsMsg.ClosedRemoveSignInConfirm(),
+            open: model.confirmRemoveSignIn !== null,
+            title: tr.t("Ads.connections.removeTitle", {
+              network:
+                model.confirmRemoveSignIn === null
+                  ? ""
+                  : tr.t("Ads.network", { network: model.confirmRemoveSignIn.network }),
+            }),
           }),
-        }),
-        uiAlertDialog(h, {
-          cancelLabel: tr.t("Ads.google.cancel"),
-          confirmLabel: tr.t("Ads.accounts.disconnect"),
-          description: tr.t("Ads.accounts.disconnectDescription"),
-          destructive: true,
-          key: "ads-disconnect-confirm",
-          onCancel: () => AdsMsg.ClosedDisconnectConfirm(),
-          onConfirm: () =>
-            model.confirmDisconnect !== null
-              ? AdsMsg.ClickedDisconnectAccount({
-                  adAccountId: model.confirmDisconnect.adAccountId,
-                })
-              : AdsMsg.ClosedDisconnectConfirm(),
-          open: model.confirmDisconnect !== null,
-          title: tr.t("Ads.accounts.disconnectTitle", {
-            name: model.confirmDisconnect?.name ?? "",
+          uiAlertDialog(h, {
+            cancelLabel: tr.t("Ads.google.cancel"),
+            confirmLabel: tr.t("Ads.accounts.disconnect"),
+            description: tr.t("Ads.accounts.disconnectDescription"),
+            destructive: true,
+            key: "ads-disconnect-confirm",
+            onCancel: () => AdsMsg.ClosedDisconnectConfirm(),
+            onConfirm: () =>
+              model.confirmDisconnect !== null
+                ? AdsMsg.ClickedDisconnectAccount({
+                    adAccountId: model.confirmDisconnect.adAccountId,
+                  })
+                : AdsMsg.ClosedDisconnectConfirm(),
+            open: model.confirmDisconnect !== null,
+            title: tr.t("Ads.accounts.disconnectTitle", {
+              name: model.confirmDisconnect?.name ?? "",
+            }),
           }),
-        }),
-        uiAlertDialog(h, {
-          cancelLabel: tr.t("Ads.paid.keep"),
-          confirmLabel: tr.t("Ads.paid.stop"),
-          description: tr.t("Ads.paid.stopDescription"),
-          destructive: true,
-          key: "ads-stop-boost-confirm",
-          onCancel: () => AdsMsg.ClosedStopBoostConfirm(),
-          onConfirm: () =>
-            model.confirmStopBoostId !== null
-              ? AdsMsg.ClickedStopBoost({ boostId: model.confirmStopBoostId })
-              : AdsMsg.ClosedStopBoostConfirm(),
-          open: model.confirmStopBoostId !== null,
-          title: tr.t("Ads.paid.stopTitle"),
-        }),
-      ),
+          uiAlertDialog(h, {
+            cancelLabel: tr.t("Ads.paid.keep"),
+            confirmLabel: tr.t("Ads.paid.stop"),
+            description: tr.t("Ads.paid.stopDescription"),
+            destructive: true,
+            key: "ads-stop-boost-confirm",
+            onCancel: () => AdsMsg.ClosedStopBoostConfirm(),
+            onConfirm: () =>
+              model.confirmStopBoostId !== null
+                ? AdsMsg.ClickedStopBoost({ boostId: model.confirmStopBoostId })
+                : AdsMsg.ClosedStopBoostConfirm(),
+            open: model.confirmStopBoostId !== null,
+            title: tr.t("Ads.paid.stopTitle"),
+          }),
+        ),
     );
   },
 });

@@ -986,41 +986,37 @@ export const ChannelsPage = Html.component({
             search: model.search,
           });
 
+          // No channel at all: the page empty state, centred in the panel; a
+          // view or a search that shows none is a list empty state (DESIGN.md,
+          // Empty states).
+          if (allChannels.length === 0) {
+            return uiEmptyState(h, {
+              action: uiLinkButton(h, {
+                href: newHref,
+                size: "sm",
+                variant: "brand",
+              }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
+              description: tr.t("ChannelsPage.connectDescription"),
+              illustration: emptyChannelsIllustration(h),
+              title: tr.t("ChannelsPage.empty"),
+              variant: "page",
+            });
+          }
+
           if (ordered.length === 0) {
             return h.div.class("mx-auto w-full max-w-4xl p-4 sm:p-6").children(
               uiEmptyState(h, {
-                ...(allChannels.length === 0
+                ...(hasChipFilters
                   ? {
-                      action: uiLinkButton(h, {
-                        className: "rounded-full",
-                        href: newHref,
-                        size: "sm",
-                        variant: "brand",
-                      }).children(
-                        icon(h, Plus, "size-3.5"),
-                        tr.t("WorkspaceHome.channels.connect"),
-                      ),
-                      illustration: emptyChannelsIllustration(h),
+                      action: uiButton(h, {
+                        onPress: ChannelsMsg.ClearedFilters(),
+                        variant: "ghost",
+                      }).children(tr.t("Lists.clear")),
                     }
-                  : {
-                      ...(hasChipFilters
-                        ? {
-                            action: uiButton(h, {
-                              onPress: ChannelsMsg.ClearedFilters(),
-                              variant: "ghost",
-                            }).children(tr.t("Lists.clear")),
-                          }
-                        : {}),
-                      variant: "list" as const,
-                    }),
-                description:
-                  allChannels.length === 0
-                    ? tr.t("ChannelsPage.connectDescription")
-                    : tr.t("ChannelsPage.list.viewText", { view: model.view }),
-                title:
-                  allChannels.length === 0
-                    ? tr.t("ChannelsPage.empty")
-                    : tr.t("ChannelsPage.list.noMatchTitle"),
+                  : {}),
+                description: tr.t("ChannelsPage.list.viewText", { view: model.view }),
+                title: tr.t("ChannelsPage.list.noMatchTitle"),
+                variant: "list",
               }),
             );
           }

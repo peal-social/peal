@@ -1960,9 +1960,12 @@ export const PostsPage = Html.component({
           }
 
           if (items.length === 0) {
-            return h.div.class("p-4 sm:p-6").children(
-              hasExtraFilter
-                ? uiEmptyState(h, {
+            // A filtered list that matches nothing is a list empty state; a
+            // workspace with no post at all is the page empty state, centred
+            // in the panel (DESIGN.md, Empty states).
+            return hasExtraFilter
+              ? h.div.class("p-4 sm:p-6").children(
+                  uiEmptyState(h, {
                     action: uiButton(h, {
                       onPress: PostsListMsg.ClearedFilters(),
                       variant: "ghost",
@@ -1970,19 +1973,19 @@ export const PostsPage = Html.component({
                     description: tr.t("Posts.List.filteredEmpty"),
                     title: tr.t("Posts.List.filteredEmptyTitle"),
                     variant: "list",
-                  })
-                : uiEmptyState(h, {
-                    action: uiLinkButton(h, {
-                      className: "rounded-full",
-                      href: newPostHref,
-                      size: "sm",
-                      variant: "brand",
-                    }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
-                    description: tr.t("Posts.List.empty"),
-                    illustration: emptyPostsIllustration(h),
-                    title: tr.t("Posts.List.emptyTitle"),
                   }),
-            );
+                )
+              : uiEmptyState(h, {
+                  action: uiLinkButton(h, {
+                    href: newPostHref,
+                    size: "sm",
+                    variant: "brand",
+                  }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
+                  description: tr.t("Posts.List.empty"),
+                  illustration: emptyPostsIllustration(h),
+                  title: tr.t("Posts.List.emptyTitle"),
+                  variant: "page",
+                });
           }
 
           const keptBulk = keptTo(

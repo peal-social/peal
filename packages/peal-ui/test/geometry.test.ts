@@ -868,6 +868,19 @@ describe("workspace geometry and motion tokens", () => {
     expect(emptyStatePx.textMaxWidth).toBeLessThan(emptyStatePx.narrowPane);
     expect(emptyStatePx.listActionGap).toBeLessThan(emptyStatePx.actionGap);
     expect(emptyStatePx.actionGap).toBeLessThan(emptyStatePx.lineGap);
+    // A page empty state: a smaller illustration than a panel's, the block
+    // fits a narrow panel less its insets, the paragraphs sit closer to each
+    // other than the actions to them, and its buttons are the toolbar's.
+    expect(emptyStatePx.page.illustrationMaxHeight).toBeLessThan(
+      emptyStatePx.illustrationMaxHeight,
+    );
+    expect(emptyStatePx.page.width).toBeLessThanOrEqual(
+      emptyStatePx.page.narrowPanel - emptyStatePx.page.narrowInset * 2,
+    );
+    expect(emptyStatePx.page.width).toBeGreaterThan(emptyStatePx.textMaxWidth);
+    expect(emptyStatePx.page.descriptionGap).toBeLessThan(emptyStatePx.page.paragraphGap);
+    expect(emptyStatePx.page.paragraphGap).toBeLessThan(emptyStatePx.page.actionsGap);
+    expect(emptyStatePx.page.titleLineHeight).toBeGreaterThan(typeScalePx.regular.lineHeight);
   });
 
   it("documents tabs, segmented controls, tag pills, avatars and empty states in DESIGN.md", () => {
@@ -905,6 +918,27 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(`a list pane narrower than \`${emptyStatePx.narrowPane}px\``);
     expect(designDoc).toContain(`\`${emptyStatePx.listActionGap}px\` below`);
     expect(designDoc).toContain(`wraps within \`${emptyStatePx.textMaxWidth}px\``);
+    const page = emptyStatePx.page;
+    expect(designDoc).toContain(
+      `one block \`${page.width}px\` wide, its text left-aligned, centred in the panel's area under the header and the view bar both across and down, with at least \`${page.paddingY}px\` above and below it; in a panel narrower than \`${page.narrowPanel}px\` the block is the panel's width less \`${page.narrowInset * 2}px\``,
+    );
+    expect(designDoc).toContain(
+      `at its start and at most \`${page.illustrationMaxHeight}px\` tall`,
+    );
+    expect(designDoc).toContain(
+      `The title follows \`${page.titleGap}px\` below it, \`regular\` at weight \`${fontWeights.semibold}\` on a \`${page.titleLineHeight}px\` line in \`--ink-muted\``,
+    );
+    expect(designDoc).toContain(
+      `The description is \`${page.descriptionGap}px\` under the title, \`small\` at weight \`${fontWeights.normal}\` on an \`${typeScalePx.regular.lineHeight}px\` line`,
+    );
+    expect(designDoc).toContain(`sits \`${page.paragraphGap}px\` under the first`);
+    expect(designDoc).toContain(
+      `The actions are \`${page.actionsGap}px\` below the last paragraph: \`${controlHeightsPx.toolbar}px\` pill buttons`,
+    );
+    expect(designDoc).toContain(`\`${page.actionGap}px\` apart, a \`brand\` primary`);
+    expect(designDoc).toContain(
+      `a \`1px\` dashed \`--hairline-strong\` outline inset \`${page.dropOutlineInset}px\``,
+    );
   });
 
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {

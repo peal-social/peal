@@ -712,6 +712,35 @@ export const emptyStatePx = {
   narrowPane: 480,
   /** The text wraps, centred, within this width. */
   textMaxWidth: 320,
+  /**
+   * A whole page with nothing yet (DESIGN.md, Empty states: Page): one
+   * left-aligned block, centred in the panel under the header and view bar.
+   */
+  page: {
+    /** Between the last paragraph and the actions. */
+    actionsGap: 24,
+    /** Between two actions. */
+    actionGap: 8,
+    /** Between the title and the description. */
+    descriptionGap: 8,
+    /** The drop target's dashed outline sits this far inside its area. */
+    dropOutlineInset: 8,
+    /** The illustration's box at most. */
+    illustrationMaxHeight: 80,
+    /** In a panel narrower than this, the block is the panel less `narrowInset` on each side. */
+    narrowPanel: 400,
+    narrowInset: 16,
+    /** At least this much above and below the block. */
+    paddingY: 24,
+    /** Between the description and the second paragraph. */
+    paragraphGap: 17,
+    /** Between the illustration and the title. */
+    titleGap: 24,
+    /** The title's line box. */
+    titleLineHeight: 23,
+    /** The block's width. */
+    width: 340,
+  },
 } as const;
 
 /** Where overlays open relative to their trigger (DESIGN.md, Overlay placement). */
