@@ -1535,6 +1535,7 @@ const uiSelect = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
+    readonly id?: string;
     readonly open: boolean;
     readonly value: string;
     readonly placeholder?: string;
@@ -1580,6 +1581,7 @@ const uiSelect = <Msg>(
       alignItemWithTrigger: true,
       collisionPadding: overlayCollisionPadding,
       disabled: options.disabled,
+      ...(options.id === undefined ? {} : { id: options.id }),
       items: options.items.map((item) => ({
         disabled: item.disabled,
         label: item.label,
@@ -1587,6 +1589,7 @@ const uiSelect = <Msg>(
       })),
       name: options.name,
       open: options.open,
+      ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
       sideOffset: overlayPlacementPx.popoverOffset,
       value: options.value,
     },
@@ -1613,7 +1616,7 @@ const uiSelect = <Msg>(
           select
             .trigger(trigger)
             .children(
-              select.value(h.span.class("truncate")).children(options.placeholder ?? ""),
+              select.value(h.span.class("truncate")),
               select
                 .icon(h.span.class(selectChevronClass))
                 .children(icon(h, ChevronDown, "size-2.5")),

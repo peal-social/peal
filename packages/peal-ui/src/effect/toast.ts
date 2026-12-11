@@ -38,13 +38,14 @@ const toastClosable = (type: string | undefined): boolean => type === "error" ||
  * rendering toasts (DESIGN.md, Toasts): `384px` wide, `24px` from the
  * viewport's end and bottom, radius 12, a 1px `--hairline`, opaque
  * `--popover`, `--shadow-overlay`, padding 12, a 16px icon 8px before the
- * text, inside a `region` named "Notifications" with its F6 shortcut.
+ * text, inside a `region` named in the reader's language with its F6 shortcut
+ * (defaulting to `"Notifications (F6)"`).
  * `closeLabel` names a toast's close button, in the reader's language.
  */
 const withToasts = <Msg, R = never>(
   h: Html.H<Msg>,
   content: View.Content<Msg, R>,
-  options: { readonly closeLabel?: string } = {},
+  options: { readonly closeLabel?: string; readonly regionLabel?: string } = {},
 ) =>
   ToastProvider(h, {
     props: { timeout: 5000 },
@@ -56,7 +57,7 @@ const withToasts = <Msg, R = never>(
           .viewport(
             h.div
               .attrs({
-                "aria-label": "Notifications (F6)",
+                "aria-label": options.regionLabel ?? "Notifications (F6)",
                 "data-slot": "toaster",
                 role: "region",
               })

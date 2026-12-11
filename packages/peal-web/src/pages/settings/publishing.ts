@@ -22,6 +22,7 @@ import {
   emptyChannelsIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -31,7 +32,6 @@ import {
   uiEmptyState,
   uiInput,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -214,6 +214,8 @@ const SignatureRowError = Schema.Union([
   PublishingUI.RemoveSignature.error,
 ]);
 
+const SignatureSelectFieldSchema = Schema.Literals(["scope", "platform", "channel"]);
+
 const SignatureRowMsg = UiSchema.TaggedEnum({
   ChangedChannelId: { value: Schema.String },
   ChangedIsDefault: { checked: Schema.Boolean },
@@ -232,8 +234,10 @@ const SignatureRowMsg = UiSchema.TaggedEnum({
     scope: ScopeKindSchema,
     text: Schema.String,
   },
+  ClosedSelect: { field: SignatureSelectFieldSchema },
   Done: { toastKey: Schema.Literals(["Signatures.saved", "Signatures.deleted"]) },
   Failed: { error: SignatureRowError },
+  OpenedSelect: { field: SignatureSelectFieldSchema },
   SubmittedEdit: {},
 });
 
@@ -249,6 +253,7 @@ const SignatureCardRow = Html.component({
     editText: Schema.String,
     failure: Schema.NullOr(SignatureRowError),
     lastAction: Schema.NullOr(Schema.Literals(["change", "remove"])),
+    openSelect: Schema.NullOr(SignatureSelectFieldSchema),
     submitting: Schema.Boolean,
   }),
   name: "SignatureCardRow",
@@ -268,6 +273,7 @@ const SignatureCardRow = Html.component({
       query: SocialAccountsUI.Roster,
     },
   },
+  restore: (model) => ({ ...model, openSelect: null, submitting: false }),
 }).make({
   init: () => ({
     editChannelId: emptySignatureDraft.channelId,
@@ -279,20 +285,23 @@ const SignatureCardRow = Html.component({
     editText: emptySignatureDraft.text,
     failure: null,
     lastAction: null,
+    openSelect: null,
     submitting: false,
   }),
   update: {
-    ChangedChannelId: ($, { value }) => $.evolve({ editChannelId: value, failure: null }),
+    ChangedChannelId: ($, { value }) =>
+      $.evolve({ editChannelId: value, failure: null, openSelect: null }),
     ChangedIsDefault: ($, { checked }) => $.evolve({ editIsDefault: checked, failure: null }),
     ChangedName: ($, { value }) => $.evolve({ editName: value, failure: null }),
     ChangedPlatform: ($, { value }) =>
       $.evolve({
         editPlatform: Option.getOrNull(platformOf(value)),
         failure: null,
+        openSelect: null,
       }),
-    ChangedScope: ($, { scope }) => $.evolve({ editScope: scope, failure: null }),
+    ChangedScope: ($, { scope }) => $.evolve({ editScope: scope, failure: null, openSelect: null }),
     ChangedText: ($, { value }) => $.evolve({ editText: value, failure: null }),
-    ClickedCancelEdit: ($) => $.evolve({ editing: false, failure: null }),
+    ClickedCancelEdit: ($) => $.evolve({ editing: false, failure: null, openSelect: null }),
     ClickedRemove: ($) =>
       $.model.submitting
         ? $.model
@@ -369,7 +378,10 @@ const SignatureCardRow = Html.component({
         editScope: scope,
         editText: text,
         failure: null,
+        openSelect: null,
       }),
+    ClosedSelect: ($, { field }) =>
+      $.model.openSelect === field ? $.evolve({ openSelect: null }) : $.model,
     Done: ($, { toastKey }) => {
       const tr = createTranslator($.props.locale);
 
@@ -377,6 +389,7 @@ const SignatureCardRow = Html.component({
         editing: false,
         failure: null,
         lastAction: null,
+        openSelect: null,
         submitting: false,
       }).run(
         ShowToastCommand.make({
@@ -387,6 +400,7 @@ const SignatureCardRow = Html.component({
       );
     },
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
+    OpenedSelect: ($, { field }) => $.evolve({ openSelect: field }),
     SubmittedEdit: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -462,20 +476,14 @@ const SignatureCardRow = Html.component({
               label: tr.t("Signatures.scopeOption", { scope }),
               value: scope,
             }));
-            const platformOptions = [
-              { label: tr.t("Signatures.choosePlatform"), value: "" },
-              ...PlatformName.literals.map((platform) => ({
-                label: tr.t("ChannelsPage.platform", { platform }),
-                value: platform,
-              })),
-            ];
-            const channelOptions = [
-              { label: tr.t("Signatures.chooseChannel"), value: "" },
-              ...channels.map((channel) => ({
-                label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
-                value: channel.id,
-              })),
-            ];
+            const platformOptions = PlatformName.literals.map((platform) => ({
+              label: tr.t("ChannelsPage.platform", { platform }),
+              value: platform,
+            }));
+            const channelOptions = channels.map((channel) => ({
+              label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
+              value: channel.id,
+            }));
 
             return h.div.class("flex min-h-15 flex-col gap-2 px-4 py-3 text-ui").children(
               model.failure !== null &&
@@ -516,8 +524,10 @@ const SignatureCardRow = Html.component({
                         ),
                       ),
                       h.div.class("grid gap-2 sm:grid-cols-2").children(
-                        uiNativeSelect(h, {
+                        uiSelect(h, {
                           ariaLabel: tr.t("Signatures.scope"),
+                          items: scopeOptions,
+                          key: `signature-edit-scope-${h.props.signatureId}`,
                           onChange: (value) =>
                             SignatureRowMsg.ChangedScope({
                               scope: Option.getOrElse(
@@ -525,14 +535,23 @@ const SignatureCardRow = Html.component({
                                 () => model.editScope,
                               ),
                             }),
-                          options: scopeOptions,
+                          onClose: () => SignatureRowMsg.ClosedSelect({ field: "scope" }),
+                          onOpen: () => SignatureRowMsg.OpenedSelect({ field: "scope" }),
+                          open: model.openSelect === "scope",
+                          size: "sm",
                           value: model.editScope,
                         }),
                         model.editScope === "platform" &&
-                          uiNativeSelect(h, {
+                          uiSelect(h, {
                             ariaLabel: tr.t("Signatures.platform"),
+                            items: platformOptions,
+                            key: `signature-edit-platform-${h.props.signatureId}`,
                             onChange: (value) => SignatureRowMsg.ChangedPlatform({ value }),
-                            options: platformOptions,
+                            onClose: () => SignatureRowMsg.ClosedSelect({ field: "platform" }),
+                            onOpen: () => SignatureRowMsg.OpenedSelect({ field: "platform" }),
+                            open: model.openSelect === "platform",
+                            placeholder: tr.t("Signatures.choosePlatform"),
+                            size: "sm",
                             value: model.editPlatform ?? "",
                           }),
                         model.editScope === "channel" &&
@@ -540,10 +559,16 @@ const SignatureCardRow = Html.component({
                             ? h.p
                                 .class("self-center text-xs text-muted-foreground")
                                 .children(tr.t("Signatures.noChannels"))
-                            : uiNativeSelect(h, {
+                            : uiSelect(h, {
                                 ariaLabel: tr.t("Signatures.channel"),
+                                items: channelOptions,
+                                key: `signature-edit-channel-${h.props.signatureId}`,
                                 onChange: (value) => SignatureRowMsg.ChangedChannelId({ value }),
-                                options: channelOptions,
+                                onClose: () => SignatureRowMsg.ClosedSelect({ field: "channel" }),
+                                onOpen: () => SignatureRowMsg.OpenedSelect({ field: "channel" }),
+                                open: model.openSelect === "channel",
+                                placeholder: tr.t("Signatures.chooseChannel"),
+                                size: "sm",
                                 value: model.editChannelId,
                               })),
                       ),
@@ -638,7 +663,9 @@ const SignaturesMsg = UiSchema.TaggedEnum({
   ChangedText: { value: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedSelect: { field: SignatureSelectFieldSchema },
   Failed: { error: PublishingUI.CreateSignature.error },
+  OpenedSelect: { field: SignatureSelectFieldSchema },
   Submitted: {},
   Succeeded: {},
 });
@@ -650,6 +677,7 @@ export const SignaturesSettingsPage = Html.component({
     failure: Schema.NullOr(PublishingUI.CreateSignature.error),
     isDefault: Schema.Boolean,
     name: Schema.String,
+    openSelect: Schema.NullOr(SignatureSelectFieldSchema),
     pendingId: Schema.NullOr(Schema.String),
     platform: Schema.NullOr(PlatformName),
     scope: ScopeKindSchema,
@@ -671,12 +699,14 @@ export const SignaturesSettingsPage = Html.component({
       query: PublishingUI.Shelf,
     },
   },
+  restore: (model) => ({ ...model, openSelect: null, submitting: false }),
 }).make({
   init: () => ({
     channelId: emptySignatureDraft.channelId,
     failure: null,
     isDefault: emptySignatureDraft.isDefault,
     name: emptySignatureDraft.name,
+    openSelect: null,
     pendingId: null,
     platform: null,
     scope: emptySignatureDraft.scope,
@@ -709,15 +739,17 @@ export const SignaturesSettingsPage = Html.component({
         ),
       );
     },
-    ChangedChannelId: ($, { value }) => $.evolve({ channelId: value, failure: null }),
+    ChangedChannelId: ($, { value }) =>
+      $.evolve({ channelId: value, failure: null, openSelect: null }),
     ChangedIsDefault: ($, { checked }) => $.evolve({ failure: null, isDefault: checked }),
     ChangedName: ($, { value }) => $.evolve({ failure: null, name: value }),
     ChangedPlatform: ($, { value }) =>
       $.evolve({
         failure: null,
+        openSelect: null,
         platform: Option.getOrNull(platformOf(value)),
       }),
-    ChangedScope: ($, { scope }) => $.evolve({ failure: null, scope }),
+    ChangedScope: ($, { scope }) => $.evolve({ failure: null, openSelect: null, scope }),
     ChangedText: ($, { value }) => $.evolve({ failure: null, text: value }),
     ClickedRetryCommand: ($, { commandId }) => {
       if ($.model.pendingId === null) {
@@ -751,7 +783,10 @@ export const SignaturesSettingsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    ClosedSelect: ($, { field }) =>
+      $.model.openSelect === field ? $.evolve({ openSelect: null }) : $.model,
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
+    OpenedSelect: ($, { field }) => $.evolve({ openSelect: field }),
     Submitted: ($) => {
       if (
         $.model.submitting ||
@@ -774,6 +809,7 @@ export const SignaturesSettingsPage = Html.component({
         failure: null,
         isDefault: emptySignatureDraft.isDefault,
         name: emptySignatureDraft.name,
+        openSelect: null,
         pendingId: null,
         platform: null,
         scope: emptySignatureDraft.scope,
@@ -797,20 +833,14 @@ export const SignaturesSettingsPage = Html.component({
       label: tr.t("Signatures.scopeOption", { scope }),
       value: scope,
     }));
-    const platformOptions = [
-      { label: tr.t("Signatures.choosePlatform"), value: "" },
-      ...PlatformName.literals.map((platform) => ({
-        label: tr.t("ChannelsPage.platform", { platform }),
-        value: platform,
-      })),
-    ];
-    const channelOptions = [
-      { label: tr.t("Signatures.chooseChannel"), value: "" },
-      ...channels.map((channel) => ({
-        label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
-        value: channel.id,
-      })),
-    ];
+    const platformOptions = PlatformName.literals.map((platform) => ({
+      label: tr.t("ChannelsPage.platform", { platform }),
+      value: platform,
+    }));
+    const channelOptions = channels.map((channel) => ({
+      label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
+      value: channel.id,
+    }));
 
     return uiSettingsPage(
       h,
@@ -878,13 +908,19 @@ export const SignaturesSettingsPage = Html.component({
                       .attr("for", "signature-scope")
                       .class(labelClasses)
                       .children(tr.t("Signatures.scope")),
-                    uiNativeSelect(h, {
+                    uiSelect(h, {
+                      ariaLabel: tr.t("Signatures.scope"),
                       id: "signature-scope",
+                      items: scopeOptions,
+                      key: "signature-create-scope",
                       onChange: (value) =>
                         SignaturesMsg.ChangedScope({
                           scope: Option.getOrElse(decodeScopeKind(value), () => model.scope),
                         }),
-                      options: scopeOptions,
+                      onClose: () => SignaturesMsg.ClosedSelect({ field: "scope" }),
+                      onOpen: () => SignaturesMsg.OpenedSelect({ field: "scope" }),
+                      open: model.openSelect === "scope",
+                      size: "sm",
                       value: model.scope,
                     }),
                   ),
@@ -894,10 +930,17 @@ export const SignaturesSettingsPage = Html.component({
                         .attr("for", "signature-platform")
                         .class(labelClasses)
                         .children(tr.t("Signatures.platform")),
-                      uiNativeSelect(h, {
+                      uiSelect(h, {
+                        ariaLabel: tr.t("Signatures.platform"),
                         id: "signature-platform",
+                        items: platformOptions,
+                        key: "signature-create-platform",
                         onChange: (value) => SignaturesMsg.ChangedPlatform({ value }),
-                        options: platformOptions,
+                        onClose: () => SignaturesMsg.ClosedSelect({ field: "platform" }),
+                        onOpen: () => SignaturesMsg.OpenedSelect({ field: "platform" }),
+                        open: model.openSelect === "platform",
+                        placeholder: tr.t("Signatures.choosePlatform"),
+                        size: "sm",
                         value: model.platform ?? "",
                       }),
                     ),
@@ -911,10 +954,17 @@ export const SignaturesSettingsPage = Html.component({
                         ? h.p
                             .class("text-xs text-muted-foreground")
                             .children(tr.t("Signatures.noChannels"))
-                        : uiNativeSelect(h, {
+                        : uiSelect(h, {
+                            ariaLabel: tr.t("Signatures.channel"),
                             id: "signature-channel",
+                            items: channelOptions,
+                            key: "signature-create-channel",
                             onChange: (value) => SignaturesMsg.ChangedChannelId({ value }),
-                            options: channelOptions,
+                            onClose: () => SignaturesMsg.ClosedSelect({ field: "channel" }),
+                            onOpen: () => SignaturesMsg.OpenedSelect({ field: "channel" }),
+                            open: model.openSelect === "channel",
+                            placeholder: tr.t("Signatures.chooseChannel"),
+                            size: "sm",
                             value: model.channelId,
                           }),
                     ),

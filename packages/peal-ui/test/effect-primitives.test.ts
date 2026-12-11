@@ -457,6 +457,54 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const PlaceholderSelectDemo = Html.component({
+    message: SelectMsg,
+    model: Schema.Struct({ open: Schema.Boolean, value: Schema.String }),
+    name: "PlaceholderSelectDemo",
+    props: Schema.Struct({ initialValue: Schema.String }),
+  }).make({
+    init: ($) => ({ open: false, value: $.props.initialValue }),
+    update: {
+      Change: ($, { value }) => $.evolve({ open: false, value }),
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      uiSelect(h, {
+        ariaLabel: "Platform",
+        items: [
+          { label: "Bluesky", value: "bluesky" },
+          { label: "Mastodon", value: "mastodon" },
+        ],
+        key: "placeholder-select",
+        onChange: (value) => SelectMsg.Change({ value }),
+        onClose: () => SelectMsg.Close(),
+        onOpen: () => SelectMsg.Open(),
+        open: model.open,
+        placeholder: "Choose a platform",
+        value: model.value,
+      }),
+  });
+
+  it.effect(
+    "uiSelect renders placeholder when value is empty and selected option label when value is set",
+    () =>
+      Effect.gen(function* () {
+        const empty = yield* HtmlPlay.make(PlaceholderSelectDemo, { initialValue: "" });
+        const emptyTrigger = HtmlLocator.role("combobox", { name: "Platform" });
+
+        yield* empty.expect(emptyTrigger).toHaveText("Choose a platform");
+        yield* empty.click(emptyTrigger);
+        yield* empty.click(HtmlLocator.role("option", { name: "Bluesky" }));
+        yield* empty.expect(emptyTrigger).toHaveText("Bluesky");
+
+        const filled = yield* HtmlPlay.make(PlaceholderSelectDemo, { initialValue: "bluesky" });
+        const filledTrigger = HtmlLocator.role("combobox", { name: "Platform" });
+
+        yield* filled.expect(filledTrigger).toHaveText("Bluesky");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const ComboMsg = UiSchema.TaggedEnum({
     Change: { value: Schema.NullOr(Schema.String) },
     Close: {},
@@ -1038,6 +1086,34 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       yield* play
         .expect(Locator.attr("data-slot", "toast"))
         .toHaveAttribute("data-ending-style", "");
+    }).pipe(
+      Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
+      Effect.scoped,
+    ),
+  );
+
+  it.effect("withToasts accepts a localized regionLabel for the toast region", () =>
+    Effect.gen(function* () {
+      const CustomToastDemo = Html.component({
+        message: ToastMsg,
+        model: Schema.Struct({}),
+        name: "CustomToastDemo",
+      }).make({
+        init: () => ({}),
+        update: {
+          Fail: ($) => $.model,
+          Trigger: ($) => $.model,
+        },
+        view: (h) =>
+          withToasts(h, h.div.children("Body"), {
+            closeLabel: "Fermer la notification",
+            regionLabel: "Alertes (F6)",
+          }),
+      });
+
+      const play = yield* HtmlPlay.make(CustomToastDemo, {});
+
+      yield* play.expect(HtmlLocator.role("region", { name: "Alertes (F6)" })).toExist();
     }).pipe(
       Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
       Effect.scoped,

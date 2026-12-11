@@ -130,17 +130,17 @@ export const BlogsPage = Html.component({
       }),
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
-          h.div.class(column).children(
-            AsyncResult.isFailure(h.queries.roster)
-              ? readFailureAlert(h, failure, {
+          AsyncResult.isFailure(h.queries.roster)
+            ? h.div.class(column).children(
+                readFailureAlert(h, failure, {
                   fallbackKey: "Articles.blogs.loadFailed",
                   locale: h.props.locale,
                   onRetry: BlogsMsg.ClickedRetry(),
                   tr,
                   workspaceId: ws,
-                })
-              : uiSkeleton(h, "h-24 w-full"),
-          ),
+                }),
+              )
+            : h.div.attr("aria-busy", "true").class(column).children(uiSkeleton(h, "h-24 w-full")),
         onSome: (snapshot) => {
           const sites = Option.match(snapshot.state, {
             onNone: () => [],
@@ -529,17 +529,20 @@ export const BlogChannelPage = Html.component({
       }),
       Option.match(AsyncResult.value(h.queries.articles), {
         onNone: () =>
-          h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-            AsyncResult.isFailure(h.queries.articles)
-              ? readFailureAlert(h, failure, {
+          AsyncResult.isFailure(h.queries.articles)
+            ? h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
+                readFailureAlert(h, failure, {
                   fallbackKey: "Articles.list.loadFailed",
                   locale: h.props.locale,
                   onRetry: BlogChannelMsg.ClickedRetry(),
                   tr,
                   workspaceId: h.props.workspaceId,
-                })
-              : uiSkeleton(h, "h-24 w-full"),
-          ),
+                }),
+              )
+            : h.div
+                .attr("aria-busy", "true")
+                .class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6")
+                .children(uiSkeleton(h, "h-24 w-full")),
         onSome: (page) => {
           const matched = page.items.filter((article) => {
             const status = article.status.toLowerCase();

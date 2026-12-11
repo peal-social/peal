@@ -28,7 +28,6 @@ import {
   uiInput,
   uiLinkButton,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -554,12 +553,14 @@ const AssistantConnectMsg = UiSchema.TaggedEnum({
   ChangedApiKey: { value: Schema.Redacted(Schema.String) },
   ChangedProvider: { provider: ProviderId },
   ChangedSandbox: { sandbox: Schema.Boolean },
+  ClosedProvider: {},
   KeySealed: {
     address: Schema.NullOr(Schema.String),
     keyGeneration: Schema.Int,
     provider: ProviderId,
   },
   KeySealFailed: { message: Schema.String },
+  OpenedProvider: {},
   SubmittedConnect: {},
 });
 
@@ -581,12 +582,16 @@ const AssistantSettingsMsg = UiSchema.TaggedEnum({
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClickedSuggestedModel: { modelName: Schema.String },
+  ClosedModelProvider: {},
+  ClosedModelUse: {},
   Failed: { error: AssistantError },
   KeySealed: {
     address: Schema.NullOr(Schema.String),
     keyGeneration: Schema.Int,
     provider: ProviderId,
   },
+  OpenedModelProvider: {},
+  OpenedModelUse: {},
   SubmittedChooseModel: {},
   Succeeded: { toastTitle: Schema.String },
 });
@@ -667,6 +672,7 @@ const AssistantConnectForm = Html.component({
     address: Schema.String,
     apiKey: Schema.Redacted(Schema.String),
     provider: ProviderId,
+    providerOpen: Schema.Boolean,
     sealError: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
   }),
@@ -678,6 +684,7 @@ const AssistantConnectForm = Html.component({
     locale: LocaleSchema,
     workspaceId: Schema.String,
   }),
+  restore: false,
 }).make({
   init: ({ props }) => {
     const saved = props.connected.find((one) => one.provider === props.initialProvider) ?? null;
@@ -687,6 +694,7 @@ const AssistantConnectForm = Html.component({
       address: draft.baseUrl,
       apiKey: Redacted.make(draft.apiKey),
       provider: draft.provider,
+      providerOpen: false,
       sealError: null,
       submitting: false,
     };
@@ -712,6 +720,7 @@ const AssistantConnectForm = Html.component({
         address: next.baseUrl,
         apiKey: Redacted.make(""),
         provider: next.provider,
+        providerOpen: false,
         sealError: null,
       });
     },
@@ -727,13 +736,16 @@ const AssistantConnectForm = Html.component({
 
       return $.evolve({ address: next.baseUrl, sealError: null });
     },
+    ClosedProvider: ($) => $.evolve({ providerOpen: false }),
     KeySealed: ($, { address, keyGeneration, provider }) =>
       $.evolve({
         apiKey: Redacted.make(""),
+        providerOpen: false,
         sealError: null,
         submitting: false,
       }).emit(AssistantConnectEvents.KeySealed({ address, keyGeneration, provider })),
     KeySealFailed: ($, { message }) => $.evolve({ sealError: message, submitting: false }),
+    OpenedProvider: ($) => $.evolve({ providerOpen: true }),
     SubmittedConnect: ($) => {
       if ($.model.submitting || $.props.busy) {
         return $.model;
@@ -823,13 +835,19 @@ const AssistantConnectForm = Html.component({
                     .attr("for", "assistant-provider")
                     .class(labelClasses)
                     .children(tr.t("Assistant.providers.provider")),
-                  uiNativeSelect(h, {
+                  uiSelect(h, {
+                    ariaLabel: tr.t("Assistant.providers.provider"),
                     id: "assistant-provider",
+                    items: providerOptions,
+                    key: "assistant-connect-provider",
                     onChange: (value) =>
                       AssistantConnectMsg.ChangedProvider({
                         provider: Option.getOrElse(decodeProviderId(value), () => providerOrder[0]),
                       }),
-                    options: providerOptions,
+                    onClose: () => AssistantConnectMsg.ClosedProvider(),
+                    onOpen: () => AssistantConnectMsg.OpenedProvider(),
+                    open: model.providerOpen,
+                    size: "sm",
                     value: model.provider,
                   }),
                 ),
@@ -927,7 +945,9 @@ export const AssistantSettingsPage = Html.component({
     formError: Schema.NullOr(Schema.String),
     modelName: Schema.String,
     modelProvider: ProviderId,
+    modelProviderOpen: Schema.Boolean,
     modelUse: Use,
+    modelUseOpen: Schema.Boolean,
     pendingAction: Schema.NullOr(PendingAssistantActionSchema),
     submitting: Schema.Boolean,
   }),
@@ -939,6 +959,12 @@ export const AssistantSettingsPage = Html.component({
       query: AssistantUI.Providers,
     },
   },
+  restore: (model) => ({
+    ...model,
+    modelProviderOpen: false,
+    modelUseOpen: false,
+    submitting: false,
+  }),
 }).make({
   init: () => ({
     connectFormRev: 0,
@@ -947,7 +973,9 @@ export const AssistantSettingsPage = Html.component({
     formError: null,
     modelName: "",
     modelProvider: providerOrder[0],
+    modelProviderOpen: false,
     modelUse: capabilityOrder[0] ?? ("text" as const),
+    modelUseOpen: false,
     pendingAction: null,
     submitting: false,
   }),
@@ -955,8 +983,20 @@ export const AssistantSettingsPage = Html.component({
     ChangedModelName: ($, { value }) =>
       $.evolve({ failure: null, formError: null, modelName: value }),
     ChangedModelProvider: ($, { provider }) =>
-      $.evolve({ failure: null, formError: null, modelProvider: provider }),
-    ChangedModelUse: ($, { use }) => $.evolve({ failure: null, formError: null, modelUse: use }),
+      $.evolve({
+        failure: null,
+        formError: null,
+        modelProvider: provider,
+        modelProviderOpen: false,
+      }),
+    ChangedModelUse: ($, { use }) =>
+      $.evolve({
+        failure: null,
+        formError: null,
+        modelProviderOpen: false,
+        modelUse: use,
+        modelUseOpen: false,
+      }),
     ClickedClearModel: ($, { use }) => {
       if ($.model.submitting) {
         return $.model;
@@ -1126,6 +1166,8 @@ export const AssistantSettingsPage = Html.component({
       $.run(retryProvidersCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     ClickedSuggestedModel: ($, { modelName }) =>
       $.evolve({ failure: null, formError: null, modelName }),
+    ClosedModelProvider: ($) => $.evolve({ modelProviderOpen: false }),
+    ClosedModelUse: ($) => $.evolve({ modelUseOpen: false }),
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
     KeySealed: ($, { address, keyGeneration, provider }) => {
       const tr = createTranslator($.props.locale);
@@ -1156,6 +1198,8 @@ export const AssistantSettingsPage = Html.component({
         ),
       );
     },
+    OpenedModelProvider: ($) => $.evolve({ modelProviderOpen: true, modelUseOpen: false }),
+    OpenedModelUse: ($) => $.evolve({ modelProviderOpen: false, modelUseOpen: true }),
     SubmittedChooseModel: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -1407,13 +1451,19 @@ export const AssistantSettingsPage = Html.component({
                             .attr("for", "assistant-model-use")
                             .class(labelClasses)
                             .children(tr.t("Assistant.models.title")),
-                          uiNativeSelect(h, {
+                          uiSelect(h, {
+                            ariaLabel: tr.t("Assistant.models.title"),
                             id: "assistant-model-use",
+                            items: useOptions,
+                            key: "assistant-model-use",
                             onChange: (value) =>
                               AssistantSettingsMsg.ChangedModelUse({
                                 use: Option.getOrElse(decodeUse(value), () => "text" as const),
                               }),
-                            options: useOptions,
+                            onClose: () => AssistantSettingsMsg.ClosedModelUse(),
+                            onOpen: () => AssistantSettingsMsg.OpenedModelUse(),
+                            open: model.modelUseOpen,
+                            size: "sm",
                             value: model.modelUse,
                           }),
                         ),
@@ -1422,9 +1472,15 @@ export const AssistantSettingsPage = Html.component({
                             .attr("for", "assistant-model-provider")
                             .class(labelClasses)
                             .children(tr.t("Assistant.providers.provider")),
-                          uiNativeSelect(h, {
+                          uiSelect(h, {
+                            ariaLabel: tr.t("Assistant.providers.provider"),
                             disabled: offering.length === 0,
                             id: "assistant-model-provider",
+                            items: (offering.length > 0 ? offering : connectedIds).map((id) => ({
+                              label: providerDisplayName(tr, id),
+                              value: id,
+                            })),
+                            key: "assistant-model-provider",
                             onChange: (value) =>
                               AssistantSettingsMsg.ChangedModelProvider({
                                 provider: Option.getOrElse(
@@ -1432,10 +1488,10 @@ export const AssistantSettingsPage = Html.component({
                                   () => offering[0] ?? providerOrder[0],
                                 ),
                               }),
-                            options: (offering.length > 0 ? offering : connectedIds).map((id) => ({
-                              label: providerDisplayName(tr, id),
-                              value: id,
-                            })),
+                            onClose: () => AssistantSettingsMsg.ClosedModelProvider(),
+                            onOpen: () => AssistantSettingsMsg.OpenedModelProvider(),
+                            open: model.modelProviderOpen,
+                            size: "sm",
                             value: activeProvider,
                           }),
                         ),

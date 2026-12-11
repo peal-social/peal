@@ -3875,7 +3875,7 @@
     "search": "Search"
   },
   "Toasts": {
-    "region": "Notifications",
+    "region": "Notifications (F6)",
     "close": "Close the notification",
     "undo": "Undo",
     "pending": "Working on it…"
@@ -5721,6 +5721,7 @@
       "comment": "First comment"
     },
     "analytics": "Analytics",
+    "connect": "Connect",
     "unpublish": "Unpublish"
   },
   "Articles": {

@@ -1123,4 +1123,58 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );
+
+  it.effect("StaffLegalPage picks subject kind via uiSelect and submits workspace subject", () =>
+    Effect.gen(function* () {
+      const subjects: Array<unknown> = [];
+
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        fixedSuffix,
+        noopToast,
+        LegalStaffUI.Requests.toLayer(
+          Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] })),
+        ),
+        LegalStaffUI.Standing.toLayer(
+          Effect.succeed(() => Effect.succeed({ staffId: "user_officer_synthetic" })),
+        ),
+        LegalStaffUI.AnswerRequest.toLayer(
+          Effect.succeed((args) => {
+            subjects.push(args.input.subject);
+
+            return Effect.succeed({
+              commandId: "cmd-legal-select-01",
+              commits: [],
+              receipt: { stream: "legal", version: 1 },
+              reply: {
+                answeredAt: DateTime.makeUnsafe("2026-12-03T12:00:00Z"),
+                readableUntil: DateTime.makeUnsafe("2026-12-04T12:00:00Z"),
+              },
+            });
+          }),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(StaffLegalPage, { locale: "en" });
+
+        const kindTrigger = HtmlLocator.role("combobox", { name: "Subject kind" });
+        yield* play.expect(kindTrigger).toHaveText(/Email/u);
+        yield* play.click(kindTrigger);
+        yield* play.click(HtmlLocator.role("option", { name: "Workspace ID" }));
+        yield* play.expect(kindTrigger).toHaveText(/Workspace ID/u);
+
+        yield* play.type(HtmlLocator.label("Authority"), "Paris Tribunal");
+        yield* play.type(HtmlLocator.label("Reference"), "REQ-2026-42");
+        yield* play.type(HtmlLocator.label("Legal basis"), "Art. 60-1 CPP");
+        yield* play.type(HtmlLocator.label("Identifier"), "ws_1f7abae8d4fc420e99c99744895f3b10");
+        yield* play.click(HtmlLocator.role("button", { name: "Record & answer request" }));
+
+        expect(subjects).toEqual([
+          { workspaceId: WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10") },
+        ]);
+      }).pipe(Effect.provide(layers));
+    }).pipe(Effect.scoped),
+  );
 });

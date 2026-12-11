@@ -16,6 +16,7 @@ import {
 import { partnerKeyPermissions, PartnerScope } from "peal-domain-access/Partner/Scope";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -23,7 +24,6 @@ import {
   uiButton,
   uiInput,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -457,9 +457,11 @@ const PartnerKeyCreateMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
   ClickedCopySecret: {},
   ClickedDismissSecret: {},
+  ClosedExpiry: {},
   CopyFinished: { copied: Schema.Boolean },
   CreateFailed: { errorKey: Schema.String },
   Created: { secret: Schema.Redacted(Schema.String) },
+  OpenedExpiry: {},
   Submitted: {},
   ToggledPermission: { permission: Schema.String },
   ToggledScope: { scope: PartnerScope },
@@ -552,6 +554,7 @@ const PartnerKeyCreateForm = Html.component({
   model: Schema.Struct({
     createErrorKey: Schema.NullOr(Schema.String),
     expiryDays: ExpiryChoiceSchema,
+    expiryOpen: Schema.Boolean,
     issuedSecret: Schema.String.pipe(Schema.Redacted, Schema.NullOr),
     name: Schema.String,
     permissions: Schema.Array(Schema.String),
@@ -560,10 +563,12 @@ const PartnerKeyCreateForm = Html.component({
   }),
   name: "PartnerKeyCreateForm",
   props: Schema.Struct({ locale: LocaleSchema, workspaceId: Schema.String }),
+  restore: false,
 }).make({
   init: () => ({
     createErrorKey: null,
     expiryDays: "never" as const,
+    expiryOpen: false,
     issuedSecret: null,
     name: "",
     permissions: [...defaultPartnerPermissions],
@@ -571,7 +576,8 @@ const PartnerKeyCreateForm = Html.component({
     submitting: false,
   }),
   update: {
-    ChangedExpiry: ($, { value }) => $.evolve({ createErrorKey: null, expiryDays: value }),
+    ChangedExpiry: ($, { value }) =>
+      $.evolve({ createErrorKey: null, expiryDays: value, expiryOpen: false }),
     ChangedName: ($, { value }) => $.evolve({ createErrorKey: null, name: value }),
     ClickedCopySecret: ($) =>
       $.model.issuedSecret === null
@@ -582,6 +588,7 @@ const PartnerKeyCreateForm = Html.component({
               .pipe(Command.map((copied) => PartnerKeyCreateMsg.CopyFinished({ copied }))),
           ),
     ClickedDismissSecret: ($) => $.evolve({ issuedSecret: null }),
+    ClosedExpiry: ($) => $.evolve({ expiryOpen: false }),
     CopyFinished: ($, { copied }) => {
       const tr = createTranslator($.props.locale);
 
@@ -596,10 +603,15 @@ const PartnerKeyCreateForm = Html.component({
       );
     },
     Created: ($, { secret }) =>
-      $.evolve({ createErrorKey: null, issuedSecret: secret, name: "", submitting: false }).emit(
-        PartnerKeyCreateEvents.Created(),
-      ),
+      $.evolve({
+        createErrorKey: null,
+        expiryOpen: false,
+        issuedSecret: secret,
+        name: "",
+        submitting: false,
+      }).emit(PartnerKeyCreateEvents.Created()),
     CreateFailed: ($, { errorKey }) => $.evolve({ createErrorKey: errorKey, submitting: false }),
+    OpenedExpiry: ($) => $.evolve({ expiryOpen: true }),
     Submitted: ($) =>
       $.model.submitting ||
       $.model.name.trim() === "" ||
@@ -705,11 +717,17 @@ const PartnerKeyCreateForm = Html.component({
                     .attr("for", "partner-key-expiry")
                     .class(labelClasses)
                     .children(tr.t("WorkspaceSettings.apiKeys.expiry")),
-                  uiNativeSelect(h, {
+                  uiSelect(h, {
+                    ariaLabel: tr.t("WorkspaceSettings.apiKeys.expiry"),
                     id: "partner-key-expiry",
+                    items: expiryOptions,
+                    key: "partner-key-expiry",
                     onChange: (value) =>
                       PartnerKeyCreateMsg.ChangedExpiry({ value: expiryChoiceOf(value) }),
-                    options: expiryOptions,
+                    onClose: () => PartnerKeyCreateMsg.ClosedExpiry(),
+                    onOpen: () => PartnerKeyCreateMsg.OpenedExpiry(),
+                    open: model.expiryOpen,
+                    size: "sm",
                     value: model.expiryDays,
                   }),
                 ),
@@ -852,9 +870,11 @@ const PartnerOAuthAppsMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
   ChangedPlatform: { value: Schema.String },
   ClickedRemove: { id: Schema.String },
+  ClosedPlatform: {},
   Created: { item: OAuthAppItemSchema },
   Failed: { errorKey: Schema.String },
   Loaded: { items: Schema.Array(OAuthAppItemSchema) },
+  OpenedPlatform: {},
   Removed: { id: Schema.String },
   Submitted: {},
 });
@@ -991,10 +1011,12 @@ const PartnerOAuthAppsSection = Html.component({
     loaded: Schema.Boolean,
     name: Schema.String,
     platform: Schema.String,
+    platformOpen: Schema.Boolean,
     submitting: Schema.Boolean,
   }),
   name: "PartnerOAuthAppsSection",
   props: Schema.Struct({ locale: LocaleSchema, workspaceId: Schema.String }),
+  restore: false,
 }).make({
   init: ($) =>
     $.set({
@@ -1005,19 +1027,22 @@ const PartnerOAuthAppsSection = Html.component({
       loaded: false,
       name: "",
       platform: "instagram",
+      platformOpen: false,
       submitting: false,
     }).run(loadOAuthAppsCmd.make({ workspaceId: $.props.workspaceId })),
   update: {
     ChangedClientId: ($, { value }) => $.evolve({ clientId: value, errorKey: null }),
     ChangedClientSecret: ($, { value }) => $.evolve({ clientSecret: value, errorKey: null }),
     ChangedName: ($, { value }) => $.evolve({ errorKey: null, name: value }),
-    ChangedPlatform: ($, { value }) => $.evolve({ errorKey: null, platform: value }),
+    ChangedPlatform: ($, { value }) =>
+      $.evolve({ errorKey: null, platform: value, platformOpen: false }),
     ClickedRemove: ($, { id }) =>
       $.model.submitting
         ? $.model
         : $.evolve({ errorKey: null, submitting: true }).run(
             removeOAuthAppCmd.make({ id, workspaceId: $.props.workspaceId }),
           ),
+    ClosedPlatform: ($) => $.evolve({ platformOpen: false }),
     Created: ($, { item }) => {
       const tr = createTranslator($.props.locale);
 
@@ -1027,6 +1052,7 @@ const PartnerOAuthAppsSection = Html.component({
         errorKey: null,
         items: [item, ...$.model.items],
         name: "",
+        platformOpen: false,
         submitting: false,
       }).run(
         ShowToastCommand.make({
@@ -1038,6 +1064,7 @@ const PartnerOAuthAppsSection = Html.component({
     },
     Failed: ($, { errorKey }) => $.evolve({ errorKey, submitting: false }),
     Loaded: ($, { items }) => $.evolve({ items: [...items], loaded: true }),
+    OpenedPlatform: ($) => $.evolve({ platformOpen: true }),
     Removed: ($, { id }) => {
       const tr = createTranslator($.props.locale);
 
@@ -1099,10 +1126,16 @@ const PartnerOAuthAppsSection = Html.component({
                     .attr("for", "partner-oauth-platform")
                     .class(labelClasses)
                     .children(tr.t("WorkspaceSettings.partner.oauthAppPlatform")),
-                  uiNativeSelect(h, {
+                  uiSelect(h, {
+                    ariaLabel: tr.t("WorkspaceSettings.partner.oauthAppPlatform"),
                     id: "partner-oauth-platform",
+                    items: byoPlatformChoices,
+                    key: "partner-oauth-platform",
                     onChange: (value) => PartnerOAuthAppsMsg.ChangedPlatform({ value }),
-                    options: byoPlatformChoices,
+                    onClose: () => PartnerOAuthAppsMsg.ClosedPlatform(),
+                    onOpen: () => PartnerOAuthAppsMsg.OpenedPlatform(),
+                    open: model.platformOpen,
+                    size: "sm",
                     value: model.platform,
                   }),
                 ),

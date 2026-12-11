@@ -1131,7 +1131,7 @@ export const NotificationsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               )
-            : h.div.class("p-4").children(uiSkeleton(h, "h-24 w-full")),
+            : h.div.attr("aria-busy", "true").class("p-4").children(uiSkeleton(h, "h-24 w-full")),
         onSome: (page) => {
           const filtered =
             model.filter === "unread" ? page.items.filter((n) => !n.read) : page.items;
@@ -1156,13 +1156,7 @@ export const NotificationsPage = Html.component({
               timestamp: formatNoticeTime(n.issuedAt),
               title: formatNoticeTitle(n.kind, n.workspaceId),
               tone: n.read ? "neutral" : "brand",
-              trailing: !n.read
-                ? h.span
-                    .class(
-                      "inline-flex h-5 shrink-0 items-center rounded-full bg-brand-tint px-2 text-xs font-medium text-brand-text",
-                    )
-                    .children(tr.t("Notices.page.unread"))
-                : undefined,
+              trailing: !n.read ? uiBadge(h, tr.t("Notices.page.unread"), "brand") : undefined,
             });
           const groupedRows =
             model.filter === "all" && unreadItems.length > 0 && readItems.length > 0
@@ -1188,7 +1182,7 @@ export const NotificationsPage = Html.component({
                 ]
               : items.map(renderNoticeRow);
 
-          return h.div.class("flex flex-col gap-3").children(
+          return h.div.class("flex min-h-0 flex-1 flex-col gap-3").children(
             AsyncResult.isFailure(h.queries.list) &&
               h.div.class("p-4 pb-0").children(
                 readFailureAlert(h, readFailure, {
@@ -1199,17 +1193,21 @@ export const NotificationsPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 }),
               ),
-            items.length === 0
-              ? h.div.class("p-6").children(
-                  uiEmptyState(h, {
-                    illustration: emptyNotificationsIllustration(h),
+            page.items.length === 0
+              ? uiEmptyState(h, {
+                  illustration: emptyNotificationsIllustration(h),
+                  title: tr.t("Notices.page.empty"),
+                  variant: "page",
+                })
+              : items.length === 0
+                ? uiEmptyState(h, {
                     title: tr.t("Notices.page.empty"),
+                    variant: "list",
+                  })
+                : uiDataList(h, {
+                    ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
+                    children: groupedRows,
                   }),
-                )
-              : uiDataList(h, {
-                  ariaLabel: tr.t("WorkspaceShell.pages.notifications"),
-                  children: groupedRows,
-                }),
             page.more._tag === "Available" &&
               h.div.class("flex justify-center pb-4").children(
                 uiButton(h, {

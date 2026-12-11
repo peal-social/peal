@@ -1363,6 +1363,7 @@ export const MediaPage = Html.component({
           AsyncResult.isFailure(h.queries.assets)
             ? null
             : h.div
+                .attr("aria-busy", "true")
                 .class("grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3")
                 .children(
                   uiSkeleton(h, "h-44 w-full"),

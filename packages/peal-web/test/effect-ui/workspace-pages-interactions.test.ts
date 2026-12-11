@@ -317,10 +317,42 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           workspaceId: wsId,
         });
 
+        yield* play
+          .expect(HtmlLocator.role("list", { name: tr.t("WorkspaceShell.pages.platforms") }))
+          .toExist();
+        yield* play.expect(Locator.attr("data-slot", "data-row")).toExist();
+        yield* play.expect(Locator.attr("aria-busy", "true")).toHaveCount(0);
+
+        const connectMastodon = HtmlLocator.role("link", {
+          name: tr.t("ChannelsPage.catalogue.connect", { platform: "Mastodon" }),
+        });
+        yield* play.expect(connectMastodon).toHaveText(tr.t("Platforms.connect"));
+
         const search = HtmlLocator.placeholder(tr.t("Platforms.searchPlaceholder"));
         yield* play.type(search, "mastodon");
         yield* play.expect(Locator.text("Mastodon")).toExist();
         yield* play.expect(Locator.text("Bluesky")).toBeAbsent();
+      }).pipe(Effect.provide(layers));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("PlatformsPage sets aria-busy while the platform roster loads", () =>
+    Effect.gen(function* () {
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        SocialAccountsUI.Roster.toLayer(Effect.succeed(() => Stream.never)),
+      );
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(PlatformsPage, {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        yield* play
+          .expect(Locator.attr("data-slot", "platforms-skeleton"))
+          .toHaveAttribute("aria-busy", "true");
       }).pipe(Effect.provide(layers));
     }).pipe(Effect.scoped),
   );
@@ -879,9 +911,10 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
             workspace: "Maple Studio",
           });
 
-          // Both unread and read notices appear under "All".
+          // Both unread and read notices appear under "All", with uiBadge on the unread row.
           yield* play.expect(Locator.text(commentsTitle)).toExist();
           yield* play.expect(Locator.text(messagesTitle)).toExist();
+          yield* play.expect(Locator.attr("data-slot", "badge")).toExist();
 
           // Filtering to "Unread" hides the already-read notice.
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Notices.page.unread") }));
@@ -895,6 +928,117 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
 
           expect(markAllIds).toEqual([undefined, "cmd-mark-all-77"]);
         }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "NotificationsPage renders variant='page' when empty, variant='list' when filtered empty, and aria-busy while loading",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const baseLayers = Layer.mergeAll(
+          TestHost.layer(),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          AccessUI.Workspaces.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                workspaces: [
+                  {
+                    name: "Maple Studio",
+                    role: "owner" as const,
+                    slug: Slug.make("maple-studio"),
+                    twoStepRequired: false,
+                    workspaceId: wsId,
+                  },
+                ],
+              }),
+            ),
+          ),
+          NotificationsUI.MarkRead.toLayer(Effect.succeed(unexpected)),
+          NotificationsUI.MarkAllRead.toLayer(Effect.succeed(unexpected)),
+        );
+
+        // 1. Completely empty page -> variant="page" empty state (with illustration).
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(NotificationsPage, {
+            locale: "en",
+            userId,
+            workspaceId: wsId,
+          });
+
+          yield* play
+            .expect(Locator.attr("data-slot", "empty-state"))
+            .toHaveAttribute("data-variant", "page");
+          yield* play.expect(Locator.attr("data-slot", "empty-state-illustration")).toExist();
+        }).pipe(
+          Effect.provide([
+            baseLayers,
+            Query.layer(),
+            NotificationsUI.List.toLayer(
+              Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] })),
+            ),
+          ]),
+        );
+
+        // 2. Has read notifications, filtered to Unread -> variant="list" text-only empty state.
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(NotificationsPage, {
+            locale: "en",
+            userId,
+            workspaceId: wsId,
+          });
+
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Notices.page.unread") }));
+          yield* play
+            .expect(Locator.attr("data-slot", "empty-state"))
+            .toHaveAttribute("data-variant", "list");
+          yield* play.expect(Locator.attr("data-slot", "empty-state-illustration")).toBeAbsent();
+        }).pipe(
+          Effect.provide([
+            baseLayers,
+            Query.layer(),
+            NotificationsUI.List.toLayer(
+              Effect.succeed(() =>
+                Effect.succeed({
+                  cursor: null,
+                  entries: [
+                    {
+                      issuedAt: DateTime.makeUnsafe("2026-12-07T09:00:00Z"),
+                      kind: {
+                        _tag: "MessagesReceived" as const,
+                        conversationId: "conv_synthetic_1",
+                        count: 1,
+                        socialAccountId: mastoAccountId,
+                      },
+                      noticeId: noticeReadId,
+                      read: true,
+                      workspaceId: wsId,
+                    },
+                  ],
+                }),
+              ),
+            ),
+          ]),
+        );
+
+        // 3. Initial loading state marks the skeleton container aria-busy="true".
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(NotificationsPage, {
+            locale: "en",
+            userId,
+            workspaceId: wsId,
+          });
+
+          yield* play.expect(Locator.attr("aria-busy", "true")).toExist();
+        }).pipe(
+          Effect.provide([
+            baseLayers,
+            Query.layer(),
+            NotificationsUI.List.toLayer(Effect.succeed(() => Effect.never)),
+          ]),
+        );
       }).pipe(Effect.scoped),
   );
 });
