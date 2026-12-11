@@ -1443,6 +1443,7 @@
       "title": "Connect a channel",
       "description": "Choose the platform of the account this workspace posts to.",
       "features": "Features",
+      "section": "{category, select, social {Social networks} chat {Chats} other {Websites}}",
       "search": "Search platforms",
       "searchPlaceholder": "Search platforms…",
       "types": "Types",
@@ -1450,7 +1451,8 @@
       "connected": "{count, plural, one {# connected} other {# connected}}",
       "connect": "Connect {platform}",
       "noMatchTitle": "No matching platforms",
-      "noMatchHint": "Try another name, or clear the filters.",
+      "noMatchHint": "Try another name.",
+      "clearSearch": "Clear search",
       "unknown": "This server does not connect that platform."
     }
   },

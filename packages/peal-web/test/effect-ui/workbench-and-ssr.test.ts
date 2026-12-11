@@ -218,7 +218,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           yield* catalog
             .expect(
               HtmlLocator.role("region", {
-                name: en.t("ChannelsPage.list.category", { category }),
+                name: en.t("ChannelsPage.catalogue.section", { category }),
               }),
             )
             .toExist();

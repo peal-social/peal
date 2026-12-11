@@ -1,9 +1,9 @@
 import { Option, Schema } from "effect";
-import type { Html } from "effect/ui/html";
+import { Html } from "effect/ui/html";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
 import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import { uiEmptyState, uiSearchField } from "peal-ui/effect/primitives";
+import { uiButton, uiEmptyState, uiSearchField } from "peal-ui/effect/primitives";
 import {
   uiCatalogCard,
   uiCatalogPage,
@@ -80,33 +80,49 @@ export interface CatalogSection {
   readonly platforms: readonly ChannelPlatform[];
 }
 
+// Lower case without accents, so "reseau" finds "Réseau social".
+const foldedOf = (text: string): string =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 /**
  * The catalogue's sections for a search: each category in its order with
- * the platforms whose name (in either spelling) or id holds the search,
- * leaving out a category with none.
+ * the platforms whose name (in either spelling), id or kind of channel
+ * holds the search, accents and case aside, leaving out a category with
+ * none.
  */
 export const catalogSectionsOf = (tr: Translator, query: string): readonly CatalogSection[] => {
-  const q = query.trim().toLowerCase();
-  const matches = (platform: (typeof knownPlatforms)[number]): boolean =>
-    q === "" ||
-    platform.name.toLowerCase().includes(q) ||
-    platform.id.toLowerCase().includes(q) ||
-    platformNameOf(tr, platform.id).toLowerCase().includes(q);
+  const q = foldedOf(query.trim());
 
   return channelCategories.flatMap((category) => {
+    const kinds = [
+      tr.t("ChannelsPage.catalogue.section", { category }),
+      tr.t("ChannelsPage.list.category", { category }),
+    ].map(foldedOf);
     const platforms = knownPlatforms
-      .filter((platform) => categoryOf(platform.id) === category && matches(platform))
+      .filter(
+        (platform) =>
+          categoryOf(platform.id) === category &&
+          (q === "" ||
+            kinds.some((kind) => kind.includes(q)) ||
+            [platform.name, platform.id, platformNameOf(tr, platform.id)].some((text) =>
+              foldedOf(text).includes(q),
+            )),
+      )
       .map((platform) => platform.id);
 
     return platforms.length === 0 ? [] : [{ category, platforms }];
   });
 };
 
+/** The catalogue's search input, which takes focus back after Clear search. */
+export const CatalogSearchInput = Html.ref("CatalogSearchInput", "input");
+
 /**
  * The Connect a channel catalogue (`/:ws/channels/new`; DESIGN.md, Catalogue
  * pages): its title, the search field, and one section per kind of channel
  * with a card per platform, each a link to the platform's Connect page. A
- * search that matches nothing shows a list empty state.
+ * search that matches nothing shows a list empty state in the page's live
+ * region, with Clear search.
  */
 export const catalogView = <Msg>(
   h: Html.H<Msg>,
@@ -114,6 +130,8 @@ export const catalogView = <Msg>(
     readonly locale: "en" | "fr";
     readonly query: string;
     readonly onQuery: (value: string) => Msg;
+    /** Clear search: empties the search and gives it focus back (`CatalogSearchInput`). */
+    readonly onClear: Msg;
     readonly workspaceId: string;
   },
 ) => {
@@ -129,43 +147,45 @@ export const catalogView = <Msg>(
         name: "new-channel-search",
         onUpdate: options.onQuery,
         placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
+        ref: CatalogSearchInput,
         size: "catalog",
         value: options.query,
       }),
+      ...(sections.length === 0
+        ? {
+            status: uiEmptyState(h, {
+              action: uiButton(h, { onPress: options.onClear, variant: "ghost" }).children(
+                tr.t("ChannelsPage.catalogue.clearSearch"),
+              ),
+              description: tr.t("ChannelsPage.catalogue.noMatchHint"),
+              headingLevel: 3,
+              title: tr.t("ChannelsPage.catalogue.noMatchTitle"),
+              variant: "list",
+            }),
+          }
+        : {}),
       title: tr.t("ChannelsPage.catalogue.title"),
     },
-    ...(sections.length === 0
-      ? [
-          uiEmptyState(h, {
-            description: tr.t("ChannelsPage.catalogue.noMatchHint"),
-            headingLevel: 3,
-            title: tr.t("ChannelsPage.catalogue.noMatchTitle"),
-            variant: "list",
-          }),
-        ]
-      : sections.map(({ category, platforms }) =>
-          uiCatalogSection(
-            h,
-            {
-              id: `catalog-section-${category}`,
-              title: tr.t("ChannelsPage.list.category", { category }),
-            },
-            ...platforms.map((platform) => {
-              const name = platformNameOf(tr, platform);
+    ...sections.map(({ category, platforms }) =>
+      uiCatalogSection(
+        h,
+        {
+          id: `catalog-section-${category}`,
+          title: tr.t("ChannelsPage.catalogue.section", { category }),
+        },
+        ...platforms.map((platform) => {
+          const name = platformNameOf(tr, platform);
 
-              return uiCatalogCard(h, {
-                ariaLabel: tr.t("ChannelsPage.catalogue.connect", { platform: name }),
-                description: featureSentenceOf(tr, options.locale, platform),
-                href: localizePath(
-                  `/${options.workspaceId}/channels/new/${platform}`,
-                  options.locale,
-                ),
-                icon: platformMark(h, platform, "size-5 shrink-0"),
-                key: platform,
-                name,
-              });
-            }),
-          ),
-        )),
+          return uiCatalogCard(h, {
+            ariaLabel: tr.t("ChannelsPage.catalogue.connect", { platform: name }),
+            description: featureSentenceOf(tr, options.locale, platform),
+            href: localizePath(`/${options.workspaceId}/channels/new/${platform}`, options.locale),
+            icon: platformMark(h, platform, "size-5 shrink-0"),
+            key: platform,
+            name,
+          });
+        }),
+      ),
+    ),
   );
 };

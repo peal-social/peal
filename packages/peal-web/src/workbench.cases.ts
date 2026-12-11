@@ -1,7 +1,7 @@
 import { DateTime, Effect, Layer, Schema } from "effect";
 import { Command, Router, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
 import {
@@ -165,7 +165,7 @@ import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
 import type { Channel } from "#channels/accounts.ts";
 import { channelListView, channelRowView } from "#channels/channel-row.ts";
-import { catalogView } from "#channels/connect-view.ts";
+import { CatalogSearchInput, catalogView } from "#channels/connect-view.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -4077,6 +4077,7 @@ export const ChannelsWorkbenchCases = Case.make(ChannelsWorkbench, {
 
 const ConnectWbMsg = UiSchema.TaggedEnum({
   ChangedQuery: { value: Schema.String },
+  ClearedQuery: {},
   ChangedServer: { value: Schema.String },
   Connected: {},
 });
@@ -4119,6 +4120,10 @@ export const ConnectWorkbench = Html.component({
   update: {
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
     ChangedServer: ($, { value }) => $.evolve({ server: value }),
+    ClearedQuery: ($) =>
+      $.evolve({ query: "" }).run(
+        HtmlCommand.focus(CatalogSearchInput, (found) => found).pipe(Command.asNoop),
+      ),
     Connected: ($) => $.model,
   },
   view: (h, model) => {
@@ -4139,6 +4144,7 @@ export const ConnectWorkbench = Html.component({
     const page = isCatalog
       ? catalogView(h, {
           locale,
+          onClear: ConnectWbMsg.ClearedQuery(),
           onQuery: (value) => ConnectWbMsg.ChangedQuery({ value }),
           query: model.query,
           workspaceId,
@@ -4195,7 +4201,7 @@ export const ConnectWorkbench = Html.component({
                   .class("text-ui font-medium text-foreground")
                   .children(
                     isCatalog
-                      ? tr.t("ChannelsPage.list.newChannel")
+                      ? tr.t("ChannelsPage.catalogue.title")
                       : state === "unknown"
                         ? tr.t("WorkspaceShell.pages.channelPlatform")
                         : tr.t("ChannelsPage.platform", { platform: platformOf[state] }),

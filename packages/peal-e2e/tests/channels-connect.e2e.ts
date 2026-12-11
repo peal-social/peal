@@ -99,9 +99,14 @@ const measuredPass = async (browser: Browser, pass: Pass) => {
 
   // The column is 640px, centred in the panel.
   expect(now.column.width, at).toBe(640);
-  expect(Math.round(now.column.left - now.panel.left), at).toBe(
-    Math.round(now.panel.width - now.column.width) / 2
-  );
+  expect(
+    Math.abs(
+      now.column.left -
+        now.panel.left -
+        (now.panel.width - now.column.width) / 2
+    ),
+    at
+  ).toBeLessThanOrEqual(1);
   expect(now.searchHeight, at).toBe(44);
   expect(now.title.fontSize, at).toBe("24.6px");
   expect(now.title.fontWeight, at).toBe("500");
@@ -158,6 +163,13 @@ describe("connecting a channel", { serial: true }, () => {
     await browser.setViewport({ height: 900, width: 1440 });
     await app.open(`/${workspaceId}/channels/new`);
     await expect(screen.getByRole("link", "Connect Mastodon")).toBeVisible();
+    // The header's h1 and the page's h2 give the page one name.
+    await expect(
+      screen.getByRole("heading", "Connect a channel", { level: 1 })
+    ).toBeVisible();
+    await expect(
+      screen.getByRole("heading", "Connect a channel", { level: 2 })
+    ).toBeVisible();
 
     await measuredPasses(browser, [
       { colorScheme: "light", width: 1440 },
@@ -202,13 +214,19 @@ describe("connecting a channel", { serial: true }, () => {
     await search.fill("masto");
     await expect(screen.getByRole("link", "Connect Mastodon")).toBeVisible();
     await expect(screen.getByRole("link", "Connect Bluesky")).toBeHidden();
-    await expect(screen.getByRole("heading", "Chat")).toBeHidden();
+    await expect(screen.getByRole("heading", "Chats")).toBeHidden();
 
     await search.fill("zzz-nothing");
     await expect(
-      screen.getByRole("heading", "No matching platforms")
+      screen.getByRole("status").getByRole("heading", "No matching platforms")
     ).toBeVisible();
     await expect(screen.getByRole("link", "Connect Mastodon")).toBeHidden();
+
+    // Clear search brings the cards back and focus to the search.
+    await screen.getByRole("button", "Clear search").tap();
+    await expect(screen.getByRole("link", "Connect Mastodon")).toBeVisible();
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
   });
 
   test("a card opens the platform's page, named in the breadcrumb, with its 48px tile", async ({
@@ -236,16 +254,24 @@ describe("connecting a channel", { serial: true }, () => {
     expect(tile).toBe(48);
   });
 
-  test("reconnecting a channel opens its platform's page", async ({
+  test("reconnecting a channel through its platform's page keeps one row for it", async ({
     app,
     browser,
     screen,
   }) => {
+    // The fake platform's secret sign-in answers the identifier as the
+    // account's id and "@identifier" as its handle: signing in again with
+    // "connect-one" reaches the seeded account.
+    const identifier = "connect-one";
+    const handle = `@${identifier}`;
+
     const channelId = await seedChannel(
       browser,
       app.baseUrl,
       workspaceId,
-      "@connect-one@social.example"
+      handle,
+      "mastodon",
+      identifier
     );
 
     await app.open(
@@ -255,7 +281,22 @@ describe("connecting a channel", { serial: true }, () => {
       screen.getByRole("heading", "Mastodon", { level: 2 })
     ).toBeVisible();
     await expect(screen.getByText("Features")).toBeVisible();
+
+    await screen.getByLabel("Handle (optional)").fill(identifier);
+    // Synthetic: the run's fake platform takes any secret.
+    await screen.getByLabel("Secret").fill("synthetic-reconnect-secret");
+    await screen.getByRole("button", "Connect Mastodon").tap();
+
+    await expect(browser).toHaveURL(`${app.baseUrl}/${workspaceId}/channels`);
+
+    const rows = screen
+      .getByRole("list", "Connected accounts")
+      .getByRole("listitem");
+
+    await expect(rows).toHaveCount(1);
+    await expect(rows.nth(0).getByText(handle)).toBeVisible();
   });
+
   test("Mastodon's form connects a channel and opens the channels list", async ({
     app,
     browser,

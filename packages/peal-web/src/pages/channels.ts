@@ -62,6 +62,7 @@ import {
 } from "#channels/channel-row.ts";
 import { ConnectableSchema, connectWithSecret, fetchConnectables } from "#channels/connect-api.ts";
 import {
+  CatalogSearchInput,
   catalogView,
   connectPlatformOf,
   featureSentenceOf,
@@ -1122,6 +1123,7 @@ const NewChannelSecretMsg = UiSchema.TaggedEnum({
 const NewChannelMsg = UiSchema.TaggedEnum({
   ChangedQuery: { value: Schema.String },
   ChangedServer: { value: Schema.String },
+  ClearedQuery: {},
   ClickedOAuthConnect: { login: Schema.NullOr(Schema.String) },
   ConnectablesFailed: { message: Schema.String },
   ConnectablesLoaded: { connectables: Schema.Array(ConnectableSchema) },
@@ -1491,45 +1493,53 @@ export const platformPageView = <Msg, R = never>(
       ? connectButton(logins[0] ?? null, false, false)
       : undefined;
 
-  const oauthForm =
+  const several = logins.length > 1;
+  const oauthGroup =
     hasForm &&
-    h.form
-      .attr("data-slot", "connect-form")
-      .on("submit", () => options.onConnect(logins[0] ?? null), { preventDefault: true })
-      .children(
-        uiSettingsCard(
+    uiSettingsCard(
+      h,
+      needsServer &&
+        uiSettingsRow(
           h,
-          needsServer &&
-            uiSettingsRow(
-              h,
-              { htmlFor: "connect-instance", label: tr.t("ChannelsPage.instance") },
-              uiInput(h, {
-                className: "w-full @lg:w-64",
-                id: "connect-instance",
-                onUpdate: options.onServer,
-                placeholder: "mastodon.social",
-                type: "text",
-                value: options.server,
-              }),
-            ),
-          ...(logins.length > 1
-            ? logins.map((login) => {
-                const description = loginCardDescription(tr, platform, login);
-
-                return h.div.key(login).children(
-                  uiSettingsRow(
-                    h,
-                    {
-                      label: tr.t("ChannelsPage.platformVia", { connection: login, platform }),
-                      ...(description === null ? {} : { description }),
-                    },
-                    connectButton(login, true, false),
-                  ),
-                );
-              })
-            : [connectFormFooter(h, connectButton(logins[0] ?? null, false, true))]),
+          { htmlFor: "connect-instance", label: tr.t("ChannelsPage.instance") },
+          uiInput(h, {
+            className: "w-full @lg:w-64",
+            id: "connect-instance",
+            onUpdate: options.onServer,
+            placeholder: "mastodon.social",
+            type: "text",
+            value: options.server,
+          }),
         ),
-      );
+      ...(several
+        ? logins.map((login) => {
+            const description = loginCardDescription(tr, platform, login);
+
+            return h.div.key(login).children(
+              uiSettingsRow(
+                h,
+                {
+                  label: tr.t("ChannelsPage.platformVia", { connection: login, platform }),
+                  ...(description === null ? {} : { description }),
+                },
+                connectButton(login, true, false),
+              ),
+            );
+          })
+        : [connectFormFooter(h, connectButton(logins[0] ?? null, false, true))]),
+    );
+
+  // With one sign-in the group is a form, so Enter in the server's field
+  // connects; with several, each row's button says which, and Enter does
+  // nothing rather than guess.
+  const oauthForm =
+    oauthGroup !== false &&
+    (several
+      ? h.div.attr("data-slot", "connect-form").children(oauthGroup)
+      : h.form
+          .attr("data-slot", "connect-form")
+          .on("submit", () => options.onConnect(logins[0] ?? null), { preventDefault: true })
+          .children(oauthGroup));
 
   return uiCatalogItemPage(
     h,
@@ -1586,6 +1596,10 @@ export const NewChannelPage = Html.component({
     }).run(loadConnectablesCmd.make({ locale: $.props.locale })),
   update: {
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ClearedQuery: ($) =>
+      $.evolve({ query: "" }).run(
+        HtmlCommand.focus(CatalogSearchInput, (found) => found).pipe(Command.asNoop),
+      ),
     ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
     ClickedOAuthConnect: ($, { login }) => {
       if ($.model.connectingLogin !== null || $.props.platform === null) {
@@ -1624,6 +1638,7 @@ export const NewChannelPage = Html.component({
     if (h.props.platform === null) {
       return catalogView(h, {
         locale: h.props.locale,
+        onClear: NewChannelMsg.ClearedQuery(),
         onQuery: (value) => NewChannelMsg.ChangedQuery({ value }),
         query: model.query,
         workspaceId: h.props.workspaceId,

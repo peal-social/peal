@@ -12,16 +12,21 @@ import type { Html } from "effect/ui/html";
  * on a `22px` line, `--ink-muted`) `4px` under it, the search field
  * `31px` below that, then the sections, the first `48px` under the search,
  * each next one `64px` under the last card of the one before.
+ *
+ * Under the search, a polite live region (`role="status"`) is always there
+ * and holds `status` when it is given: a search that matches nothing puts
+ * its empty state there, so it is said once when it appears, not on every
+ * keystroke that keeps it.
  */
-export const uiCatalogPage = <Msg, RS = never, RC = never, RA = never>(
+export const uiCatalogPage = <Msg, RS = never, RC = never, RT = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
     readonly description: string;
     /** The search field (`uiSearchField` at size `catalog`). */
     readonly search: View.Input<Msg, RS>;
-    /** Above everything, such as a read failure's alert. */
-    readonly alert?: View.Input<Msg, RA>;
+    /** What the live region under the search says, such as a search's miss. */
+    readonly status?: View.Input<Msg, RT>;
   },
   ...content: readonly View.Input<Msg, RC>[]
 ) =>
@@ -36,7 +41,6 @@ export const uiCatalogPage = <Msg, RS = never, RC = never, RA = never>(
             .attr("data-slot", "catalog-page-column")
             .class("flex w-full max-w-(--catalog-column-width) min-w-0 flex-col")
             .children(
-              options.alert !== undefined && h.div.class("mb-3").children(options.alert),
               h.header
                 .attr("data-slot", "catalog-page-header")
                 .class("flex min-w-0 flex-col gap-1")
@@ -52,6 +56,9 @@ export const uiCatalogPage = <Msg, RS = never, RC = never, RA = never>(
                 .attr("data-slot", "catalog-page-search")
                 .class("mt-7.75")
                 .children(options.search),
+              h.div
+                .attrs({ "data-slot": "catalog-page-status", role: "status" })
+                .children(options.status),
               h.div
                 .attr("data-slot", "catalog-page-sections")
                 .class("mt-12 flex min-w-0 flex-col gap-16")

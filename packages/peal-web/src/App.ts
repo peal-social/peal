@@ -1324,6 +1324,8 @@ export const WorkspaceArea = Html.component({
             key: `channels-new-${wsId}`,
             props: { locale, platform: null, reconnectAccountId: null, workspaceId: wsId },
           }),
+          // The header's h1 says what the page's h2 says.
+          { title: tr.t("ChannelsPage.catalogue.title") },
         );
       }
 

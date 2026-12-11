@@ -41,6 +41,13 @@ describe(catalogSectionsOf, () => {
     ]);
   });
 
+  it("finds a kind of channel's platforms by its name, accents and case aside", () => {
+    const sections = catalogSectionsOf(fr, "  RESEAUX ");
+
+    expect(sections.map(({ category }) => category)).toStrictEqual(["social"]);
+    expect(catalogSectionsOf(en, "CHÂTS").map(({ category }) => category)).toStrictEqual(["chat"]);
+  });
+
   it("answers no section for a search that matches nothing", () => {
     expect(catalogSectionsOf(fr, "zzz-nothing")).toStrictEqual([]);
   });
@@ -76,12 +83,17 @@ describe(featureSentenceOf, () => {
   });
 
   it("is the one label alone for a platform with one feature", () => {
-    const [only] = featuresOf("devto");
+    const single = knownPlatforms.find(({ id }) => featuresOf(id).length === 1);
 
-    expect(featuresOf("devto")).toHaveLength(1);
-    expect(featureSentenceOf(en, "en", "devto")).toBe(
-      en.t("ChannelsPage.list.feature", { feature: only ?? "articles" }),
-    );
+    expect(single).toBeDefined();
+
+    if (single !== undefined) {
+      const [only] = featuresOf(single.id);
+
+      expect(featureSentenceOf(en, "en", single.id)).toBe(
+        en.t("ChannelsPage.list.feature", { feature: only ?? "posts" }),
+      );
+    }
   });
 });
 

@@ -403,7 +403,7 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           yield* cataloguePlay
             .expect(
               HtmlLocator.role("heading", {
-                name: tr.t("ChannelsPage.list.category", { category: "chat" }),
+                name: tr.t("ChannelsPage.catalogue.section", { category: "chat" }),
               }),
             )
             .toExist();
@@ -425,7 +425,7 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           yield* cataloguePlay
             .expect(
               HtmlLocator.role("heading", {
-                name: tr.t("ChannelsPage.list.category", { category: "chat" }),
+                name: tr.t("ChannelsPage.catalogue.section", { category: "chat" }),
               }),
             )
             .toBeAbsent();
@@ -443,6 +443,22 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
               HtmlLocator.role("heading", { name: tr.t("ChannelsPage.catalogue.noMatchTitle") }),
             )
             .toExist();
+          yield* emptyPlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toBeAbsent();
+          // The miss is said in the page's polite live region.
+          yield* emptyPlay
+            .expect(HtmlLocator.role("status"))
+            .toHaveText(new RegExp(tr.t("ChannelsPage.catalogue.noMatchTitle"), "u"));
+          // Clear search brings every card back.
+          yield* emptyPlay.click(
+            HtmlLocator.role("button", { name: tr.t("ChannelsPage.catalogue.clearSearch") }),
+          );
+          yield* emptyPlay.expect(HtmlLocator.role("link", { name: "Connect Mastodon" })).toExist();
+          yield* emptyPlay.expect(HtmlLocator.role("status")).toHaveText("");
+          // Accents and case aside, a kind of channel finds its platforms.
+          yield* emptyPlay.type(search, "CHÂTS");
+          yield* emptyPlay.expect(HtmlLocator.role("link", { name: "Connect Slack" })).toExist();
           yield* emptyPlay
             .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
             .toBeAbsent();

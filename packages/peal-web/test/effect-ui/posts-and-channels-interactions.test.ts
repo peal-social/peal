@@ -824,7 +824,17 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             "social.example",
           )
           .click(connect)
-          .expectHas(StartChannelConnectCommand)
+          // Reconnect mode: the sign-in carries the account to reconnect and the server.
+          .expectHas(
+            StartChannelConnectCommand.make({
+              locale: "en",
+              login: null,
+              platform: "mastodon",
+              reconnectAccountId: reconnectId,
+              server: "social.example",
+              workspaceId: wsId,
+            }),
+          )
           .resolve(StartChannelConnectCommand, { _tag: "ConnectFailed", message: "" } as never);
 
         const missing = yield* HtmlScene.make(NewChannelPage, {

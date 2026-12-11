@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import type { ByteSize } from "effect";
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import {
   Avatar,
@@ -409,6 +409,8 @@ const uiSearchField = <Msg>(
     readonly disabled?: boolean;
     readonly size?: "default" | "large" | "catalog";
     readonly className?: string;
+    /** The input, for moving focus to it (after clearing the search). */
+    readonly ref?: Renderer.Ref<HTMLInputElement>;
   },
 ) => {
   const large = options.size === "large" || options.size === "catalog";
@@ -443,6 +445,10 @@ const uiSearchField = <Msg>(
 
   if (options.maxLength !== undefined) {
     input = input.attr("maxlength", String(options.maxLength));
+  }
+
+  if (options.ref !== undefined) {
+    input = input.ref(options.ref);
   }
 
   return h.div
