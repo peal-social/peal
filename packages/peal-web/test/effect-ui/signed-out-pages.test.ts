@@ -195,17 +195,13 @@ describe("signed-out pages", () => {
       yield* play.expect(password).toHaveAttribute("aria-invalid", "true");
       yield* play.expect(password).toBeFocused();
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          Query.layer(),
-          openSignInSettings,
-          AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
-          AuthSignUpCommand.toLayer(
-            Effect.succeed(() => Effect.fail(refusal("PASSWORD_TOO_SHORT"))),
-          ),
-        ),
-      ),
+      Effect.provide([
+        TestHost.layer(),
+        Query.layer(),
+        openSignInSettings,
+        AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
+        AuthSignUpCommand.toLayer(Effect.succeed(() => Effect.fail(refusal("PASSWORD_TOO_SHORT")))),
+      ]),
     ),
   );
 
@@ -227,14 +223,12 @@ describe("signed-out pages", () => {
         .expect(HtmlLocator.role("link", { name: tr.t("ForgotPasswordPage.back") }))
         .toHaveAttribute("href", "/login");
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          Query.layer(),
-          openSignInSettings,
-          AuthRequestPasswordResetCommand.toLayer(Effect.succeed(() => Effect.void)),
-        ),
-      ),
+      Effect.provide([
+        TestHost.layer(),
+        Query.layer(),
+        openSignInSettings,
+        AuthRequestPasswordResetCommand.toLayer(Effect.succeed(() => Effect.void)),
+      ]),
     ),
   );
 
@@ -252,13 +246,11 @@ describe("signed-out pages", () => {
         .expect(HtmlLocator.role("link", { name: tr.t("ResetPasswordPage.requestAgain") }))
         .toHaveAttribute("href", "/forgot-password");
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
-          AuthResetPasswordCommand.toLayer(Effect.succeed(unexpected)),
-        ),
-      ),
+      Effect.provide([
+        TestHost.layer(),
+        ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
+        AuthResetPasswordCommand.toLayer(Effect.succeed(unexpected)),
+      ]),
     ),
   );
 
@@ -300,12 +292,10 @@ describe("signed-out pages", () => {
         .expect(HtmlLocator.role("link", { name: "Français" }))
         .toHaveAttribute("href", "/fr/device?user_code=WDJB-MJHT");
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          AuthApproveDeviceCommand.toLayer(Effect.succeed(unexpected)),
-        ),
-      ),
+      Effect.provide([
+        TestHost.layer(),
+        AuthApproveDeviceCommand.toLayer(Effect.succeed(unexpected)),
+      ]),
     ),
   );
 
@@ -321,18 +311,16 @@ describe("signed-out pages", () => {
 
       return { code, play, tr };
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          AuthApproveDeviceCommand.toLayer(
-            Effect.succeed(({ userCode }) => {
-              expect(Redacted.value(userCode)).toBe("WDJB-MJHT");
+      Effect.provide([
+        TestHost.layer(),
+        AuthApproveDeviceCommand.toLayer(
+          Effect.succeed(({ userCode }) => {
+            expect(Redacted.value(userCode)).toBe("WDJB-MJHT");
 
-              return Effect.fail(failure);
-            }),
-          ),
+            return Effect.fail(failure);
+          }),
         ),
-      ),
+      ]),
     );
 
   it.effect("shows a refused device code (400 with its code) under its field and focuses it", () =>
@@ -405,12 +393,10 @@ describe("signed-out pages", () => {
 
       return { play, tr };
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          AuthAcceptInvitationCommand.toLayer(Effect.succeed(() => Effect.fail(failure))),
-        ),
-      ),
+      Effect.provide([
+        TestHost.layer(),
+        AuthAcceptInvitationCommand.toLayer(Effect.succeed(() => Effect.fail(failure))),
+      ]),
     );
 
   it.effect("says why an invitation was refused: the plan's room, or a failure", () =>
@@ -482,15 +468,13 @@ describe("signed-out pages", () => {
         .toHaveAttribute("href", "/forgot-password");
       yield* play.expect(HtmlLocator.label(tr.t("Auth.newPassword"))).toBeAbsent();
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
-          AuthResetPasswordCommand.toLayer(
-            Effect.succeed(() => Effect.fail(refusal("INVALID_TOKEN"))),
-          ),
+      Effect.provide([
+        TestHost.layer(),
+        ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
+        AuthResetPasswordCommand.toLayer(
+          Effect.succeed(() => Effect.fail(refusal("INVALID_TOKEN"))),
         ),
-      ),
+      ]),
     ),
   );
 
@@ -509,13 +493,11 @@ describe("signed-out pages", () => {
 
       return { play, tr };
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestHost.layer(),
-          Router.memory({ routes: AppRoute, url: "/confirm-email" }),
-          AuthConfirmEmailCommand.toLayer(Effect.succeed(() => Effect.succeed(result))),
-        ),
-      ),
+      Effect.provide([
+        TestHost.layer(),
+        Router.memory({ routes: AppRoute, url: "/confirm-email" }),
+        AuthConfirmEmailCommand.toLayer(Effect.succeed(() => Effect.succeed(result))),
+      ]),
     );
 
   it.effect("says a confirmation link no longer works, with no button to press again", () =>
@@ -583,11 +565,21 @@ describe("signed-out pages", () => {
       const trFr = createTranslator("fr");
 
       const plays = [
-        ...(yield* Effect.forEach(Object.values(LoginWorkbenchCases), HtmlPlay.fromCase)),
-        ...(yield* Effect.forEach(Object.values(SignupWorkbenchCases), HtmlPlay.fromCase)),
-        ...(yield* Effect.forEach(Object.values(ForgotPasswordWorkbenchCases), HtmlPlay.fromCase)),
-        ...(yield* Effect.forEach(Object.values(InvitationWorkbenchCases), HtmlPlay.fromCase)),
-        ...(yield* Effect.forEach(Object.values(DeviceWorkbenchCases), HtmlPlay.fromCase)),
+        ...(yield* Effect.forEach(Object.values(LoginWorkbenchCases), HtmlPlay.fromCase, {
+          concurrency: 1,
+        })),
+        ...(yield* Effect.forEach(Object.values(SignupWorkbenchCases), HtmlPlay.fromCase, {
+          concurrency: 1,
+        })),
+        ...(yield* Effect.forEach(Object.values(ForgotPasswordWorkbenchCases), HtmlPlay.fromCase, {
+          concurrency: 1,
+        })),
+        ...(yield* Effect.forEach(Object.values(InvitationWorkbenchCases), HtmlPlay.fromCase, {
+          concurrency: 1,
+        })),
+        ...(yield* Effect.forEach(Object.values(DeviceWorkbenchCases), HtmlPlay.fromCase, {
+          concurrency: 1,
+        })),
       ];
 
       for (const play of plays) {
