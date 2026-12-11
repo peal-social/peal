@@ -1,20 +1,22 @@
-import { createHash } from "node:crypto";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
+import * as Hashes from "../Hashes.ts";
 import { serverStages } from "./Settings.ts";
 
 /** The swarm services a reader looks for by name: the Api and the cluster's runners. */
 export type NamedService = "api" | "runner";
 
 /** `label` as a lowercase DNS label of at most 63 characters, ending in a hash of the whole when shortened. */
-const dnsLabel = (label: string): string => {
+const dnsLabel = (label: string): Effect.Effect<string> => {
   const clean = label
     .toLowerCase()
     .replaceAll(/[^a-z0-9-]+/gu, "-")
     .replaceAll(/^-+|-+$/gu, "");
-  if (clean.length <= 63) return clean;
-  const hash = createHash("sha256").update(clean).digest("hex").slice(0, 8);
-  return `${clean.slice(0, 54).replace(/-+$/u, "")}-${hash}`;
+  if (clean.length <= 63) return Effect.succeed(clean);
+  return Effect.map(
+    Hashes.sha256Hex(clean),
+    (hex) => `${clean.slice(0, 54).replace(/-+$/u, "")}-${hex.slice(0, 8)}`,
+  );
 };
 
 /**
@@ -30,7 +32,7 @@ export const serviceNameOf = (service: NamedService) =>
   Effect.gen(function* () {
     const stack = yield* Stack;
     const base = `${stack.name}-peal-${service}`;
-    return dnsLabel(
+    return yield* dnsLabel(
       (serverStages as ReadonlyArray<string>).includes(stack.stage)
         ? base
         : `${base}-${stack.stage}`,

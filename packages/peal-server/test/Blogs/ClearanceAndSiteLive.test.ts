@@ -297,7 +297,7 @@ describe("Blogs ClearanceLive per-attempt hold isolation (C-07)", () => {
         yield* Deferred.await(req2Entered);
         yield* Deferred.succeed(allowReq1Commit, undefined);
 
-        const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)]);
+        const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)], { concurrency: 1 });
         assert.strictEqual(r1._tag, "Success");
         assert.strictEqual(r2._tag, "Failure");
         // Req 1's committed hold on `assetId` MUST survive Req 2's rollback!

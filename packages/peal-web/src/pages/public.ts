@@ -109,7 +109,7 @@ export const CreateWorkspaceComponent = Html.component({
     pendingSlug: Schema.NullOr(Schema.String),
     pendingWorkspaceId: Schema.NullOr(Schema.String),
     slug: Schema.String,
-    slugRetries: Schema.Number,
+    slugRetries: Schema.Finite,
     submitting: Schema.Boolean,
     validationError: Schema.NullOr(Schema.String),
   }),

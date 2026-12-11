@@ -37,7 +37,9 @@ const dayMillis = 24 * 60 * 60_000;
 /** Shifts a UTC calendar day by `by` days. */
 export const shiftDay = (day: CalendarDay, by: number): CalendarDay =>
   CalendarDay.make(
-    new Date(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis).toISOString().slice(0, 10),
+    DateTime.formatIsoDateUtc(
+      DateTime.makeUnsafe(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis),
+    ),
   );
 
 /** Every UTC calendar day from `from` to `to`, both included. */
@@ -155,7 +157,7 @@ const PostsCursorPayload = Schema.Struct({
     "engagementRate",
   ]),
   order: Schema.Literals(["asc", "desc"]),
-  v: Schema.NullOr(Schema.Number),
+  v: Schema.NullOr(Schema.Finite),
   t: Schema.String,
 });
 type PostsCursorPayload = typeof PostsCursorPayload.Type;

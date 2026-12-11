@@ -1,5 +1,5 @@
-import { randomBytes } from "node:crypto";
 import * as Stream from "effect/Stream";
+import { randomHex } from "./PlatformCrypto.ts";
 import type { Upload } from "./PlatformHttp.ts";
 
 // A `multipart/form-data` body written whole, for the uploads an SDK does
@@ -29,7 +29,7 @@ const quoted = (value: string) => value.replaceAll(/["\\\r\n]/gu, "_");
 
 /** The body and its content type, the boundary drawn at random. */
 export const multipart = (fields: ReadonlyArray<TextPart>, files: ReadonlyArray<FilePart>) => {
-  const boundary = `peal-${randomBytes(12).toString("hex")}`;
+  const boundary = `peal-${randomHex(12)}`;
   const chunks: Array<Uint8Array> = [];
   for (const field of fields) {
     chunks.push(

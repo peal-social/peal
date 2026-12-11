@@ -55,7 +55,7 @@ export interface Filter {
 }
 
 /** Where a page ends, newest first: the last article's time, then its id. */
-const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ createdAt: Schema.Finite, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

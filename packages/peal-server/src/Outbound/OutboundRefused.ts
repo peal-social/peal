@@ -1,4 +1,4 @@
-import * as Data from "effect/Data";
+import * as Schema from "effect/Schema";
 
 /**
  * Why Peal does not send a request to an address someone chose:
@@ -13,10 +13,13 @@ import * as Data from "effect/Data";
  * It names the host only, never the whole address, whose path or query
  * may hold a secret.
  */
-export class OutboundRefused extends Data.TaggedError("OutboundRefused")<{
-  readonly host: string;
-  readonly reason: "notHttps" | "notPublic" | "ownServer" | "unknownHost" | "lookupFailed";
-}> {
+export class OutboundRefused extends Schema.TaggedError<
+  OutboundRefused,
+  { readonly brand: unique symbol }
+>()("OutboundRefused", {
+  host: Schema.String,
+  reason: Schema.Literals(["notHttps", "notPublic", "ownServer", "unknownHost", "lookupFailed"]),
+}) {
   override get message(): string {
     return `Peal does not send requests to ${this.host} (${this.reason})`;
   }

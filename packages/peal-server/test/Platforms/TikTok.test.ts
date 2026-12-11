@@ -168,7 +168,7 @@ const withTikTok = <A, E>(
         ...overrides,
       });
     return yield* body({ fake, api, http, adapter, secret, call });
-  }).pipe(Effect.provide(Layer.mergeAll(withInt64s(http.layer), Files, MemoryCallNotes)));
+  }).pipe(Effect.provide([withInt64s(http.layer), Files, MemoryCallNotes]));
 };
 
 describe("TikTok", () => {
@@ -794,7 +794,7 @@ describe("TikTok", () => {
           const resumed = yield* adapter.resume(sent);
           assert.strictEqual(resumed._tag, "Live");
           assert.lengthOf(fake.posts(), 1);
-        }).pipe(Effect.provide(Layer.mergeAll(wrappedHttp, Files, MemoryCallNotes)));
+        }).pipe(Effect.provide([wrappedHttp, Files, MemoryCallNotes]));
       }),
   );
 
@@ -882,11 +882,7 @@ describe("TikTok", () => {
           const missing = yield* renewAndSave(adapter, socialAccountId, after).pipe(Effect.flip);
           assert.strictEqual(missing._tag, "Unavailable");
           assert.strictEqual(seenTokens.length, 1);
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(http.layer, Files, MemoryCallNotes, vaultLayer, oauthAppsLayer),
-          ),
-        );
+        }).pipe(Effect.provide([http.layer, Files, MemoryCallNotes, vaultLayer, oauthAppsLayer]));
       }),
   );
 

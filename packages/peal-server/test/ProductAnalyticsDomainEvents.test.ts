@@ -307,7 +307,7 @@ describe("Domain product analytics instrumentation", () => {
         const signedUp = captured.find((e) => e["event"] === "user_signed_up");
         assert.isDefined(signedUp);
         assert.strictEqual(signedUp?.["distinct_id"], userId);
-        assert.strictEqual(signedUp?.["uuid"], deterministicEventUuid(`signup:${userId}`));
+        assert.strictEqual(signedUp?.["uuid"], yield* deterministicEventUuid(`signup:${userId}`));
 
         // Zero PII / user content anywhere across all captured PostHog payloads!
         const serialized = JSON.stringify(captured);

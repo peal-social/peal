@@ -32,7 +32,7 @@ const decodeSpec = Schema.decodeUnknownEffect(SequenceSpec);
 const parseIfMatchVersion = (
   raw: string | undefined,
 ): Effect.Effect<number | undefined, InvalidRequest> => {
-  if (raw === undefined || raw.trim() === "") return Effect.succeed(undefined);
+  if (raw === undefined || raw.trim() === "") return Effect.undefined;
   const cleaned = raw.trim().replace(/^W\//iu, "").replaceAll('"', "");
   const parsed = Number.parseInt(cleaned, 10);
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
@@ -102,10 +102,9 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
     ) =>
       automations.SequenceDetails.get(SequenceId.make(sequenceId), asCaller).pipe(
         answer({ SequenceNotFound }),
-        Effect.flatMap((state) =>
-          state === null || state._tag !== "Present"
-            ? Effect.fail(SequenceNotFound.make({ sequenceId }))
-            : Effect.succeed(state),
+        Effect.filterOrFail(
+          (state) => state !== null && state._tag === "Present",
+          () => SequenceNotFound.make({ sequenceId }),
         ),
       );
 
@@ -135,13 +134,13 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const asCaller = { headers: atSurface("api", request.headers) };
           const { activate, ...specInput } = payload;
           const spec = yield* decodeSpec(specInput).pipe(Effect.orDie);
-          const { commandId, idOf } = idempotency(
+          const { commandId, idOf } = yield* idempotency(
             workspaceId,
             "sequences.create",
             headers["idempotency-key"],
             payload,
           );
-          const sequenceId = SequenceId.make(`seq_${idOf("sequence")}`);
+          const sequenceId = SequenceId.make(`seq_${yield* idOf("sequence")}`);
           yield* automations
             .CreateSequence(
               {
@@ -183,7 +182,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const expectedVersion = yield* parseIfMatchVersion(headers["if-match"]);
           const spec = yield* decodeSpec(payload).pipe(Effect.orDie);
           const sequenceId = SequenceId.make(params.sequenceId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "sequences.update",
             headers["idempotency-key"],
@@ -220,7 +219,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const sequenceId = SequenceId.make(params.sequenceId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "sequences.delete",
             headers["idempotency-key"],
@@ -244,7 +243,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const sequenceId = SequenceId.make(params.sequenceId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "sequences.activate",
             headers["idempotency-key"],
@@ -270,7 +269,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const sequenceId = SequenceId.make(params.sequenceId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "sequences.pause",
             headers["idempotency-key"],
@@ -306,7 +305,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const now = yield* DateTime.now;
           const nextDueAt = computeNextDueAt(now, firstStep?.after ?? "0m");
           const enrollmentId = enrollmentIdOf(details.sequenceId, payload.contactId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "sequences.enroll",
             headers["idempotency-key"],
@@ -383,7 +382,7 @@ export const SequencesGroupLive = HttpApiBuilder.group(PublicApi, "sequences", (
           const asCaller = { headers: atSurface("api", request.headers) };
           const details = yield* readSequence(params.sequenceId, asCaller);
           const enrollmentId = enrollmentIdOf(details.sequenceId, params.contactId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "sequences.unenroll",
             headers["idempotency-key"],

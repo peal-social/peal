@@ -15,7 +15,7 @@ import { oldestConnectionAt } from "peal-domain-legal/Retention";
 import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { connections, holds, keys, requests } from "./schema.ts";
 
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 const toDateTime = (at: Date) => DateTime.makeUnsafe(at);
 const orNull = (at: Date | null) => (at === null ? null : toDateTime(at));
 
@@ -27,7 +27,7 @@ const decodeRequest = Schema.decodeUnknownEffect(RequestRow);
 
 /** Rows after a page's end, newest first: `(at, id) < (end.at, end.id)`. */
 const before = (at: Column, id: Column, end: PageEnd) =>
-  sql`(${at}, ${id}) < (${new Date(end.at).toISOString()}::timestamptz, ${end.id})`;
+  sql`(${at}, ${id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.at))}::timestamptz, ${end.id})`;
 
 /** The connection journal on Postgres (`legal.connections`). */
 export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
@@ -73,7 +73,7 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                 )
                 .orderBy(asc(connections.at), asc(connections.id)),
             );
-            return yield* Effect.forEach(rows, decode);
+            return yield* Effect.forEach(rows, decode, { concurrency: 1 });
           }),
         page: (userId, now, page) =>
           Effect.gen(function* () {
@@ -94,7 +94,9 @@ export const DrizzleJournal = <E, R>(url: Effect.Effect<Redacted.Redacted<string
                 .orderBy(desc(connections.at), desc(connections.id))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), decode);
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), decode, {
+              concurrency: 1,
+            });
             const last = entries.at(-1);
             return {
               entries,
@@ -148,8 +150,11 @@ export const DrizzleHoldIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 )
                 .orderBy(asc(holds.closedAt), asc(holds.userId)),
             );
-            return yield* Effect.forEach(rows, (row) =>
-              decodeHold({ ...row, closedAt: toDateTime(row.closedAt) }).pipe(Effect.orDie),
+            return yield* Effect.forEach(
+              rows,
+              (row) =>
+                decodeHold({ ...row, closedAt: toDateTime(row.closedAt) }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
           }),
       };
@@ -199,13 +204,16 @@ export const DrizzleRequestIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                 .orderBy(desc(requests.answeredAt), desc(requests.requestId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeRequest({
-                ...row,
-                answeredAt: toDateTime(row.answeredAt),
-                since: orNull(row.since),
-                until: orNull(row.until),
-              }).pipe(Effect.orDie),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              (row) =>
+                decodeRequest({
+                  ...row,
+                  answeredAt: toDateTime(row.answeredAt),
+                  since: orNull(row.since),
+                  until: orNull(row.until),
+                }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {

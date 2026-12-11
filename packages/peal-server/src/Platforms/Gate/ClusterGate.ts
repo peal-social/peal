@@ -33,7 +33,10 @@ export type GateClient = (accountId: string) => {
 
 const retries = { schedule: Schedule.exponential("100 millis", 2), times: 4 } as const;
 
-class NoTurn extends Schema.TaggedError<NoTurn>()("NoTurn", {}) {}
+class NoTurn extends Schema.TaggedError<NoTurn, { readonly brand: unique symbol }>()(
+  "NoTurn",
+  {},
+) {}
 
 export interface SerialGateService<Id extends string, ENotTaken, ELost> {
   readonly serial: <A, E, R>(
@@ -145,11 +148,8 @@ export const makeClusterGate = <Name extends string, Id extends string, ENotTake
             }),
           ),
         );
-        return joined.pipe(
-          Deferred.await,
-          Effect.flatMap((sharding) =>
-            Effect.provideService(entity.client, Sharding.Sharding, sharding),
-          ),
+        return entity.client.pipe(
+          Effect.provideServiceEffect(Sharding.Sharding, Deferred.await(joined)),
           gateOver,
           wrap,
         );

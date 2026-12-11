@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,6 +12,7 @@ import { Access, maxLifetimeHours, minLifetimeHours } from "peal-domain-publishi
 import { linkIdOf } from "peal-domain-publishing/Review/Link.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { atSurface } from "../Public/Domain.ts";
+import { randomBase64Url } from "../RandomIds.ts";
 
 // A review link's token, drawn here and nowhere else: 256 random bits,
 // answered once to the member who made the link and never kept. The
@@ -27,7 +27,7 @@ export const reviewLinkPath = "/api/review-links";
 export const tokenBytes = 32;
 
 /** A new token: 32 random bytes in base64url without padding, which an address's fragment carries as it is. */
-export const drawToken = (): string => randomBytes(tokenBytes).toString("base64url");
+export const drawToken: Effect.Effect<string> = randomBase64Url(tokenBytes);
 
 const LinkBody = Schema.Struct({
   postId: PostId,
@@ -89,7 +89,7 @@ const makeLink = Effect.gen(function* () {
   const request = yield* HttpServerRequest;
   const body = decodeBody(yield* request.text.pipe(Effect.orElseSucceed(() => "")));
   if (Option.isNone(body)) return answer(400, { _tag: "BadRequest" });
-  const token = drawToken();
+  const token = yield* drawToken;
   const linkId = linkIdOf(token);
   // Only here: `MakeLink` is on publishing's internal Api, so no member names a link by a digest they chose.
   const publishing = yield* PublishingInternalApi.Client;

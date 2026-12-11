@@ -1,4 +1,3 @@
-import * as Data from "effect/Data";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -78,9 +77,12 @@ export const Suggestion = Schema.Union([
 export type Suggestion = typeof Suggestion.Type;
 
 /** Why an answer was not offered: never the answer itself. */
-export class AnswerRejected extends Data.TaggedError("AnswerRejected")<{
-  readonly reason: "notJson" | "empty" | "tooLong" | "overLimit" | "noHashtags";
-}> {}
+export class AnswerRejected extends Schema.TaggedError<
+  AnswerRejected,
+  { readonly brand: unique symbol }
+>()("AnswerRejected", {
+  reason: Schema.Literals(["notJson", "empty", "tooLong", "overLimit", "noHashtags"]),
+}) {}
 
 /**
  * The message a writing session is sent: one JSON object, the request's id

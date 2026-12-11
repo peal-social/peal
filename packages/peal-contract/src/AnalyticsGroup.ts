@@ -55,7 +55,7 @@ export const liveInsightRequestsPerMinute = 10;
 const nullableInt = (description: string) => Schema.NullOr(Schema.Int).annotate({ description });
 
 const nullableNumber = (description: string) =>
-  Schema.NullOr(Schema.Number).annotate({ description });
+  Schema.NullOr(Schema.Finite).annotate({ description });
 
 /** An export as CSV (RFC 4180), its first line the columns. */
 export const AnalyticsCsvSchema = Schema.String.pipe(
@@ -736,7 +736,7 @@ export const AnalyticsPostingFrequencySchema = Schema.Struct({
   activeWeeks: Schema.Int.annotate({
     description: "ISO weeks in the range with at least one published post.",
   }),
-  averagePostsPerWeek: Schema.Number.annotate({
+  averagePostsPerWeek: Schema.Finite.annotate({
     description: "Mean posts published per ISO week across the requested range.",
   }),
   correlation: nullableNumber(
@@ -1044,7 +1044,7 @@ export type YouTubeDailyViews = typeof YouTubeDailyViewsSchema.Type;
 
 /** One point on a YouTube video audience retention curve. */
 export const YouTubeRetentionPointSchema = Schema.Struct({
-  elapsedVideoTimeRatio: Schema.Number.annotate({
+  elapsedVideoTimeRatio: Schema.Finite.annotate({
     description: "Position through the video from 0.0 (start) to 1.0 (end).",
   }),
   audienceWatchRatio: nullableNumber(
@@ -1081,7 +1081,7 @@ export const YouTubeAgeGenderShareSchema = Schema.Struct({
   gender: Schema.String.annotate({
     description: "Gender reported by YouTube (`female`, `male`, `user_specified`).",
   }),
-  viewerPercentage: Schema.Number.annotate({
+  viewerPercentage: Schema.Finite.annotate({
     description: "Percentage of viewers in this segment (0–100).",
   }),
 }).annotate({
@@ -1251,7 +1251,7 @@ export type TikTokAccountInsights = typeof TikTokAccountInsightsSchema.Type;
 /** One gender share entry in TikTok follower demographics. */
 export const TikTokGenderShareSchema = Schema.Struct({
   gender: Schema.String.annotate({ description: "Gender label reported by TikTok." }),
-  percentage: Schema.Number.annotate({
+  percentage: Schema.Finite.annotate({
     description: "Share of followers in this gender (0–1 or 0–100 as reported).",
   }),
 }).annotate({
@@ -1263,7 +1263,7 @@ export type TikTokGenderShare = typeof TikTokGenderShareSchema.Type;
 /** One country share entry in TikTok follower demographics. */
 export const TikTokCountryShareSchema = Schema.Struct({
   code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
-  percentage: Schema.Number.annotate({ description: "Share of followers in this country." }),
+  percentage: Schema.Finite.annotate({ description: "Share of followers in this country." }),
 }).annotate({
   identifier: "TikTokCountryShare",
   description: "TikTok follower percentage for one country.",
@@ -1275,7 +1275,7 @@ export const TikTokAgeShareSchema = Schema.Struct({
   age: Schema.String.annotate({
     description: "Age bucket reported by TikTok (for example `25-34`).",
   }),
-  percentage: Schema.Number.annotate({ description: "Share of followers in this age bucket." }),
+  percentage: Schema.Finite.annotate({ description: "Share of followers in this age bucket." }),
 }).annotate({
   identifier: "TikTokAgeShare",
   description: "TikTok follower percentage for one age range.",
@@ -1425,7 +1425,7 @@ const optionalScopeQuery = {
 
 const positiveLimit = (maximum: number, description: string) =>
   Schema.optionalKey(
-    Schema.NumberFromString.pipe(
+    Schema.FiniteFromString.pipe(
       Schema.decodeTo(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum }))),
     ).annotate({ description }),
   );
@@ -1553,7 +1553,7 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
           description: "Connected social account id to compute best posting times for.",
         }),
         days: Schema.optionalKey(
-          Schema.NumberFromString.pipe(Schema.decodeTo(Schema.Literals([30, 90, 180]))).annotate({
+          Schema.FiniteFromString.pipe(Schema.decodeTo(Schema.Literals([30, 90, 180]))).annotate({
             description: "Lookback window in days: `30`, `90` (default), or `180`.",
           }),
         ),

@@ -151,10 +151,13 @@ const retryAccountPageCmd = Command.make(
   "AccountProfile/RetryReads",
   { args: Schema.Struct({ userId: Schema.String }) },
   ({ userId }) =>
-    Effect.all([
-      AccessUI.Closure.invalidate({ key: UserId.make(userId) }),
-      LegalUI.Connections.invalidate({ input: {} }),
-    ]).pipe(Effect.asVoid),
+    Effect.all(
+      [
+        AccessUI.Closure.invalidate({ key: UserId.make(userId) }),
+        LegalUI.Connections.invalidate({ input: {} }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid),
 );
 
 const AccountProfileMsg = UiSchema.TaggedEnum({
@@ -649,7 +652,7 @@ const AccountTwoFactorMsg = UiSchema.TaggedEnum({
 
 const AccountSessionsErrorSchema = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
-  status: Schema.Number,
+  status: Schema.Finite,
 });
 
 const AccountSessionsMsg = UiSchema.TaggedEnum({

@@ -142,7 +142,7 @@ const Roles = Schema.Struct({
     roleAssignee: Schema.optional(Schema.String),
     state: Schema.optional(Schema.String),
   }).pipe(Schema.Array, Schema.optional),
-  paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })),
+  paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Finite) })),
 });
 const Organization = Schema.Struct({
   localizedName: Schema.optional(Schema.String),
@@ -152,7 +152,7 @@ const AuthorPosts = Schema.Struct({
   elements: Schema.Struct({
     id: Schema.optional(Schema.String),
     commentary: Schema.optional(Schema.String),
-    createdAt: Schema.optional(Schema.Number),
+    createdAt: Schema.optional(Schema.Finite),
     lifecycleState: Schema.optional(Schema.String),
   }).pipe(Schema.Array, Schema.optional),
 });
@@ -253,7 +253,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
     const http = yield* PlatformHttp;
     const files = yield* MediaFiles;
     const notes = yield* CallNotes;
-    const now = () => Date.now();
+    const now = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
     /** One SDK call as the account (or, for the token endpoint, as nobody). */
     const on = (accessToken: string | null) => onLinkedIn(http, settings, accessToken);
 
@@ -770,9 +770,11 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
             video: yield* uploadVideo(secret, owner, first.file),
           } satisfies Content;
         }
-        const images = [];
-        for (const { attached } of delivered)
-          images.push(yield* uploadImage(secret, owner, call.workspaceId, attached));
+        const images = yield* Effect.forEach(
+          delivered,
+          ({ attached }) => uploadImage(secret, owner, call.workspaceId, attached),
+          { concurrency: 1 },
+        );
         return { _tag: "Images", images } satisfies Content;
       });
 

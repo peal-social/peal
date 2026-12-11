@@ -705,7 +705,7 @@ export const tickScheduledAutomations = (now: DateTime.Utc) =>
     const triggers = yield* Triggers;
     const internal = yield* InternalApi.Client;
 
-    const active = yield* index.listActiveScheduled();
+    const active = yield* index.listActiveScheduled;
     const results: Array<RunExecutionResult> = [];
 
     for (const row of active) {

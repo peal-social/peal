@@ -254,13 +254,19 @@ export const ConversionEventsGroupLive = HttpApiBuilder.group(
             eventIds: [...firstByEventId.keys()],
             recordedAt: now,
           });
-          const toForward = [...firstByEventId.values()]
-            .filter((e) => freshIds.has(e.eventId))
-            .map(hashConversionEvent);
+          const toForward = yield* Effect.forEach(
+            [...firstByEventId.values()].filter((e) => freshIds.has(e.eventId)),
+            hashConversionEvent,
+            { concurrency: "unbounded" },
+          );
           const deduplicatedCount = payload.events.length - toForward.length;
 
           const emq = computeEventMatchQuality(
-            toForward.length > 0 ? toForward : payload.events.map(hashConversionEvent),
+            toForward.length > 0
+              ? toForward
+              : yield* Effect.forEach(payload.events, hashConversionEvent, {
+                  concurrency: "unbounded",
+                }),
           );
 
           let forwardedCount = 0;

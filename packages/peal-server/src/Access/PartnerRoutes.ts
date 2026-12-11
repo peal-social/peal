@@ -160,7 +160,7 @@ const NewCustomer = Schema.Struct({
 });
 
 /** A slug from the name's words and a random tail, so two customers of one name never meet. */
-const slugOf = (name: string) => {
+const slugOf = Effect.fn(function* (name: string) {
   const words = name
     .normalize("NFKD")
     .toLowerCase()
@@ -168,9 +168,9 @@ const slugOf = (name: string) => {
     .replaceAll(/^-+|-+$/gu, "")
     .slice(0, 36)
     .replaceAll(/-+$/gu, "");
-  const tail = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+  const tail = (yield* randomUuid).replaceAll("-", "").slice(0, 8);
   return Slug.make(words.length >= 2 ? `${words}-${tail}` : `workspace-${tail}`);
-};
+});
 
 /** Creates one customer workspace under the partner and ensures it pools with the partner's payer. */
 export const createPartnerWorkspace = Effect.fn(function* (
@@ -190,7 +190,7 @@ export const createPartnerWorkspace = Effect.fn(function* (
       partnerId: caller.partnerId,
       workspaceId,
       name: input.name,
-      slug: input.slug ?? slugOf(input.name),
+      slug: input.slug ?? (yield* slugOf(input.name)),
       externalId: input.externalId ?? null,
     },
     {

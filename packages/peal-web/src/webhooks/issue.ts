@@ -61,10 +61,10 @@ export type Issued =
  */
 const Answer = Schema.Struct({
   _tag: Schema.optionalKey(Schema.String),
-  allowed: Schema.optionalKey(Schema.Number),
+  allowed: Schema.optionalKey(Schema.Finite),
   problem: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
-  retryAfterSeconds: Schema.optionalKey(Schema.Number),
+  retryAfterSeconds: Schema.optionalKey(Schema.Finite),
   secret: Schema.optionalKey(Schema.String),
 });
 

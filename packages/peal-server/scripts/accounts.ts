@@ -6,13 +6,17 @@
  */
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Cookies from "effect/http/Cookies";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ScriptFailed } from "./ScriptFailed.ts";
 
 /** The origin a browser on `url` sends, which the server trusts when `url` is its `PUBLIC_URL`. */
 export const originOf = (url: string): string => new URL(url).origin;
@@ -23,27 +27,47 @@ export interface Owner {
   readonly headers: Record<string, string>;
 }
 
+const Json = Schema.fromJsonString(Schema.Json);
+
+/** An answer's body as JSON, or as its text when it is not JSON. */
+const bodyOf = (text: string) =>
+  Schema.decodeEffect(Json)(text).pipe(Effect.orElseSucceed((): Schema.Json => text));
+
+/** A JSON value as text, for a message. */
+const shown = (value: Schema.Json) => Schema.encodeEffect(Json)(value).pipe(Effect.orDie);
+
+const SignedUp = Schema.Struct({
+  user: Schema.optional(Schema.Struct({ id: Schema.optional(Schema.String) })),
+});
+
+const Issued = Schema.Struct({ key: Schema.optional(Schema.String) });
+
 /** Signs `name` up and keeps the session cookie. */
-const signUp = async (url: string, name: string) => {
-  const response = await fetch(`${url}/api/auth/sign-up/email`, {
-    method: "POST",
-    headers: { origin: originOf(url), "content-type": "application/json" },
-    body: JSON.stringify({
-      name,
-      email: `${name}@example.test`,
-      password: "synthetic-password-for-scripts",
-    }),
+const signUp = (url: string, name: string) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const response = yield* client.execute(
+      HttpClientRequest.post(`${url}/api/auth/sign-up/email`, {
+        headers: { origin: originOf(url) },
+      }).pipe(
+        HttpClientRequest.bodyJsonUnsafe({
+          name,
+          email: `${name}@example.test`,
+          password: "synthetic-password-for-scripts",
+        }),
+      ),
+    );
+    const body = yield* bodyOf(yield* response.text);
+    const id = Option.flatMap(Schema.decodeUnknownOption(SignedUp)(body), (answer) =>
+      Option.fromUndefinedOr(answer.user?.id),
+    );
+    if (response.status !== 200 || Option.isNone(id)) {
+      return yield* ScriptFailed.make({
+        message: `sign-up answered ${response.status}: ${yield* shown(body)}`,
+      });
+    }
+    return { userId: id.value, cookie: Cookies.toCookieHeader(response.cookies) };
   });
-  const body = (await response.json()) as { user?: { id?: string } };
-  if (response.status !== 200 || body.user?.id === undefined) {
-    throw new Error(`sign-up answered ${response.status}: ${JSON.stringify(body)}`);
-  }
-  const cookie = response.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-  return { userId: body.user.id, cookie };
-};
 
 /**
  * An HTTP client that sends `headers` (the session cookie and the origin)
@@ -71,11 +95,11 @@ const slugOf = (id: string) =>
   );
 
 /** A new person, owner of the new workspace `id`, acting in it from their browser. */
-export const openWorkspace = async (url: string, name: string, id: string): Promise<Owner> => {
-  const person = await signUp(url, name);
-  const headers = { cookie: person.cookie, origin: originOf(url) };
-  await Effect.runPromise(
-    Effect.gen(function* () {
+export const openWorkspace = (url: string, name: string, id: string) =>
+  Effect.gen(function* () {
+    const person = yield* signUp(url, name);
+    const headers = { cookie: person.cookie, origin: originOf(url) };
+    yield* Effect.gen(function* () {
       const access = yield* AccessApi.Client;
       yield* access.CreateWorkspace(
         { workspaceId: WorkspaceId.make(id), name: `Workspace ${id}`, slug: slugOf(id) },
@@ -88,28 +112,38 @@ export const openWorkspace = async (url: string, name: string, id: string): Prom
           Layer.provide(asBrowser(headers)),
         ),
       ),
-    ),
-  );
-  return { userId: person.userId, headers: { ...headers, "peal-workspace": id } };
-};
+    );
+    const owner: Owner = { userId: person.userId, headers: { ...headers, "peal-workspace": id } };
+    return owner;
+  });
 
 /** An API key `owner` issues in their workspace, holding `permissions`: its secret. */
-export const issueKey = async (
+export const issueKey = (
   url: string,
   owner: Owner,
   name: string,
   permissions: ReadonlyArray<string>,
-) => {
-  const response = await fetch(`${url}/api/keys`, {
-    method: "POST",
-    headers: { ...owner.headers, "content-type": "application/json" },
-    body: JSON.stringify({ name, permissions }),
-  });
-  const body = (await response.json()) as { key?: string };
-  if (response.status !== 201 || body.key === undefined) {
-    throw new Error(
-      `issuing a key answered ${response.status}: ${JSON.stringify({ ...body, key: undefined })}`,
+) =>
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    const response = yield* client.execute(
+      HttpClientRequest.post(`${url}/api/keys`, { headers: owner.headers }).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ name, permissions }),
+      ),
     );
-  }
-  return body.key;
-};
+    const body = yield* bodyOf(yield* response.text);
+    const key = Option.flatMap(Schema.decodeUnknownOption(Issued)(body), (answer) =>
+      Option.fromUndefinedOr(answer.key),
+    );
+    if (response.status !== 201 || Option.isNone(key)) {
+      // Never the key itself, should one come with a refusal.
+      const withoutKey: Schema.Json =
+        typeof body === "object" && body !== null && !Array.isArray(body)
+          ? Object.fromEntries(Object.entries(body).filter(([field]) => field !== "key"))
+          : body;
+      return yield* ScriptFailed.make({
+        message: `issuing a key answered ${response.status}: ${yield* shown(withoutKey)}`,
+      });
+    }
+    return key.value;
+  });

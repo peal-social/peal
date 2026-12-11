@@ -75,11 +75,14 @@ const extractProviderRedirectUrl = (raw: unknown): string | undefined =>
   );
 
 /** Typed failure returned by `AuthService` operations. */
-export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
-  code: Schema.String,
-  message: Schema.String,
-  status: Schema.optionalKey(Schema.Number),
-}) {}
+export class AuthError extends Schema.TaggedError<AuthError, { readonly brand: unique symbol }>()(
+  "AuthError",
+  {
+    code: Schema.String,
+    message: Schema.String,
+    status: Schema.optionalKey(Schema.Finite),
+  },
+) {}
 
 export const SignInOutcomeSchema = Schema.Union([
   Schema.TaggedStruct("TwoFactorRequired", {}),

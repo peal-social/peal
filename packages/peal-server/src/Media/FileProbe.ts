@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { ChildProcessSpawner } from "effect/process";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { type ContentType, kindOf, maxByteSize, maxPages } from "peal-domain-media/Asset/Format";
 import type { Key } from "peal-domain-media/Asset/Key";
@@ -33,17 +34,24 @@ const imageLibrary: string = "sharp";
 /** The image library's module, as it loads. */
 const importImageLibrary = (): Promise<{ readonly default: SharpModule }> => import(imageLibrary);
 
+/** The image library did not load, or could not read an image: what it threw is its cause. */
+export class ImageLibraryFailed extends Schema.TaggedError<
+  ImageLibraryFailed,
+  { readonly brand: unique symbol }
+>()("ImageLibraryFailed", { cause: Schema.Unknown }) {}
+
 /**
  * Loads the image library, which loads libvips built for the platform.
  * Where it cannot (no prebuilt binary, no C++ runtime, an image that
  * lacks it), images are probed as `unavailable` rather than the server
  * failing to start.
  */
-export const loadSharp: Effect.Effect<Option.Option<SharpModule>> = Effect.tryPromise(
-  async () => (await importImageLibrary()).default,
-).pipe(
-  Effect.tapError((cause) =>
-    Effect.logWarning("The image library did not load: images are not probed", cause),
+export const loadSharp: Effect.Effect<Option.Option<SharpModule>> = Effect.tryPromise({
+  try: async () => (await importImageLibrary()).default,
+  catch: (cause) => ImageLibraryFailed.make({ cause }),
+}).pipe(
+  Effect.tapError((failure) =>
+    Effect.logWarning("The image library did not load: images are not probed", failure.cause),
   ),
   Effect.option,
 );
@@ -117,9 +125,10 @@ export const fileProbe = (settings: ProbeSettings) =>
         if (fetched._tag === "TooLarge") return failed("tooLarge");
         if (!agrees(declared, fetched.bytes)) return contradicted;
         if (Option.isNone(sharp)) return failed("unavailable");
-        const metadata = yield* Effect.tryPromise(() => sharp.value(fetched.bytes).metadata()).pipe(
-          Effect.option,
-        );
+        const metadata = yield* Effect.tryPromise({
+          try: () => sharp.value(fetched.bytes).metadata(),
+          catch: (cause) => ImageLibraryFailed.make({ cause }),
+        }).pipe(Effect.option);
         if (Option.isNone(metadata)) return failed("unreadable");
         if (sharpFormats.get(metadata.value.format) !== declared) return contradicted;
         const { width, height } = metadata.value.autoOrient;

@@ -308,31 +308,34 @@ export const googleDeepInsights: Effect.Effect<GoogleDeepInsightsReader, never, 
 
       youtubeDemographics: (call, range) =>
         Effect.gen(function* () {
-          const [ageGenderRes, countryRes] = yield* Effect.all([
-            runGcp(
-              call,
-              queryReports({
-                ids: "channel==MINE",
-                startDate: range.from,
-                endDate: range.to,
-                dimensions: "ageGroup,gender",
-                metrics: "viewerPercentage",
-                sort: "-viewerPercentage",
-              }),
-            ),
-            runGcp(
-              call,
-              queryReports({
-                ids: "channel==MINE",
-                startDate: range.from,
-                endDate: range.to,
-                dimensions: "country",
-                metrics: "views,estimatedMinutesWatched",
-                sort: "-views",
-                maxResults: 25,
-              }),
-            ),
-          ]);
+          const [ageGenderRes, countryRes] = yield* Effect.all(
+            [
+              runGcp(
+                call,
+                queryReports({
+                  ids: "channel==MINE",
+                  startDate: range.from,
+                  endDate: range.to,
+                  dimensions: "ageGroup,gender",
+                  metrics: "viewerPercentage",
+                  sort: "-viewerPercentage",
+                }),
+              ),
+              runGcp(
+                call,
+                queryReports({
+                  ids: "channel==MINE",
+                  startDate: range.from,
+                  endDate: range.to,
+                  dimensions: "country",
+                  metrics: "views,estimatedMinutesWatched",
+                  sort: "-views",
+                  maxResults: 25,
+                }),
+              ),
+            ],
+            { concurrency: 1 },
+          );
 
           const agHeaders = ageGenderRes.columnHeaders ?? [];
           const ageGender = (ageGenderRes.rows ?? []).flatMap((row) => {

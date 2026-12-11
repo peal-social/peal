@@ -263,6 +263,13 @@ bun run build
 To check one package while you work, run its own targets, such as
 `bun nx run-many -t typecheck,test -p peal-server`.
 
+Oxlint's type-aware rules run on tsrs, the Rust TypeScript that
+`@effect/tsgo` ships with Effect's rules built in. Every lint command runs it
+as `effect-tsgo --tsrs-lint oxlint`. The packages built on Effect follow
+`oxlint.effect.config.ts`: Effect's `strict` preset, plus the opt-in rules
+listed there. To lint one package with those rules, run
+`bunx effect-tsgo --tsrs-lint oxlint -c oxlint.effect.config.ts packages/peal-server`.
+
 The server's store suites start a Postgres container for the run and remove
 it at the end (`PEAL_TEST_DATABASE_URL` names another; never the development
 stack's database), and its billing suites start stripe-mock. Without Docker

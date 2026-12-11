@@ -88,7 +88,7 @@ describe("Tokens", () => {
           );
           assert.strictEqual(late._tag, "PlatformUnavailable");
           assert.isTrue(Option.isNone(yield* vault.current(accountId)));
-        }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+        }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
       }),
   );
 
@@ -119,7 +119,7 @@ describe("Tokens", () => {
           const handed = Option.getOrUndefined(yield* vault.current(to));
           assert.strictEqual(handed?.generation, 2);
           assert.strictEqual(handed?.secret.accessToken, secret(2).accessToken);
-        }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+        }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
       }),
   );
 
@@ -148,7 +148,7 @@ describe("Tokens", () => {
             source: "signIn",
             secret: secret(9),
           });
-        }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+        }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
       }),
   );
 
@@ -166,7 +166,7 @@ describe("Tokens", () => {
             SocialAccountId.make("acc-move-to"),
           ];
           const platformAccountId = "ext-user-1";
-          const claim = claimOf(workspaceId, "devto", platformAccountId);
+          const claim = yield* claimOf(workspaceId, "devto", platformAccountId);
 
           // Source account A holds gens 1..3 before Move; target account B starts at aggGen=3 with no vault rows yet.
           yield* vault.save(from, "devto", secret(1), "signIn");
@@ -236,7 +236,7 @@ describe("Tokens", () => {
           const current = Option.getOrUndefined(yield* vault.current(to));
           assert.strictEqual(current?.generation, 4);
           assert.strictEqual(current?.secret.accessToken, secret(99).accessToken);
-        }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+        }).pipe(Effect.provide([layer, RuntimeContext.phantom]));
       }),
   );
 });

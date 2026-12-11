@@ -220,24 +220,22 @@ export const recordStack = <A, E>(
     return { output, recorded };
   }).pipe(
     provideFreshArtifactStore,
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(Stage, options.stage),
-        Layer.succeed(State, InMemoryService(rows)),
-        Layer.succeed(AuthProviders, {}),
-        // Nothing is written: no state on disk, no artifact, no profile.
-        Layer.succeed(AlchemyContext, {
-          dotAlchemy: "/nonexistent/.alchemy",
-          dev: false,
-          adopt: false,
-        }),
-        Interaction.layerNonInteractive(),
-        PlatformServices,
-        FetchHttpClient.layer,
-        Layer.provide(ProfileStoreLive, PlatformServices),
-        Layer.provide(CredentialsStoreLive, PlatformServices),
-      ),
-    ),
+    Effect.provide([
+      Layer.succeed(Stage, options.stage),
+      Layer.succeed(State, InMemoryService(rows)),
+      Layer.succeed(AuthProviders, {}),
+      // Nothing is written: no state on disk, no artifact, no profile.
+      Layer.succeed(AlchemyContext, {
+        dotAlchemy: "/nonexistent/.alchemy",
+        dev: false,
+        adopt: false,
+      }),
+      Interaction.layerNonInteractive(),
+      PlatformServices,
+      FetchHttpClient.layer,
+      Layer.provide(ProfileStoreLive, PlatformServices),
+      Layer.provide(CredentialsStoreLive, PlatformServices),
+    ]),
     Effect.scoped,
   );
 };
