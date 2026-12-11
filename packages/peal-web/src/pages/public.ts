@@ -33,7 +33,8 @@ import {
   AuthOAuthContinueCommand,
 } from "#auth/commands.ts";
 import { mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
-import { authErrorKey } from "#auth/errors.ts";
+import { nextPathOf } from "#auth/next-path.ts";
+import { deviceRefusalOf, deviceRefusals } from "#auth/refusals.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { RememberConnectLinkCommand } from "#browser/storage-commands.ts";
 import { frameOf } from "#connect-link/frame.ts";
@@ -42,6 +43,7 @@ import { returnAddressOf } from "#connect-link/return-address.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import {
+  pathWithSearch,
   SignedOutHeading,
   signedOutField,
   signedOutFrame,
@@ -160,7 +162,9 @@ export const CreateWorkspaceComponent = Html.component({
       const parsedSlug = decodeSlug(refusal.slug);
 
       if (Option.isNone(parsedSlug)) {
-        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" });
+        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       const wsId = WorkspaceId.make(workspaceId);
@@ -188,8 +192,16 @@ export const CreateWorkspaceComponent = Html.component({
       const slug = $.model.slug.trim();
       const parsedSlug = decodeSlug(slug);
 
-      if (name === "" || Option.isNone(parsedSlug)) {
-        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" });
+      if (name === "") {
+        return $.evolve({ submitting: false, validationError: "INVALID_NAME" }).run(
+          focusWorkspaceField("INVALID_NAME"),
+        );
+      }
+
+      if (Option.isNone(parsedSlug)) {
+        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       const wsId = WorkspaceId.make(workspaceId);
@@ -239,7 +251,9 @@ export const CreateWorkspaceComponent = Html.component({
       const parsedSlug = decodeSlug($.model.pendingSlug);
 
       if (Option.isNone(parsedSlug)) {
-        return $.evolve({ validationError: "INVALID_SLUG" });
+        return $.evolve({ validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       const workspaceId = $.model.pendingWorkspaceId;
@@ -344,10 +358,10 @@ export const CreateWorkspaceComponent = Html.component({
       return h.div.class("py-6 text-center text-sm text-muted-foreground").children("…");
     }
 
-    // The workspace's name, empty once trimmed, is the name's to fix; any
-    // other refusal before the call is the URL's.
+    // A name empty once trimmed says a name is needed; any other refusal
+    // before the call is the URL's.
     const nameError =
-      model.validationError === "INVALID_NAME" ? tr.t("Auth.errors.INVALID_WORKSPACE_NAME") : null;
+      model.validationError === "INVALID_NAME" ? tr.t("AppPage.nameRequired") : null;
     const slugError =
       model.validationError === "INVALID_SLUG" ? tr.t("AppPage.address.invalid") : null;
 
@@ -1126,19 +1140,28 @@ export const renderDataDeletionPage = <Msg>(
 
 const DeviceMsg = UiSchema.TaggedEnum({
   ChangedCode: { value: Schema.Redacted(Schema.String) },
-  Failed: { message: Schema.String },
+  Failed: { refusal: Schema.Literals(deviceRefusals) },
   Submitted: {},
   Succeeded: {},
 });
 
 const DeviceCodeInput = Html.ref("DeviceCodeInput", "input");
 
+// What each refusal the form shows in its alert says (a refused code is the
+// field's error, under it).
+const deviceAlertKeys = {
+  impersonating: "Settings.errors.impersonating",
+  rateLimited: "Auth.errors.TOO_MANY_REQUESTS",
+  signedOut: "OAuth.device.signedOut",
+  unknown: "Auth.errors.UNKNOWN",
+} as const;
+
 export const DevicePage = Html.component({
   message: DeviceMsg,
   model: Schema.Struct({
     approved: Schema.Boolean,
     code: Schema.Redacted(Schema.String),
-    error: Schema.NullOr(Schema.String),
+    error: Schema.NullOr(Schema.Literals(deviceRefusals)),
     submitting: Schema.Boolean,
   }),
   name: "DevicePage",
@@ -1155,13 +1178,13 @@ export const DevicePage = Html.component({
   }),
   update: {
     ChangedCode: ($, { value }) => $.evolve({ code: value, error: null }),
-    Failed: ($, { message }) => {
-      const failed = $.evolve({ error: message, submitting: false });
+    Failed: ($, { refusal }) => {
+      const failed = $.evolve({ error: refusal, submitting: false });
 
-      // A rate limit is the form's; any other refusal is about the code.
-      return message === "TOO_MANY_REQUESTS"
-        ? failed
-        : failed.run(HtmlCommand.focus(DeviceCodeInput, (found) => found).pipe(Command.asNoop));
+      // Only a refused code is the field's: focus goes there, with its error.
+      return refusal === "code"
+        ? failed.run(HtmlCommand.focus(DeviceCodeInput, (found) => found).pipe(Command.asNoop))
+        : failed;
     },
     Submitted: ($) =>
       $.model.submitting
@@ -1169,10 +1192,7 @@ export const DevicePage = Html.component({
         : $.evolve({ error: null, submitting: true }).run(
             AuthApproveDeviceCommand.make({ userCode: $.model.code }).pipe(
               Command.match({
-                onFailure: (error) =>
-                  DeviceMsg.Failed({
-                    message: authErrorKey({ code: error.code, status: error.status ?? 400 }),
-                  }),
+                onFailure: (error) => DeviceMsg.Failed({ refusal: deviceRefusalOf(error) }),
                 onSuccess: () => DeviceMsg.Succeeded(),
               }),
             ),
@@ -1184,11 +1204,24 @@ export const DevicePage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-    const rateLimited = model.error === "TOO_MANY_REQUESTS";
+    const alertKey =
+      model.error === null || model.error === "code" ? null : deviceAlertKeys[model.error];
+    // Signing in comes back here with the code typed, through the same
+    // same-origin rules as every `next`.
+    const typedCode = Redacted.value(model.code).trim();
+    const backHere = Option.getOrElse(
+      nextPathOf(pathWithSearch("/device", { user_code: typedCode })),
+      () => "/device",
+    );
+    const signInHref = localizePath(`/login?next=${encodeURIComponent(backHere)}`, h.props.locale);
 
     return signedOutFrame(
       h,
-      { locale: h.props.locale, path: "/device", title: tr.t("OAuth.device.title") },
+      {
+        locale: h.props.locale,
+        path: pathWithSearch("/device", { user_code: h.props.initialCode }),
+        title: tr.t("OAuth.device.title"),
+      },
       model.approved
         ? signedOutText(h, tr.t("OAuth.device.approved"))
         : h.form
@@ -1198,10 +1231,11 @@ export const DevicePage = Html.component({
               signedOutText(h, tr.t("OAuth.device.description")),
               signedOutField(h, {
                 description: tr.t("OAuth.device.codeHint"),
-                error: model.error === null || rateLimited ? null : tr.t("OAuth.device.invalid"),
+                error: model.error === "code" ? tr.t("OAuth.device.invalid") : null,
                 id: "device-code",
                 input: {
-                  autocomplete: "one-time-code",
+                  // A code from the terminal, not one the browser keeps.
+                  autocomplete: "off",
                   // The code alone may be monospaced (DESIGN.md, Signed-out pages).
                   className: "font-mono",
                   name: "userCode",
@@ -1210,24 +1244,31 @@ export const DevicePage = Html.component({
                   type: "text",
                   value: Redacted.value(model.code),
                 },
+                inputAttrs: { autocapitalize: "characters", spellcheck: "false" },
                 key: "device-code",
                 label: tr.t("OAuth.device.code"),
                 ref: DeviceCodeInput,
               }),
-              rateLimited &&
-                uiAlert(h, {
-                  description: tr.t("Auth.errors.TOO_MANY_REQUESTS"),
-                  variant: "destructive",
-                }),
-              uiButton(h, {
-                className: "w-full",
-                disabled: model.submitting,
-                size: "xl",
-                type: "submit",
-                variant: "brand",
-              }).children(
-                model.submitting ? tr.t("OAuth.device.approving") : tr.t("OAuth.device.approve"),
-              ),
+              alertKey !== null &&
+                uiAlert(h, { description: tr.t(alertKey), variant: "destructive" }),
+              model.error === "signedOut"
+                ? uiLinkButton(h, {
+                    className: "w-full",
+                    href: signInHref,
+                    size: "xl",
+                    variant: "brand",
+                  }).children(tr.t("SignInPage.submit"))
+                : uiButton(h, {
+                    className: "w-full",
+                    disabled: model.submitting,
+                    size: "xl",
+                    type: "submit",
+                    variant: "brand",
+                  }).children(
+                    model.submitting
+                      ? tr.t("OAuth.device.approving")
+                      : tr.t("OAuth.device.approve"),
+                  ),
             ),
     );
   },

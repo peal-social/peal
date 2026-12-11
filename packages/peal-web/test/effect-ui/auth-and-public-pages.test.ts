@@ -225,7 +225,15 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           expect(calls).toEqual([
             { newPassword: "BrandNewSecret#2026", token: "reset-tok-secret-999" },
           ]);
-          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          // A token the server no longer takes turns the form into its status page.
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", {
+                level: 1,
+                name: tr.t("ResetPasswordPage.invalidTitle"),
+              }),
+            )
+            .toExist();
 
           const serializedLog = JSON.stringify(play.root.log());
           expect(serializedLog).not.toContain("BrandNewSecret#2026");

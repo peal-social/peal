@@ -16,6 +16,28 @@ import type { Locale } from "#routes.ts";
  */
 export const SignedOutHeading = Html.ref("SignedOutHeading", "h1");
 
+/**
+ * A page's path with the parts of its address worth keeping across the
+ * language switch (`next`, an invitation, a device code); empty and missing
+ * values are left out. Never pass a secret: the address is a link.
+ */
+export const pathWithSearch = (
+  path: string,
+  search: Readonly<Record<string, string | null | undefined>>,
+): string => {
+  const params = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(search)) {
+    if (value !== null && value !== undefined && value !== "") {
+      params.set(key, value);
+    }
+  }
+
+  const query = params.toString();
+
+  return query === "" ? path : `${path}?${query}`;
+};
+
 const locales = [
   { label: "English", locale: "en" },
   { label: "Français", locale: "fr" },
@@ -25,7 +47,10 @@ export const signedOutFrame = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly locale: Locale;
-    /** The page's path, unlocalized: the language switch links to it. */
+    /**
+     * The page's path, unlocalized, with what its address keeps
+     * (`pathWithSearch`): the language switch links to it.
+     */
     readonly path: string;
     readonly title: string;
     /** One line under the title, such as the second step's "Your account asks for…". */
@@ -118,11 +143,17 @@ export const signedOutField = <Msg>(
     /** Where focus goes when the server refuses what the field holds. */
     readonly ref?: Renderer.Ref<HTMLInputElement>;
     readonly input: InputOptions<Msg>;
+    /** Attributes `uiInput` doesn't take, such as `autocapitalize`. */
+    readonly inputAttrs?: Readonly<Record<string, string>>;
   },
 ) =>
   uiField(h, {
+    // Each form moves focus to a field it marks invalid, and the field's
+    // aria-describedby reads the error there: an alert would read it twice.
+    announceError: false,
     control: (bind) => {
-      const input = bind(uiInput(h, { ...options.input, size: "large" }));
+      const bound = bind(uiInput(h, { ...options.input, size: "large" }));
+      const input = options.inputAttrs === undefined ? bound : bound.attrs(options.inputAttrs);
 
       return options.ref === undefined ? input : input.ref(options.ref);
     },

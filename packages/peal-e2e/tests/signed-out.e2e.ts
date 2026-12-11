@@ -22,6 +22,7 @@ const password = "synthetic signed-out password";
 
 const ColumnLayout = Schema.Struct({
   background: Schema.String,
+  canvas: Schema.String,
   columnCentre: Schema.Number,
   columnWidth: Schema.Number,
   footerGap: Schema.Number,
@@ -46,9 +47,16 @@ const columnLayout = `(() => {
   const languages = main.querySelector('[data-slot="language-switch"]');
   const title = main.querySelector("h1");
   const lastInput = inputs.at(-1);
+  // The theme's --canvas, resolved to the colour the page draws.
+  const probe = document.createElement("span");
+  probe.style.color = "var(--canvas)";
+  document.body.append(probe);
+  const canvas = getComputedStyle(probe).color;
+  probe.remove();
 
   return {
-    background: getComputedStyle(document.body).backgroundColor,
+    background: getComputedStyle(document.querySelector('[data-slot="signed-out"]')).backgroundColor,
+    canvas,
     columnCentre: box(main).left + box(main).width / 2,
     columnWidth: box(main).width,
     footerGap: box(footer).top - box(submit).bottom,
@@ -108,10 +116,22 @@ describe("the signed-out pages", { serial: true }, () => {
       ];
     };
 
-    for (const layout of await layoutsAt(windows)) {
-      expect(layout.background).toBe(
-        layout.dark ? "rgb(9, 10, 15)" : "rgb(250, 250, 249)"
+    const layouts = await layoutsAt(windows);
+
+    const canvasOf = (dark: boolean) =>
+      new Set(
+        layouts
+          .filter((layout) => layout.dark === dark)
+          .map((layout) => layout.canvas)
       );
+
+    // One canvas per theme, read from --canvas, and the two themes' differ.
+    expect(canvasOf(false).size).toBe(1);
+    expect(canvasOf(true).size).toBe(1);
+    expect([...canvasOf(false)]).not.toEqual([...canvasOf(true)]);
+
+    for (const layout of layouts) {
+      expect(layout.background).toBe(layout.canvas);
       expect(layout.columnWidth).toBe(288);
       expect(
         Math.abs(layout.columnCentre - layout.viewportCentre)

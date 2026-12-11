@@ -32,9 +32,11 @@ import {
   signUpLanding,
   signUpReturn,
 } from "#auth/provider-return.ts";
+import { invitationRefusalOf } from "#auth/refusals.ts";
 import { invitationOf, offersSignUp, signUpFormShown } from "#auth/sign-up-mode.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
+  pathWithSearch,
   SignedOutHeading,
   signedOutField,
   signedOutFooter,
@@ -122,6 +124,7 @@ const LoginMsg = UiSchema.TaggedEnum({
 });
 
 const LoginEmailInput = Html.ref("LoginEmailInput", "input");
+const LoginPasswordInput = Html.ref("LoginPasswordInput", "input");
 const LoginCodeInput = Html.ref("LoginCodeInput", "input");
 
 const loginFieldsOf = (step: "credentials" | "twoFactor"): readonly SignedOutField[] =>
@@ -216,9 +219,11 @@ export const LoginPage = Html.component({
 
       return field === "email"
         ? failed.run(focusField(LoginEmailInput))
-        : field === "code"
-          ? failed.run(focusField(LoginCodeInput))
-          : failed;
+        : field === "password"
+          ? failed.run(focusField(LoginPasswordInput))
+          : field === "code"
+            ? failed.run(focusField(LoginCodeInput))
+            : failed;
     },
     LoadedNotice: ($, { notice }) =>
       notice === "accountDeleted"
@@ -229,13 +234,14 @@ export const LoginPage = Html.component({
             }).pipe(Command.asNoop),
           )
         : $.model,
+    // The password gives way to the second step's code field: focus goes there.
     NeedsTwoFactor: ($) =>
       $.evolve({
         error: null,
         step: "twoFactor" as const,
         submitting: false,
         submittingProvider: null,
-      }),
+      }).run(focusField(LoginCodeInput)),
     SignedIn: ($, { redirectUrl }) => {
       const safeNext = Option.getOrElse(nextPathOf($.props.next ?? undefined), () => "/");
       const href = redirectUrl ?? localizePath(safeNext, $.props.locale);
@@ -322,7 +328,7 @@ export const LoginPage = Html.component({
       h,
       {
         locale: h.props.locale,
-        path: "/login",
+        path: pathWithSearch("/login", { next: h.props.next }),
         ...(model.step === "twoFactor" ? { subtitle: tr.t("TwoStep.challengeAbout") } : {}),
         title:
           model.step === "twoFactor" ? tr.t("TwoStep.challengeTitle") : tr.t("SignInPage.title"),
@@ -414,6 +420,7 @@ export const LoginPage = Html.component({
                   },
                   key: "login-password",
                   label: tr.t("Auth.password"),
+                  ref: LoginPasswordInput,
                   labelEnd: signedOutLabelLink(h, {
                     href: localizePath("/forgot-password", h.props.locale),
                     label: tr.t("SignInPage.forgotPassword"),
@@ -635,6 +642,11 @@ export const SignupPage = Html.component({
     }
 
     const twoStepLoginHref = localizePath(`/login?${loginParams.toString()}`, h.props.locale);
+    // The language switch keeps where the account leads and its invitation.
+    const signupPath = pathWithSearch("/signup", {
+      invitation: inviteId,
+      next: h.props.next,
+    });
     const haveAccount = signedOutFooter(h, {
       href: localizePath("/login", h.props.locale),
       link: tr.t("SignUpPage.signIn"),
@@ -644,7 +656,7 @@ export const SignupPage = Html.component({
     if (model.confirmedPrompt) {
       return signedOutFrame(
         h,
-        { locale: h.props.locale, path: "/signup", title: tr.t("SignUpPage.checkInbox") },
+        { locale: h.props.locale, path: signupPath, title: tr.t("SignUpPage.checkInbox") },
         signedOutText(h, tr.t("SignUpPage.sent", { email: model.email })),
       );
     }
@@ -653,7 +665,7 @@ export const SignupPage = Html.component({
       h,
       {
         locale: h.props.locale,
-        path: "/signup",
+        path: signupPath,
         // A server that makes accounts by invitation shows no form: the
         // title says so, and the line under it what to do.
         title:
@@ -715,7 +727,9 @@ export const SignupPage = Html.component({
                     error: fieldError("email"),
                     id: "signup-email",
                     input: {
-                      autocomplete: "email",
+                      // The account's user name, so a password manager
+                      // saves the new password with it.
+                      autocomplete: "username",
                       name: "email",
                       onUpdate: (value) => SignupMsg.ChangedEmail({ value }),
                       required: true,
@@ -775,12 +789,10 @@ const ConfirmMsg = UiSchema.TaggedEnum({
   Succeeded: {},
 });
 
-// What a confirmation that signed nobody in says: a link that no longer
-// works, or a failure to try again.
-const confirmationErrorText = (tr: ReturnType<typeof createTranslator>, result: string): string =>
-  result === "expired" || result === "invalid"
-    ? tr.t("VerifyEmailPage.invalidTitle")
-    : tr.t("VerifyEmailPage.failedDescription");
+// A confirmation link that expired or was used: the page says so, with no
+// button to press again.
+const deadConfirmation = (error: string | null): boolean =>
+  error === "expired" || error === "invalid";
 
 export const ConfirmEmailPage = Html.component({
   message: ConfirmMsg,
@@ -839,7 +851,11 @@ export const ConfirmEmailPage = Html.component({
             ),
           ),
     ClickedContinue: ($, { href }) => $.run(navigateAuthCmd.make({ href }).pipe(Command.asNoop)),
-    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Failed: ($, { message }) => {
+      const failed = $.evolve({ error: message, submitting: false });
+
+      return deadConfirmation(message) ? failed.run(focusHeading) : failed;
+    },
     Succeeded: ($) =>
       $.evolve({ confirmed: true, error: null, submitting: false }).run(focusHeading),
   },
@@ -875,11 +891,29 @@ export const ConfirmEmailPage = Html.component({
       );
     }
 
+    const pagePath = h.props.routeTag === "VerifyEmail" ? "/verify-email" : "/confirm-email";
+
+    if (deadConfirmation(model.error)) {
+      return signedOutFrame(
+        h,
+        { locale: h.props.locale, path: pagePath, title: tr.t("VerifyEmailPage.invalidTitle") },
+        h.div.class("flex flex-col gap-6").children(
+          signedOutText(h, tr.t("VerifyEmailPage.expiredDescription")),
+          uiLinkButton(h, {
+            className: "w-full",
+            href: localizePath("/login", h.props.locale),
+            size: "xl",
+            variant: "brand",
+          }).children(tr.t("VerifyEmailPage.signIn")),
+        ),
+      );
+    }
+
     return signedOutFrame(
       h,
       {
         locale: h.props.locale,
-        path: h.props.routeTag === "VerifyEmail" ? "/verify-email" : "/confirm-email",
+        path: pagePath,
         title: tr.t("VerifyEmailPage.confirmTitle"),
       },
       model.token === null
@@ -888,7 +922,7 @@ export const ConfirmEmailPage = Html.component({
             signedOutText(h, tr.t("VerifyEmailPage.confirmDescription")),
             model.error !== null &&
               uiAlert(h, {
-                description: confirmationErrorText(tr, model.error),
+                description: tr.t("VerifyEmailPage.failedDescription"),
                 variant: "destructive",
               }),
             primaryButton(h, {
@@ -1036,9 +1070,12 @@ export const ResetPasswordPage = Html.component({
     Failed: ($, { message }) => {
       const failed = $.evolve({ error: message, submitting: false });
 
-      return fieldOfError(message, ["password"]) === null
-        ? failed
-        : failed.run(focusField(ResetPasswordInput));
+      // A link that no longer works gives way to its status page.
+      return message === "INVALID_TOKEN"
+        ? failed.run(focusHeading)
+        : fieldOfError(message, ["password"]) === null
+          ? failed
+          : failed.run(focusField(ResetPasswordInput));
     },
     Submitted: ($) =>
       $.props.token === null || $.model.submitting
@@ -1069,7 +1106,7 @@ export const ResetPasswordPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    if (h.props.token === null) {
+    if (h.props.token === null || model.error === "INVALID_TOKEN") {
       return signedOutFrame(
         h,
         {
@@ -1161,10 +1198,7 @@ export const InvitationPage = Html.component({
         : $.evolve({ error: null, submitting: true }).run(
             AuthAcceptInvitationCommand.make({ id: $.props.id }).pipe(
               Command.match({
-                onFailure: (error) =>
-                  InviteMsg.Failed({
-                    message: authErrorKey({ code: error.code, status: error.status ?? 400 }),
-                  }),
+                onFailure: (error) => InviteMsg.Failed({ message: invitationRefusalOf(error) }),
                 onSuccess: () => InviteMsg.Succeeded(),
               }),
             ),
@@ -1180,14 +1214,16 @@ export const InvitationPage = Html.component({
 
     const invitationPath = `/invitations/${h.props.id}`;
     const returning = `?next=${encodeURIComponent(invitationPath)}`;
-    // A refusal Peal explains (the plan has no room, a rate limit) says so;
-    // anything else is an invitation that no longer works for this account.
+    // The session ended before the answer (401): sign in again, here.
+    const sessionLost = model.error === "signedOut";
+    const signedIn = h.props.signedIn && !sessionLost;
+    // `model.error` is the catalogue key of what to say (`invitationRefusalOf`).
     const errorText =
       model.error === null
         ? null
-        : model.error !== "UNKNOWN" && tr.has(`Auth.errors.${model.error}`)
-          ? tr.t(`Auth.errors.${model.error}`)
-          : tr.t("InvitationPage.failed");
+        : sessionLost
+          ? tr.t("InvitationPage.signedOut")
+          : tr.t(model.error);
 
     return signedOutFrame(
       h,
@@ -1203,7 +1239,7 @@ export const InvitationPage = Html.component({
         ),
         h.div.class("flex flex-col gap-4").children(
           errorText !== null && uiAlert(h, { description: errorText, variant: "destructive" }),
-          h.props.signedIn
+          signedIn
             ? primaryButton(h, {
                 disabled: model.submitting,
                 onPress: InviteMsg.ClickedAccept(),

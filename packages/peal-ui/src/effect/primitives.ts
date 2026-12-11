@@ -656,6 +656,12 @@ const uiField = <Msg, R = never>(
     readonly size?: "default" | "large";
     /** Shown at the end of the label's line, such as "Forgot your password?". */
     readonly labelEnd?: View.Input<Msg, R>;
+    /**
+     * `false` drops the error's `role="alert"`, for a form that moves focus to
+     * the field when it shows an error: the field's `aria-describedby` reads
+     * it then, and an alert would read it a second time.
+     */
+    readonly announceError?: boolean;
     readonly control: (
       bind: (
         el: Html.VoidElement<Msg, R, Html.EventsOf<"input">, HTMLInputElement, "input">,
@@ -706,13 +712,22 @@ const uiField = <Msg, R = never>(
               )
               .children(options.description),
           hasError &&
-            field
-              .error(
-                h.p
-                  .attr("data-slot", "field-error")
-                  .class("text-ui-xs leading-copy font-medium text-destructive-text"),
-              )
-              ?.children(options.error),
+            (options.announceError === false
+              ? field
+                  .error(
+                    h.p
+                      .attr("data-slot", "field-error")
+                      .class("text-ui-xs leading-copy font-medium text-destructive-text"),
+                  )
+                  ?.attr("role", undefined)
+                  .children(options.error)
+              : field
+                  .error(
+                    h.p
+                      .attr("data-slot", "field-error")
+                      .class("text-ui-xs leading-copy font-medium text-destructive-text"),
+                  )
+                  ?.children(options.error)),
         );
     },
   });
