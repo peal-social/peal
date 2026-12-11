@@ -53,6 +53,11 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - A group header's chevron (a button, `aria-expanded`) collapses or expands its group; its name is the group's. Collapsing drops the group's rows from the selection and the range anchor and moves the active row to the next visible row (or the previous one, or none); expanding selects nothing
 - `Escape`: Unwind one layer when dismissible state is open (context menu → active multi-selection → open side inspector); it stays bound when no row is shown (every group collapsed), while `j`, `k`, `x`, `o` and `mod+a` are not
 
+### Post Page (`/:ws/posts/:postId`)
+
+- The location header's `⋯` button ("More actions") opens the post's actions as a dropdown menu: from the keyboard (Enter, Space, ArrowDown or ArrowUp) it highlights its first row, as every dropdown menu does. Cancel the post and Discard the draft open their confirm on the safe answer ("Keep it"); Escape closes it and focus goes back to the `⋯` button. The actions run in `PostActions` (`packages/peal-web/src/pages/posts/post-actions.ts`), a headless owner around the workspace frame, so the header's menu and the page (which shows a failure and retries it with its command id) share one state.
+- `mod+Enter` in the comment composer sends the comment (`uiCommentComposer`, an element `keydown` handler, so it never reaches the document's listeners); Enter alone is a new line, and Enter that ends an IME composition only confirms the text.
+
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)

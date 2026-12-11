@@ -115,6 +115,13 @@
   --workspace-row-fill: var(--surface-2);
   --workspace-row-cursor-ring: var(--brand-focus);
   --workspace-row-selected-ring: color-mix(in oklab, var(--brand) 45%, transparent);
+  /* A detail page (DESIGN.md, Detail pages): its content column at most,
+     its properties column, the gap between them and the space under the
+     location header. */
+  --detail-content-width: 620px;
+  --detail-properties-width: 363px;
+  --detail-column-gap: 43px;
+  --detail-top: 60px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

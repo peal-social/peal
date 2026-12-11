@@ -393,6 +393,34 @@ export const settingsPx = {
   titleHeight: 32,
 } as const;
 
+/**
+ * A detail page, such as a post's page (DESIGN.md, Detail pages). The page is
+ * a size container: wider than `twoColumnsAbove` it sets the content column
+ * (at most `contentWidth`) and the properties column (`propertiesWidth`)
+ * side by side, `columnGap` apart and centred as a pair, `top` below the
+ * location header; at that width and narrower, one column holds the
+ * properties, then the content. Property rows are `propertyRow` tall with a
+ * `propertyIcon` icon; section headings sit on a `sectionHeadingLineHeight`
+ * line and the post's text on a `bodyLineHeight` line. The comment composer
+ * is a card with `composerRadius` corners and a `sendButton` icon button.
+ */
+export const detailPagePx = {
+  bodyLineHeight: 25.5,
+  columnGap: 43,
+  commentAvatar: 18,
+  composerRadius: 12,
+  contentWidth: 620,
+  paddingX: 24,
+  propertiesWidth: 363,
+  propertyHeadingPaddingX: 8,
+  propertyIcon: 14,
+  propertyRow: 28,
+  sectionHeadingLineHeight: 23,
+  sendButton: 28,
+  top: 60,
+  twoColumnsAbove: 800,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -798,6 +826,7 @@ export const designTokens = {
   darkShadows,
   dataListPx,
   destructive,
+  detailPagePx,
   dialogPx,
   emailColors,
   emptyStatePx,

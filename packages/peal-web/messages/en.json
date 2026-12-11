@@ -2595,7 +2595,13 @@
     "leaveOutComment": "Publish without the first comment",
     "leaveOutRest": "Publish without the rest",
     "leftOut": "Published on {channel} without what did not go out.",
-    "threadCutAt": "The thread was cut at part {part}."
+    "threadCutAt": "The thread was cut at part {part}.",
+    "moreActions": "More actions",
+    "properties": "Properties",
+    "approval": "Approval",
+    "channels": "Channels",
+    "notScheduled": "Not scheduled",
+    "reviewLinks": "{count, plural, =0 {No working link} one {# working link} other {# working links}}"
   },
   "Media": {
     "page": {

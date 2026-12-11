@@ -3,21 +3,14 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Copy, Link2, MessageSquare, Trash2 } from "lucide";
+import { Copy, Trash2 } from "lucide";
 import { LinkId } from "peal-domain-publishing/Review/Link.id";
 import { ThreadId } from "peal-domain-publishing/Review/Thread.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { icon } from "peal-ui/effect/icon";
-import {
-  labelClasses,
-  uiAlert,
-  uiBadge,
-  uiButton,
-  uiCard,
-  uiListFrame,
-  uiNativeSelect,
-  uiTextarea,
-} from "peal-ui/effect/primitives";
+import { uiSelect } from "peal-ui/effect/overlays";
+import { uiAlert, uiAvatar, uiBadge, uiButton, uiTextarea } from "peal-ui/effect/primitives";
+import { uiCommentComposer, uiDetailSection } from "peal-ui/effect/workspace/detail-page";
 import { PublishingUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
@@ -29,6 +22,24 @@ import { localizePath } from "#routes.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 const AccessSchema = Schema.Literals(["approve", "comment", "view"]);
+
+/** Up to two letters of a name, for an avatar without a picture. */
+const initialsOf = (name: string): string =>
+  name
+    .split(/\s+/u)
+    .filter((word) => word !== "")
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+
+/** When a comment was written: its date and time, as the Posts list shows a post's. */
+const commentTimeOf = (at: DateTime.Utc, locale: "en" | "fr"): string =>
+  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "short",
+  }).format(DateTime.toDateUtc(at));
 
 const ThreadActionError = Schema.Union([
   PublishingUI.AddComment.error,
@@ -128,83 +139,107 @@ const ReviewThreadCard = Html.component({
             const quoteMatches =
               anchor !== null && stillSays(anchor, (channelId) => h.props.channelTexts[channelId]);
 
-            return h.div.class("flex flex-col gap-2 px-4 py-3 text-ui-xs").children(
-              model.failure !== null &&
-                commandFailureAlert(h, model.failure, {
-                  locale: h.props.locale,
-                  tr,
-                  workspaceId: h.props.workspaceId,
-                }),
-              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                h.div.class("flex flex-wrap items-center gap-1.5").children(
-                  anchor !== null &&
-                    h.span.class("text-ink-muted").children(
-                      anchor.selection === null
-                        ? tr.t("Review.thread.aboutChannel", {
-                            channel: anchor.socialAccountId,
-                          })
-                        : quoteMatches
-                          ? tr.t("Review.thread.aboutWords", {
-                              channel: anchor.socialAccountId,
-                            })
-                          : tr.t("Review.thread.aboutWordsGone", {
-                              channel: anchor.socialAccountId,
-                            }),
+            return h.li
+              .attr("data-slot", "review-thread")
+              .class("flex flex-col gap-3 py-2")
+              .children(
+                model.failure !== null &&
+                  commandFailureAlert(h, model.failure, {
+                    locale: h.props.locale,
+                    tr,
+                    workspaceId: h.props.workspaceId,
+                  }),
+                (anchor !== null || shown.resolved) &&
+                  h.div
+                    .class("flex flex-wrap items-center gap-1.5 text-ui-xs text-ink-muted")
+                    .children(
+                      anchor !== null &&
+                        h.span.children(
+                          anchor.selection === null
+                            ? tr.t("Review.thread.aboutChannel", {
+                                channel: anchor.socialAccountId,
+                              })
+                            : quoteMatches
+                              ? tr.t("Review.thread.aboutWords", {
+                                  channel: anchor.socialAccountId,
+                                })
+                              : tr.t("Review.thread.aboutWordsGone", {
+                                  channel: anchor.socialAccountId,
+                                }),
+                        ),
+                      shown.resolved && uiBadge(h, tr.t("Review.thread.resolved"), "outline"),
                     ),
-                  shown.resolved && uiBadge(h, tr.t("Review.thread.resolved"), "outline"),
-                ),
-                uiButton(h, {
-                  disabled: model.submitting,
-                  onPress: ThreadCardMsg.ClickedToggleResolve({ resolved: !shown.resolved }),
-                  size: "xs",
-                  variant: "ghost",
-                }).children(
-                  shown.resolved ? tr.t("Review.thread.reopen") : tr.t("Review.thread.resolve"),
-                ),
-              ),
-              anchor?.selection !== null &&
-                anchor?.selection !== undefined &&
-                h.blockquote
-                  .class("border-l-2 border-border pl-2 italic text-ink-muted")
-                  .children(anchor.selection.quote),
-              ...shown.comments.map((comment, idx) =>
-                h.div
-                  .key(`c-${String(idx)}`)
-                  .class("flex flex-wrap items-baseline gap-1.5 text-foreground")
-                  .children(
-                    h.span
-                      .class("font-medium")
+                anchor?.selection !== null &&
+                  anchor?.selection !== undefined &&
+                  h.blockquote
+                    .class("border-s-2 border-border ps-2 text-ui italic text-ink-muted")
+                    .children(anchor.selection.quote),
+                h.ol.class("flex flex-col gap-3").children(
+                  ...shown.comments.map((comment, idx) => {
+                    const author =
+                      comment.author._tag === "Visitor"
+                        ? comment.author.name
+                        : (comment.author.userId ?? tr.t("Review.reviewer.formerMember"));
+
+                    return h.li
+                      .key(`c-${String(idx)}`)
+                      .attr("data-slot", "review-comment")
+                      .class("flex flex-col gap-1")
                       .children(
-                        comment.author._tag === "Visitor"
-                          ? comment.author.name
-                          : (comment.author.userId ?? tr.t("Review.reviewer.formerMember")),
-                      ),
-                    comment.author._tag === "Visitor" &&
-                      uiBadge(h, tr.t("Review.reviewer.visitorBadge"), "secondary"),
-                    h.span.children(comment.text),
-                  ),
-              ),
-              h.form
-                .on("submit", () => ThreadCardMsg.SubmittedReply(), { preventDefault: true })
-                .class("mt-1 flex items-end gap-2")
-                .children(
-                  h.div.class("flex-1").children(
-                    uiTextarea(h, {
-                      ariaLabel: tr.t("Review.form.answerLabel"),
-                      onUpdate: (value) => ThreadCardMsg.ChangedReply({ value }),
-                      placeholder: tr.t("Review.form.answerLabel"),
-                      rows: 1,
-                      value: model.reply,
-                    }),
-                  ),
-                  uiButton(h, {
-                    disabled: model.submitting || model.reply.trim() === "",
-                    size: "xs",
-                    type: "submit",
-                    variant: "outline",
-                  }).children(tr.t("Review.form.answer")),
+                        h.div.class("flex min-w-0 items-center gap-2").children(
+                          uiAvatar(h, {
+                            alt: "",
+                            fallback: initialsOf(author),
+                            key: `avatar-${String(idx)}`,
+                            size: "xs",
+                          }),
+                          h.span
+                            .class("min-w-0 truncate text-ui font-medium text-foreground")
+                            .children(author),
+                          comment.author._tag === "Visitor" &&
+                            uiBadge(h, tr.t("Review.reviewer.visitorBadge"), "secondary"),
+                          h.time
+                            .attr("datetime", DateTime.formatIso(comment.at))
+                            .class("shrink-0 text-ui-xs text-ink-muted tabular-nums")
+                            .children(commentTimeOf(comment.at, h.props.locale)),
+                        ),
+                        h.p
+                          .class(
+                            "ps-6.5 text-ui leading-copy break-words whitespace-pre-wrap text-foreground",
+                          )
+                          .children(comment.text),
+                      );
+                  }),
                 ),
-            );
+                h.form
+                  .on("submit", () => ThreadCardMsg.SubmittedReply(), { preventDefault: true })
+                  .class("flex items-end gap-2 ps-6.5")
+                  .children(
+                    h.div.class("flex-1").children(
+                      uiTextarea(h, {
+                        ariaLabel: tr.t("Review.form.answerLabel"),
+                        onUpdate: (value) => ThreadCardMsg.ChangedReply({ value }),
+                        placeholder: tr.t("Review.form.answerLabel"),
+                        rows: 1,
+                        value: model.reply,
+                      }),
+                    ),
+                    uiButton(h, {
+                      disabled: model.submitting || model.reply.trim() === "",
+                      size: "xs",
+                      type: "submit",
+                      variant: "outline",
+                    }).children(tr.t("Review.form.answer")),
+                    uiButton(h, {
+                      disabled: model.submitting,
+                      onPress: ThreadCardMsg.ClickedToggleResolve({ resolved: !shown.resolved }),
+                      size: "xs",
+                      variant: "ghost",
+                    }).children(
+                      shown.resolved ? tr.t("Review.thread.reopen") : tr.t("Review.thread.resolve"),
+                    ),
+                  ),
+              );
           },
         }),
     });
@@ -224,6 +259,8 @@ const PostReviewMsg = UiSchema.TaggedEnum({
   ClickedCopyMadeLink: {},
   ClickedCreateLink: {},
   ClickedRevokeLink: { linkId: LinkId },
+  ClosedAccess: {},
+  ClosedLifetime: {},
   CommandDone: { toastKey: Schema.Literals(["comment", "revoked"]) },
   CommandFailed: { error: ReviewSectionError },
   LinkCreated: {
@@ -232,6 +269,8 @@ const PostReviewMsg = UiSchema.TaggedEnum({
     token: Schema.Redacted(Schema.String),
   },
   LinkFailed: { message: Schema.String },
+  OpenedAccess: {},
+  OpenedLifetime: {},
   SubmittedComment: {},
 });
 
@@ -315,9 +354,11 @@ export const PostReviewSection = Html.component({
   message: PostReviewMsg,
   model: Schema.Struct({
     access: AccessSchema,
+    accessOpen: Schema.Boolean,
     commandFailure: Schema.NullOr(ReviewSectionError),
     creatingLink: Schema.Boolean,
     lifetimeDays: Schema.Int,
+    lifetimeOpen: Schema.Boolean,
     linkError: Schema.NullOr(Schema.String),
     madeLink: Schema.NullOr(
       Schema.Struct({
@@ -349,9 +390,11 @@ export const PostReviewSection = Html.component({
 }).make({
   init: () => ({
     access: "comment" as const,
+    accessOpen: false,
     commandFailure: null,
     creatingLink: false,
     lifetimeDays: 14,
+    lifetimeOpen: false,
     linkError: null,
     madeLink: null,
     newComment: "",
@@ -374,8 +417,9 @@ export const PostReviewSection = Html.component({
           }),
         ),
       ),
-    ChangedAccess: ($, { access }) => $.evolve({ access, linkError: null }),
-    ChangedLifetimeDays: ($, { days }) => $.evolve({ lifetimeDays: days, linkError: null }),
+    ChangedAccess: ($, { access }) => $.evolve({ access, accessOpen: false, linkError: null }),
+    ChangedLifetimeDays: ($, { days }) =>
+      $.evolve({ lifetimeDays: days, lifetimeOpen: false, linkError: null }),
     ChangedNewComment: ($, { value }) => $.evolve({ commandFailure: null, newComment: value }),
     ClickedCopyMadeLink: ($) => {
       if ($.model.madeLink === null) {
@@ -416,6 +460,8 @@ export const PostReviewSection = Html.component({
               }),
             ),
           ),
+    ClosedAccess: ($) => $.evolve({ accessOpen: false }),
+    ClosedLifetime: ($) => $.evolve({ lifetimeOpen: false }),
     CommandDone: ($, { toastKey }) =>
       $.evolve({
         commandFailure: null,
@@ -440,6 +486,8 @@ export const PostReviewSection = Html.component({
         madeLink: { access, expiresAt, token },
       }).run(invalidateLinksCmd.make({ postId: $.props.postId }).pipe(Command.asNoop)),
     LinkFailed: ($, { message }) => $.evolve({ creatingLink: false, linkError: message }),
+    OpenedAccess: ($) => $.evolve({ accessOpen: true }),
+    OpenedLifetime: ($) => $.evolve({ lifetimeOpen: true }),
     SubmittedComment: ($) => {
       if ($.model.submitting || $.model.newComment.trim() === "") {
         return $.model;
@@ -471,182 +519,168 @@ export const PostReviewSection = Html.component({
         }),
     });
 
-    return h.div.class("flex flex-col gap-4").children(
+    const accessItems = (["view", "comment", "approve"] as const).map((access) => ({
+      label: tr.t("Review.links.access", { access }),
+      value: access,
+    }));
+    const dayItems = ([7, 14, 30] as const).map((days) => ({
+      label: tr.t("Review.links.lifetime", { days }),
+      value: String(days),
+    }));
+
+    return h.div.class("contents").children(
       model.commandFailure !== null &&
         commandFailureAlert(h, model.commandFailure, {
           locale: h.props.locale,
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      // Review Links card
-      uiCard(h).children(
-        h.div.class("flex flex-col gap-3").children(
+      uiDetailSection(
+        h,
+        {
+          description: tr.t("Review.links.description"),
+          slot: "post-review-links",
+          title: tr.t("Review.links.title"),
+        },
+        model.linkError !== null &&
+          uiAlert(h, { description: model.linkError, variant: "destructive" }),
+        model.madeLink !== null &&
           h.div
-            .class("flex flex-col gap-0.5")
+            .class("flex flex-col gap-2 rounded-lg border border-hairline p-3 text-ui-xs")
             .children(
-              h.h2
-                .class("inline-flex items-center gap-2 text-sm font-medium text-foreground")
-                .children(icon(h, Link2, "size-4"), tr.t("Review.links.title")),
-              h.p.class("text-ui-xs text-ink-muted").children(tr.t("Review.links.description")),
-            ),
-          model.linkError !== null &&
-            uiAlert(h, { description: model.linkError, variant: "destructive" }),
-          model.madeLink !== null &&
-            h.div
-              .class("hairline rounded-card flex flex-col gap-2 bg-surface-2/60 p-3 text-ui-xs")
-              .children(
-                h.span
-                  .class("font-medium text-foreground")
-                  .children(tr.t("Review.links.madeTitle")),
-                h.p.class("text-ink-muted").children(
-                  tr.t("Review.links.madeDescription", {
-                    access: model.madeLink.access,
-                    until: model.madeLink.expiresAt,
-                  }),
-                ),
-                h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                  h.code
-                    .class("min-w-0 max-w-full truncate font-mono text-ui-xs text-foreground")
-                    .children(reviewLinkUrl(h.props.locale, model.madeLink.token)),
-                  uiButton(h, {
-                    onPress: PostReviewMsg.ClickedCopyMadeLink(),
-                    size: "xs",
-                    variant: "outline",
-                  }).children(icon(h, Copy, "size-3.5"), tr.t("Review.links.copy")),
-                ),
-              ),
-          h.div.class("flex flex-wrap items-end gap-2").children(
-            h.div.class("flex flex-col gap-1").children(
-              h.label
-                .attr("for", "review-link-access")
-                .class(labelClasses)
-                .children(tr.t("Review.links.accessLabel")),
-              uiNativeSelect(h, {
-                id: "review-link-access",
-                onChange: (value) =>
-                  PostReviewMsg.ChangedAccess({
-                    access: value === "approve" || value === "view" ? value : ("comment" as const),
-                  }),
-                options: [
-                  { label: tr.t("Review.links.access", { access: "view" }), value: "view" },
-                  { label: tr.t("Review.links.access", { access: "comment" }), value: "comment" },
-                  { label: tr.t("Review.links.access", { access: "approve" }), value: "approve" },
-                ],
-                value: model.access,
-              }),
-            ),
-            h.div.class("flex flex-col gap-1").children(
-              h.label
-                .attr("for", "review-link-days")
-                .class(labelClasses)
-                .children(tr.t("Review.links.lifetimeLabel")),
-              uiNativeSelect(h, {
-                id: "review-link-days",
-                onChange: (value) =>
-                  PostReviewMsg.ChangedLifetimeDays({
-                    days: value === "7" ? 7 : value === "30" ? 30 : 14,
-                  }),
-                options: [
-                  { label: tr.t("Review.links.lifetime", { days: 7 }), value: "7" },
-                  { label: tr.t("Review.links.lifetime", { days: 14 }), value: "14" },
-                  { label: tr.t("Review.links.lifetime", { days: 30 }), value: "30" },
-                ],
-                value: String(model.lifetimeDays),
-              }),
-            ),
-            uiButton(h, {
-              disabled: model.creatingLink,
-              onPress: PostReviewMsg.ClickedCreateLink(),
-              size: "sm",
-              variant: "brand",
-            }).children(
-              model.creatingLink ? tr.t("Review.links.creating") : tr.t("Review.links.create"),
-            ),
-          ),
-          links.length === 0
-            ? h.p.class("text-ui-xs text-ink-muted").children(tr.t("Review.links.empty"))
-            : uiListFrame(
-                h,
-                ...links.map((entry) => {
-                  const status = entry.closed ?? "active";
-
-                  return h.div
-                    .key(entry.linkId)
-                    .class("flex items-center justify-between gap-2 px-3 py-2 text-ui-xs")
-                    .children(
-                      h.div.class("flex flex-wrap items-center gap-2").children(
-                        uiBadge(
-                          h,
-                          tr.t("Review.links.status", { status }),
-                          status === "active" ? "secondary" : "outline",
-                        ),
-                        h.span
-                          .class("text-foreground")
-                          .children(tr.t("Review.links.access", { access: entry.access })),
-                        h.span.class("font-mono text-ink-muted").children(
-                          tr.t("Review.links.until", {
-                            until: DateTime.formatIso(entry.expiresAt),
-                          }),
-                        ),
-                      ),
-                      status === "active" &&
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: PostReviewMsg.ClickedRevokeLink({ linkId: entry.linkId }),
-                          size: "xs",
-                          variant: "ghost",
-                        }).children(icon(h, Trash2, "size-3.5"), tr.t("Review.links.revoke")),
-                    );
+              h.span
+                .class("text-ui font-medium text-foreground")
+                .children(tr.t("Review.links.madeTitle")),
+              h.p.class("leading-copy text-ink-muted").children(
+                tr.t("Review.links.madeDescription", {
+                  access: model.madeLink.access,
+                  until: model.madeLink.expiresAt,
                 }),
               ),
-        ),
-      ),
-      // Review Comments card
-      uiCard(h).children(
-        h.div.class("flex flex-col gap-3").children(
-          h.h2
-            .class("inline-flex items-center gap-2 text-sm font-medium text-foreground")
-            .children(icon(h, MessageSquare, "size-4"), tr.t("Review.thread.title")),
-          threadIds.length === 0
-            ? h.p.class("text-ui-xs text-ink-muted").children(tr.t("Review.thread.empty"))
-            : uiListFrame(
-                h,
-                ...threadIds.map((threadId) =>
-                  ReviewThreadCard(h, {
-                    key: threadId,
-                    props: {
-                      channelTexts: h.props.channelTexts,
-                      locale: h.props.locale,
-                      postId: h.props.postId,
-                      threadId,
-                      workspaceId: h.props.workspaceId,
-                    },
-                  }),
-                ),
-              ),
-          h.form
-            .on("submit", () => PostReviewMsg.SubmittedComment(), { preventDefault: true })
-            .class("flex flex-col gap-2")
-            .children(
-              uiTextarea(h, {
-                ariaLabel: tr.t("Review.form.commentLabel"),
-                onUpdate: (value) => PostReviewMsg.ChangedNewComment({ value }),
-                placeholder: tr.t("Review.form.commentLabel"),
-                rows: 2,
-                value: model.newComment,
-              }),
-              h.div.class("flex justify-end").children(
+              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                h.code
+                  .class("min-w-0 max-w-full truncate font-mono text-ui-xs text-foreground")
+                  .children(reviewLinkUrl(h.props.locale, model.madeLink.token)),
                 uiButton(h, {
-                  disabled: model.submitting || model.newComment.trim() === "",
+                  onPress: PostReviewMsg.ClickedCopyMadeLink(),
                   size: "xs",
-                  type: "submit",
-                  variant: "secondary",
-                }).children(
-                  model.submitting ? tr.t("Review.form.sending") : tr.t("Review.form.comment"),
-                ),
+                  variant: "outline",
+                }).children(icon(h, Copy, "size-3.5"), tr.t("Review.links.copy")),
               ),
             ),
+        h.div.class("flex flex-wrap items-end gap-x-3 gap-y-2").children(
+          h.div.class("flex min-w-40 flex-col gap-1").children(
+            h.span
+              .attr("aria-hidden", "true")
+              .class("px-2.5 text-ui-xs font-medium text-ink-muted")
+              .children(tr.t("Review.links.accessLabel")),
+            uiSelect(h, {
+              ariaLabel: tr.t("Review.links.accessLabel"),
+              items: accessItems,
+              key: "review-link-access",
+              onChange: (value) =>
+                PostReviewMsg.ChangedAccess({
+                  access: value === "approve" || value === "view" ? value : ("comment" as const),
+                }),
+              onClose: () => PostReviewMsg.ClosedAccess(),
+              onOpen: () => PostReviewMsg.OpenedAccess(),
+              open: model.accessOpen,
+              size: "sm",
+              value: model.access,
+            }),
+          ),
+          h.div.class("flex min-w-28 flex-col gap-1").children(
+            h.span
+              .attr("aria-hidden", "true")
+              .class("px-2.5 text-ui-xs font-medium text-ink-muted")
+              .children(tr.t("Review.links.lifetimeLabel")),
+            uiSelect(h, {
+              ariaLabel: tr.t("Review.links.lifetimeLabel"),
+              items: dayItems,
+              key: "review-link-days",
+              onChange: (value) =>
+                PostReviewMsg.ChangedLifetimeDays({
+                  days: value === "7" ? 7 : value === "30" ? 30 : 14,
+                }),
+              onClose: () => PostReviewMsg.ClosedLifetime(),
+              onOpen: () => PostReviewMsg.OpenedLifetime(),
+              open: model.lifetimeOpen,
+              size: "sm",
+              value: String(model.lifetimeDays),
+            }),
+          ),
+          uiButton(h, {
+            disabled: model.creatingLink,
+            onPress: PostReviewMsg.ClickedCreateLink(),
+            size: "sm",
+            variant: "brand",
+          }).children(
+            model.creatingLink ? tr.t("Review.links.creating") : tr.t("Review.links.create"),
+          ),
         ),
+        links.length === 0
+          ? h.p.class("text-ui-xs text-ink-muted").children(tr.t("Review.links.empty"))
+          : h.ul.class("flex flex-col").children(
+              ...links.map((entry) => {
+                const status = entry.closed ?? "active";
+
+                return h.li
+                  .key(entry.linkId)
+                  .class("flex min-h-8 flex-wrap items-center justify-between gap-2 text-ui-xs")
+                  .children(
+                    h.div.class("flex flex-wrap items-center gap-2").children(
+                      uiBadge(
+                        h,
+                        tr.t("Review.links.status", { status }),
+                        status === "active" ? "secondary" : "outline",
+                      ),
+                      h.span
+                        .class("text-ui font-medium text-foreground")
+                        .children(tr.t("Review.links.access", { access: entry.access })),
+                      h.span.class("text-ink-muted tabular-nums").children(
+                        tr.t("Review.links.until", {
+                          until: DateTime.formatIso(entry.expiresAt),
+                        }),
+                      ),
+                    ),
+                    status === "active" &&
+                      uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: PostReviewMsg.ClickedRevokeLink({ linkId: entry.linkId }),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(icon(h, Trash2, "size-3.5"), tr.t("Review.links.revoke")),
+                  );
+              }),
+            ),
+      ),
+      uiDetailSection(
+        h,
+        { slot: "post-review-comments", title: tr.t("Review.thread.title") },
+        threadIds.length === 0
+          ? h.p.class("text-ui-xs text-ink-muted").children(tr.t("Review.thread.empty"))
+          : h.ul.class("flex flex-col gap-2").children(
+              ...threadIds.map((threadId) =>
+                ReviewThreadCard(h, {
+                  key: threadId,
+                  props: {
+                    channelTexts: h.props.channelTexts,
+                    locale: h.props.locale,
+                    postId: h.props.postId,
+                    threadId,
+                    workspaceId: h.props.workspaceId,
+                  },
+                }),
+              ),
+            ),
+        uiCommentComposer(h, {
+          busy: model.submitting,
+          label: tr.t("Review.form.commentLabel"),
+          onSubmit: PostReviewMsg.SubmittedComment(),
+          onUpdate: (value) => PostReviewMsg.ChangedNewComment({ value }),
+          sendLabel: model.submitting ? tr.t("Review.form.sending") : tr.t("Review.form.comment"),
+          value: model.newComment,
+        }),
       ),
     );
   },

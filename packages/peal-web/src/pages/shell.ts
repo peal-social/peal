@@ -276,6 +276,12 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly notice?: View.Input<Msg, R>;
   readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
+  /** The page title is an identifier, such as a post's code (`uiWorkspaceShell`'s `titleIsIdentifier`). */
+  readonly titleIsIdentifier?: boolean;
+  /** Drawn in the page heading after its title, such as a post's first line. */
+  readonly titleDetail?: View.Input<Msg, R>;
+  /** Drawn right after the breadcrumb, such as a page's ⋯ menu. */
+  readonly titleAccessory?: View.Input<Msg, R>;
   /** The page heading, for moving focus to it (`uiWorkspaceShell`'s `headingRef`). */
   readonly headingRef?: Renderer.Ref<HTMLHeadingElement>;
 }
@@ -816,5 +822,8 @@ export const workspaceFrame = <Msg, R = never>(
     sidebar,
     sidebarBottom,
     title: activeTitle,
+    ...(options.titleIsIdentifier === true ? { titleIsIdentifier: true } : {}),
+    ...(options.titleDetail !== undefined ? { titleDetail: options.titleDetail } : {}),
+    ...(options.titleAccessory !== undefined ? { titleAccessory: options.titleAccessory } : {}),
   });
 };

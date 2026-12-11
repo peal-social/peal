@@ -20,6 +20,12 @@
    first paint agree at every width. */
 @custom-variant sidebar (@media (width > 880px));
 
+/* A detail page's two columns (DESIGN.md, Detail pages;
+   detailPagePx.twoColumnsAbove): the page is a size container named
+   post-detail, so the panel's width decides, not the viewport's, and the
+   server's HTML and the first paint agree at every width. */
+@custom-variant detail-wide (@container post-detail (width > 800px));
+
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
@@ -992,6 +998,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="toolbar-button"],
   [data-slot="toolbar-link"],
   [data-slot="copy-button"],
+  [data-slot="property-button"],
   [data-slot="accordion-trigger"] {
     min-height: 2.75rem;
   }
@@ -1006,6 +1013,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="sidebar-create-trigger"],
   [data-slot="tooltip-trigger"],
   [data-slot="icon-popover-trigger"],
+  [data-slot="icon-menu-trigger"],
   [data-slot="calendar-day"] {
     min-height: 2.75rem;
     min-width: 2.75rem;

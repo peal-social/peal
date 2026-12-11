@@ -2595,7 +2595,13 @@
     "leaveOutComment": "Publier sans le premier commentaire",
     "leaveOutRest": "Publier sans la suite",
     "leftOut": "Publiée sur {channel} sans ce qui n’est pas parti.",
-    "threadCutAt": "Le fil a été coupé à la partie {part}."
+    "threadCutAt": "Le fil a été coupé à la partie {part}.",
+    "moreActions": "Plus d’actions",
+    "properties": "Propriétés",
+    "approval": "Approbation",
+    "channels": "Canaux",
+    "notScheduled": "Non programmée",
+    "reviewLinks": "{count, plural, =0 {Aucun lien actif} one {# lien actif} other {# liens actifs}}"
   },
   "Media": {
     "page": {
