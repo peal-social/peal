@@ -2362,7 +2362,9 @@
       "requestChangesLabel": "Demander des modifications sur « {post} »",
       "approvalChanged": "Cette publication a changé depuis le chargement de la liste. Rien n’a été décidé : ouvrez-la pour la relire.",
       "layoutCalendar": "Calendrier",
-      "layoutList": "Liste"
+      "layoutList": "Liste",
+      "unscheduledEmpty": "Classée par heure, la liste ne montre que les publications qui en ont une.",
+      "orderByCreation": "Classer par création"
     },
     "Import": {
       "title": "Importer des publications",

@@ -721,6 +721,8 @@ export const emptyStatePx = {
     actionsGap: 24,
     /** Between two actions. */
     actionGap: 8,
+    /** Above and below an action's label once it wraps. */
+    actionWrapPaddingY: 6,
     /** Between the title and the description. */
     descriptionGap: 8,
     /** The drop target's dashed outline sits this far inside its area. */

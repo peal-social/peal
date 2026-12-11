@@ -22,6 +22,7 @@ import {
   Link2,
   LoaderCircle,
   MessageSquare,
+  PenSquare,
   Plus,
   RefreshCw,
   Search,
@@ -1437,12 +1438,50 @@ export const DataDisplayWorkbench = Html.component({
             "Posts",
             "h-150",
             uiEmptyState(h, {
-              action: uiButton(h, { size: "sm", variant: "brand" }).children("New post"),
-              description: "Every post of the workspace shows here, whatever its state.",
-              note: ["Write one with New post, or press ", uiKbd(h, "C"), "."],
+              action: uiButton(h, { size: "sm", variant: "brand" }).children(
+                icon(h, PenSquare, "size-3.5"),
+                "New post",
+              ),
+              description:
+                "Every post of the workspace shows here, whatever its state: drafts, scheduled, out. Write one with New post, or press C.",
+              illustration: emptyPostsIllustration(h),
               title: "No posts yet",
               variant: "page",
             }),
+          ),
+          pagePanel(
+            "No illustration",
+            "h-100",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("New view"),
+              description: "A block with no illustration starts with its title.",
+              title: "No views yet",
+              variant: "page",
+            }),
+          ),
+          ...(["h-150", "h-180 w-97.5 max-w-full"] as const).map((className) =>
+            pagePanel(
+              className === "h-150" ? "Publicité" : "Publicité (390)",
+              className,
+              uiEmptyState(h, {
+                action: [
+                  uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Meta",
+                  ),
+                  uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Google Ads",
+                  ),
+                ],
+                description:
+                  "Les comptes publicitaires connectés à cet espace de travail, leurs campagnes et ce qu’ils ont dépensé. Le réseau publicitaire facture directement chaque compte publicitaire, sur son propre moyen de paiement\u00a0: Peal ne manipule jamais l’argent.",
+                illustration: emptyAdsIllustration(h),
+                note: "Ce serveur ne fait que lire les comptes publicitaires\u00a0: la mise en avant des publications n’y est pas activée.",
+                title: "Aucun compte publicitaire n’est encore connecté.",
+                variant: "page",
+              }),
+            ),
           ),
           pagePanel(
             "Médias",

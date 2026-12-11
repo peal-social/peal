@@ -881,6 +881,11 @@ describe("workspace geometry and motion tokens", () => {
     expect(emptyStatePx.page.descriptionGap).toBeLessThan(emptyStatePx.page.paragraphGap);
     expect(emptyStatePx.page.paragraphGap).toBeLessThan(emptyStatePx.page.actionsGap);
     expect(emptyStatePx.page.titleLineHeight).toBeGreaterThan(typeScalePx.regular.lineHeight);
+    // An action that may wrap keeps the toolbar's 28px while its label fits
+    // on one line.
+    expect(emptyStatePx.page.actionWrapPaddingY * 2 + typeScalePx.mini.lineHeight).toBeLessThan(
+      controlHeightsPx.toolbar,
+    );
   });
 
   it("documents tabs, segmented controls, tag pills, avatars and empty states in DESIGN.md", () => {
@@ -936,6 +941,9 @@ describe("workspace geometry and motion tokens", () => {
       `The actions are \`${page.actionsGap}px\` below the last paragraph: \`${controlHeightsPx.toolbar}px\` pill buttons`,
     );
     expect(designDoc).toContain(`\`${page.actionGap}px\` apart, a \`brand\` primary`);
+    expect(designDoc).toContain(
+      `grows by \`${page.actionWrapPaddingY}px\` of padding above and below its lines`,
+    );
     expect(designDoc).toContain(
       `a \`1px\` dashed \`--hairline-strong\` outline inset \`${page.dropOutlineInset}px\``,
     );

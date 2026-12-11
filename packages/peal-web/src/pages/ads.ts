@@ -2623,18 +2623,24 @@ export const AdsPage = Html.component({
     const anySpend = enabledNetworks.some((n) => n.mode === "spend" && n.spends);
     const readOnlyServer = enabledNetworks.length > 0 && !anySpend;
     // Nobody signed in, no ad account and no boost: the page empty state
-    // takes the sections' place (DESIGN.md, Empty states: Page).
+    // takes the sections' place (DESIGN.md, Empty states: Page). Only once
+    // the networks are read, as the sign-ins listed are those of the
+    // networks on offer, and once the boosts are read (or can't be).
+    const networksRead = AsyncResult.value(h.queries.networks);
     const signInsRead = AsyncResult.value(h.queries.signIns);
     const accountsRead = AsyncResult.value(h.queries.accounts);
+    const boostsRead = AsyncResult.value(h.queries.boosts);
     const pageEmpty =
+      Option.isSome(networksRead) &&
       Option.isSome(signInsRead) &&
       Option.isSome(accountsRead) &&
+      !AsyncResult.isFailure(h.queries.networks) &&
       !AsyncResult.isFailure(h.queries.signIns) &&
       !AsyncResult.isFailure(h.queries.accounts) &&
       signInsList.length === 0 &&
       accountList.length === 0 &&
-      Option.match(AsyncResult.value(h.queries.boosts), {
-        onNone: () => true,
+      Option.match(boostsRead, {
+        onNone: () => AsyncResult.isFailure(h.queries.boosts),
         onSome: (value) => value.items.length === 0,
       });
     // Meta's is the brand button, the other networks' outline: in the view

@@ -1631,14 +1631,14 @@ const uiFileDropArea = <Msg, R = never>(
     view: (drop) =>
       drop
         .root(
-          h.div
-            .attr("data-slot", "file-drop-area")
-            .class(
-              cx(
-                "flex min-h-0 flex-1 flex-col rounded-xl outline-hairline-strong data-[drag-over]:outline-1 data-[drag-over]:outline-dashed data-[drag-over]:-outline-offset-8",
-                options.className,
-              ),
+          h.div.attr("data-slot", "file-drop-area").class(
+            cx(
+              // The dashed line is its own box inset 8px, so its 12px
+              // corners stay 12px (an inset outline's corners shrink).
+              "relative flex min-h-0 flex-1 flex-col after:pointer-events-none after:absolute after:inset-2 after:hidden after:rounded-xl after:border after:border-dashed after:border-hairline-strong data-[drag-over]:after:block",
+              options.className,
             ),
+          ),
         )
         .children(
           options.content(
@@ -2049,7 +2049,10 @@ const uiEmptyState = <Msg, R = never>(
   options: {
     readonly title: string;
     readonly description?: string | View.Content<Msg, R>;
-    /** A second paragraph, `page` only: copy, inline keycaps allowed. */
+    /**
+     * A second paragraph, drawn by the `page` variant only (`panel` and
+     * `list` have one description line): copy, inline keycaps allowed.
+     */
     readonly note?: string | View.Content<Msg, R> | View.Children<Msg, R>;
     readonly illustration?: View.Content<Msg, R>;
     /** One button, or two (a page's primary and secondary). */
@@ -2107,7 +2110,11 @@ const uiEmptyState = <Msg, R = never>(
             options.action !== undefined &&
               h.div
                 .attr("data-slot", "empty-state-actions")
-                .class("mt-6 flex flex-wrap items-center gap-2")
+                // A label too long for the block wraps inside its pill,
+                // which grows, rather than overflow it.
+                .class(
+                  "mt-6 flex flex-wrap items-center gap-2 *:h-auto *:min-h-7 *:max-w-full *:py-1.5 *:text-start *:whitespace-normal",
+                )
                 .children(options.action),
           ),
       );

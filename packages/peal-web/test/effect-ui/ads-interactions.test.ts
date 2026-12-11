@@ -7,6 +7,7 @@ import type { AccountListed } from "peal-domain-ads/AdAccount/Accounts.query";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { AccountName } from "peal-domain-ads/AdAccount/ConnectAdAccount.command";
 import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
+import type { SignInListed } from "peal-domain-ads/AdAccount/SignIns.view";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import type { BoostRow } from "peal-domain-ads/Boost/BoostIndex";
 import { Amount, Currency } from "peal-domain-ads/Money";
@@ -14,6 +15,7 @@ import { NetworkAccountId } from "peal-domain-ads/Network";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AdsUI, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { CurrentCalendarDayQuery } from "#app-context.ts";
@@ -76,6 +78,9 @@ const makeBaseAdsLayers = (options?: {
   readonly onDisconnect?: (commandId: string | undefined) => Effect.Effect<unknown, unknown>;
   readonly onStartSignIn?: (network: string) => void;
   readonly onStopBoost?: (commandId: string | undefined) => Effect.Effect<unknown, unknown>;
+  /** Queries that never answer, as while they load. */
+  readonly pending?: readonly ("boosts" | "networks")[];
+  readonly signIns?: Readonly<Record<string, SignInListed>>;
 }) =>
   Layer.mergeAll(
     TestHost.layer(),
@@ -85,15 +90,27 @@ const makeBaseAdsLayers = (options?: {
     ),
     AdsUI.Networks.toLayer(
       Effect.succeed(() =>
-        Effect.succeed(
-          options?.networks ?? [
-            { mode: "spend", network: "meta", spends: true },
-            { mode: "read", network: "google", spends: false },
-          ],
-        ),
+        options?.pending?.includes("networks") === true
+          ? Effect.never
+          : Effect.succeed(
+              options?.networks ?? [
+                { mode: "spend", network: "meta", spends: true },
+                { mode: "read", network: "google", spends: false },
+              ],
+            ),
       ),
     ),
-    AdsUI.SignIns.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
+    AdsUI.SignIns.toLayer(
+      Effect.succeed(() =>
+        Stream.make({
+          cursor: 1,
+          state:
+            options?.signIns === undefined
+              ? Option.none()
+              : Option.some({ signIns: options.signIns }),
+        }),
+      ),
+    ),
     AdsUI.Accounts.toLayer(
       Effect.succeed(() =>
         Effect.succeed({
@@ -129,10 +146,12 @@ const makeBaseAdsLayers = (options?: {
     ),
     AdsUI.Boosts.toLayer(
       Effect.succeed(() =>
-        Effect.succeed({
-          cursor: null,
-          entries: [...(options?.boosts ?? [sampleBoostRow])],
-        }),
+        options?.pending?.includes("boosts") === true
+          ? Effect.never
+          : Effect.succeed({
+              cursor: null,
+              entries: [...(options?.boosts ?? [sampleBoostRow])],
+            }),
       ),
     ),
     AdsUI.DisconnectAdAccount.toLayer(
@@ -278,6 +297,76 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
           expect(startedNetworks).toEqual(["google"]);
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the sections, with the billing disclosure and the read-only notice above them, once a sign-in or an ad account exists",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const readOnly = [{ mode: "read" as const, network: "meta" as const, spends: false }];
+        const signedIn = {
+          sin_1: {
+            access: "working" as const,
+            network: "meta" as const,
+            signedInAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+            userId: UserId.make("usr_00000000000000000000000000000001"),
+          },
+        };
+        const pageEmpty = Locator.attr("data-variant", "page");
+
+        for (const layers of [
+          // An ad account, nobody signed in.
+          makeBaseAdsLayers({ boosts: [], networks: readOnly }),
+          // A sign-in, no ad account yet.
+          makeBaseAdsLayers({ accounts: [], boosts: [], networks: readOnly, signIns: signedIn }),
+        ]) {
+          yield* Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(AdsPage, { locale: "en", workspaceId: wsId });
+
+            yield* play
+              .expect(HtmlLocator.role("heading", { name: tr.t("Ads.connections.title") }))
+              .toExist();
+            yield* play.expect(pageEmpty).toBeAbsent();
+            yield* play.expect(Locator.text(tr.t("Ads.page.description"))).toExist();
+            yield* play
+              .expect(Locator.inside(pageEmpty, Locator.text(tr.t("Ads.page.description"))))
+              .toBeAbsent();
+            yield* play.expect(Locator.text(tr.t("Ads.page.readOnlyServer"))).toExist();
+          }).pipe(Effect.provide(layers), Effect.scoped);
+        }
+      }),
+  );
+
+  it.effect("shows no page empty state while the networks or the boosts are still loading", () =>
+    Effect.gen(function* () {
+      const pageEmpty = Locator.attr("data-variant", "page");
+
+      for (const pending of [["networks"], ["boosts"]] as const) {
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AdsPage, { locale: "en", workspaceId: wsId });
+
+          yield* play.expect(pageEmpty).toBeAbsent();
+        }).pipe(
+          Effect.provide(
+            makeBaseAdsLayers({
+              accounts: [],
+              boosts: [],
+              pending,
+              signIns: {
+                sin_1: {
+                  access: "working",
+                  network: "meta",
+                  signedInAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                  userId: UserId.make("usr_00000000000000000000000000000001"),
+                },
+              },
+            }),
+          ),
+          Effect.scoped,
+        );
+      }
+    }),
   );
 
   it.effect(
