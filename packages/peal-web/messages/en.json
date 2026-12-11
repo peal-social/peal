@@ -1440,6 +1440,10 @@
       "column": "{column, select, status {Status} added {Added} other {Channel}}"
     },
     "catalogue": {
+      "title": "Connect a channel",
+      "description": "Choose the platform of the account this workspace posts to.",
+      "features": "Features",
+      "section": "{category, select, social {Social networks} chat {Chats} other {Websites}}",
       "search": "Search platforms",
       "searchPlaceholder": "Search platforms…",
       "types": "Types",
@@ -1447,7 +1451,8 @@
       "connected": "{count, plural, one {# connected} other {# connected}}",
       "connect": "Connect {platform}",
       "noMatchTitle": "No matching platforms",
-      "noMatchHint": "Try another name, or clear the filters.",
+      "noMatchHint": "Try another name.",
+      "clearSearch": "Clear search",
       "unknown": "This server does not connect that platform."
     }
   },
@@ -2358,7 +2363,9 @@
       "requestChangesLabel": "Request changes on “{post}”",
       "approvalChanged": "This post changed after the list loaded. Nothing was decided: open it and read it again.",
       "layoutCalendar": "Calendar",
-      "layoutList": "List"
+      "layoutList": "List",
+      "unscheduledEmpty": "Ordered by time, the list shows only the posts that have one.",
+      "orderByCreation": "Order by creation"
     },
     "Import": {
       "title": "Import posts",
@@ -3756,7 +3763,7 @@
       "account": "Profile",
       "notifications": "Notifications",
       "notificationSettings": "Email notifications",
-      "newChannel": "New channel",
+      "newChannel": "Connect a channel",
       "channelPlatform": "Platform",
       "agentSettings": "Agent",
       "newSkill": "New skill",
@@ -3964,7 +3971,7 @@
     "connect": "{count, plural, =0 {Connect} one {Connect # platform} other {Connect # platforms}}",
     "leaving": "Opening…",
     "notNow": "Skip for now",
-    "otherWays": "Websites and chats connect from <link>New channel</link>.",
+    "otherWays": "Websites and chats connect from <link>Connect a channel</link>.",
     "cost": {
       "free": "Your first {free, number} accounts are free.",
       "needsPayment": "Your first {free, number} accounts are free. Past them, Peal asks for a payment method.",
@@ -4883,7 +4890,6 @@
     "loadFailed": "The editor could not load. Refresh the page to try again.",
     "engineFailed": "The editor could not start. Refresh the page to try again, or choose Start over for a new video: your last one will be forgotten.",
     "addFiles": "Add files",
-    "addFilesTitle": "Add files from your library",
     "addFilesDescription": "Pictures and videos go on a new track on top, sounds on a new track at the bottom.",
     "addFilesConfirm": "Add these files",
     "addText": "Add text",
@@ -4899,7 +4905,25 @@
       "description": "The editor renders through your workspace's own Shotstack account. Connect it in the assistant settings and choose it for slide videos.",
       "askAnOwner": "The editor renders through your workspace's own Shotstack account. Ask an owner or an admin to connect it in the assistant settings.",
       "action": "Open the assistant settings"
-    }
+    },
+    "format": "Format",
+    "formatName": "{aspect, select, portrait {9:16 · Portrait} square {1:1 · Square} other {16:9 · Landscape}}",
+    "tools": "Tools",
+    "rectangle": "Rectangle",
+    "circle": "Circle",
+    "captions": "Captions",
+    "generate": "Generate",
+    "add": "Add",
+    "aiKindLabel": "What to generate",
+    "aiKind": "{kind, select, aiImage {Image} aiVoice {Voice-over} other {Video}}",
+    "aiTag": "AI",
+    "clips": "Clips",
+    "removeClip": "Remove “{name}”",
+    "addFile": "Add “{name}”",
+    "addFromLibrary": "Add from library",
+    "openMedia": "Go to Media",
+    "nothingChosen": "Nothing chosen yet",
+    "prompt": "Prompt"
   },
   "Tags": {
     "description": "Tags file the workspace’s posts: by campaign, by subject, by client. A tag has a name and a colour, shows on the post in the drafts and on the calendar, and filters the calendar.",

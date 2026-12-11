@@ -1,7 +1,7 @@
 import { DateTime, Effect, Layer, Schema } from "effect";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Router, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
 import {
@@ -22,6 +22,8 @@ import {
   Link2,
   LoaderCircle,
   MessageSquare,
+  Music,
+  PenSquare,
   Plus,
   RefreshCw,
   Search,
@@ -29,6 +31,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   SquarePen,
+  Upload,
 } from "lucide";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
@@ -96,6 +99,7 @@ import {
   uiField,
   uiFieldset,
   uiFileDrop,
+  uiFileDropArea,
   uiFileInput,
   uiForm,
   uiInput,
@@ -179,14 +183,20 @@ import {
   widgetMetric,
 } from "#analytics/widget-view.ts";
 import type { Figures } from "#analytics/widgets.ts";
+import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import type { Channel } from "#channels/accounts.ts";
 import { channelListView, channelRowView } from "#channels/channel-row.ts";
+import { CatalogSearchInput, catalogView } from "#channels/connect-view.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
 import { workspaceFrame } from "#pages/shell.ts";
+import { AppRoute } from "#routes.ts";
 import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
+import { studioEditorView } from "#studio/editor-view.ts";
+import type { StudioEditorClip, StudioLibraryFile } from "#studio/editor-view.ts";
 import { permissionsOf } from "#workspaces/permissions.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
@@ -1003,7 +1013,9 @@ export const DataDisplayWorkbench = Html.component({
   model: DataDisplayModel,
   name: "DataDisplayWorkbench",
   props: Schema.Struct({
-    section: Schema.optionalKey(Schema.Literals(["all", "emptyState", "settings", "tabsPills"])),
+    section: Schema.optionalKey(
+      Schema.Literals(["all", "emptyPage", "emptyState", "settings", "tabsPills"]),
+    ),
   }),
 }).make({
   init: () => ({
@@ -1427,6 +1439,139 @@ export const DataDisplayWorkbench = Html.component({
         );
     }
 
+    if (mode === "emptyPage") {
+      // The page empty state (DESIGN.md, Empty states: Page) in panels as a
+      // page has them: a view bar, then the block centred in what is left.
+      // With and without an illustration, one and two paragraphs, one and
+      // two actions, a drop target, French, and a phone-width panel.
+      const pagePanel = (
+        key: string,
+        className: string,
+        content: View.Input<typeof DataDisplayMsg.Type>,
+      ) =>
+        h.section
+          .key(key)
+          .class(
+            `hairline flex flex-col overflow-hidden rounded-card bg-card shadow-card ${className}`,
+          )
+          .children(
+            h.div
+              .class("hairline-b flex h-11 shrink-0 items-center px-4 text-ui font-medium")
+              .children(key),
+            content,
+          );
+
+      return h.div
+        .attr("data-slot", "workbench-empty-page")
+        .class("grid min-h-dvh grid-cols-1 gap-4 bg-canvas p-4 text-foreground xl:grid-cols-2")
+        .children(
+          pagePanel(
+            "Ads",
+            "h-150",
+            uiEmptyState(h, {
+              action: [
+                uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "Connect an ad account on Meta",
+                ),
+                uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "Connect an ad account on Google Ads",
+                ),
+              ],
+              description:
+                "The ad accounts connected to this workspace, their campaigns and what they spent. The ad network bills each ad account directly, on its own payment method: Peal never handles the money.",
+              illustration: emptyAdsIllustration(h),
+              note: "This server reads ad accounts only: boosting posts is not turned on.",
+              title: "No ad account is connected yet.",
+              variant: "page",
+            }),
+          ),
+          pagePanel(
+            "Posts",
+            "h-150",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children(
+                icon(h, PenSquare, "size-3.5"),
+                "New post",
+              ),
+              description:
+                "Every post of the workspace shows here, whatever its state: drafts, scheduled, out. Write one with New post, or press C.",
+              illustration: emptyPostsIllustration(h),
+              title: "No posts yet",
+              variant: "page",
+            }),
+          ),
+          pagePanel(
+            "No illustration",
+            "h-100",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("New view"),
+              description: "A block with no illustration starts with its title.",
+              title: "No views yet",
+              variant: "page",
+            }),
+          ),
+          ...(["h-150", "h-180 w-97.5 max-w-full"] as const).map((className) =>
+            pagePanel(
+              className === "h-150" ? "Publicité" : "Publicité (390)",
+              className,
+              uiEmptyState(h, {
+                action: [
+                  uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Meta",
+                  ),
+                  uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Google Ads",
+                  ),
+                ],
+                description:
+                  "Les comptes publicitaires connectés à cet espace de travail, leurs campagnes et ce qu’ils ont dépensé. Le réseau publicitaire facture directement chaque compte publicitaire, sur son propre moyen de paiement\u00a0: Peal ne manipule jamais l’argent.",
+                illustration: emptyAdsIllustration(h),
+                note: "Ce serveur ne fait que lire les comptes publicitaires\u00a0: la mise en avant des publications n’y est pas activée.",
+                title: "Aucun compte publicitaire n’est encore connecté.",
+                variant: "page",
+              }),
+            ),
+          ),
+          pagePanel(
+            "Médias",
+            "h-150",
+            uiFileDropArea(h, {
+              content: (trigger) =>
+                uiEmptyState(h, {
+                  action: trigger,
+                  description:
+                    "Importez des images, des vidéos ou des PDF pour les utiliser dans vos publications.",
+                  illustration: emptyMediaIllustration(h),
+                  note: "Images JPEG, PNG, GIF et WebP jusqu’à 16 Mo, vidéos MP4 et QuickTime jusqu’à 1 Go, audio MP3, M4A et WAV jusqu’à 100 Mo, documents PDF jusqu’à 100 Mo et 300 pages (pour LinkedIn).",
+                  title: "Aucun fichier",
+                  variant: "page",
+                }),
+              icon: Upload,
+              key: "wb-empty-page-drop",
+              label: "Choisir des fichiers à importer",
+              multiple: true,
+              onPick: () => DataDisplayMsg.ClearedSelection(),
+            }),
+          ),
+          pagePanel(
+            "Blogs",
+            "h-150 w-97.5 max-w-full",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("Go to Channels"),
+              description:
+                "Connect a WordPress site, WordPress.com, DEV or Hashnode on the Channels page to write its articles here.",
+              illustration: emptyBlogsIllustration(h),
+              title: "No website connected",
+              variant: "page",
+            }),
+          ),
+        );
+    }
+
     if (mode === "emptyState") {
       return h.div
         .class(
@@ -1738,6 +1883,10 @@ export const DataDisplayWorkbenchCases = Case.make(DataDisplayWorkbench, {
   default: {
     layer: WorkbenchServicesLayer,
     props: { section: "all" },
+  },
+  emptyPage: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "emptyPage" },
   },
   emptyState: {
     layer: WorkbenchServicesLayer,
@@ -4797,6 +4946,436 @@ export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench,
   metric: { props: { state: "metric" as const } },
   narrow: { props: { state: "narrow" as const } },
   table: { props: { state: "table" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 10. Connect a channel (DESIGN.md, Catalogue pages)
+// ---------------------------------------------------------------------------
+
+const ConnectWbMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
+  ClearedQuery: {},
+  ChangedServer: { value: Schema.String },
+  Connected: {},
+});
+
+const ConnectStateSchema = Schema.Literals([
+  "catalog",
+  "search",
+  "noMatch",
+  "french",
+  "oauth",
+  "form",
+  "secret",
+  "notConfigured",
+  "unknown",
+]);
+
+type ConnectState = typeof ConnectStateSchema.Type;
+
+const connectInitialQuery: Partial<Record<ConnectState, string>> = {
+  noMatch: "zzz-nothing",
+  search: "o",
+};
+
+/**
+ * Connect a channel in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `catalogView` and
+ * `platformPageView` with synthetic data: the catalogue (all platforms, a
+ * search, a search that matches nothing, in French), then a platform's page
+ * whose Connect button sits in the meta row (Bluesky), one with a server's
+ * field in a form (Mastodon), one that takes a secret (DEV), one this server
+ * doesn't connect (Pinterest), and an unknown platform.
+ */
+export const ConnectWorkbench = Html.component({
+  message: ConnectWbMsg,
+  model: Schema.Struct({ query: Schema.String, server: Schema.String }),
+  name: "ConnectWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ConnectStateSchema) }),
+}).make({
+  init: ($) => ({ query: connectInitialQuery[$.props.state ?? "catalog"] ?? "", server: "" }),
+  update: {
+    ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ChangedServer: ($, { value }) => $.evolve({ server: value }),
+    ClearedQuery: ($) =>
+      $.evolve({ query: "" }).run(
+        HtmlCommand.focus(CatalogSearchInput, (found) => found).pipe(Command.asNoop),
+      ),
+    Connected: ($) => $.model,
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "catalog";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const workspaceId = "ws_00000000000000000000000000000001";
+    const isCatalog =
+      state === "catalog" || state === "search" || state === "noMatch" || state === "french";
+
+    const platformOf = {
+      form: "mastodon",
+      notConfigured: "pinterest",
+      oauth: "bluesky",
+      secret: "devto",
+    } as const;
+
+    const page = isCatalog
+      ? catalogView(h, {
+          locale,
+          onClear: ConnectWbMsg.ClearedQuery(),
+          onQuery: (value) => ConnectWbMsg.ChangedQuery({ value }),
+          query: model.query,
+          workspaceId,
+        })
+      : platformPageView(h, {
+          connectable:
+            state === "unknown" || state === "notConfigured"
+              ? null
+              : {
+                  logins: [],
+                  platform: platformOf[state],
+                  server: state === "form",
+                  signIn: state === "secret" ? "secret" : "page",
+                },
+          connectablesLoaded: true,
+          connectingLogin: null,
+          error: null,
+          locale,
+          onConnect: () => ConnectWbMsg.Connected(),
+          onServer: (value) => ConnectWbMsg.ChangedServer({ value }),
+          platform: state === "unknown" ? null : platformOf[state],
+          secretForm:
+            state === "secret"
+              ? NewChannelSecretForm(h, {
+                  key: "wb-connect-secret",
+                  props: {
+                    locale,
+                    needsServer: false,
+                    platform: "devto",
+                    platformDisplayName: "DEV",
+                    rawPlatform: "devto",
+                    reconnectAccountId: null,
+                    workspaceId,
+                  },
+                })
+              : null,
+          server: model.server,
+        });
+
+    return h.div
+      .attr("data-slot", "workbench-connect")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(
+                    isCatalog
+                      ? tr.t("ChannelsPage.catalogue.title")
+                      : state === "unknown"
+                        ? tr.t("WorkspaceShell.pages.channelPlatform")
+                        : tr.t("ChannelsPage.platform", { platform: platformOf[state] }),
+                  ),
+              ),
+            page,
+          ),
+      );
+  },
+});
+
+// The secret form goes to the Channels list once it connects: a memory
+// router stands in for the app's.
+const ConnectWorkbenchLayer = Router.memory({
+  routes: AppRoute,
+  url: "/ws_00000000000000000000000000000001/channels/new",
+});
+
+export const ConnectWorkbenchCases = Case.make(ConnectWorkbench, {
+  catalog: { layer: ConnectWorkbenchLayer, props: { state: "catalog" as const } },
+  default: { layer: ConnectWorkbenchLayer, props: {} },
+  form: { layer: ConnectWorkbenchLayer, props: { state: "form" as const } },
+  french: { layer: ConnectWorkbenchLayer, props: { state: "french" as const } },
+  noMatch: { layer: ConnectWorkbenchLayer, props: { state: "noMatch" as const } },
+  notConfigured: { layer: ConnectWorkbenchLayer, props: { state: "notConfigured" as const } },
+  oauth: { layer: ConnectWorkbenchLayer, props: { state: "oauth" as const } },
+  search: { layer: ConnectWorkbenchLayer, props: { state: "search" as const } },
+  secret: { layer: ConnectWorkbenchLayer, props: { state: "secret" as const } },
+  unknown: { layer: ConnectWorkbenchLayer, props: { state: "unknown" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 11. Studio editor (DESIGN.md, Studio editor)
+// ---------------------------------------------------------------------------
+
+const StudioWbMsg = UiSchema.TaggedEnum({
+  Acted: {},
+  ChangedAspect: { aspect: Schema.Literals(["16:9", "9:16", "1:1"]) },
+  ChangedKind: { kind: Schema.Literals(["aiImage", "aiVoice", "aiFilm"]) },
+  ChangedPrompt: { value: Schema.String },
+  ChangedText: { value: Schema.String },
+  SetFormatOpen: { open: Schema.Boolean },
+  SetGenerateOpen: { open: Schema.Boolean },
+  SetLibraryOpen: { open: Schema.Boolean },
+  SetPictureOpen: { clipId: Schema.NullOr(Schema.String) },
+  SetTextOpen: { open: Schema.Boolean },
+  ToggledFile: { mediaId: Schema.String },
+});
+
+const StudioStateSchema = Schema.Literals([
+  "empty",
+  "tracks",
+  "generating",
+  "exportFailed",
+  "french",
+  "libraryEmpty",
+  "libraryFiles",
+  "libraryLoading",
+]);
+
+type StudioState = typeof StudioStateSchema.Type;
+
+// Synthetic files and clips, by their kind and a made-up id.
+const wbStudioFiles: readonly StudioLibraryFile[] = [
+  { durationMs: null, id: "med_wb_harbour", kind: "image", label: "Image · med_wb_harbour" },
+  { durationMs: 6000, id: "med_wb_boats", kind: "video", label: "Video · med_wb_boats (6s)" },
+  {
+    durationMs: 12_000,
+    id: "med_wb_gulls",
+    kind: "audio",
+    label: "Audio file · med_wb_gulls (12s)",
+  },
+  { durationMs: null, id: "med_wb_menu", kind: "document", label: "PDF document · med_wb_menu" },
+  { durationMs: null, id: "med_wb_beach", kind: "image", label: "Image · med_wb_beach" },
+];
+
+const wbStudioClip = (
+  overrides: Partial<StudioEditorClip> & { readonly id: string },
+): StudioEditorClip => ({
+  captionSource: null,
+  kind: "media",
+  label: "",
+  lengthSeconds: 4,
+  mediaId: null,
+  mediaKind: null,
+  prompt: null,
+  ...overrides,
+});
+
+const wbStudioClips: readonly StudioEditorClip[] = [
+  wbStudioClip({
+    id: "clip_1",
+    label: "Image · med_wb_harbour",
+    mediaId: "med_wb_harbour",
+    mediaKind: "image",
+  }),
+  wbStudioClip({ id: "clip_2", kind: "title", label: "Spring menu at the harbour" }),
+  wbStudioClip({ id: "clip_3", kind: "rectangle", label: "Rectangle" }),
+  wbStudioClip({
+    id: "clip_4",
+    label: "Video · med_wb_boats (6s)",
+    lengthSeconds: 6,
+    mediaId: "med_wb_boats",
+    mediaKind: "video",
+  }),
+  wbStudioClip({
+    captionSource: "alias://clip_4",
+    id: "clip_5",
+    kind: "caption",
+    label: "Captions",
+    lengthSeconds: 6,
+  }),
+];
+
+/**
+ * The Studio editor in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `studioEditorView`
+ * with synthetic files and clips: an empty editor, one with clips, one
+ * generating (the Generate popover open, an AI clip waiting for its picture,
+ * an export starting), a failed export, French, and the library empty, with
+ * files picked, and loading. A file's picture is a brand-tinted block.
+ */
+export const StudioEditorWorkbench = Html.component({
+  message: StudioWbMsg,
+  model: Schema.Struct({
+    aiKind: Schema.Literals(["aiImage", "aiVoice", "aiFilm"]),
+    aiPrompt: Schema.String,
+    aspect: Schema.Literals(["16:9", "9:16", "1:1"]),
+    formatOpen: Schema.Boolean,
+    generateOpen: Schema.Boolean,
+    libraryOpen: Schema.Boolean,
+    pictureOpenClipId: Schema.NullOr(Schema.String),
+    selected: Schema.Array(Schema.String),
+    textOpen: Schema.Boolean,
+    titleText: Schema.String,
+  }),
+  name: "StudioEditorWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(StudioStateSchema) }),
+}).make({
+  init: ($) => {
+    const state = $.props.state ?? "empty";
+
+    return {
+      aiKind: "aiImage" as const,
+      aiPrompt: state === "generating" ? "A calm sea at sunrise, soft light" : "",
+      aspect: "16:9" as const,
+      formatOpen: false,
+      generateOpen: state === "generating",
+      libraryOpen: false,
+      pictureOpenClipId: null,
+      selected: state === "libraryFiles" ? ["med_wb_harbour", "med_wb_boats"] : [],
+      textOpen: false,
+      titleText: "",
+    };
+  },
+  update: {
+    Acted: ($) => $.model,
+    ChangedAspect: ($, { aspect }) => $.evolve({ aspect, formatOpen: false }),
+    ChangedKind: ($, { kind }) => $.evolve({ aiKind: kind }),
+    ChangedPrompt: ($, { value }) => $.evolve({ aiPrompt: value }),
+    ChangedText: ($, { value }) => $.evolve({ titleText: value }),
+    SetFormatOpen: ($, { open }) => $.evolve({ formatOpen: open }),
+    SetGenerateOpen: ($, { open }) => $.evolve({ generateOpen: open, textOpen: false }),
+    SetLibraryOpen: ($, { open }) => $.evolve({ libraryOpen: open }),
+    SetPictureOpen: ($, { clipId }) => $.evolve({ pictureOpenClipId: clipId }),
+    SetTextOpen: ($, { open }) => $.evolve({ generateOpen: false, textOpen: open }),
+    ToggledFile: ($, { mediaId }) =>
+      $.evolve({
+        selected: $.model.selected.includes(mediaId)
+          ? $.model.selected.filter((id) => id !== mediaId)
+          : [...$.model.selected, mediaId],
+      }),
+  },
+  view: (h, model) => {
+    const state: StudioState = h.props.state ?? "empty";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const withClips = state === "tracks" || state === "generating" || state === "exportFailed";
+    const clips: readonly StudioEditorClip[] =
+      state === "generating"
+        ? [
+            ...wbStudioClips,
+            wbStudioClip({
+              id: "clip_6",
+              kind: "aiImage",
+              label: "A lighthouse at dusk",
+              mediaKind: "image",
+              prompt: "A lighthouse at dusk",
+            }),
+          ]
+        : withClips
+          ? wbStudioClips
+          : [];
+    const acted = StudioWbMsg.Acted();
+
+    return h.div
+      .attr("data-slot", "workbench-studio-editor")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex h-200 w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) shrink-0 items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.editor")),
+              ),
+            studioEditorView(h, {
+              aiKind: model.aiKind,
+              aiPrompt: model.aiPrompt,
+              alerts: [
+                state === "exportFailed" &&
+                  commandFailureAlert(
+                    h,
+                    { _tag: "Unknown", commandId: "cmd_wb_export" },
+                    { locale, onRetry: () => acted, tr },
+                  ),
+                state === "generating" &&
+                  uiAlert(h, { description: tr.t("Studio.generateFirst"), variant: "warning" }),
+              ].filter((alert) => alert !== false),
+              aspect: model.aspect,
+              canRender: withClips && state !== "generating",
+              clips,
+              formatOpen: model.formatOpen,
+              generateOpen: model.generateOpen,
+              library:
+                state === "libraryLoading"
+                  ? { _tag: "Loading" }
+                  : {
+                      _tag: "Ready",
+                      files: state === "libraryEmpty" ? [] : wbStudioFiles,
+                      loadingMore: false,
+                      more: state === "libraryFiles",
+                    },
+              libraryAlert: null,
+              libraryOpen: model.libraryOpen,
+              locale,
+              media: (_slot, _mediaId, kind) =>
+                kind === "audio"
+                  ? icon(h, Music, "size-4")
+                  : h.div.attr("aria-hidden", "true").class("size-full bg-brand-tint"),
+              on: {
+                addAiClip: () => acted,
+                addCaptions: acted,
+                addFigure: () => acted,
+                addMedia: () => acted,
+                addSelected: () => acted,
+                addTitle: () => StudioWbMsg.SetTextOpen({ open: false }),
+                assignedPicture: () => StudioWbMsg.SetPictureOpen({ clipId: null }),
+                changedAiKind: (kind) => StudioWbMsg.ChangedKind({ kind }),
+                changedAiPrompt: (value) => StudioWbMsg.ChangedPrompt({ value }),
+                changedAspect: (aspect) => StudioWbMsg.ChangedAspect({ aspect }),
+                changedTitleText: (value) => StudioWbMsg.ChangedText({ value }),
+                clearDraft: acted,
+                closedFormat: () => StudioWbMsg.SetFormatOpen({ open: false }),
+                closedGenerate: () => StudioWbMsg.SetGenerateOpen({ open: false }),
+                closedLibrary: () => StudioWbMsg.SetLibraryOpen({ open: false }),
+                closedPicture: () => StudioWbMsg.SetPictureOpen({ clipId: null }),
+                closedText: () => StudioWbMsg.SetTextOpen({ open: false }),
+                focusLibrary: acted,
+                loadMore: acted,
+                openedFormat: () => StudioWbMsg.SetFormatOpen({ open: true }),
+                openedGenerate: () => StudioWbMsg.SetGenerateOpen({ open: true }),
+                openedLibrary: StudioWbMsg.SetLibraryOpen({ open: true }),
+                openedPicture: (clipId) => StudioWbMsg.SetPictureOpen({ clipId }),
+                openedText: () => StudioWbMsg.SetTextOpen({ open: true }),
+                removeClip: () => acted,
+                render: acted,
+                toggledMedia: (mediaId) => StudioWbMsg.ToggledFile({ mediaId }),
+              },
+              pictureOpenClipId: model.pictureOpenClipId,
+              rendering: state === "generating",
+              selectedMediaIds: model.selected,
+              textOpen: model.textOpen,
+              titleText: model.titleText,
+              workspaceId: "ws_00000000000000000000000000000001",
+            }),
+          ),
+      );
+  },
+});
+
+export const StudioEditorWorkbenchCases = Case.make(StudioEditorWorkbench, {
+  default: { props: {} },
+  empty: { props: { state: "empty" as const } },
+  exportFailed: { props: { state: "exportFailed" as const } },
+  french: { props: { state: "french" as const } },
+  generating: { props: { state: "generating" as const } },
+  libraryEmpty: { props: { state: "libraryEmpty" as const } },
+  libraryFiles: { props: { state: "libraryFiles" as const } },
+  libraryLoading: { props: { state: "libraryLoading" as const } },
+  tracks: { props: { state: "tracks" as const } },
 });
 
 export { FIXED_MONTH };

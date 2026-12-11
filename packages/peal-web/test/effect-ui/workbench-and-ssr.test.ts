@@ -17,6 +17,8 @@ import {
   ChannelsWorkbenchCases,
   AnalyticsWidgetWorkbench,
   AnalyticsWidgetWorkbenchCases,
+  ConnectWorkbench,
+  ConnectWorkbenchCases,
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
@@ -35,6 +37,8 @@ import {
   SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
+  StudioEditorWorkbench,
+  StudioEditorWorkbenchCases,
   WorkspaceWorkbench,
   WorkspaceWorkbenchCases,
 } from "#workbench.cases.ts";
@@ -519,6 +523,162 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const french = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.french);
         yield* french.expect(named(fr, "engagement").period).toExist();
         yield* french.expect(named(fr, "activity").more).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every ConnectWorkbench case: cards are links named Connect <platform> under their kind, a miss shows the empty state, a platform's page says what it does",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(ConnectWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(ConnectWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const catalog = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.catalog);
+        yield* catalog
+          .expect(HtmlLocator.role("searchbox", { name: en.t("ChannelsPage.catalogue.search") }))
+          .toExist();
+        for (const category of ["social", "chat", "website"] as const) {
+          yield* catalog
+            .expect(
+              HtmlLocator.role("region", {
+                name: en.t("ChannelsPage.catalogue.section", { category }),
+              }),
+            )
+            .toExist();
+        }
+        yield* catalog.expect(HtmlLocator.role("link", { name: "Connect Mastodon" })).toExist();
+        yield* catalog.expect(HtmlLocator.role("link", { name: "Connect Telegram" })).toExist();
+
+        const noMatch = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.noMatch);
+        yield* noMatch
+          .expect(
+            HtmlLocator.role("heading", { name: en.t("ChannelsPage.catalogue.noMatchTitle") }),
+          )
+          .toExist();
+        yield* noMatch.expect(HtmlLocator.role("link")).toHaveCount(0);
+
+        const french = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("heading", { name: fr.t("ChannelsPage.catalogue.title") }))
+          .toExist();
+        yield* french.expect(HtmlLocator.role("link", { name: "Connecter Mastodon" })).toExist();
+
+        const oauth = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.oauth);
+        yield* oauth.expect(HtmlLocator.role("heading", { name: "Bluesky", level: 2 })).toExist();
+        yield* oauth.expect(HtmlLocator.role("button", { name: "Connect Bluesky" })).toExist();
+
+        const form = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.form);
+        yield* form
+          .expect(HtmlLocator.role("textbox", { name: en.t("ChannelsPage.instance") }))
+          .toExist();
+
+        const notConfigured = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.notConfigured);
+        yield* notConfigured
+          .expect(Locator.text(en.t("ChannelsPage.errors.notConfigured")))
+          .toExist();
+
+        const unknown = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.unknown);
+        yield* unknown.expect(Locator.text(en.t("ChannelsPage.catalogue.unknown"))).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StudioEditorWorkbench case: one tools toolbar, the library beside the canvas, popovers with their field, a failed export's retry",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StudioEditorWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StudioEditorWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const empty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.empty);
+        yield* empty.expect(HtmlLocator.role("toolbar", { name: en.t("Studio.tools") })).toExist();
+        yield* empty
+          .expect(HtmlLocator.role("heading", { name: en.t("Studio.addFiles") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("complementary", { name: en.t("Media.library.title") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.export") }))
+          .toBeDisabled();
+
+        const tracks = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.tracks);
+        yield* tracks.expect(HtmlLocator.role("list", { name: en.t("Studio.clips") })).toExist();
+        yield* tracks.expect(HtmlLocator.role("listitem")).toHaveCount(5 + 5);
+        yield* tracks
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.export") }))
+          .toBeDisabled(false);
+
+        const generating = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.generating);
+        yield* generating
+          .expect(HtmlLocator.role("textbox", { name: en.t("Studio.prompt") }))
+          .toExist();
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.generateImage") }))
+          .toExist();
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.exporting") }))
+          .toBeDisabled();
+
+        // The Generate popover is a dialog named as its pill; its kinds are
+        // a radio group with arrow keys of its own, not the tool row's.
+        yield* generating
+          .expect(HtmlLocator.role("dialog", { name: en.t("Studio.generate") }))
+          .toExist();
+        const imageKind = HtmlLocator.role("radio", {
+          name: en.t("Studio.aiKind", { kind: "aiImage" }),
+        });
+        const voiceKind = HtmlLocator.role("radio", {
+          name: en.t("Studio.aiKind", { kind: "aiVoice" }),
+        });
+        yield* generating.expect(imageKind).toHaveAttribute("aria-checked", "true");
+        yield* generating.keydown(imageKind, "ArrowRight");
+        yield* generating.expect(voiceKind).toHaveAttribute("aria-checked", "true");
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.generateVoice") }))
+          .toExist();
+
+        const failed = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.exportFailed);
+        yield* failed
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+
+        const french = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.french);
+        yield* french.expect(HtmlLocator.role("toolbar", { name: fr.t("Studio.tools") })).toExist();
+        yield* french
+          .expect(HtmlLocator.role("button", { name: fr.t("Studio.addFromLibrary") }))
+          .toHaveCount(2);
+
+        const libraryEmpty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryEmpty);
+        yield* libraryEmpty
+          .expect(HtmlLocator.role("link", { name: en.t("Studio.openMedia") }))
+          .toExist();
+
+        const libraryFiles = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryFiles);
+        yield* libraryFiles
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.addFilesConfirm") }))
+          .toExist();
+        yield* libraryFiles
+          .expect(HtmlLocator.role("button", { name: en.t("Media.library.loadMore") }))
+          .toExist();
+        yield* libraryFiles
+          .expect(
+            HtmlLocator.role("button", {
+              name: en.t("Studio.addFile", { name: "PDF document · med_wb_menu" }),
+            }),
+          )
+          .toBeDisabled();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
