@@ -178,11 +178,15 @@ describe("connecting a channel", { serial: true }, () => {
       { colorScheme: "dark", width: 1024 },
     ]);
 
-    // At 1440 the column runs from 518px to 1158px.
+    // At 1440 the panel starts after the rail and the contextual sidebar
+    // (48 + 244 = 292px), so the centred 640px column runs from 542px to
+    // 1182px. (The reference's catalogue sits in a settings frame with no
+    // rail, which puts the same centred column at 518px.)
     await browser.emulateMedia({ colorScheme: "light" });
     await browser.setViewport({ height: 900, width: 1440 });
     const wide = await catalogNow(browser);
-    expect(Math.round(wide.column.left)).toBe(518);
+    expect(Math.round(wide.column.left)).toBe(542);
+    expect(Math.round(wide.column.width)).toBe(640);
   });
 
   test("at 390px the cards stack in one column and the search stays 44px", async ({
