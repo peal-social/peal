@@ -606,43 +606,55 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1/6
+          - part: chromium 1/8
             artifact: chromium-1
             browser: chromium
             target: e2e
-            shard: 1/6
+            shard: 1/8
             # One job saves the caches on main, under keys the others would
             # only collide with.
             save: true
-          - part: chromium 2/6
+          - part: chromium 2/8
             artifact: chromium-2
             browser: chromium
             target: e2e
-            shard: 2/6
+            shard: 2/8
             save: false
-          - part: chromium 3/6
+          - part: chromium 3/8
             artifact: chromium-3
             browser: chromium
             target: e2e
-            shard: 3/6
+            shard: 3/8
             save: false
-          - part: chromium 4/6
+          - part: chromium 4/8
             artifact: chromium-4
             browser: chromium
             target: e2e
-            shard: 4/6
+            shard: 4/8
             save: false
-          - part: chromium 5/6
+          - part: chromium 5/8
             artifact: chromium-5
             browser: chromium
             target: e2e
-            shard: 5/6
+            shard: 5/8
             save: false
-          - part: chromium 6/6
+          - part: chromium 6/8
             artifact: chromium-6
             browser: chromium
             target: e2e
-            shard: 6/6
+            shard: 6/8
+            save: false
+          - part: chromium 7/8
+            artifact: chromium-7
+            browser: chromium
+            target: e2e
+            shard: 7/8
+            save: false
+          - part: chromium 8/8
+            artifact: chromium-8
+            browser: chromium
+            target: e2e
+            shard: 8/8
             save: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
