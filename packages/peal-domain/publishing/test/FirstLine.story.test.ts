@@ -55,6 +55,19 @@ describe("a post's first line", () => {
     assert.isNull(firstLineOf(text("\u200B \u2060")));
   });
 
+  it("makes its control characters spaces: Postgres keeps no NUL, and a control shows nothing", () => {
+    assert.strictEqual(
+      firstLineOf(text("Hi\u0000there\u007F and\u0080 more")),
+      "Hi there and more",
+    );
+    assert.strictEqual(firstLineOf(text("\u0000\u0001\nAfter controls")), "After controls");
+  });
+
+  it("leaves out the invisible characters a line starts with, and skips a line of only those", () => {
+    assert.strictEqual(firstLineOf(text("\u3164\u2800\u00AD\u200B Shown")), "Shown");
+    assert.strictEqual(firstLineOf(text("\u3164 \u2800\nSecond")), "Second");
+  });
+
   it("is null for a first part with only files", () => {
     const media = {
       parts: [{ text: " \n ", media: [MediaAssetId.make("asset-1")], delaySeconds: 0 }],
@@ -130,6 +143,14 @@ describe("the list keeps each post's first line", () => {
         created({ parts: [{ text: "", media: [MediaAssetId.make("asset-1")], delaySeconds: 0 }] }),
       ),
       Story.query(List, {}, (page) => assert.deepStrictEqual(firstLines(page), [null])),
+    ),
+  );
+
+  it.effect("without a NUL or other control character the post's text holds", () =>
+    story(
+      as(scheduler),
+      Story.given(post, created(text("Hi\u0000there\u0007!"))),
+      Story.query(List, {}, (page) => assert.deepStrictEqual(firstLines(page), ["Hi there !"])),
     ),
   );
 

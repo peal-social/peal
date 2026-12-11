@@ -1,10 +1,13 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { eq } from "drizzle-orm";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
+import { firstLineOf } from "peal-domain-publishing/Post/FirstLine";
 import {
   MemoryPostIndex,
   parseCursor,
@@ -18,7 +21,11 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ClaimLedger, MemoryClaimLedger } from "../../src/Publishing/ClaimLedger.ts";
-import { DrizzleClaimLedger, DrizzlePostIndex } from "../../src/Publishing/DrizzleStores.ts";
+import {
+  DrizzleClaimLedger,
+  DrizzlePostIndex,
+  PostIndexWriteFailed,
+} from "../../src/Publishing/DrizzleStores.ts";
 import { posts } from "../../src/Publishing/schema.ts";
 import { sharedDrizzle } from "../../src/SharedDrizzle.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
@@ -105,6 +112,26 @@ for (const [name, store, available] of implementations) {
               assert.deepStrictEqual(yield* lines, ["Edited opening"]);
               yield* index.remove(row.postId);
               assert.deepStrictEqual(yield* lines, []);
+            }),
+        );
+
+        it.effect(
+          "keeps the first line of a text holding NUL and other controls, written and edited",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* PostIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const said = (body: string) =>
+                firstLineOf({ parts: [{ text: body, media: [], delaySeconds: 0 }] });
+              const row = rowOf(ws, "2026-11-20T10:00:00Z", { firstLine: said("Hi\u0000there") });
+              yield* index.insert(row, []);
+              yield* index.update(row.postId, {
+                firstLine: said("Edited\u0000\u0007 text\u0080!"),
+              });
+              assert.deepStrictEqual(
+                (yield* index.page(ws, {}, first(10))).entries.map((each) => each.firstLine),
+                ["Edited text !"],
+              );
             }),
         );
 
@@ -347,6 +374,25 @@ describe.skipIf(databaseUrl === "")(
   "PostIndex: drizzle, rows written before it kept first lines",
   () => {
     layer(Layer.merge(DrizzlePostIndex(url).pipe(Layer.provide(Migrated)), Migrated))((it) => {
+      it.effect("a write that fails says which and Postgres' code, never the post's text", () =>
+        Effect.gen(function* () {
+          const index = yield* PostIndex;
+          const row = rowOf(WorkspaceId.make(`ws-${unique()}`), "2026-11-20T10:00:00Z", {
+            firstLine: "Synthetic secret\u0000line",
+          });
+          const exit = yield* Effect.exit(index.insert(row, []));
+          assert.isTrue(Exit.isFailure(exit));
+          const cause = Exit.isFailure(exit) ? exit.cause : Cause.empty;
+          const defect = Cause.squash(cause);
+          assert.instanceOf(defect, PostIndexWriteFailed);
+          assert.deepStrictEqual(
+            defect instanceof PostIndexWriteFailed ? [defect.write, defect.code] : [],
+            ["insert", "22021"],
+          );
+          assert.notInclude(Cause.pretty(cause), "Synthetic secret");
+        }),
+      );
+
       it.effect(
         "lists them by id, fills each once, never over a live edit nor into a deleted row",
         () =>
