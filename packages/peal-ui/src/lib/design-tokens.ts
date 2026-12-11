@@ -480,6 +480,12 @@ export const signedOutPx = {
   footerGap: 32,
   /** The column keeps this much of the viewport free on each side. */
   inset: 16,
+  /** A list or a document (consent scopes, a contract request, a review link): the settings card's width. */
+  documentColumn: 640,
+  /** A partner's logo, in the mark's place on its hosted pages: 48px tall, at most this wide. */
+  brandLogoMaxWidth: 176,
+  /** A partner's accent, a line above its logo: width, height, gap to the logo. */
+  brandAccent: { gap: 16, height: 4, width: 64 },
 } as const;
 
 export const keycapPx = {

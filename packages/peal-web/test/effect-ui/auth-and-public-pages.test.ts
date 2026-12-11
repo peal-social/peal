@@ -497,7 +497,7 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
   );
 
   it.effect(
-    "plainFrame locale switcher preserves the current page path instead of linking to /login",
+    "the signed-out language switch preserves the current page path instead of linking to /login",
     () =>
       Effect.gen(function* () {
         const forgotPlay = yield* HtmlPlay.make(ForgotPasswordPage, { locale: "en" }).pipe(

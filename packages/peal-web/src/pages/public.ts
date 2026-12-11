@@ -41,7 +41,8 @@ import { frameOf } from "#connect-link/frame.ts";
 import { PendingBrandSchema } from "#connect-link/pending-link.ts";
 import { returnAddressOf } from "#connect-link/return-address.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { plainFrame, setupFrame } from "#pages/shell.ts";
+import type { Translator } from "#i18n/translator.ts";
+import { setupFrame } from "#pages/shell.ts";
 import {
   pathWithSearch,
   SignedOutHeading,
@@ -718,7 +719,11 @@ const submitContractRequestCmd = Command.make(
     ),
 );
 
-const ContractPage = Html.component({
+const focusSignedOutHeading = HtmlCommand.focus(SignedOutHeading, (found) => found).pipe(
+  Command.asNoop,
+);
+
+export const ContractPage = Html.component({
   message: ContractPageMsg,
   model: Schema.Struct({
     confirmedOutcome: Schema.NullOr(ContractOutcomeSchema),
@@ -796,6 +801,7 @@ const ContractPage = Html.component({
       return $.evolve({ errorKey: null, step: "summary" as const });
     },
     ClickedModify: ($) => $.evolve({ errorKey: null, step: "form" as const }),
+    // The page gives way to its status: focus goes to its heading.
     Confirmed: ($, outcome) =>
       $.evolve({
         confirmedOutcome: outcome,
@@ -803,13 +809,15 @@ const ContractPage = Html.component({
         step: "done" as const,
         submitting: false,
         submittingWorkspaceId: null,
-      }),
+      }).run(focusSignedOutHeading),
     Failed: ($, { errorKey }) =>
       $.evolve({ errorKey, submitting: false, submittingWorkspaceId: null }),
     LoadedEnabled: ($, { enabled }) => $.evolve({ enabled }),
     LoadedPreview: ($, preview) => $.evolve({ errorKey: null, preview }),
     Sent: ($, { receivedAt }) =>
-      $.evolve({ errorKey: null, receivedAt, step: "done" as const, submitting: false }),
+      $.evolve({ errorKey: null, receivedAt, step: "done" as const, submitting: false }).run(
+        focusSignedOutHeading,
+      ),
     Submitted: ($) => {
       if ($.model.submitting || $.props.kind === "request") {
         return $.model;
@@ -831,13 +839,14 @@ const ContractPage = Html.component({
     const tr = createTranslator(h.props.locale);
 
     if (h.props.kind === "request") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           locale: h.props.locale,
           path: "/contract-request",
           subtitle: tr.t("Contract.confirmation.description"),
           title: tr.t("Contract.confirmation.title"),
+          width: "document",
         },
         h.div.class("flex flex-col gap-4").children(
           h.props.token === null
@@ -858,7 +867,7 @@ const ContractPage = Html.component({
                     variant: model.confirmedOutcome.refusal !== null ? "destructive" : "default",
                   })
                 : model.preview === null
-                  ? uiSkeleton(h, "h-20 w-full")
+                  ? uiSkeleton(h, "h-15 w-full rounded-card")
                   : model.preview.contracts.length === 0
                     ? uiAlert(h, { description: tr.t("Contract.confirmation.none") })
                     : uiListFrame(
@@ -867,7 +876,7 @@ const ContractPage = Html.component({
                           h.div
                             .key(c.workspaceId)
                             .class(
-                              "flex min-h-15 flex-wrap items-center justify-between gap-3 px-4 py-3",
+                              "flex min-h-15 flex-wrap items-center justify-between gap-3 px-4 py-2",
                             )
                             .children(
                               h.span
@@ -884,7 +893,7 @@ const ContractPage = Html.component({
                                 onPress: ContractPageMsg.ClickedConfirmContract({
                                   workspaceId: c.workspaceId,
                                 }),
-                                size: "sm",
+                                size: "xl",
                                 variant: "brand",
                               }).children(
                                 model.submittingWorkspaceId === c.workspaceId
@@ -905,17 +914,17 @@ const ContractPage = Html.component({
     const descriptionKey =
       h.props.kind === "withdraw" ? "Contract.withdraw.description" : "Contract.cancel.description";
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
         path: h.props.kind === "cancel" ? "/cancel" : "/withdraw",
         title: tr.t(titleKey),
       },
-      h.div.class("flex flex-col gap-4").children(
-        h.p.class("text-sm text-muted-foreground").children(tr.t(descriptionKey)),
+      h.div.class("flex flex-col gap-6").children(
+        signedOutText(h, tr.t(descriptionKey)),
         model.enabled === null
-          ? uiSkeleton(h, "h-24 w-full")
+          ? uiSkeleton(h, "h-11 w-full rounded-card")
           : !model.enabled
             ? uiAlert(h, { description: tr.t("Contract.errors.notEnabled") })
             : model.step === "done"
@@ -989,17 +998,14 @@ const ContractPage = Html.component({
                             ),
                         ),
                     ),
-                    h.div.class("flex items-center justify-between gap-2").children(
+                    // The main action first, then the way back to the form:
+                    // both 44px, full width, both always shown.
+                    h.div.class("flex flex-col gap-4").children(
                       uiButton(h, {
-                        disabled: model.submitting,
-                        onPress: ContractPageMsg.ClickedModify(),
-                        size: "sm",
-                        variant: "outline",
-                      }).children(tr.t("Contract.modify")),
-                      uiButton(h, {
+                        className: "w-full",
                         disabled: model.submitting,
                         onPress: ContractPageMsg.Submitted(),
-                        size: "sm",
+                        size: "xl",
                         variant: "brand",
                       }).children(
                         model.submitting
@@ -1014,71 +1020,72 @@ const ContractPage = Html.component({
                                 : "Contract.withdraw.notify",
                             ),
                       ),
+                      uiButton(h, {
+                        className: "w-full",
+                        disabled: model.submitting,
+                        onPress: ContractPageMsg.ClickedModify(),
+                        size: "xl",
+                        variant: "secondary",
+                      }).children(tr.t("Contract.modify")),
                     ),
                   )
                 : h.form
                     .on("submit", () => ContractPageMsg.ClickedContinue(), { preventDefault: true })
-                    .class("flex flex-col gap-3")
+                    .class("flex flex-col gap-4")
                     .children(
                       model.errorKey !== null &&
                         uiAlert(h, {
                           description: tr.t(`Contract.${model.errorKey}`),
                           variant: "destructive",
                         }),
-                      h.div.class("flex flex-col gap-1").children(
-                        h.label
-                          .attr("for", "contract-name")
-                          .class(labelClasses)
-                          .children(tr.t("Contract.fields.name")),
-                        uiInput(h, {
-                          id: "contract-name",
+                      signedOutField(h, {
+                        id: "contract-name",
+                        input: {
+                          autocomplete: "name",
                           onUpdate: (value) => ContractPageMsg.ChangedName({ value }),
                           required: true,
                           type: "text",
                           value: model.name,
-                        }),
-                      ),
-                      h.div.class("flex flex-col gap-1").children(
-                        h.label
-                          .attr("for", "contract-email")
-                          .class(labelClasses)
-                          .children(tr.t("Contract.fields.email")),
-                        uiInput(h, {
-                          id: "contract-email",
+                        },
+                        key: "contract-name",
+                        label: tr.t("Contract.fields.name"),
+                      }),
+                      signedOutField(h, {
+                        id: "contract-email",
+                        input: {
+                          autocomplete: "email",
                           onUpdate: (value) => ContractPageMsg.ChangedEmail({ value }),
                           required: true,
                           type: "email",
                           value: model.email,
-                        }),
-                      ),
-                      h.div.class("flex flex-col gap-1").children(
-                        h.label
-                          .attr("for", "contract-workspace")
-                          .class(labelClasses)
-                          .children(tr.t("Contract.fields.contract")),
-                        uiInput(h, {
-                          id: "contract-workspace",
+                        },
+                        key: "contract-email",
+                        label: tr.t("Contract.fields.email"),
+                      }),
+                      signedOutField(h, {
+                        id: "contract-workspace",
+                        input: {
                           onUpdate: (value) => ContractPageMsg.ChangedContract({ value }),
                           type: "text",
                           value: model.contract,
-                        }),
-                      ),
+                        },
+                        key: "contract-workspace",
+                        label: tr.t("Contract.fields.contract"),
+                      }),
                       h.props.kind === "cancel" &&
-                        h.div.class("flex flex-col gap-1").children(
-                          h.label
-                            .attr("for", "contract-desired-on")
-                            .class(labelClasses)
-                            .children(tr.t("Contract.fields.desiredOn")),
-                          uiInput(h, {
-                            id: "contract-desired-on",
+                        signedOutField(h, {
+                          id: "contract-desired-on",
+                          input: {
                             onUpdate: (value) => ContractPageMsg.ChangedDesiredOn({ value }),
                             type: "date",
                             value: model.desiredOn,
-                          }),
-                        ),
+                          },
+                          key: "contract-desired-on",
+                          label: tr.t("Contract.fields.desiredOn"),
+                        }),
                       uiButton(h, {
                         className: "w-full",
-                        size: "sm",
+                        size: "xl",
                         type: "submit",
                         variant: "brand",
                       }).children(tr.t("Contract.continue")),
@@ -1118,7 +1125,7 @@ export const renderDataDeletionPage = <Msg>(
 ) => {
   const tr = createTranslator(options.locale);
 
-  return plainFrame(
+  return signedOutFrame(
     h,
     {
       locale: options.locale,
@@ -1126,10 +1133,12 @@ export const renderDataDeletionPage = <Msg>(
       title: tr.t("DataDeletionPage.title"),
     },
     h.div
-      .class("flex flex-col gap-3")
+      .class("flex flex-col gap-4")
       .children(
-        h.p.class("text-sm text-muted-foreground").children(tr.t("DataDeletionPage.description")),
-        h.p.class("font-mono text-xs text-foreground").children(options.code),
+        signedOutText(h, tr.t("DataDeletionPage.description")),
+        h.p
+          .class("text-center font-mono text-ui-xs break-all text-foreground")
+          .children(options.code),
       ),
   );
 };
@@ -1274,6 +1283,22 @@ export const DevicePage = Html.component({
   },
 });
 
+// A page that needs a session, opened without one: its status, then Sign
+// in, which comes back to it.
+const signedOutSignIn = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly href: string; readonly text: string; readonly tr: Translator },
+) =>
+  h.div.class("flex flex-col gap-6").children(
+    signedOutText(h, options.text),
+    uiLinkButton(h, {
+      className: "w-full",
+      href: options.href,
+      size: "xl",
+      variant: "brand",
+    }).children(options.tr.t("SignInPage.submit")),
+  );
+
 const OAuthWorkspaceMsg = UiSchema.TaggedEnum({
   ClickedChoose: { workspaceId: Schema.String },
   ClickedRetryLoad: {},
@@ -1342,21 +1367,14 @@ export const OAuthWorkspacePage = Html.component({
         h.props.locale,
       );
 
-      return plainFrame(
+      return signedOutFrame(
         h,
         { locale: h.props.locale, path: "/oauth/workspace", title: tr.t("OAuth.workspace.title") },
-        h.div
-          .class("flex flex-col gap-4")
-          .children(
-            uiAlert(h, { description: tr.t("OAuth.signedOut"), variant: "destructive" }),
-            uiLinkButton(h, { className: "w-full", href: loginHref }).children(
-              tr.t("SignInPage.submit"),
-            ),
-          ),
+        signedOutSignIn(h, { href: loginHref, text: tr.t("OAuth.signedOut"), tr }),
       );
     }
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
@@ -1375,7 +1393,7 @@ export const OAuthWorkspacePage = Html.component({
                   onRetry: OAuthWorkspaceMsg.ClickedRetryLoad(),
                   tr,
                 })
-              : uiSkeleton(h, "h-20 w-full"),
+              : uiSkeleton(h, "h-15 w-full rounded-card"),
           onSome: ({ workspaces }) =>
             workspaces.length === 0
               ? uiEmptyState(h, {
@@ -1387,18 +1405,21 @@ export const OAuthWorkspacePage = Html.component({
                   ...workspaces.map((ws) =>
                     h.div
                       .key(ws.workspaceId)
-                      .class("flex items-center justify-between gap-2 px-4 py-3 text-sm")
+                      .class("flex items-center justify-between gap-3 px-4 py-2 text-ui")
                       .children(
                         h.div
                           .class("min-w-0")
                           .children(
                             h.p.class("truncate font-medium text-foreground").children(ws.name),
-                            h.p.class("font-mono text-xs text-muted-foreground").children(ws.slug),
+                            h.p
+                              .class("truncate font-mono text-ui-xs text-ink-muted")
+                              .children(ws.slug),
                           ),
                         uiButton(h, {
                           disabled: model.submittingId !== null,
                           onPress: OAuthWorkspaceMsg.ClickedChoose({ workspaceId: ws.workspaceId }),
-                          size: "sm",
+                          size: "xl",
+                          variant: "secondary",
                         }).children(tr.t("OAuth.device.continue")),
                       ),
                   ),
@@ -1518,21 +1539,14 @@ export const OAuthConsentPage = Html.component({
         h.props.locale,
       );
 
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           locale: h.props.locale,
           path: "/oauth/consent",
           title: tr.t("OAuth.device.reviewDescription"),
         },
-        h.div
-          .class("flex flex-col gap-4")
-          .children(
-            uiAlert(h, { description: tr.t("OAuth.signedOut"), variant: "destructive" }),
-            uiLinkButton(h, { className: "w-full", href: loginHref }).children(
-              tr.t("SignInPage.submit"),
-            ),
-          ),
+        signedOutSignIn(h, { href: loginHref, text: tr.t("OAuth.signedOut"), tr }),
       );
     }
 
@@ -1547,57 +1561,64 @@ export const OAuthConsentPage = Html.component({
     const canLeaveOutPublishing = Option.isSome(withoutPublishing(model.scopes));
     const canLeaveOutAds = mayLeaveAdsOut(model.scopes);
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         locale: h.props.locale,
         path: "/oauth/consent",
         subtitle: tr.t("OAuth.device.onlyYours"),
         title: tr.t("OAuth.device.reviewDescription"),
+        width: "document",
       },
       h.div.class("flex flex-col gap-4").children(
         model.completed && uiAlert(h, { description: tr.t("OAuth.device.approved") }),
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-        uiCard(h).children(
-          h.p
-            .class("text-xs text-muted-foreground")
-            .children(
-              `Workspace: ${activeWsName}${model.clientId === "" ? "" : ` · Client ${model.clientId}`}`,
-            ),
-          model.scopes.length > 0 &&
-            h.div
-              .class("mt-2 flex flex-wrap gap-1.5")
-              .children(...model.scopes.map((scope) => uiBadge(h, scope, "secondary"))),
-          canLeaveOutPublishing &&
-            h.div.class("mt-3").children(
-              uiButton(h, {
-                onPress: OAuthConsentMsg.ToggledPublishing(),
-                size: "xs",
-                variant: "outline",
-              }).children(model.allowPublishing ? "Allow publishing: ON" : "Allow publishing: OFF"),
-            ),
-          canLeaveOutAds &&
-            h.div.class("mt-2").children(
-              uiButton(h, {
-                onPress: OAuthConsentMsg.ToggledAds(),
-                size: "xs",
-                variant: "outline",
-              }).children(model.allowAds ? "Allow ads: ON" : "Allow ads: OFF"),
-            ),
-        ),
-        h.div.class("flex gap-2").children(
+        // Every scope asked for stays on the page: nothing folds away.
+        h.p
+          .class("text-center text-ui-xs text-ink-muted")
+          .children(
+            `Workspace: ${activeWsName}${model.clientId === "" ? "" : ` · Client ${model.clientId}`}`,
+          ),
+        model.scopes.length > 0 &&
+          h.div
+            .attr("data-slot", "consent-scopes")
+            .class("flex flex-wrap justify-center gap-1.5")
+            .children(...model.scopes.map((scope) => uiBadge(h, scope, "secondary"))),
+        canLeaveOutPublishing &&
           uiButton(h, {
-            className: "flex-1",
-            disabled: model.submitting,
-            onPress: OAuthConsentMsg.ClickedDeny(),
-            variant: "outline",
-          }).children("Deny"),
+            className: "w-full",
+            onPress: OAuthConsentMsg.ToggledPublishing(),
+            size: "xl",
+            variant: "secondary",
+          }).children(model.allowPublishing ? "Allow publishing: ON" : "Allow publishing: OFF"),
+        canLeaveOutAds &&
           uiButton(h, {
-            className: "flex-1",
-            disabled: model.submitting,
-            onPress: OAuthConsentMsg.ClickedAllow(),
-          }).children(tr.t("OAuth.device.approve")),
-        ),
+            className: "w-full",
+            onPress: OAuthConsentMsg.ToggledAds(),
+            size: "xl",
+            variant: "secondary",
+          }).children(model.allowAds ? "Allow ads: ON" : "Allow ads: OFF"),
+        // Deny sits next to Allow, as tall and as wide: refusing is as easy
+        // as allowing.
+        h.div
+          .attr("data-slot", "consent-actions")
+          .class("grid grid-cols-2 gap-4")
+          .children(
+            uiButton(h, {
+              className: "w-full",
+              disabled: model.submitting,
+              onPress: OAuthConsentMsg.ClickedDeny(),
+              size: "xl",
+              variant: "secondary",
+            }).children(tr.t("OAuth.device.deny")),
+            uiButton(h, {
+              className: "w-full",
+              disabled: model.submitting,
+              onPress: OAuthConsentMsg.ClickedAllow(),
+              size: "xl",
+              variant: "brand",
+            }).children(tr.t("OAuth.device.approve")),
+          ),
       ),
     );
   },
@@ -2018,13 +2039,14 @@ export const ConnectLinkPage = Html.component({
         });
       }
 
+      // The form gives way to its status: focus goes to its heading.
       const nextState = $.evolve({
         connectedHandles: handles,
         errorKey: null,
         status: "completed" as const,
         submitting: false,
         waiting: [],
-      });
+      }).run(focusSignedOutHeading);
       const doneUrl = completedReturnAddressOf($.model.returnUrl);
 
       return doneUrl === null
@@ -2165,7 +2187,12 @@ export const ConnectLinkPage = Html.component({
     const frameBrand = model.brand !== null ? { brand: model.brand } : {};
     const returnButton =
       safeReturnUrl !== null
-        ? uiLinkButton(h, { href: safeReturnUrl, variant: "outline" }).children(
+        ? uiLinkButton(h, {
+            className: "w-full",
+            href: safeReturnUrl,
+            size: "xl",
+            variant: "secondary",
+          }).children(
             hostName !== ""
               ? tr.t("ConnectLink.backTo", { host: hostName })
               : tr.t("ConnectLink.continueBack"),
@@ -2173,7 +2200,7 @@ export const ConnectLinkPage = Html.component({
         : null;
 
     if (model.loading) {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -2181,14 +2208,14 @@ export const ConnectLinkPage = Html.component({
           path: "/connect/link",
           title: tr.t("ConnectLink.title"),
         },
-        h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectLink.loading")),
+        signedOutText(h, tr.t("ConnectLink.loading")),
       );
     }
 
     if (model.connectedHandles !== null && model.waiting.length === 0) {
       const handles = model.connectedHandles.join(", ");
 
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -2196,23 +2223,25 @@ export const ConnectLinkPage = Html.component({
           path: "/connect/link",
           title: tr.t("ConnectLink.heading", { platform: model.platform }),
         },
-        h.div.class("flex flex-col gap-3").children(
-          h.p.class("text-sm text-foreground").children(
-            tr.t("ConnectLink.connected", {
-              count: model.connectedHandles.length,
-              handles,
-            }),
+        h.div.class("flex flex-col gap-6").children(
+          h.div.class("flex flex-col gap-2").children(
+            signedOutText(
+              h,
+              tr.t("ConnectLink.connected", {
+                count: model.connectedHandles.length,
+                handles,
+              }),
+            ),
+            safeReturnUrl !== null && signedOutText(h, tr.t("ConnectLink.returning")),
+            returnButton === null && signedOutText(h, tr.t("ConnectLink.mayClose")),
           ),
-          safeReturnUrl !== null &&
-            h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.returning")),
-          returnButton ??
-            h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.mayClose")),
+          returnButton,
         ),
       );
     }
 
     if (model.status === "completed") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -2221,18 +2250,21 @@ export const ConnectLinkPage = Html.component({
           title: tr.t("ConnectLink.title"),
         },
         h.div
-          .class("flex flex-col gap-3")
+          .class("flex flex-col gap-6")
           .children(
-            uiAlert(h, { description: tr.t("ConnectLink.over.completed") }),
-            safeReturnUrl !== null &&
-              h.p.class("text-xs text-muted-foreground").children(tr.t("ConnectLink.returning")),
+            h.div
+              .class("flex flex-col gap-2")
+              .children(
+                signedOutText(h, tr.t("ConnectLink.over.completed")),
+                safeReturnUrl !== null && signedOutText(h, tr.t("ConnectLink.returning")),
+              ),
             returnButton,
           ),
       );
     }
 
     if (model.errorKey !== null && model.status !== "open") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -2240,7 +2272,7 @@ export const ConnectLinkPage = Html.component({
           path: "/connect/link",
           title: tr.t("ConnectLink.title"),
         },
-        h.div.class("flex flex-col gap-3").children(
+        h.div.class("flex flex-col gap-6").children(
           uiAlert(h, {
             description: tr.t(`ConnectLink.errors.${model.errorKey}`),
             variant: "destructive",
@@ -2251,7 +2283,7 @@ export const ConnectLinkPage = Html.component({
     }
 
     if (model.errorKey === "notFound") {
-      return plainFrame(
+      return signedOutFrame(
         h,
         {
           ...frameBrand,
@@ -2293,7 +2325,7 @@ export const ConnectLinkPage = Html.component({
       .map((p) => tr.t("ConnectLink.platformName", { platform: p }))
       .join(", ");
 
-    return plainFrame(
+    return signedOutFrame(
       h,
       {
         ...frameBrand,
@@ -2347,8 +2379,8 @@ export const ConnectLinkPage = Html.component({
                       disabled: model.submitting,
                       onPress: ConnectLinkMsg.SelectedPlatform({ platform }),
                       pressed: selected,
-                      size: "sm",
-                      variant: "outline",
+                      size: "xl",
+                      variant: "secondary",
                     })
                       .key(platform)
                       .children(
@@ -2359,7 +2391,7 @@ export const ConnectLinkPage = Html.component({
                   : h.div
                       .key(platform)
                       .class(
-                        "hairline flex items-center justify-between rounded-lg px-3 py-2 text-xs text-muted-foreground",
+                        "hairline flex min-h-11 items-center justify-between rounded-full ps-4.5 pe-3 text-ui text-ink-muted",
                       )
                       .children(
                         h.span(label),
@@ -2368,52 +2400,50 @@ export const ConnectLinkPage = Html.component({
               }),
             ),
           model.input === "instance" &&
-            h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .attr("for", "connect-server")
-                .class(labelClasses)
-                .children(tr.t("ConnectLink.input.instance.label")),
-              uiInput(h, {
-                id: "connect-server",
+            signedOutField(h, {
+              description: tr.t("ConnectLink.input.instance.hint"),
+              id: "connect-server",
+              input: {
                 name: "server",
                 onUpdate: (value) => ConnectLinkMsg.ChangedServer({ value }),
                 placeholder: "https://mastodon.social",
                 required: true,
                 type: "url",
                 value: model.server,
-              }),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(tr.t("ConnectLink.input.instance.hint")),
-            ),
+              },
+              key: "connect-server",
+              label: tr.t("ConnectLink.input.instance.label"),
+            }),
           model.input === "secret" &&
             needsHandle &&
-            h.div.class("flex flex-col gap-1.5").children(
-              h.label.attr("for", "connect-handle").class(labelClasses).children(handleLabel),
-              uiInput(h, {
-                id: "connect-handle",
+            signedOutField(h, {
+              description: handleHint,
+              id: "connect-handle",
+              input: {
                 name: "handle",
                 onUpdate: (value) => ConnectLinkMsg.ChangedHandle({ value }),
                 placeholder: handlePlaceholder,
                 required: true,
                 type: "text",
                 value: model.handle,
-              }),
-              h.p.class("text-xs text-muted-foreground").children(handleHint),
-            ),
+              },
+              key: "connect-handle",
+              label: handleLabel,
+            }),
           model.input === "secret" &&
-            h.div.class("flex flex-col gap-1.5").children(
-              h.label.attr("for", "connect-secret").class(labelClasses).children(secretLabel),
-              uiInput(h, {
-                id: "connect-secret",
+            signedOutField(h, {
+              description: secretHint,
+              id: "connect-secret",
+              input: {
                 name: "secret",
                 onUpdate: (value) => ConnectLinkMsg.ChangedSecret({ value: Redacted.make(value) }),
                 required: true,
                 type: "password",
                 value: Redacted.value(model.secret),
-              }),
-              h.p.class("text-xs text-muted-foreground").children(secretHint),
-            ),
+              },
+              key: "connect-secret",
+              label: secretLabel,
+            }),
           uiButton(h, {
             className: "w-full",
             disabled:
@@ -2422,6 +2452,7 @@ export const ConnectLinkPage = Html.component({
                 ((needsHandle && model.handle.trim() === "") ||
                   Redacted.value(model.secret).trim() === "")) ||
               (model.input === "instance" && model.server.trim() === ""),
+            size: "xl",
             type: "submit",
             variant: "brand",
           }).children(
@@ -2430,7 +2461,7 @@ export const ConnectLinkPage = Html.component({
               : tr.t("ConnectLink.continue", { platform: model.platform }),
           ),
           hostName !== "" &&
-            h.p.class("text-xs text-muted-foreground").children(
+            h.p.class("text-center text-ui-xs leading-copy text-ink-muted").children(
               tr.t("ConnectLink.explains", {
                 host: hostName,
                 platform: model.platform,
@@ -3163,11 +3194,16 @@ export const ReviewPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return plainFrame(
+    return signedOutFrame(
       h,
-      { locale: h.props.locale, path: "/review", title: tr.t("Review.page.title"), wide: true },
+      {
+        locale: h.props.locale,
+        path: "/review",
+        title: tr.t("Review.page.title"),
+        width: "document",
+      },
       !model.ready
-        ? uiSkeleton(h, "h-24 w-full")
+        ? uiSkeleton(h, "h-24 w-full rounded-card")
         : model.linkId === null
           ? uiAlert(h, {
               description: tr.t("Review.page.noToken.description"),
