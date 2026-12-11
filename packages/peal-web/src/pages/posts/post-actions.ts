@@ -3,7 +3,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Ellipsis } from "lucide";
-import { firstLineOf } from "peal-domain-publishing/Post/FirstLine";
+import { firstLineWithCutOf } from "peal-domain-publishing/Post/FirstLine";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -511,7 +511,8 @@ const PostDetailProps = Schema.Struct({
 
 /**
  * The post's first line after its code in the location header's `h1`, as
- * the posts' list keeps it (`firstLineOf`), so the calendar and the page agree
+ * the posts' list keeps it (`firstLineWithCutOf`), so the calendar and the
+ * page agree, with an ellipsis where it was cut, in its own direction
  * (`small` at weight `500`, truncating first). Its own query reads the same
  * `Details` the page does.
  */
@@ -535,12 +536,17 @@ export const PostDetailTitle = Html.component({
       onSome: ({ state }) =>
         Option.match(state, {
           onNone: () => "",
-          onSome: (post) => (post._tag === "Created" ? (firstLineOf(post.content) ?? "") : ""),
+          onSome: (post) => {
+            const first = post._tag === "Created" ? firstLineWithCutOf(post.content) : null;
+            // A line cut to the index's bound says so; one that fits is shown whole.
+            return first === null ? "" : first.cut ? `${first.line}…` : first.line;
+          },
         }),
     });
 
     return h.span
       .attr("data-slot", "post-detail-title")
+      .attr("dir", "auto")
       .class("min-w-0 truncate text-ui font-medium text-foreground")
       .children(line);
   },
