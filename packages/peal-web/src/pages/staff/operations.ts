@@ -3,17 +3,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { emptyAuditIllustration } from "peal-ui/effect/empty-illustrations";
-import {
-  labelClasses,
-  uiAlert,
-  uiBadge,
-  uiButton,
-  uiCard,
-  uiEmptyState,
-  uiInput,
-  uiListFrame,
-  uiSkeleton,
-} from "peal-ui/effect/primitives";
+import { uiAlert, uiBadge, uiButton, uiEmptyState, uiSkeleton } from "peal-ui/effect/primitives";
+import { uiWidgetCard, uiWidgetMetric } from "peal-ui/effect/workspace/widget-card";
 import { AuditLogsStaffUI, PublishingStaffUI } from "#api/domain-ui.ts";
 import { StaffHealthQuery, StaffRateLimitsQuery } from "#api/staff-queries.ts";
 import { browserStaff, staffPut } from "#api/staff.ts";
@@ -27,6 +18,17 @@ import {
   staffHttpErrorAlert,
   staffReadFailureAlert,
 } from "#staff/errors.ts";
+import {
+  staffCardStatus,
+  staffFieldRow,
+  staffFilterField,
+  staffHint,
+  staffFigure,
+  staffPage,
+  staffRow,
+  staffRows,
+  staffTextField,
+} from "#staff/layout.ts";
 import { queryOf } from "#staff/paging.ts";
 
 // ---------------------------------------------------------------------------
@@ -42,6 +44,91 @@ const refreshSystemCmd = Command.make("StaffSystem/Refresh", {}, () =>
     concurrency: 1,
   }).pipe(Effect.asVoid),
 );
+
+/**
+ * The server's status (DESIGN.md, Staff console): a widget card whose title's
+ * line ends with the status pill; the release (an identifier, Geist Mono) and
+ * the counts (Geist Sans, `tabular-nums`), one per line, three across from a
+ * `480px` card.
+ */
+export const staffHealthCard = <Msg>(
+  h: Html.H<Msg>,
+  health: {
+    readonly crons: readonly unknown[];
+    readonly ready: boolean;
+    readonly reconnecting: { readonly total: number };
+    readonly release: string | null;
+  },
+) =>
+  uiWidgetCard(
+    h,
+    {
+      menu: staffCardStatus(
+        h,
+        uiBadge(h, health.ready ? "Ready" : "Degraded", health.ready ? "default" : "destructive"),
+      ),
+      title: "Server status",
+    },
+    h.div.class("grid grid-cols-1 gap-4 widget-wide:grid-cols-3").children(
+      staffFigure(h, { id: true, label: "Release", value: health.release ?? "dev" }),
+      uiWidgetMetric(h, { label: "Crons", value: String(health.crons.length) }),
+      uiWidgetMetric(h, {
+        label: "Channels needing reconnect",
+        value: String(health.reconnecting.total),
+      }),
+    ),
+  );
+
+/**
+ * The publishing queue: a widget card whose title's line ends with the due
+ * and overdue counts as pills; the overdue posts follow as rows, their IDs in
+ * Geist Mono, the time in Geist Sans with `tabular-nums`.
+ */
+export const staffQueueCard = <Msg>(
+  h: Html.H<Msg>,
+  due: {
+    readonly overdue: {
+      readonly posts: readonly {
+        readonly postId: string;
+        readonly scheduledAt: DateTime.Utc;
+        readonly workspaceId: string;
+      }[];
+      readonly total: number;
+    };
+    readonly soon: { readonly total: number };
+  },
+) =>
+  uiWidgetCard(
+    h,
+    {
+      menu: staffCardStatus(
+        h,
+        uiBadge(h, `Due soon: ${String(due.soon.total)}`, "secondary"),
+        uiBadge(
+          h,
+          `Overdue: ${String(due.overdue.total)}`,
+          due.overdue.total > 0 ? "destructive" : "default",
+        ),
+      ),
+      title: "Publishing queue",
+    },
+    due.overdue.posts.length > 0 &&
+      staffRows(
+        h,
+        { ariaLabel: `Overdue: ${String(due.overdue.total)}`, inCard: true },
+        ...due.overdue.posts.map((post) =>
+          staffRow(h, {
+            key: post.postId,
+            sub: post.workspaceId,
+            subIsId: true,
+            title: h.span.class("font-mono font-normal").children(post.postId),
+            trailing: h.span
+              .class("text-ui-xs text-ink-muted tabular-nums")
+              .children(DateTime.formatIso(post.scheduledAt)),
+          }),
+        ),
+      ),
+  );
 
 export const StaffSystemPage = Html.component({
   message: StaffSystemMsg,
@@ -68,14 +155,15 @@ export const StaffSystemPage = Html.component({
   view: (h) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
-      h.div.class("flex justify-end").children(
-        uiButton(h, {
+    return staffPage(
+      h,
+      {
+        viewBarEnd: uiButton(h, {
           onPress: StaffSystemMsg.ClickedRefresh(),
           size: "sm",
-          variant: "outline",
+          variant: "ghost",
         }).children(tr.t("ChannelsPage.retry")),
-      ),
+      },
       Option.match(AsyncResult.value(h.queries.health), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.health)
@@ -85,37 +173,7 @@ export const StaffSystemPage = Html.component({
                 tr,
               })
             : uiSkeleton(h, "h-24 w-full"),
-        onSome: (health) =>
-          uiCard(h).children(
-            h.div
-              .class("flex flex-wrap items-center justify-between gap-2")
-              .children(
-                h.span.class("text-sm font-medium text-foreground").children("Server status"),
-                uiBadge(
-                  h,
-                  health.ready ? "Ready" : "Degraded",
-                  health.ready ? "default" : "destructive",
-                ),
-              ),
-            h.dl
-              .class("mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3")
-              .children(
-                h.div.children(
-                  h.dt.class("text-muted-foreground").children("Release"),
-                  h.dd.class("font-mono text-foreground").children(health.release ?? "dev"),
-                ),
-                h.div.children(
-                  h.dt.class("text-muted-foreground").children("Crons"),
-                  h.dd.class("font-mono text-foreground").children(String(health.crons.length)),
-                ),
-                h.div.children(
-                  h.dt.class("text-muted-foreground").children("Channels needing reconnect"),
-                  h.dd
-                    .class("font-mono text-foreground")
-                    .children(String(health.reconnecting.total)),
-                ),
-              ),
-          ),
+        onSome: (health) => staffHealthCard(h, health),
       }),
       AsyncResult.isFailure(h.queries.due) &&
         staffReadFailureAlert(h, h.queries.due, {
@@ -125,40 +183,7 @@ export const StaffSystemPage = Html.component({
         }),
       Option.match(AsyncResult.value(h.queries.due), {
         onNone: () => (AsyncResult.isFailure(h.queries.due) ? null : uiSkeleton(h, "h-24 w-full")),
-        onSome: (due) =>
-          uiCard(h).children(
-            h.div
-              .class("flex flex-wrap items-center justify-between gap-2")
-              .children(
-                h.span.class("text-sm font-medium text-foreground").children("Publishing queue"),
-                h.div
-                  .class("flex items-center gap-2")
-                  .children(
-                    uiBadge(h, `Due soon: ${String(due.soon.total)}`, "secondary"),
-                    uiBadge(
-                      h,
-                      `Overdue: ${String(due.overdue.total)}`,
-                      due.overdue.total > 0 ? "destructive" : "default",
-                    ),
-                  ),
-              ),
-            due.overdue.posts.length > 0 &&
-              uiListFrame(
-                h,
-                ...due.overdue.posts.map((post) =>
-                  h.div
-                    .key(post.postId)
-                    .class("flex items-center justify-between px-4 py-2 text-xs")
-                    .children(
-                      h.span.class("font-mono text-foreground").children(post.postId),
-                      h.span.class("font-mono text-muted-foreground").children(post.workspaceId),
-                      h.span
-                        .class("font-mono text-muted-foreground")
-                        .children(DateTime.formatIso(post.scheduledAt)),
-                    ),
-                ),
-              ),
-          ),
+        onSome: (due) => staffQueueCard(h, due),
       }),
     );
   },
@@ -240,31 +265,27 @@ export const StaffAuditPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
-      h.p.class("text-xs text-muted-foreground").children(tr.t("Staff.audit.description")),
-      uiCard(h).children(
-        h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-          h.div.class("flex flex-col gap-1").children(
-            h.label.attr("for", "staff-audit-actor").class(labelClasses).children("Staff user ID"),
-            uiInput(h, {
-              id: "staff-audit-actor",
-              onUpdate: (value) => StaffAuditMsg.ChangedStaffId({ value }),
-              placeholder: "usr_...",
-              type: "text",
-              value: model.staffId,
-            }),
-          ),
-          h.div.class("flex flex-col gap-1").children(
-            h.label.attr("for", "staff-audit-target").class(labelClasses).children("Target ID"),
-            uiInput(h, {
-              id: "staff-audit-target",
-              onUpdate: (value) => StaffAuditMsg.ChangedTargetId({ value }),
-              placeholder: "ws_... / code",
-              type: "text",
-              value: model.targetId,
-            }),
-          ),
-        ),
+    return staffPage(
+      h,
+      {},
+      staffHint(h, tr.t("Staff.audit.description")),
+      staffFieldRow(
+        h,
+        2,
+        staffFilterField(h, {
+          id: "staff-audit-actor",
+          label: "Staff user ID",
+          onUpdate: (value) => StaffAuditMsg.ChangedStaffId({ value }),
+          placeholder: "usr_...",
+          value: model.staffId,
+        }),
+        staffFilterField(h, {
+          id: "staff-audit-target",
+          label: "Target ID",
+          onUpdate: (value) => StaffAuditMsg.ChangedTargetId({ value }),
+          placeholder: "ws_... / code",
+          value: model.targetId,
+        }),
       ),
       AsyncResult.isFailure(h.queries.entries) &&
         staffReadFailureAlert(h, h.queries.entries, {
@@ -282,31 +303,26 @@ export const StaffAuditPage = Html.component({
                 title: tr.t("Staff.audit.empty"),
               })
             : h.div.class("flex flex-col gap-3").children(
-                uiListFrame(
+                staffRows(
                   h,
+                  { ariaLabel: tr.t("Staff.nav.audit") },
                   ...page.items.map((row) =>
-                    h.div
-                      .key(row.id)
-                      .class("flex flex-col gap-1 px-4 py-3 text-sm")
-                      .children(
-                        h.div
-                          .class("flex flex-wrap items-center justify-between gap-2")
-                          .children(
-                            h.span.class("font-mono text-xs text-foreground").children(row.action),
-                            uiBadge(
-                              h,
-                              row.result,
-                              row.result === "success" ? "default" : "destructive",
-                            ),
-                          ),
-                        h.div
-                          .class("flex flex-wrap gap-3 text-xs text-muted-foreground")
-                          .children(
-                            h.span.class("font-mono").children(row.staffId),
-                            h.span.class("font-mono").children(DateTime.formatIso(row.occurredAt)),
-                            row.reason !== null && h.span.children(row.reason),
-                          ),
+                    staffRow(h, {
+                      key: row.id,
+                      sub: h.span
+                        .class("flex min-w-0 flex-wrap gap-x-3")
+                        .children(
+                          h.span.class("font-mono").children(row.staffId),
+                          h.span.children(DateTime.formatIso(row.occurredAt)),
+                          row.reason !== null && h.span.children(row.reason),
+                        ),
+                      title: h.span.class("font-mono font-normal").children(row.action),
+                      trailing: uiBadge(
+                        h,
+                        row.result,
+                        row.result === "success" ? "default" : "destructive",
                       ),
+                    }),
                   ),
                 ),
                 staffInfiniteFooter(h, {
@@ -466,7 +482,9 @@ export const StaffRateLimitsPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
+    return staffPage(
+      h,
+      {},
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.errorKey !== null &&
@@ -475,37 +493,49 @@ export const StaffRateLimitsPage = Html.component({
           { errorKey: model.errorKey, tag: model.errorTag },
           { locale: h.props.locale, tr },
         ),
-      uiCard(h).children(
-        h.h2.class("mb-3 text-sm font-medium text-foreground").children("Workspace override"),
+      uiWidgetCard(
+        h,
+        { title: "Workspace override" },
         h.form
           .on("submit", () => StaffRateLimitsMsg.Submitted(), { preventDefault: true })
-          .class("grid grid-cols-1 gap-2 sm:grid-cols-4")
+          .class("flex flex-col gap-3")
           .children(
-            uiInput(h, {
-              onUpdate: (value) => StaffRateLimitsMsg.ChangedWorkspaceId({ value }),
-              placeholder: "Workspace ID",
-              required: true,
-              type: "text",
-              value: model.workspaceId,
-            }),
-            uiInput(h, {
-              onUpdate: (value) => StaffRateLimitsMsg.ChangedLimit({ value }),
-              placeholder: "Req / min (blank = default)",
-              type: "text",
-              value: model.limitText,
-            }),
-            uiInput(h, {
-              onUpdate: (value) => StaffRateLimitsMsg.ChangedReason({ value }),
-              placeholder: "Reason",
-              required: true,
-              type: "text",
-              value: model.reason,
-            }),
-            uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
-              "Save override",
+            staffFieldRow(
+              h,
+              3,
+              staffTextField(h, {
+                id: "staff-rate-workspace",
+                label: "Workspace ID",
+                onUpdate: (value) => StaffRateLimitsMsg.ChangedWorkspaceId({ value }),
+                placeholder: "Workspace ID",
+                required: true,
+                value: model.workspaceId,
+              }),
+              staffTextField(h, {
+                id: "staff-rate-limit",
+                label: "Req / min (blank = default)",
+                onUpdate: (value) => StaffRateLimitsMsg.ChangedLimit({ value }),
+                placeholder: "Req / min (blank = default)",
+                value: model.limitText,
+              }),
+              staffTextField(h, {
+                id: "staff-rate-reason",
+                label: "Reason",
+                onUpdate: (value) => StaffRateLimitsMsg.ChangedReason({ value }),
+                placeholder: "Reason",
+                required: true,
+                value: model.reason,
+              }),
             ),
+            h.div
+              .class("flex flex-wrap items-center justify-between gap-2")
+              .children(
+                staffHint(h, tr.t("Staff.actionReason.hint")),
+                uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
+                  "Save override",
+                ),
+              ),
           ),
-        h.p.class("mt-2 text-xs text-muted-foreground").children(tr.t("Staff.actionReason.hint")),
       ),
       Option.match(AsyncResult.value(h.queries.limits), {
         onNone: () =>
@@ -517,32 +547,27 @@ export const StaffRateLimitsPage = Html.component({
               })
             : uiSkeleton(h, "h-24 w-full"),
         onSome: (data) =>
-          h.div.class("flex flex-col gap-4").children(
-            uiCard(h).children(
-              h.p
-                .class("text-sm text-foreground")
-                .children(
-                  `Default: ${String(data.perMinute)} req/min · Without payment method: ${String(data.withoutPaymentMethod)} req/min`,
-                ),
-            ),
+          h.div.class("flex flex-col gap-3").children(
+            h.p
+              .class("px-4 text-ui text-foreground tabular-nums")
+              .children(
+                `Default: ${String(data.perMinute)} req/min · Without payment method: ${String(data.withoutPaymentMethod)} req/min`,
+              ),
             data.workspaces.length > 0 &&
-              uiListFrame(
+              staffRows(
                 h,
+                { ariaLabel: tr.t("Staff.nav.rateLimits") },
                 ...data.workspaces.map((override) =>
-                  h.div
-                    .key(override.workspaceId)
-                    .class("flex items-center justify-between px-4 py-2 text-xs")
-                    .children(
-                      h.span.class("font-mono text-foreground").children(override.workspaceId),
-                      h.span.class("text-muted-foreground").children(override.reason),
-                      uiBadge(
-                        h,
-                        override.perMinute === null
-                          ? "Default"
-                          : `${String(override.perMinute)}/min`,
-                        "secondary",
-                      ),
+                  staffRow(h, {
+                    key: override.workspaceId,
+                    sub: override.reason,
+                    title: h.span.class("font-mono font-normal").children(override.workspaceId),
+                    trailing: uiBadge(
+                      h,
+                      override.perMinute === null ? "Default" : `${String(override.perMinute)}/min`,
+                      "secondary",
                     ),
+                  }),
                 ),
               ),
           ),

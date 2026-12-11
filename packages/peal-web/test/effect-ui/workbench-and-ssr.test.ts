@@ -27,6 +27,8 @@ import {
   PrimitivesWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
+  StaffConsoleWorkbench,
+  StaffConsoleWorkbenchCases,
   WorkspaceWorkbench,
   WorkspaceWorkbenchCases,
 } from "#workbench.cases.ts";
@@ -269,6 +271,37 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const french = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.french);
         yield* french.expect(named(fr, "engagement").period).toExist();
         yield* french.expect(named(fr, "activity").more).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StaffConsoleWorkbench case: Try again in the view bar, the search named by its label, results as a list",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StaffConsoleWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StaffConsoleWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const system = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.system);
+
+        yield* system
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Server status" })).toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Publishing queue" })).toExist();
+        yield* system.expect(HtmlLocator.role("list", { name: "Overdue: 2" })).toExist();
+
+        const search = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.searchNarrow);
+        const field = HtmlLocator.label(en.t("Staff.users.searchLabel"));
+
+        yield* search.expect(HtmlLocator.role("search")).toExist();
+        yield* search.expect(HtmlLocator.role("list", { name: en.t("Staff.nav.users") })).toExist();
+        yield* search.type(field, "alex");
+        yield* search.click(HtmlLocator.role("button", { name: en.t("Staff.search.submit") }));
+        expect(search.root.model()?.submitted).toBe("alex");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

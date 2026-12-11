@@ -483,6 +483,25 @@ export const analyticsWidgetPx = {
   wideFrom: 480,
 } as const;
 
+/**
+ * The staff console (DESIGN.md, Staff console): the settings column
+ * (`column`, the settings card's width), its blocks `blockGap` apart. A
+ * search row's label sits `labelGap` above the `28px` search field, the
+ * "Search" pill `searchButtonGap` after it; fields side by side are
+ * `fieldGap` apart. A result row is at least `row.height` tall
+ * (`row.twoLineHeight` with a sub-line), padded `row.paddingStart` and
+ * `row.paddingEnd`, its title and its actions `row.gap` apart, the actions
+ * `row.actionGap` apart.
+ */
+export const staffConsolePx = {
+  blockGap: 16,
+  column: 640,
+  fieldGap: 12,
+  labelGap: 6,
+  row: { actionGap: 6, gap: 8, height: 44, paddingEnd: 12, paddingStart: 16, twoLineHeight: 50 },
+  searchButtonGap: 8,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -919,6 +938,7 @@ export const designTokens = {
   shadows,
   shortcutSheetPx,
   sidebarPx,
+  staffConsolePx,
   stateDots,
   tagPillPx,
   textUtilitiesScale,

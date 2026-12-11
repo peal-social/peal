@@ -7,23 +7,30 @@ import { StaffReason } from "peal-domain-shared/StaffReason";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { emptyBillingIllustration } from "peal-ui/effect/empty-illustrations";
 import {
-  labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
-  uiCard,
   uiEmptyState,
-  uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
+import { uiWidgetCard } from "peal-ui/effect/workspace/widget-card";
 import { BillingStaffUI } from "#api/domain-ui.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { StaffLocaleSchema as LocaleSchema } from "#pages/staff/shell.ts";
 import { localizePath } from "#routes.ts";
 import { staffCommandFailureAlert, staffReadFailureAlert } from "#staff/errors.ts";
+import {
+  staffCardStatus,
+  staffFieldRow,
+  staffHint,
+  staffPage,
+  staffRow,
+  staffRows,
+  staffSearchForm,
+  staffTextField,
+} from "#staff/layout.ts";
 import { queryOf } from "#staff/paging.ts";
 
 const decodeStaffReason = Schema.decodeUnknownOption(StaffReason);
@@ -256,38 +263,30 @@ const StaffBillingCustomerPanel = Html.component({
                 title: "No billing account found",
               }),
             onSome: (s) =>
-              uiCard(h).children(
-                h.div
-                  .class("flex flex-wrap items-center justify-between gap-2")
-                  .children(
-                    h.span.class("font-mono text-sm text-foreground").children(h.props.customerId),
-                    h.div
-                      .class("flex flex-wrap items-center gap-2")
-                      .children(
-                        uiBadge(h, s.plan, "secondary"),
-                        uiBadge(h, s.freeTier ? "Free tier on" : "Payment required", "default"),
-                        s.limitOverride && uiBadge(h, "Limit override on", "default"),
-                      ),
+              uiWidgetCard(
+                h,
+                {
+                  menu: staffCardStatus(
+                    h,
+                    uiBadge(h, s.plan, "secondary"),
+                    uiBadge(h, s.freeTier ? "Free tier on" : "Payment required", "default"),
+                    s.limitOverride && uiBadge(h, "Limit override on", "default"),
                   ),
+                  title: h.props.customerId,
+                },
                 s.lastLimitOverrideChange !== null &&
-                  h.p
-                    .class("mt-2 text-xs text-muted-foreground")
-                    .children(
-                      `Last limit override change (${s.lastLimitOverrideChange.limitOverride ? "granted" : "revoked"}): ${s.lastLimitOverrideChange.reason} · ${s.lastLimitOverrideChange.by} · ${DateTime.formatIso(s.lastLimitOverrideChange.at)}`,
-                    ),
-                h.div.class("mt-3 flex flex-wrap items-end gap-2").children(
-                  h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
-                    h.label
-                      .attr("for", "staff-billing-reason")
-                      .class(labelClasses)
-                      .children("Reason"),
-                    uiInput(h, {
-                      id: "staff-billing-reason",
-                      onUpdate: (value) => StaffBillingCustomerMsg.ChangedReason({ value }),
-                      type: "text",
-                      value: model.reason,
-                    }),
+                  staffHint(
+                    h,
+                    `Last limit override change (${s.lastLimitOverrideChange.limitOverride ? "granted" : "revoked"}): ${s.lastLimitOverrideChange.reason} · ${s.lastLimitOverrideChange.by} · ${DateTime.formatIso(s.lastLimitOverrideChange.at)}`,
                   ),
+                h.div.class("flex flex-wrap items-end gap-2").children(
+                  staffTextField(h, {
+                    className: "min-w-52 flex-1",
+                    id: "staff-billing-reason",
+                    label: "Reason",
+                    onUpdate: (value) => StaffBillingCustomerMsg.ChangedReason({ value }),
+                    value: model.reason,
+                  }),
                   s.freeTier
                     ? uiButton(h, {
                         disabled: model.submitting,
@@ -314,14 +313,15 @@ const StaffBillingCustomerPanel = Html.component({
                         variant: "outline",
                       }).children("Grant limit override"),
                 ),
-                h.p
-                  .class("mt-2 text-xs text-muted-foreground")
+                h.div
+                  .class("flex flex-col gap-1")
                   .children(
-                    "Limit override lifts Peal limits (accounts, storage, messages, ads, automations, API rate). External-partner usage (X, Peal AI) still requires a payment method.",
+                    staffHint(
+                      h,
+                      "Limit override lifts Peal limits (accounts, storage, messages, ads, automations, API rate). External-partner usage (X, Peal AI) still requires a payment method.",
+                    ),
+                    staffHint(h, tr.t("Staff.actionReason.hint")),
                   ),
-                h.p
-                  .class("mt-1 text-xs text-muted-foreground")
-                  .children(tr.t("Staff.actionReason.hint")),
               ),
           }),
       }),
@@ -459,47 +459,37 @@ export const StaffBillingAccountsPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
-      uiCard(h).children(
-        h.form
-          .on("submit", () => StaffBillingMsg.SubmittedLookup(), { preventDefault: true })
-          .class("flex flex-wrap items-end gap-2")
-          .children(
-            h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
-              h.label
-                .attr("for", "staff-customer-id")
-                .class(labelClasses)
-                .children("Paying workspace ID"),
-              uiInput(h, {
-                id: "staff-customer-id",
-                onUpdate: (value) => StaffBillingMsg.ChangedCustomerId({ value }),
-                placeholder: "ws_...",
-                type: "text",
-                value: model.draftCustomerId,
-              }),
-            ),
-            uiButton(h, { size: "sm", type: "submit" }).children(tr.t("Staff.search.submit")),
-          ),
-      ),
+    return staffPage(
+      h,
+      {},
+      staffSearchForm(h, {
+        id: "staff-customer-id",
+        label: "Paying workspace ID",
+        onSubmit: StaffBillingMsg.SubmittedLookup(),
+        onUpdate: (value) => StaffBillingMsg.ChangedCustomerId({ value }),
+        placeholder: "ws_...",
+        submitLabel: tr.t("Staff.search.submit"),
+        value: model.draftCustomerId,
+      }),
       model.activeCustomerId !== null &&
         StaffBillingCustomerPanel(h, {
           key: `staff-billing-${model.activeCustomerId}`,
           props: { customerId: model.activeCustomerId, locale: h.props.locale },
         }),
-      uiCard(h).children(
-        h.div.class("mb-2 flex flex-wrap items-center justify-between gap-2").children(
-          h.h2.class("text-sm font-medium text-foreground").children("Active limit overrides"),
-          uiLinkButton(h, {
+      uiWidgetCard(
+        h,
+        {
+          menu: uiLinkButton(h, {
             href: localizePath("/admin/rate-limits", h.props.locale),
             size: "xs",
             variant: "ghost",
           }).children("API rate overrides"),
+          title: "Active limit overrides",
+        },
+        staffHint(
+          h,
+          "Paying workspaces with Peal limits waived. External-partner usage (X, Peal AI) still requires a payment method.",
         ),
-        h.p
-          .class("mb-3 text-xs text-muted-foreground")
-          .children(
-            "Paying workspaces with Peal limits waived. External-partner usage (X, Peal AI) still requires a payment method.",
-          ),
         Option.match(AsyncResult.value(h.queries.overrides), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.overrides)
@@ -523,36 +513,28 @@ export const StaffBillingAccountsPage = Html.component({
                   illustration: emptyBillingIllustration(h),
                   title: "No active limit overrides",
                 })
-              : uiListFrame(
+              : staffRows(
                   h,
+                  { ariaLabel: "Active limit overrides", inCard: true },
                   ...entries.map(([customerId, override]) =>
-                    h.div
-                      .key(customerId)
-                      .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
-                      .children(
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.span.class("font-mono text-foreground").children(customerId),
-                            h.span
-                              .class("text-muted-foreground")
-                              .children(
-                                `${override.reason} · ${override.by} · ${DateTime.formatIso(override.at)}`,
-                              ),
-                          ),
-                        uiButton(h, {
-                          onPress: StaffBillingMsg.ClickedInspectCustomer({ customerId }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Inspect"),
-                      ),
+                    staffRow(h, {
+                      key: customerId,
+                      sub: `${override.reason} · ${override.by} · ${DateTime.formatIso(override.at)}`,
+                      title: h.span.class("font-mono font-normal").children(customerId),
+                      trailing: uiButton(h, {
+                        onPress: StaffBillingMsg.ClickedInspectCustomer({ customerId }),
+                        size: "xs",
+                        variant: "outline",
+                      }).children("Inspect"),
+                    }),
                   ),
                 );
           },
         }),
       ),
-      uiCard(h).children(
-        h.h2.class("mb-3 text-sm font-medium text-foreground").children("Open credit problems"),
+      uiWidgetCard(
+        h,
+        { title: "Open credit problems" },
         model.validationError !== null &&
           uiAlert(h, { description: model.validationError, variant: "destructive" }),
         model.failure !== null &&
@@ -561,21 +543,27 @@ export const StaffBillingAccountsPage = Html.component({
             onRetry: (commandId) => StaffBillingMsg.ClickedRetryCommand({ commandId }),
             tr,
           }),
-        h.div.class("mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-          uiInput(h, {
-            onUpdate: (value) => StaffBillingMsg.ChangedReason({ value }),
-            placeholder: "Settlement reason",
-            type: "text",
-            value: model.reason,
-          }),
-          uiInput(h, {
-            onUpdate: (value) => StaffBillingMsg.ChangedRefundId({ value }),
-            placeholder: "Refund ID (optional)",
-            type: "text",
-            value: model.refundId,
-          }),
+        h.div.class("flex flex-col gap-1.5").children(
+          staffFieldRow(
+            h,
+            2,
+            staffTextField(h, {
+              id: "staff-settle-reason",
+              label: "Settlement reason",
+              onUpdate: (value) => StaffBillingMsg.ChangedReason({ value }),
+              placeholder: "Settlement reason",
+              value: model.reason,
+            }),
+            staffTextField(h, {
+              id: "staff-settle-refund",
+              label: "Refund ID (optional)",
+              onUpdate: (value) => StaffBillingMsg.ChangedRefundId({ value }),
+              placeholder: "Refund ID (optional)",
+              value: model.refundId,
+            }),
+          ),
+          staffHint(h, tr.t("Staff.actionReason.hint")),
         ),
-        h.p.class("mb-3 text-xs text-muted-foreground").children(tr.t("Staff.actionReason.hint")),
         Option.match(AsyncResult.value(h.queries.problems), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.problems)
@@ -597,30 +585,21 @@ export const StaffBillingAccountsPage = Html.component({
                   illustration: emptyBillingIllustration(h),
                   title: "No open credit problems",
                 })
-              : uiListFrame(
+              : staffRows(
                   h,
+                  { ariaLabel: "Open credit problems", inCard: true },
                   ...entries.map(([key, problem]) =>
-                    h.div
-                      .key(key)
-                      .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
-                      .children(
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.span.class("font-mono text-foreground").children(key),
-                            h.span
-                              .class("text-muted-foreground")
-                              .children(
-                                `${problem.kind} · ${String(problem.amount)} ${problem.currency} · ${problem.reference}`,
-                              ),
-                          ),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffBillingMsg.ClickedSettle({ problemKey: key }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Settle"),
-                      ),
+                    staffRow(h, {
+                      key,
+                      sub: `${problem.kind} · ${String(problem.amount)} ${problem.currency} · ${problem.reference}`,
+                      title: h.span.class("font-mono font-normal").children(key),
+                      trailing: uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: StaffBillingMsg.ClickedSettle({ problemKey: key }),
+                        size: "xs",
+                        variant: "outline",
+                      }).children("Settle"),
+                    }),
                   ),
                 );
           },
@@ -799,7 +778,9 @@ export const StaffContractRequestsPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
+    return staffPage(
+      h,
+      {},
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.failure !== null &&
@@ -808,22 +789,26 @@ export const StaffContractRequestsPage = Html.component({
           onRetry: (commandId) => StaffContractsMsg.ClickedRetryCommand({ commandId }),
           tr,
         }),
-      uiCard(h).children(
-        h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-          uiInput(h, {
+      h.div.class("flex flex-col gap-1.5").children(
+        staffFieldRow(
+          h,
+          2,
+          staffTextField(h, {
+            id: "staff-contract-customer",
+            label: "Paying workspace ID (for Apply)",
             onUpdate: (value) => StaffContractsMsg.ChangedCustomerId({ value }),
             placeholder: "Paying workspace ID (for Apply)",
-            type: "text",
             value: model.customerId,
           }),
-          uiInput(h, {
+          staffTextField(h, {
+            id: "staff-contract-reason",
+            label: "Staff reason",
             onUpdate: (value) => StaffContractsMsg.ChangedReason({ value }),
             placeholder: "Staff reason",
-            type: "text",
             value: model.reason,
           }),
         ),
-        h.p.class("mt-2 text-xs text-muted-foreground").children(tr.t("Staff.actionReason.hint")),
+        staffHint(h, tr.t("Staff.actionReason.hint")),
       ),
       Option.match(AsyncResult.value(h.queries.openRequests), {
         onNone: () =>
@@ -846,39 +831,28 @@ export const StaffContractRequestsPage = Html.component({
                 illustration: emptyBillingIllustration(h),
                 title: "No open contract requests",
               })
-            : uiListFrame(
+            : staffRows(
                 h,
+                { ariaLabel: tr.t("Staff.nav.contractRequests") },
                 ...entries.map(([id, req]) =>
-                  h.div
-                    .key(id)
-                    .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
-                    .children(
-                      h.div
-                        .class("flex flex-col gap-0.5")
-                        .children(
-                          h.span
-                            .class("font-medium text-foreground")
-                            .children(`${req.kind} · ${id}`),
-                          h.span
-                            .class("text-muted-foreground")
-                            .children(
-                              `Waiting: ${req.waiting} · Received ${DateTime.formatIso(req.receivedAt)}`,
-                            ),
-                        ),
-                      h.div.class("flex items-center gap-2").children(
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffContractsMsg.ClickedApply({ requestId: id }),
-                          size: "xs",
-                        }).children("Apply"),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffContractsMsg.ClickedClose({ requestId: id }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Close"),
-                      ),
-                    ),
+                  staffRow(h, {
+                    key: id,
+                    sub: `Waiting: ${req.waiting} · Received ${DateTime.formatIso(req.receivedAt)}`,
+                    title: `${req.kind} · ${id}`,
+                    trailing: [
+                      uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: StaffContractsMsg.ClickedApply({ requestId: id }),
+                        size: "xs",
+                      }).children("Apply"),
+                      uiButton(h, {
+                        disabled: model.submitting,
+                        onPress: StaffContractsMsg.ClickedClose({ requestId: id }),
+                        size: "xs",
+                        variant: "outline",
+                      }).children("Close"),
+                    ],
+                  }),
                 ),
               );
         },

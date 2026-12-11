@@ -174,6 +174,8 @@ import { ShowToastCommand } from "#app-context.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { staffHealthCard, staffQueueCard } from "#pages/staff/operations.ts";
+import { staffPage, staffRow, staffRows, staffSearchForm } from "#staff/layout.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -4115,6 +4117,134 @@ export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench,
   metric: { props: { state: "metric" as const } },
   narrow: { props: { state: "narrow" as const } },
   table: { props: { state: "table" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 10. Staff console (DESIGN.md, Staff console)
+// ---------------------------------------------------------------------------
+
+const StaffWbMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
+  ClickedRetry: {},
+  Submitted: {},
+});
+
+const StaffWbStateSchema = Schema.Literals(["system", "systemNarrow", "search", "searchNarrow"]);
+
+/**
+ * The staff console's System cards (the server's status and the publishing
+ * queue with overdue posts) and a search page (the toolbar row, then result
+ * rows with a sub-line and wrapping actions), at the console's `640px`
+ * column and in a `358px` one (a `390px` phone), with synthetic data.
+ */
+export const StaffConsoleWorkbench = Html.component({
+  message: StaffWbMsg,
+  model: Schema.Struct({ query: Schema.String, submitted: Schema.String }),
+  name: "StaffConsoleWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(StaffWbStateSchema) }),
+}).make({
+  init: () => ({ query: "", submitted: "" }),
+  update: {
+    ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ClickedRetry: ($) => $.model,
+    Submitted: ($) => $.evolve({ submitted: $.model.query }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "system";
+    const narrow = state === "systemNarrow" || state === "searchNarrow";
+    const tr = createTranslator("en");
+    const scheduledAt = DateTime.makeUnsafe("2026-12-11T09:41:00Z");
+    const system = [
+      staffHealthCard(h, {
+        crons: [{}, {}, {}],
+        ready: true,
+        reconnecting: { total: 2 },
+        release: "2b5046b58d",
+      }),
+      staffQueueCard(h, {
+        overdue: {
+          posts: [
+            { postId: "post_synthetic_0001", scheduledAt, workspaceId: "ws_northwind" },
+            { postId: "post_synthetic_0002", scheduledAt, workspaceId: "ws_maple_studio" },
+          ],
+          total: 2,
+        },
+        soon: { total: 14 },
+      }),
+    ];
+    const accounts = [
+      { banned: false, email: "alex.martin@example.invalid", id: "usr_0001", name: "Alex Martin" },
+      { banned: true, email: "casey.long.address@example.invalid", id: "usr_0002", name: null },
+    ];
+    const search = [
+      staffSearchForm(h, {
+        id: "wb-staff-users-query",
+        label: tr.t("Staff.users.searchLabel"),
+        onSubmit: StaffWbMsg.Submitted(),
+        onUpdate: (value) => StaffWbMsg.ChangedQuery({ value }),
+        submitLabel: tr.t("Staff.search.submit"),
+        value: model.query,
+      }),
+      staffRows(
+        h,
+        { ariaLabel: tr.t("Staff.nav.users") },
+        ...accounts.map((account) =>
+          staffRow(h, {
+            key: account.id,
+            sub: h.span.children(
+              h.span.class("font-mono").children(account.id),
+              ` · ${account.name ?? "—"}`,
+            ),
+            title: account.email,
+            trailing: [
+              account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+              uiButton(h, { size: "xs", variant: "ghost" }).children(tr.t("Staff.workspaces.open")),
+              uiButton(h, {
+                size: "xs",
+                variant: account.banned ? "outline" : "destructive",
+              }).children(
+                account.banned
+                  ? tr.t("Staff.accountActions.unban.open")
+                  : tr.t("Staff.accountActions.ban.open"),
+              ),
+              uiButton(h, { size: "xs", variant: "outline" }).children(
+                tr.t("Staff.accountActions.impersonate.open"),
+              ),
+            ],
+          }),
+        ),
+      ),
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-staff")
+      .class("flex min-h-dvh justify-center bg-card text-foreground")
+      .children(
+        h.div.class(narrow ? "w-97.5" : "w-full").children(
+          state === "system" || state === "systemNarrow"
+            ? staffPage(
+                h,
+                {
+                  viewBarEnd: uiButton(h, {
+                    onPress: StaffWbMsg.ClickedRetry(),
+                    size: "sm",
+                    variant: "ghost",
+                  }).children(tr.t("ChannelsPage.retry")),
+                },
+                ...system,
+              )
+            : staffPage(h, {}, ...search),
+        ),
+      );
+  },
+});
+
+export const StaffConsoleWorkbenchCases = Case.make(StaffConsoleWorkbench, {
+  default: { props: {} },
+  search: { props: { state: "search" as const } },
+  searchNarrow: { props: { state: "searchNarrow" as const } },
+  system: { props: { state: "system" as const } },
+  systemNarrow: { props: { state: "systemNarrow" as const } },
 });
 
 export { FIXED_MONTH };

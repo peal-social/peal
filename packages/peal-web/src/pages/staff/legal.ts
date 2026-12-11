@@ -7,23 +7,28 @@ import { Cover, Covers, Subject } from "peal-domain-legal/Request/Scope";
 import { retention } from "peal-domain-legal/Retention";
 import { emptyAuditIllustration } from "peal-ui/effect/empty-illustrations";
 import {
-  labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
-  uiCard,
   uiEmptyState,
-  uiInput,
-  uiListFrame,
   uiNativeSelect,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
+import { uiWidgetCard } from "peal-ui/effect/workspace/widget-card";
 import { LegalStaffUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { StaffLocaleSchema as LocaleSchema, staffInfiniteFooter } from "#pages/staff/shell.ts";
 import { staffCommandFailureAlert, staffReadFailureAlert } from "#staff/errors.ts";
+import {
+  staffFieldRow,
+  staffHint,
+  staffPage,
+  staffRow,
+  staffRows,
+  staffTextField,
+} from "#staff/layout.ts";
 import { legalCovers, legalRequestOf, subjectKinds } from "#staff/legal-request.ts";
 
 const decodeLegalInput = Schema.decodeUnknownOption(
@@ -253,7 +258,9 @@ export const StaffLegalPage = Html.component({
     const tr = createTranslator(h.props.locale);
     const isOfficer = h.queries.standing.pipe(AsyncResult.value, Option.isSome);
 
-    return h.div.class("flex flex-col gap-4").children(
+    return staffPage(
+      h,
+      {},
       // Mandatory employee monitoring notice (Code du travail art. L1222-4).
       uiAlert(h, {
         description: tr.t("Staff.legal.recorded", { years: retention.requests.years }),
@@ -274,49 +281,46 @@ export const StaffLegalPage = Html.component({
           tr,
         }),
       isOfficer &&
-        uiCard(h).children(
-          h.h2
-            .class("mb-3 text-sm font-medium text-foreground")
-            .children("Record authority request"),
+        uiWidgetCard(
+          h,
+          { title: "Record authority request" },
           h.form
             .on("submit", () => StaffLegalMsg.Submitted(), { preventDefault: true })
             .class("flex flex-col gap-3")
             .children(
-              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-3").children(
-                h.div.class("flex flex-col gap-1").children(
-                  h.label.attr("for", "legal-authority").class(labelClasses).children("Authority"),
-                  uiInput(h, {
-                    id: "legal-authority",
-                    onUpdate: (value) => StaffLegalMsg.ChangedAuthority({ value }),
-                    required: true,
-                    type: "text",
-                    value: model.authority,
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1").children(
-                  h.label.attr("for", "legal-reference").class(labelClasses).children("Reference"),
-                  uiInput(h, {
-                    id: "legal-reference",
-                    onUpdate: (value) => StaffLegalMsg.ChangedReference({ value }),
-                    required: true,
-                    type: "text",
-                    value: model.reference,
-                  }),
-                ),
-                h.div.class("flex flex-col gap-1").children(
-                  h.label.attr("for", "legal-basis").class(labelClasses).children("Legal basis"),
-                  uiInput(h, {
-                    id: "legal-basis",
-                    onUpdate: (value) => StaffLegalMsg.ChangedLegalBasis({ value }),
-                    required: true,
-                    type: "text",
-                    value: model.legalBasis,
-                  }),
-                ),
+              staffFieldRow(
+                h,
+                3,
+                staffTextField(h, {
+                  id: "legal-authority",
+                  label: "Authority",
+                  onUpdate: (value) => StaffLegalMsg.ChangedAuthority({ value }),
+                  required: true,
+                  value: model.authority,
+                }),
+                staffTextField(h, {
+                  id: "legal-reference",
+                  label: "Reference",
+                  onUpdate: (value) => StaffLegalMsg.ChangedReference({ value }),
+                  required: true,
+                  value: model.reference,
+                }),
+                staffTextField(h, {
+                  id: "legal-basis",
+                  label: "Legal basis",
+                  onUpdate: (value) => StaffLegalMsg.ChangedLegalBasis({ value }),
+                  required: true,
+                  value: model.legalBasis,
+                }),
               ),
-              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                h.div.class("flex flex-col gap-1").children(
-                  h.label.attr("for", "legal-kind").class(labelClasses).children("Subject kind"),
+              staffFieldRow(
+                h,
+                2,
+                h.div.class("flex min-w-0 flex-col gap-1.5").children(
+                  h.label
+                    .attr("for", "legal-kind")
+                    .class("text-ui-xs font-medium text-ink-muted")
+                    .children("Subject kind"),
                   uiNativeSelect(h, {
                     id: "legal-kind",
                     onChange: (value) =>
@@ -336,16 +340,13 @@ export const StaffLegalPage = Html.component({
                     value: model.kind,
                   }),
                 ),
-                h.div.class("flex flex-col gap-1").children(
-                  h.label.attr("for", "legal-subject").class(labelClasses).children("Identifier"),
-                  uiInput(h, {
-                    id: "legal-subject",
-                    onUpdate: (value) => StaffLegalMsg.ChangedIdentifier({ value }),
-                    required: true,
-                    type: "text",
-                    value: model.identifier,
-                  }),
-                ),
+                staffTextField(h, {
+                  id: "legal-subject",
+                  label: "Identifier",
+                  onUpdate: (value) => StaffLegalMsg.ChangedIdentifier({ value }),
+                  required: true,
+                  value: model.identifier,
+                }),
               ),
               h.div.class("flex flex-wrap gap-2").children(
                 ...legalCovers.map((cover) =>
@@ -359,35 +360,25 @@ export const StaffLegalPage = Html.component({
               ),
               model.covers.includes("connections") &&
                 h.div.class("flex flex-col gap-2").children(
-                  h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                    h.div.class("flex flex-col gap-1").children(
-                      h.label
-                        .attr("for", "legal-since")
-                        .class(labelClasses)
-                        .children(tr.t("Staff.legal.form.since")),
-                      uiInput(h, {
-                        id: "legal-since",
-                        onUpdate: (value) => StaffLegalMsg.ChangedSince({ value }),
-                        type: "date",
-                        value: model.since,
-                      }),
-                    ),
-                    h.div.class("flex flex-col gap-1").children(
-                      h.label
-                        .attr("for", "legal-until")
-                        .class(labelClasses)
-                        .children(tr.t("Staff.legal.form.until")),
-                      uiInput(h, {
-                        id: "legal-until",
-                        onUpdate: (value) => StaffLegalMsg.ChangedUntil({ value }),
-                        type: "date",
-                        value: model.until,
-                      }),
-                    ),
+                  staffFieldRow(
+                    h,
+                    2,
+                    staffTextField(h, {
+                      id: "legal-since",
+                      label: tr.t("Staff.legal.form.since"),
+                      onUpdate: (value) => StaffLegalMsg.ChangedSince({ value }),
+                      type: "date",
+                      value: model.since,
+                    }),
+                    staffTextField(h, {
+                      id: "legal-until",
+                      label: tr.t("Staff.legal.form.until"),
+                      onUpdate: (value) => StaffLegalMsg.ChangedUntil({ value }),
+                      type: "date",
+                      value: model.until,
+                    }),
                   ),
-                  h.p
-                    .class("text-xs text-muted-foreground")
-                    .children(tr.t("Staff.legal.form.periodHint")),
+                  staffHint(h, tr.t("Staff.legal.form.periodHint")),
                 ),
               h.div
                 .class("flex justify-end")
@@ -414,29 +405,22 @@ export const StaffLegalPage = Html.component({
                 title: tr.t("Staff.legal.past.empty"),
               })
             : h.div.class("flex flex-col gap-3").children(
-                uiListFrame(
+                staffRows(
                   h,
+                  { ariaLabel: tr.t("Staff.nav.legal") },
                   ...page.items.map((row) =>
-                    h.div
-                      .key(row.requestId)
-                      .class("flex flex-col gap-1 px-4 py-3 text-sm")
-                      .children(
-                        h.div
-                          .class("flex flex-wrap items-center justify-between gap-2")
-                          .children(
-                            h.span
-                              .class("font-medium text-foreground")
-                              .children(`${row.authority} · ${row.reference}`),
-                            uiBadge(h, row.covers.join(", "), "secondary"),
-                          ),
-                        h.div
-                          .class("flex flex-wrap gap-3 text-xs text-muted-foreground")
-                          .children(
-                            h.span.class("font-mono").children(row.requestId),
-                            h.span.class("font-mono").children(row.staffId),
-                            h.span.class("font-mono").children(DateTime.formatIso(row.answeredAt)),
-                          ),
-                      ),
+                    staffRow(h, {
+                      key: row.requestId,
+                      sub: h.span
+                        .class("flex min-w-0 flex-wrap gap-x-3")
+                        .children(
+                          h.span.class("font-mono").children(row.requestId),
+                          h.span.class("font-mono").children(row.staffId),
+                          h.span.children(DateTime.formatIso(row.answeredAt)),
+                        ),
+                      title: `${row.authority} · ${row.reference}`,
+                      trailing: uiBadge(h, row.covers.join(", "), "secondary"),
+                    }),
                   ),
                 ),
                 staffInfiniteFooter(h, {
