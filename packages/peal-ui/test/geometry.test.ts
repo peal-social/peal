@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  analyticsWidgetPx,
   avatarPx,
   breakpointsPx,
   commandPalettePx,
@@ -127,7 +128,7 @@ describe("workspace geometry and motion tokens", () => {
   it("keeps Home's column and breakpoint in lockstep with tokens.css, globals.css and DESIGN.md", () => {
     const section = designDoc.slice(
       designDoc.indexOf("### Home"),
-      designDoc.indexOf("### Workspace Geometry"),
+      designDoc.indexOf("### Analytics widgets"),
     );
 
     for (const [name, value] of [
@@ -151,6 +152,39 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(`\`${homePagePx.sectionGap}px\` apart (as in settings)`);
     expect(homePagePx.sectionGap).toBe(settingsPx.groupGap);
     expect(homePagePx.titleHeight).toBe(settingsPx.titleHeight);
+  });
+
+  it("keeps an analytics widget's card, header and breakpoint in lockstep with globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Analytics widgets"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    expect(globalsCss).toContain(
+      `@custom-variant widget-wide (@container analytics-widget (width >= ${analyticsWidgetPx.wideFrom}px));`,
+    );
+    expect(section).toContain(`(width >= ${analyticsWidgetPx.wideFrom}px)`);
+    // The card is the measured catalog card: card corners, the settings card's surface.
+    expect(utilityBlock("rounded-card")).toContain(
+      `border-radius: ${analyticsWidgetPx.cardRadius / 16}rem;`,
+    );
+    expect(section).toContain(`\`rounded-card\` (\`${analyticsWidgetPx.cardRadius}px\`)`);
+    expect(section).toContain("`--shadow-settings-card`");
+    expect(section).toContain(`padding \`${analyticsWidgetPx.cardPadding}px\``);
+    expect(section).toContain(`\`${analyticsWidgetPx.gridGap}px\` apart`);
+    // The header is one toolbar line: its selects and the ⋯ are toolbar controls.
+    expect(analyticsWidgetPx.headerHeight).toBe(controlHeightsPx.toolbar);
+    expect(section).toContain(`one \`${analyticsWidgetPx.headerHeight}px\` line`);
+    expect(section).toContain(`up to \`${analyticsWidgetPx.selectMaxWidth}px\``);
+    expect(analyticsWidgetPx.selectMaxWidth).toBe(tagPillPx.maxWidth);
+    // Two selects, the ⋯ and their gaps leave the title room from the breakpoint up.
+    const controls =
+      2 * analyticsWidgetPx.selectMaxWidth * 0.5 +
+      analyticsWidgetPx.headerHeight +
+      2 * analyticsWidgetPx.controlGap;
+    expect(
+      analyticsWidgetPx.wideFrom - 2 * analyticsWidgetPx.cardPadding - controls,
+    ).toBeGreaterThan(analyticsWidgetPx.titleGap);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

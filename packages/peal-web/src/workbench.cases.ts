@@ -162,6 +162,14 @@ import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pan
 import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import {
+  activityView,
+  analyticsWidgetCard,
+  widgetBreakdown,
+  widgetEmpty,
+  widgetMetric,
+} from "#analytics/widget-view.ts";
+import type { Figures } from "#analytics/widgets.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
@@ -3853,6 +3861,235 @@ export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
   french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
   newWorkspace: { layer: WorkbenchServicesLayer, props: { state: "newWorkspace" as const } },
   setUp: { layer: WorkbenchServicesLayer, props: { state: "setUp" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 9. Analytics widgets (DESIGN.md, Analytics widgets)
+// ---------------------------------------------------------------------------
+
+const AnalyticsWbMsg = UiSchema.TaggedEnum({
+  ChangedMode: { mode: Schema.Literals(["chart", "table"]) },
+  ChangedPeriod: { value: Schema.String },
+  ClosedMenu: {},
+  ClosedSelect: {},
+  ClosedTooltip: {},
+  OpenedMenu: {},
+  OpenedSelect: { key: Schema.String },
+  OpenedTooltip: {},
+});
+
+const AnalyticsWbStateSchema = Schema.Literals([
+  "metric",
+  "chart",
+  "table",
+  "empty",
+  "narrow",
+  "french",
+]);
+
+const wbTotals = {
+  clicks: 18,
+  engagement: 140,
+  impressions: 2400,
+  likes: 75,
+  posts: 3,
+  quotes: 4,
+  reach: 1900,
+  replies: 9,
+  reposts: 12,
+  saves: 11,
+};
+
+/** Synthetic figures: five days of a workspace's organic engagement. */
+const wbFigures: Figures = {
+  days: [
+    ["2026-12-07", 12, 3, 2, 1],
+    ["2026-12-08", 20, 4, 1, 0],
+    ["2026-12-09", 8, 1, 3, 1],
+    ["2026-12-10", 25, 2, 2, 1],
+    ["2026-12-11", 10, 2, 1, 1],
+  ].map(([date, likes, reposts, replies, quotes]) => {
+    const [l, rp, rl, q] = [Number(likes), Number(reposts), Number(replies), Number(quotes)];
+
+    return {
+      date: String(date),
+      engagement: l + rp + rl + q,
+      followers: 1200,
+      likes: l,
+      quotes: q,
+      reach: null,
+      replies: rl,
+      reposts: rp,
+      views: null,
+    };
+  }),
+  followers: { current: 1200, gained: 35 },
+  platforms: [],
+  previousFollowers: { current: 1165, gained: 20 },
+  previousKept: true,
+  previousTotals: { ...wbTotals, engagement: 112, likes: 60 },
+  totals: wbTotals,
+};
+
+/**
+ * Analytics widgets drawn by the page's own `analyticsWidgetCard`, with
+ * synthetic figures: a metric with its breakdown, Engagement over time as a
+ * chart and as its table, an empty widget (text only), a metric in a
+ * `264px` card (one board column at a `1440px` window, so its selects and
+ * `⋯` take their own line), and the metric and chart in French.
+ */
+export const AnalyticsWidgetWorkbench = Html.component({
+  message: AnalyticsWbMsg,
+  model: Schema.Struct({
+    menuOpen: Schema.Boolean,
+    mode: Schema.Literals(["chart", "table"]),
+    openSelect: Schema.NullOr(Schema.String),
+    period: Schema.String,
+    tooltipOpen: Schema.Boolean,
+  }),
+  name: "AnalyticsWidgetWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(AnalyticsWbStateSchema) }),
+}).make({
+  init: ($) => ({
+    menuOpen: false,
+    mode: $.props.state === "table" ? ("table" as const) : ("chart" as const),
+    openSelect: null,
+    period: "30",
+    tooltipOpen: false,
+  }),
+  update: {
+    ChangedMode: ($, { mode }) => $.evolve({ mode }),
+    ChangedPeriod: ($, { value }) => $.evolve({ openSelect: null, period: value }),
+    ClosedMenu: ($) => $.evolve({ menuOpen: false }),
+    ClosedSelect: ($) => $.evolve({ openSelect: null }),
+    ClosedTooltip: ($) => $.evolve({ tooltipOpen: false }),
+    OpenedMenu: ($) => $.evolve({ menuOpen: true, openSelect: null, tooltipOpen: false }),
+    OpenedSelect: ($, { key }) => $.evolve({ menuOpen: false, openSelect: key }),
+    OpenedTooltip: ($) => $.evolve({ tooltipOpen: true }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "metric";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const periods = ["7", "30", "90"];
+    const from =
+      model.period === "7" ? "2026-12-05" : model.period === "90" ? "2026-09-13" : "2026-11-12";
+    const card = (
+      id: string,
+      kind: "activity" | "engagement" | "topPosts",
+      body: View.Input<typeof AnalyticsWbMsg.Type>,
+      className?: string,
+    ) =>
+      analyticsWidgetCard(
+        h,
+        {
+          channel:
+            kind === "topPosts"
+              ? null
+              : {
+                  items: [
+                    { label: tr.t("Analytics.totals.all"), value: "" },
+                    { label: "Northwind Studio", value: "sa_1" },
+                  ],
+                  onChange: () => AnalyticsWbMsg.ClosedSelect(),
+                  onClose: () => AnalyticsWbMsg.ClosedSelect(),
+                  onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:channel` }),
+                  open: model.openSelect === `${id}:channel`,
+                  value: "",
+                },
+          ...(className !== undefined ? { className } : {}),
+          from,
+          id,
+          menu: {
+            items: [
+              { label: tr.t("Analytics.widgets.duplicate"), value: "duplicate" },
+              { label: tr.t("Analytics.widgets.rename"), value: "rename" },
+              {
+                destructive: true,
+                label: tr.t("Analytics.widgets.remove"),
+                separatorBefore: true,
+                value: "remove",
+              },
+            ],
+            onClose: () => AnalyticsWbMsg.ClosedMenu(),
+            onOpen: () => AnalyticsWbMsg.OpenedMenu(),
+            onSelect: () => AnalyticsWbMsg.ClosedMenu(),
+            onTooltipClose: () => AnalyticsWbMsg.ClosedTooltip(),
+            onTooltipOpen: () => AnalyticsWbMsg.OpenedTooltip(),
+            open: model.menuOpen,
+            tooltipOpen: model.tooltipOpen,
+          },
+          period: {
+            items: periods.map((period) => ({
+              label: tr.t("Analytics.widgets.period", { period }),
+              value: period,
+            })),
+            onChange: (value) => AnalyticsWbMsg.ChangedPeriod({ value }),
+            onClose: () => AnalyticsWbMsg.ClosedSelect(),
+            onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:period` }),
+            open: model.openSelect === `${id}:period`,
+            value: model.period,
+          },
+          title: tr.t("Analytics.widgets.name", { kind }),
+          to: "2026-12-11",
+          tr,
+        },
+        body,
+      );
+    const engagement = h.div.class("flex min-w-0 flex-col gap-3").children(
+      widgetMetric(h, tr, {
+        caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
+        current: wbFigures.totals.engagement,
+        label: tr.t("Analytics.metric", { metric: "engagement" }),
+        previous: wbFigures.previousTotals.engagement,
+        previousKept: true,
+      }),
+      widgetBreakdown(
+        h,
+        (["likes", "reposts", "replies", "quotes"] as const).map((key) => ({
+          key,
+          label: `${tr.t("Analytics.metric", { metric: key })}: ${tr.number(wbTotals[key])}`,
+        })),
+      ),
+    );
+    const activity = activityView(h, {
+      figures: wbFigures,
+      from,
+      key: "wb-activity",
+      mode: model.mode,
+      onMode: (mode) => AnalyticsWbMsg.ChangedMode({ mode }),
+      to: "2026-12-11",
+      tr,
+    });
+
+    return h.div
+      .attr("data-slot", "workbench-analytics")
+      .class("flex min-h-dvh justify-center bg-card p-6 text-foreground")
+      .children(
+        h.div
+          .class("flex w-full max-w-276 flex-col items-start gap-4")
+          .children(
+            state === "metric" && card("engagement", "engagement", engagement, "w-136"),
+            (state === "chart" || state === "table") &&
+              card("activity", "activity", activity, "w-full"),
+            state === "empty" &&
+              card("top-posts", "topPosts", widgetEmpty(h, tr.t("Analytics.top.empty")), "w-136"),
+            state === "narrow" && card("engagement", "engagement", engagement, "w-66"),
+            state === "french" && card("engagement", "engagement", engagement, "w-136"),
+            state === "french" && card("activity", "activity", activity, "w-full"),
+          ),
+      );
+  },
+});
+
+export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench, {
+  chart: { props: { state: "chart" as const } },
+  default: { props: {} },
+  empty: { props: { state: "empty" as const } },
+  french: { props: { state: "french" as const } },
+  metric: { props: { state: "metric" as const } },
+  narrow: { props: { state: "narrow" as const } },
+  table: { props: { state: "table" as const } },
 });
 
 export { FIXED_MONTH };

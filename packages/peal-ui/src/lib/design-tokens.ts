@@ -454,6 +454,30 @@ export const homePagePx = {
   wideAbove: 800,
 } as const;
 
+/**
+ * An analytics widget (DESIGN.md, Analytics widgets): a card with the settings
+ * card's surface, `cardRadius` corners and `cardPadding`, its header and body
+ * `sectionGap` apart, on a grid `gridGap` apart. From a `wideFrom` card (a size
+ * container) the header is one `headerHeight` line: the title, then `titleGap`
+ * after it the selects (at most `selectMaxWidth` wide) and the `⋯`, `controlGap`
+ * apart; the range line sits `rangeGap` under it. A metric's value sits
+ * `metricGap` under its label, its change `deltaGap` after it on its baseline.
+ */
+export const analyticsWidgetPx = {
+  cardPadding: 16,
+  cardRadius: 10,
+  controlGap: 4,
+  deltaGap: 8,
+  gridGap: 16,
+  headerHeight: 28,
+  metricGap: 4,
+  rangeGap: 2,
+  sectionGap: 12,
+  selectMaxWidth: 160,
+  titleGap: 8,
+  wideFrom: 360,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -842,6 +866,7 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  analyticsWidgetPx,
   avatarPx,
   brand,
   breakpointsPx,

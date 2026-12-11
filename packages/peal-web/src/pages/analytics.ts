@@ -2,7 +2,7 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Download, ExternalLink, MoreHorizontal, Plus, RotateCcw } from "lucide";
+import { Download, ExternalLink, Plus, RotateCcw } from "lucide";
 import { minimumPosts, minimumPostsPerHour } from "peal-domain-analytics/SocialAccount/BestTimes";
 import { TimeZone } from "peal-domain-analytics/TimeZone";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
@@ -10,23 +10,17 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
-import {
-  emptyAnalyticsIllustration,
-  emptyChannelsIllustration,
-  emptyPostsIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyAnalyticsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
-import { uiDialog, uiDrawer, uiDropdownMenu, uiPopover } from "peal-ui/effect/overlays";
+import { uiDialog, uiDrawer, uiPopover } from "peal-ui/effect/overlays";
 import {
   uiAlert,
+  buttonClasses,
   uiBadge,
   uiButton,
-  uiCard,
   uiEmptyState,
   uiInput,
   uiLinkButton,
-  uiMetricTile,
-  uiNativeSelect,
   uiSearchField,
   uiSkeleton,
   uiTable,
@@ -35,6 +29,7 @@ import {
   uiTableHead,
   uiTableHeader,
   uiTableRow,
+  uiTag,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
@@ -44,7 +39,6 @@ import { channelSeriesOf, dashboardOf } from "#analytics/dashboard.ts";
 import { DownloadExportCommand, ExportOutcomeSchema } from "#analytics/export-download.ts";
 import type { ExportOutcome } from "#analytics/export-download.ts";
 import {
-  dayDate,
   daysBetween,
   dayUtc,
   defaultRange,
@@ -56,8 +50,17 @@ import {
   summaryTimeZone,
   trendOf,
 } from "#analytics/report.ts";
-import type { Trend } from "#analytics/report.ts";
 import type { AnalyticsDashboard, BestTimes, TopPost } from "#analytics/shapes.ts";
+import {
+  activityView,
+  analyticsWidgetCard,
+  dayText,
+  formatTrend,
+  rangeText,
+  widgetBreakdown,
+  widgetEmpty,
+  widgetMetric,
+} from "#analytics/widget-view.ts";
 import {
   addWidget,
   bestTimesDays,
@@ -159,39 +162,6 @@ const spanClassFor = (widget: Widget): string => {
           : "";
 
   return height === 2 ? `${widthClass} xl:row-span-2`.trim() : widthClass;
-};
-
-const formatTrend = (
-  trend: Trend | null,
-  previousKept: boolean,
-  tr: Translator,
-): { readonly text: string | undefined; readonly tone: "destructive" | "neutral" | "success" } => {
-  if (!previousKept || trend === null) {
-    return { text: undefined, tone: "neutral" };
-  }
-
-  if (trend.change === 0) {
-    return { text: tr.t("Analytics.trend.same"), tone: "neutral" };
-  }
-
-  const share =
-    trend.share === null
-      ? ""
-      : tr.number(Math.abs(trend.share), { maximumFractionDigits: 0, style: "percent" });
-  const shared = trend.share === null ? "no" : "yes";
-  const count = tr.number(Math.abs(trend.change));
-
-  if (trend.change > 0) {
-    return {
-      text: tr.t("Analytics.trend.more", { count, share, shared }),
-      tone: "success",
-    };
-  }
-
-  return {
-    text: tr.t("Analytics.trend.fewer", { count, share, shared }),
-    tone: "destructive",
-  };
 };
 
 const formatGained = (
@@ -417,10 +387,7 @@ const BestTimesWidgetBody = Html.component({
     const tr = createTranslator(h.props.locale, { timeZone: h.props.timeZone });
 
     if (h.props.channelId === null) {
-      return uiEmptyState(h, {
-        illustration: emptyChannelsIllustration(h, { className: "h-20 w-22.5" }),
-        title: tr.t("Analytics.widgets.noChannel"),
-      });
+      return widgetEmpty(h, tr.t("Analytics.widgets.noChannel"));
     }
 
     const channelId = h.props.channelId;
@@ -538,11 +505,11 @@ const BestTimesWidgetBody = Html.component({
                 }),
               ),
             ),
-          h.p.class("text-xs text-ink-tertiary").children(
+          h.p.class("text-ui-xs leading-copy text-ink-muted").children(
             tr.t("Analytics.bestTimes.footnote", {
-              from: h.props.from,
+              from: dayText(h.props.locale, h.props.from),
               recent: 0,
-              to: h.props.to,
+              to: dayText(h.props.locale, h.props.to),
             }),
           ),
         );
@@ -569,28 +536,6 @@ const retryDashboardCmd = Command.make("Analytics/Dashboard/Retry", {}, () =>
   ),
 );
 
-const renderMetricCard = <Msg>(
-  h: Html.H<Msg>,
-  tr: Translator,
-  options: {
-    readonly caption?: string;
-    readonly current: number | null;
-    readonly label: string;
-    readonly previous: number | null;
-    readonly previousKept: boolean;
-  },
-) => {
-  const trend = formatTrend(trendOf(options.current, options.previous), options.previousKept, tr);
-
-  return uiMetricTile(h, {
-    ...(options.caption !== undefined ? { caption: options.caption } : {}),
-    ...(trend.text !== undefined ? { delta: trend.text } : {}),
-    label: options.label,
-    tone: trend.tone,
-    value: options.current === null ? "—" : tr.number(options.current),
-  });
-};
-
 const renderTopPosts = <Msg>(
   h: Html.H<Msg>,
   dashboard: AnalyticsDashboard,
@@ -600,10 +545,7 @@ const renderTopPosts = <Msg>(
   tr: Translator,
 ) => {
   if (dashboard.topPosts.length === 0) {
-    return uiEmptyState(h, {
-      illustration: emptyPostsIllustration(h, { className: "h-20 w-22.5" }),
-      title: tr.t("Analytics.top.empty"),
-    });
+    return widgetEmpty(h, tr.t("Analytics.top.empty"));
   }
 
   return h.div.class("flex min-w-0 flex-col gap-2").children(
@@ -634,7 +576,7 @@ const renderTopPosts = <Msg>(
                     .children(channel?.label ?? tr.t("Analytics.widgets.channelGone")),
                 ),
               h.span
-                .class("font-mono text-xs tabular-nums text-ink-tertiary")
+                .class("text-ui-xs tabular-nums text-ink-muted")
                 .children(tr.t("Analytics.top.publishedAt", { at: publishedLabel })),
             ),
           h.div.class("flex flex-wrap items-center justify-between gap-2").children(
@@ -715,10 +657,10 @@ const renderComparison = <Msg>(h: Html.H<Msg>, dashboard: AnalyticsDashboard, tr
   ];
 
   return h.div.class("flex min-w-0 flex-col gap-3").children(
-    h.p.class("text-xs text-ink-tertiary").children(
+    h.p.class("text-ui-xs leading-copy text-ink-muted").children(
       tr.t("Analytics.trend.description", {
-        from: dashboard.previous.from,
-        to: dashboard.previous.to,
+        from: dayText(tr.locale, dashboard.previous.from),
+        to: dayText(tr.locale, dashboard.previous.to),
       }),
     ),
     !dashboard.previousKept &&
@@ -780,10 +722,7 @@ const renderChannelsTable = <Msg>(
   tr: Translator,
 ) => {
   if (dashboard.channels.length === 0) {
-    return uiEmptyState(h, {
-      illustration: emptyChannelsIllustration(h, { className: "h-20 w-22.5" }),
-      title: tr.t("Analytics.page.empty"),
-    });
+    return widgetEmpty(h, tr.t("Analytics.page.empty"));
   }
 
   return uiTable(
@@ -840,10 +779,7 @@ const renderPlatformsTable = <Msg>(
   tr: Translator,
 ) => {
   if (dashboard.platforms.length === 0) {
-    return uiEmptyState(h, {
-      illustration: emptyAnalyticsIllustration(h, { className: "h-20 w-22.5" }),
-      title: tr.t("Analytics.page.empty"),
-    });
+    return widgetEmpty(h, tr.t("Analytics.page.empty"));
   }
 
   const totalEngagement = dashboard.totals.engagement;
@@ -908,94 +844,6 @@ const renderPlatformsTable = <Msg>(
         ).key(pf.platform);
       }),
     ),
-  );
-};
-
-const renderActivity = (
-  h: Html.H<typeof DashboardWidgetMsg.Type>,
-  figures: Figures,
-  from: string,
-  to: string,
-  mode: "chart" | "table",
-  tr: Translator,
-) => {
-  const showQuotes = figures.totals.quotes !== null;
-  const activeKeys = engagementKeys.filter((key) => key !== "quotes" || showQuotes);
-
-  return h.div.class("flex min-w-0 flex-col gap-3").children(
-    h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-      h.p
-        .class("text-xs text-ink-tertiary")
-        .children(tr.t("Analytics.chart.caption", { from, to })),
-      uiToggleGroup(h, {
-        ariaLabel: tr.t("Analytics.chart.views"),
-        items: [
-          { label: tr.t("Analytics.chart.chart"), value: "chart" },
-          { label: tr.t("Analytics.chart.table"), value: "table" },
-        ],
-        key: "activity-mode",
-        onChange: (values) =>
-          DashboardWidgetMsg.ChangedActivityMode({
-            mode: values[0] === "table" ? "table" : "chart",
-          }),
-        value: [mode],
-        variant: "pill",
-      }),
-    ),
-    figures.days.length === 0
-      ? uiEmptyState(h, {
-          illustration: emptyAnalyticsIllustration(h, { className: "h-20 w-22.5" }),
-          title: tr.t("Analytics.widgets.noDays"),
-        })
-      : mode === "table"
-        ? uiTable(
-            h,
-            { className: "text-xs" },
-            uiTableHeader(
-              h,
-              uiTableRow(
-                h,
-                undefined,
-                uiTableHead(h, undefined, tr.t("Analytics.chart.day")),
-                ...activeKeys.map((key) =>
-                  uiTableHead(h, "text-right", tr.t("Analytics.metric", { metric: key })).key(key),
-                ),
-              ),
-            ),
-            uiTableBody(
-              h,
-              ...figures.days.map((row) =>
-                uiTableRow(
-                  h,
-                  undefined,
-                  uiTableCell(
-                    h,
-                    "font-mono tabular-nums",
-                    tr.dateTime(dayDate(row.date), {
-                      day: "numeric",
-                      month: "short",
-                      timeZone: "UTC",
-                    }),
-                  ),
-                  ...activeKeys.map((key) =>
-                    uiTableCell(h, "text-right font-mono tabular-nums", tr.number(row[key])).key(
-                      key,
-                    ),
-                  ),
-                ).key(row.date),
-              ),
-            ),
-          )
-        : h.div.class("min-w-0 overflow-hidden").children(
-            uiBarChart(
-              h,
-              figures.days.map((row) => ({
-                label: row.date.slice(5),
-                value: row.engagement,
-              })),
-              { ariaLabel: tr.t("Analytics.chart.title"), height: 220 },
-            ),
-          ),
   );
 };
 
@@ -1179,7 +1027,7 @@ const DashboardWidgetBody = Html.component({
               );
 
               return h.div.class("flex min-w-0 flex-col gap-3").children(
-                renderMetricCard(h, tr, {
+                widgetMetric(h, tr, {
                   ...(gainedLabel !== undefined ? { caption: gainedLabel } : {}),
                   current: figures.followers.current,
                   label: tr.t("Analytics.metric", { metric: "followers" }),
@@ -1198,22 +1046,22 @@ const DashboardWidgetBody = Html.component({
 
             case "engagement": {
               return h.div.class("flex min-w-0 flex-col gap-3").children(
-                renderMetricCard(h, tr, {
+                widgetMetric(h, tr, {
                   caption: overCaption,
                   current: figures.totals.engagement,
                   label: tr.t("Analytics.metric", { metric: "engagement" }),
                   previous: figures.previousTotals.engagement,
                   previousKept: figures.previousKept,
                 }),
-                h.div.class("flex flex-wrap gap-1.5").children(
-                  ...engagementKeys.map((key) => {
+                widgetBreakdown(
+                  h,
+                  engagementKeys.map((key) => {
                     const val = figures.totals[key];
 
-                    return uiBadge(
-                      h,
-                      `${tr.t("Analytics.metric", { metric: key })}: ${val === null ? "—" : tr.number(val)}`,
-                      "outline",
-                    ).key(key);
+                    return {
+                      key,
+                      label: `${tr.t("Analytics.metric", { metric: key })}: ${val === null ? "—" : tr.number(val)}`,
+                    };
                   }),
                 ),
               );
@@ -1227,10 +1075,10 @@ const DashboardWidgetBody = Html.component({
               }));
 
               return h.div.class("flex min-w-0 flex-col gap-3").children(
-                uiMetricTile(h, {
+                widgetMetric(h, tr, {
                   caption: overCaption,
+                  current: totalViews,
                   label: tr.t("Analytics.metric", { metric: "views" }),
-                  value: totalViews === null ? "—" : tr.number(totalViews),
                 }),
                 totalViews !== null &&
                   viewPoints.length > 0 &&
@@ -1246,7 +1094,7 @@ const DashboardWidgetBody = Html.component({
 
             case "posts": {
               return h.div.class("flex min-w-0 flex-col gap-3").children(
-                renderMetricCard(h, tr, {
+                widgetMetric(h, tr, {
                   caption: overCaption,
                   current: figures.totals.posts,
                   label: tr.t("Analytics.metric", { metric: "posts" }),
@@ -1254,23 +1102,19 @@ const DashboardWidgetBody = Html.component({
                   previousKept: figures.previousKept,
                 }),
                 figures.platforms.length > 0 &&
-                  h.div
-                    .class("flex flex-wrap gap-1.5")
-                    .children(
-                      ...figures.platforms.map((pf) =>
-                        uiBadge(
-                          h,
-                          `${tr.t("ChannelsPage.platform", { platform: pf.platform })}: ${tr.number(pf.totals.posts)}`,
-                          "secondary",
-                        ).key(pf.platform),
-                      ),
-                    ),
+                  widgetBreakdown(
+                    h,
+                    figures.platforms.map((pf) => ({
+                      key: pf.platform,
+                      label: `${tr.t("ChannelsPage.platform", { platform: pf.platform })}: ${tr.number(pf.totals.posts)}`,
+                    })),
+                  ),
               );
             }
 
             case "impressions": {
               return h.div.class("flex min-w-0 flex-col gap-2").children(
-                renderMetricCard(h, tr, {
+                widgetMetric(h, tr, {
                   caption: overCaption,
                   current: figures.totals.impressions,
                   label: tr.t("Analytics.metric", { metric: "impressions" }),
@@ -1288,7 +1132,7 @@ const DashboardWidgetBody = Html.component({
             case "reach": {
               const reachValue = figures.totals.reach ?? sumOf(figures.days, "reach");
 
-              return renderMetricCard(h, tr, {
+              return widgetMetric(h, tr, {
                 caption: overCaption,
                 current: reachValue,
                 label: tr.t("Analytics.metric", { metric: "reach" }),
@@ -1298,7 +1142,7 @@ const DashboardWidgetBody = Html.component({
             }
 
             case "clicks": {
-              return renderMetricCard(h, tr, {
+              return widgetMetric(h, tr, {
                 caption: overCaption,
                 current: figures.totals.clicks,
                 label: tr.t("Analytics.metric", { metric: "clicks" }),
@@ -1308,7 +1152,7 @@ const DashboardWidgetBody = Html.component({
             }
 
             case "saves": {
-              return renderMetricCard(h, tr, {
+              return widgetMetric(h, tr, {
                 caption: overCaption,
                 current: figures.totals.saves,
                 label: tr.t("Analytics.metric", { metric: "saves" }),
@@ -1318,7 +1162,15 @@ const DashboardWidgetBody = Html.component({
             }
 
             case "activity": {
-              return renderActivity(h, figures, h.props.from, h.props.to, model.activityMode, tr);
+              return activityView(h, {
+                figures,
+                from: h.props.from,
+                key: h.props.kind,
+                mode: model.activityMode,
+                onMode: (mode) => DashboardWidgetMsg.ChangedActivityMode({ mode }),
+                to: h.props.to,
+                tr,
+              });
             }
 
             case "comparison": {
@@ -1386,11 +1238,15 @@ const AnalyticsMsg = UiSchema.TaggedEnum({
   ClosedExportPopover: {},
   ClosedRenameDialog: {},
   ClosedWidgetMenu: {},
+  ClosedWidgetSelect: {},
+  ClosedWidgetTooltip: {},
   FinishedQuickExport: { outcome: ExportOutcomeSchema },
   LoadedBoard: { board: BoardSchema },
   OpenedAddDrawer: {},
   OpenedExportPopover: {},
   OpenedWidgetMenu: { id: Schema.String },
+  OpenedWidgetSelect: { key: Schema.String },
+  OpenedWidgetTooltip: { id: Schema.String },
   SelectedWidgetAction: { action: Schema.String, id: Schema.String },
 });
 
@@ -1409,12 +1265,14 @@ export const AnalyticsPage = Html.component({
     exportPopoverOpen: Schema.Boolean,
     nextSeq: Schema.Int,
     openMenuWidgetId: Schema.NullOr(Schema.String),
+    openSelect: Schema.NullOr(Schema.String),
     quickExportDownloading: Schema.NullOr(ExportKindSchema),
     quickExportError: Schema.NullOr(ExportOutcomeSchema),
     quickExportFormat: ExportFormatSchema,
     quickRange: RangeSchema,
     renameDraft: Schema.String,
     renameWidgetId: Schema.NullOr(Schema.String),
+    tooltipWidgetId: Schema.NullOr(Schema.String),
     widgetSearch: Schema.String,
   }),
   name: "AnalyticsPage",
@@ -1442,12 +1300,14 @@ export const AnalyticsPage = Html.component({
       exportPopoverOpen: false,
       nextSeq: 1,
       openMenuWidgetId: null,
+      openSelect: null,
       quickExportDownloading: null,
       quickExportError: null,
       quickExportFormat: "csv" as const,
       quickRange: defaultRange,
       renameDraft: "",
       renameWidgetId: null,
+      tooltipWidgetId: null,
       widgetSearch: "",
     }).run(
       LoadAnalyticsWidgetsCommand.make({
@@ -1477,12 +1337,16 @@ export const AnalyticsPage = Html.component({
     ChangedWidgetChannel: ($, { channelId, id }) => {
       const next = setChannel($.model.board, id, channelId);
 
-      return $.evolve({ board: next }).run(persistBoard(next, $.props.userId, $.props.workspaceId));
+      return $.evolve({ board: next, openSelect: null }).run(
+        persistBoard(next, $.props.userId, $.props.workspaceId),
+      );
     },
     ChangedWidgetPeriod: ($, { id, period }) => {
       const next = setPeriod($.model.board, id, period);
 
-      return $.evolve({ board: next }).run(persistBoard(next, $.props.userId, $.props.workspaceId));
+      return $.evolve({ board: next, openSelect: null }).run(
+        persistBoard(next, $.props.userId, $.props.workspaceId),
+      );
     },
     ChangedWidgetSearch: ($, { query }) => $.evolve({ widgetSearch: query }),
     ClickedQuickExport: ($, { from, kind, to }) => {
@@ -1533,6 +1397,8 @@ export const AnalyticsPage = Html.component({
     ClosedExportPopover: ($) => $.evolve({ exportPopoverOpen: false }),
     ClosedRenameDialog: ($) => $.evolve({ renameDraft: "", renameWidgetId: null }),
     ClosedWidgetMenu: ($) => $.evolve({ openMenuWidgetId: null }),
+    ClosedWidgetSelect: ($) => $.evolve({ openSelect: null }),
+    ClosedWidgetTooltip: ($) => $.evolve({ tooltipWidgetId: null }),
     FinishedQuickExport: ($, { outcome }) =>
       $.evolve({
         quickExportDownloading: null,
@@ -1543,7 +1409,10 @@ export const AnalyticsPage = Html.component({
       $.evolve({ addDrawerOpen: true, exportPopoverOpen: false, openMenuWidgetId: null }),
     OpenedExportPopover: ($) =>
       $.evolve({ addDrawerOpen: false, exportPopoverOpen: true, openMenuWidgetId: null }),
-    OpenedWidgetMenu: ($, { id }) => $.evolve({ openMenuWidgetId: id }),
+    OpenedWidgetMenu: ($, { id }) =>
+      $.evolve({ openMenuWidgetId: id, openSelect: null, tooltipWidgetId: null }),
+    OpenedWidgetSelect: ($, { key }) => $.evolve({ openMenuWidgetId: null, openSelect: key }),
+    OpenedWidgetTooltip: ($, { id }) => $.evolve({ tooltipWidgetId: id }),
     SelectedWidgetAction: ($, { action, id }) => {
       const tr = createTranslator($.props.locale);
       const index = $.model.board.widgets.findIndex((w) => w.id === id);
@@ -1685,7 +1554,7 @@ export const AnalyticsPage = Html.component({
             value: [model.quickRange],
             variant: "pill",
           }),
-          uiBadge(h, tr.t("Analytics.widgets.organicOnly"), "outline"),
+          uiTag(h, { label: tr.t("Analytics.widgets.organicOnly") }),
         ],
         right: [
           Option.match(quickSummaryRange, {
@@ -1702,7 +1571,9 @@ export const AnalyticsPage = Html.component({
                 content: h.div.class("flex flex-col gap-3").children(
                   h.span
                     .class("text-xs font-medium text-foreground")
-                    .children(`${tr.t("Analytics.export.title")} · ${range.from} – ${range.to}`),
+                    .children(
+                      `${tr.t("Analytics.export.title")} · ${rangeText(h.props.locale, range.from, range.to)}`,
+                    ),
                   h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-xs font-medium text-ink-tertiary")
@@ -1767,19 +1638,18 @@ export const AnalyticsPage = Html.component({
                   .class("inline-flex items-center gap-1.5")
                   .children(icon(h, Download, "size-3.5"), tr.t("Analytics.export.title")),
                 triggerAriaLabel: tr.t("Analytics.export.title"),
-                triggerClassName:
-                  "hairline inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs font-medium text-foreground hover:bg-surface-3",
+                triggerClassName: buttonClasses("ghost", "sm"),
               });
             },
           }),
           uiButton(h, {
             onPress: AnalyticsMsg.ClickedResetBoard(),
-            size: "xs",
-            variant: "outline",
+            size: "sm",
+            variant: "ghost",
           }).children(icon(h, RotateCcw, "size-3.5"), tr.t("Analytics.widgets.reset")),
           uiButton(h, {
             onPress: AnalyticsMsg.OpenedAddDrawer(),
-            size: "xs",
+            size: "sm",
             variant: "brand",
           }).children(icon(h, Plus, "size-3.5"), tr.t("Analytics.widgets.add")),
         ],
@@ -1858,128 +1728,115 @@ export const AnalyticsPage = Html.component({
                           },
                         ];
 
-                        return uiCard(h, `min-w-0 gap-3 p-4 ${spanClassFor(widget)}`.trim())
-                          .key(widget.id)
-                          .children(
-                            // Widget Header: Title + Period/Channel Filters + Actions Menu
-                            h.div
-                              .class("flex flex-wrap items-start justify-between gap-2")
-                              .children(
-                                h.div
-                                  .class("flex min-w-0 flex-col gap-0.5")
-                                  .children(
-                                    h.h2
-                                      .class("truncate text-sm font-medium text-foreground")
-                                      .children(title),
-                                    h.span
-                                      .class("font-mono text-xs tabular-nums text-ink-tertiary")
-                                      .children(`${range.from} – ${range.to}`),
-                                  ),
-                                h.div.class("flex flex-wrap items-center gap-1.5").children(
-                                  uiNativeSelect(h, {
-                                    ariaLabel: `${title} — ${tr.t("Analytics.widgets.periodLabel")}`,
-                                    className: "h-7 w-auto min-w-0 py-0 text-xs",
-                                    onChange: (value) => {
-                                      const parsed =
-                                        Schema.decodeUnknownOption(PeriodSchema)(value);
+                        const periodItems = kindSpec.periods.map((p: Period) => ({
+                          label: tr.t("Analytics.widgets.period", { period: p }),
+                          value: p,
+                        }));
+                        const channelItems = [
+                          ...(kindSpec.channel === "optional"
+                            ? [{ label: tr.t("Analytics.totals.all"), value: "" }]
+                            : []),
+                          ...channels.map((ch) => ({ label: ch.label, value: ch.id })),
+                        ];
+                        const periodKey = `${widget.id}:period`;
+                        const channelKey = `${widget.id}:channel`;
 
-                                      return AnalyticsMsg.ChangedWidgetPeriod({
-                                        id: widget.id,
-                                        period: Option.getOrElse(parsed, () => activePeriod),
-                                      });
-                                    },
-                                    options: kindSpec.periods.map((p: Period) => ({
-                                      label: tr.t("Analytics.widgets.period", { period: p }),
-                                      value: p,
-                                    })),
-                                    value: activePeriod,
-                                  }),
-                                  kindSpec.channel !== "none" &&
-                                    channels.length > 0 &&
-                                    uiNativeSelect(h, {
-                                      ariaLabel: `${title} — ${tr.t("Analytics.widgets.channelLabel")}`,
-                                      className: "h-7 w-auto min-w-0 max-w-40 py-0 text-xs",
-                                      onChange: (value) =>
-                                        AnalyticsMsg.ChangedWidgetChannel({
-                                          channelId: value === "" ? null : value,
-                                          id: widget.id,
-                                        }),
-                                      options: [
-                                        ...(kindSpec.channel === "optional"
-                                          ? [
-                                              {
-                                                label: tr.t("Analytics.totals.all"),
-                                                value: "",
-                                              },
-                                            ]
-                                          : []),
-                                        ...channels.map((ch) => ({
-                                          label: ch.label,
-                                          value: ch.id,
-                                        })),
-                                      ],
-                                      value: resolvedChannel ?? "",
-                                    }),
-                                  uiDropdownMenu(h, {
-                                    align: "end",
-                                    items: menuItems,
-                                    key: `widget-menu-${widget.id}`,
-                                    onClose: () => AnalyticsMsg.ClosedWidgetMenu(),
-                                    onOpen: () => AnalyticsMsg.OpenedWidgetMenu({ id: widget.id }),
-                                    onSelect: (action) =>
-                                      AnalyticsMsg.SelectedWidgetAction({
-                                        action,
+                        return analyticsWidgetCard(
+                          h,
+                          {
+                            channel:
+                              kindSpec.channel !== "none" && channels.length > 0
+                                ? {
+                                    items: channelItems,
+                                    onChange: (value) =>
+                                      AnalyticsMsg.ChangedWidgetChannel({
+                                        channelId: value === "" ? null : value,
                                         id: widget.id,
                                       }),
-                                    open: model.openMenuWidgetId === widget.id,
-                                    trigger: icon(h, MoreHorizontal, "size-4"),
-                                    triggerAriaLabel: tr.t("Analytics.widgets.more", {
-                                      name: title,
-                                    }),
-                                    triggerClassName:
-                                      "inline-flex size-7 items-center justify-center rounded-md text-ink-tertiary hover:bg-surface-2 hover:text-foreground",
-                                  }),
-                                ),
-                              ),
-                            // Widget Body
-                            widget.kind === "bestTimes"
-                              ? BestTimesWidgetBody(h, {
-                                  key: `best-times-${widget.id}`,
-                                  props: {
-                                    channelId: resolvedChannel,
-                                    from: range.from,
-                                    locale: h.props.locale,
-                                    period: activePeriod,
-                                    timeZone,
-                                    to: range.to,
-                                    workspaceId: h.props.workspaceId,
-                                  },
-                                })
-                              : widget.kind === "export"
-                                ? ExportControls(h, {
-                                    key: `export-widget-${widget.id}`,
-                                    props: {
-                                      compact: false,
-                                      from: range.from,
-                                      locale: h.props.locale,
-                                      to: range.to,
-                                      workspaceId: h.props.workspaceId,
-                                    },
-                                  })
-                                : DashboardWidgetBody(h, {
-                                    key: `dashboard-widget-${widget.id}`,
+                                    onClose: () => AnalyticsMsg.ClosedWidgetSelect(),
+                                    onOpen: () =>
+                                      AnalyticsMsg.OpenedWidgetSelect({ key: channelKey }),
+                                    open: model.openSelect === channelKey,
+                                    value: resolvedChannel ?? "",
+                                  }
+                                : null,
+                            className: spanClassFor(widget),
+                            from: range.from,
+                            id: widget.id,
+                            menu: {
+                              items: menuItems,
+                              onClose: () => AnalyticsMsg.ClosedWidgetMenu(),
+                              onOpen: () => AnalyticsMsg.OpenedWidgetMenu({ id: widget.id }),
+                              onSelect: (action) =>
+                                AnalyticsMsg.SelectedWidgetAction({ action, id: widget.id }),
+                              onTooltipClose: () => AnalyticsMsg.ClosedWidgetTooltip(),
+                              onTooltipOpen: () =>
+                                AnalyticsMsg.OpenedWidgetTooltip({ id: widget.id }),
+                              open: model.openMenuWidgetId === widget.id,
+                              tooltipOpen: model.tooltipWidgetId === widget.id,
+                            },
+                            period: {
+                              items: periodItems,
+                              onChange: (value) => {
+                                const parsed = Schema.decodeUnknownOption(PeriodSchema)(value);
+
+                                return AnalyticsMsg.ChangedWidgetPeriod({
+                                  id: widget.id,
+                                  period: Option.getOrElse(parsed, () => activePeriod),
+                                });
+                              },
+                              onClose: () => AnalyticsMsg.ClosedWidgetSelect(),
+                              onOpen: () => AnalyticsMsg.OpenedWidgetSelect({ key: periodKey }),
+                              open: model.openSelect === periodKey,
+                              value: activePeriod,
+                            },
+                            title,
+                            to: range.to,
+                            tr,
+                          },
+                          h.div
+                            .attr("data-slot", "widget-body")
+                            .class("flex min-w-0 flex-col")
+                            .children(
+                              widget.kind === "bestTimes"
+                                ? BestTimesWidgetBody(h, {
+                                    key: `best-times-${widget.id}`,
                                     props: {
                                       channelId: resolvedChannel,
-                                      channels,
                                       from: range.from,
-                                      kind: widget.kind,
                                       locale: h.props.locale,
+                                      period: activePeriod,
                                       timeZone,
                                       to: range.to,
                                       workspaceId: h.props.workspaceId,
                                     },
-                                  }),
-                          );
+                                  })
+                                : widget.kind === "export"
+                                  ? ExportControls(h, {
+                                      key: `export-widget-${widget.id}`,
+                                      props: {
+                                        compact: false,
+                                        from: range.from,
+                                        locale: h.props.locale,
+                                        to: range.to,
+                                        workspaceId: h.props.workspaceId,
+                                      },
+                                    })
+                                  : DashboardWidgetBody(h, {
+                                      key: `dashboard-widget-${widget.id}`,
+                                      props: {
+                                        channelId: resolvedChannel,
+                                        channels,
+                                        from: range.from,
+                                        kind: widget.kind,
+                                        locale: h.props.locale,
+                                        timeZone,
+                                        to: range.to,
+                                        workspaceId: h.props.workspaceId,
+                                      },
+                                    }),
+                            ),
+                        ).key(widget.id);
                       }),
                     ),
           }),
