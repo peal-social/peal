@@ -910,12 +910,17 @@ const uiTagDot = <Msg>(h: Html.H<Msg>, colour: TagColour = "gray", className?: s
  * A label or tag pill: `24px` tall, padding `0 8px`, a `1px` `--input` border
  * on a transparent fill, a colour dot or a `14px` icon `6px` before `mini`
  * text at weight `450`, truncated at `160px`. The whole label stays in its
- * text for assistive technology; no `title` reads it a second time.
+ * text for assistive technology; no `title` reads it a second time. A
+ * `value` (a breakdown's count) follows the label `4px` after it and never
+ * truncates: only the label does. A `full` pill (a guardrail such as
+ * "Organic metrics only") has no maximum width and never truncates.
  */
 const uiTag = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly label: string;
+    readonly value?: string;
+    readonly full?: boolean;
     readonly colour?: TagColour;
     readonly icon?: IconNode;
     readonly className?: string;
@@ -925,7 +930,8 @@ const uiTag = <Msg>(
     .attr("data-slot", "tag")
     .class(
       cx(
-        "inline-flex h-6 w-fit max-w-40 shrink-0 items-center gap-1.5 rounded-full border border-input bg-transparent px-2 text-ui-xs font-normal whitespace-nowrap text-ink-muted tabular-nums transition-[border-color,color,background-color] duration-(--speed-control-fade) ease-control",
+        options.full === true ? "max-w-none" : "max-w-40",
+        "inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-full border border-input bg-transparent px-2 text-ui-xs font-normal whitespace-nowrap text-ink-muted tabular-nums transition-[border-color,color,background-color] duration-(--speed-control-fade) ease-control",
         options.className,
       ),
     )
@@ -934,7 +940,15 @@ const uiTag = <Msg>(
       options.icon === undefined
         ? undefined
         : icon(h, options.icon, "size-3.5 shrink-0 text-ink-tertiary"),
-      h.span.class("min-w-0 truncate").children(options.label),
+      h.span
+        .class(options.full === true ? "whitespace-nowrap" : "min-w-0 truncate")
+        .children(options.label),
+      options.value === undefined
+        ? undefined
+        : h.span
+            .attr("data-slot", "tag-value")
+            .class("-ms-0.5 shrink-0 tabular-nums")
+            .children(options.value),
     );
 
 /**
