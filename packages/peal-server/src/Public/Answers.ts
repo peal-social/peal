@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
 import * as ByteSize from "effect/ByteSize";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as Headers from "effect/http/Headers";
@@ -17,6 +17,7 @@ import { errorCodeOf } from "peal-contract/ErrorCodes";
 import { isRefusedPath } from "peal-contract/PathSpelling";
 import { PublicApi } from "peal-contract/PublicApi";
 import { apiVersion, apiVersionHeader, apiVersions } from "peal-contract/Version";
+import { randomUuid } from "../RandomIds.ts";
 
 // What every answer of the server carries, and what every answer of the
 // public API (`/api/v1`) carries beside it: the cross-cutting answers of
@@ -32,9 +33,9 @@ export const webhookRoutesPrefix = "/api/webhooks/";
 const callerRequestId = /^[\w.:-]{8,128}$/u;
 
 /** The id a request is known by: the caller's `X-Request-Id` when it is one, else a new one. */
-export const requestIdOf = (headers: Headers.Headers): string => {
+export const requestIdOf = (headers: Headers.Headers): Effect.Effect<string> => {
   const sent = headers["x-request-id"];
-  return sent !== undefined && callerRequestId.test(sent) ? sent : randomUUID();
+  return sent !== undefined && callerRequestId.test(sent) ? Effect.succeed(sent) : randomUuid;
 };
 
 /**
@@ -84,11 +85,11 @@ const deprecations = (): ReadonlyArray<{
   return found;
 };
 
-const httpDate = (iso: string) => new Date(iso).toUTCString();
+const httpDate = (iso: string) => DateTime.toDateUtc(DateTime.makeUnsafe(iso)).toUTCString();
 
 /** The headers of a deprecated endpoint: `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and its `Link`. */
 const deprecationHeaders = (notice: DeprecationNotice): Record<string, string> => ({
-  deprecation: `@${Math.floor(new Date(notice.since).getTime() / 1000)}`,
+  deprecation: `@${Math.floor(DateTime.toEpochMillis(DateTime.makeUnsafe(notice.since)) / 1000)}`,
   ...(notice.sunset === undefined ? {} : { sunset: httpDate(notice.sunset) }),
   ...(notice.link === undefined ? {} : { link: `<${notice.link}>; rel="deprecation"` }),
 });
@@ -237,71 +238,72 @@ const answeringFailures =
  */
 export const AnswersLive = HttpRouter.middleware(
   (httpEffect) =>
-    Effect.flatMap(HttpServerRequest, (request) => {
-      const { catalogue, deprecated } = contract();
-      const requestId = requestIdOf(request.headers);
-      const path = new URL(request.url, "http://localhost").pathname;
-      if (isRefusedPath(request.url)) return Effect.succeed(refused(400, requestId));
-      const withId = (response: HttpServerResponse.HttpServerResponse) =>
-        HttpServerResponse.setHeader(response, "x-request-id", requestId);
-      // The span carries the id before the route runs, so a request that fails has it too.
-      const annotated = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        Effect.andThen(Effect.annotateCurrentSpan("peal.request_id", requestId), effect).pipe(
-          Effect.annotateLogs("peal.request_id", requestId),
-        );
-      // The webhook endpoints' routes, beside the API: their errors in its envelope too.
-      if (path.startsWith(webhookRoutesPrefix)) {
-        const answer = (response: HttpServerResponse.HttpServerResponse) =>
-          withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response);
-        return annotated(Effect.map(httpEffect, answer).pipe(answeringFailures(answer)));
-      }
-      if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
+    Effect.flatMap(HttpServerRequest, (request) =>
+      Effect.flatMap(requestIdOf(request.headers), (requestId) => {
+        const { catalogue, deprecated } = contract();
+        const path = new URL(request.url, "http://localhost").pathname;
+        if (isRefusedPath(request.url)) return Effect.succeed(refused(400, requestId));
+        const withId = (response: HttpServerResponse.HttpServerResponse) =>
+          HttpServerResponse.setHeader(response, "x-request-id", requestId);
+        // The span carries the id before the route runs, so a request that fails has it too.
+        const annotated = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          Effect.andThen(Effect.annotateCurrentSpan("peal.request_id", requestId), effect).pipe(
+            Effect.annotateLogs("peal.request_id", requestId),
+          );
+        // The webhook endpoints' routes, beside the API: their errors in its envelope too.
+        if (path.startsWith(webhookRoutesPrefix)) {
+          const answer = (response: HttpServerResponse.HttpServerResponse) =>
+            withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response);
+          return annotated(Effect.map(httpEffect, answer).pipe(answeringFailures(answer)));
+        }
+        if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
 
-      const limit = bodyLimitOf(path);
-      const declared = Number(request.headers["content-length"] ?? "0");
-      if (Number.isFinite(declared) && declared > limit)
-        return Effect.succeed(refused(413, requestId));
-      const notice = deprecated.find(
-        (each) =>
-          each.method === (request.method === "HEAD" ? "GET" : request.method) &&
-          each.path.test(path),
-      );
-      const answer = (response: HttpServerResponse.HttpServerResponse) => {
-        const answered =
-          response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
-        const isOpenApiDoc =
-          (request.method === "GET" || request.method === "HEAD") &&
-          path === "/api/v1/openapi.json" &&
-          answered.status === 200;
-        const headers: Record<string, string> = {
-          "x-request-id": requestId,
-          [apiVersionHeader]: apiVersion,
-          ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
-          ...(answered.headers["cache-control"] === undefined
-            ? {
-                "cache-control": isOpenApiDoc
-                  ? "public, max-age=300, stale-while-revalidate=3600"
-                  : "private, no-store",
-              }
-            : {}),
+        const limit = bodyLimitOf(path);
+        const declared = Number(request.headers["content-length"] ?? "0");
+        if (Number.isFinite(declared) && declared > limit)
+          return Effect.succeed(refused(413, requestId));
+        const notice = deprecated.find(
+          (each) =>
+            each.method === (request.method === "HEAD" ? "GET" : request.method) &&
+            each.path.test(path),
+        );
+        const answer = (response: HttpServerResponse.HttpServerResponse) => {
+          const answered =
+            response.status >= 400 ? enveloped(response, requestId, catalogue) : response;
+          const isOpenApiDoc =
+            (request.method === "GET" || request.method === "HEAD") &&
+            path === "/api/v1/openapi.json" &&
+            answered.status === 200;
+          const headers: Record<string, string> = {
+            "x-request-id": requestId,
+            [apiVersionHeader]: apiVersion,
+            ...(notice === undefined ? {} : deprecationHeaders(notice.notice)),
+            ...(answered.headers["cache-control"] === undefined
+              ? {
+                  "cache-control": isOpenApiDoc
+                    ? "public, max-age=300, stale-while-revalidate=3600"
+                    : "private, no-store",
+                }
+              : {}),
+          };
+          return HttpServerResponse.setHeaders(answered, headers);
         };
-        return HttpServerResponse.setHeaders(answered, headers);
-      };
-      return annotated(
-        Metric.update(
-          Metric.withAttributes(versions, { version: versionSent(request.headers) }),
-          1,
-        ).pipe(
-          Effect.andThen(httpEffect),
-          // No route of the public API at this address: the general 404, in the envelope below.
-          Effect.catchIf(isRouteNotFound, () =>
-            Effect.succeed(HttpServerResponse.empty({ status: 404 })),
+        return annotated(
+          Metric.update(
+            Metric.withAttributes(versions, { version: versionSent(request.headers) }),
+            1,
+          ).pipe(
+            Effect.andThen(httpEffect),
+            // No route of the public API at this address: the general 404, in the envelope below.
+            Effect.catchIf(isRouteNotFound, () =>
+              Effect.succeed(HttpServerResponse.empty({ status: 404 })),
+            ),
+            Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(limit)),
+            Effect.map(answer),
+            answeringFailures(answer),
           ),
-          Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(limit)),
-          Effect.map(answer),
-          answeringFailures(answer),
-        ),
-      );
-    }),
+        );
+      }),
+    ),
   { global: true },
 );

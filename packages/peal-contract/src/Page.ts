@@ -17,7 +17,7 @@ export const pageQuery = (maximum: number) => ({
     }),
   ),
   limit: Schema.optionalKey(
-    Schema.NumberFromString.pipe(
+    Schema.FiniteFromString.pipe(
       Schema.decodeTo(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum }))),
     ).annotate({ description: `How many items a page holds, 1 to ${maximum}.` }),
   ),
@@ -50,8 +50,8 @@ const CheckAnnotation = Schema.Struct({
   ),
 });
 const BoundsPayload = Schema.Struct({
-  minimum: Schema.optionalKey(Schema.Number),
-  maximum: Schema.optionalKey(Schema.Number),
+  minimum: Schema.optionalKey(Schema.Finite),
+  maximum: Schema.optionalKey(Schema.Finite),
 });
 const decodeCheckAnnotation = Schema.decodeUnknownOption(CheckAnnotation);
 const decodeBoundsPayload = Schema.decodeUnknownOption(BoundsPayload);

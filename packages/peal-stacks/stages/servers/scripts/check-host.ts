@@ -12,31 +12,51 @@ import { PlatformServices } from "alchemy/Util/PlatformServices";
  * behind Access, or `PEAL_HOST_TARGET` (`ssh://ops@<address>`) for one
  * reached at its address. Nothing on the server changes.
  */
+import * as Config from "effect/Config";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { publicKeysOf } from "../src/Hetzner/FirstBoot.ts";
 import { runOnHost } from "../src/Host/Remote.ts";
 import { hostSteps } from "../src/Host/Steps.ts";
 import { adminUser, isServerStage, serverSettings } from "../src/Settings.ts";
 
-const stage = process.argv[2] ?? "";
-if (!isServerStage(stage)) throw new Error("usage: bun scripts/check-host.ts sandbox|production");
-const settings = serverSettings[stage];
-const keys = publicKeysOf(process.env["PEAL_ADMIN_SSH_PUBLIC_KEYS"] ?? "");
-if (keys.length === 0) throw new Error("PEAL_ADMIN_SSH_PUBLIC_KEYS names no key.");
-const target =
-  settings.ssh.via === "access"
-    ? `ssh://${adminUser}@${settings.ssh.hostname}`
-    : process.env["PEAL_HOST_TARGET"];
-if (target === undefined || target === "")
-  throw new Error(`The ${stage} server is reached at its address: set PEAL_HOST_TARGET.`);
+/** The script was run without what it needs: its stage, the keys, or the server's address. */
+class Usage extends Schema.TaggedError<Usage, { readonly brand: unique symbol }>()("Usage", {
+  message: Schema.String,
+}) {}
 
-const { statuses, stderr } = await Effect.runPromise(
-  runOnHost(Redacted.make(target), hostSteps(settings.host, keys), "check").pipe(
-    Effect.provide(PlatformServices),
-  ),
-);
-for (const { status, step } of statuses) console.log(`${status.padEnd(7)} ${step}`);
-const drift = statuses.filter(({ status }) => status !== "ok").length;
-console.log(`${statuses.length} steps, ${drift} to change`);
-if (stderr.trim() !== "") console.error(stderr.trim().slice(-4000));
+const main = Effect.gen(function* () {
+  const stage = process.argv[2] ?? "";
+  if (!isServerStage(stage)) {
+    return yield* Usage.make({ message: "usage: bun scripts/check-host.ts sandbox|production" });
+  }
+  const settings = serverSettings[stage];
+  const keys = publicKeysOf(
+    yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS").pipe(Config.withDefault("")),
+  );
+  if (keys.length === 0) {
+    return yield* Usage.make({ message: "PEAL_ADMIN_SSH_PUBLIC_KEYS names no key." });
+  }
+  const target =
+    settings.ssh.via === "access"
+      ? `ssh://${adminUser}@${settings.ssh.hostname}`
+      : yield* Config.String("PEAL_HOST_TARGET").pipe(Config.withDefault(""));
+  if (target === "") {
+    return yield* Usage.make({
+      message: `The ${stage} server is reached at its address: set PEAL_HOST_TARGET.`,
+    });
+  }
+  const { statuses, stderr } = yield* runOnHost(
+    Redacted.make(target),
+    hostSteps(settings.host, keys),
+    "check",
+  );
+  for (const { status, step } of statuses) yield* Console.log(`${status.padEnd(7)} ${step}`);
+  const drift = statuses.filter(({ status }) => status !== "ok").length;
+  yield* Console.log(`${statuses.length} steps, ${drift} to change`);
+  if (stderr.trim() !== "") yield* Console.error(stderr.trim().slice(-4000));
+});
+
+await Effect.runPromise(main.pipe(Effect.provide(PlatformServices)));

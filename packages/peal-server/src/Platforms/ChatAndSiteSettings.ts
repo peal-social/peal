@@ -116,7 +116,7 @@ export const chatAndSiteAccounts = Effect.gen(function* () {
   ];
   const slack = yield* slackSettings;
   if (slack !== null) accounts.push(yield* slackAdapter(slack));
-  accounts.push(yield* wordpressAccount());
+  accounts.push(yield* wordpressAccount);
   const com = yield* wordpressComSettings;
   if (com !== null) accounts.push(yield* wordpressComAccount(com));
   accounts.push(

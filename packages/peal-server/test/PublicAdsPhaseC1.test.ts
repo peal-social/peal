@@ -257,9 +257,9 @@ describe("Phase C1 — Targeting Discovery & Custom/Saved Audiences", () => {
         assert.strictEqual(storedAtNetwork.length, 1);
         assert.strictEqual(
           storedAtNetwork[0]!.emailHash,
-          sha256Hex("synthetic.alice@example.invalid"),
+          yield* sha256Hex("synthetic.alice@example.invalid"),
         );
-        assert.strictEqual(storedAtNetwork[0]!.phoneHash, sha256Hex("15550109999"));
+        assert.strictEqual(storedAtNetwork[0]!.phoneHash, yield* sha256Hex("15550109999"));
         assert.isFalse(JSON.stringify(storedAtNetwork).includes("example.invalid"));
         assert.isFalse(JSON.stringify(storedAtNetwork).includes("555"));
 

@@ -20,6 +20,7 @@ const PendingAdSignInSchema = Schema.Struct({
 export type PendingAdSignIn = typeof PendingAdSignInSchema.Type;
 
 const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingAdSignInSchema));
+const encodePending = Schema.encodeEffect(Schema.fromJsonString(PendingAdSignInSchema));
 
 /** Remembers the ad sign-in about to leave for the ad network via `BrowserStorage`. */
 export const rememberAdSignInEffect = (
@@ -28,7 +29,10 @@ export const rememberAdSignInEffect = (
   Effect.gen(function* remember() {
     const { session } = yield* BrowserStorage;
 
-    yield* session.set(storageKey, JSON.stringify(pending)).pipe(Effect.ignore);
+    yield* encodePending(pending).pipe(
+      Effect.flatMap((json) => session.set(storageKey, json)),
+      Effect.ignore,
+    );
   });
 
 /** The workspace of the sign-in this tab started for `network`, or null. */

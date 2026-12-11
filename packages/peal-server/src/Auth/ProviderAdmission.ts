@@ -1,5 +1,6 @@
 import type { BetterAuthOptions } from "better-auth";
 import { getOAuthState } from "better-auth/api";
+import * as DateTime from "effect/DateTime";
 import type { AuthHooks } from "./AuthOptions.ts";
 import type { SignUpMode } from "./AuthSettings.ts";
 import { admitsSignUp } from "./SignUpGate.ts";
@@ -86,7 +87,8 @@ export const admitProviderUser =
     if (account === null) return refusal(providerRefusals.banned);
     const banned =
       account.banned === true &&
-      (account.banExpires == null || account.banExpires.getTime() > Date.now());
+      (account.banExpires == null ||
+        account.banExpires.getTime() > DateTime.toEpochMillis(DateTime.nowUnsafe()));
     if (banned) return refusal(providerRefusals.banned);
     return account.twoFactorEnabled === true
       ? refusal(providerRefusals.twoStepPassword)

@@ -90,11 +90,14 @@ export const ValidationLive = Validation.toLayer(
         input.queueId === null ? undefined : yield* queues.get(Queue.ref(input.queueId));
       const kept =
         timed && !input.allowDuplicate
-          ? yield* Effect.forEach(input.targets, (target) =>
-              Effect.map(fingerprints.get(Fingerprints.ref(target.socialAccountId)), (state) => ({
-                socialAccountId: target.socialAccountId,
-                state,
-              })),
+          ? yield* Effect.forEach(
+              input.targets,
+              (target) =>
+                Effect.map(fingerprints.get(Fingerprints.ref(target.socialAccountId)), (state) => ({
+                  socialAccountId: target.socialAccountId,
+                  state,
+                })),
+              { concurrency: 1 },
             )
           : [];
       return verdictOf({

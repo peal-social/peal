@@ -20,6 +20,7 @@ import {
 } from "peal-domain-media/Asset/Format";
 import { OutboundTimedOut, PublicHttp } from "../Outbound/PublicHttp.ts";
 import { type Method, TransportFailed } from "../Outbound/Transport.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { type Given, type Made, MakeFailed, Makers, type Transcript } from "./Makers.ts";
 
 // The providers' APIs, each as its own reference documents it (read
@@ -59,13 +60,15 @@ interface Asked {
   readonly url: string;
   readonly method?: Method;
   readonly headers?: Readonly<Record<string, string>>;
-  readonly json?: unknown;
+  readonly json?: Schema.Json;
   readonly body?: { readonly bytes: Uint8Array; readonly contentType: string };
   readonly maxBytes: number;
   readonly timeout?: Duration.Input;
 }
 
 /** One request through the guard; a success's answer, or why it failed. */
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
+
 const send = (http: PublicHttp["Service"], asked: Asked) =>
   Effect.gen(function* () {
     const url = yield* Effect.try({
@@ -74,7 +77,7 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
     });
     const body =
       asked.json !== undefined
-        ? new TextEncoder().encode(JSON.stringify(asked.json))
+        ? new TextEncoder().encode(yield* encodeJson(asked.json).pipe(Effect.orDie))
         : (asked.body?.bytes ?? null);
     const contentType = asked.json !== undefined ? "application/json" : asked.body?.contentType;
     const answer = yield* http
@@ -106,11 +109,7 @@ const send = (http: PublicHttp["Service"], asked: Asked) =>
 
 /** The answer's body read as JSON, decoded with `schema`. */
 const readJson = <S extends Schema.Top>(schema: S, bytes: Uint8Array) =>
-  Effect.try({
-    try: () => JSON.parse(new TextDecoder().decode(bytes)) as unknown,
-    catch: () => failed("unusableAnswer"),
-  }).pipe(
-    Effect.flatMap((value) => Schema.decodeUnknownEffect(schema)(value)),
+  Schema.decodeEffect(Schema.fromJsonString(schema))(new TextDecoder().decode(bytes)).pipe(
     Effect.mapError(() => failed("unusableAnswer")),
   );
 
@@ -430,11 +429,11 @@ const speak = (
   });
 
 /** One `multipart/form-data` body: text fields, then the file. */
-export const multipartOf = (
+export const multipartOf = Effect.fn(function* (
   fields: Readonly<Record<string, string>>,
   file: { readonly name: string; readonly fileName: string; readonly given: Given },
-) => {
-  const boundary = `peal-${crypto.randomUUID()}`;
+) {
+  const boundary = `peal-${yield* randomUuid}`;
   const encoder = new TextEncoder();
   const head = [
     ...Object.entries(fields).map(
@@ -452,7 +451,7 @@ export const multipartOf = (
     offset += part.byteLength;
   }
   return { bytes, contentType: `multipart/form-data; boundary=${boundary}` };
-};
+});
 
 const OpenAiTranscript = Schema.Struct({
   text: Schema.String,
@@ -470,7 +469,10 @@ const transcribe = (http: PublicHttp["Service"], endpoint: Endpoint, audio: Give
       const answer = yield* send(http, {
         url: `${endpoint.address}/v1/speech-to-text`,
         headers: { "xi-api-key": Redacted.value(endpoint.key) },
-        body: multipartOf({ model_id: endpoint.model }, { name: "file", fileName, given: audio }),
+        body: yield* multipartOf(
+          { model_id: endpoint.model },
+          { name: "file", fileName, given: audio },
+        ),
         maxBytes: limits.transcript,
       });
       const read = yield* readJson(ElevenLabsTranscript, answer.body);
@@ -481,7 +483,7 @@ const transcribe = (http: PublicHttp["Service"], endpoint: Endpoint, audio: Give
     const answer = yield* send(http, {
       url: `${endpoint.address}/audio/transcriptions`,
       headers: bearer(endpoint),
-      body: multipartOf(
+      body: yield* multipartOf(
         { model: endpoint.model, response_format: "json" },
         { name: "file", fileName, given: audio },
       ),

@@ -4,14 +4,14 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 export type StorageLike = Pick<Storage, "getItem" | "key" | "length" | "removeItem" | "setItem">;
 
 /** Typed error raised when a browser storage backend refuses an operation. */
-export class BrowserStorageError extends Schema.TaggedError<BrowserStorageError>()(
-  "BrowserStorageError",
-  {
-    key: Schema.optionalKey(Schema.String),
-    message: Schema.String,
-    method: Schema.String,
-  },
-) {}
+export class BrowserStorageError extends Schema.TaggedError<
+  BrowserStorageError,
+  { readonly brand: unique symbol }
+>()("BrowserStorageError", {
+  key: Schema.optionalKey(Schema.String),
+  message: Schema.String,
+  method: Schema.String,
+}) {}
 
 /** Effectful string key/value store interface modeled on Effect's `KeyValueStore`. */
 export interface StorageStore {
@@ -118,7 +118,7 @@ export const makeWebStorageStore = (
               Effect.forEach(
                 all.filter((key) => key.startsWith(prefix)),
                 remove,
-                { discard: true },
+                { concurrency: 1, discard: true },
               ),
             ),
           ),
@@ -191,7 +191,7 @@ const makeInMemoryStorageStore = (store: Map<string, string>): StorageStore => {
 const noopStorageStore: StorageStore = {
   clear: Effect.void,
   clearPrefix: () => Effect.void,
-  get: () => Effect.succeed(undefined),
+  get: () => Effect.undefined,
   keys: Effect.succeed([]),
   remove: () => Effect.void,
   set: () => Effect.void,

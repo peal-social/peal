@@ -70,7 +70,7 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
           "create",
           Effect.fn(function* ({ headers, payload, request }) {
             const caller = yield* requirePartnerScope(request.headers, "workspaces:write");
-            const keys = idempotency(
+            const keys = yield* idempotency(
               caller.partnerId,
               "partnerWorkspaces.create",
               headers["idempotency-key"],
@@ -83,7 +83,7 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
               workspaceId:
                 headers["idempotency-key"] === undefined
                   ? undefined
-                  : WorkspaceId.make(keys.idOf("workspace")),
+                  : WorkspaceId.make(yield* keys.idOf("workspace")),
               commandId: keys.commandId,
             }).pipe(
               Effect.catch(
@@ -111,7 +111,7 @@ export const PartnerWorkspacesGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, request }) {
             const caller = yield* requirePartnerScope(request.headers, "workspaces:delete");
             const workspaceId = WorkspaceId.make(params.workspaceId);
-            const keys = idempotency(
+            const keys = yield* idempotency(
               caller.partnerId,
               "partnerWorkspaces.remove",
               headers["idempotency-key"],

@@ -24,7 +24,7 @@ export interface UploadSession {
 const Note = Schema.Struct({
   youtubeUpload: Schema.Struct({
     uploadId: Schema.NullOr(Schema.String),
-    byteSize: Schema.Number,
+    byteSize: Schema.Finite,
     finalPartSent: Schema.Boolean,
     videoId: Schema.NullOr(Schema.String),
     thumbnailSet: Schema.Boolean,

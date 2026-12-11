@@ -694,7 +694,7 @@ describe("Slice 4: Instagram story/live triggers & cross-platform public auto-re
             ),
           );
         },
-        { discard: true },
+        { concurrency: 1, discard: true },
       ),
   );
 });

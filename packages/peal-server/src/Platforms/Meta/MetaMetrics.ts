@@ -78,26 +78,26 @@ type Insights = typeof Insights.Type;
 
 const Summary = Schema.optional(
   Schema.Struct({
-    summary: Schema.optional(Schema.Struct({ total_count: Schema.optional(Schema.Number) })),
+    summary: Schema.optional(Schema.Struct({ total_count: Schema.optional(Schema.Finite) })),
   }),
 );
 const FacebookPost = Schema.Struct({
   reactions: Summary,
   comments: Summary,
-  shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Number) })),
+  shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Finite) })),
 });
 const FacebookPage = Schema.Struct({
-  followers_count: Schema.optional(Schema.Number),
-  fan_count: Schema.optional(Schema.Number),
+  followers_count: Schema.optional(Schema.Finite),
+  fan_count: Schema.optional(Schema.Finite),
 });
 const InstagramMedia = Schema.Struct({
-  like_count: Schema.optional(Schema.Number),
-  comments_count: Schema.optional(Schema.Number),
+  like_count: Schema.optional(Schema.Finite),
+  comments_count: Schema.optional(Schema.Finite),
 });
 const InstagramUser = Schema.Struct({
-  followers_count: Schema.optional(Schema.Number),
-  follows_count: Schema.optional(Schema.Number),
-  media_count: Schema.optional(Schema.Number),
+  followers_count: Schema.optional(Schema.Finite),
+  follows_count: Schema.optional(Schema.Finite),
+  media_count: Schema.optional(Schema.Finite),
 });
 const FacebookPostList = Schema.Struct({
   data: Schema.Array(
@@ -107,7 +107,7 @@ const FacebookPostList = Schema.Struct({
       permalink_url: Schema.optional(Schema.String),
       reactions: Summary,
       comments: Summary,
-      shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Number) })),
+      shares: Schema.optional(Schema.Struct({ count: Schema.optional(Schema.Finite) })),
     }),
   ),
 });
@@ -118,8 +118,8 @@ const InstagramMediaList = Schema.Struct({
       timestamp: Schema.optional(Schema.String),
       permalink: Schema.optional(Schema.String),
       media_product_type: Schema.optional(Schema.String),
-      like_count: Schema.optional(Schema.Number),
-      comments_count: Schema.optional(Schema.Number),
+      like_count: Schema.optional(Schema.Finite),
+      comments_count: Schema.optional(Schema.Finite),
     }),
   ),
 });
@@ -164,7 +164,7 @@ const daysOf = (
       const at = instantOf(value.end_time);
       if (at === null) continue;
       // Meta dates a day by its end (the next midnight, Pacific time): the day counted is the one before.
-      const day = new Date(at.getTime() - 86_400_000).toISOString().slice(0, 10);
+      const day = DateTime.formatIso(DateTime.makeUnsafe(at.getTime() - 86_400_000)).slice(0, 10);
       const entry = byDay.get(day) ?? { views: null, reach: null };
       entry[field] = countOf(value.value);
       byDay.set(day, entry);
@@ -350,31 +350,32 @@ export const metaMetrics = (settings: {
           }),
         ).pipe(
           Effect.flatMap(decoded(FacebookPostList)),
-          Effect.map((listed): ReadonlyArray<ExternalPlatformPost> =>
-            listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
-              const publishedAt = metaInstant(item.created_time);
-              if (publishedAt === null) return [];
-              return [
-                {
-                  platformPostId: item.id,
-                  permalink: item.permalink_url ?? null,
-                  publishedAt,
-                  metrics: {
-                    likes: countOf(item.reactions?.summary?.total_count) ?? 0,
-                    comments: countOf(item.comments?.summary?.total_count) ?? 0,
-                    shares: countOf(item.shares?.count) ?? 0,
-                    quotes: null,
-                    impressions: null,
-                    clicks: null,
-                    reach: null,
-                    saves: null,
-                    views: null,
+          Effect.mapBoth({
+            onFailure: refusedRead,
+            onSuccess: (listed): ReadonlyArray<ExternalPlatformPost> =>
+              listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+                const publishedAt = metaInstant(item.created_time);
+                if (publishedAt === null) return [];
+                return [
+                  {
+                    platformPostId: item.id,
+                    permalink: item.permalink_url ?? null,
+                    publishedAt,
+                    metrics: {
+                      likes: countOf(item.reactions?.summary?.total_count) ?? 0,
+                      comments: countOf(item.comments?.summary?.total_count) ?? 0,
+                      shares: countOf(item.shares?.count) ?? 0,
+                      quotes: null,
+                      impressions: null,
+                      clicks: null,
+                      reach: null,
+                      saves: null,
+                      views: null,
+                    },
                   },
-                },
-              ];
-            }),
-          ),
-          Effect.mapError(refusedRead),
+                ];
+              }),
+          }),
         ),
     };
 
@@ -480,32 +481,33 @@ export const metaMetrics = (settings: {
             : onGraph(as, listIGUserMedia({ ig_user_id: accountId, limit, fields }));
         return read.pipe(
           Effect.flatMap(decoded(InstagramMediaList)),
-          Effect.map((listed): ReadonlyArray<ExternalPlatformPost> =>
-            listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
-              if (item.media_product_type === "STORY") return [];
-              const publishedAt = metaInstant(item.timestamp);
-              if (publishedAt === null) return [];
-              return [
-                {
-                  platformPostId: item.id,
-                  permalink: item.permalink ?? null,
-                  publishedAt,
-                  metrics: {
-                    likes: countOf(item.like_count) ?? 0,
-                    comments: countOf(item.comments_count) ?? 0,
-                    shares: 0,
-                    quotes: null,
-                    impressions: null,
-                    clicks: null,
-                    reach: null,
-                    saves: null,
-                    views: null,
+          Effect.mapBoth({
+            onFailure: refusedRead,
+            onSuccess: (listed): ReadonlyArray<ExternalPlatformPost> =>
+              listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+                if (item.media_product_type === "STORY") return [];
+                const publishedAt = metaInstant(item.timestamp);
+                if (publishedAt === null) return [];
+                return [
+                  {
+                    platformPostId: item.id,
+                    permalink: item.permalink ?? null,
+                    publishedAt,
+                    metrics: {
+                      likes: countOf(item.like_count) ?? 0,
+                      comments: countOf(item.comments_count) ?? 0,
+                      shares: 0,
+                      quotes: null,
+                      impressions: null,
+                      clicks: null,
+                      reach: null,
+                      saves: null,
+                      views: null,
+                    },
                   },
-                },
-              ];
-            }),
-          ),
-          Effect.mapError(refusedRead),
+                ];
+              }),
+          }),
         );
       },
     };
@@ -568,21 +570,22 @@ export const metaMetrics = (settings: {
           }),
         ).pipe(
           Effect.flatMap(decoded(ThreadsList)),
-          Effect.map((listed): ReadonlyArray<ExternalPlatformPost> =>
-            listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
-              const publishedAt = metaInstant(item.timestamp);
-              if (publishedAt === null) return [];
-              return [
-                {
-                  platformPostId: item.id,
-                  permalink: item.permalink ?? null,
-                  publishedAt,
-                  metrics: null,
-                },
-              ];
-            }),
-          ),
-          Effect.mapError(refusedRead),
+          Effect.mapBoth({
+            onFailure: refusedRead,
+            onSuccess: (listed): ReadonlyArray<ExternalPlatformPost> =>
+              listed.data.flatMap((item): ReadonlyArray<ExternalPlatformPost> => {
+                const publishedAt = metaInstant(item.timestamp);
+                if (publishedAt === null) return [];
+                return [
+                  {
+                    platformPostId: item.id,
+                    permalink: item.permalink ?? null,
+                    publishedAt,
+                    metrics: null,
+                  },
+                ];
+              }),
+          }),
         ),
     };
 

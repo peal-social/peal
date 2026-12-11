@@ -108,20 +108,20 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         }),
       );
 
-    const commandOptions = (
+    const commandOptions = Effect.fn("commandOptions")(function* (
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Parameters<typeof atSurface>[1],
       body: unknown,
-    ) => {
-      const { commandId } = idempotency(workspaceId, operation, key, body);
+    ) {
+      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
       return {
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
       };
-    };
+    });
 
     return handlers
       .handle(
@@ -151,7 +151,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "import",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "media.import",
             headers["idempotency-key"],
@@ -159,7 +159,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           );
           return yield* importMediaFromUrl({
             workspaceId,
-            assetId: MediaAssetId.make(keys.idOf("media")),
+            assetId: MediaAssetId.make(yield* keys.idOf("media")),
             url: payload.url,
             ...(payload.fileName === undefined ? {} : { fileName: payload.fileName }),
             ...(payload.altText === undefined ? {} : { altText: payload.altText }),
@@ -178,13 +178,13 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "media.create",
             headers["idempotency-key"],
             payload,
           );
-          const assetId = MediaAssetId.make(keys.idOf("media"));
+          const assetId = MediaAssetId.make(yield* keys.idOf("media"));
           const receipt = yield* media
             .CreateUpload(
               {
@@ -219,8 +219,8 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               MediaNotFound: Effect.die,
               UploadExpired: Effect.die,
               // A retry under the same key, after the bytes were sent: nothing is left to sign.
-              UploadNotPending: () => Effect.succeed(undefined),
-              PartsNotOpen: () => Effect.succeed(undefined),
+              UploadNotPending: () => Effect.undefined,
+              PartsNotOpen: () => Effect.undefined,
             }),
           );
           return {
@@ -255,7 +255,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           yield* media
             .CompleteUpload(
               { assetId: MediaAssetId.make(params.mediaId), workspaceId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "media.complete",
                 headers["idempotency-key"],
@@ -362,7 +362,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           yield* media
             .DescribeAsset(
               { assetId: MediaAssetId.make(params.mediaId), workspaceId, altText: payload.altText },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "media.describe",
                 headers["idempotency-key"],
@@ -381,7 +381,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           yield* media
             .DeleteAsset(
               { assetId: MediaAssetId.make(params.mediaId), workspaceId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "media.delete",
                 headers["idempotency-key"],

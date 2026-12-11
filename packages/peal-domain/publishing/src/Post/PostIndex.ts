@@ -95,7 +95,7 @@ export interface PostFilter {
  * by that order (its creation, or its time), then its id, which breaks
  * ties. A page never repeats nor skips a post, whatever is written meanwhile.
  */
-const PageEnd = Schema.Struct({ sort: Sort, at: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ sort: Sort, at: Schema.Finite, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

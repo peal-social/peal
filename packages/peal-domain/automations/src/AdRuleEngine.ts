@@ -370,7 +370,7 @@ export const runDueAdRules = (now: DateTime.Utc) =>
   Effect.gen(function* () {
     const adRuleStore = yield* AdRuleStore;
     const runStore = yield* RunStore;
-    const active = yield* adRuleStore.listActiveRules();
+    const active = yield* adRuleStore.listActiveRules;
     const out: Array<AdRuleActivityRow> = [];
 
     for (const rule of active) {

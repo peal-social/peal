@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Hex from "effect/encoding/Hex";
 import * as Headers from "effect/http/Headers";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Hashes from "../Hashes.ts";
 
 /**
  * The HTTP/RPC header the web app sends with its active PostHog session id
@@ -134,14 +135,14 @@ export const withCorrelation =
  * PostHog deduplicates retried cluster policies, domain commands, and
  * Stripe webhook redeliveries 100% by `uuid`.
  */
-export const deterministicEventUuid = (seed: string): string => {
-  const bytes = createHash("sha256").update(`peal:product-analytics:${seed}`).digest();
-  // Set version 5 (0101) and RFC 4122 variant (10xx) bits.
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
-  const hex = bytes.subarray(0, 16).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-};
+export const deterministicEventUuid = (seed: string): Effect.Effect<string> =>
+  Effect.map(Hashes.sha256(`peal:product-analytics:${seed}`), (bytes) => {
+    // Set version 5 (0101) and RFC 4122 variant (10xx) bits.
+    bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
+    bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+    const hex = Hex.encode(bytes.subarray(0, 16));
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  });
 
 /**
  * Bounded correlation completeness metric for Axiom monitoring:

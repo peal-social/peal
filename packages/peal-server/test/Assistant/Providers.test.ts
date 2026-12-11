@@ -237,6 +237,7 @@ describe("images", () => {
               (m) => m.draw(endpointOf("openai"), { prompt: "A lighthouse", aspect: "square" }),
             ),
           ),
+        { concurrency: 1 },
       );
       assert.deepStrictEqual(reasons, [
         "settingsRefused",
