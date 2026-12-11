@@ -768,8 +768,15 @@ jobs:
           echo "Mailpit did not become ready" >&2
           exit 1
       # Chromium's shard of the suite.
+      # The apps the run serves, built before the budget starts: when main has
+      # moved since the Nx cache was saved, building them takes up to a
+      # minute, which is not the tests' time ("build (apps)" has its own
+      # budget).
       - if: steps.plan.outputs.e2e == 'true'
-        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=75 -- bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
+        name: Build the apps the run serves
+        run: bun nx run peal-web:build && bun nx run peal-site:build-e2e
+      - if: steps.plan.outputs.e2e == 'true'
+        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=75 -- bun nx run "peal-e2e:$TARGET" --excludeTaskDependencies ${SHARD:+"--shard=$SHARD"}
         env:
           MAILPIT_URL: http://localhost:8025
           PART: ${{ matrix.part }}
