@@ -3768,7 +3768,12 @@
     "collapseSidebar": "Réduire la barre latérale",
     "expandSidebar": "Développer la barre latérale",
     "closeMenu": "Fermer le menu",
-    "admin": "Administration"
+    "admin": "Administration",
+    "rail": {
+      "label": "Navigation principale",
+      "more": "Plus"
+    },
+    "moreOptions": "Plus d’options pour {name}"
   },
   "CommandPalette": {
     "footer": {

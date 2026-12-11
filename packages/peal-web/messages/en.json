@@ -3768,7 +3768,12 @@
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "closeMenu": "Close menu",
-    "admin": "Admin"
+    "admin": "Admin",
+    "rail": {
+      "label": "Main navigation",
+      "more": "More"
+    },
+    "moreOptions": "More options for {name}"
   },
   "CommandPalette": {
     "footer": {

@@ -24,15 +24,17 @@ const password = "synthetic keyboard journey password";
 // The workspace the first journey opens, whose pages the others wait for.
 let workspaceId = "";
 
-// The sidebar's Keyboard shortcuts button, focused once the sidebar has
-// loaded the member's pages (its Home link shows), so focus going back
-// lands on an element that stays put.
+// The rail's Help button, focused once the contextual sidebar has loaded
+// the member's pages (its Home link shows), so focus going back lands on an
+// element that stays put.
 const focusedHelpButton = async (browser: Browser, screen: Screen) => {
   const home = browser.locator(
     `[data-slot="sidebar-item"][href$="/${workspaceId}"]`
   );
 
-  const button = screen.getByRole("button", "Keyboard shortcuts");
+  const button = screen
+    .getByRole("navigation", "Main navigation")
+    .getByRole("button", "Help");
 
   await expect(home).toBeVisible({ timeout: 15_000 });
   await expect(button).toBeVisible();
@@ -134,6 +136,24 @@ describe("keyboard layer", { serial: true }, () => {
     await expect(search).toBeFocused();
     await browser.keyboard.press("ControlOrMeta+/");
     await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("the rail's Help opens the command menu on its Help page, and Escape gives focus back to it", async ({
+    browser,
+    screen,
+  }) => {
+    const palette = screen.getByRole("dialog", "Command menu");
+
+    const trigger = await focusedHelpButton(browser, screen);
+    await browser.keyboard.press("Enter");
+
+    await expect(palette).toBeVisible();
+    await expect(palette.getByRole("button", "Help")).toBeVisible();
+    await expect(palette.getByRole("option", /Status page/u)).toBeVisible();
+
+    await browser.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
     await expect(trigger).toBeFocused();
   });
 

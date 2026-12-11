@@ -102,7 +102,8 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
       );
 
       expect(html).toContain('data-slot="workspace-shell"');
-      expect(html).toContain('data-slot="workspace-rail"');
+      expect(html).toContain('data-slot="app-rail"');
+      expect(html).toContain('data-slot="context-sidebar"');
       expect(html).toContain('data-slot="workspace-header"');
       expect(html).toContain('data-slot="view-bar"');
       expect(html).toContain('data-slot="data-list"');

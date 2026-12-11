@@ -1205,7 +1205,7 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     },
     view: (h, model) =>
       h.div.children(
-        uiSidebarItem(h, { collapsed: true, label: "Posts" }),
+        uiSidebarItem(h, { label: "Posts" }),
         uiDataList(h, {
           ariaLabel: "Rows",
           children: uiDataRow(h, {
@@ -1222,7 +1222,7 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
   });
 
   it.effect(
-    "uiDataRow separates keyboard focus from aria-selected and collapsed uiSidebarItem exposes aria-label",
+    "uiDataRow separates keyboard focus from aria-selected and a sidebar button is named by its label",
     () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(RowAriaDemo, {});

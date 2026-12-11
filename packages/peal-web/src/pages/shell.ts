@@ -7,6 +7,7 @@ import {
   Bell,
   BookOpen,
   Bot,
+  Ellipsis,
   Film,
   FileText,
   FolderOpen,
@@ -18,17 +19,23 @@ import {
   Maximize2,
   Megaphone,
   Minus,
+  Plus,
   Radio,
+  Search,
   Settings,
   Shield,
   Sparkles,
+  SquarePen,
   Users,
   Webhook,
   X,
 } from "lucide";
 import type { IconNode } from "lucide";
+import { cx } from "peal-ui/effect/cx";
 import { icon } from "peal-ui/effect/icon";
+import { uiDrawer } from "peal-ui/effect/overlays";
 import type { MenuItemEntry } from "peal-ui/effect/overlays";
+import { IconMenu } from "peal-ui/effect/overlays/icon-menu";
 import { TooltipTrigger } from "peal-ui/effect/overlays/tooltip-trigger";
 import { pealMark } from "peal-ui/effect/peal-mark";
 import {
@@ -38,27 +45,31 @@ import {
   uiSkeleton,
   uiThemeToggle,
 } from "peal-ui/effect/primitives";
-import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
-  uiAccountMenu,
-  uiSidebarItem,
-  uiSidebarSection,
-  uiWorkspaceSwitcher,
-} from "peal-ui/effect/workspace/sidebar";
-import type { WorkspaceOption } from "peal-ui/effect/workspace/sidebar";
+  uiBottomBar,
+  uiContextCompose,
+  uiContextHeader,
+  uiRail,
+  uiRailAccount,
+  uiRailItem,
+  uiRailSwitcher,
+} from "peal-ui/effect/workspace/rail";
+import type { RailWorkspace } from "peal-ui/effect/workspace/rail";
+import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
+import { uiSidebarItem, uiSidebarSection } from "peal-ui/effect/workspace/sidebar";
 import { supportAttributes } from "peal-ui/lib/support/settings";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { newChat } from "#agent/panel-state.ts";
 import type { PanelState } from "#agent/panel-state.ts";
 import type { SessionUser } from "#app-context.ts";
 import type { Translator } from "#i18n/translator.ts";
-import { AgentPage } from "#pages/agent.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
 import {
   agentPanelKey,
   commandMenuKey,
   goKeys,
+  helpPageKey,
   newPostKey,
   shortcutSheetKey,
 } from "#shell/keys.ts";
@@ -232,13 +243,13 @@ const pageIconMap: Partial<Record<Page, IconNode>> = {
   webhooks: Webhook,
 };
 
-export interface WorkspaceFrameOptions<Msg, R = never> {
+export interface WorkspaceFrameOptions<Msg, R = never, RA = never> {
   readonly locale: Locale;
   readonly tr: Translator;
   readonly user: SessionUser;
   readonly workspaceId: string;
   readonly workspaceName: string;
-  readonly workspaces: readonly WorkspaceOption[];
+  readonly workspaces: readonly RailWorkspace[];
   readonly pathname: string;
   readonly permissions: readonly string[];
   readonly permissionsPending?: boolean;
@@ -247,9 +258,15 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly switcherOpen: boolean;
   readonly accountMenuOpen: boolean;
   readonly mobileMenuOpen: boolean;
+  /** The bottom tab bar's More sheet, below `640px`. */
+  readonly moreOpen?: boolean;
   readonly agentPanel?: PanelState;
   readonly agentPanelOpen?: boolean;
-  readonly onAdoptAgentChat?: (chatId: string) => Msg;
+  /**
+   * The agent's page in the slide-over panel, for a chat (null for a new
+   * one): the caller draws it, so the frame needs none of its services.
+   */
+  readonly agentPanelPage?: (chatId: string | null) => View.Input<Msg, RA>;
   readonly onCloseAgentTab?: (chatId: string) => Msg;
   readonly onPressAgentTab?: (chatId: string) => Msg;
   readonly onToggleSidebar: Msg;
@@ -260,13 +277,22 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly onNewPost?: Msg;
   readonly onOpenAccountMenu: () => Msg;
   readonly onCloseAccountMenu: () => Msg;
+  /**
+   * A row of the account menu, the More sheet or the contextual sidebar's ⋯
+   * menu: `nav:<path>`, `theme:<preference>`, `action:<name>` (`signout`,
+   * `support`, `sidebar`, `shortcuts`, `help`) or `external:docs`.
+   */
   readonly onSelectAccountAction: (action: string) => Msg;
   readonly onToggleAgentPanel?: Msg;
   readonly onCloseAgentPanel?: Msg;
   readonly onOpenMobileMenu: Msg;
   readonly onCloseMobileMenu: Msg;
+  readonly onOpenMore?: Msg;
+  readonly onCloseMore?: Msg;
   readonly onOpenCommandMenu?: Msg;
   readonly onOpenShortcuts?: Msg;
+  /** The rail's Help: the command menu on its Help page, as `?` opens it. */
+  readonly onOpenHelp?: Msg;
   readonly onStopImpersonating?: Msg;
   readonly stoppingImpersonation?: boolean;
   readonly supportUnread?: number;
@@ -288,20 +314,131 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
 }
 
 /**
- * Dense keyboard-first workspace shell backed by `uiWorkspaceShell`:
- * - wider than `880px`, an `8px` `--canvas` gutter above and after the panel,
- *   with the `36px` bottom tray (or nothing) below it
- * - Collapsible `244px` / `52px` left sidebar rail with workspace switcher,
- *   dense `28px` nav items `1px` apart, section drill-down, and consolidated
- *   account menu; at `880px` and narrower it opens as a `uiDrawer` from the
- *   header's menu button instead
+ * The rows of the account menu (DESIGN.md, Rail): what the sidebar's footer
+ * held, Settings, the other mode and the staff console for staff, then the
+ * theme, the person's own pages (in Settings' sidebar already on a settings
+ * page), support, the docs and Sign out. Each row's value is an action of
+ * `onSelectAccountAction`.
+ */
+export const accountMenuItemsOf = (options: {
+  readonly tr: Translator;
+  readonly nav: Navigation;
+  readonly workspaceId: string;
+  readonly isStaff: boolean;
+  readonly theme: ThemePreference | null;
+  readonly unreadNotifications: number;
+  readonly supportUnread: number | null;
+}): MenuItemEntry[] => {
+  const { nav, tr, workspaceId } = options;
+  const inSettings = nav.section === "settings";
+  const otherMode = nav.mode === "studio" ? "api" : "studio";
+  const otherModeHref = nav.modes[otherMode];
+
+  const head: MenuItemEntry[] = [
+    ...(inSettings
+      ? []
+      : [
+          {
+            icon: Settings,
+            label: tr.t("WorkspaceShell.sections.settings"),
+            shortcut: ["G", "S"],
+            value: `nav:${nav.settings.href}`,
+          },
+        ]),
+    ...(otherModeHref === null
+      ? []
+      : [
+          {
+            icon: ArrowRightLeft,
+            label: tr.t(`WorkspaceShell.modes.${otherMode}`),
+            value: `nav:${otherModeHref}`,
+          },
+        ]),
+    ...(options.isStaff
+      ? [{ icon: Shield, label: tr.t("WorkspaceShell.admin"), value: "nav:/admin" }]
+      : []),
+  ];
+
+  const theme: MenuItemEntry[] =
+    options.theme === null
+      ? []
+      : (["system", "light", "dark"] as const).map((preference, index) => ({
+          checked: options.theme === preference,
+          label: tr.t(`CommandMenu.theme.${preference}`),
+          radioGroup: "theme",
+          separatorBefore: index === 0 && head.length > 0,
+          value: `theme:${preference}`,
+        }));
+
+  const own: MenuItemEntry[] = inSettings
+    ? []
+    : [
+        {
+          label: tr.t("WorkspaceShell.pages.account"),
+          value: `nav:/${workspaceId}/settings/account`,
+        },
+        {
+          label: tr.t("WorkspaceShell.pages.preferences"),
+          value: `nav:/${workspaceId}/settings/account/preferences`,
+        },
+        {
+          label:
+            options.unreadNotifications > 0
+              ? `${tr.t("WorkspaceShell.pages.notifications")} (${String(options.unreadNotifications)})`
+              : tr.t("WorkspaceShell.pages.notifications"),
+          value: `nav:/${workspaceId}/notifications`,
+        },
+      ];
+
+  const help: MenuItemEntry[] = [
+    ...(options.supportUnread === null
+      ? []
+      : [
+          {
+            label:
+              options.supportUnread > 0
+                ? `${tr.t("UserMenu.support")} (${String(options.supportUnread)})`
+                : tr.t("UserMenu.support"),
+            value: "action:support",
+          },
+        ]),
+    { label: tr.t("WorkspaceShell.docs"), value: "external:docs" },
+  ];
+
+  const sections = [head, theme, own, help].filter((section) => section.length > 0);
+
+  return [
+    ...sections.flatMap((section, index) =>
+      section.map((entry, row) =>
+        row === 0 && index > 0 ? { ...entry, separatorBefore: true } : entry,
+      ),
+    ),
+    {
+      destructive: true,
+      label: tr.t("UserMenu.signOut"),
+      separatorBefore: true,
+      value: "action:signout",
+    },
+  ];
+};
+
+/**
+ * Dense keyboard-first workspace shell backed by `uiWorkspaceShell`
+ * (DESIGN.md, Rail and Contextual sidebar):
+ * - the `48px` icon rail: the workspace switcher, Home, Inbox, Agent and
+ *   Search, then Help and the account menu at its foot; below `640px` the
+ *   bottom tab bar (Home, Inbox, Agent, Search, More) and the compose button
+ * - the `244px` contextual sidebar beside it wider than `880px`: Home's
+ *   header (its title, its ⋯ menu, New post) over the workspace's pages, or
+ *   the settings sidebar on a settings page; at `880px` and narrower it opens
+ *   as a `uiDrawer` from the header's menu button instead
  * - Inset `rounded-xl` `--surface-1` panel (hairline + `--shadow-panel`) wider
- *   than `880px`, full-bleed at `880px` and narrower
+ *   than `880px`, full-bleed beside the rail at `880px` and narrower
  * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumbs + `<h1>` + right actions
  */
-export const workspaceFrame = <Msg, R = never>(
+export const workspaceFrame = <Msg, R = never, RA = never>(
   h: Html.H<Msg>,
-  options: WorkspaceFrameOptions<Msg, R>,
+  options: WorkspaceFrameOptions<Msg, R, RA>,
   content: View.Content<Msg, R>,
 ) => {
   const nav: Navigation = navigationOf({
@@ -314,272 +451,353 @@ export const workspaceFrame = <Msg, R = never>(
     options.pageTitleOverride ??
     (nav.breadcrumb.page === null ? "Peal" : pageLabelOf(options.tr, nav.breadcrumb.page));
 
+  const tr = options.tr;
   const linkHref = (path: string): string => localizePath(path, options.locale);
   const isStaff = options.user.role?.split(",").some((r) => r.trim() === "admin") ?? false;
-  const otherMode = nav.mode === "studio" ? "api" : "studio";
-  const otherModeHref = nav.modes[otherMode];
+  const personName = options.user.name || options.user.email;
 
   const supportWebsiteId =
     options.user.impersonatedBy === null ? (options.supportWebsiteId ?? null) : null;
 
-  const accountItems: MenuItemEntry[] = [
-    ...(nav.section !== "settings"
+  const accountItems = accountMenuItemsOf({
+    isStaff,
+    nav,
+    supportUnread: supportWebsiteId === null ? null : (options.supportUnread ?? 0),
+    theme:
+      options.theme !== undefined && options.onChangeTheme !== undefined ? options.theme : null,
+    tr,
+    unreadNotifications: options.unreadNotifications,
+    workspaceId: options.workspaceId,
+  });
+
+  const pendingRows = h.div
+    .class("flex flex-col gap-1 px-1 py-0.5")
+    .children(
+      uiSkeleton(h, "h-7 w-full rounded-lg"),
+      uiSkeleton(h, "h-7 w-full rounded-lg"),
+      uiSkeleton(h, "h-7 w-full rounded-lg"),
+      uiSkeleton(h, "h-7 w-full rounded-lg"),
+    );
+
+  // The Home context's rows: today's workspace pages in their groups, but
+  // Inbox and Agent, which the rail opens.
+  const homeRows = (closeOnPress: { readonly onPress?: Msg }) =>
+    options.permissionsPending === true
+      ? pendingRows
+      : nav.groups.map((group, gi) => {
+          const rows = group.links.map((item) => {
+            const itemIcon = pageIconMap[item.page];
+            const goLetter = goKeys[item.page];
+
+            return uiSidebarItem(h, {
+              active: item.current,
+              href: linkHref(item.href),
+              ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
+              label: pageLabelOf(tr, item.page),
+              ...closeOnPress,
+              ...(goLetter !== undefined ? { shortcut: ["G", goLetter.toUpperCase()] } : {}),
+            });
+          });
+
+          return group.group === null
+            ? h.div
+                .key(`g-${gi}`)
+                .class("flex flex-col gap-px")
+                .children(...rows)
+            : uiSidebarSection(h, {
+                children: rows,
+                key: `g-${gi}`,
+                title: tr.t(`WorkspaceShell.groups.${group.group}`),
+              });
+        });
+
+  // Until the inbox and the agent have their own lists here (a later
+  // change), their contexts show Home's.
+  const homeTitle = nav.mode === "api" ? tr.t("WorkspaceShell.modes.api") : pageLabelOf(tr, "home");
+
+  const contextMenuItems = [
+    {
+      label: tr.t("WorkspaceShell.collapseSidebar"),
+      shortcut: ["["],
+      value: "action:sidebar",
+    },
+    ...(options.onOpenShortcuts !== undefined
       ? [
           {
-            label: options.tr.t("WorkspaceShell.pages.account"),
-            value: `nav:/${options.workspaceId}/settings/account`,
-          },
-          {
-            label: options.tr.t("WorkspaceShell.pages.preferences"),
-            value: `nav:/${options.workspaceId}/settings/account/preferences`,
-          },
-          {
-            label:
-              options.unreadNotifications > 0
-                ? `${options.tr.t("WorkspaceShell.pages.notifications")} (${options.unreadNotifications})`
-                : options.tr.t("WorkspaceShell.pages.notifications"),
-            value: `nav:/${options.workspaceId}/notifications`,
+            label: tr.t("WorkspaceShell.shortcuts"),
+            shortcut: [...shortcutKeysOf(shortcutSheetKey)],
+            value: "action:shortcuts",
           },
         ]
       : []),
-    ...(supportWebsiteId !== null
-      ? [
-          {
-            label:
-              (options.supportUnread ?? 0) > 0
-                ? `${options.tr.t("UserMenu.support")} (${String(options.supportUnread)})`
-                : options.tr.t("UserMenu.support"),
-            separatorBefore: nav.section !== "settings",
-            value: "action:support",
-          },
-        ]
-      : []),
-    {
-      label: options.tr.t("WorkspaceShell.docs"),
-      separatorBefore: nav.section !== "settings" && supportWebsiteId === null,
-      value: "external:docs",
-    },
-    {
-      destructive: true,
-      label: options.tr.t("UserMenu.signOut"),
-      separatorBefore: true,
-      value: "action:signout",
-    },
   ];
 
-  const renderSidebar = (surface: "desktop" | "mobile") => {
-    const isMobile = surface === "mobile";
-    const isCollapsed = isMobile ? false : options.sidebarCollapsed;
-    const keyPrefix = isMobile ? "mobile-" : "";
-    const closeOnPress = isMobile ? { onPress: options.onCloseMobileMenu } : {};
-
-    const pendingRows = h.div
-      .class("flex flex-col gap-1 px-1 py-0.5")
+  const settingsSidebar = (surface: "desktop" | "mobile") =>
+    h.nav
+      .attr("aria-label", tr.t("WorkspaceShell.sections.settings"))
+      .class(cx(surface === "desktop" && "px-3 pt-2", "flex min-h-0 flex-1 flex-col"))
       .children(
-        uiSkeleton(h, "h-7 w-full rounded-lg"),
-        uiSkeleton(h, "h-7 w-full rounded-lg"),
-        uiSkeleton(h, "h-7 w-full rounded-lg"),
-        uiSkeleton(h, "h-7 w-full rounded-lg"),
+        SettingsSidebar(h, {
+          key: `${surface === "mobile" ? "mobile-" : ""}settings-sidebar-${options.workspaceId}`,
+          ...(surface === "mobile"
+            ? {
+                onEmit: (event) =>
+                  event._tag === "Navigated" ? options.onCloseMobileMenu : undefined,
+              }
+            : {}),
+          props: {
+            locale: options.locale,
+            pathname: options.pathname,
+            pending: options.permissionsPending === true,
+            permissions: options.permissions,
+            unreadNotifications: options.unreadNotifications,
+            workspaceId: options.workspaceId,
+          },
+        }),
       );
 
-    // Rail footer: quiet Settings, Mode switch, Admin (staff), and consolidated Account menu
-    const footer = h.div
-      .attr("data-slot", "sidebar-footer")
-      .class("flex shrink-0 flex-col gap-px pt-2")
-      .children(
-        nav.section !== "settings" &&
-          uiSidebarItem(h, {
-            collapsed: isCollapsed,
-            href: linkHref(nav.settings.href),
-            icon: Settings,
-            label: options.tr.t("WorkspaceShell.sections.settings"),
-            ...closeOnPress,
-            shortcut: ["G", "S"],
-          }),
-        otherModeHref !== null &&
-          uiSidebarItem(h, {
-            collapsed: isCollapsed,
-            href: linkHref(otherModeHref),
-            icon: ArrowRightLeft,
-            label:
-              nav.mode === "studio"
-                ? options.tr.t("WorkspaceShell.modes.api")
-                : options.tr.t("WorkspaceShell.modes.studio"),
-            ...closeOnPress,
-          }),
-        isStaff &&
-          uiSidebarItem(h, {
-            collapsed: isCollapsed,
-            href: linkHref("/admin"),
-            icon: Shield,
-            label: options.tr.t("WorkspaceShell.admin"),
-            ...closeOnPress,
-          }),
-        h.div.class("mt-1 flex items-center").children(
-          uiAccountMenu(h, {
-            collapsed: isCollapsed,
-            items: accountItems,
-            key: `${keyPrefix}account-menu-${options.workspaceId}`,
-            name: options.user.name || options.user.email,
-            onClose: options.onCloseAccountMenu,
-            onOpen: options.onOpenAccountMenu,
-            onSelect: options.onSelectAccountAction,
-            open: isMobile
-              ? options.accountMenuOpen && options.mobileMenuOpen
-              : options.accountMenuOpen && !options.mobileMenuOpen,
-            unreadBadge: options.unreadNotifications,
-          }),
-        ),
-      );
-
-    // On a settings page the settings sidebar takes the workspace's place
-    // (DESIGN.md, Settings sidebar): the way back, a search over the pages,
-    // and the pages the member may open, in their groups, each with its icon.
-    if (nav.section === "settings") {
-      return h.nav
-        .attr("aria-label", options.tr.t("WorkspaceShell.sections.settings"))
-        .class("flex min-h-0 flex-1 flex-col gap-2")
-        .children(
-          SettingsSidebar(h, {
-            key: `${keyPrefix}settings-sidebar-${options.workspaceId}`,
-            ...(isMobile
+  // Wider than 880px: the context's header row, then its rows.
+  const sidebar =
+    nav.context === "settings"
+      ? settingsSidebar("desktop")
+      : h.div.class("flex min-h-0 flex-1 flex-col pt-4").children(
+          uiContextHeader(h, {
+            ...(options.onNewPost !== undefined
               ? {
-                  onEmit: (event) =>
-                    event._tag === "Navigated" ? options.onCloseMobileMenu : undefined,
+                  actions: uiContextCompose(h, {
+                    icon: SquarePen,
+                    key: "context-compose",
+                    label: tr.t("WorkspaceShell.pages.newPost"),
+                    onPress: options.onNewPost,
+                    shortcut: shortcutKeysOf(newPostKey),
+                  }),
                 }
               : {}),
-            props: {
-              collapsed: isCollapsed,
-              locale: options.locale,
-              pathname: options.pathname,
-              pending: options.permissionsPending === true,
-              permissions: options.permissions,
-              unreadNotifications: options.unreadNotifications,
-              workspaceId: options.workspaceId,
-            },
+            menu: IconMenu(h, {
+              key: `context-menu-${options.workspaceId}`,
+              onEmit: (event) => options.onSelectAccountAction(event.value),
+              props: {
+                align: "start",
+                items: contextMenuItems,
+                label: tr.t("WorkspaceShell.moreOptions", { name: homeTitle }),
+              },
+              slots: { icon: icon(h, Ellipsis, "size-3.5") },
+            }),
+            title: homeTitle,
           }),
-          footer,
+          h.nav
+            .attr("aria-label", tr.t("WorkspaceShell.label"))
+            .class("flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-6.5")
+            .children(homeRows({})),
         );
-    }
 
-    return h.nav
-      .attr("aria-label", options.tr.t("WorkspaceShell.label"))
-      .class("flex min-h-0 flex-1 flex-col gap-2")
-      .children(
-        uiWorkspaceSwitcher(h, {
-          collapsed: isCollapsed,
-          createLabel: options.tr.t("WorkspaceShell.workspaces.create"),
-          currentName: options.workspaceName,
-          key: `${keyPrefix}ws-switcher-${options.workspaceId}`,
-          newActionLabel: options.tr.t("WorkspaceShell.pages.newPost"),
-          newActionShortcut: shortcutKeysOf(newPostKey),
-          onClose: options.onCloseSwitcher,
-          onCreateWorkspace: options.onCreateWorkspace,
-          ...(options.onNewPost !== undefined ? { onNewAction: options.onNewPost } : {}),
-          onOpen: options.onOpenSwitcher,
-          ...(options.onOpenCommandMenu !== undefined
-            ? { onOpenCommand: options.onOpenCommandMenu }
-            : {}),
-          onSelectWorkspace: options.onSelectWorkspace,
-          open: isMobile
-            ? options.switcherOpen && options.mobileMenuOpen
-            : options.switcherOpen && !options.mobileMenuOpen,
-          searchLabel: options.tr.t("CommandMenu.trigger"),
-          searchShortcut: shortcutKeysOf(commandMenuKey),
-          workspaces: options.workspaces,
+  // At 880px and narrower, the drawer's: the rows only, each closing it.
+  const mobileSidebar =
+    nav.context === "settings"
+      ? settingsSidebar("mobile")
+      : h.nav
+          .attr("aria-label", tr.t("WorkspaceShell.label"))
+          .class("flex min-h-0 flex-1 flex-col")
+          .children(homeRows({ onPress: options.onCloseMobileMenu }));
+
+  const railLabel = tr.t("WorkspaceShell.rail.label");
+  const searchLabel = tr.t("CommandMenu.trigger");
+  const helpLabel = tr.t("WorkspaceShell.help");
+
+  const rail = uiRail(h, {
+    foot: [
+      options.onOpenHelp !== undefined &&
+        uiRailItem(h, {
+          icon: HelpCircle,
+          key: "rail-help",
+          label: helpLabel,
+          onPress: options.onOpenHelp,
+          shortcut: shortcutKeysOf(helpPageKey),
         }),
-        h.div.class("flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5").children(
-          options.permissionsPending === true
-            ? pendingRows
-            : nav.groups.map((group, gi) =>
-                group.group === null
-                  ? h.div
-                      .key(`g-${gi}`)
-                      .class("flex flex-col gap-px")
-                      .children(
-                        ...group.links.map((item) => {
-                          const itemIcon = pageIconMap[item.page];
-                          const goLetter = goKeys[item.page];
+      uiRailAccount(h, {
+        items: accountItems,
+        key: `account-menu-${options.workspaceId}`,
+        name: personName,
+        onClose: options.onCloseAccountMenu,
+        onOpen: options.onOpenAccountMenu,
+        onSelect: options.onSelectAccountAction,
+        open: options.accountMenuOpen,
+        unread: options.unreadNotifications > 0,
+      }),
+    ],
+    items: [
+      uiRailItem(h, {
+        current: nav.context === "home",
+        href: linkHref(nav.rail.home),
+        icon: Home,
+        key: "rail-home",
+        label: pageLabelOf(tr, "home"),
+        shortcut: ["G", "H"],
+      }),
+      nav.rail.inbox !== null &&
+        uiRailItem(h, {
+          current: nav.context === "inbox",
+          href: linkHref(nav.rail.inbox),
+          icon: Inbox,
+          key: "rail-inbox",
+          label: pageLabelOf(tr, "inbox"),
+          shortcut: ["G", "I"],
+        }),
+      nav.rail.agent !== null &&
+        uiRailItem(h, {
+          current: nav.context === "agent",
+          href: linkHref(nav.rail.agent),
+          icon: Bot,
+          key: "rail-agent",
+          label: pageLabelOf(tr, "agent"),
+        }),
+      options.onOpenCommandMenu !== undefined &&
+        uiRailItem(h, {
+          icon: Search,
+          key: "rail-search",
+          label: searchLabel,
+          onPress: options.onOpenCommandMenu,
+          shortcut: shortcutKeysOf(commandMenuKey),
+        }),
+    ],
+    label: railLabel,
+    switcher: uiRailSwitcher(h, {
+      createLabel: tr.t("WorkspaceShell.workspaces.create"),
+      currentName: options.workspaceName,
+      key: `ws-switcher-${options.workspaceId}`,
+      onClose: options.onCloseSwitcher,
+      onCreateWorkspace: options.onCreateWorkspace,
+      onOpen: options.onOpenSwitcher,
+      onSelectWorkspace: options.onSelectWorkspace,
+      open: options.switcherOpen,
+      workspaces: options.workspaces,
+    }),
+  });
 
-                          return uiSidebarItem(h, {
-                            active: item.current,
-                            collapsed: isCollapsed,
-                            href: linkHref(item.href),
-                            ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
-                            label: pageLabelOf(options.tr, item.page),
-                            ...closeOnPress,
-                            ...(goLetter !== undefined
-                              ? { shortcut: ["G", goLetter.toUpperCase()] }
-                              : {}),
-                          });
-                        }),
-                      )
-                  : uiSidebarSection(h, {
-                      children: group.links.map((item) => {
-                        const itemIcon = pageIconMap[item.page];
-                        const goLetter = goKeys[item.page];
+  const moreLabel = tr.t("WorkspaceShell.rail.more");
 
-                        return uiSidebarItem(h, {
-                          active: item.current,
-                          collapsed: isCollapsed,
-                          href: linkHref(item.href),
-                          ...(itemIcon !== undefined ? { icon: itemIcon } : {}),
-                          label: pageLabelOf(options.tr, item.page),
-                          ...closeOnPress,
-                          ...(goLetter !== undefined
-                            ? { shortcut: ["G", goLetter.toUpperCase()] }
-                            : {}),
-                        });
-                      }),
-                      collapsed: isCollapsed,
-                      title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
-                    }),
+  const bottomBar = uiBottomBar(h, {
+    ...(options.onNewPost !== undefined
+      ? {
+          compose: {
+            icon: SquarePen,
+            label: tr.t("WorkspaceShell.pages.newPost"),
+            onPress: options.onNewPost,
+          },
+        }
+      : {}),
+    items: [
+      {
+        current: nav.context === "home",
+        href: linkHref(nav.rail.home),
+        icon: Home,
+        key: "home",
+        label: pageLabelOf(tr, "home"),
+      },
+      ...(nav.rail.inbox !== null
+        ? [
+            {
+              current: nav.context === "inbox",
+              href: linkHref(nav.rail.inbox),
+              icon: Inbox,
+              key: "inbox",
+              label: pageLabelOf(tr, "inbox"),
+            },
+          ]
+        : []),
+      ...(nav.rail.agent !== null
+        ? [
+            {
+              current: nav.context === "agent",
+              href: linkHref(nav.rail.agent),
+              icon: Bot,
+              key: "agent",
+              label: pageLabelOf(tr, "agent"),
+            },
+          ]
+        : []),
+      ...(options.onOpenCommandMenu !== undefined
+        ? [{ icon: Search, key: "search", label: searchLabel, onPress: options.onOpenCommandMenu }]
+        : []),
+      ...(options.onOpenMore !== undefined
+        ? [
+            {
+              expanded: options.moreOpen === true,
+              icon: Ellipsis,
+              key: "more",
+              label: moreLabel,
+              onPress: options.onOpenMore,
+            },
+          ]
+        : []),
+    ],
+    label: railLabel,
+  });
+
+  // Below 640px, More: what the rail holds besides its items, as rows.
+  const moreSheet =
+    options.onOpenMore !== undefined &&
+    options.onCloseMore !== undefined &&
+    uiDrawer(h, {
+      content: h.div.class("flex flex-col").children(
+        uiSidebarSection(h, {
+          children: [
+            ...options.workspaces.map((ws) =>
+              uiSidebarItem(h, {
+                active: ws.active,
+                label: ws.name,
+                onPress: options.onSelectWorkspace(ws.id),
+              }),
+            ),
+            uiSidebarItem(h, {
+              icon: Plus,
+              label: tr.t("WorkspaceShell.workspaces.create"),
+              onPress: options.onCreateWorkspace,
+            }),
+          ],
+          key: "more-workspaces",
+          title: tr.t("CommandMenu.groups.workspaces"),
+        }),
+        uiSidebarSection(h, {
+          children: [
+            ...accountItems
+              .filter((entry) => !entry.value.startsWith("theme:"))
+              .map((entry) =>
+                uiSidebarItem(h, {
+                  ...(entry.icon !== undefined ? { icon: entry.icon } : {}),
+                  label: entry.label,
+                  onPress: options.onSelectAccountAction(entry.value),
+                }),
               ),
-        ),
-        footer,
-      );
-  };
-
-  const sidebar = renderSidebar("desktop");
-  const mobileSidebar = renderSidebar("mobile");
-
-  const sidebarBottom = h.div.class("flex w-full items-center justify-between gap-1").children(
-    options.onOpenShortcuts !== undefined &&
-      TooltipTrigger(h, {
-        key: "sidebar-shortcuts",
-        onEmit: { Pressed: () => options.onOpenShortcuts },
-        props: {
-          className: buttonClasses(
-            "ghost",
-            "icon-xs",
-            "rounded-lg text-ink-tertiary hover:text-foreground",
+            ...(options.onOpenHelp !== undefined
+              ? [
+                  uiSidebarItem(h, {
+                    icon: HelpCircle,
+                    label: helpLabel,
+                    onPress: options.onOpenHelp,
+                  }),
+                ]
+              : []),
+          ],
+          key: "more-account",
+          title: personName,
+        }),
+        options.theme !== undefined &&
+          options.onChangeTheme !== undefined &&
+          h.div.class("mt-3 flex").children(
+            uiThemeToggle(h, {
+              compact: true,
+              onChange: options.onChangeTheme,
+              preference: options.theme,
+            }),
           ),
-          label: options.tr.t("WorkspaceShell.shortcuts"),
-          shortcut: shortcutKeysOf(shortcutSheetKey),
-          side: "top",
-        },
-        slots: { content: icon(h, HelpCircle, "size-3.5") },
-      }),
-    !options.sidebarCollapsed &&
-      options.theme !== undefined &&
-      options.onChangeTheme !== undefined &&
-      uiThemeToggle(h, {
-        compact: true,
-        onChange: options.onChangeTheme,
-        preference: options.theme,
-      }),
-  );
-
-  const mobileSidebarBottom =
-    options.theme !== undefined && options.onChangeTheme !== undefined
-      ? h.div.class("flex w-full items-center justify-between gap-2").children(
-          uiThemeToggle(h, {
-            compact: true,
-            onChange: options.onChangeTheme,
-            preference: options.theme,
-          }),
-        )
-      : undefined;
+      ),
+      key: `more-${options.workspaceId}`,
+      onClose: () => options.onCloseMore ?? options.onCloseMobileMenu,
+      open: options.moreOpen === true,
+      side: "bottom",
+      title: moreLabel,
+    });
 
   const activePanelChat =
     options.agentPanel !== undefined
@@ -596,23 +814,23 @@ export const workspaceFrame = <Msg, R = never>(
             key: "agent-dock-toggle",
             onEmit: { Pressed: () => options.onToggleAgentPanel },
             props: {
-              ariaLabel: options.tr.t("Agent.dock.agent"),
+              ariaLabel: tr.t("Agent.dock.agent"),
               className: buttonClasses(
                 "ghost",
                 "xs",
                 "h-7 rounded-lg pl-2.5 pr-3 text-ui-xs font-medium text-ink-tertiary hover:text-foreground",
               ),
-              label: options.tr.t("Agent.dock.toggle"),
+              label: tr.t("Agent.dock.toggle"),
               shortcut: shortcutKeysOf(agentPanelKey),
               side: "top",
             },
             slots: {
-              content: [icon(h, Bot, "size-3.5"), options.tr.t("Agent.dock.agent")],
+              content: [icon(h, Bot, "size-3.5"), tr.t("Agent.dock.agent")],
             },
           }),
           openTabs.length > 0 &&
             h.div
-              .attrs({ "aria-label": options.tr.t("Agent.dock.tabs"), role: "group" })
+              .attrs({ "aria-label": tr.t("Agent.dock.tabs"), role: "group" })
               .class("flex items-center gap-1")
               .children(
                 ...openTabs.map((tabId, index) => {
@@ -631,7 +849,7 @@ export const workspaceFrame = <Msg, R = never>(
                         }).children(tabLabel),
                       options.onCloseAgentTab !== undefined &&
                         uiButton(h, {
-                          ariaLabel: options.tr.t("Agent.dock.closeTab", { title: tabLabel }),
+                          ariaLabel: tr.t("Agent.dock.closeTab", { title: tabLabel }),
                           onPress: options.onCloseAgentTab(tabId),
                           size: "icon-xs",
                           variant: "ghost",
@@ -651,7 +869,7 @@ export const workspaceFrame = <Msg, R = never>(
           )
           .children(
             h.span(
-              options.tr.t("Impersonation.notice", {
+              tr.t("Impersonation.notice", {
                 email: options.user.email,
                 name: options.user.name || options.user.email,
               }),
@@ -664,8 +882,8 @@ export const workspaceFrame = <Msg, R = never>(
                 variant: "outline",
               }).children(
                 options.stoppingImpersonation === true
-                  ? options.tr.t("Impersonation.stopping")
-                  : options.tr.t("Impersonation.stop"),
+                  ? tr.t("Impersonation.stopping")
+                  : tr.t("Impersonation.stop"),
               ),
           )
       : false;
@@ -680,7 +898,7 @@ export const workspaceFrame = <Msg, R = never>(
     activePanelChat !== null
       ? h.section
           .attrs({
-            "aria-label": options.tr.t("Agent.panel.label"),
+            "aria-label": tr.t("Agent.panel.label"),
             "data-slot": "agent-drawer",
             role: "region",
           })
@@ -695,7 +913,7 @@ export const workspaceFrame = <Msg, R = never>(
               .children(
                 h.span
                   .class("inline-flex items-center gap-2 text-ui font-medium text-foreground")
-                  .children(icon(h, Bot, "size-4 text-brand"), options.tr.t("Agent.panel.label")),
+                  .children(icon(h, Bot, "size-4 text-brand"), tr.t("Agent.panel.label")),
                 h.div.class("flex items-center gap-1").children(
                   TooltipTrigger(h, {
                     key: "agent-panel-full-page",
@@ -706,7 +924,7 @@ export const workspaceFrame = <Msg, R = never>(
                           ? `/${options.workspaceId}/agent`
                           : `/${options.workspaceId}/agent/${activePanelChat}`,
                       ),
-                      label: options.tr.t("Agent.panel.fullPage"),
+                      label: tr.t("Agent.panel.fullPage"),
                     },
                     slots: { content: icon(h, Maximize2, "size-3.5") },
                   }),
@@ -716,7 +934,7 @@ export const workspaceFrame = <Msg, R = never>(
                       onEmit: { Pressed: () => options.onToggleAgentPanel },
                       props: {
                         className: buttonClasses("ghost", "icon-xs"),
-                        label: options.tr.t("Agent.panel.minimize"),
+                        label: tr.t("Agent.panel.minimize"),
                         shortcut: shortcutKeysOf(agentPanelKey),
                       },
                       slots: { content: icon(h, Minus, "size-3.5") },
@@ -727,32 +945,17 @@ export const workspaceFrame = <Msg, R = never>(
                       onEmit: { Pressed: () => options.onCloseAgentPanel },
                       props: {
                         className: buttonClasses("ghost", "icon-xs"),
-                        label: options.tr.t("Agent.panel.close"),
+                        label: tr.t("Agent.panel.close"),
                       },
                       slots: { content: icon(h, X, "size-3.5") },
                     }),
                 ),
               ),
-            h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
-              AgentPage(h, {
-                key: `agent-drawer-${options.workspaceId}-${activePanelChat}`,
-                ...(options.onAdoptAgentChat !== undefined
-                  ? {
-                      onEmit: (event) =>
-                        event._tag === "StartedChat"
-                          ? options.onAdoptAgentChat?.(event.chatId)
-                          : undefined,
-                    }
-                  : {}),
-                props: {
-                  chatId: activePanelChat === newChat ? null : activePanelChat,
-                  compact: true,
-                  locale: options.locale,
-                  userId: options.user.id,
-                  workspaceId: options.workspaceId,
-                },
-              }),
-            ),
+            h.div
+              .class("flex min-h-0 flex-1 flex-col overflow-hidden")
+              .children(
+                options.agentPanelPage?.(activePanelChat === newChat ? null : activePanelChat),
+              ),
           )
       : false;
 
@@ -786,32 +989,32 @@ export const workspaceFrame = <Msg, R = never>(
     ...(options.actions !== undefined ? { actions: options.actions } : {}),
     ...(banner !== undefined ? { banner } : {}),
     ...(bottomTray !== undefined ? { bottomTray } : {}),
-    breadcrumbLabel: options.tr.t("WorkspaceShell.breadcrumb"),
+    bottomBar,
+    breadcrumbLabel: tr.t("WorkspaceShell.breadcrumb"),
     breadcrumbs,
-    collapseLabel: options.tr.t("WorkspaceShell.collapseSidebar"),
+    collapseLabel: tr.t("WorkspaceShell.collapseSidebar"),
     collapsed: options.sidebarCollapsed,
     drawerKey: `mobile-nav-${options.workspaceId}`,
-    expandLabel: options.tr.t("WorkspaceShell.expandSidebar"),
+    expandLabel: tr.t("WorkspaceShell.expandSidebar"),
     ...(options.headingRef !== undefined ? { headingRef: options.headingRef } : {}),
     main: content,
-    mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
+    mobileMenuLabel: tr.t("WorkspaceShell.openMenu"),
     // On a settings page the sidebar is the settings sidebar, and the
-    // drawer and the rail say so.
+    // drawer and the contextual sidebar say so.
     mobileNavLabel:
-      nav.section === "settings"
-        ? options.tr.t("WorkspaceShell.sections.settings")
-        : options.tr.t("WorkspaceShell.label"),
+      nav.context === "settings"
+        ? tr.t("WorkspaceShell.sections.settings")
+        : tr.t("WorkspaceShell.label"),
     mobileOpen: options.mobileMenuOpen,
     mobileSidebar,
-    ...(mobileSidebarBottom !== undefined ? { mobileSidebarBottom } : {}),
     onCloseMobile: options.onCloseMobileMenu,
     onOpenMobile: options.onOpenMobileMenu,
     onToggleCollapsed: options.onToggleSidebar,
     overlays: h.div
       .class("contents")
-      .children(agentFloatingPanel, supportElement, options.overlays),
+      .children(agentFloatingPanel, supportElement, moreSheet, options.overlays),
+    rail,
     sidebar,
-    sidebarBottom,
     title: activeTitle,
     ...(options.titleIsIdentifier === true ? { titleIsIdentifier: true } : {}),
     ...(options.titleDetail !== undefined ? { titleDetail: options.titleDetail } : {}),

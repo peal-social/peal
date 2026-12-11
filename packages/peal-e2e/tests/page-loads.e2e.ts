@@ -193,8 +193,9 @@ describe("a workspace's main pages", () => {
   });
 });
 
-// The workspace shell's layout at a width (DESIGN.md, Breakpoints): the
-// sidebar's and the panel's boxes, whether the header's menu button shows,
+// The workspace shell's layout at a width (DESIGN.md, Rail; Breakpoints):
+// the rail's, the contextual sidebar's and the panel's boxes, whether the
+// header's menu button shows,
 // the sidebar's rows (their height and the distance from one to the next),
 // and the view bar's height, whether every control's box is inside it, and
 // how far its end group's right edge is from the bar's content edge.
@@ -206,7 +207,12 @@ const ShellLayout = Schema.Struct({
     top: Schema.Number,
     x: Schema.Number,
   }),
-  railWidth: Schema.Number,
+  rail: Schema.Struct({
+    items: Schema.Array(Schema.Number),
+    switcher: Schema.Array(Schema.Number),
+    width: Schema.Number,
+  }),
+  sidebarWidth: Schema.Number,
   rowHeights: Schema.Array(Schema.Number),
   rowPitches: Schema.Array(Schema.Number),
   viewBar: Schema.Struct({
@@ -221,7 +227,7 @@ const shellLayout = `(() => {
   const panel = document.querySelector('[data-slot="workspace-panel"]');
   const panelBox = panel.getBoundingClientRect();
   const items = [
-    ...document.querySelectorAll('[data-slot="workspace-rail"] [data-slot="sidebar-item"]'),
+    ...document.querySelectorAll('[data-slot="context-sidebar"] [data-slot="sidebar-item"]'),
   ];
   // Rows of one group, one after the other.
   const pairs = items
@@ -244,10 +250,28 @@ const shellLayout = `(() => {
       // banner above the shell (the measurement consent's).
       top:
         panelBox.top -
-        document.querySelector('[data-slot="workspace-rail"]').parentElement.getBoundingClientRect().top,
+        document.querySelector('[data-slot="workspace-frame"]').getBoundingClientRect().top,
       x: panelBox.x,
     },
-    railWidth: box('[data-slot="workspace-rail"]')?.width ?? 0,
+    rail: (() => {
+      const frameTop = document
+        .querySelector('[data-slot="workspace-frame"]')
+        .getBoundingClientRect().top;
+      const switcher = box('[data-slot="rail-switcher"] [data-slot="dropdown-menu-trigger"]');
+
+      return {
+        // The items' tops, from the frame's.
+        items: [
+          ...document.querySelectorAll('[data-slot="app-rail-items"] [data-slot="rail-item"]'),
+        ].map((item) => item.getBoundingClientRect().top - frameTop),
+        switcher:
+          switcher === undefined
+            ? []
+            : [switcher.x, switcher.y - frameTop, switcher.width, switcher.height],
+        width: box('[data-slot="app-rail"]')?.width ?? 0,
+      };
+    })(),
+    sidebarWidth: box('[data-slot="context-sidebar"]')?.width ?? 0,
     rowHeights: items.map((row) => row.getBoundingClientRect().height),
     rowPitches: pairs.map(
       ([before, row]) => row.getBoundingClientRect().top - before.getBoundingClientRect().top
@@ -305,7 +329,8 @@ describe("the workspace shell", () => {
 
     const laptop = await layoutAt(browser);
 
-    expect(laptop.railWidth).toBe(244);
+    expect(laptop.rail.width).toBe(48);
+    expect(laptop.sidebarWidth).toBe(244);
     expect(laptop.viewBar).toEqual({
       controlsInside: true,
       endAligned: true,
@@ -316,14 +341,30 @@ describe("the workspace shell", () => {
 
     const wide = await layoutAt(browser);
 
-    expect(wide.railWidth).toBe(244);
-    expect(wide.panel).toEqual({ radius: "12px", right: 8, top: 8, x: 244 });
+    // The rail: 48px, the switcher 38×32 at (8, 14), the items 32px on a
+    // 38px pitch from 59px; the panel after the rail and the sidebar.
+    expect(wide.rail.width).toBe(48);
+    expect(wide.rail.switcher).toEqual([8, 14, 38, 32]);
+    expect(wide.rail.items.slice(0, 2)).toEqual([59, 97]);
+    expect(wide.sidebarWidth).toBe(244);
+    expect(wide.panel).toEqual({ radius: "12px", right: 8, top: 8, x: 292 });
     expect(wide.menuShown).toBe(false);
     // The sidebar's rows: 28px tall, 1px apart.
     expect(wide.rowPitches.length).toBeGreaterThan(0);
     expect(new Set(wide.rowHeights)).toEqual(new Set([28]));
     expect(new Set(wide.rowPitches)).toEqual(new Set([29]));
-    expect(wide.viewBar).toEqual({
+    // At 881px, past the rail and the sidebar, the Posts bar's end group
+    // takes a line of its own, still at the bar's right edge (DESIGN.md,
+    // View bar wrap rule).
+    expect(wide.viewBar.controlsInside).toBe(true);
+    expect(wide.viewBar.endAligned).toBe(true);
+
+    // From 924px it is one 43px line again, every control inside.
+    await browser.setViewport({ height: 900, width: 924 });
+
+    const oneLine = await layoutAt(browser);
+
+    expect(oneLine.viewBar).toEqual({
       controlsInside: true,
       endAligned: true,
       height: 43,
@@ -333,8 +374,11 @@ describe("the workspace shell", () => {
 
     const narrow = await layoutAt(browser);
 
-    expect(narrow.railWidth).toBe(0);
-    expect(narrow.panel).toEqual({ radius: "0px", right: 0, top: 0, x: 0 });
+    // At 880px the contextual sidebar hides, the rail stays and the panel
+    // is full-bleed beside it.
+    expect(narrow.sidebarWidth).toBe(0);
+    expect(narrow.rail.width).toBe(48);
+    expect(narrow.panel).toEqual({ radius: "0px", right: 0, top: 0, x: 48 });
     expect(narrow.menuShown).toBe(true);
 
     const menu = screen.getByRole("button", "Open the menu");

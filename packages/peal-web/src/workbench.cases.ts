@@ -28,6 +28,7 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
+  SquarePen,
 } from "lucide";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
@@ -151,13 +152,20 @@ import {
   uiPropertySection,
   uiPropertyValue,
 } from "peal-ui/effect/workspace/detail-page";
+import {
+  uiBottomBar,
+  uiContextCompose,
+  uiContextHeader,
+  uiRail,
+  uiRailAccount,
+  uiRailItem,
+  uiRailSwitcher,
+} from "peal-ui/effect/workspace/rail";
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
-  uiAccountMenu,
   uiSettingsSidebar,
   uiSidebarItem,
   uiSidebarSection,
-  uiWorkspaceSwitcher,
 } from "peal-ui/effect/workspace/sidebar";
 import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
@@ -167,6 +175,7 @@ import { ShowToastCommand } from "#app-context.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { workspaceFrame } from "#pages/shell.ts";
 import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
 import { permissionsOf } from "#workspaces/permissions.ts";
 
@@ -2914,89 +2923,129 @@ export const WorkspaceWorkbench = Html.component({
           title: "Keyboard shortcuts",
         }),
       ],
-      sidebar: h.div.class("flex min-h-0 flex-1 flex-col justify-between gap-2").children(
-        h.div.class("flex flex-col gap-1").children(
-          uiWorkspaceSwitcher(h, {
-            collapsed: model.collapsed,
-            currentName: "Peal Studio",
-            key: "wb-ws-switcher",
-            newActionShortcut: ["C"],
-            onClose: () => WorkspaceMsg.ClosedSwitcher(),
-            onNewAction: WorkspaceMsg.OpenedShortcuts(),
-            onOpen: () => WorkspaceMsg.OpenedSwitcher(),
-            onOpenCommand: WorkspaceMsg.OpenedCommand(),
-            onSelectWorkspace: () => WorkspaceMsg.ClosedSwitcher(),
-            open: model.switcherOpen,
-            searchShortcut: ["⌘", "K"],
-            workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
+      rail: uiRail(h, {
+        foot: [
+          uiRailItem(h, {
+            icon: HelpCircle,
+            key: "wb-rail-help",
+            label: "Help",
+            onPress: WorkspaceMsg.OpenedShortcuts(),
+            shortcut: ["?"],
           }),
-          uiSidebarSection(h, {
-            children: [
-              uiSidebarItem(h, {
-                active: true,
-                badge: 12,
-                collapsed: model.collapsed,
-                icon: LayoutList,
-                label: "Posts",
-                shortcut: ["G", "P"],
-              }),
-              uiSidebarItem(h, {
-                badge: 3,
-                collapsed: model.collapsed,
-                icon: Inbox,
-                label: "Inbox",
-                shortcut: ["G", "I"],
-              }),
-              uiSidebarItem(h, {
-                collapsed: model.collapsed,
-                icon: MessageSquare,
-                label: "Agent",
-                shortcut: ["G", "A"],
-              }),
+          uiRailAccount(h, {
+            items: [
+              { label: "Settings", shortcut: ["G", "S"], value: "settings" },
+              { label: "PealAPI", value: "api" },
+              {
+                checked: model.theme === "system",
+                label: "System",
+                radioGroup: "theme",
+                separatorBefore: true,
+                value: "theme:system",
+              },
+              {
+                checked: model.theme === "light",
+                label: "Light",
+                radioGroup: "theme",
+                value: "theme:light",
+              },
+              {
+                checked: model.theme === "dark",
+                label: "Dark",
+                radioGroup: "theme",
+                value: "theme:dark",
+              },
+              { destructive: true, label: "Sign out", separatorBefore: true, value: "signout" },
             ],
-            collapsed: model.collapsed,
-            title: "Workspace",
+            key: "wb-account-menu",
+            name: "Alex Mercer",
+            onClose: () => WorkspaceMsg.ClosedAccountMenu(),
+            onOpen: () => WorkspaceMsg.OpenedAccountMenu(),
+            onSelect: () => WorkspaceMsg.ClosedAccountMenu(),
+            open: model.accountOpen,
+            unread: true,
           }),
-          !model.collapsed &&
+        ],
+        items: [
+          uiRailItem(h, {
+            current: true,
+            href: "#home",
+            icon: Activity,
+            key: "wb-rail-home",
+            label: "Home",
+            shortcut: ["G", "H"],
+          }),
+          uiRailItem(h, {
+            href: "#inbox",
+            icon: Inbox,
+            key: "wb-rail-inbox",
+            label: "Inbox",
+            shortcut: ["G", "I"],
+          }),
+          uiRailItem(h, {
+            href: "#agent",
+            icon: MessageSquare,
+            key: "wb-rail-agent",
+            label: "Agent",
+          }),
+          uiRailItem(h, {
+            icon: Search,
+            key: "wb-rail-search",
+            label: "Search or jump to…",
+            onPress: WorkspaceMsg.OpenedCommand(),
+            shortcut: ["⌘", "K"],
+          }),
+        ],
+        label: "Main navigation",
+        switcher: uiRailSwitcher(h, {
+          createLabel: "New workspace",
+          currentName: "Peal Studio",
+          key: "wb-ws-switcher",
+          onClose: () => WorkspaceMsg.ClosedSwitcher(),
+          onOpen: () => WorkspaceMsg.OpenedSwitcher(),
+          onSelectWorkspace: () => WorkspaceMsg.ClosedSwitcher(),
+          open: model.switcherOpen,
+          workspaces: [{ active: true, id: "ws-1", name: "Peal Studio" }],
+        }),
+      }),
+      sidebar: h.div.class("flex min-h-0 flex-1 flex-col pt-4").children(
+        uiContextHeader(h, {
+          actions: uiContextCompose(h, {
+            icon: SquarePen,
+            key: "wb-context-compose",
+            label: "New post",
+            onPress: WorkspaceMsg.OpenedShortcuts(),
+            shortcut: ["C"],
+          }),
+          title: "Home",
+        }),
+        h.nav
+          .attr("aria-label", "Workspace")
+          .class("flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-6.5")
+          .children(
+            uiSidebarSection(h, {
+              children: [
+                uiSidebarItem(h, {
+                  active: true,
+                  badge: 12,
+                  icon: LayoutList,
+                  label: "Posts",
+                  shortcut: ["G", "P"],
+                }),
+                uiSidebarItem(h, { icon: CalendarIcon, label: "Calendar", shortcut: ["G", "C"] }),
+              ],
+              title: "Workspace",
+            }),
             uiCollapsible(h, {
-              children: [uiSidebarItem(h, { label: "Calendar", shortcut: ["G", "C"] })],
+              children: [uiSidebarItem(h, { label: "Drafts", shortcut: ["G", "D"] })],
               count: 1,
               key: "wb-views-collapsible",
               onToggle: (open) => WorkspaceMsg.ToggledSection({ open }),
               open: model.sectionOpen,
               title: "Views",
             }),
-        ),
-        uiAccountMenu(h, {
-          collapsed: model.collapsed,
-          items: [
-            { label: "Keyboard shortcuts", shortcut: "?", value: "shortcuts" },
-            { label: "Sign out", value: "signout" },
-          ],
-          key: "wb-account-menu",
-          name: "Alex Mercer",
-          onClose: () => WorkspaceMsg.ClosedAccountMenu(),
-          onOpen: () => WorkspaceMsg.OpenedAccountMenu(),
-          onSelect: () => WorkspaceMsg.ClosedAccountMenu(),
-          open: model.accountOpen,
-          subtitle: "Owner",
-          unreadBadge: 3,
-        }),
+          ),
       ),
-      sidebarBottom: [
-        uiButton(h, {
-          ariaLabel: "Keyboard shortcuts",
-          onPress: WorkspaceMsg.OpenedShortcuts(),
-          size: "icon-xs",
-          variant: "ghost",
-        }).children("?"),
-        !model.collapsed &&
-          uiThemeToggle(h, {
-            compact: true,
-            onChange: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
-            preference: model.theme,
-          }),
-      ],
       title: "Posts",
     });
   },
@@ -3017,9 +3066,9 @@ export const WorkspaceWorkbenchCases = Case.make(WorkspaceWorkbench, {
     layer: WorkbenchServicesLayer,
     props: {},
   },
-  // At 880px wide and narrower the sidebar hides and the header's menu
-  // button opens it as this drawer; wider than 880px the drawer's content
-  // is the rail beside the inset panel.
+  // At 880px wide and narrower the contextual sidebar hides and the header's
+  // menu button opens it as this drawer; wider than 880px the drawer's
+  // content is the contextual sidebar beside the rail and the inset panel.
   drawerOpen: {
     layer: WorkbenchServicesLayer,
     messages: [WorkspaceMsg.OpenedMobile()],
@@ -3053,14 +3102,7 @@ const SidebarMsg = UiSchema.TaggedEnum({
   ToggledViews: { open: Schema.Boolean },
 });
 
-const SidebarStateSchema = Schema.Literals([
-  "all",
-  "rest",
-  "current",
-  "hover",
-  "iconRail",
-  "longFrenchLabels",
-]);
+const SidebarStateSchema = Schema.Literals(["all", "rest", "current", "hover", "longFrenchLabels"]);
 
 type SidebarState = typeof SidebarStateSchema.Type;
 
@@ -3068,9 +3110,7 @@ type SidebarState = typeof SidebarStateSchema.Type;
  * The sidebar's rows and sections, one `244px` column per state, on the
  * canvas the rail sits on: at rest, with a current row, with a row under the
  * pointer (drawn `highlighted`, the hover fill and text without a pointer),
- * collapsed to the `52px` icon rail (`uiSidebarSection`'s `collapsed`: the
- * headings hide, each row is its icon with a tooltip), and with long French
- * labels, which truncate. The shell's own switch at
+ * and with long French labels, which truncate. The shell's own switch at
  * `880px` is the workspace workbench's: view it at `881px` and `880px` wide.
  */
 export const SidebarWorkbench = Html.component({
@@ -3088,7 +3128,6 @@ export const SidebarWorkbench = Html.component({
 
     const column = (state: Exclude<SidebarState, "all">, title: string) => {
       const french = state === "longFrenchLabels";
-      const rail = state === "iconRail";
       const rows = [
         {
           icon: Activity,
@@ -3109,18 +3148,17 @@ export const SidebarWorkbench = Html.component({
 
       return h.div
         .key(state)
-        .class(rail ? "flex w-13 shrink-0 flex-col gap-2" : "flex w-61 shrink-0 flex-col gap-2")
+        .class("flex w-61 shrink-0 flex-col gap-2")
         .children(
           h.p.class("px-3 text-ui-xs text-ink-tertiary").children(title),
           h.nav
             .attrs({ "aria-label": title, "data-slot": "workbench-sidebar" })
-            .class(rail ? "flex flex-col bg-canvas px-2 py-2" : "flex flex-col bg-canvas px-3 py-2")
+            .class("flex flex-col bg-canvas px-3 py-2")
             .children(
               uiSidebarSection(h, {
                 children: rows.map((row, index) =>
                   uiSidebarItem(h, {
                     active: state !== "rest" && index === 1,
-                    collapsed: rail,
                     highlighted: state === "hover" && index === 2,
                     href: `#${state}-${String(index)}`,
                     icon: row.icon,
@@ -3128,25 +3166,23 @@ export const SidebarWorkbench = Html.component({
                     shortcut: row.shortcut,
                   }),
                 ),
-                collapsed: rail,
                 title: french ? "Espace de travail partagé avec l’équipe" : "Workspace",
               }),
-              !rail &&
-                uiCollapsible(h, {
-                  children: [
-                    uiSidebarItem(h, {
-                      href: `#${state}-calendar`,
-                      icon: CalendarIcon,
-                      label: french ? "Calendrier éditorial du trimestre" : "Calendar",
-                      shortcut: ["G", "C"],
-                    }),
-                  ],
-                  className: "mt-2",
-                  key: `wb-sidebar-views-${state}`,
-                  onToggle: (open) => SidebarMsg.ToggledViews({ open }),
-                  open: model.viewsOpen,
-                  title: french ? "Vues enregistrées" : "Views",
-                }),
+              uiCollapsible(h, {
+                children: [
+                  uiSidebarItem(h, {
+                    href: `#${state}-calendar`,
+                    icon: CalendarIcon,
+                    label: french ? "Calendrier éditorial du trimestre" : "Calendar",
+                    shortcut: ["G", "C"],
+                  }),
+                ],
+                className: "mt-2",
+                key: `wb-sidebar-views-${state}`,
+                onToggle: (open) => SidebarMsg.ToggledViews({ open }),
+                open: model.viewsOpen,
+                title: french ? "Vues enregistrées" : "Views",
+              }),
             ),
         );
     };
@@ -3155,7 +3191,6 @@ export const SidebarWorkbench = Html.component({
       ["rest", "Rest"],
       ["current", "Current"],
       ["hover", "Hover"],
-      ["iconRail", "Icon rail"],
       ["longFrenchLabels", "Long French labels"],
     ];
 
@@ -3174,9 +3209,303 @@ export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
   current: { props: { state: "current" as const } },
   default: { props: {} },
   hover: { props: { state: "hover" as const } },
-  iconRail: { props: { state: "iconRail" as const } },
   longFrenchLabels: { props: { state: "longFrenchLabels" as const } },
   rest: { props: { state: "rest" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 5a. Rail, contextual sidebar and bottom tab bar (DESIGN.md, Rail)
+// ---------------------------------------------------------------------------
+
+const RailWorkbenchMsg = UiSchema.TaggedEnum({
+  ChangedTheme: { preference: Schema.Literals(["system", "light", "dark"]) },
+  ClosedAccount: {},
+  ClosedDrawer: {},
+  ClosedMore: {},
+  ClosedSwitcher: {},
+  Ignored: {},
+  OpenedAccount: {},
+  OpenedDrawer: {},
+  OpenedMore: {},
+  OpenedSwitcher: {},
+  ToggledSidebar: {},
+});
+
+const RailStateSchema = Schema.Literals([
+  "home",
+  "inbox",
+  "agent",
+  "settings",
+  "api",
+  "staff",
+  "viewer",
+  "french",
+  "collapsed",
+]);
+
+type RailState = typeof RailStateSchema.Type;
+
+const railPaths: Readonly<Record<RailState, string>> = {
+  agent: "/agent",
+  api: "/settings/api-keys",
+  collapsed: "/posts",
+  french: "/posts",
+  home: "",
+  inbox: "/inbox",
+  settings: "/settings/tags",
+  staff: "/posts",
+  viewer: "",
+};
+
+/**
+ * The workspace frame with its rail and contextual sidebar (`workspaceFrame`),
+ * for an owner of a synthetic workspace: on Home, the inbox, the agent (whose
+ * contexts show Home's for now), a settings page (the settings sidebar),
+ * PealAPI, as staff (the staff console in the account menu), as a viewer (no
+ * New post, no agent), in French, and with the contextual sidebar hidden.
+ * `open` opens the account menu, the workspace switcher or, below `640px`,
+ * the More sheet. View it at `1440px`, `880px` (the drawer) and `390px` (the
+ * bottom tab bar).
+ */
+export const RailWorkbench = Html.component({
+  message: RailWorkbenchMsg,
+  model: Schema.Struct({
+    accountOpen: Schema.Boolean,
+    collapsed: Schema.Boolean,
+    mobileOpen: Schema.Boolean,
+    moreOpen: Schema.Boolean,
+    switcherOpen: Schema.Boolean,
+    theme: Schema.Literals(["system", "light", "dark"]),
+  }),
+  name: "RailWorkbench",
+  props: Schema.Struct({
+    state: Schema.optionalKey(RailStateSchema),
+    open: Schema.optionalKey(Schema.Literals(["account", "more", "switcher"])),
+  }),
+}).make({
+  init: ($) => ({
+    accountOpen: $.props.open === "account",
+    collapsed: $.props.state === "collapsed",
+    mobileOpen: false,
+    moreOpen: $.props.open === "more",
+    switcherOpen: $.props.open === "switcher",
+    theme: "system" as const,
+  }),
+  update: {
+    ChangedTheme: ($, { preference }) => $.evolve({ accountOpen: false, theme: preference }),
+    ClosedAccount: ($) => $.evolve({ accountOpen: false }),
+    ClosedDrawer: ($) => $.evolve({ mobileOpen: false }),
+    ClosedMore: ($) => $.evolve({ moreOpen: false }),
+    ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
+    Ignored: ($) => $.evolve({ accountOpen: false, moreOpen: false, switcherOpen: false }),
+    OpenedAccount: ($) => $.evolve({ accountOpen: true, switcherOpen: false }),
+    OpenedDrawer: ($) => $.evolve({ mobileOpen: true }),
+    OpenedMore: ($) => $.evolve({ moreOpen: true }),
+    OpenedSwitcher: ($) => $.evolve({ accountOpen: false, switcherOpen: true }),
+    ToggledSidebar: ($) => $.evolve({ collapsed: (collapsed) => !collapsed }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "home";
+    const locale = state === "french" ? "fr" : "en";
+    const tr = createTranslator(locale);
+    const workspaceId = "northwind-studio";
+    const permissions =
+      state === "viewer"
+        ? permissionsOf("viewer")
+        : [...permissionsOf("owner"), "assistant:use", "media:upload"];
+
+    return workspaceFrame(
+      h,
+      {
+        accountMenuOpen: model.accountOpen,
+        locale,
+        mobileMenuOpen: model.mobileOpen,
+        moreOpen: model.moreOpen,
+        onChangeTheme: (preference) => RailWorkbenchMsg.ChangedTheme({ preference }),
+        onCloseAccountMenu: () => RailWorkbenchMsg.ClosedAccount(),
+        onCloseMobileMenu: RailWorkbenchMsg.ClosedDrawer(),
+        onCloseMore: RailWorkbenchMsg.ClosedMore(),
+        onCloseSwitcher: () => RailWorkbenchMsg.ClosedSwitcher(),
+        onCreateWorkspace: RailWorkbenchMsg.Ignored(),
+        ...(state === "viewer" ? {} : { onNewPost: RailWorkbenchMsg.Ignored() }),
+        onOpenAccountMenu: () => RailWorkbenchMsg.OpenedAccount(),
+        onOpenCommandMenu: RailWorkbenchMsg.Ignored(),
+        onOpenHelp: RailWorkbenchMsg.Ignored(),
+        onOpenMobileMenu: RailWorkbenchMsg.OpenedDrawer(),
+        onOpenMore: RailWorkbenchMsg.OpenedMore(),
+        onOpenShortcuts: RailWorkbenchMsg.Ignored(),
+        onOpenSwitcher: () => RailWorkbenchMsg.OpenedSwitcher(),
+        onSelectAccountAction: (action) =>
+          action === "action:sidebar"
+            ? RailWorkbenchMsg.ToggledSidebar()
+            : RailWorkbenchMsg.Ignored(),
+        onSelectWorkspace: () => RailWorkbenchMsg.Ignored(),
+        onToggleSidebar: RailWorkbenchMsg.ToggledSidebar(),
+        pathname: `/${workspaceId}${railPaths[state]}`,
+        permissions,
+        sidebarCollapsed: model.collapsed,
+        switcherOpen: model.switcherOpen,
+        theme: model.theme,
+        tr,
+        unreadNotifications: 3,
+        user: {
+          activeWorkspaceId: workspaceId,
+          email: "alex.martin@example.com",
+          emailVerified: true,
+          id: "user-alex",
+          impersonatedBy: null,
+          language: locale,
+          name: "Alex Martin",
+          role: state === "staff" ? "admin" : null,
+          twoFactorEnabled: true,
+        },
+        workspaceId,
+        workspaceName: "Northwind Studio",
+        workspaces: [
+          { active: true, id: workspaceId, name: "Northwind Studio" },
+          { active: false, id: "harbor-bakery", name: "Harbor Bakery" },
+        ],
+      },
+      h.div
+        .attr("data-slot", "workbench-rail-page")
+        .class("p-6 text-ui text-ink-muted")
+        .children(tr.t("WorkspaceShell.label")),
+    );
+  },
+});
+
+export const RailWorkbenchCases = Case.make(RailWorkbench, {
+  accountOpen: { props: { open: "account" as const } },
+  agent: { props: { state: "agent" as const } },
+  api: { props: { state: "api" as const } },
+  collapsed: { props: { state: "collapsed" as const } },
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  inbox: { props: { state: "inbox" as const } },
+  moreOpen: { props: { open: "more" as const } },
+  settings: { props: { state: "settings" as const } },
+  staffAccountOpen: { props: { open: "account" as const, state: "staff" as const } },
+  switcherOpen: { props: { open: "switcher" as const } },
+  viewer: { props: { state: "viewer" as const } },
+});
+
+const BottomBarStateSchema = Schema.Literals(["all", "home", "inbox", "agent", "more", "viewer"]);
+
+type BottomBarState = typeof BottomBarStateSchema.Type;
+
+/**
+ * The bottom tab bar below `640px` (`uiBottomBar`), drawn in the flow in a
+ * `390px` column per state: Home, Inbox or Agent current, More open, and a
+ * viewer's (no Inbox, no compose button).
+ */
+export const BottomBarWorkbench = Html.component({
+  message: RailWorkbenchMsg,
+  model: Schema.Struct({}),
+  name: "BottomBarWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(BottomBarStateSchema) }),
+}).make({
+  init: () => ({}),
+  update: {
+    ChangedTheme: ($) => $.model,
+    ClosedAccount: ($) => $.model,
+    ClosedDrawer: ($) => $.model,
+    ClosedMore: ($) => $.model,
+    ClosedSwitcher: ($) => $.model,
+    Ignored: ($) => $.model,
+    OpenedAccount: ($) => $.model,
+    OpenedDrawer: ($) => $.model,
+    OpenedMore: ($) => $.model,
+    OpenedSwitcher: ($) => $.model,
+    ToggledSidebar: ($) => $.model,
+  },
+  view: (h) => {
+    const shown = h.props.state ?? "all";
+    const states: readonly Exclude<BottomBarState, "all">[] = [
+      "home",
+      "inbox",
+      "agent",
+      "more",
+      "viewer",
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-bottom-bars")
+      .class("flex min-h-dvh flex-wrap items-start gap-6 bg-canvas p-6 text-foreground")
+      .children(
+        ...states
+          .filter((state) => shown === "all" || shown === state)
+          .map((state) =>
+            h.div
+              .key(state)
+              .class("flex w-97.5 flex-col gap-2 bg-canvas px-3 py-3")
+              .children(
+                h.p.class("text-ui-xs text-ink-tertiary").children(state),
+                uiBottomBar(h, {
+                  ...(state === "viewer"
+                    ? {}
+                    : {
+                        compose: {
+                          icon: SquarePen,
+                          label: "New post",
+                          onPress: RailWorkbenchMsg.Ignored(),
+                        },
+                      }),
+                  inline: true,
+                  items: [
+                    {
+                      current: state === "home",
+                      href: `#${state}-home`,
+                      icon: Activity,
+                      key: "home",
+                      label: "Home",
+                    },
+                    ...(state === "viewer"
+                      ? []
+                      : [
+                          {
+                            current: state === "inbox",
+                            href: `#${state}-inbox`,
+                            icon: Inbox,
+                            key: "inbox",
+                            label: "Inbox",
+                          },
+                        ]),
+                    {
+                      current: state === "agent",
+                      href: `#${state}-agent`,
+                      icon: MessageSquare,
+                      key: "agent",
+                      label: "Agent",
+                    },
+                    {
+                      icon: Search,
+                      key: "search",
+                      label: "Search or jump to…",
+                      onPress: RailWorkbenchMsg.Ignored(),
+                    },
+                    {
+                      expanded: state === "more",
+                      icon: Ellipsis,
+                      key: "more",
+                      label: "More",
+                      onPress: RailWorkbenchMsg.Ignored(),
+                    },
+                  ],
+                  label: `Main navigation (${state})`,
+                }),
+              ),
+          ),
+      );
+  },
+});
+
+export const BottomBarWorkbenchCases = Case.make(BottomBarWorkbench, {
+  agent: { props: { state: "agent" as const } },
+  default: { props: {} },
+  home: { props: { state: "home" as const } },
+  inbox: { props: { state: "inbox" as const } },
+  more: { props: { state: "more" as const } },
+  viewer: { props: { state: "viewer" as const } },
 });
 
 // ---------------------------------------------------------------------------

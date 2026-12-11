@@ -331,24 +331,52 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
           );
           yield* play.expect(drawer).toBeAbsent();
 
-          // Reopen mobile drawer, open account menu, verify Agent is not duplicated and selecting Account closes drawer.
-          yield* play.click(HtmlLocator.role("button", { name: tr.t("WorkspaceShell.openMenu") }));
-          yield* play.expect(drawer).toExist();
-          yield* play.click(
-            Locator.inside(drawer, HtmlLocator.role("button", { name: signedInUser.name })),
-          );
+          // The rail's account menu holds the sidebar's old footer (Settings,
+          // the theme, Sign out) but not the agent, which the rail holds;
+          // choosing Profile closes it.
+          yield* play.click(HtmlLocator.role("button", { name: signedInUser.name }));
           const accountMenu = HtmlLocator.role("menu");
           yield* play.expect(accountMenu).toExist();
           yield* play
             .expect(Locator.inside(accountMenu, Locator.text(tr.t("WorkspaceShell.pages.agent"))))
             .toBeAbsent();
+          yield* play
+            .expect(
+              Locator.inside(
+                accountMenu,
+                HtmlLocator.role("menuitem", {
+                  name: new RegExp(`^${tr.t("WorkspaceShell.sections.settings")}`, "u"),
+                }),
+              ),
+            )
+            .toExist();
+          yield* play
+            .expect(
+              Locator.inside(
+                accountMenu,
+                HtmlLocator.role("menuitemradio", { name: tr.t("CommandMenu.theme.dark") }),
+              ),
+            )
+            .toExist();
+          yield* play
+            .expect(
+              Locator.inside(
+                accountMenu,
+                HtmlLocator.role("menuitem", { name: tr.t("UserMenu.signOut") }),
+              ),
+            )
+            .toExist();
           yield* play.click(
             Locator.inside(
               accountMenu,
               HtmlLocator.role("menuitem", { name: tr.t("WorkspaceShell.pages.account") }),
             ),
           );
-          yield* play.expect(drawer).toBeAbsent();
+          yield* play.expect(accountMenu).toBeAbsent();
+
+          // The rail's Help opens the command menu on its Help page, as ? does.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("WorkspaceShell.help") }));
+          yield* play.expect(Locator.text(tr.t("CommandMenu.help.status"))).toExist();
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

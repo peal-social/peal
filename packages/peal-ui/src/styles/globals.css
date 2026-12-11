@@ -1018,8 +1018,10 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="dialog-close"],
   [data-slot="drawer-close"],
   [data-slot="toast-close"],
-  [data-slot="sidebar-search-trigger"],
-  [data-slot="sidebar-create-trigger"],
+  [data-slot="rail-item"],
+  [data-slot="rail-switcher"] [data-slot="dropdown-menu-trigger"],
+  [data-slot="rail-account"] [data-slot="dropdown-menu-trigger"],
+  [data-slot="context-compose"],
   [data-slot="tooltip-trigger"],
   [data-slot="icon-popover-trigger"],
   [data-slot="icon-menu-trigger"],
@@ -1074,9 +1076,17 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     --selection-bar-clearance: 88px;
   }
 
+  /* The rail's 44px controls centre in its 48px (DESIGN.md, Rail). */
+  [data-slot="app-rail"] {
+    padding-left: 0;
+  }
+
+  [data-slot="app-rail"] > div {
+    align-items: center;
+  }
+
   [data-slot="tabs-list"],
-  [data-slot="sidebar-header"],
-  [data-slot="workspace-rail-bottom"],
+  [data-slot="context-header"],
   [data-slot="workspace-bottom-tray"] {
     height: auto;
     min-height: 2.75rem;

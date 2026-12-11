@@ -103,6 +103,15 @@ export const crumbHrefOf = (workspace: string, crumb: Crumb, site: string | null
 export type Group = "build" | "engage" | "partners" | "studio";
 
 /**
+ * What the contextual sidebar beside the rail shows (DESIGN.md, Rail):
+ * the workspace's pages (Home), the inbox, the agent, or Settings.
+ */
+export type Context = "agent" | "home" | "inbox" | "settings";
+
+// The pages the rail opens itself, which the Home context leaves out.
+const railPages: ReadonlySet<Page> = new Set<Page>(["agent", "inbox"]);
+
+/**
  * The groups of a section's pages, as Settings sorts its own by concern:
  * the person's own pages first, then the workspace's publishing tools and
  * automations, then what administers it.
@@ -441,6 +450,17 @@ export interface Navigation {
   };
   /** Whether the page is a split view, its list beside the item open. */
   readonly split: boolean;
+  /** The context the rail marks current and the contextual sidebar shows. */
+  readonly context: Context;
+  /**
+   * Where the rail's items lead: Home to the mode's first page, Inbox and
+   * Agent to theirs, or null for a member who may not open them.
+   */
+  readonly rail: {
+    readonly home: string;
+    readonly inbox: string | null;
+    readonly agent: string | null;
+  };
   /** The website's channel whose blog is open, under Blogs. */
   readonly site: string | null;
 }
@@ -645,7 +665,9 @@ export const navigationOf = ({
   const groups = layout[mode]
     .map(({ group, pages: listed }) => ({
       group,
-      links: listed.filter(allowed).map((page) => linkOf(page, page === "posts" ? "posts" : null)),
+      links: listed
+        .filter((page) => allowed(page) && !railPages.has(page))
+        .map((page) => linkOf(page, page === "posts" ? "posts" : null)),
     }))
     .filter(({ links }) => links.length > 0);
 
@@ -667,6 +689,15 @@ export const navigationOf = ({
     return page === undefined ? null : hrefOf(workspace, page);
   };
 
+  const modes = { api: firstOf("api"), studio: firstOf("studio") };
+
+  const context: Context =
+    current === "inbox" || current === "agent"
+      ? current
+      : section === "settings"
+        ? "settings"
+        : "home";
+
   return {
     breadcrumb: {
       page: detail ?? current,
@@ -675,11 +706,17 @@ export const navigationOf = ({
     current,
     groups,
     mode,
-    modes: { api: firstOf("api"), studio: firstOf("studio") },
+    context,
+    modes,
     section,
     sectionGroups,
     sectionLinks,
     settings: linkOf("general", "settings"),
+    rail: {
+      agent: allowed("agent") ? hrefOf(workspace, "agent") : null,
+      home: modes[mode] ?? hrefOf(workspace, "home"),
+      inbox: allowed("inbox") ? hrefOf(workspace, "inbox") : null,
+    },
     site: path === null ? null : (blogAt(path)?.site ?? null),
     split: current !== null && pages[current].split === true,
   };

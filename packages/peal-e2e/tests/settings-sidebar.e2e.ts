@@ -74,9 +74,11 @@ describe("the settings sidebar", { serial: true }, () => {
 
     const box = Schema.decodeUnknownSync(BoxSchema)(
       await browser.evaluate(`(() => {
-        const rail = document.querySelector('[data-slot="workspace-rail"]');
-        // The frame under any banner (a notice can sit above it).
+        const rail = document.querySelector('[data-slot="context-sidebar"]');
+        // The frame under any banner (a notice can sit above it), and the
+        // contextual sidebar's start, right of the icon rail.
         const frame = rail.parentElement.getBoundingClientRect();
+        const start = rail.getBoundingClientRect().left;
         const back = rail.querySelector('[data-slot="settings-back"]').getBoundingClientRect();
         const search = rail.querySelector('input[type="search"]').getBoundingClientRect();
         const items = [...rail.querySelectorAll('[data-slot="settings-sidebar-list"] [data-slot="sidebar-item"]')];
@@ -84,11 +86,11 @@ describe("the settings sidebar", { serial: true }, () => {
         const icon = items[0].querySelector("svg").getBoundingClientRect();
         return {
           backHeight: back.height,
-          backLeft: back.left - frame.left,
+          backLeft: back.left - start,
           backTop: back.top - frame.top,
           iconLeft: icon.left - rows[0].left,
           rowHeight: rows[0].height,
-          rowLeft: rows[0].left - frame.left,
+          rowLeft: rows[0].left - start,
           rowPitch: rows[1].top - rows[0].top,
           rowWidth: rows[0].width,
           searchHeight: search.height,
@@ -124,7 +126,7 @@ describe("the settings sidebar", { serial: true }, () => {
     // The live region says a fixed line, without the query.
     await expect(
       browser.locator(
-        '[data-slot="workspace-rail"] [data-slot="settings-sidebar-status"]'
+        '[data-slot="context-sidebar"] [data-slot="settings-sidebar-status"]'
       )
     ).toHaveText("No settings match.");
 

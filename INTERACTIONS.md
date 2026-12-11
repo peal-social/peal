@@ -24,7 +24,7 @@ Global bindings are built in `packages/peal-web/src/shell/workspace-commands.ts`
 - `mod+k`: Open/toggle Command Palette (`uiCommand` over `Dialog` + inline `Combobox`, active even while a modal or input is focused)
 - `?`: Open the Command Palette on its Help page (Keyboard shortcuts, Docs, Contact support when the support chat is offered, What's new, Status page)
 - `mod+/` (or `mod+shift+/` where `/` is typed with Shift): Open/toggle the Keyboard Shortcuts sheet (`uiShortcutSheet`); while the sheet is open the binding also runs from inside it, its search field included, so the same keys close it
-- `mod+\` or `[`: Wider than `880px`, toggle the sidebar rail collapsed (`244px` ↔ `52px`); at `880px` and narrower, where the sidebar is a drawer, open or close the drawer instead, leaving the collapse state as it was. `WorkspaceArea` reads the width (`matchMedia`) when the key is pressed, never to draw. An open drawer closes by itself when the window grows wider than `880px`: while it is open `WorkspaceArea` subscribes to the media query's `change` events (no document `keydown` listener) and moves focus to the page heading, since the menu button that opened it is hidden then. Escape closes the drawer and gives focus back to the menu button
+- `mod+\` or `[`: Wider than `880px`, hide or show the contextual sidebar (the rail stays; its ⋯ menu's Collapse sidebar does the same); at `880px` and narrower, where the contextual sidebar is a drawer, open or close the drawer instead, leaving the hidden state as it was. `WorkspaceArea` reads the width (`matchMedia`) when the key is pressed, never to draw. An open drawer closes by itself when the window grows wider than `880px`: while it is open `WorkspaceArea` subscribes to the media query's `change` events (no document `keydown` listener) and moves focus to the page heading, since the menu button that opened it is hidden then. Escape closes the drawer and gives focus back to the menu button
 - `mod+j`: Toggle slide-over Agent panel (when permitted)
 - `c`: Create new post (when permitted)
 
@@ -60,6 +60,14 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - A draft's "Not scheduled" property ("Scheduled for: Not scheduled") opens the date and time field, with the time zone it is read in under it; Schedule sends that wall clock and zone, and a retry sends the same ones. Once scheduled, focus moves to the post's time row.
 - `mod+Enter` in the comment composer (`aria-keyshortcuts`) sends the comment (`uiCommentComposer`, an element `keydown` handler, so it never reaches the document's listeners); Enter alone is a new line, and Enter that ends an IME composition only confirms the text.
 
+### Rail and Bottom Tab Bar (`workspaceFrame`)
+
+- The rail ("Main navigation") is plain Tab order, top to bottom: the workspace switcher, Home, Inbox, Agent, Search, Help, the account. No arrow keys move between its items (no roving focus), so each is one Tab stop, as the sidebar's rows are. Every item has a tooltip with its keys, shown at once on keyboard focus.
+- Home, Inbox and Agent are links (Enter); the context open is `aria-current="page"`. `G` then `H` and `G` then `I` reach Home and Inbox from anywhere; the agent's panel keeps `mod+j`.
+- Search opens the command palette, as `mod+k` does; Help opens it on its Help page, as `?` does. Closing it gives focus back to the item.
+- The workspace switcher and the account are dropdown menus at the rail's end side (see "Focus when an overlay opens"): Enter, Space or ArrowDown opens one on its first row; the account menu's theme rows are radio rows. Choosing a row closes the menu; Escape closes it and focus goes back to its trigger.
+- Below `640px` the bottom tab bar is the rail: its items in Tab order, then the compose button. More (`aria-expanded`) opens a bottom drawer with the workspaces, the account menu's rows, Help and the theme switch; Escape or a swipe down closes it and focus goes back to More, and choosing a row closes it.
+
 ### Settings Sidebar (`SettingsSidebar`, every settings page)
 
 - Its search field is a plain field in the Tab order, after "Back to app"; no key focuses it (the workspace sidebar binds none either). Typing filters the settings pages by their label, in the page.
@@ -93,7 +101,7 @@ The command palette and the shortcut sheet sit in the same modal layer: opening 
 
 When `Escape` closes an overlay (popover, menu, context menu, dialog, drawer, command palette, shortcut sheet), it closes only the topmost one and focus goes back to the element that opened it: the trigger, or for a context menu the element that had focus before it opened.
 
-A trigger (a `uiButton`, the view bar's Filter and Display icon buttons, the sidebar's workspace switcher and account menu, a `uiSelect`) keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over `150ms` on plain `ease` when the overlay closes (`motionMs.controlFade`, `motionEasing.ease`).
+A trigger (a `uiButton`, the view bar's Filter and Display icon buttons, the rail's workspace switcher and account, a `uiSelect`) keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over `150ms` on plain `ease` when the overlay closes (`motionMs.controlFade`, `motionEasing.ease`).
 
 Focus when an overlay opens:
 

@@ -10,7 +10,6 @@ const en = createTranslator("en");
 const workspaceId = "synthetic-studio";
 
 const propsAt = (pathname: string) => ({
-  collapsed: false,
   locale: "en" as const,
   pathname,
   pending: false,
