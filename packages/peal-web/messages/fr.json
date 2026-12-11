@@ -1265,6 +1265,7 @@
     "expires": "À reconnecter avant le {date, date, long}",
     "reconnect": "Reconnecter",
     "reconnectAccount": "Reconnecter {handle} sur {platform}",
+    "moreActionsFor": "Plus d’actions pour {channel}",
     "reconnecting": "Ouverture…",
     "disconnect": "Déconnecter",
     "disconnectAccount": "Déconnecter {handle}",
@@ -1437,9 +1438,14 @@
       "viewTitle": "{view, select, attention {Aucun canal à reconnecter} off {Aucun canal désactivé} other {Aucun canal}}",
       "viewText": "{view, select, attention {Un canal apparaît ici quand sa plateforme n’accepte plus l’accès de Peal, par exemple après que le propriétaire du compte a retiré Peal ou changé son mot de passe. Rien n’y part tant qu’il n’est pas reconnecté, et les propriétaires et administrateurs de l’espace de travail sont prévenus.} off {Un canal désactivé garde sa connexion, son historique et son nom, et rien n’y part tant que vous ne le réactivez pas. Il compte toujours dans votre offre.} other {Un canal est un compte sur lequel cet espace de travail publie : un réseau social, une messagerie ou un site web. Connectez-en un en vous connectant sur sa plateforme, et il apparaît ici, prêt pour vos publications.}}",
       "docs": "Documentation",
-      "createChannel": "Créer un canal"
+      "createChannel": "Créer un canal",
+      "column": "{column, select, status {État} added {Ajouté le} other {Canal}}"
     },
     "catalogue": {
+      "title": "Connecter un canal",
+      "description": "Choisissez la plateforme du compte sur lequel cet espace de travail publie.",
+      "features": "Fonctions",
+      "section": "{category, select, social {Réseaux sociaux} chat {Messageries} other {Sites web}}",
       "search": "Rechercher une plateforme",
       "searchPlaceholder": "Rechercher une plateforme…",
       "types": "Types",
@@ -1447,7 +1453,8 @@
       "connected": "{count, plural, one {# connecté} other {# connectés}}",
       "connect": "Connecter {platform}",
       "noMatchTitle": "Aucune plateforme ne correspond",
-      "noMatchHint": "Essayez un autre nom, ou effacez les filtres.",
+      "noMatchHint": "Essayez un autre nom.",
+      "clearSearch": "Effacer la recherche",
       "unknown": "Ce serveur ne connecte pas cette plateforme."
     }
   },
@@ -2358,7 +2365,9 @@
       "requestChangesLabel": "Demander des modifications sur « {post} »",
       "approvalChanged": "Cette publication a changé depuis le chargement de la liste. Rien n’a été décidé : ouvrez-la pour la relire.",
       "layoutCalendar": "Calendrier",
-      "layoutList": "Liste"
+      "layoutList": "Liste",
+      "unscheduledEmpty": "Classée par heure, la liste ne montre que les publications qui en ont une.",
+      "orderByCreation": "Classer par création"
     },
     "Import": {
       "title": "Importer des publications",
@@ -3673,7 +3682,13 @@
     "openMenu": "Ouvrir le menu",
     "docs": "Documentation",
     "support": "Assistance",
-    "back": "Quitter {section}",
+    "back": "Retour à l’application",
+    "settingsSearch": {
+      "label": "Rechercher dans les paramètres",
+      "placeholder": "Rechercher…",
+      "empty": "Aucun paramètre ne correspond à « {query} ».",
+      "none": "Aucun paramètre ne correspond."
+    },
     "modes": {
       "label": "Mode",
       "studio": "PealCreative",
@@ -3749,7 +3764,7 @@
       "account": "Profil",
       "notifications": "Notifications",
       "notificationSettings": "Notifications par e-mail",
-      "newChannel": "Nouveau canal",
+      "newChannel": "Connecter un canal",
       "channelPlatform": "Plateforme",
       "agentSettings": "Agent",
       "newSkill": "Nouvelle compétence",
@@ -3952,7 +3967,7 @@
     "connect": "{count, plural, =0 {Connecter} one {Connecter # plateforme} other {Connecter # plateformes}}",
     "leaving": "Ouverture…",
     "notNow": "Passer pour l’instant",
-    "otherWays": "Les sites web et les messageries se connectent depuis <link>Nouveau canal</link>.",
+    "otherWays": "Les sites web et les messageries se connectent depuis <link>Connecter un canal</link>.",
     "cost": {
       "free": "Vos {free, number} premiers comptes sont gratuits.",
       "needsPayment": "Vos {free, number} premiers comptes sont gratuits. Au-delà, Peal demande un moyen de paiement.",
@@ -4871,7 +4886,6 @@
     "loadFailed": "Le montage n’a pas pu se charger. Actualisez la page pour réessayer.",
     "engineFailed": "Le montage n’a pas pu démarrer. Actualisez la page pour réessayer, ou choisissez Recommencer pour une nouvelle vidéo : la dernière sera oubliée.",
     "addFiles": "Ajouter des fichiers",
-    "addFilesTitle": "Ajouter des fichiers de votre médiathèque",
     "addFilesDescription": "Les images et les vidéos vont sur une nouvelle piste en haut, les sons sur une nouvelle piste en bas.",
     "addFilesConfirm": "Ajouter ces fichiers",
     "addText": "Ajouter du texte",
@@ -4887,7 +4901,25 @@
       "description": "Le montage rend les vidéos par le compte Shotstack de votre espace de travail. Connectez-le dans les réglages de l’assistant et choisissez-le pour les vidéos de diapositives.",
       "askAnOwner": "Le montage rend les vidéos par le compte Shotstack de votre espace de travail. Demandez à un propriétaire ou à un administrateur de le connecter dans les réglages de l’assistant.",
       "action": "Ouvrir les réglages de l’assistant"
-    }
+    },
+    "format": "Format",
+    "formatName": "{aspect, select, portrait {9:16 · Portrait} square {1:1 · Carré} other {16:9 · Paysage}}",
+    "tools": "Outils",
+    "rectangle": "Rectangle",
+    "circle": "Cercle",
+    "captions": "Sous-titres",
+    "generate": "Générer",
+    "add": "Ajouter",
+    "aiKindLabel": "Que générer",
+    "aiKind": "{kind, select, aiImage {Image} aiVoice {Voix off} other {Vidéo}}",
+    "aiTag": "IA",
+    "clips": "Éléments",
+    "removeClip": "Retirer « {name} »",
+    "addFile": "Ajouter « {name} »",
+    "addFromLibrary": "Ajouter depuis la médiathèque",
+    "openMedia": "Aller dans Médias",
+    "nothingChosen": "Rien de choisi pour l’instant",
+    "prompt": "Consigne"
   },
   "Tags": {
     "description": "Les étiquettes classent les publications de l’espace de travail : par campagne, par sujet, par client. Une étiquette a un nom et une couleur, s’affiche sur la publication dans les brouillons et sur le calendrier, et filtre le calendrier.",

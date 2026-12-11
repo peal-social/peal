@@ -1,7 +1,7 @@
 import { DateTime, Effect, Layer, Redacted, Schema } from "effect";
-import { Command, Query, UiSchema } from "effect/ui";
+import { Command, Query, Router, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
 import {
@@ -22,12 +22,15 @@ import {
   Link2,
   LoaderCircle,
   MessageSquare,
+  Music,
+  PenSquare,
   Plus,
   RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Upload,
 } from "lucide";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
@@ -95,6 +98,7 @@ import {
   uiField,
   uiFieldset,
   uiFileDrop,
+  uiFileDropArea,
   uiFileInput,
   uiForm,
   uiInput,
@@ -141,6 +145,16 @@ import {
 import { uiToggle, uiToggleGroup } from "peal-ui/effect/primitives/toggle";
 import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { withToasts } from "peal-ui/effect/toast";
+import {
+  uiAgentComposer,
+  uiAgentNewChat,
+  uiAgentPersonMessage,
+  uiAgentReply,
+  uiAgentSuggestion,
+  uiAgentSuggestions,
+  uiAgentThread,
+  uiAgentWidgetCard,
+} from "peal-ui/effect/workspace/agent-page";
 import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
   propertyButtonClass,
@@ -154,6 +168,7 @@ import {
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiAccountMenu,
+  uiSettingsSidebar,
   uiSidebarItem,
   uiSidebarSection,
   uiWorkspaceSwitcher,
@@ -162,6 +177,17 @@ import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pan
 import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import { agentSuggestionsOf } from "#agent/suggestions.ts";
+import type { AgentSuggestion } from "#agent/suggestions.ts";
+import {
+  activityView,
+  analyticsWidgetCard,
+  widgetBreakdown,
+  widgetEmpty,
+  widgetMetric,
+} from "#analytics/widget-view.ts";
+import type { Figures } from "#analytics/widgets.ts";
+import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
 import {
   AuthAcceptInvitationCommand,
@@ -173,11 +199,20 @@ import {
   AuthVerifyTotpCommand,
   TakeSignedOutNoticeCommand,
 } from "#auth/commands.ts";
+import type { Channel } from "#channels/accounts.ts";
+import { channelListView, channelRowView } from "#channels/channel-row.ts";
+import { CatalogSearchInput, catalogView } from "#channels/connect-view.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ForgotPasswordPage, InvitationPage, LoginPage, SignupPage } from "#pages/auth.ts";
+import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
 import { DevicePage } from "#pages/public.ts";
+import { AppRoute } from "#routes.ts";
+import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
+import { studioEditorView } from "#studio/editor-view.ts";
+import type { StudioEditorClip, StudioLibraryFile } from "#studio/editor-view.ts";
+import { permissionsOf } from "#workspaces/permissions.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -433,6 +468,25 @@ export const PrimitivesWorkbench = Html.component({
               preference: model.theme,
             }),
           ),
+          // Loading placeholders: invisible for 300ms, then fading in, so the
+          // case shows them only once the page has been open that long; the
+          // darkTheme and lightTheme cases show them in each theme.
+          h.section
+            .attr("data-slot", "workbench-skeletons")
+            .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
+            .children(
+              h.h2.class("text-ui font-medium text-ink-muted").children("Loading placeholders"),
+              h.div
+                .class("flex items-center gap-3")
+                .children(uiSkeleton(h, "size-5.5 rounded-sm"), uiSkeleton(h, "h-6 w-48")),
+              h.div
+                .class("flex flex-col gap-2")
+                .children(
+                  uiSkeleton(h, "h-3 w-2/3"),
+                  uiSkeleton(h, "h-3 w-1/2"),
+                  uiSkeleton(h, "h-9 w-full"),
+                ),
+            ),
           h.section
             .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
             .children(
@@ -930,6 +984,16 @@ export const PrimitivesWorkbenchCases = Case.make(PrimitivesWorkbench, {
     layer: WorkbenchServicesLayer,
     props: {},
   },
+  darkTheme: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.ChangedTheme({ preference: "dark" })],
+    props: {},
+  },
+  lightTheme: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.ChangedTheme({ preference: "light" })],
+    props: {},
+  },
 });
 
 // ---------------------------------------------------------------------------
@@ -964,7 +1028,9 @@ export const DataDisplayWorkbench = Html.component({
   model: DataDisplayModel,
   name: "DataDisplayWorkbench",
   props: Schema.Struct({
-    section: Schema.optionalKey(Schema.Literals(["all", "emptyState", "settings", "tabsPills"])),
+    section: Schema.optionalKey(
+      Schema.Literals(["all", "emptyPage", "emptyState", "settings", "tabsPills"]),
+    ),
   }),
 }).make({
   init: () => ({
@@ -1388,6 +1454,139 @@ export const DataDisplayWorkbench = Html.component({
         );
     }
 
+    if (mode === "emptyPage") {
+      // The page empty state (DESIGN.md, Empty states: Page) in panels as a
+      // page has them: a view bar, then the block centred in what is left.
+      // With and without an illustration, one and two paragraphs, one and
+      // two actions, a drop target, French, and a phone-width panel.
+      const pagePanel = (
+        key: string,
+        className: string,
+        content: View.Input<typeof DataDisplayMsg.Type>,
+      ) =>
+        h.section
+          .key(key)
+          .class(
+            `hairline flex flex-col overflow-hidden rounded-card bg-card shadow-card ${className}`,
+          )
+          .children(
+            h.div
+              .class("hairline-b flex h-11 shrink-0 items-center px-4 text-ui font-medium")
+              .children(key),
+            content,
+          );
+
+      return h.div
+        .attr("data-slot", "workbench-empty-page")
+        .class("grid min-h-dvh grid-cols-1 gap-4 bg-canvas p-4 text-foreground xl:grid-cols-2")
+        .children(
+          pagePanel(
+            "Ads",
+            "h-150",
+            uiEmptyState(h, {
+              action: [
+                uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "Connect an ad account on Meta",
+                ),
+                uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "Connect an ad account on Google Ads",
+                ),
+              ],
+              description:
+                "The ad accounts connected to this workspace, their campaigns and what they spent. The ad network bills each ad account directly, on its own payment method: Peal never handles the money.",
+              illustration: emptyAdsIllustration(h),
+              note: "This server reads ad accounts only: boosting posts is not turned on.",
+              title: "No ad account is connected yet.",
+              variant: "page",
+            }),
+          ),
+          pagePanel(
+            "Posts",
+            "h-150",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children(
+                icon(h, PenSquare, "size-3.5"),
+                "New post",
+              ),
+              description:
+                "Every post of the workspace shows here, whatever its state: drafts, scheduled, out. Write one with New post, or press C.",
+              illustration: emptyPostsIllustration(h),
+              title: "No posts yet",
+              variant: "page",
+            }),
+          ),
+          pagePanel(
+            "No illustration",
+            "h-100",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("New view"),
+              description: "A block with no illustration starts with its title.",
+              title: "No views yet",
+              variant: "page",
+            }),
+          ),
+          ...(["h-150", "h-180 w-97.5 max-w-full"] as const).map((className) =>
+            pagePanel(
+              className === "h-150" ? "Publicité" : "Publicité (390)",
+              className,
+              uiEmptyState(h, {
+                action: [
+                  uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Meta",
+                  ),
+                  uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Google Ads",
+                  ),
+                ],
+                description:
+                  "Les comptes publicitaires connectés à cet espace de travail, leurs campagnes et ce qu’ils ont dépensé. Le réseau publicitaire facture directement chaque compte publicitaire, sur son propre moyen de paiement\u00a0: Peal ne manipule jamais l’argent.",
+                illustration: emptyAdsIllustration(h),
+                note: "Ce serveur ne fait que lire les comptes publicitaires\u00a0: la mise en avant des publications n’y est pas activée.",
+                title: "Aucun compte publicitaire n’est encore connecté.",
+                variant: "page",
+              }),
+            ),
+          ),
+          pagePanel(
+            "Médias",
+            "h-150",
+            uiFileDropArea(h, {
+              content: (trigger) =>
+                uiEmptyState(h, {
+                  action: trigger,
+                  description:
+                    "Importez des images, des vidéos ou des PDF pour les utiliser dans vos publications.",
+                  illustration: emptyMediaIllustration(h),
+                  note: "Images JPEG, PNG, GIF et WebP jusqu’à 16 Mo, vidéos MP4 et QuickTime jusqu’à 1 Go, audio MP3, M4A et WAV jusqu’à 100 Mo, documents PDF jusqu’à 100 Mo et 300 pages (pour LinkedIn).",
+                  title: "Aucun fichier",
+                  variant: "page",
+                }),
+              icon: Upload,
+              key: "wb-empty-page-drop",
+              label: "Choisir des fichiers à importer",
+              multiple: true,
+              onPick: () => DataDisplayMsg.ClearedSelection(),
+            }),
+          ),
+          pagePanel(
+            "Blogs",
+            "h-150 w-97.5 max-w-full",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("Go to Channels"),
+              description:
+                "Connect a WordPress site, WordPress.com, DEV or Hashnode on the Channels page to write its articles here.",
+              illustration: emptyBlogsIllustration(h),
+              title: "No website connected",
+              variant: "page",
+            }),
+          ),
+        );
+    }
+
     if (mode === "emptyState") {
       return h.div
         .class(
@@ -1699,6 +1898,10 @@ export const DataDisplayWorkbenchCases = Case.make(DataDisplayWorkbench, {
   default: {
     layer: WorkbenchServicesLayer,
     props: { section: "all" },
+  },
+  emptyPage: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "emptyPage" },
   },
   emptyState: {
     layer: WorkbenchServicesLayer,
@@ -3189,6 +3392,90 @@ export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
 });
 
 // ---------------------------------------------------------------------------
+// 5b. Settings sidebar (DESIGN.md, Workspace Geometry: Settings sidebar)
+// ---------------------------------------------------------------------------
+
+const SettingsSidebarWorkbenchMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { query: Schema.String },
+});
+
+const SettingsSidebarStateSchema = Schema.Literals([
+  "full",
+  "filtered",
+  "noMatch",
+  "french",
+  "member",
+]);
+
+/**
+ * The settings sidebar on a `244px` rail of the canvas, with the pages an
+ * owner may open from the Notifications page: all of them; filtered by a
+ * query ("rep", which finds Repeating posts and Comment replies); with a
+ * query that matches nothing; in French; and for a viewer, whose role opens
+ * no billing, direct messages, assistant or agent settings, which stay out
+ * of the sidebar. The search works: typing filters, Escape clears.
+ */
+export const SettingsSidebarWorkbench = Html.component({
+  message: SettingsSidebarWorkbenchMsg,
+  model: Schema.Struct({ query: Schema.String }),
+  name: "SettingsSidebarWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(SettingsSidebarStateSchema) }),
+}).make({
+  init: ($) => ({
+    query:
+      $.props.state === "filtered" ? "rep" : $.props.state === "noMatch" ? "invoices 2019" : "",
+  }),
+  update: {
+    ChangedQuery: ($, { query }) => $.evolve({ query }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "full";
+    const locale = state === "french" ? "fr" : "en";
+    const tr = createTranslator(locale);
+    const workspaceId = "northwind-studio";
+    const groups = settingsSidebarGroupsOf({
+      locale,
+      pathname: `/${workspaceId}/notifications`,
+      permissions: permissionsOf(state === "member" ? "viewer" : "owner"),
+      unreadNotifications: 3,
+      workspaceId,
+    });
+
+    return h.div
+      .attr("data-slot", "workbench-settings-sidebar")
+      .class("flex min-h-dvh bg-canvas text-foreground")
+      .children(
+        h.nav
+          .attr("aria-label", tr.t("WorkspaceShell.sections.settings"))
+          .class("flex w-61 shrink-0 flex-col px-3 pb-2")
+          .children(
+            uiSettingsSidebar(h, {
+              backHref: `#${workspaceId}`,
+              backLabel: tr.t("WorkspaceShell.back"),
+              emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
+              emptyText: tr.t("WorkspaceShell.settingsSearch.empty", {
+                query: model.query.trim(),
+              }),
+              groups,
+              onQueryChange: (query) => SettingsSidebarWorkbenchMsg.ChangedQuery({ query }),
+              query: model.query,
+              searchLabel: tr.t("WorkspaceShell.settingsSearch.label"),
+              searchPlaceholder: tr.t("WorkspaceShell.settingsSearch.placeholder"),
+            }),
+          ),
+      );
+  },
+});
+
+export const SettingsSidebarWorkbenchCases = Case.make(SettingsSidebarWorkbench, {
+  default: { props: {} },
+  filtered: { props: { state: "filtered" as const } },
+  french: { props: { state: "french" as const } },
+  member: { props: { state: "member" as const } },
+  noMatch: { props: { state: "noMatch" as const } },
+});
+
+// ---------------------------------------------------------------------------
 // 6. Data list rows and group headers (DESIGN.md, Data lists)
 // ---------------------------------------------------------------------------
 
@@ -3865,6 +4152,1129 @@ export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
   french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
   newWorkspace: { layer: WorkbenchServicesLayer, props: { state: "newWorkspace" as const } },
   setUp: { layer: WorkbenchServicesLayer, props: { state: "setUp" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 9. Channels list rows (DESIGN.md, Data lists, entity rows)
+// ---------------------------------------------------------------------------
+
+const ChannelsWbMsg = UiSchema.TaggedEnum({
+  Acted: {},
+  ClosedContextMenu: {},
+  ClosedMenu: {},
+  ClosedTooltip: {},
+  OpenedContextMenu: { key: Schema.String },
+  OpenedMenu: { key: Schema.String },
+  OpenedTooltip: { key: Schema.String },
+});
+
+const ChannelsStateSchema = Schema.Literals([
+  "all",
+  "healthy",
+  "hover",
+  "avatar",
+  "attention",
+  "off",
+  "longName",
+  "customLabel",
+  "french",
+  "groups",
+]);
+
+type ChannelsState = typeof ChannelsStateSchema.Type;
+
+// Synthetic channels, on the platforms' sample handles.
+const wbChannel = (id: string, overrides: Partial<Channel>): Channel => ({
+  avatarUrl: null,
+  connectedAt: Date.UTC(2026, 10, 14, 9, 30),
+  displayName: null,
+  handle: "@northwind@social.example",
+  id,
+  label: null,
+  login: null,
+  platform: "mastodon",
+  reconnectNeeded: false,
+  status: "active",
+  ...overrides,
+});
+
+const wbChannels: Readonly<Record<Exclude<ChannelsState, "all" | "groups">, Channel>> = {
+  attention: wbChannel("wb-ch-attention", {
+    displayName: "Northwind Studio",
+    handle: "@northwind.studio",
+    platform: "instagram",
+    reconnectNeeded: true,
+    status: "reconnectNeeded",
+  }),
+  customLabel: wbChannel("wb-ch-label", {
+    displayName: "Northwind",
+    handle: "@northwind",
+    label: "Spring campaign",
+    platform: "x",
+  }),
+  french: wbChannel("wb-ch-french", {
+    displayName: "Boulangerie du Port",
+    handle: "@boulangerie.port",
+    platform: "facebook",
+    status: "pending",
+  }),
+  // A synthetic picture, drawn in place: a blue disc.
+  avatar: wbChannel("wb-ch-avatar", {
+    avatarUrl:
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23415eee'/%3E%3C/svg%3E",
+    displayName: "Northwind Photos",
+    handle: "@northwind.photos",
+    platform: "pinterest",
+  }),
+  healthy: wbChannel("wb-ch-healthy", { displayName: "Northwind on Mastodon" }),
+  hover: wbChannel("wb-ch-hover", {
+    displayName: "Northwind Studio",
+    handle: "northwind-studio",
+    platform: "linkedin",
+  }),
+  longName: wbChannel("wb-ch-long", {
+    displayName:
+      "Northwind Studio — the long-form newsletter of the design team, read across three continents",
+    handle: "@northwind.studio.newsletter.example",
+    platform: "bluesky",
+  }),
+  off: wbChannel("wb-ch-off", {
+    displayName: "Northwind Videos",
+    handle: "@northwindvideos",
+    platform: "youtube",
+    status: "disabled",
+  }),
+};
+
+/**
+ * The Channels list's rows, drawn by the page's own `channelRowView`, one
+ * panel per state, each a `1186px` panel (the panel at a `1440px` window)
+ * with the list's column header: a healthy channel, one under the pointer
+ * (its `⋯` button shown), one to reconnect (its "Reconnect" pill), one
+ * turned off ("Turn on"), a long name that truncates, a custom label (the
+ * handle on the sub-line), one waiting for room in French, and the list
+ * grouped by status.
+ */
+export const ChannelsWorkbench = Html.component({
+  message: ChannelsWbMsg,
+  model: Schema.Struct({
+    contextKey: Schema.NullOr(Schema.String),
+    menuKey: Schema.NullOr(Schema.String),
+    tooltipKey: Schema.NullOr(Schema.String),
+  }),
+  name: "ChannelsWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ChannelsStateSchema) }),
+}).make({
+  init: () => ({ contextKey: null, menuKey: null, tooltipKey: null }),
+  update: {
+    Acted: ($) => $.evolve({ contextKey: null, menuKey: null }),
+    ClosedContextMenu: ($) => $.evolve({ contextKey: null }),
+    ClosedMenu: ($) => $.evolve({ menuKey: null }),
+    ClosedTooltip: ($) => $.evolve({ tooltipKey: null }),
+    OpenedContextMenu: ($, { key }) => $.evolve({ contextKey: key, menuKey: null }),
+    OpenedMenu: ($, { key }) => $.evolve({ contextKey: null, menuKey: key, tooltipKey: null }),
+    OpenedTooltip: ($, { key }) => $.evolve({ tooltipKey: key }),
+  },
+  view: (h, model) => {
+    const shown = h.props.state ?? "all";
+
+    const row = (channel: Channel, locale: "en" | "fr", highlighted = false) =>
+      channelRowView(h, {
+        channel,
+        contextMenuOpen: model.contextKey === channel.id,
+        highlighted,
+        locale,
+        menuOpen: model.menuKey === channel.id,
+        onAction: () => ChannelsWbMsg.Acted(),
+        onContextMenuClose: () => ChannelsWbMsg.ClosedContextMenu(),
+        onContextMenuOpen: () => ChannelsWbMsg.OpenedContextMenu({ key: channel.id }),
+        onMenuClose: () => ChannelsWbMsg.ClosedMenu(),
+        onMenuOpen: () => ChannelsWbMsg.OpenedMenu({ key: channel.id }),
+        onTooltipClose: () => ChannelsWbMsg.ClosedTooltip(),
+        onTooltipOpen: () => ChannelsWbMsg.OpenedTooltip({ key: channel.id }),
+        onTurnOn: () => ChannelsWbMsg.Acted(),
+        tooltipOpen: model.tooltipKey === channel.id,
+        workspaceId: "ws_00000000000000000000000000000001",
+      });
+
+    // The page's own list view: the column header, then the rows flat or
+    // grouped by status. The grouped case shows four channels again under
+    // keys of their own.
+    const list = (state: Exclude<ChannelsState, "all">, title: string) => {
+      const locale = state === "french" ? ("fr" as const) : ("en" as const);
+      const grouped = state === "groups";
+
+      return channelListView(h, {
+        ariaLabel: title,
+        channels:
+          state === "groups"
+            ? [
+                wbChannels.attention,
+                wbChannels.healthy,
+                wbChannels.customLabel,
+                wbChannels.off,
+              ].map((channel) => ({ ...channel, id: `${channel.id}-grouped` }))
+            : [wbChannels[state]],
+        groupBy: grouped ? "status" : "none",
+        locale,
+        row: (channel) => row(channel, locale, state === "hover"),
+      });
+    };
+
+    const panels: readonly (readonly [Exclude<ChannelsState, "all">, string])[] = [
+      ["healthy", "Healthy"],
+      ["hover", "Under the pointer"],
+      ["avatar", "With the account's picture"],
+      ["attention", "Needs reconnecting"],
+      ["off", "Turned off"],
+      ["longName", "Long name"],
+      ["customLabel", "Custom label"],
+      ["french", "Waiting for room, in French"],
+      ["groups", "Grouped by status"],
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-channels")
+      .class("flex min-h-dvh flex-col gap-4 bg-canvas p-6 text-foreground")
+      .children(
+        ...panels
+          .filter(([state]) => shown === "all" || shown === state)
+          .map(([state, title]) =>
+            h.section
+              .key(state)
+              .class("hairline flex w-296.5 max-w-full flex-col gap-1 rounded-card bg-card py-2")
+              .children(
+                h.h2.class("px-4 text-ui-xs text-ink-tertiary").children(title),
+                list(state, title),
+              ),
+          ),
+      );
+  },
+});
+
+export const ChannelsWorkbenchCases = Case.make(ChannelsWorkbench, {
+  attention: { props: { state: "attention" as const } },
+  avatar: { props: { state: "avatar" as const } },
+  customLabel: { props: { state: "customLabel" as const } },
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  groups: { props: { state: "groups" as const } },
+  healthy: { props: { state: "healthy" as const } },
+  hover: { props: { state: "hover" as const } },
+  longName: { props: { state: "longName" as const } },
+  off: { props: { state: "off" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 9. Analytics widgets (DESIGN.md, Analytics widgets)
+// ---------------------------------------------------------------------------
+
+const AnalyticsWbMsg = UiSchema.TaggedEnum({
+  ChangedMode: { mode: Schema.Literals(["chart", "table"]) },
+  ChangedPeriod: { value: Schema.String },
+  ClosedMenu: { id: Schema.String },
+  ClosedSelect: { key: Schema.String },
+  ClosedTooltip: { id: Schema.String },
+  OpenedMenu: { id: Schema.String },
+  OpenedSelect: { key: Schema.String },
+  OpenedTooltip: { id: Schema.String },
+});
+
+const AnalyticsWbStateSchema = Schema.Literals([
+  "metric",
+  "chart",
+  "table",
+  "empty",
+  "narrow",
+  "french",
+  "frenchTwoColumns",
+]);
+
+const wbTotals = {
+  clicks: 18,
+  engagement: 140,
+  impressions: 2400,
+  likes: 75,
+  posts: 3,
+  quotes: 4,
+  reach: 1900,
+  replies: 9,
+  reposts: 12,
+  saves: 11,
+};
+
+/** Synthetic figures: five days of a workspace's organic engagement. */
+const wbFigures: Figures = {
+  days: [
+    ["2026-12-07", 12, 3, 2, 1],
+    ["2026-12-08", 20, 4, 1, 0],
+    ["2026-12-09", 8, 1, 3, 1],
+    ["2026-12-10", 25, 2, 2, 1],
+    ["2026-12-11", 10, 2, 1, 1],
+  ].map(([date, likes, reposts, replies, quotes]) => {
+    const [l, rp, rl, q] = [Number(likes), Number(reposts), Number(replies), Number(quotes)];
+
+    return {
+      date: String(date),
+      engagement: l + rp + rl + q,
+      followers: 1200,
+      likes: l,
+      quotes: q,
+      reach: null,
+      replies: rl,
+      reposts: rp,
+      views: null,
+    };
+  }),
+  followers: { current: 1200, gained: 35 },
+  platforms: [],
+  previousFollowers: { current: 1165, gained: 20 },
+  previousKept: true,
+  previousTotals: { ...wbTotals, engagement: 112, likes: 60 },
+  totals: wbTotals,
+};
+
+/**
+ * Analytics widgets drawn by the page's own `analyticsWidgetCard`, with
+ * synthetic figures: a metric with its breakdown, Engagement over time as a
+ * chart and as its table, an empty widget (text only), a metric and posts by
+ * platform in `264px` cards (one board column at a `1440px` window: the `⋯`
+ * beside the title, the selects on their own line; a long platform name
+ * truncates, its count never), the metric and chart in French, and the
+ * French metric in a `388px` card (a two-column board at a `1100px` window,
+ * under `480px`, so its title keeps the line to itself).
+ */
+export const AnalyticsWidgetWorkbench = Html.component({
+  message: AnalyticsWbMsg,
+  model: Schema.Struct({
+    openMenu: Schema.NullOr(Schema.String),
+    mode: Schema.Literals(["chart", "table"]),
+    openSelect: Schema.NullOr(Schema.String),
+    period: Schema.String,
+    tooltip: Schema.NullOr(Schema.String),
+  }),
+  name: "AnalyticsWidgetWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(AnalyticsWbStateSchema) }),
+}).make({
+  init: ($) => ({
+    openMenu: null,
+    mode: $.props.state === "table" ? ("table" as const) : ("chart" as const),
+    openSelect: null,
+    period: "30",
+    tooltip: null,
+  }),
+  update: {
+    ChangedMode: ($, { mode }) => $.evolve({ mode }),
+    ChangedPeriod: ($, { value }) => $.evolve({ openSelect: null, period: value }),
+    ClosedMenu: ($, { id }) => ($.model.openMenu === id ? $.evolve({ openMenu: null }) : $.model),
+    ClosedSelect: ($, { key }) =>
+      $.model.openSelect === key ? $.evolve({ openSelect: null }) : $.model,
+    ClosedTooltip: ($, { id }) => ($.model.tooltip === id ? $.evolve({ tooltip: null }) : $.model),
+    OpenedMenu: ($, { id }) => $.evolve({ openMenu: id, openSelect: null, tooltip: null }),
+    OpenedSelect: ($, { key }) => $.evolve({ openMenu: null, openSelect: key }),
+    OpenedTooltip: ($, { id }) => $.evolve({ tooltip: id }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "metric";
+    const locale =
+      state === "french" || state === "frenchTwoColumns" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const periods = ["7", "30", "90"];
+    const from =
+      model.period === "7" ? "2026-12-05" : model.period === "90" ? "2026-09-13" : "2026-11-12";
+    const card = (
+      id: string,
+      kind: "activity" | "engagement" | "posts" | "topPosts",
+      body: View.Input<typeof AnalyticsWbMsg.Type>,
+      className?: string,
+    ) =>
+      analyticsWidgetCard(
+        h,
+        {
+          channel:
+            kind === "topPosts"
+              ? null
+              : {
+                  items: [
+                    { label: tr.t("Analytics.totals.all"), value: "" },
+                    { label: "Northwind Studio", value: "sa_1" },
+                  ],
+                  onChange: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:channel` }),
+                  onClose: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:channel` }),
+                  onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:channel` }),
+                  open: model.openSelect === `${id}:channel`,
+                  value: "",
+                },
+          ...(className !== undefined ? { className } : {}),
+          from,
+          id,
+          menu: {
+            items: [
+              { label: tr.t("Analytics.widgets.duplicate"), value: "duplicate" },
+              { label: tr.t("Analytics.widgets.rename"), value: "rename" },
+              {
+                destructive: true,
+                label: tr.t("Analytics.widgets.remove"),
+                separatorBefore: true,
+                value: "remove",
+              },
+            ],
+            onClose: () => AnalyticsWbMsg.ClosedMenu({ id }),
+            onOpen: () => AnalyticsWbMsg.OpenedMenu({ id }),
+            onSelect: () => AnalyticsWbMsg.ClosedMenu({ id }),
+            onTooltipClose: () => AnalyticsWbMsg.ClosedTooltip({ id }),
+            onTooltipOpen: () => AnalyticsWbMsg.OpenedTooltip({ id }),
+            open: model.openMenu === id,
+            tooltipOpen: model.tooltip === id,
+          },
+          period: {
+            items: periods.map((period) => ({
+              label: tr.t("Analytics.widgets.period", { period }),
+              value: period,
+            })),
+            onChange: (value) => AnalyticsWbMsg.ChangedPeriod({ value }),
+            onClose: () => AnalyticsWbMsg.ClosedSelect({ key: `${id}:period` }),
+            onOpen: () => AnalyticsWbMsg.OpenedSelect({ key: `${id}:period` }),
+            open: model.openSelect === `${id}:period`,
+            value: model.period,
+          },
+          title: tr.t("Analytics.widgets.name", { kind }),
+          to: "2026-12-11",
+          tr,
+        },
+        body,
+      );
+    const engagement = h.div.class("flex min-w-0 flex-col gap-3").children(
+      widgetMetric(h, tr, {
+        caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
+        current: wbFigures.totals.engagement,
+        label: tr.t("Analytics.metric", { metric: "engagement" }),
+        previous: wbFigures.previousTotals.engagement,
+        previousKept: true,
+      }),
+      widgetBreakdown(
+        h,
+        (["likes", "reposts", "replies", "quotes"] as const).map((key) => ({
+          key,
+          label: tr.t("Analytics.metric", { metric: key }),
+          value: tr.number(wbTotals[key]),
+        })),
+      ),
+    );
+    // Posts by platform: a long platform name truncates, its count never.
+    const posts = h.div.class("flex min-w-0 flex-col gap-3").children(
+      widgetMetric(h, tr, {
+        caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
+        current: 1234,
+        label: tr.t("Analytics.metric", { metric: "posts" }),
+      }),
+      widgetBreakdown(
+        h,
+        (["googleBusiness", "bluesky"] as const).map((platform) => ({
+          key: platform,
+          label: tr.t("ChannelsPage.platform", { platform }),
+          value: tr.number(platform === "bluesky" ? 12 : 1222),
+        })),
+      ),
+    );
+    const activity = activityView(h, {
+      figures: wbFigures,
+      from,
+      mode: model.mode,
+      onMode: (mode) => AnalyticsWbMsg.ChangedMode({ mode }),
+      to: "2026-12-11",
+      tr,
+    });
+
+    return h.div
+      .attr("data-slot", "workbench-analytics")
+      .class("flex min-h-dvh justify-center bg-card p-6 text-foreground")
+      .children(
+        h.div
+          .class("flex w-full max-w-276 flex-col items-start gap-4")
+          .children(
+            state === "metric" && card("engagement", "engagement", engagement, "w-136"),
+            (state === "chart" || state === "table") &&
+              card("activity", "activity", activity, "w-full"),
+            state === "empty" &&
+              card("top-posts", "topPosts", widgetEmpty(h, tr.t("Analytics.top.empty")), "w-136"),
+            state === "narrow" && card("engagement", "engagement", engagement, "w-66"),
+            state === "narrow" && card("posts", "posts", posts, "w-66"),
+            state === "french" && card("engagement", "engagement", engagement, "w-136"),
+            state === "french" && card("activity", "activity", activity, "w-full"),
+            state === "frenchTwoColumns" && card("engagement", "engagement", engagement, "w-97"),
+          ),
+      );
+  },
+});
+
+export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench, {
+  chart: { props: { state: "chart" as const } },
+  default: { props: {} },
+  empty: { props: { state: "empty" as const } },
+  french: { props: { state: "french" as const } },
+  frenchTwoColumns: { props: { state: "frenchTwoColumns" as const } },
+  metric: { props: { state: "metric" as const } },
+  narrow: { props: { state: "narrow" as const } },
+  table: { props: { state: "table" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 10. Connect a channel (DESIGN.md, Catalogue pages)
+// ---------------------------------------------------------------------------
+
+const ConnectWbMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
+  ClearedQuery: {},
+  ChangedServer: { value: Schema.String },
+  Connected: {},
+});
+
+const ConnectStateSchema = Schema.Literals([
+  "catalog",
+  "search",
+  "noMatch",
+  "french",
+  "oauth",
+  "form",
+  "secret",
+  "notConfigured",
+  "unknown",
+]);
+
+type ConnectState = typeof ConnectStateSchema.Type;
+
+const connectInitialQuery: Partial<Record<ConnectState, string>> = {
+  noMatch: "zzz-nothing",
+  search: "o",
+};
+
+/**
+ * Connect a channel in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `catalogView` and
+ * `platformPageView` with synthetic data: the catalogue (all platforms, a
+ * search, a search that matches nothing, in French), then a platform's page
+ * whose Connect button sits in the meta row (Bluesky), one with a server's
+ * field in a form (Mastodon), one that takes a secret (DEV), one this server
+ * doesn't connect (Pinterest), and an unknown platform.
+ */
+export const ConnectWorkbench = Html.component({
+  message: ConnectWbMsg,
+  model: Schema.Struct({ query: Schema.String, server: Schema.String }),
+  name: "ConnectWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ConnectStateSchema) }),
+}).make({
+  init: ($) => ({ query: connectInitialQuery[$.props.state ?? "catalog"] ?? "", server: "" }),
+  update: {
+    ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ChangedServer: ($, { value }) => $.evolve({ server: value }),
+    ClearedQuery: ($) =>
+      $.evolve({ query: "" }).run(
+        HtmlCommand.focus(CatalogSearchInput, (found) => found).pipe(Command.asNoop),
+      ),
+    Connected: ($) => $.model,
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "catalog";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const workspaceId = "ws_00000000000000000000000000000001";
+    const isCatalog =
+      state === "catalog" || state === "search" || state === "noMatch" || state === "french";
+
+    const platformOf = {
+      form: "mastodon",
+      notConfigured: "pinterest",
+      oauth: "bluesky",
+      secret: "devto",
+    } as const;
+
+    const page = isCatalog
+      ? catalogView(h, {
+          locale,
+          onClear: ConnectWbMsg.ClearedQuery(),
+          onQuery: (value) => ConnectWbMsg.ChangedQuery({ value }),
+          query: model.query,
+          workspaceId,
+        })
+      : platformPageView(h, {
+          connectable:
+            state === "unknown" || state === "notConfigured"
+              ? null
+              : {
+                  logins: [],
+                  platform: platformOf[state],
+                  server: state === "form",
+                  signIn: state === "secret" ? "secret" : "page",
+                },
+          connectablesLoaded: true,
+          connectingLogin: null,
+          error: null,
+          locale,
+          onConnect: () => ConnectWbMsg.Connected(),
+          onServer: (value) => ConnectWbMsg.ChangedServer({ value }),
+          platform: state === "unknown" ? null : platformOf[state],
+          secretForm:
+            state === "secret"
+              ? NewChannelSecretForm(h, {
+                  key: "wb-connect-secret",
+                  props: {
+                    locale,
+                    needsServer: false,
+                    platform: "devto",
+                    platformDisplayName: "DEV",
+                    rawPlatform: "devto",
+                    reconnectAccountId: null,
+                    workspaceId,
+                  },
+                })
+              : null,
+          server: model.server,
+        });
+
+    return h.div
+      .attr("data-slot", "workbench-connect")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(
+                    isCatalog
+                      ? tr.t("ChannelsPage.catalogue.title")
+                      : state === "unknown"
+                        ? tr.t("WorkspaceShell.pages.channelPlatform")
+                        : tr.t("ChannelsPage.platform", { platform: platformOf[state] }),
+                  ),
+              ),
+            page,
+          ),
+      );
+  },
+});
+
+// The secret form goes to the Channels list once it connects: a memory
+// router stands in for the app's.
+const ConnectWorkbenchLayer = Router.memory({
+  routes: AppRoute,
+  url: "/ws_00000000000000000000000000000001/channels/new",
+});
+
+export const ConnectWorkbenchCases = Case.make(ConnectWorkbench, {
+  catalog: { layer: ConnectWorkbenchLayer, props: { state: "catalog" as const } },
+  default: { layer: ConnectWorkbenchLayer, props: {} },
+  form: { layer: ConnectWorkbenchLayer, props: { state: "form" as const } },
+  french: { layer: ConnectWorkbenchLayer, props: { state: "french" as const } },
+  noMatch: { layer: ConnectWorkbenchLayer, props: { state: "noMatch" as const } },
+  notConfigured: { layer: ConnectWorkbenchLayer, props: { state: "notConfigured" as const } },
+  oauth: { layer: ConnectWorkbenchLayer, props: { state: "oauth" as const } },
+  search: { layer: ConnectWorkbenchLayer, props: { state: "search" as const } },
+  secret: { layer: ConnectWorkbenchLayer, props: { state: "secret" as const } },
+  unknown: { layer: ConnectWorkbenchLayer, props: { state: "unknown" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 11. Studio editor (DESIGN.md, Studio editor)
+// ---------------------------------------------------------------------------
+
+const StudioWbMsg = UiSchema.TaggedEnum({
+  Acted: {},
+  ChangedAspect: { aspect: Schema.Literals(["16:9", "9:16", "1:1"]) },
+  ChangedKind: { kind: Schema.Literals(["aiImage", "aiVoice", "aiFilm"]) },
+  ChangedPrompt: { value: Schema.String },
+  ChangedText: { value: Schema.String },
+  SetFormatOpen: { open: Schema.Boolean },
+  SetGenerateOpen: { open: Schema.Boolean },
+  SetLibraryOpen: { open: Schema.Boolean },
+  SetPictureOpen: { clipId: Schema.NullOr(Schema.String) },
+  SetTextOpen: { open: Schema.Boolean },
+  ToggledFile: { mediaId: Schema.String },
+});
+
+const StudioStateSchema = Schema.Literals([
+  "empty",
+  "tracks",
+  "generating",
+  "exportFailed",
+  "french",
+  "libraryEmpty",
+  "libraryFiles",
+  "libraryLoading",
+]);
+
+type StudioState = typeof StudioStateSchema.Type;
+
+// Synthetic files and clips, by their kind and a made-up id.
+const wbStudioFiles: readonly StudioLibraryFile[] = [
+  { durationMs: null, id: "med_wb_harbour", kind: "image", label: "Image · med_wb_harbour" },
+  { durationMs: 6000, id: "med_wb_boats", kind: "video", label: "Video · med_wb_boats (6s)" },
+  {
+    durationMs: 12_000,
+    id: "med_wb_gulls",
+    kind: "audio",
+    label: "Audio file · med_wb_gulls (12s)",
+  },
+  { durationMs: null, id: "med_wb_menu", kind: "document", label: "PDF document · med_wb_menu" },
+  { durationMs: null, id: "med_wb_beach", kind: "image", label: "Image · med_wb_beach" },
+];
+
+const wbStudioClip = (
+  overrides: Partial<StudioEditorClip> & { readonly id: string },
+): StudioEditorClip => ({
+  captionSource: null,
+  kind: "media",
+  label: "",
+  lengthSeconds: 4,
+  mediaId: null,
+  mediaKind: null,
+  prompt: null,
+  ...overrides,
+});
+
+const wbStudioClips: readonly StudioEditorClip[] = [
+  wbStudioClip({
+    id: "clip_1",
+    label: "Image · med_wb_harbour",
+    mediaId: "med_wb_harbour",
+    mediaKind: "image",
+  }),
+  wbStudioClip({ id: "clip_2", kind: "title", label: "Spring menu at the harbour" }),
+  wbStudioClip({ id: "clip_3", kind: "rectangle", label: "Rectangle" }),
+  wbStudioClip({
+    id: "clip_4",
+    label: "Video · med_wb_boats (6s)",
+    lengthSeconds: 6,
+    mediaId: "med_wb_boats",
+    mediaKind: "video",
+  }),
+  wbStudioClip({
+    captionSource: "alias://clip_4",
+    id: "clip_5",
+    kind: "caption",
+    label: "Captions",
+    lengthSeconds: 6,
+  }),
+];
+
+/**
+ * The Studio editor in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `studioEditorView`
+ * with synthetic files and clips: an empty editor, one with clips, one
+ * generating (the Generate popover open, an AI clip waiting for its picture,
+ * an export starting), a failed export, French, and the library empty, with
+ * files picked, and loading. A file's picture is a brand-tinted block.
+ */
+export const StudioEditorWorkbench = Html.component({
+  message: StudioWbMsg,
+  model: Schema.Struct({
+    aiKind: Schema.Literals(["aiImage", "aiVoice", "aiFilm"]),
+    aiPrompt: Schema.String,
+    aspect: Schema.Literals(["16:9", "9:16", "1:1"]),
+    formatOpen: Schema.Boolean,
+    generateOpen: Schema.Boolean,
+    libraryOpen: Schema.Boolean,
+    pictureOpenClipId: Schema.NullOr(Schema.String),
+    selected: Schema.Array(Schema.String),
+    textOpen: Schema.Boolean,
+    titleText: Schema.String,
+  }),
+  name: "StudioEditorWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(StudioStateSchema) }),
+}).make({
+  init: ($) => {
+    const state = $.props.state ?? "empty";
+
+    return {
+      aiKind: "aiImage" as const,
+      aiPrompt: state === "generating" ? "A calm sea at sunrise, soft light" : "",
+      aspect: "16:9" as const,
+      formatOpen: false,
+      generateOpen: state === "generating",
+      libraryOpen: false,
+      pictureOpenClipId: null,
+      selected: state === "libraryFiles" ? ["med_wb_harbour", "med_wb_boats"] : [],
+      textOpen: false,
+      titleText: "",
+    };
+  },
+  update: {
+    Acted: ($) => $.model,
+    ChangedAspect: ($, { aspect }) => $.evolve({ aspect, formatOpen: false }),
+    ChangedKind: ($, { kind }) => $.evolve({ aiKind: kind }),
+    ChangedPrompt: ($, { value }) => $.evolve({ aiPrompt: value }),
+    ChangedText: ($, { value }) => $.evolve({ titleText: value }),
+    SetFormatOpen: ($, { open }) => $.evolve({ formatOpen: open }),
+    SetGenerateOpen: ($, { open }) => $.evolve({ generateOpen: open, textOpen: false }),
+    SetLibraryOpen: ($, { open }) => $.evolve({ libraryOpen: open }),
+    SetPictureOpen: ($, { clipId }) => $.evolve({ pictureOpenClipId: clipId }),
+    SetTextOpen: ($, { open }) => $.evolve({ generateOpen: false, textOpen: open }),
+    ToggledFile: ($, { mediaId }) =>
+      $.evolve({
+        selected: $.model.selected.includes(mediaId)
+          ? $.model.selected.filter((id) => id !== mediaId)
+          : [...$.model.selected, mediaId],
+      }),
+  },
+  view: (h, model) => {
+    const state: StudioState = h.props.state ?? "empty";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const withClips = state === "tracks" || state === "generating" || state === "exportFailed";
+    const clips: readonly StudioEditorClip[] =
+      state === "generating"
+        ? [
+            ...wbStudioClips,
+            wbStudioClip({
+              id: "clip_6",
+              kind: "aiImage",
+              label: "A lighthouse at dusk",
+              mediaKind: "image",
+              prompt: "A lighthouse at dusk",
+            }),
+          ]
+        : withClips
+          ? wbStudioClips
+          : [];
+    const acted = StudioWbMsg.Acted();
+
+    return h.div
+      .attr("data-slot", "workbench-studio-editor")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex h-200 w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) shrink-0 items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.editor")),
+              ),
+            studioEditorView(h, {
+              aiKind: model.aiKind,
+              aiPrompt: model.aiPrompt,
+              alerts: [
+                state === "exportFailed" &&
+                  commandFailureAlert(
+                    h,
+                    { _tag: "Unknown", commandId: "cmd_wb_export" },
+                    { locale, onRetry: () => acted, tr },
+                  ),
+                state === "generating" &&
+                  uiAlert(h, { description: tr.t("Studio.generateFirst"), variant: "warning" }),
+              ].filter((alert) => alert !== false),
+              aspect: model.aspect,
+              canRender: withClips && state !== "generating",
+              clips,
+              formatOpen: model.formatOpen,
+              generateOpen: model.generateOpen,
+              library:
+                state === "libraryLoading"
+                  ? { _tag: "Loading" }
+                  : {
+                      _tag: "Ready",
+                      files: state === "libraryEmpty" ? [] : wbStudioFiles,
+                      loadingMore: false,
+                      more: state === "libraryFiles",
+                    },
+              libraryAlert: null,
+              libraryOpen: model.libraryOpen,
+              locale,
+              media: (_slot, _mediaId, kind) =>
+                kind === "audio"
+                  ? icon(h, Music, "size-4")
+                  : h.div.attr("aria-hidden", "true").class("size-full bg-brand-tint"),
+              on: {
+                addAiClip: () => acted,
+                addCaptions: acted,
+                addFigure: () => acted,
+                addMedia: () => acted,
+                addSelected: () => acted,
+                addTitle: () => StudioWbMsg.SetTextOpen({ open: false }),
+                assignedPicture: () => StudioWbMsg.SetPictureOpen({ clipId: null }),
+                changedAiKind: (kind) => StudioWbMsg.ChangedKind({ kind }),
+                changedAiPrompt: (value) => StudioWbMsg.ChangedPrompt({ value }),
+                changedAspect: (aspect) => StudioWbMsg.ChangedAspect({ aspect }),
+                changedTitleText: (value) => StudioWbMsg.ChangedText({ value }),
+                clearDraft: acted,
+                closedFormat: () => StudioWbMsg.SetFormatOpen({ open: false }),
+                closedGenerate: () => StudioWbMsg.SetGenerateOpen({ open: false }),
+                closedLibrary: () => StudioWbMsg.SetLibraryOpen({ open: false }),
+                closedPicture: () => StudioWbMsg.SetPictureOpen({ clipId: null }),
+                closedText: () => StudioWbMsg.SetTextOpen({ open: false }),
+                focusLibrary: acted,
+                loadMore: acted,
+                openedFormat: () => StudioWbMsg.SetFormatOpen({ open: true }),
+                openedGenerate: () => StudioWbMsg.SetGenerateOpen({ open: true }),
+                openedLibrary: StudioWbMsg.SetLibraryOpen({ open: true }),
+                openedPicture: (clipId) => StudioWbMsg.SetPictureOpen({ clipId }),
+                openedText: () => StudioWbMsg.SetTextOpen({ open: true }),
+                removeClip: () => acted,
+                render: acted,
+                toggledMedia: (mediaId) => StudioWbMsg.ToggledFile({ mediaId }),
+              },
+              pictureOpenClipId: model.pictureOpenClipId,
+              rendering: state === "generating",
+              selectedMediaIds: model.selected,
+              textOpen: model.textOpen,
+              titleText: model.titleText,
+              workspaceId: "ws_00000000000000000000000000000001",
+            }),
+          ),
+      );
+  },
+});
+
+export const StudioEditorWorkbenchCases = Case.make(StudioEditorWorkbench, {
+  default: { props: {} },
+  empty: { props: { state: "empty" as const } },
+  exportFailed: { props: { state: "exportFailed" as const } },
+  french: { props: { state: "french" as const } },
+  generating: { props: { state: "generating" as const } },
+  libraryEmpty: { props: { state: "libraryEmpty" as const } },
+  libraryFiles: { props: { state: "libraryFiles" as const } },
+  libraryLoading: { props: { state: "libraryLoading" as const } },
+  tracks: { props: { state: "tracks" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 12. Agent (DESIGN.md, Agent)
+// ---------------------------------------------------------------------------
+
+const AgentWbMsg = UiSchema.TaggedEnum({
+  ChangedPrompt: { value: Schema.String },
+  Sent: {},
+});
+
+const AgentStateSchema = Schema.Literals([
+  "newChat",
+  "french",
+  "longSuggestion",
+  "panel",
+  "thread",
+]);
+
+/** A suggestion longer than any the app ships, in French: it wraps, never overflows. */
+const longFrenchSuggestion: AgentSuggestion = {
+  description:
+    "Retrouver les commentaires de la semaine qui attendent encore une réponse sur Instagram, LinkedIn, Mastodon et Bluesky, du plus ancien au plus récent",
+  icon: MessageSquare,
+  key: "comments",
+  prompt: "Quels commentaires attendent encore une réponse ?",
+  title: "Rattraper tous les commentaires en retard de la semaine",
+};
+
+/**
+ * The agent's page in a `1186px` panel (the panel at a `1440px` window): the
+ * chat list (the sidebar's rows) beside a new chat, in English and in
+ * French, a new chat with a long French suggestion, and a chat with the
+ * person's message, the agent's answer and a change waiting for approval;
+ * and the ⌘J panel's suggestions at its `448px` width, the long French one
+ * first. Synthetic data; the workbench sends nothing.
+ */
+export const AgentWorkbench = Html.component({
+  message: AgentWbMsg,
+  model: Schema.Struct({ prompt: Schema.String, sent: Schema.Finite }),
+  name: "AgentWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(AgentStateSchema) }),
+}).make({
+  init: () => ({ prompt: "", sent: 0 }),
+  update: {
+    ChangedPrompt: ($, { value }) => $.evolve({ prompt: value }),
+    Sent: ($) => $.evolve({ prompt: "", sent: $.model.sent + 1 }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "newChat";
+    const locale = state === "newChat" || state === "thread" ? ("en" as const) : ("fr" as const);
+    const tr = createTranslator(locale);
+    const suggestions =
+      state === "longSuggestion" || state === "panel"
+        ? [longFrenchSuggestion, ...agentSuggestionsOf(tr).slice(0, 2)]
+        : agentSuggestionsOf(tr);
+    const composer = uiAgentComposer(h, {
+      canSend: model.prompt.trim() !== "",
+      id: "wb-agent-composer",
+      label: tr.t("Agent.composerLabel"),
+      onSubmit: AgentWbMsg.Sent(),
+      onUpdate: (value) => AgentWbMsg.ChangedPrompt({ value }),
+      placeholder: tr.t("Agent.placeholder"),
+      sendLabel: tr.t("Agent.send"),
+      value: model.prompt,
+    });
+    const chats = [
+      { id: "conv_wb_1", title: "Launch week plan" },
+      { id: "conv_wb_2", title: "Replies to the holiday hours post" },
+      { id: "conv_wb_3", title: "A very long chat title that truncates in the list" },
+    ];
+    const current = state === "thread" ? "conv_wb_1" : null;
+
+    const suggestionList = uiAgentSuggestions(
+      h,
+      { label: tr.t("Agent.examples.title") },
+      ...suggestions.map((suggestion, index) =>
+        uiAgentSuggestion(h, {
+          description: suggestion.description,
+          icon: suggestion.icon,
+          onPress: AgentWbMsg.ChangedPrompt({ value: suggestion.prompt }),
+          title: suggestion.title,
+        }).key(`${suggestion.key}-${String(index)}`),
+      ),
+    );
+
+    // The ⌘J panel: its new chat, as the shell draws it (`max-w-md`, `12px`
+    // of padding), with the page's suggestion rows.
+    if (state === "panel") {
+      return h.div
+        .attr("data-slot", "workbench-agent-panel")
+        .class("flex min-h-dvh items-end justify-end bg-canvas p-4 text-foreground")
+        .children(
+          h.section
+            .attrs({ "aria-label": tr.t("Agent.panel.label"), role: "region" })
+            .class(
+              "hairline-strong rounded-dialog flex h-128 w-full max-w-md flex-col overflow-hidden bg-popover shadow-dialog",
+            )
+            .children(
+              h.div
+                .class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3")
+                .children(
+                  h.h2
+                    .class("text-regular font-medium text-foreground")
+                    .children(tr.t("Agent.welcome")),
+                  h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
+                  suggestionList,
+                ),
+            ),
+        );
+    }
+
+    const detail =
+      state === "thread"
+        ? uiAgentThread(
+            h,
+            { composer },
+            h.h2.class("text-ui font-medium text-foreground").children("Launch week plan"),
+            uiAgentPersonMessage(
+              h,
+              { meta: `${tr.t("Agent.you")} · 09:41` },
+              h.p
+                .class("text-regular leading-[25.5px] whitespace-pre-wrap text-foreground")
+                .children("What's scheduled this week, and which days have nothing going out?"),
+            ),
+            uiAgentReply(
+              h,
+              {
+                meta: [
+                  h.span.class("font-medium").children(tr.t("WorkspaceShell.pages.agent")),
+                  h.span.children("09:41"),
+                ],
+              },
+              h.p
+                .class("text-regular leading-[25.5px] text-foreground")
+                .children(
+                  "Four posts go out this week: Monday, Tuesday and Thursday. Wednesday and Friday are empty. I drafted a post for Wednesday; it waits for your approval.",
+                ),
+            ),
+            uiAgentWidgetCard(
+              h,
+              h.div
+                .class("flex flex-wrap items-center justify-between gap-2")
+                .children(
+                  h.span
+                    .class("text-ui font-medium text-foreground")
+                    .children(tr.t("Agent.approval.title", { kind: "schedule" })),
+                  uiBadge(h, tr.t("Agent.approval.state", { state: "waiting" }), "default"),
+                ),
+              h.p
+                .class("text-ui-xs leading-copy whitespace-pre-wrap text-ink-muted")
+                .children("A draft for Wednesday on LinkedIn and Bluesky."),
+              h.div
+                .class("flex flex-wrap items-center gap-2 pt-1")
+                .children(
+                  uiButton(h, { size: "xs", variant: "brand" }).children(
+                    tr.t("Agent.approval.approve"),
+                  ),
+                  uiButton(h, { size: "xs", variant: "outline" }).children(
+                    tr.t("Agent.approval.decline"),
+                  ),
+                ),
+            ),
+          )
+        : uiAgentNewChat(h, {
+            composer,
+            description: tr.t("Agent.welcomeLine"),
+            suggestions: suggestionList,
+            title: tr.t("Agent.welcome"),
+          });
+
+    return h.div
+      .attr("data-slot", "workbench-agent")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex h-221 w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.agent")),
+              ),
+            uiSplitPane(h, {
+              className: "h-full",
+              detail,
+              list: h.div.class("flex flex-col gap-2 p-2").children(
+                uiSidebarItem(h, {
+                  active: current === null,
+                  icon: Plus,
+                  label: tr.t("Agent.newChat"),
+                  onPress: AgentWbMsg.ChangedPrompt({ value: "" }),
+                }),
+                h.div.class("flex flex-col gap-px").children(
+                  h.div
+                    .class("flex h-7 items-center px-1 text-ui-xs font-medium text-ink-muted")
+                    .children(tr.t("Agent.dateLine", { date: "", day: "today", time: "" }).trim()),
+                  ...chats.map((chat) =>
+                    h.div.key(chat.id).children(
+                      uiSidebarItem(h, {
+                        active: current === chat.id,
+                        badge: "2h",
+                        label: chat.title,
+                        onPress: AgentWbMsg.ChangedPrompt({ value: "" }),
+                      }),
+                    ),
+                  ),
+                ),
+              ),
+              listClassName: "md:w-(--workspace-rail-width)",
+            }),
+          ),
+      );
+  },
+});
+
+export const AgentWorkbenchCases = Case.make(AgentWorkbench, {
+  default: { layer: WorkbenchServicesLayer, props: {} },
+  french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
+  longSuggestion: { layer: WorkbenchServicesLayer, props: { state: "longSuggestion" as const } },
+  newChat: { layer: WorkbenchServicesLayer, props: { state: "newChat" as const } },
+  panel: { layer: WorkbenchServicesLayer, props: { state: "panel" as const } },
+  thread: { layer: WorkbenchServicesLayer, props: { state: "thread" as const } },
 });
 
 // ---------------------------------------------------------------------------
