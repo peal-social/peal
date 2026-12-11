@@ -44,6 +44,7 @@ type ButtonVariant =
   | "secondary";
 
 type ButtonSize =
+  | "2xs"
   | "default"
   | "icon"
   | "icon-lg"
@@ -101,6 +102,10 @@ const buttonToolbarSizeClass =
   "h-7 gap-1 rounded-full px-2.5 text-ui-xs font-medium has-[>svg:first-child]:pl-2 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
+  // A row's action (formControlPx.rowButton): 24px, 8px of padding, 6px
+  // before its 12px leading icon.
+  "2xs":
+    "h-6 gap-1 rounded-full px-2 text-ui-xs font-medium has-[>svg:first-child]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
   default: "h-8 gap-1 rounded-full px-3 text-ui font-medium",
   icon: "size-8 rounded-full font-medium",
   "icon-lg": "size-9.5 rounded-full font-medium",

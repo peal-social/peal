@@ -168,7 +168,19 @@ export const uiDataRow = <Msg, R = never>(
     readonly highlighted?: boolean;
     readonly selected?: boolean;
     readonly selectable?: boolean;
-    readonly density?: "default" | "inbox";
+    /** `"entity"`: the 50px two-line row of an entity list (the Channels list). */
+    readonly density?: "default" | "entity" | "inbox";
+    /**
+     * `"list"`: a `listitem` of a `uiDataList` with `semantics: "list"`, for
+     * rows that hold links and buttons; no row is a tab stop of its own.
+     */
+    readonly semantics?: "list" | "listbox";
+    /** The line under the title (entity rows): `mini` 500, `--ink-muted`. */
+    readonly subtitle?: string;
+    /** The status column (entity rows): a 6px dot and its label. */
+    readonly status?: { readonly tone: StatusTone; readonly label: string };
+    /** The row menu, last in the row: shown under the pointer or with focus in the row. */
+    readonly menu?: View.Input<Msg, R>;
     readonly ref?: Renderer.Ref<HTMLDivElement>;
     readonly onActivate?: Msg;
     readonly onOpen?: Msg;
@@ -182,24 +194,27 @@ export const uiDataRow = <Msg, R = never>(
   const isActive = options.active === true;
   const isSelected = options.selected === true;
   const isInbox = options.density === "inbox";
+  const isEntity = options.density === "entity";
+  const isListItem = options.semantics === "list";
   const onOpen = options.onOpen ?? options.onActivate;
 
   const base = h.div
     .key(options.rowKey)
     .attrs({
       ...(options.current === true ? { "aria-current": "true" } : {}),
-      "aria-selected": isSelected ? "true" : "false",
+      ...(isListItem ? {} : { "aria-selected": isSelected ? "true" : "false" }),
       "data-active": isActive ? "true" : "false",
       ...(options.highlighted === true ? { "data-highlighted": "true" } : {}),
       "data-selected": isSelected ? "true" : "false",
       "data-slot": "data-row",
-      role: "option",
-      tabindex: isActive ? "0" : "-1",
+      role: isListItem ? "listitem" : "option",
+      ...(isListItem ? {} : { tabindex: isActive ? "0" : "-1" }),
     })
     .class(
       cx(
-        "group/row list-row flex shrink-0 items-center gap-2 px-4 text-ui text-foreground select-none",
-        isInbox ? "h-13.75" : "h-11",
+        "group/row list-row flex shrink-0 items-center gap-2 text-ui text-foreground select-none",
+        isEntity ? "h-12.5 pr-3 pl-4" : "px-4",
+        isInbox ? "h-13.75" : isEntity ? undefined : "h-11",
         options.className,
       ),
     );
@@ -238,7 +253,12 @@ export const uiDataRow = <Msg, R = never>(
         .on("click", () => options.onToggleSelect)
         .children(isSelected && checkboxCheck(h)),
     h.div
-      .class("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2")
+      .class(
+        cx(
+          "flex h-full min-w-0 flex-1 items-center gap-2",
+          onOpen !== undefined && "cursor-pointer",
+        ),
+      )
       .on("click", () => onOpen)
       .children(
         options.tone !== undefined && stateSlot(h, options.tone),
@@ -252,21 +272,104 @@ export const uiDataRow = <Msg, R = never>(
               ),
             )
             .children(options.identifier),
-        options.leading !== undefined && options.leading,
-        h.span.class("min-w-0 truncate font-medium").children(options.title),
+        options.leading !== undefined &&
+          (isEntity
+            ? h.span
+                .attr("data-slot", "data-row-leading")
+                .class("inline-grid size-6 shrink-0 place-items-center")
+                .children(options.leading)
+            : options.leading),
+        options.subtitle === undefined
+          ? h.span.class("min-w-0 truncate font-medium").children(options.title)
+          : h.span
+              .class("flex min-w-0 flex-col")
+              .children(
+                h.span.class("truncate font-medium").children(options.title),
+                h.span
+                  .attr("data-slot", "data-row-subtitle")
+                  .class("truncate text-ui-xs font-medium text-ink-muted")
+                  .children(options.subtitle),
+              ),
       ),
     options.trailing !== undefined &&
       h.div.class("flex shrink-0 items-center gap-1.5").children(options.trailing),
+    options.status !== undefined &&
+      h.span
+        .attr("data-slot", "data-row-status")
+        .class(
+          "flex w-(--workspace-row-status-width) shrink-0 items-center gap-1.5 text-ui-xs font-normal text-ink-muted",
+        )
+        .children(
+          uiStatusDot(h, options.status.tone, { className: "size-1.5" }),
+          h.span.class("truncate").children(options.status.label),
+        ),
     options.timestamp !== undefined &&
       h.span
         .attr("data-slot", "data-row-date")
         .class(
-          "flex h-full min-w-15 shrink-0 cursor-pointer items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
+          cx(
+            "h-full shrink-0 items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
+            // An entity row's dates sit in a fixed column, so the status
+            // column before it lines up from row to row; it hides in a
+            // narrow panel (`columns-wide`, DESIGN.md, Data lists).
+            isEntity ? "hidden w-(--workspace-row-date-width) columns-wide:flex" : "flex min-w-15",
+            onOpen !== undefined && "cursor-pointer",
+          ),
         )
         .on("click", () => onOpen)
         .children(options.timestamp),
+    options.menu !== undefined &&
+      h.span
+        .attr("data-slot", "data-row-menu")
+        .class("inline-flex shrink-0")
+        .children(options.menu),
   );
 };
+
+/**
+ * The column header of an entity list (DESIGN.md, Data lists): `30px` tall,
+ * padded like its rows, `mini` 450 labels in `--ink-muted` at each column's
+ * start (the date's at its end, over right-aligned dates), with room kept
+ * for the row menu. It names the columns for sighted readers only
+ * (`aria-hidden`), and hides at `640px` and narrower: it and the list sit in
+ * a `dataColumnsClass` container.
+ */
+export const uiDataColumnHeader = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly title: string;
+    readonly status?: string;
+    readonly date?: string;
+    /** The rows end in a row menu: keep its `32px`. */
+    readonly menu?: boolean;
+    readonly className?: string;
+  },
+) =>
+  h.div
+    .attrs({ "aria-hidden": "true", "data-slot": "data-column-header" })
+    .class(
+      cx(
+        "hidden h-7.5 shrink-0 items-center gap-2 pr-3 pl-4 text-ui-xs font-normal text-ink-muted select-none columns-wide:flex",
+        options.className,
+      ),
+    )
+    .children(
+      h.span.class("min-w-0 flex-1 truncate").children(options.title),
+      options.status !== undefined &&
+        h.span.class("w-(--workspace-row-status-width) shrink-0 truncate").children(options.status),
+      options.date !== undefined &&
+        h.span
+          .class("w-(--workspace-row-date-width) shrink-0 truncate text-right")
+          .children(options.date),
+      options.menu === true && h.span.class("size-8 shrink-0"),
+    );
+
+/**
+ * The size container an entity list and its column header sit in
+ * (`data-columns`): at `640px` and narrower the header and the date column
+ * hide (`columns-wide`, DESIGN.md, Data lists).
+ */
+export const dataColumnsClass = "@container/data-columns";
 
 /**
  * A dense, grouped or flat, keyboard-navigable workspace list. Its rows sit
@@ -278,6 +381,8 @@ export const uiDataList = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly ariaLabel: string;
+    /** `"list"`: rows that hold links and buttons (`uiDataRow`'s `semantics`). */
+    readonly semantics?: "list" | "listbox";
     readonly multiselectable?: boolean;
     readonly modality?: InputModality;
     readonly onPointerMove?: (x: number, y: number) => Msg;
@@ -292,7 +397,7 @@ export const uiDataList = <Msg, R = never>(
       ...(options.multiselectable === true ? { "aria-multiselectable": "true" } : {}),
       ...(options.modality !== undefined ? { "data-modality": options.modality } : {}),
       "data-slot": "data-list",
-      role: "listbox",
+      role: options.semantics === "list" ? "list" : "listbox",
     })
     .class(cx("group/list flex flex-col py-1.5", options.className));
 

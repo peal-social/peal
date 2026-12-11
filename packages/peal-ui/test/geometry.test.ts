@@ -433,6 +433,84 @@ describe("workspace geometry and motion tokens", () => {
     );
   });
 
+  it("sizes entity rows, their column header and row menu, and the row action pill from the tokens, in lockstep with the CSS and DESIGN.md", () => {
+    const read = (file: string) =>
+      readFileSync(path.join(import.meta.dirname, `../src/effect/${file}`), "utf-8");
+    const dataList = read("workspace/data-list.ts");
+    const primitives = read("primitives.ts");
+    const step = (px: number) => `${px / 4}`;
+    const has = (source: string, name: string) =>
+      new RegExp(`(?<![\\w.-])${escapeRegExp(name)}(?![\\w.-])`).test(source);
+    const { entityRow } = dataListPx;
+    const { rowButton } = formControlPx;
+
+    for (const name of [
+      `h-${step(entityRow.height)}`,
+      `pl-${step(entityRow.paddingStart)}`,
+      `pr-${step(entityRow.paddingEnd)}`,
+      `size-${step(entityRow.leadingSlot)}`,
+      `size-${step(entityRow.statusDot)}`,
+      `gap-${step(entityRow.statusGap)}`,
+      `h-${step(entityRow.columnHeaderHeight)}`,
+      `size-${step(entityRow.menuButton)}`,
+      "w-(--workspace-row-status-width)",
+      "w-(--workspace-row-date-width)",
+      "columns-wide:flex",
+    ]) {
+      expect(has(dataList, name), name).toBe(true);
+    }
+
+    // The leading icon is centred in its slot, the menu's icon fills its button's middle.
+    expect(entityRow.leadingIcon).toBeLessThan(entityRow.leadingSlot);
+    expect(entityRow.menuIcon).toBeLessThan(entityRow.menuButton);
+    // The row keeps the row menu's 44px touch target inside it.
+    expect(entityRow.height).toBeGreaterThanOrEqual(44);
+
+    expect(tokensCss).toContain(`--workspace-row-status-width: ${entityRow.statusColumnCh}ch;`);
+    expect(tokensCss).toContain(`--workspace-row-date-width: ${entityRow.dateColumnCh}ch;`);
+    expect(globalsCss).toContain(
+      `@custom-variant columns-wide (@container data-columns (width > ${entityRow.narrowPanel}px));`,
+    );
+
+    // The row menu shows under the pointer, with focus in the row or its menu
+    // open, and always on coarse pointers; it fades on the control fade.
+    const row = nestedUtility("list-row");
+    expect(row).toContain('[data-slot="data-row-menu"]');
+    expect(row).toContain("transition: opacity var(--speed-control-fade) var(--ease-control);");
+
+    for (const name of [
+      `h-${step(rowButton.height)}`,
+      `gap-${step(rowButton.gap)}`,
+      `px-${step(rowButton.paddingEnd)}`,
+      `has-[>svg:first-child]:pl-${step(rowButton.paddingStart)}`,
+    ]) {
+      expect(has(primitives, name), name).toBe(true);
+    }
+
+    expect(designDoc).toContain(
+      `\`${entityRow.height}px\` tall and edge to edge, padding \`0 ${entityRow.paddingEnd}px 0 ${entityRow.paddingStart}px\`, two lines: in a \`${entityRow.leadingSlot}px\` leading slot the entity's \`${entityRow.leadingIcon}px\` icon centred`,
+    );
+    expect(designDoc).toContain(
+      `a status column \`${entityRow.statusColumnCh}ch\` wide in \`mini\``,
+    );
+    expect(designDoc).toContain(
+      `a \`${entityRow.statusDot}px\` status dot \`${entityRow.statusGap}px\` before its label`,
+    );
+    expect(designDoc).toContain(`the date column, \`${entityRow.dateColumnCh}ch\` wide`);
+    expect(designDoc).toContain(
+      `a \`${entityRow.menuButton}px\` ghost pill with a \`${entityRow.menuIcon}px\` "⋯" icon`,
+    );
+    expect(designDoc).toContain(
+      `\`${entityRow.columnHeaderHeight}px\` tall above the list, padding \`0 ${entityRow.paddingEnd}px 0 ${entityRow.paddingStart}px\``,
+    );
+    expect(designDoc).toContain(
+      `at \`${entityRow.narrowPanel}px\` and narrower the header and the date column hide`,
+    );
+    expect(designDoc).toContain(
+      `Size \`2xs\` is a row's action (\`formControlPx.rowButton\`): \`${rowButton.height}px\` tall with padding \`0 ${rowButton.paddingEnd}px\` (\`${rowButton.paddingStart}px\` before a leading icon), a \`${rowButton.gap}px\` gap, \`mini\` text and a \`${rowButton.icon}px\` icon`,
+    );
+  });
+
   it("draws a data row's cursor ring on the active row only, so it marks the row x and o act on", () => {
     // Every rule of `list-row` that draws the cursor's ring: each of its
     // selectors must need the active row (INTERACTIONS.md, Posts List). A

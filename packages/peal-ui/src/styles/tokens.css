@@ -102,6 +102,11 @@
   /* The identifier's column in a data row: the widest real identifier,
      "POST-WMWM" in text-ui-id, is 84.4px; 9ch (80px) cut it, 10ch is 88.8px. */
   --workspace-row-id-width: 10ch;
+  /* An entity row's status and date columns (DESIGN.md, Data lists), in ch
+     of mini: "En attente de place" and its dot take 121.4px of 15ch
+     (123.2px); "Sept 30, 2026" is 82.3px, 11ch is 90.3px. */
+  --workspace-row-status-width: 15ch;
+  --workspace-row-date-width: 11ch;
   /* Between a data list's groups, under the last row of the one before. */
   --workspace-group-gap: 4px;
   /* While the selection bar shows: its height and its 24px offset from the

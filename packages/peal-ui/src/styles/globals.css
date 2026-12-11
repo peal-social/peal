@@ -31,6 +31,12 @@
    56px side padding and sits 70px under the header (--home-top). */
 @custom-variant home-wide (@container home-page (width > 800px));
 
+/* An entity list and its column header (DESIGN.md, Data lists;
+   dataListPx.entityRow.narrowPanel): they sit in a size container named
+   data-columns; wider than 640px the column header and the date column
+   show. */
+@custom-variant columns-wide (@container data-columns (width > 640px));
+
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
@@ -744,6 +750,32 @@
   /* A touch has no hover to reveal it: on coarse pointers it always shows. */
   @media (pointer: coarse) {
     & [data-slot="data-row-checkbox"] {
+      opacity: 1;
+    }
+  }
+
+  /* The row menu (DESIGN.md, Data lists): hidden until the pointer is on the
+     row, focus is in it or its menu is open, fading over the control fade
+     (at once under reduced motion); always shown on coarse pointers. It
+     stays in the tab order, so Tab shows it. */
+  & [data-slot="data-row-menu"] {
+    opacity: 0;
+    transition: opacity var(--speed-control-fade) var(--ease-control);
+  }
+
+  &:where(:hover, :focus-within, [data-highlighted="true"]) [data-slot="data-row-menu"],
+  & [data-slot="data-row-menu"]:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & [data-slot="data-row-menu"] {
+      transition: none;
+    }
+  }
+
+  @media (pointer: coarse) {
+    & [data-slot="data-row-menu"] {
       opacity: 1;
     }
   }

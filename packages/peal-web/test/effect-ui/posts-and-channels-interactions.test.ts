@@ -548,57 +548,46 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
         scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
-        const turnedOffBadge = Locator.and(
-          Locator.attr("data-slot", "badge"),
-          Locator.text("Turned off", { exact: true }),
-        );
-        const reconnectBadge = Locator.and(
-          Locator.attr("data-slot", "badge"),
-          Locator.text("Reconnect needed", { exact: true }),
-        );
-        const pendingBadge = Locator.and(
-          Locator.attr("data-slot", "badge"),
-          Locator.text("Waiting for room", { exact: true }),
-        );
+        const status = (label: string) =>
+          Locator.inside(
+            Locator.attr("data-slot", "data-row-status"),
+            Locator.text(label, { exact: true }),
+          );
 
-        // Two disabled channels ("Disabled" + "Disabled Reconnect"), two reconnectNeeded badges, one pending badge.
+        // One status per row: both turned-off channels read "Turned off"
+        // (the one whose token was refused meanwhile too), the refused one
+        // "Reconnect needed", the waiting one "Waiting for room".
         scene
-          .expect(turnedOffBadge)
+          .expect(status("Turned off"))
           .toHaveCount(2)
-          .expect(reconnectBadge)
-          .toHaveCount(2)
-          .expect(pendingBadge)
+          .expect(status("Reconnect needed"))
+          .toHaveCount(1)
+          .expect(status("Waiting for room"))
+          .toHaveCount(1)
+          .expect(status("Connected"))
           .toHaveCount(1);
 
-        // Pending row has no Reconnect link and its Rename / Power / Disconnect buttons are all disabled.
-        scene.expect(Locator.text("Reconnect Pending Channel on Bluesky")).toBeAbsent();
-        const pendingRename = HtmlLocator.role("button", { name: "Rename @pending" });
-        scene.expect(pendingRename).toBeDisabled();
-        const disconnectButtons = HtmlLocator.role("button", { name: "Disconnect" });
-        scene.expect(atIndex(disconnectButtons, 3)).toBeDisabled();
-
-        // Clicking the power toggle on the reconnectNeeded row sends DisableAccount with exact accountId.
-        const turnOffButtons = HtmlLocator.role("button", { name: "Turn off" });
+        // A Reconnect pill only where the platform refused the token, its
+        // address unchanged; none on the healthy or the waiting channel.
         scene
-          .expect(turnOffButtons)
-          .toHaveCount(3)
-          .click(atIndex(turnOffButtons, 1))
-          .expectExact(
-            Command.match(
-              SocialAccountsUI.DisableAccount.make({ input: { accountId: reconnectId } }),
-              { onFailure: () => null, onSuccess: () => null },
-            ),
-          )
-          .resolve(SocialAccountsUI.DisableAccount, {
-            _tag: "CommandDone",
-          } as never);
+          .expect(HtmlLocator.role("link", { name: "Reconnect Reconnect Channel on Facebook" }))
+          .toHaveAttributes({
+            href: `/${wsId}/channels/new/facebook?reconnect=${reconnectId}`,
+          })
+          .expect(HtmlLocator.role("link", { name: "Reconnect Disabled Reconnect Channel on X" }))
+          .toExist()
+          .expect(HtmlLocator.role("link", { name: "Reconnect Active Channel on Mastodon" }))
+          .toBeAbsent()
+          .expect(HtmlLocator.role("link", { name: "Reconnect Pending Channel on Bluesky" }))
+          .toBeAbsent();
 
-        // Clicking the power toggle on the disabled row sends EnableAccount with exact accountId.
-        const turnOnButtons = HtmlLocator.role("button", { name: "Turn on" });
+        // Turned-off rows offer Turn on as a pill, which sends EnableAccount
+        // with the exact accountId.
+        const turnOnButtons = HtmlLocator.role("button", { name: /^Turn on / });
         scene
           .expect(turnOnButtons)
           .toHaveCount(2)
-          .click(atIndex(turnOnButtons, 0))
+          .click(HtmlLocator.role("button", { name: "Turn on Disabled Channel" }))
           .expectExact(
             Command.match(
               SocialAccountsUI.EnableAccount.make({ input: { accountId: disabledId } }),
@@ -609,8 +598,63 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             _tag: "CommandDone",
           } as never);
 
-        // Pending row's power toggle is disabled.
-        scene.expect(atIndex(turnOffButtons, 2)).toBeDisabled();
+        // Turn off is in the row's ⋯ menu, and its context menu picks the
+        // same items: both send DisableAccount with the exact accountId.
+        scene
+          .childEmit(Menu, `channel-menu-${reconnectId}`, MenuEvents.Picked({ value: "turnOff" }))
+          .expectExact(
+            Command.match(
+              SocialAccountsUI.DisableAccount.make({ input: { accountId: reconnectId } }),
+              { onFailure: () => null, onSuccess: () => null },
+            ),
+          )
+          .resolve(SocialAccountsUI.DisableAccount, {
+            _tag: "CommandDone",
+          } as never)
+          .childEmit(Menu, `channel-ctx-${activeId}`, MenuEvents.Picked({ value: "turnOff" }))
+          .expectExact(
+            Command.match(
+              SocialAccountsUI.DisableAccount.make({ input: { accountId: activeId } }),
+              { onFailure: () => null, onSuccess: () => null },
+            ),
+          )
+          .resolve(SocialAccountsUI.DisableAccount, {
+            _tag: "CommandDone",
+          } as never);
+
+        // Reconnect from the menu opens the platform's sign-in for the account.
+        scene
+          .childEmit(Menu, `channel-menu-${activeId}`, MenuEvents.Picked({ value: "reconnect" }))
+          .expectExact(
+            Router.push(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspaceChannelsNewPlatform({
+                  params: { platform: "mastodon", workspaceId: wsId },
+                  search: { reconnect: activeId },
+                }),
+                "en",
+              ),
+            ).pipe(Command.asNoop),
+          )
+          .resolve(Router.Push, "navigated");
+
+        // Rename and Disconnect from the menu open their dialogs, and send nothing.
+        scene
+          .childEmit(Menu, `channel-menu-${activeId}`, MenuEvents.Picked({ value: "rename" }))
+          .expect(HtmlLocator.role("dialog", { name: "Rename @active" }))
+          .toExist()
+          .click(
+            Locator.inside(
+              HtmlLocator.role("dialog"),
+              HtmlLocator.role("button", { name: "Cancel" }),
+            ),
+          )
+          .expect(HtmlLocator.role("dialog", { name: "Rename @active" }))
+          .toBeAbsent()
+          .childEmit(Menu, `channel-ctx-${activeId}`, MenuEvents.Picked({ value: "disconnect" }))
+          .expect(HtmlLocator.role("alertdialog"))
+          .toExist();
 
         // "Needs attention" view matches canonical viewOfChannel: reconnectNeeded + pending, NOT disabled+reconnectNeeded.
         scene
@@ -875,7 +919,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
       scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
-      const rows = Locator.attr("data-slot", "channel-row");
+      const rows = Locator.attr("data-slot", "data-row");
 
       // Reorder channels by Name descending via Display popover -> Reconnect comes before Active.
       scene
