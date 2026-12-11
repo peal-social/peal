@@ -1239,27 +1239,50 @@ const uiIconMenu = <Msg>(
       ),
   });
 
+/**
+ * Makes an element the area a `uiContextMenu` opens on (`row`): a right
+ * click, a long press, the Menu key or Shift+F10 on it opens the menu. The
+ * element keeps its own attributes: the kit adds `tabindex="0"` only when
+ * it has none.
+ */
+type ContextMenuTrigger = <B extends View.PartTarget<"div">>(element: B) => ReturnType<B["attr"]>;
+
 const uiContextMenu = <Msg>(
   h: Html.H<Msg>,
   options: MenuRows<Msg> & {
     readonly key: string;
     readonly open: boolean;
-    readonly target: View.Input<Msg>;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg | undefined;
     readonly className?: string;
     /** The `id` of a dialog this menu opened: closing, it gives focus back to the target. */
     readonly finalFocusFor?: string;
-    /**
-     * Attributes of the element the menu opens on, which wraps `target`: in
-     * a list of rows it is the list item (`role: "listitem"`), and
-     * `tabindex: "-1"` keeps it out of the tab order (the kit makes it a
-     * tab stop otherwise), so the Menu key and Shift+F10 open the menu from
-     * a control inside it.
-     */
-    readonly triggerAttributes?: Readonly<Record<string, string>>;
-  },
+  } & (
+      | {
+          readonly target: View.Input<Msg>;
+          /**
+           * Attributes of the element the menu opens on, which wraps
+           * `target`: in a list of rows it is the list item (`role:
+           * "listitem"`), and `tabindex: "-1"` keeps it out of the tab order
+           * (the kit makes it a tab stop otherwise), so the Menu key and
+           * Shift+F10 open the menu from a control inside it.
+           */
+          readonly triggerAttributes?: Readonly<Record<string, string>>;
+          readonly row?: never;
+        }
+      | {
+          readonly target?: never;
+          readonly triggerAttributes?: never;
+          /**
+           * Draws the element the menu opens on itself, through `trigger`,
+           * with no element around it: an option of a listbox (`uiDataRow`'s
+           * `trigger`) keeps its own role and roving `tabindex`, so the
+           * listbox owns only options and the list stays one tab stop.
+           */
+          readonly row: (trigger: ContextMenuTrigger) => View.Input<Msg>;
+        }
+    ),
 ) =>
   ContextMenu(h, {
     key: options.key,
@@ -1291,15 +1314,19 @@ const uiContextMenu = <Msg>(
     // row). A dialog an item opened needs `finalFocusFor` to do the same.
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
-        menu
-          .trigger(
-            h.div.attrs({
-              ...options.triggerAttributes,
-              "data-final-focus": options.finalFocusFor,
-              "data-slot": "context-menu-trigger",
-            }),
-          )
-          .children(options.target),
+        options.row !== undefined
+          ? options.row((element) =>
+              menu.trigger(element.attr("data-final-focus", options.finalFocusFor)),
+            )
+          : menu
+              .trigger(
+                h.div.attrs({
+                  ...options.triggerAttributes,
+                  "data-final-focus": options.finalFocusFor,
+                  "data-slot": "context-menu-trigger",
+                }),
+              )
+              .children(options.target),
         menu.mounted
           ? (menu
               .positioner(
@@ -2215,6 +2242,7 @@ export {
 export type {
   CommandItem,
   CommandSubpage,
+  ContextMenuTrigger,
   DrawerSide,
   MenuEntry,
   MenuItemEntry,

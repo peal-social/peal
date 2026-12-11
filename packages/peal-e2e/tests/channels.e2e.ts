@@ -88,6 +88,27 @@ const rowsNow = async (browser: Browser) =>
 // A row's ⋯, named for its channel.
 const moreFor = (channel: string) => `More actions for ${channel}`;
 
+// The rows' ⋯ names in the order the list shows them. Channels connected
+// in the same moment are ordered by id, not by the order they were
+// connected in, so a test finds a channel's row by its name, never by
+// where it expects it.
+const rowNamesNow = async (browser: Browser) =>
+  Schema.decodeUnknownSync(Schema.Array(Schema.String))(
+    await browser.evaluate(`[...document.querySelectorAll(
+      '[data-slot="data-list"] [data-slot="data-row"]'
+    )].map((row) => row.querySelector('[data-slot="data-row-menu"] button')?.getAttribute("aria-label") ?? "")`)
+  );
+
+// Where the row whose ⋯ is named for `channel` is in the list now.
+const rowIndexOf = async (browser: Browser, channel: string) => {
+  const names = await rowNamesNow(browser);
+  const at = names.indexOf(moreFor(channel));
+
+  expect(at).toBeGreaterThanOrEqual(0);
+
+  return at;
+};
+
 // One row's ⋯ opacity, as the browser computes it now.
 const menuOpacityOf = async (browser: Browser, index: number) => {
   const now = await rowsNow(browser);
@@ -215,12 +236,13 @@ describe("the channels list", { serial: true }, () => {
   });
 
   test("Rename from the ⋯ menu names the channel and gives focus back to the ⋯ button", async ({
+    browser,
     screen,
   }) => {
     const row = screen
       .getByRole("list", "Connected accounts")
       .getByRole("listitem")
-      .nth(0);
+      .nth(await rowIndexOf(browser, handles[0]));
 
     await row.getByRole("button", moreFor(handles[0])).tap();
     await screen.getByRole("menuitem", "Rename").tap();
@@ -245,10 +267,12 @@ describe("the channels list", { serial: true }, () => {
     browser,
     screen,
   }) => {
+    const at = await rowIndexOf(browser, handles[1]);
+
     const row = screen
       .getByRole("list", "Connected accounts")
       .getByRole("listitem")
-      .nth(1);
+      .nth(at);
 
     const more = row.getByRole("button", moreFor(handles[1]));
 
@@ -256,7 +280,7 @@ describe("the channels list", { serial: true }, () => {
     // its first item.
     await more.focus();
     await expect
-      .poll(async () => await menuOpacityOf(browser, 1), { timeout: 5000 })
+      .poll(async () => await menuOpacityOf(browser, at), { timeout: 5000 })
       .toBe("1");
     await browser.keyboard.press("Enter");
 
@@ -275,7 +299,7 @@ describe("the channels list", { serial: true }, () => {
     // tab order.
     await turnOn.focus();
     await expect
-      .poll(async () => await menuOpacityOf(browser, 1), { timeout: 5000 })
+      .poll(async () => await menuOpacityOf(browser, at), { timeout: 5000 })
       .toBe("1");
     await expect(row).toHaveAttribute("tabindex", "-1");
 
@@ -295,7 +319,7 @@ describe("the channels list", { serial: true }, () => {
     await expect(more).toBeFocused();
   });
 
-  test("Disconnect from the ⋯ menu asks first, opening on Cancel; Escape gives focus back to ⋯, and once confirmed the row goes and focus moves to the row before", async ({
+  test("Disconnect from the ⋯ menu asks first, opening on Cancel; Escape gives focus back to ⋯, and once confirmed the row goes and focus moves to the next row, or the one before", async ({
     browser,
     screen,
   }) => {
@@ -303,10 +327,18 @@ describe("the channels list", { serial: true }, () => {
       .getByRole("list", "Connected accounts")
       .getByRole("listitem");
 
-    const more = rows.nth(2).getByRole("button", moreFor(handles[2]));
+    // The row after it takes focus once it goes, or the one before when it
+    // is the last: read them from the list as it shows now.
+    const names = await rowNamesNow(browser);
+    const at = names.indexOf(moreFor(handles[2]));
+    const focusAfter = names[at + 1] ?? names[at - 1] ?? "";
 
-    // The last test left focus on the row above's ⋯, whose tooltip shows
-    // under it, over this row's ⋯: Escape closes it.
+    expect(at).toBeGreaterThanOrEqual(0);
+
+    const more = rows.nth(at).getByRole("button", moreFor(handles[2]));
+
+    // The last test left focus on another row's ⋯, whose tooltip may show
+    // over this row's ⋯: Escape closes it.
     await browser.keyboard.press("Escape");
     await expect(screen.getByRole("tooltip")).toBeHidden();
     await more.tap();
@@ -328,10 +360,8 @@ describe("the channels list", { serial: true }, () => {
 
     await expect(rows).toHaveCount(2);
     await expect(screen.getByText(handles[2])).toBeHidden();
-    // It was the last row: the one before takes focus, on its ⋯.
-    await expect(
-      rows.nth(1).getByRole("button", moreFor(handles[1]))
-    ).toBeFocused();
+    // Its neighbour takes focus, on its ⋯.
+    await expect(screen.getByRole("button", focusAfter)).toBeFocused();
   });
 
   test("Reconnect from the ⋯ menu opens the platform's sign-in for the account", async ({
@@ -342,7 +372,7 @@ describe("the channels list", { serial: true }, () => {
     const row = screen
       .getByRole("list", "Connected accounts")
       .getByRole("listitem")
-      .nth(0);
+      .nth(await rowIndexOf(browser, "Synthetic launch feed"));
 
     await row.getByRole("button", moreFor("Synthetic launch feed")).tap();
     await screen.getByRole("menuitem", "Reconnect").tap();
