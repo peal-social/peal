@@ -41,6 +41,7 @@ const rowOf = (workspaceId: WorkspaceId, at: string, over: Partial<PostRow> = {}
   socialAccountIds: [],
   tagIds: [],
   queueId: null,
+  firstLine: null,
   ...over,
 });
 const targetOf = (row: PostRow, account: string) => ({
@@ -72,6 +73,34 @@ for (const [name, store, available] of implementations) {
             yield* index.remove(row.postId);
             assert.deepStrictEqual((yield* index.page(ws, {}, first(10))).entries, []);
           }),
+        );
+
+        it.effect(
+          "keeps a post's first line, takes a new one on a replayed write and an edit, and forgets it with the post",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* PostIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const row = rowOf(ws, "2026-11-20T10:00:00Z", { firstLine: "Synthetic opening" });
+              const lines = index
+                .page(ws, {}, first(10))
+                .pipe(Effect.map((page) => page.entries.map((each) => each.firstLine)));
+              yield* index.insert(row, []);
+              assert.deepStrictEqual(yield* lines, ["Synthetic opening"]);
+              yield* index.update(row.postId, { status: "scheduled" });
+              // A replay writes the post again: its row stays, but takes its first line.
+              yield* index.insert({ ...row, firstLine: "Replayed opening" }, []);
+              const replayed = (yield* index.page(ws, {}, first(10))).entries;
+              assert.deepStrictEqual(replayed, [
+                { ...row, status: "scheduled", firstLine: "Replayed opening" },
+              ]);
+              yield* index.update(row.postId, { firstLine: null });
+              assert.deepStrictEqual(yield* lines, [null]);
+              yield* index.update(row.postId, { firstLine: "Edited opening" });
+              assert.deepStrictEqual(yield* lines, ["Edited opening"]);
+              yield* index.remove(row.postId);
+              assert.deepStrictEqual(yield* lines, []);
+            }),
         );
 
         it.effect(

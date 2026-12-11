@@ -12,7 +12,7 @@ import { TargetDropped } from "./DropTarget.command.ts";
 import { PostEdited } from "./EditPost.command.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostFinished } from "./PostFinished.event.ts";
-import { PostIndex } from "./PostIndex.ts";
+import { firstLineOf, PostIndex } from "./PostIndex.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import { PublishingStarted } from "./StartPublishing.command.ts";
 import type { Destination } from "./Target.ts";
@@ -21,7 +21,8 @@ import { PostUnscheduled } from "./UnschedulePost.command.ts";
 /**
  * Every workspace's posts and where each stands, one row each, in the
  * index outside the model: its status and time, its social accounts, its
- * tags (from `PostTags`, kept apart from the post) and its queue.
+ * tags (from `PostTags`, kept apart from the post), its queue, and the
+ * first line of what it says.
  */
 export class PostLedger extends Domain.Projection(
   "PostLedger",
@@ -49,7 +50,7 @@ export class PostLedger extends Domain.Projection(
   },
   {
     description:
-      "Every workspace's posts, their status, social accounts, tags and queue, for the list.",
+      "Every workspace's posts, their status, social accounts, tags, queue and first line, for the list.",
   },
 ) {}
 
@@ -60,7 +61,13 @@ const targetsOf = (targets: ReadonlyArray<Destination>) =>
  * Moves each post's row as its status moves: one post's events arrive in
  * order, so a replay ends where the first run did. A deleted post leaves
  * the list. A post keeps the queue that gave it its time once it went
- * out; a time given by hand takes it off the queue.
+ * out; a time given by hand takes it off the queue. Its first line is
+ * written as it is written and changed (`firstLineOf`): a draft, a copy, an
+ * import or a revision alike.
+ *
+ * Versions: 1 writes each post's first line, so the history runs again and
+ * fills the rows written before (`insert` takes the first line of a post
+ * the index has). The replay ends where the first run did.
  */
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
@@ -82,12 +89,16 @@ export const PostLedgerLive = PostLedger.toLayer(
                   socialAccountIds: [],
                   tagIds: [],
                   queueId: null,
+                  firstLine: firstLineOf(event.content),
                 },
                 targetsOf(event.targets),
               );
               break;
             case "PostEdited":
-              yield* index.update(postId, { targets: targetsOf(event.targets) });
+              yield* index.update(postId, {
+                targets: targetsOf(event.targets),
+                firstLine: firstLineOf(event.content),
+              });
               break;
             case "TargetDropped":
               yield* index.dropTarget(postId, event.targetId);
@@ -132,8 +143,8 @@ export const PostLedgerLive = PostLedger.toLayer(
           }
         }
       }),
-      // A rewrite of a post: removed (a deleted workspace's erasure), its row goes; otherwise
-      // no field the row keeps is rewritten, so the row stays. Tags rewritten away leave the
+      // A rewrite of a post: removed (a deleted workspace's erasure), its row goes, its first
+      // line with it; otherwise no field the row keeps is rewritten, so the row stays. Tags rewritten away leave the
       // row to the post's own events.
       rewrite: Effect.fn(function* (batch) {
         for (const input of batch) {
@@ -143,5 +154,5 @@ export const PostLedgerLive = PostLedger.toLayer(
       }),
     };
   }),
-  { batch: { size: 100, wait: "1 second" } },
+  { batch: { size: 100, wait: "1 second" }, version: 1 },
 );

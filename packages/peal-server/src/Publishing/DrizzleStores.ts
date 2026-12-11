@@ -44,6 +44,7 @@ const rowOf = (row: typeof posts.$inferSelect) =>
     socialAccountIds: row.socialAccountIds,
     tagIds: row.tagIds,
     queueId: row.queueId,
+    firstLine: row.firstLine,
   }).pipe(Effect.orDie);
 
 /** What a filter asks of the table: each condition it gives. */
@@ -123,8 +124,10 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 socialAccountIds: targets.map((target) => target.socialAccountId),
                 tagIds: [...row.tagIds],
                 queueId: row.queueId,
+                firstLine: row.firstLine,
               })
-              .onConflictDoNothing({ target: posts.postId }),
+              // A post the index has keeps its row but takes its first line: a replay fills it.
+              .onConflictDoUpdate({ target: posts.postId, set: { firstLine: row.firstLine } }),
           ).pipe(Effect.asVoid),
         update: (postId, change) => {
           const set = {
@@ -135,6 +138,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               : { scheduledAt: change.scheduledAt === null ? null : toDate(change.scheduledAt) }),
             ...(change.tagIds === undefined ? {} : { tagIds: [...change.tagIds] }),
             ...(change.queueId === undefined ? {} : { queueId: change.queueId }),
+            ...(change.firstLine === undefined ? {} : { firstLine: change.firstLine }),
             ...(change.targets === undefined
               ? {}
               : {

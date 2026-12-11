@@ -413,6 +413,7 @@ describe("the digest's week, from publishing's index", () => {
               socialAccountIds: [],
               tagIds: [],
               queueId: null,
+              firstLine: null,
             },
             [],
           );

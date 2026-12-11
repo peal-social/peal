@@ -191,6 +191,7 @@ const seedWorkspace = Effect.gen(function* () {
       socialAccountIds: [accIg],
       tagIds: [tagLaunch],
       queueId: null,
+      firstLine: null,
     },
     [{ targetId: target1, socialAccountId: accIg }],
   );
