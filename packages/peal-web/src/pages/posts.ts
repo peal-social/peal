@@ -56,7 +56,7 @@ import {
   shouldAllowPointerHover,
 } from "peal-ui/effect/keyboard/modality";
 import { uiAlertDialog, uiContextMenu, uiPopover } from "peal-ui/effect/overlays";
-import type { MenuEntry } from "peal-ui/effect/overlays";
+import type { MenuItemEntry } from "peal-ui/effect/overlays";
 import {
   uiAlert,
   uiBadge,
@@ -1924,7 +1924,7 @@ export const PostsPage = Html.component({
             ];
             const timeLabel = formatPostTime(post.scheduledAt ?? post.createdAt, h.props.locale);
             const bulkStatus = toBulkPostStatus(post.status);
-            const rowMenuItems: MenuEntry[] = [
+            const rowMenuItems: MenuItemEntry[] = [
               { label: tr.t("Posts.Import.openPost"), value: "open" },
               { label: tr.t("Posts.Selection.toggleKey"), value: "select" },
               ...(mayUnschedule({ status: bulkStatus })

@@ -41,7 +41,7 @@ type ButtonSize = "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" 
 type ButtonCorners = "default" | "round";
 
 const buttonBaseClass =
-  "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-150 ease-ui outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-(--speed-control-fade) ease-control outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
   brand:
@@ -747,12 +747,25 @@ const uiTag = <Msg>(h: Html.H<Msg>, text: string, colour?: TagColour, className?
       h.span.class("truncate").children(text),
     );
 
-const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string) =>
+/**
+ * A keycap's size (DESIGN.md, Control Heights): `default` is the `23px`
+ * keycap of menus, the palette and the sidebar; `compact` the `19.2px` one
+ * a tooltip shows after its label.
+ */
+type KbdSize = "compact" | "default";
+
+const kbdSizeClasses: Readonly<Record<KbdSize, string>> = {
+  compact: "h-(--keycap-compact-height) min-w-4.5 rounded-sm p-0.5 font-[400]",
+  default: "h-(--keycap-height) min-w-5 rounded-keycap p-1 font-normal",
+};
+
+const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string, size: KbdSize = "default") =>
   h.kbd
     .attr("data-slot", "kbd")
     .class(
       cx(
-        "hairline-strong bg-surface-2 text-ink-muted pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-[11px] leading-none font-normal select-none",
+        "border-hairline text-ink-subtle pointer-events-none inline-flex w-fit shrink-0 items-center justify-center gap-1 border font-sans text-ui-xs leading-[13.2px] select-none",
+        kbdSizeClasses[size],
         className,
       ),
     )
@@ -760,16 +773,58 @@ const uiKbd = <Msg>(h: Html.H<Msg>, text: string, className?: string) =>
 
 const modifierKeySymbols = new Set(["⌘", "⇧", "⌥", "⌃", "Ctrl", "Alt", "Shift", "Cmd", "Meta"]);
 
-const uiKbdSequence = <Msg>(h: Html.H<Msg>, keys: readonly string[], className?: string) =>
+/** The keys a keycap shows, by the name `aria-keyshortcuts` gives them. */
+const ariaKeyNames: Readonly<Record<string, string>> = {
+  "←": "ArrowLeft",
+  "↑": "ArrowUp",
+  "→": "ArrowRight",
+  "↓": "ArrowDown",
+  "↵": "Enter",
+  "⇧": "Shift",
+  "⌃": "Control",
+  "⌘": "Meta",
+  "⌥": "Alt",
+  "⌫": "Backspace",
+  Cmd: "Meta",
+  Ctrl: "Control",
+  Esc: "Escape",
+};
+
+/**
+ * The `aria-keyshortcuts` value of the keys a keycap sequence shows: a chord
+ * (modifiers, then one key) such as `["⌘", "K"]` reads `Meta+K`, one key
+ * such as `["C"]` reads `C`. A sequence (`G` then `P`) has no
+ * `aria-keyshortcuts` form, so it gives `undefined`.
+ */
+const ariaKeyShortcutsOf = (keys: readonly string[]): string | undefined => {
+  const last = keys.at(-1);
+
+  if (last === undefined || keys.slice(0, -1).some((key) => !modifierKeySymbols.has(key))) {
+    return undefined;
+  }
+
+  return keys.map((key) => ariaKeyNames[key] ?? key).join("+");
+};
+
+/**
+ * Keycaps for a shortcut: modifiers sit next to their key, and "then" goes
+ * between the keys of a sequence (`G` then `P`).
+ */
+const uiKbdSequence = <Msg>(
+  h: Html.H<Msg>,
+  keys: readonly string[],
+  className?: string,
+  size: KbdSize = "default",
+) =>
   h.span
     .attr("data-slot", "kbd-group")
     .class(cx("inline-flex shrink-0 items-center gap-1", className))
     .children(
       ...keys.flatMap((key, index) => [
         index > 0 && !modifierKeySymbols.has(keys[index - 1] ?? "")
-          ? h.span.class("font-sans text-[11px] text-ink-tertiary").children("then")
+          ? h.span.class("text-ui-xs text-ink-tertiary").children("then")
           : undefined,
-        uiKbd(h, key),
+        uiKbd(h, key, undefined, size),
       ]),
     );
 
@@ -1607,6 +1662,7 @@ const uiEmptyState = <Msg, R = never>(
     );
 
 export {
+  ariaKeyShortcutsOf,
   buttonClasses,
   inputClasses,
   labelClasses,
@@ -1662,7 +1718,15 @@ export {
   uiThemeToggle,
 };
 
-export type { AlertVariant, BadgeVariant, ButtonCorners, ButtonSize, ButtonVariant, TagColour };
+export type {
+  AlertVariant,
+  BadgeVariant,
+  ButtonCorners,
+  ButtonSize,
+  ButtonVariant,
+  KbdSize,
+  TagColour,
+};
 
 export { uiCollapsible } from "./primitives/collapsible";
 export {

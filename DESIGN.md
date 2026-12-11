@@ -190,14 +190,15 @@ The app's text sizes come from one named scale, exposed as Tailwind font-size to
 
 Semantic radii (`radiiPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts)):
 
-- `4px` (`rounded-sm`): `<kbd>` keycaps today (`3px` is a target, see "Targets"), status chips, compact badges
+- `3px` (`rounded-keycap`, `--radius-keycap`): `<kbd>` keycaps
+- `4px` (`rounded-sm`): status chips, compact badges
 - `6px` (`rounded-md`): tags, filter chips, tab triggers
 - `8px` (`rounded-lg`, `--radius`; `rounded-highlight`, `--radius-highlight`): controls, inputs, tooltips, menu and palette row highlights, list row highlights and group headers (`rounded-highlight`)
 - `10px` (`rounded-card`): cards, the sidebar's workspace switcher
 - `12px` (`rounded-xl`, `rounded-dialog`; `rounded-overlay`, `--radius-overlay`): the workspace panel, popovers, menus, context menus, select and combobox lists, the command palette, toasts, tables, dialogs (the post composer included today), drawers
 - `16px` (`rounded-frame`): product showcase frames and media stages
 - `rounded-full` (pill): toolbar and header icon buttons, view tabs, filter pills
-- `--radius-keycap` (`3px`) and `--radius-composer` (`21px`) are defined for the targets below; nothing renders them yet.
+- `--radius-composer` (`21px`) is defined for the post composer, a target below; nothing renders it yet.
 
 ### Control Heights & Touch Targets
 
@@ -205,7 +206,8 @@ Semantic radii (`radiiPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-
 - Small: `30px` (`h-7.5`)
 - Default: `32px` (`h-8`) — buttons, text inputs, selects, horizontal tab lists align on one baseline
 - Search / Large: `38px` (`h-9.5`)
-- Keycap (`<kbd>`): today `20px` tall (`h-5`), `20px` minimum width, `4px` padding, hairline border, `4px` radius, `11px` Geist Mono at weight `450`. The `keycapPx` size is a target (see "Targets").
+- Keycap (`<kbd>`, `uiKbd`, `keycapPx`): `23px` tall (`--keycap-height`), `20px` minimum width, `4px` padding, `1px` border, `3px` radius (`rounded-keycap`), `mini` text (`12.3px`) at weight `450` on a `13.2px` line, Geist Sans, `--ink-subtle` text, a `--hairline` border and no fill. `uiKbdSequence` sets keycaps `4px` apart: a modifier sits next to its key (`⌘` `K`), and "then" goes between the keys of a sequence (`G` then `P`).
+- Compact keycap (`uiKbd` and `uiKbdSequence` with `size: "compact"`, `keycapPx.compact`), only inside tooltips: `19.2px` tall (`--keycap-compact-height`), `18px` minimum width, `2px` padding, `4px` radius (`rounded-sm`), `mini` text at weight `400` on a `13.2px` line, with the same `1px` `--hairline` border, `--ink-subtle` text and no fill.
 - Coarse pointers (`@media (pointer: coarse)`): interactive controls expand hit area to `>= 44px` (`min-h-11`).
 
 ### Workspace Geometry, Density & Motion
@@ -216,43 +218,38 @@ The workspace shell uses dense, keyboard-first proportions backed by `workspaceG
 - **Sidebar cadence:** a `43px` top row (`--workspace-header-height`) that lines up with the header's hairline, holding the `28px` workspace switcher + circular `28×28` quick search and create triggers; `28px` nav rows (`padding: 0 8px`, `gap: 8px`, `rounded-lg`, `13.3px` (`text-ui`) weight `500`, `14px` icon, instant `--surface-3` active fill with `0ms` transition), `28px` sentence-case section headers (`12.3px` (`text-ui-xs`) weight `500`), and a consolidated `uiAccountMenu` in the sidebar footer. Mobile navigation uses `uiDrawer`.
 - **Header & view bars:** Sticky `43px` location header (`--workspace-header-height`, `padding: 0 12px`, bottom hairline, breadcrumb + right actions) and single-line `43px` view/filter bar (`--workspace-view-bar-height`) with `28px` pill filter tabs (`padding: 0 10px`, `12.3px` (`text-ui-xs`) weight `500`, `rounded-full`). Inspector and split-pane headers use the same `43px`. Below `md` the header is at least `48px` and the view bar at least `44px` and may wrap; coarse pointers keep the `44px` minimum at every width.
 - **Grouped data lists & split panes:** `36px` `--surface-2` group headers (`13.3px` (`text-ui`) weight `500`, inline `tabular-nums` count), `44px` rows whose highlight is inset `8px` on each side (`--workspace-row-inset`) with `rounded-highlight` corners (`uiDataList` + `uiDataRow` + `uiContextMenu`, monospaced ID/date with `tabular-nums`, `24px` hairline label pills, `--surface-2` fill + `2px` `--brand` left edge on the active keyboard cursor), `400px` left list / flexible right detail split panes (`uiSplitPane`), and `380px` inspector drawers (`uiInspectorPane`).
-- **Menus:** `32px` rows and `6px` list padding (`menuPx.row`, `menuPx.listPaddingTop`); sections are split by a hairline with `4px` above and below today (the `12px` section gap is a target).
-- **Command palette:** `720px` wide, `40px` input, `46px` rows (`commandPalettePx`); today its top edge sits `117px` down from `sm` up and group labels are `24px` tall (the `13vh` top and `30px` group labels are targets).
+- **Menus** (dropdown and context menus, `menuPx`): `32px` rows and `6px 0` list padding (`menuPx.row`, `menuPx.listPaddingY`), so a menu is `6px`, its rows and section gaps, `6px`, and `2px` of border tall; rows full width with padding `0 18px 0 14px`, `small` text at weight `450`, a `16px` icon or check, `8px` gap, keycaps at the end; `12px` gap between sections (`menuPx.sectionGap`, `--menu-section-gap`), a `1px` `--hairline` centred in it. A submenu opens `4px` to the side of its row, which ends in a chevron. Checkbox and radio items show a `16px` check while checked. When any row of a menu has an icon or a check, the rows without one keep an empty `16px` leading slot, so every label starts at the same x.
+- **Row highlight** (`overlay-row`): a `::before` inset `0 4px` (`--overlay-row-inset`) with `rounded-highlight` corners and a neutral fill (`--overlay-row-fill`, `--foreground` at `8%`; `--destructive-tint` on destructive rows). It appears at once (`--speed-highlight-in`) and fades out over `150ms` (`--speed-highlight-out`) on plain `ease`.
+- **Selects and comboboxes** (`selectPx`): list padding `4px 0`, `32px` options with padding `0 35px 0 12px`, `small` text at weight `450`, and a `16px` check at the end of the selected one. The list is at least the trigger's width plus `24px` (`--select-extra-width`). A select opens item-aligned: the selected option sits over the trigger (falling back to below it near the viewport's top or bottom edge, and on touch). Aligned, the list keeps `8px` from the viewport's top and bottom (its positioner's margin) and the overlay kit holds it at least `5px` from the left and right edges.
+- **Tooltips** (`tooltipPx`): `--popover` surface, `1px` `--hairline` border, `8px` radius, `--shadow-tooltip`, padding `5px 8px`, `mini` text at weight `450` on an `18px` line, keycaps `8px` after the label, compact ones (see "Control Heights & Touch Targets"); a tooltip with keys is `31.2px` tall (`tooltipPx.heightWithKeys`: `5px`, a `19.2px` compact keycap, `5px` and the border), one without is `30px`. When the keys are one key or a chord, the trigger also carries them as `aria-keyshortcuts` (`Meta+K`, `C`), derived from the same keys; a sequence (`G` then `P`) has no `aria-keyshortcuts` form. Peal keeps the tooltip's text at `--popover-foreground` on `--popover` (over `4.5:1` in both themes).
+- **Command palette:** `720px` wide, `40px` input, `46px` rows (`commandPalettePx`), through `--command-palette-width` and `--command-palette-row-height`, at most `450px` tall (`--command-palette-max-height`), with its top edge at `13vh` (`commandPalettePx.topVh`) and `30px` group labels (`commandPalettePx.groupLabel`); the `13vh` top (`--command-palette-top`) applies from `sm` up. Radius `12px`, `1px` `--hairline` border, opaque `--popover`, `--shadow-dialog`, and no painted backdrop: its backdrop is transparent, yet still keeps the page behind it inert and closes the palette when pressed. The input row is `40px` (padding `11px 12px`, `small` text at weight `400`) inside `6px` of padding; group labels are `mini` at weight `500` with `12px` side padding; rows are `small` at weight `450` with `12px` side padding, a `16px` icon and an `8px` gap, their highlight inset `2px 0`.
 
 ### Overlay placement
 
-`overlayPlacementPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) holds the target placement (see "Targets"). Today:
+`overlayPlacementPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) holds the placement:
 
-- **Popovers and menus** open `6px` from their trigger, below it, aligned to its start unless the caller asks for the end.
-- **Tooltips** open `6px` above their trigger by default, centred on it, after the overlay kit's default hover delay (`600ms`; keyboard focus opens them at once).
-- **Context menus** open at the pointer with the overlay kit's default offsets, so the popup's corner sits under the pointer.
+- **Popovers and menus** (and selects, comboboxes and date pickers that don't open item-aligned) open `4px` from their trigger (`--overlay-popover-offset`, `overlayPlacementPx.popoverOffset`), below it, aligned to its start; near the right edge of the screen they flip to align with its end. Every overlay keeps `8px` from the viewport's edges when it flips or shifts, except an item-aligned select's sides (see "Selects and comboboxes").
+- **Tooltips** sit `8px` below their trigger (`--overlay-tooltip-offset`, `overlayPlacementPx.tooltipOffset`), centred on it, and appear after `500ms` (`--tooltip-delay`, `motionMs.tooltipDelay`); keyboard focus opens them at once. Once one has shown, its neighbours open at once for `300ms` (`withTooltips`).
+- **Context menus** open at the pointer, offset `4px` along x (`overlayPlacementPx.contextMenuOffsetX`) and level with it.
+- **Surfaces:** popovers, menus, context menus, select and combobox lists use `rounded-overlay` (`12px`), a `1px` `--hairline` border, opaque `--popover` and `--shadow-overlay`. Icon buttons that name themselves with a tooltip use `uiTooltip` (or `TooltipTrigger`, which keeps its own open state), never a native `title`.
 
 ### Motion
 
 `motionMs` and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts):
 
 - Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, slow `350ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`).
-- Buttons fade their background, border and colour over `150ms` on `--ease-out-quad` (`ease-ui`). Ghost, outline and secondary buttons that open a popover or menu keep their hover fill while it is open (`aria-expanded`) and fade it over the same `150ms` when it closes.
-- Floating overlays (popovers, menus, context menus, selects, comboboxes, tooltips, dialogs, the command palette) scale from `0.97` and fade over `100ms` through `overlay-motion` (`[data-starting-style]` / `[data-ending-style]`); the modal backdrop fades over `100ms`.
+- Buttons (`buttonClasses`, so `uiButton` and every trigger drawn with it), the `uiSelect` trigger, the sidebar's workspace switcher, account menu, search and create triggers, and `TooltipTrigger` icon buttons fade their background, colour and fill over `150ms` on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`), through `--speed-control-fade` and `ease-control`. A trigger keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over the same `150ms` when it closes. Other controls still fade on `transition-colors duration-150` (see "Targets").
+- Popovers, menus, context menus, selects, comboboxes, tooltips and the command palette appear and disappear with no animation, with or without reduced motion. Dialogs and drawers scale from `0.97` and fade over `100ms` through `overlay-motion` (`[data-starting-style]` / `[data-ending-style]`); their backdrop fades over `100ms`.
 - Under `prefers-reduced-motion`, `overlay-motion` drops its transition and scale, and the animated utilities (the hero shimmers, the empty-state illustrations) stop. Colour fades are transitions, not animations, and keep running.
 
-### Targets — wired by the overlays pull request
+### Targets — wired by the dialogs pull request
 
-These values are defined in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and tokens.css and checked against this list, but no component renders them yet. The overlays pull request moves the primitives onto them; until then the sections above describe what renders.
+These values are defined in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and tokens.css and checked against this list, but no dialog renders them yet. They belong to dialogs and drawers, which the overlays pull request left as they were; the dialogs pull request moves them onto these values. The last entry belongs to later pull requests. Until then the sections above describe what renders.
 
-- **Popover offset:** popovers and menus open `4px` from their trigger (`--overlay-popover-offset`, `overlayPlacementPx.popoverOffset`) and align to the trigger's end when they open from the right edge of the screen.
-- **Tooltip offset:** tooltips sit `8px` below their trigger (`--overlay-tooltip-offset`, `overlayPlacementPx.tooltipOffset`), centred on it.
-- **Tooltip delay:** tooltips appear after `500ms` (`--tooltip-delay`, `motionMs.tooltipDelay`).
-- **Context menu offset:** context menus open at the pointer, offset `4px` along x (`overlayPlacementPx.contextMenuOffsetX`).
-- **Tooltip surface:** tooltips become a light bordered surface with `--shadow-tooltip` (today they use `--shadow-overlay`).
-- **Keycap:** `23px` tall (`--keycap-height`), `20px` minimum width, `4px` padding, `1px` border, `3px` radius (`rounded-keycap`), `mini` text (`12.3px`) at weight `450` (`keycapPx`).
-- **Menu sections:** `12px` gap between sections (`menuPx.sectionGap`).
-- **Command palette:** top edge at `13vh` (`commandPalettePx.topVh`) and `30px` group labels (`commandPalettePx.groupLabel`).
 - **Post composer radius:** `21px` (`rounded-composer`, `--radius-composer`).
-- **No overlay animation:** popovers, menus, context menus, tooltips and the command palette appear and disappear with no animation.
-- **Trigger fade:** icon buttons and overlay triggers fade their background, colour and fill over `150ms` on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`).
 - **Dialog timings:** dialogs fade the surface over `300ms` (`--speed-dialog`), the backdrop over `400ms` in (`--speed-backdrop-in`) and `280ms` out (`--speed-backdrop-out`); the dialogs pull request defines the curve.
-- **Modal backdrop:** `--backdrop-modal`, `rgb(0 0 0 / 25%)` in light and `rgb(0 0 0 / 40%)` in dark, on a layer at opacity `0.95` (`--backdrop-modal-opacity`), with no blur. Today the backdrop is black at `30%` with a `1px` blur.
+- **Modal backdrop:** `--backdrop-modal`, `rgb(0 0 0 / 25%)` in light and `rgb(0 0 0 / 40%)` in dark, on a layer at opacity `0.95` (`--backdrop-modal-opacity`), with no blur, for dialogs and drawers, which still use black at `30%` with a `1px` blur. The command palette paints no backdrop.
+- **Control fade everywhere** (later pull requests): the remaining `transition-colors duration-150` sites (39 in peal-ui and peal-web: dialog and sheet close buttons, tabs, island-header icon buttons, calendar days, accordion triggers and others) move to `--speed-control-fade` and `ease-control`.
 
 See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, focus zones, and modality arbitration contract.
 
@@ -262,15 +259,15 @@ See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, fo
 - Shadow geometry and alpha follow the reference measurements; the colour is Peal's: ink `rgb(12 10 9)` in light, black in dark. `shadows` and `darkShadows` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) mirror tokens.css.
 - The shadow tokens live in peal-ui's tokens.css, so the site's islands and the docs' menus that float get the same overlay shadows on purpose.
 
-| Token              | Used by                                                                           | Light                                                                                            | Dark                                                                                                                                                              |
-| ------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--shadow-panel`   | The workspace panel                                                               | `0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)`                                | `0 0.5px 1px 1px rgb(0 0 0 / 30%)`                                                                                                                                |
-| `--shadow-tooltip` | Nothing yet: tooltips move to it in the overlays pull request (see "Targets")     | Same as `--shadow-panel`                                                                         | Same as `--shadow-panel`                                                                                                                                          |
-| `--shadow-overlay` | Popovers, menus, context menus, selects, comboboxes, toasts, and tooltips for now | `0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)`   | `0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)`                                                                  |
-| `--shadow-dialog`  | Dialogs, the command palette                                                      | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
+| Token              | Used by                                                                   | Light                                                                                            | Dark                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--shadow-panel`   | The workspace panel                                                       | `0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%)`                                | `0 0.5px 1px 1px rgb(0 0 0 / 30%)`                                                                                                                                |
+| `--shadow-tooltip` | Tooltips                                                                  | Same as `--shadow-panel`                                                                         | Same as `--shadow-panel`                                                                                                                                          |
+| `--shadow-overlay` | Popovers, menus, context menus, selects, comboboxes, date pickers, toasts | `0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)`   | `0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)`                                                                  |
+| `--shadow-dialog`  | Dialogs, the command palette                                              | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
 
-- Floating overlays pair their shadow with `--hairline-strong` / `--border`.
-- **Modal backdrop:** today black at `30%` with a `1px` blur; the `--backdrop-modal` values are a target (see "Targets").
+- Popovers, menus, selects, comboboxes, tooltips and the command palette pair their shadow with a `1px` `--hairline` border; dialogs, drawers and toasts keep a `0.5px` `--hairline-strong` edge.
+- **Modal backdrop:** dialogs and drawers use black at `30%` with a `1px` blur until they move to `--backdrop-modal` (see "Targets"); the command palette paints none.
 
 ---
 

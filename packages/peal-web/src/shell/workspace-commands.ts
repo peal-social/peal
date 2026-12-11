@@ -35,6 +35,7 @@ import {
   goViewKeys,
   newPostKey,
   shortcutSheetKey,
+  shortcutSheetPlainKey,
   shortcutSheetShiftedKey,
 } from "#shell/keys.ts";
 import { pageLinksOf } from "#shell/navigation.ts";
@@ -109,7 +110,11 @@ const formatKeyToken = (token: string): string => {
   return token.length === 1 ? token.toUpperCase() : token;
 };
 
-const formatKeyCombo = (combo: string): readonly string[] =>
+/**
+ * The keycaps of one key or chord of `#shell/keys.ts`, such as `["⌘", "K"]`
+ * for `mod+k`: what a tooltip or a menu shows for it.
+ */
+export const shortcutKeysOf = (combo: string): readonly string[] =>
   combo.split("+").map((part) => formatKeyToken(part));
 
 const formatShortcutRowKeys = (row: ShortcutRow): readonly string[] => {
@@ -117,7 +122,7 @@ const formatShortcutRowKeys = (row: ShortcutRow): readonly string[] => {
     return [formatKeyToken(row.keys[0]), formatKeyToken(row.keys[1])];
   }
 
-  return formatKeyCombo(row.keys[0]);
+  return shortcutKeysOf(row.keys[0]);
 };
 
 const parseCombo = (
@@ -184,7 +189,7 @@ export const workspaceKeymapBindings = ({
     },
     {
       id: "shortcuts",
-      keys: ["?"],
+      keys: [shortcutSheetPlainKey],
       scope: "global",
     },
     {
@@ -402,7 +407,7 @@ export const workspaceCommandItems = ({
     id: "action:shortcuts",
     keywords: "keys hotkeys keyboard shortcuts",
     label: tr.t("CommandMenu.shortcuts"),
-    shortcut: ["?"],
+    shortcut: shortcutKeysOf(shortcutSheetPlainKey),
   });
 
   return items;

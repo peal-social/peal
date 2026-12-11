@@ -213,3 +213,16 @@ describe("design-tokens.ts and tokens.css (dark mode)", () => {
     },
   );
 });
+
+describe("tooltip and keycap text on --popover", () => {
+  it.each([
+    ["light", lightTokens],
+    ["dark", darkTokens],
+  ] as const)("passes WCAG AA (>= 4.5:1) in %s mode", (_mode, tokens) => {
+    const popover = tokens.get("popover") ?? "";
+
+    for (const ink of ["popover-foreground", "ink-subtle"]) {
+      expect(contrast(tokens.get(ink) ?? "", popover), ink).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

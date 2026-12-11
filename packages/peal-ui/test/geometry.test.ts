@@ -14,7 +14,9 @@ import {
   motionMs,
   overlayPlacementPx,
   radiiPx,
+  selectPx,
   textUtilitiesScale,
+  tooltipPx,
   typeScalePx,
   workspaceGeometryPx,
 } from "../src/lib/design-tokens.ts";
@@ -78,6 +80,30 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain(`--speed-backdrop-in: ${motionMs.backdropIn}ms;`);
     expect(tokensCss).toContain(`--speed-backdrop-out: ${motionMs.backdropOut}ms;`);
     expect(tokensCss).toContain(`--tooltip-delay: ${motionMs.tooltipDelay}ms;`);
+    expect(tokensCss).toContain(`--ease-control: ${motionEasing.ease};`);
+    expect(tokensCss).toContain(`--speed-control-fade: ${motionMs.controlFade}ms;`);
+  });
+
+  it("keeps menu, select and command palette geometry in lockstep with tokens.css", () => {
+    expect(tokensCss).toContain(`--menu-section-gap: ${menuPx.sectionGap}px;`);
+    expect(tokensCss).toContain(`--select-extra-width: ${selectPx.extraWidth}px;`);
+    expect(tokensCss).toContain(`--command-palette-top: ${commandPalettePx.topVh}vh;`);
+    expect(tokensCss).toContain(`--command-palette-max-height: ${commandPalettePx.maxHeight}px;`);
+    expect(globalsCss).toContain("var(--menu-section-gap)");
+    expect(globalsCss).toContain("var(--select-extra-width)");
+    expect(globalsCss).toContain("var(--command-palette-top)");
+    expect(globalsCss).toContain("var(--command-palette-max-height)");
+  });
+
+  it("insets the overlay row highlight by the menu inset and fades it on the highlight speeds", () => {
+    expect(tokensCss).toContain(`--overlay-row-inset: 0 ${menuPx.highlightInset}px;`);
+
+    const row = /@utility overlay-row \{([\s\S]*?)\n\}/.exec(globalsCss)?.[1] ?? "";
+    expect(row).toContain("var(--overlay-row-inset)");
+    expect(row).toContain("var(--radius-highlight)");
+    expect(row).toContain("var(--speed-highlight-out)");
+    expect(row).toContain("var(--speed-highlight-in)");
+    expect(utilityBlock("ease-control")).toContain("var(--ease-control)");
   });
 
   it("keeps semantic radii, overlay placement, and keycap tokens in lockstep with tokens.css", () => {
@@ -89,6 +115,7 @@ describe("workspace geometry and motion tokens", () => {
       ["--overlay-popover-offset", `${overlayPlacementPx.popoverOffset}px`],
       ["--overlay-tooltip-offset", `${overlayPlacementPx.tooltipOffset}px`],
       ["--keycap-height", `${keycapPx.height}px`],
+      ["--keycap-compact-height", `${keycapPx.compact.height}px`],
     ];
 
     for (const [name, value] of expectedVars) {
@@ -96,12 +123,22 @@ describe("workspace geometry and motion tokens", () => {
     }
 
     expect(keycapPx.radius).toBe(radiiPx.keycap);
+    expect(keycapPx.compact.radius).toBe(radiiPx.xs);
     expect(keycapPx.fontSize).toBe(typeScalePx.mini.size);
     expect(keycapPx.fontWeight).toBe(fontWeights.normal);
 
     for (const name of ["keycap", "highlight", "overlay", "composer"]) {
       expect(globalsCss).toContain(`--radius-${name}: var(--radius-${name});`);
     }
+  });
+
+  it("sizes a tooltip with keys by its compact keycaps", () => {
+    // The keycap is taller than the label's line, so it sets the height:
+    // padding, keycap, padding and the 1px border above and below.
+    expect(keycapPx.compact.height).toBeGreaterThan(tooltipPx.lineHeight);
+    expect(tooltipPx.paddingY * 2 + keycapPx.compact.height + keycapPx.border * 2).toBeCloseTo(
+      tooltipPx.heightWithKeys,
+    );
   });
 
   it("exposes the type scale and UI body weight as theme tokens in globals.css", () => {
@@ -160,9 +197,10 @@ describe("workspace geometry and motion tokens", () => {
     expect(primitives).toContain("max-w-160");
     expect(primitives).toContain("h-5 w-7.5");
     expect(primitives).toContain("h-3.5 w-5.5");
-    expect(command).toContain("max-w-180");
-    expect(command).toContain("pt-29.25");
-    expect(command).toContain("h-11.5");
+    expect(tokensCss).toContain(`--command-palette-width: ${commandPalettePx.width}px;`);
+    expect(tokensCss).toContain(`--command-palette-row-height: ${commandPalettePx.row}px;`);
+    expect(command).toContain("(--command-palette-width)");
+    expect(command).toContain("(--command-palette-row-height)");
     expect(globalsCss).toContain("@utility ease-ui");
     expect(dataList).toContain("ease-ui");
     expect(dataList).toContain("border-0");
@@ -199,24 +237,53 @@ describe("workspace geometry and motion tokens", () => {
       `\`${commandPalettePx.width}px\` wide, \`${commandPalettePx.input}px\` input, \`${commandPalettePx.row}px\` rows (\`commandPalettePx\`)`,
     );
     expect(designDoc).toContain(
-      `top edge at \`${commandPalettePx.topVh}vh\` (\`commandPalettePx.topVh\`) and \`${commandPalettePx.groupLabel}px\` group labels (\`commandPalettePx.groupLabel\`)`,
+      `at most \`${commandPalettePx.maxHeight}px\` tall (\`--command-palette-max-height\`), with its top edge at \`${commandPalettePx.topVh}vh\` (\`commandPalettePx.topVh\`) and \`${commandPalettePx.groupLabel}px\` group labels (\`commandPalettePx.groupLabel\`)`,
+    );
+    expect(designDoc).toContain(`inside \`${commandPalettePx.padding}px\` of padding`);
+    expect(designDoc).toContain(
+      `their highlight inset \`${commandPalettePx.rowHighlightInset}px 0\``,
     );
     expect(designDoc).toContain(
-      `\`${menuPx.row}px\` rows and \`${menuPx.listPaddingTop}px\` list padding (\`menuPx.row\`, \`menuPx.listPaddingTop\`)`,
+      `rows full width with padding \`0 ${menuPx.paddingRight}px 0 ${menuPx.paddingLeft}px\`, \`small\` text at weight \`${fontWeights.normal}\`, a \`${menuPx.icon}px\` icon or check, \`${menuPx.gap}px\` gap`,
+    );
+    expect(designDoc).toContain(`a \`::before\` inset \`0 ${menuPx.highlightInset}px\``);
+    expect(designDoc).toContain(
+      `list padding \`${selectPx.listPaddingY}px 0\`, \`${menuPx.row}px\` options with padding \`0 ${selectPx.paddingRight}px 0 ${selectPx.paddingLeft}px\``,
+    );
+    expect(designDoc).toContain(`a \`${selectPx.check}px\` check at the end`);
+    expect(designDoc).toContain(`the trigger's width plus \`${selectPx.extraWidth}px\``);
+    expect(designDoc).toContain(
+      `\`${tooltipPx.radius}px\` radius, \`--shadow-tooltip\`, padding \`${tooltipPx.paddingY}px ${tooltipPx.paddingX}px\`, \`mini\` text at weight \`${fontWeights.normal}\` on an \`${tooltipPx.lineHeight}px\` line, keycaps \`${tooltipPx.gap}px\` after the label`,
     );
     expect(designDoc).toContain(
-      `\`${menuPx.sectionGap}px\` gap between sections (\`menuPx.sectionGap\`)`,
+      `open \`${overlayPlacementPx.popoverOffset}px\` from their trigger (\`--overlay-popover-offset\`, \`overlayPlacementPx.popoverOffset\`)`,
+    );
+    expect(designDoc).toContain(
+      `sit \`${overlayPlacementPx.tooltipOffset}px\` below their trigger (\`--overlay-tooltip-offset\`, \`overlayPlacementPx.tooltipOffset\`)`,
+    );
+    expect(designDoc).toContain(
+      `appear after \`${motionMs.tooltipDelay}ms\` (\`--tooltip-delay\`, \`motionMs.tooltipDelay\`)`,
+    );
+    expect(designDoc).toContain(
+      `\`${menuPx.row}px\` rows and \`${menuPx.listPaddingY}px 0\` list padding (\`menuPx.row\`, \`menuPx.listPaddingY\`)`,
+    );
+    expect(designDoc).toContain(
+      `\`${menuPx.sectionGap}px\` gap between sections (\`menuPx.sectionGap\`, \`--menu-section-gap\`)`,
     );
     expect(designDoc).toContain(
       `\`${keycapPx.height}px\` tall (\`--keycap-height\`), \`${keycapPx.minWidth}px\` minimum width, \`${keycapPx.padding}px\` padding, \`${keycapPx.border}px\` border, \`${keycapPx.radius}px\` radius (\`rounded-keycap\`), \`mini\` text (\`${keycapPx.fontSize}px\`) at weight \`${keycapPx.fontWeight}\``,
     );
+    expect(designDoc).toContain(
+      `\`${keycapPx.compact.height}px\` tall (\`--keycap-compact-height\`), \`${keycapPx.compact.minWidth}px\` minimum width, \`${keycapPx.compact.padding}px\` padding, \`${keycapPx.compact.radius}px\` radius (\`rounded-sm\`), \`mini\` text at weight \`${keycapPx.compact.fontWeight}\` on a \`${keycapPx.lineHeight}px\` line`,
+    );
+    expect(designDoc).toContain(`a tooltip with keys is \`${tooltipPx.heightWithKeys}px\` tall`);
     expect(designDoc).toContain(
       `offset \`${overlayPlacementPx.contextMenuOffsetX}px\` along x (\`overlayPlacementPx.contextMenuOffsetX\`)`,
     );
     expect(designDoc).toContain(
       `over \`${motionMs.controlFade}ms\` on plain \`${motionEasing.ease}\` (\`motionMs.controlFade\`, \`motionEasing.ease\`)`,
     );
-    expect(designDoc).toContain("### Targets — wired by the overlays pull request");
+    expect(designDoc).toContain("### Targets — wired by the dialogs pull request");
     expect(existsSync(interactionsDocPath)).toBe(true);
     const interactionsDoc = readFileSync(interactionsDocPath, "utf-8");
 

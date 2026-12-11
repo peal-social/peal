@@ -5,7 +5,8 @@ import type { IconNode } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
 import { uiDropdownMenu } from "../overlays";
-import type { MenuEntry } from "../overlays";
+import type { MenuItemEntry } from "../overlays";
+import { TooltipTrigger } from "../overlays/tooltip-trigger";
 import { uiAvatar, uiKbdSequence } from "../primitives";
 
 /**
@@ -70,11 +71,32 @@ export const uiSidebarItem = <Msg>(
             : false,
       ];
 
+  // Collapsed, the row is an icon: a tooltip names it, with its keys.
+  if (isCollapsed) {
+    return TooltipTrigger(h, {
+      key: `sidebar-item-${options.href ?? options.label}`,
+      onEmit: { Pressed: () => options.onPress },
+      props: {
+        active: isActive,
+        current: isActive && options.href !== undefined,
+        className: cx(options.href === undefined && "cursor-pointer", rowClass),
+        label: options.label,
+        side: "right",
+        slot: "sidebar-item",
+        wrapperClassName: "flex w-full",
+        ...(options.href !== undefined ? { href: options.href } : {}),
+        ...(options.shortcut !== undefined && options.shortcut.length > 0
+          ? { shortcut: options.shortcut }
+          : {}),
+      },
+      slots: { content: inner },
+    });
+  }
+
   if (options.href !== undefined) {
     const link = h.a
       .attrs({
         ...(isActive ? { "aria-current": "page" } : {}),
-        ...(isCollapsed ? { "aria-label": options.label, title: options.label } : {}),
         "data-active": isActive ? "true" : "false",
         "data-slot": "sidebar-item",
         href: options.href,
@@ -90,7 +112,6 @@ export const uiSidebarItem = <Msg>(
 
   return h.button
     .attrs({
-      ...(isCollapsed ? { "aria-label": options.label, title: options.label } : {}),
       "data-active": isActive ? "true" : "false",
       "data-slot": "sidebar-item",
       type: "button",
@@ -128,8 +149,8 @@ export interface WorkspaceOption {
 }
 
 /**
- * Top-of-rail workspace switcher + compact `28×28` circular Search (`⌘K`) and
- * Create (`C`) triggers.
+ * Top-of-rail workspace switcher + compact `28×28` circular Search and
+ * Create triggers, whose tooltips show the keys the caller passes.
  */
 export const uiWorkspaceSwitcher = <Msg>(
   h: Html.H<Msg>,
@@ -142,6 +163,14 @@ export const uiWorkspaceSwitcher = <Msg>(
     readonly createLabel?: string;
     readonly searchLabel?: string;
     readonly newActionLabel?: string;
+    /**
+     * Keys the search tooltip shows, such as `["⌘", "K"]`, built from the
+     * app's keymap so the tooltip never names keys that do nothing; also the
+     * trigger's `aria-keyshortcuts`.
+     */
+    readonly searchShortcut: readonly string[];
+    /** Keys the create tooltip shows, such as `["C"]`, from the same keymap. */
+    readonly newActionShortcut: readonly string[];
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelectWorkspace: (workspaceId: string) => Msg;
@@ -151,7 +180,7 @@ export const uiWorkspaceSwitcher = <Msg>(
   },
 ) => {
   const isCollapsed = options.collapsed === true;
-  const menuItems: MenuEntry[] = [
+  const menuItems: MenuItemEntry[] = [
     ...options.workspaces.map((ws) => ({
       checked: ws.active,
       label: ws.name,
@@ -202,7 +231,7 @@ export const uiWorkspaceSwitcher = <Msg>(
         trigger: triggerContent,
         triggerAriaLabel: options.currentName,
         triggerClassName: cx(
-          "inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-card text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
+          "inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-card text-ui font-medium text-foreground outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-2 aria-expanded:bg-surface-2 focus-visible:ring-1 focus-visible:ring-brand-focus",
           isCollapsed ? "w-full justify-center px-0" : "px-1.5",
         ),
         wrapperClassName: isCollapsed ? "w-full" : "min-w-0 flex-1",
@@ -210,31 +239,31 @@ export const uiWorkspaceSwitcher = <Msg>(
       !isCollapsed &&
         h.div.class("flex shrink-0 items-center gap-1").children(
           options.onOpenCommand !== undefined &&
-            h.button
-              .attrs({
-                "aria-label": options.searchLabel ?? "Command menu",
-                "data-slot": "sidebar-search-trigger",
-                title: options.searchLabel ?? "Command menu (⌘K)",
-                type: "button",
-              })
-              .class(
-                "inline-grid size-7 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors duration-150 hover:bg-surface-2 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
-              )
-              .on("click", () => options.onOpenCommand)
-              .children(icon(h, Search, "size-3.5")),
+            TooltipTrigger(h, {
+              key: `${options.key}-search`,
+              onEmit: { Pressed: () => options.onOpenCommand },
+              props: {
+                className:
+                  "inline-grid size-7 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-2 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+                label: options.searchLabel ?? "Command menu",
+                shortcut: options.searchShortcut,
+                slot: "sidebar-search-trigger",
+              },
+              slots: { content: icon(h, Search, "size-3.5") },
+            }),
           options.onNewAction !== undefined &&
-            h.button
-              .attrs({
-                "aria-label": options.newActionLabel ?? "New",
-                "data-slot": "sidebar-create-trigger",
-                title: options.newActionLabel ?? "New (C)",
-                type: "button",
-              })
-              .class(
-                "inline-grid size-7 cursor-pointer place-items-center rounded-full bg-surface-2/85 text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
-              )
-              .on("click", () => options.onNewAction)
-              .children(icon(h, Plus, "size-3.5")),
+            TooltipTrigger(h, {
+              key: `${options.key}-create`,
+              onEmit: { Pressed: () => options.onNewAction },
+              props: {
+                className:
+                  "inline-grid size-7 cursor-pointer place-items-center rounded-full bg-surface-2/85 text-ink-muted outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+                label: options.newActionLabel ?? "New",
+                shortcut: options.newActionShortcut,
+                slot: "sidebar-create-trigger",
+              },
+              slots: { content: icon(h, Plus, "size-3.5") },
+            }),
         ),
     );
 };
@@ -252,7 +281,7 @@ export const uiAccountMenu = <Msg>(
     readonly avatarUrl?: string | null;
     readonly collapsed?: boolean;
     readonly unreadBadge?: number;
-    readonly items: readonly MenuEntry[];
+    readonly items: readonly MenuItemEntry[];
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (id: string) => Msg;
@@ -306,7 +335,7 @@ export const uiAccountMenu = <Msg>(
     trigger: triggerContent,
     triggerAriaLabel: options.name,
     triggerClassName: cx(
-      "flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg text-left outline-none transition-colors duration-150 hover:bg-surface-2/70 focus-visible:ring-1 focus-visible:ring-brand-focus",
+      "flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg text-left outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-2/70 aria-expanded:bg-surface-2/70 focus-visible:ring-1 focus-visible:ring-brand-focus",
       isCollapsed ? "justify-center px-0" : "px-1.5",
     ),
     wrapperClassName: "w-full",

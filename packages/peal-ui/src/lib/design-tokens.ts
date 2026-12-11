@@ -318,9 +318,21 @@ export const controlHeightsPx = {
 
 export const keycapPx = {
   border: 1,
+  /**
+   * The keycaps inside a tooltip (DESIGN.md, Tooltips): smaller, so a
+   * tooltip with keys is `31.2px` tall (`5 + 19.2 + 5 + 2` of border).
+   */
+  compact: {
+    fontWeight: 400,
+    height: 19.2,
+    minWidth: 18,
+    padding: 2,
+    radius: 4,
+  },
   fontSize: 12.3,
   fontWeight: 450,
   height: 23,
+  lineHeight: 13.2,
   minWidth: 20,
   padding: 4,
   radius: 3,
@@ -350,18 +362,48 @@ export const overlayPlacementPx = {
   tooltipOffset: 8,
 } as const;
 
+/** The command palette (DESIGN.md, Workspace Geometry: Command palette). */
 export const commandPalettePx = {
   groupLabel: 30,
   input: 40,
+  maxHeight: 450,
+  padding: 6,
   row: 46,
+  rowHighlightInset: 2,
   topVh: 13,
   width: 720,
 } as const;
 
+/** Menu and context menu lists (DESIGN.md, Workspace Geometry: Menus). */
 export const menuPx = {
-  listPaddingTop: 6,
+  gap: 8,
+  highlightInset: 4,
+  icon: 16,
+  listPaddingY: 6,
+  paddingLeft: 14,
+  paddingRight: 18,
   row: 32,
   sectionGap: 12,
+} as const;
+
+/** Select and combobox lists (DESIGN.md, Workspace Geometry: Selects). */
+export const selectPx = {
+  check: 16,
+  extraWidth: 24,
+  listPaddingY: 4,
+  paddingLeft: 12,
+  paddingRight: 35,
+} as const;
+
+/** Tooltips (DESIGN.md, Workspace Geometry: Tooltips). */
+export const tooltipPx = {
+  gap: 8,
+  /** A tooltip with keys: padding, a compact keycap, padding and the border. */
+  heightWithKeys: 31.2,
+  lineHeight: 18,
+  paddingX: 8,
+  paddingY: 5,
+  radius: 8,
 } as const;
 
 export const motionMs = {
@@ -436,10 +478,12 @@ export const designTokens = {
   overlayPlacementPx,
   radiiPx,
   radiusPx,
+  selectPx,
   semantic,
   shadows,
   stateDots,
   textUtilitiesScale,
+  tooltipPx,
   typeScalePx,
   workspaceGeometryPx,
 } as const;

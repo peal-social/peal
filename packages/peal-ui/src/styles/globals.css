@@ -130,14 +130,14 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* DESIGN.md's radii, the scale from --radius (8 px): 4 px (keycaps today,
-     badges, state chips), 6 px (tags, filter chips, tab triggers), 8 px
+  /* DESIGN.md's radii, the scale from --radius (8 px): 4 px (badges, state
+     chips), 6 px (tags, filter chips, tab triggers), 8 px
      (controls, inputs, tooltips), 10 px (`rounded-card`: cards), 12 px (the
      panel, toasts, lists, tables, dialogs), and 16 px (`rounded-frame`) for
      product showcase frames. The semantic radii name their use: row
-     highlights and group headers (8 px), overlays (12 px), and two targets
-     the overlays pull request wires: keycaps (3 px) and the post composer
-     dialog (21 px). */
+     highlights and group headers (8 px), overlays (12 px), keycaps (3 px),
+     and the post composer dialog (21 px), a target of the dialogs pull
+     request. */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -491,7 +491,9 @@
   }
 }
 
-/* Kit overlay entrance/exit transitions driven by data-starting-style / data-ending-style. */
+/* Dialog and drawer entrance/exit transitions driven by data-starting-style /
+   data-ending-style. Popovers, menus, selects, tooltips and the command
+   palette don't animate (DESIGN.md, Motion). */
 @utility overlay-motion {
   transition-property: opacity, transform;
   transition-duration: var(--speed-quick);
@@ -516,6 +518,37 @@
   }
 }
 
+/* A row of a menu, a select or combobox list, or the command palette
+   (DESIGN.md, Menus): the highlight is a ::before inset from the row,
+   neutral, shown at once and fading out over --speed-highlight-out.
+   --overlay-row-inset and --overlay-row-fill change its inset and fill. */
+@utility overlay-row {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: var(--overlay-row-inset);
+    z-index: -1;
+    border-radius: var(--radius-highlight);
+    background-color: transparent;
+    transition: background-color var(--speed-highlight-out) var(--ease-control);
+    pointer-events: none;
+  }
+
+  &[data-highlighted]::before {
+    background-color: var(--overlay-row-fill);
+    transition-duration: var(--speed-highlight-in);
+  }
+}
+
+/* Icon buttons and overlay triggers fade their fill, colour and border on
+   plain ease (DESIGN.md, Motion). */
+@utility ease-control {
+  transition-timing-function: var(--ease-control);
+}
+
 [data-slot="popover-popup"],
 [data-slot="dropdown-menu-content"],
 [data-slot="context-menu-content"],
@@ -523,6 +556,28 @@
 [data-slot="combobox-content"],
 [data-slot="selection-bar"] {
   max-width: calc(100vw - 1.5rem);
+}
+
+/* Menu sections: a 1px hairline centred in the section gap (DESIGN.md, Menus). */
+[data-slot$="menu-separator"] {
+  margin-block: calc((var(--menu-section-gap) - 1px) / 2);
+}
+
+/* A select or combobox list is at least its trigger's width plus 24px. */
+[data-slot="select-content"],
+[data-slot="combobox-content"] {
+  min-width: calc(var(--anchor-width, 12rem) + var(--select-extra-width));
+}
+
+/* The command palette: its top edge at 13vh from sm up, at most 450px tall. */
+[data-slot="command"] {
+  max-height: min(100%, var(--command-palette-max-height));
+}
+
+@media (width >= 40rem) {
+  [data-slot="command-viewport"] {
+    padding-top: var(--command-palette-top);
+  }
 }
 
 [data-slot="agent-drawer"] {
@@ -672,6 +727,10 @@
   [data-slot="dropdown-menu-checkbox-item"],
   [data-slot="context-menu-item"],
   [data-slot="context-menu-checkbox-item"],
+  [data-slot="dropdown-menu-radio-item"],
+  [data-slot="dropdown-menu-submenu-trigger"],
+  [data-slot="context-menu-radio-item"],
+  [data-slot="context-menu-submenu-trigger"],
   [data-slot="select-item"],
   [data-slot="combobox-item"],
   [data-slot="popover-trigger"],
@@ -692,6 +751,7 @@
   [data-slot="toast-close"],
   [data-slot="sidebar-search-trigger"],
   [data-slot="sidebar-create-trigger"],
+  [data-slot="tooltip-trigger"],
   [data-slot="calendar-day"] {
     min-height: 2.75rem;
     min-width: 2.75rem;

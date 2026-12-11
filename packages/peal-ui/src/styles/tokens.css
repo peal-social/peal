@@ -91,9 +91,21 @@
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;
+  --keycap-compact-height: 19.2px;
   --overlay-popover-offset: 4px;
   --overlay-tooltip-offset: 8px;
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-control: ease;
+  --speed-control-fade: 150ms;
+  /* Menus, select lists and the command palette (DESIGN.md, Workspace Geometry) */
+  --menu-section-gap: 12px;
+  --select-extra-width: 24px;
+  --command-palette-top: 13vh;
+  --command-palette-max-height: 450px;
+  --command-palette-width: 720px;
+  --command-palette-row-height: 46px;
+  --overlay-row-inset: 0 4px;
+  --overlay-row-fill: color-mix(in oklab, var(--foreground) 8%, transparent);
   --speed-highlight-in: 0ms;
   --speed-highlight-out: 150ms;
   --speed-quick: 100ms;
