@@ -776,7 +776,7 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
 
   const bottomTray =
     options.onToggleAgentPanel !== undefined
-      ? h.div.class("flex items-center gap-1").children(
+      ? h.div.class("hidden items-center gap-1 sm:flex").children(
           TooltipTrigger(h, {
             key: "agent-dock-toggle",
             onEmit: { Pressed: () => options.onToggleAgentPanel },
@@ -870,12 +870,12 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
             role: "region",
           })
           .class(
-            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog max-sm:bottom-(--bottom-bar-tray-top) sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
+            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog max-sm:bottom-(--bottom-bar-raised) sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
           )
           .children(
             h.div
               .class(
-                "hairline-b flex h-(--workspace-header-height) shrink-0 items-center justify-between px-3",
+                "hairline-b flex min-h-(--workspace-header-height) shrink-0 items-center justify-between px-3",
               )
               .children(
                 h.span

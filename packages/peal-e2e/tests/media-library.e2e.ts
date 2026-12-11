@@ -179,4 +179,45 @@ describe("a member's media library", { serial: true }, () => {
       )
       .toBe(false);
   });
+
+  test("below 1024px the media inspector opens as a modal bottom sheet, traps focus, and Escape dismisses even from the alt-text textarea", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 844, width: 390 });
+    await app.open(`/${workspaceId}/media`);
+
+    const card = browser.locator('[data-slot="media-card"]').first();
+    await expect(card).toBeVisible();
+    await card.tap();
+
+    const inspector = browser.locator('[data-slot="inspector-pane"]');
+    await expect(inspector).toBeVisible();
+    await expect(inspector).toHaveAttribute("role", "dialog");
+    await expect(inspector).toHaveAttribute("aria-modal", "true");
+    await expect(inspector).toHaveAttribute("data-side", "bottom");
+
+    const focusInside = await browser.evaluate<boolean>(
+      `document.querySelector('[data-slot="inspector-pane"]').contains(document.activeElement)`
+    );
+
+    expect(focusInside).toBe(true);
+
+    // Typing inside the alt-text textarea and pressing Escape closes the modal
+    // sheet immediately and restores focus to the card that opened it.
+    const altInput = screen.getByLabel("Description");
+    await expect(altInput).toBeVisible();
+    await altInput.fill("Harbour at dawn");
+    await expect(altInput).toBeFocused();
+
+    await browser.keyboard.press("Escape");
+    await expect(inspector).toBeHidden();
+    await expect(card).toBeFocused();
+    expect(
+      await browser.evaluate<boolean>(
+        `document.querySelector('[data-slot="workspace-main"]')?.closest('[inert]') !== null`
+      )
+    ).toBe(false);
+  });
 });

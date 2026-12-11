@@ -40,7 +40,13 @@ import {
   uiFilterPopoverFooter,
   uiFilterSection,
 } from "peal-ui/effect/workspace/list-popovers";
-import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
+import {
+  uiViewBar,
+  uiViewTabs,
+  viewBarActionClass,
+  viewBarActionLabelClass,
+  viewBarSearchClass,
+} from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
@@ -798,36 +804,36 @@ export const ChannelsPage = Html.component({
       });
     };
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: [
-          // Each view has its own address (`?view=`): links, the current one
-          // with aria-current (DESIGN.md, Tabs and segmented controls).
-          uiViewTabs(h, {
-            ariaLabel: tr.t("ChannelsPage.list.views"),
-            className: "shrink-0",
-            tabs: channelViews.map((view) => {
-              const query = channelQueryOf({ ...noChannelFilter, view });
+        // Each view has its own address (`?view=`): links, the current one
+        // with aria-current (DESIGN.md, Tabs and segmented controls).
+        tabs: uiViewTabs(h, {
+          ariaLabel: tr.t("ChannelsPage.list.views"),
+          className: "shrink-0",
+          tabs: channelViews.map((view) => {
+            const query = channelQueryOf({ ...noChannelFilter, view });
 
-              return {
-                current: model.view === view,
-                href: localizePath(
-                  workspacePath(h.props.workspaceId, `/channels${query === "" ? "" : `?${query}`}`),
-                  h.props.locale,
-                ),
-                key: view,
-                label: tr.t("ChannelsPage.list.view", { view }),
-                onSelect: ChannelsMsg.ChangedView({ view }),
-              };
-            }),
+            return {
+              current: model.view === view,
+              href: localizePath(
+                workspacePath(h.props.workspaceId, `/channels${query === "" ? "" : `?${query}`}`),
+                h.props.locale,
+              ),
+              key: view,
+              label: tr.t("ChannelsPage.list.view", { view }),
+              onSelect: ChannelsMsg.ChangedView({ view }),
+            };
           }),
+        }),
+        left: [
           uiSearchField(h, {
             ariaLabel: tr.t("ChannelsPage.catalogue.search"),
             className: viewBarSearchClass(hasSearch),
             clearOnEscape: true,
             name: "channels-search",
             onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
-            placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
+            placeholder: tr.t("ChannelsPage.list.searchPlaceholder"),
             value: model.search,
           }),
           IconPopover(h, {
@@ -1017,13 +1023,16 @@ export const ChannelsPage = Html.component({
             },
           }),
           uiLinkButton(h, {
-            className: "h-7 rounded-full px-3 text-ui-xs",
+            className: viewBarActionClass,
             href: newHref,
             size: "xs",
             variant: "brand",
           })
             .ref(NewChannelLink)
-            .children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
+            .children(
+              icon(h, Plus, "size-3.5"),
+              h.span.class(viewBarActionLabelClass).children(tr.t("ChannelsPage.list.newChannel")),
+            ),
         ],
       }),
       hasChipFilters &&

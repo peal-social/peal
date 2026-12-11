@@ -1,11 +1,13 @@
-import { Schema } from "effect";
-import { Command, UiSchema } from "effect/ui";
+import { Effect, Queue, Schema, Stream } from "effect";
+import { Command, Subscription, UiSchema } from "effect/ui";
 import type { Query, View } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { LogOut, Shield } from "lucide";
+import { Html, HtmlCommand } from "effect/ui/html";
+import { LogOut, Menu as MenuIcon, Shield } from "lucide";
 import { icon } from "peal-ui/effect/icon";
+import { uiDrawer } from "peal-ui/effect/overlays";
 import { uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import { uiSidebarItem, uiSidebarSection } from "peal-ui/effect/workspace/sidebar";
+import { sidebarWideQuery } from "peal-ui/lib/design-tokens";
 import type { AnyReadFailure } from "#api/ui-errors.ts";
 import { SignOutCommand } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
@@ -32,6 +34,38 @@ const staffNav: readonly (readonly [string, string])[] = [
 
 export const isStaffUser = (user: SessionUser | null): user is SessionUser =>
   user !== null && (user.role?.split(",").some((r) => r.trim() === "admin") ?? false);
+
+const StaffHeading = Html.ref("StaffHeading", "h1");
+
+// Close the Staff mobile drawer automatically if the viewport widens past
+// 880px while open, matching WorkspaceArea's sidebarWideQuery behavior.
+const widenedPastSidebarStream = Stream.callback<void>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof globalThis.matchMedia !== "function") {
+        return () => {};
+      }
+
+      const query = globalThis.matchMedia(sidebarWideQuery);
+      const listener = (event: MediaQueryListEvent) => {
+        if (event.matches) {
+          Queue.offerUnsafe(queue, undefined);
+        }
+      };
+
+      query.addEventListener("change", listener);
+
+      if (query.matches) {
+        Queue.offerUnsafe(queue, undefined);
+      }
+
+      return () => {
+        query.removeEventListener("change", listener);
+      };
+    }),
+    (stop) => Effect.sync(stop),
+  ),
+);
 
 const StaffSignOutMsg = UiSchema.TaggedEnum({
   Clicked: {},
@@ -71,78 +105,152 @@ const StaffSignOutButton = Html.component({
   },
 });
 
-export const staffShell = <Msg, R = never>(
-  h: Html.H<Msg>,
-  options: {
-    readonly locale: "en" | "fr";
-    readonly onSignOut?: Msg;
-    readonly pathname: string;
-    readonly title: string;
-    readonly user: SessionUser;
-  },
-  ...children: readonly View.Child<Msg, R>[]
-) => {
-  const tr = createTranslator(options.locale);
+const StaffShellMsg = UiSchema.TaggedEnum({
+  ClickedSignOut: {},
+  ClosedMobile: {},
+  OpenedMobile: {},
+  SyncedRoute: { routeKey: Schema.String },
+  WidenedPastSidebar: {},
+});
 
-  return h.div
-    .attr("data-slot", "staff-shell")
-    .class("flex h-dvh flex-col overflow-hidden bg-canvas text-foreground")
-    .children(
-      h.div
-        .class("flex min-h-0 flex-1 flex-col overflow-hidden sidebar:flex-row sidebar:p-2")
+const StaffShellEvent = UiSchema.TaggedEnum({
+  RequestedSignOut: {},
+});
+
+export const StaffShell = Html.component({
+  events: StaffShellEvent,
+  message: StaffShellMsg,
+  model: Schema.Struct({
+    mobileOpen: Schema.Boolean,
+    routeKey: Schema.String,
+  }),
+  name: "StaffShell",
+  props: Schema.Struct({
+    customSignOut: Schema.Boolean,
+    locale: StaffLocaleSchema,
+    pathname: Schema.String,
+    title: Schema.String,
+    userEmail: Schema.String,
+  }),
+  restore: (model) => ({ ...model, mobileOpen: false }),
+  slots: ["content"],
+}).make({
+  init: ({ props }) => ({ mobileOpen: false, routeKey: props.pathname }),
+  subscriptions: ({ model, props }) => [
+    Subscription.make("staff-route", props.pathname, () =>
+      Stream.make(StaffShellMsg.SyncedRoute({ routeKey: props.pathname })),
+    ),
+    ...(model.mobileOpen
+      ? [
+          Subscription.make("staff-widened-past-sidebar", "drawer-open", () =>
+            widenedPastSidebarStream.pipe(Stream.as(StaffShellMsg.WidenedPastSidebar())),
+          ),
+        ]
+      : []),
+  ],
+  update: {
+    ClickedSignOut: ($) => $.evolve({ mobileOpen: false }).emit(StaffShellEvent.RequestedSignOut()),
+    ClosedMobile: ($) => $.evolve({ mobileOpen: false }),
+    OpenedMobile: ($) => $.evolve({ mobileOpen: true }),
+    SyncedRoute: ($, { routeKey }) =>
+      $.model.routeKey === routeKey ? $.model : $.evolve({ mobileOpen: false, routeKey }),
+    WidenedPastSidebar: ($) =>
+      $.model.mobileOpen
+        ? $.evolve({ mobileOpen: false }).run(
+            HtmlCommand.focus(StaffHeading, (found) => found).pipe(Command.asNoop),
+          )
+        : $.model,
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    const renderNav = (closeOnFollow: boolean) =>
+      h.nav
+        .attr("aria-label", tr.t("Staff.nav.label"))
+        .class("flex flex-col")
         .children(
+          uiSidebarSection(h, {
+            children: staffNav.map(([href, key]) =>
+              uiSidebarItem(h, {
+                active: h.props.pathname === href,
+                href: localizePath(href, h.props.locale),
+                label: tr.t(key),
+                ...(closeOnFollow ? { onPress: StaffShellMsg.ClosedMobile() } : {}),
+              }),
+            ),
+            title: tr.t("Staff.nav.label"),
+          }),
+        );
+
+    const renderFooter = (closeOnFollow: boolean) => {
+      const appLink = uiLinkButton(h, {
+        className: "w-full justify-start",
+        href: localizePath("/", h.props.locale),
+        size: "xs",
+        variant: "ghost",
+      });
+
+      return h.div.class("hairline-t flex flex-col gap-1.5 px-1 pt-2").children(
+        h.p
+          .class("truncate px-1.5 text-ui-xs text-ink-tertiary")
+          .children(tr.t("Staff.signedInAs", { email: h.props.userEmail })),
+        (closeOnFollow
+          ? appLink.on("click", ({ alt, button, ctrl, meta, shift }) =>
+              button !== 0 || alt || ctrl || meta || shift
+                ? undefined
+                : StaffShellMsg.ClosedMobile(),
+            )
+          : appLink
+        ).children(tr.t("UserMenu.app")),
+        h.props.customSignOut
+          ? uiButton(h, {
+              className: "w-full justify-start",
+              onPress: StaffShellMsg.ClickedSignOut(),
+              size: "xs",
+              variant: "ghost",
+            }).children(icon(h, LogOut, "size-3.5"), tr.t("UserMenu.signOut"))
+          : StaffSignOutButton(h, {
+              key: closeOnFollow ? "staff-sign-out-mobile" : "staff-sign-out-desktop",
+              props: { locale: h.props.locale },
+            }),
+      );
+    };
+
+    return h.div
+      .attr("data-slot", "staff-shell")
+      .class("flex h-dvh flex-col overflow-hidden bg-canvas text-foreground")
+      .children(
+        h.div.class("flex min-h-0 flex-1 overflow-hidden sidebar:p-2").children(
           h.aside
             .attrs({
               "aria-label": tr.t("Staff.nav.label"),
               "data-slot": "workspace-rail",
             })
             .class(
-              "hairline-b flex shrink-0 flex-col justify-between gap-2 overflow-y-auto px-3 py-2 sidebar:w-61 sidebar:border-b-0 sidebar:px-0 sidebar:py-0 sidebar:pr-2",
+              "hidden w-61 shrink-0 flex-col justify-between gap-2 overflow-y-auto pr-2 sidebar:flex",
             )
             .children(
-              h.div.class("flex flex-col gap-2").children(
-                h.div
-                  .class("flex h-9 items-center gap-2 px-2 text-sm font-semibold text-foreground")
-                  .children(icon(h, Shield, "size-4 text-brand"), tr.t("Staff.title")),
-                h.nav
-                  .attr("aria-label", tr.t("Staff.nav.label"))
-                  .class("max-h-36 overflow-y-auto sidebar:max-h-none")
-                  .children(
-                    uiSidebarSection(h, {
-                      children: staffNav.map(([href, key]) =>
-                        uiSidebarItem(h, {
-                          active: options.pathname === href,
-                          href: localizePath(href, options.locale),
-                          label: tr.t(key),
-                        }),
-                      ),
-                      title: tr.t("Staff.nav.label"),
-                    }),
-                  ),
-              ),
-              h.div.class("hairline-t flex flex-col gap-1.5 px-1 pt-2").children(
-                h.p
-                  .class("truncate px-1.5 text-ui-xs text-ink-tertiary")
-                  .children(tr.t("Staff.signedInAs", { email: options.user.email })),
-                uiLinkButton(h, {
-                  className: "w-full justify-start",
-                  href: localizePath("/", options.locale),
-                  size: "xs",
-                  variant: "ghost",
-                }).children(tr.t("UserMenu.app")),
-                options.onSignOut !== undefined
-                  ? uiButton(h, {
-                      className: "w-full justify-start",
-                      onPress: options.onSignOut,
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(icon(h, LogOut, "size-3.5"), tr.t("UserMenu.signOut"))
-                  : StaffSignOutButton(h, {
-                      key: "staff-sign-out",
-                      props: { locale: options.locale },
-                    }),
-              ),
+              h.div
+                .class("flex flex-col gap-2")
+                .children(
+                  h.div
+                    .class("flex h-9 items-center gap-2 px-2 text-sm font-semibold text-foreground")
+                    .children(icon(h, Shield, "size-4 text-brand"), tr.t("Staff.title")),
+                  renderNav(false),
+                ),
+              renderFooter(false),
             ),
+          uiDrawer(h, {
+            closeLabel: tr.t("Shortcuts.close"),
+            content: h.div
+              .class("flex min-h-0 flex-1 flex-col justify-between gap-4")
+              .children(renderNav(true), renderFooter(true)),
+            key: "staff-mobile-drawer",
+            onClose: () => StaffShellMsg.ClosedMobile(),
+            open: model.mobileOpen,
+            side: "left",
+            title: tr.t("Staff.nav.label"),
+          }),
           h.div
             .attr("data-slot", "workspace-panel")
             .class(
@@ -152,21 +260,68 @@ export const staffShell = <Msg, R = never>(
               h.header
                 .attr("data-slot", "workspace-header")
                 .class(
-                  "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-3 px-3.5 md:h-(--workspace-header-height) md:min-h-(--workspace-header-height)",
+                  "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-2 px-3 sidebar:h-(--workspace-header-height) sidebar:min-h-(--workspace-header-height) sidebar:gap-3 sidebar:px-3.5",
                 )
                 .children(
-                  h.h1
-                    .class("truncate text-ui font-medium text-foreground")
-                    .children(options.title),
+                  h.div.class("flex min-w-0 items-center gap-1.5").children(
+                    uiButton(h, {
+                      ariaLabel: tr.t("WorkspaceShell.openMenu"),
+                      className: "sidebar:hidden",
+                      onPress: StaffShellMsg.OpenedMobile(),
+                      size: "icon-sm",
+                      variant: "ghost",
+                    }).children(icon(h, MenuIcon, "size-4")),
+                    h.h1
+                      .ref(StaffHeading)
+                      .attr("tabindex", "-1")
+                      .class("truncate text-ui font-medium text-foreground outline-none")
+                      .children(h.props.title),
+                  ),
                 ),
               h.main
                 .attr("data-slot", "workspace-main")
                 // The page lays out its own view bar and column (`staffPage`).
                 .class("relative flex min-h-0 flex-1 flex-col overflow-y-auto")
-                .children(...children),
+                .children(h.slots.content),
             ),
         ),
-    );
+      );
+  },
+});
+
+export const staffShell = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly locale: "en" | "fr";
+    readonly onSignOut?: Msg;
+    readonly pathname: string;
+    readonly title: string;
+    readonly user: SessionUser;
+  },
+  ...children: readonly View.Input<Msg, R>[]
+) => {
+  const onSignOut = options.onSignOut;
+
+  return StaffShell(h, {
+    key: "staff-shell",
+    ...(onSignOut !== undefined
+      ? {
+          onEmit: {
+            RequestedSignOut: () => onSignOut,
+          },
+        }
+      : {}),
+    props: {
+      customSignOut: onSignOut !== undefined,
+      locale: options.locale,
+      pathname: options.pathname,
+      title: options.title,
+      userEmail: options.user.email,
+    },
+    slots: {
+      content: h.div.class("contents").children(...children),
+    },
+  });
 };
 
 /**

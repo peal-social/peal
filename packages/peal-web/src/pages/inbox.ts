@@ -2548,11 +2548,12 @@ export const InboxList = Html.component({
       }),
     ];
 
-    // The views wrap onto a second line rather than scroll when the
-    // sidebar's 220px can't hold them (French).
+    // Compact single-line segmented link strip so Comments, Reviews, and
+    // Messages (and their French equivalents) fit on one horizontal line inside
+    // the 244px contextual sidebar without wrapping.
     const viewTabs = uiViewTabs(h, {
       ariaLabel: tr.t("InboxList.lists"),
-      className: "min-w-0 flex-wrap",
+      variant: "segmented",
       tabs: inboxViews.map((viewName) => {
         const count =
           viewName === "reviews"

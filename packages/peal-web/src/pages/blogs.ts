@@ -114,7 +114,7 @@ export const BlogsPage = Html.component({
     const normalizedSearch = model.search.trim().toLowerCase();
     const column = "mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6";
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: uiSearchField(h, {
           ariaLabel: tr.t("Lists.filter"),
@@ -381,45 +381,44 @@ export const BlogChannelPage = Html.component({
     const hasFilter = normalizedSearch !== "" || model.statusTab !== "all";
     const isCustomDisplay = model.order !== "newest" || model.groupBy !== "none";
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+    return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: [
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("Posts.List.status"),
-            items: [
-              { label: tr.t("Lists.all"), value: "all" },
-              { label: localizedArticleState(tr, "draft"), value: "draft" },
-              { label: localizedArticleState(tr, "scheduled"), value: "scheduled" },
-              { label: localizedArticleState(tr, "published"), value: "published" },
-              { label: localizedArticleState(tr, "failed"), value: "failed" },
-            ],
-            key: `blog-status-tabs-${h.props.channelId}`,
-            onChange: (values) => {
-              const picked = values[0];
+        tabs: uiToggleGroup(h, {
+          ariaLabel: tr.t("Posts.List.status"),
+          className: "shrink-0",
+          items: [
+            { label: tr.t("Lists.all"), value: "all" },
+            { label: localizedArticleState(tr, "draft"), value: "draft" },
+            { label: localizedArticleState(tr, "scheduled"), value: "scheduled" },
+            { label: localizedArticleState(tr, "published"), value: "published" },
+            { label: localizedArticleState(tr, "failed"), value: "failed" },
+          ],
+          key: `blog-status-tabs-${h.props.channelId}`,
+          onChange: (values) => {
+            const picked = values[0];
 
-              return BlogChannelMsg.ChangedStatusTab({
-                tab:
-                  picked === "draft" ||
-                  picked === "scheduled" ||
-                  picked === "published" ||
-                  picked === "failed"
-                    ? picked
-                    : "all",
-              });
-            },
-            value: [model.statusTab],
-            variant: "pill",
-          }),
-          uiSearchField(h, {
-            ariaLabel: tr.t("Lists.filter"),
-            className: viewBarSearchClass(model.search !== ""),
-            clearOnEscape: true,
-            name: "blog-posts-search",
-            onUpdate: (value) => BlogChannelMsg.ChangedSearch({ value }),
-            placeholder: tr.t("Lists.filterPlaceholder"),
-            value: model.search,
-          }),
-        ],
+            return BlogChannelMsg.ChangedStatusTab({
+              tab:
+                picked === "draft" ||
+                picked === "scheduled" ||
+                picked === "published" ||
+                picked === "failed"
+                  ? picked
+                  : "all",
+            });
+          },
+          value: [model.statusTab],
+          variant: "pill",
+        }),
+        left: uiSearchField(h, {
+          ariaLabel: tr.t("Lists.filter"),
+          className: viewBarSearchClass(model.search !== ""),
+          clearOnEscape: true,
+          name: "blog-posts-search",
+          onUpdate: (value) => BlogChannelMsg.ChangedSearch({ value }),
+          placeholder: tr.t("Lists.filterPlaceholder"),
+          value: model.search,
+        }),
         right: [
           IconPopover(h, {
             key: `blog-display-popover-${h.props.channelId}`,

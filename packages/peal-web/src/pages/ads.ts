@@ -2830,9 +2830,16 @@ export const AdsPage = Html.component({
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: h.span
-          .class("text-mini font-medium text-ink-muted")
+          .class("whitespace-nowrap text-mini font-medium text-ink-muted")
           .children(tr.t("Ads.accounts.title")),
-        right: enabledNetworks.length > 0 ? connectButtons("xs") : undefined,
+        right:
+          enabledNetworks.length > 0
+            ? h.div
+                .class(
+                  "no-scrollbar -m-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-1",
+                )
+                .children(connectButtons("xs"))
+            : undefined,
       }),
       pageEmpty &&
         (model.notice !== null ||

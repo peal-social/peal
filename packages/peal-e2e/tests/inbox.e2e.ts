@@ -220,6 +220,89 @@ describe("the inbox", { serial: true }, () => {
     expect(layout.headerHeight).toBe(28);
     expect(layout.rowHeight).toBe(50);
 
+    // Comments, Reviews, and Messages fit on ONE horizontal line inside the
+    // 244px contextual sidebar without wrapping, overflowing, or truncating
+    // any label span (including with two-digit non-zero counts on all 3 tabs)
+    // in both English and French.
+    const measureInboxTabs = async () =>
+      Schema.decodeUnknownSync(
+        Schema.Struct({
+          allInside: Schema.Boolean,
+          noLiveTruncation: Schema.Boolean,
+          noAllCountsTruncation: Schema.Boolean,
+          singleLine: Schema.Boolean,
+          tabCount: Schema.Number,
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const sidebarEl = document.querySelector('[data-slot="context-sidebar"]');
+          const sidebarBox = sidebarEl.getBoundingClientRect();
+          const tabEls = [...sidebarEl.querySelectorAll('[data-slot="view-tab"]')];
+          const tabs = tabEls.map((el) => el.getBoundingClientRect());
+          const tops = tabs.map((t) => Math.round(t.top));
+          const noTrunc = (els) =>
+            els.every((el) => {
+              const labelSpan = el.querySelector('span:not([data-slot="view-tab-count"])');
+              return labelSpan !== null && labelSpan.scrollWidth <= labelSpan.clientWidth + 0.5;
+            });
+          const noLiveTruncation = noTrunc(tabEls);
+
+          // Also verify worst-case non-zero counts (12 / 4 / 9) on all 3 tabs
+          // inside an identical-width clone so zero ellipsis truncation holds
+          // when every tab shows a waiting/unread badge simultaneously.
+          const toolbar = sidebarEl.querySelector('[data-slot="context-toolbar"]');
+          const nav = toolbar.querySelector('[data-slot="view-tabs"]');
+          const clone = nav.cloneNode(true);
+          const counts = ["12", "4", "9"];
+          const cloneTabs = [...clone.querySelectorAll('[data-slot="view-tab"]')];
+          cloneTabs.forEach((tab, index) => {
+            let badge = tab.querySelector('[data-slot="view-tab-count"]');
+            if (!badge) {
+              badge = document.createElement("span");
+              badge.setAttribute("data-slot", "view-tab-count");
+              badge.className = "shrink-0 text-micro font-normal text-ink-muted tabular-nums";
+              tab.append(" ", badge);
+            }
+            badge.textContent = counts[index] ?? "9";
+          });
+          toolbar.append(clone);
+          const noAllCountsTruncation = noTrunc(cloneTabs);
+          clone.remove();
+
+          return {
+            allInside: tabs.every((t) => t.left >= sidebarBox.left && t.right <= sidebarBox.right + 1),
+            noAllCountsTruncation,
+            noLiveTruncation,
+            singleLine: tabs.length === 3 && Math.max(...tops) - Math.min(...tops) <= 2,
+            tabCount: tabs.length,
+          };
+        })()`)
+      );
+
+    expect(await measureInboxTabs()).toEqual({
+      allInside: true,
+      noAllCountsTruncation: true,
+      noLiveTruncation: true,
+      singleLine: true,
+      tabCount: 3,
+    });
+
+    // Check French locale ("Commentaires 12", "Avis 4", "Messages 9") too,
+    // then return to the English inbox for the rest of the journey.
+    await app.open(`/fr/${workspaceId}/inbox`);
+    await expect(
+      browser.locator('[data-slot="context-sidebar"] [data-slot="view-tab"]')
+    ).toHaveCount(3);
+    expect(await measureInboxTabs()).toEqual({
+      allInside: true,
+      noAllCountsTruncation: true,
+      noLiveTruncation: true,
+      singleLine: true,
+      tabCount: 3,
+    });
+    await app.open(`/${workspaceId}/inbox`);
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+
     // Inbox rows in the 244px sidebar own their horizontal inset and let the
     // date fit its text, giving the title and waiting count generous room.
     const rowReadability = Schema.decodeUnknownSync(

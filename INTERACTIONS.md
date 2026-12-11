@@ -83,7 +83,8 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - Home, Inbox and Agent are links (Enter); the context open is `aria-current="true"` (the contextual sidebar's row marks the page). `G` then `H` and `G` then `I` reach Home and Inbox from anywhere (PealAPI's Home shows no keys, since `G` then `H` opens PealCreative's); the agent's panel keeps `mod+j`.
 - Search opens the command palette, as `mod+k` does; Help opens it on its Help page, as `?` does. Closing it gives focus back to the item.
 - The workspace switcher and the account are dropdown menus at the rail's end side (see "Focus when an overlay opens"), each with a tooltip that hides while its menu is open: Enter, Space or ArrowDown opens one on its first row; the account menu's theme rows are radio rows. Choosing a row closes the menu; Escape closes it and focus goes back to its trigger.
-- Below `640px` the bottom tab bar is the rail: its items in Tab order, then the compose button. More (`aria-expanded`) opens a bottom drawer with the workspaces (the current one `aria-current="true"`), the account menu's rows, Help and the theme switch; Escape or a swipe down closes it and focus goes back to More, and choosing a row closes it.
+- Below `640px` the bottom tab bar is the rail: its items in Tab order, then the compose button; the desktop bottom tray (`workspace-bottom-tray`) hides below `640px` so Agent is not duplicated. More (`aria-expanded`) opens a bottom drawer with the workspaces (the current one `aria-current="true"`), the account menu's rows, Help and the theme switch; Escape or a swipe down closes it and focus goes back to More, and choosing a row closes it.
+- In the Staff Console (`StaffShell`), at `880px` and narrower, the header's menu button opens the Staff navigation drawer (`uiDrawer`): Escape or clicking the backdrop closes it and returns focus to the menu button, following any nav link or changing pathname via browser Back/Forward closes the drawer, and widening the window past `880px` closes the drawer and moves focus to the page `h1`.
 
 ### Settings Sidebar (`SettingsSidebar`, every settings page)
 
@@ -148,10 +149,10 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 Each press of `Escape` unwinds one layer:
 
-1. Topmost `Dismissal` overlay (`Tooltip` → `PopoverSelect` inside `Popover` → `Popover`/`Menu`/`ContextMenu`/`Select` → `AlertDialog` → `Dialog`/`Drawer`/`uiCommand`/`uiShortcutSheet`/`ComposerDialog`/`SettingsDialog`); in list search fields, filter popovers, the shortcut sheet, and the settings dialog (`uiSearchField` with `clearOnEscape: true`), a non-empty search is cleared first before closing an enclosing overlay
+1. Topmost `Dismissal` overlay (`Tooltip` → `PopoverSelect` inside `Popover` → `Popover`/`Menu`/`ContextMenu`/`Select` → `AlertDialog` → `Dialog`/`Drawer`/`uiInspectorPane` below `1024px`/`uiCommand`/`uiShortcutSheet`/`ComposerDialog`/`SettingsDialog`); in list search fields, filter popovers, the shortcut sheet, and the settings dialog (`uiSearchField` with `clearOnEscape: true`), a non-empty search is cleared first before closing an enclosing overlay
 2. Open context menu in `PostsPage`
 3. Active multi-selection in `PostsPage` (clears `selectedKeys` and `anchorKey`, keeps `activeKey`)
-4. Open side inspector in `PostsPage` or slide-over Agent drawer
+4. Open desktop side inspector (`uiInspectorPane` at `1024px` and wider in `PostsPage` or `MediaPage`) or slide-over Agent drawer
 
 The command palette and the shortcut sheet sit in the same modal layer: opening one closes the other.
 

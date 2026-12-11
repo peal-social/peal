@@ -353,7 +353,7 @@ export const renderPostsCalendar = <Msg>(
         "data-calendar-view": calendarView,
         "data-slot": "posts-calendar",
       })
-      .class("flex min-h-0 flex-1 flex-col")
+      .class("flex min-h-0 min-w-0 max-w-full flex-1 flex-col")
       .children(toolbar, content);
 
   if (calendarView === "day") {

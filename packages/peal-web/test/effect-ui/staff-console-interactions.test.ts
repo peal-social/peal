@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Stream } from "effect";
+import { DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { Query } from "effect/ui";
+import { Query, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -35,11 +36,12 @@ import {
   StaffUserDetailQuery,
   StaffUsersQuery,
 } from "#api/staff-queries.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { ShowToastCommand, SignOutCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { StaffBillingAccountsPage, StaffContractRequestsPage } from "#pages/staff/billing.ts";
 import { StaffLegalPage } from "#pages/staff/legal.ts";
 import { StaffAuditPage, StaffRateLimitsPage, StaffSystemPage } from "#pages/staff/operations.ts";
+import { staffShell } from "#pages/staff/shell.ts";
 import {
   StaffShortLinksPage,
   StaffUsersPage,
@@ -1176,5 +1178,175 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
         ]);
       }).pipe(Effect.provide(layers));
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "staffShell opens mobile drawer with localized close label, closes on backdrop/close button, nav follow, pathname change, and widening past 880px",
+    () =>
+      Effect.gen(function* () {
+        let wideMatches = false;
+        const listeners = new Set<(event: MediaQueryListEvent) => void>();
+        const originalMatchMedia = globalThis.matchMedia;
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            Object.defineProperty(globalThis, "matchMedia", {
+              configurable: true,
+              value: (query: string) => ({
+                addEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+                  listeners.add(fn);
+                },
+                get matches() {
+                  return wideMatches;
+                },
+                media: query,
+                removeEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+                  listeners.delete(fn);
+                },
+              }),
+              writable: true,
+            });
+          }),
+          () =>
+            Effect.sync(() => {
+              Object.defineProperty(globalThis, "matchMedia", {
+                configurable: true,
+                value: originalMatchMedia,
+                writable: true,
+              });
+            }),
+        );
+
+        const trEn = createTranslator("en");
+        const trFr = createTranslator("fr");
+        const HostMsg = UiSchema.TaggedEnum({
+          ChangedPathname: { pathname: Schema.String },
+          SignOut: {},
+        });
+        const StaffShellHost = Html.component({
+          message: HostMsg,
+          model: Schema.Struct({ pathname: Schema.String }),
+          name: "StaffShellHost",
+          props: Schema.Struct({ locale: Schema.Literals(["en", "fr"]) }),
+        }).make({
+          init: () => ({ pathname: "/admin" }),
+          update: {
+            ChangedPathname: ($, { pathname }) => $.evolve({ pathname }),
+            SignOut: ($) => $.model,
+          },
+          view: (h, model) => {
+            const tr = createTranslator(h.props.locale);
+
+            return h.div.children(
+              h.button
+                .attr("type", "button")
+                .on("click", () => HostMsg.ChangedPathname({ pathname: "/admin/audit" }))
+                .children("Simulate back-forward"),
+              staffShell(
+                h,
+                {
+                  locale: h.props.locale,
+                  onSignOut: HostMsg.SignOut(),
+                  pathname: model.pathname,
+                  title: tr.t("Staff.nav.system"),
+                  user: {
+                    activeWorkspaceId: null,
+                    email: "staff@example.invalid",
+                    emailVerified: true,
+                    id: "user_staff_synthetic",
+                    impersonatedBy: null,
+                    language: null,
+                    name: "Robin Staff",
+                    role: "admin",
+                    twoFactorEnabled: false,
+                  },
+                },
+                h.p.children("System body"),
+              ),
+            );
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(StaffShellHost, { locale: "en" });
+
+          const menuBtn = HtmlLocator.role("button", { name: trEn.t("WorkspaceShell.openMenu") });
+          const drawer = HtmlLocator.role("dialog", { name: trEn.t("Staff.nav.label") });
+
+          // Closed by default; desktop permanent rail remains present in DOM.
+          yield* play.expect(menuBtn).toExist();
+          yield* play.expect(drawer).toBeAbsent();
+          yield* play.expect(Locator.attr("data-slot", "workspace-rail")).toExist();
+
+          // Open mobile drawer and verify navigation landmark and links render inside.
+          yield* play.click(menuBtn);
+          yield* play.expect(drawer).toExist();
+          const drawerNav = Locator.inside(
+            drawer,
+            HtmlLocator.role("navigation", { name: trEn.t("Staff.nav.label") }),
+          );
+          yield* play.expect(drawerNav).toExist();
+          yield* play
+            .expect(Locator.inside(drawerNav, HtmlLocator.role("link", { name: "Accounts" })))
+            .toExist();
+
+          // Close button and backdrop tap dismiss cleanly (real-DOM Escape + focus restore are
+          // verified in staff-console.e2e.ts because TestHost does not execute TrackDialog mounts).
+          yield* play.click(
+            Locator.inside(drawer, HtmlLocator.role("button", { name: trEn.t("Shortcuts.close") })),
+          );
+          yield* play.expect(drawer).toBeAbsent();
+
+          yield* play.click(menuBtn);
+          yield* play.expect(drawer).toExist();
+          yield* play.click(Locator.attr("data-slot", "drawer-backdrop"));
+          yield* play.expect(drawer).toBeAbsent();
+
+          // Re-open and follow a navigation link -> drawer auto-closes.
+          yield* play.click(menuBtn);
+          yield* play.expect(drawer).toExist();
+          yield* play.click(
+            Locator.inside(drawerNav, HtmlLocator.role("link", { name: "Audit log" })),
+          );
+          yield* play.expect(drawer).toBeAbsent();
+
+          // Re-open and change pathname (browser Back/Forward) -> drawer auto-closes.
+          yield* play.click(menuBtn);
+          yield* play.expect(drawer).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: "Simulate back-forward" }));
+          yield* play.expect(drawer).toBeAbsent();
+
+          // Re-open and widen viewport past 880px -> drawer auto-closes.
+          yield* play.click(menuBtn);
+          yield* play.expect(drawer).toExist();
+          wideMatches = true;
+          for (const listener of listeners) {
+            listener({ matches: true, media: "(width > 880px)" } as MediaQueryListEvent);
+          }
+          yield* play.expect(drawer).toBeAbsent();
+          wideMatches = false;
+
+          // French locale wires localized close label ("Fermer") to uiDrawer.
+          const playFr = yield* HtmlPlay.make(StaffShellHost, { locale: "fr" });
+          const frMenu = HtmlLocator.role("button", { name: trFr.t("WorkspaceShell.openMenu") });
+          const frDrawer = HtmlLocator.role("dialog", { name: trFr.t("Staff.nav.label") });
+
+          yield* playFr.click(frMenu);
+          yield* playFr.expect(frDrawer).toExist();
+          yield* playFr
+            .expect(
+              Locator.inside(
+                frDrawer,
+                HtmlLocator.role("button", { name: trFr.t("Shortcuts.close") }),
+              ),
+            )
+            .toExist();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            SignOutCommand.toLayer(Effect.succeed(() => Effect.void)),
+          ]),
+        );
+      }).pipe(Effect.scoped),
   );
 });

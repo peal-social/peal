@@ -950,6 +950,15 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   min-width: calc(var(--anchor-width, 12rem) + var(--select-extra-width));
 }
 
+/* Hide native scrollbars on horizontally scrollable view-bar tab strips. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* The command palette: its top edge at 13vh from sm up, at most 450px tall. */
 [data-slot="command"] {
   max-height: min(100%, var(--command-palette-max-height));
@@ -965,12 +974,19 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   max-height: calc(100dvh - 4rem);
 }
 
+/* Responsive inspector pane bottom-sheet cap (< 1024px, lg). */
+[data-slot="inspector-pane"][data-side="bottom"] {
+  max-height: 75dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 [data-slot="drawer-popup"][data-side="left"][data-swiping],
 [data-slot="drawer-popup"][data-side="right"][data-swiping] {
   transform: translateX(var(--drawer-swipe-movement-x, 0px));
 }
 
 [data-slot="drawer-popup"][data-side="bottom"][data-swiping],
+[data-slot="inspector-pane"][data-side="bottom"][data-swiping],
 [data-slot="shortcut-sheet"][data-swiping] {
   transform: translateY(var(--drawer-swipe-movement-y, 0px));
 }
@@ -1194,13 +1210,14 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     [data-slot="context-compose"]
   ),
   [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"],
+  [data-slot="inspector-close"] [data-slot="button"],
   [data-slot="composer-dialog-expand"],
   [data-slot="composer-dialog-close"] {
-    /* Context-header, chat-row and composer-dialog header icon triggers keep
-       their compact 28px/24px layout box on coarse pointers so long French
-       titles ("Boîte de réception"), sidebar chat rows and the 44px composer
-       header are never crushed, while taking the centred 44x44 touch hit area
-       via ::after below. */
+    /* Context-header, chat-row, inspector-close and composer-dialog header icon
+       triggers keep their compact 28px/24px layout box on coarse pointers so
+       long French titles ("Boîte de réception"), sidebar chat rows, the 43px
+       inspector header, and the 44px composer header are never crushed, while
+       taking the centred 44x44 touch hit area via ::after below. */
     position: relative;
     min-block-size: 0;
     min-inline-size: 0;
@@ -1212,6 +1229,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     [data-slot="context-compose"]
   )::after,
   [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"]::after,
+  [data-slot="inspector-close"] [data-slot="button"]::after,
   [data-slot="composer-dialog-expand"]::after,
   [data-slot="composer-dialog-close"]::after,
   [data-slot="switch"]::after,
@@ -1280,9 +1298,85 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   }
 
   /* The view bar has no fixed height (DESIGN.md, Header & view bars): it
-     only keeps the 44px minimum. */
+     keeps the 44px minimum while compacting its inner controls (32px tabs,
+     36px inputs/buttons, and 36x36 icon circles with centred 44px ::after
+     hit areas) so a two-row mobile view bar stays <= 96px without deformed
+     28x44 pills or overlapping touch targets. */
   [data-slot="view-bar"] {
     min-height: 2.75rem;
+    row-gap: 0.625rem;
+  }
+
+  [data-slot="view-bar-start"],
+  [data-slot="view-bar-end"] {
+    gap: 0.5rem;
+  }
+
+  [data-slot="view-bar-tabs"] {
+    /* Inline 2px ring breathing room comes from `p-0.5 -m-0.5` on the scroller;
+       block expands to 6px so 32px tabs' centred 44px ::after hit areas stay unclipped. */
+    padding-block: 0.375rem;
+    margin-block: -0.375rem;
+  }
+
+  [data-slot="view-bar"] :is(
+    [data-slot="view-tab"],
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"]
+  ) {
+    position: relative;
+    min-height: 2rem;
+    height: 2rem;
+    min-width: 2.75rem;
+  }
+
+  [data-slot="view-bar"] :is(
+    [data-slot="button"]:not([data-size="inline"]),
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="icon-popover-trigger"],
+    [data-slot="icon-menu-trigger"]
+  ) {
+    position: relative;
+    min-height: 2.25rem;
+    height: 2.25rem;
+  }
+
+  [data-slot="view-bar"] :is(
+    [data-slot="icon-popover-trigger"],
+    [data-slot="icon-menu-trigger"],
+    [data-slot="button"][data-size^="icon"]
+  ) {
+    min-width: 2.25rem;
+    width: 2.25rem;
+  }
+
+  @container view-bar (width < 624px) {
+    [data-slot="view-bar"] [data-slot="button"].view-bar-action {
+      min-width: 2.25rem;
+      width: 2.25rem;
+      padding-inline: 0;
+    }
+  }
+
+  [data-slot="view-bar"] :is(
+    [data-slot="button"]:not([data-size="inline"]),
+    [data-slot="select-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="view-tab"],
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"],
+    [data-slot="icon-popover-trigger"],
+    [data-slot="icon-menu-trigger"]
+  )::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    translate: -50% -50%;
   }
 
   /* Prevent iOS Safari from auto-zooming focused form fields (< 16px). */
@@ -1320,6 +1414,10 @@ html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
    whichever of the two is the highest, so nothing covers the bar. The
    composer dialog becomes a full-screen sheet with safe-area bottom padding. */
 @media (width < 40rem) {
+  [data-slot="agent-drawer"] {
+    max-height: calc(100dvh - var(--bottom-bar-raised) - 1rem);
+  }
+
   [data-slot="composer-dialog"] {
     padding-bottom: env(safe-area-inset-bottom);
   }
