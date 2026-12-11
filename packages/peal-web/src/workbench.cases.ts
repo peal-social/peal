@@ -3904,7 +3904,7 @@ const longFrenchSuggestion: AgentSuggestion = {
  */
 export const AgentWorkbench = Html.component({
   message: AgentWbMsg,
-  model: Schema.Struct({ prompt: Schema.String, sent: Schema.Number }),
+  model: Schema.Struct({ prompt: Schema.String, sent: Schema.Finite }),
   name: "AgentWorkbench",
   props: Schema.Struct({ state: Schema.optionalKey(AgentStateSchema) }),
 }).make({
