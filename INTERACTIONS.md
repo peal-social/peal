@@ -26,7 +26,7 @@ Global bindings are built in `packages/peal-web/src/shell/workspace-commands.ts`
 - `mod+/` (or `mod+shift+/` where `/` is typed with Shift): Open/toggle the Keyboard Shortcuts sheet (`uiShortcutSheet`); while the sheet is open the binding also runs from inside it, its search field included, so the same keys close it
 - `mod+\` or `[`: Wider than `880px`, hide or show the contextual sidebar (the rail stays; its ⋯ menu's Collapse sidebar does the same). Hiding it while focus is inside it (on its ⋯ menu, a row) moves focus to the page heading, as the drawer closing by itself does, never to the page's body; at `880px` and narrower, where the contextual sidebar is a drawer, open or close the drawer instead, leaving the hidden state as it was. `WorkspaceArea` reads the width (`matchMedia`) when the key is pressed, never to draw. An open drawer closes by itself when the window grows wider than `880px`: while it is open `WorkspaceArea` subscribes to the media query's `change` events (no document `keydown` listener) and moves focus to the page heading, since the menu button that opened it is hidden then. Escape closes the drawer and gives focus back to the menu button
 - `mod+j`: Toggle slide-over Agent panel (when permitted)
-- `c`: Create new post (when permitted)
+- `c`: Open the Composer dialog over the current workspace page (when permitted and not already on `/:ws/posts/new`)
 
 ### Go-To Chords (`global`, `750ms` window)
 
@@ -91,6 +91,18 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it, unless an input method is composing, where Escape only cancels the composition; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
 - The rows are links, reached with Tab like the workspace sidebar's; choosing one in the drawer closes the drawer.
 
+### Composer Dialog (`modal` — `uiComposerDialog` + `PostComposerPage`)
+
+- Triggering: pressing `c` (when `canCreate` is true and no editable input or overlay is active, outside `/:ws/posts/new`), clicking the Home contextual sidebar's compose button (or the mobile drawer's "New post" row), the mobile floating compose button (`≤ 640px`), the Posts view bar's "New post" button, or Command Palette → "New post" opens the Composer dialog over the current workspace page. The URL stays unchanged and the underlying page stays mounted with its state and scroll position intact.
+- From the Command Palette, "New post" closes the palette first and opens the Composer dialog once the palette settles closed (`Settled`), so focus restores to what had it before the palette when the composer closes.
+- Focus: opening the modal (or mounting `/:ws/posts/new`) focuses `#post-text` ("Text for all channels"). Shift+Tab moves directly to the optional `#post-title` field above it. Tab stays trapped inside the modal while open.
+- Dirty discard protection: a composer with unsaved content (non-empty text, title, media, uploads, parts, poll, or per-channel overrides/media) is dirty.
+  - When clean: `Escape`, the Close button, or a backdrop press closes the dialog immediately and restores focus to the trigger.
+  - When dirty: `Escape`, the Close button, or a backdrop press keeps the composer open and opens a `uiAlertDialog` discard confirmation focused on the safe answer ("Keep editing"). Pressing `Escape` or "Keep editing" dismisses only the confirm and returns focus to the composer; confirming "Discard draft" closes both dialogs and restores focus to the opener.
+- Expanding to full page: clicking **Expand** in the header closes a clean modal and navigates to `/:ws/posts/new`; when dirty, it asks for discard confirmation before navigating so unsaved drafts are never lost silently.
+- Submitting from the modal: after a successful Save draft, Schedule, or Publish now, the modal closes cleanly, shows the confirmation toast, and stays on the current page without forcing a remount. All composer guardrails (`scheduledWhenOf`, always-visible `Schedule` button that never falls back to Publish now, explicit Accept in Writing Assistant, `AllocateIdCommand` / idempotent `Unknown` retry, AI labels banner) hold identically in modal and full-page modes.
+- Shortcut gating: underlying workspace shortcuts (`j`/`k`, `g …`, `c`, `[`) do not fire while the Composer dialog is open (`whileModal: false`). `mod+k` opens the Command Palette above it; `Escape` unwinds one layer at a time (select dropdown → discard confirm → composer dialog).
+
 ### Settings Dialog (`modal` — `SettingsDialog`, the person's own pages)
 
 - Profile, Preferences, Notifications, Email notifications, Security and access and Agent (Settings' Personal group, `personalPages` in `packages/peal-web/src/shell/navigation.ts`) open in the settings dialog over the page the person was on; each keeps its address. The workspace's settings stay full pages.
@@ -131,7 +143,7 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 Each press of `Escape` unwinds one layer:
 
-1. Topmost `Dismissal` overlay (`Tooltip` → `Popover`/`Menu`/`ContextMenu` → `Dialog`/`Drawer`/`uiCommand`/`uiShortcutSheet`/`SettingsDialog`); in the shortcut sheet and the settings dialog a non-empty search is cleared first
+1. Topmost `Dismissal` overlay (`Tooltip` → `Popover`/`Menu`/`ContextMenu`/`Select` → `AlertDialog` → `Dialog`/`Drawer`/`uiCommand`/`uiShortcutSheet`/`ComposerDialog`/`SettingsDialog`); in the shortcut sheet and the settings dialog a non-empty search is cleared first
 2. Open context menu in `PostsPage`
 3. Active multi-selection in `PostsPage` (clears `selectedKeys` and `anchorKey`, keeps `activeKey`)
 4. Open side inspector in `PostsPage` or slide-over Agent drawer

@@ -1,14 +1,8 @@
 import { Option } from "effect";
 import { Html } from "effect/ui/html";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import {
-  uiAlert,
-  uiBadge,
-  uiButton,
-  uiCheckbox,
-  uiInput,
-  uiNativeSelect,
-} from "peal-ui/effect/primitives";
+import { uiSelect } from "peal-ui/effect/overlays";
+import { uiAlert, uiBadge, uiButton, uiCheckbox, uiInput } from "peal-ui/effect/primitives";
 import type { Translator } from "#i18n/translator.ts";
 import { aiLabelsNotice } from "#posts/ai-labels.ts";
 import { blueskyLimits, gatesNeedingReconnect } from "#posts/bluesky-account.ts";
@@ -76,6 +70,8 @@ const mediaProblemText = (tr: Translator, handle: string, problem: MediaProblem)
   }
 };
 
+const unsetOptionValue = "__unset__";
+
 export interface ChannelOptionRenderContext<Msg> {
   readonly accountScopes?: readonly string[];
   readonly attachedMedia: readonly AttachedMedia[];
@@ -84,7 +80,10 @@ export interface ChannelOptionRenderContext<Msg> {
   readonly lookupChoices?: ReadonlyMap<string, LookupChoices>;
   readonly mediaKinds: PostMediaKinds;
   readonly onChangeValue: (name: string, value: boolean | string | undefined) => Msg;
+  readonly onCloseSelect: () => Msg;
   readonly onCopyToSiblings?: Msg;
+  readonly onOpenSelect: (id: string) => Msg;
+  readonly openSelect: string | null;
   readonly platform: Platform;
   readonly siblingCount: number;
   readonly targetOptions: TargetOptions | undefined;
@@ -144,27 +143,30 @@ const renderOptionField = <Msg>(
   }
 
   if (field.kind === "yesNo") {
-    const current = rawValue === true ? "yes" : rawValue === false ? "no" : "";
+    const current = rawValue === true ? "yes" : rawValue === false ? "no" : unsetOptionValue;
 
     return h.div
       .key(fieldId)
       .class("flex flex-col gap-1")
       .children(
-        h.label.attr("for", fieldId).class("text-ui-xs font-medium text-ink-muted").children(label),
-        uiNativeSelect(h, {
+        h.span.class("text-ui-xs font-medium text-ink-muted").children(label),
+        uiSelect(h, {
           ariaLabel: label,
-          className: "h-7 text-ui-xs",
-          id: fieldId,
+          items: [
+            { label: ctx.tr.t("Posts.Options.choose"), value: unsetOptionValue },
+            { label: optText(ctx.tr, field.yes), value: "yes" },
+            { label: optText(ctx.tr, field.no), value: "no" },
+          ],
+          key: fieldId,
           onChange: (value) =>
             ctx.onChangeValue(
               field.name,
               value === "yes" ? true : value === "no" ? false : undefined,
             ),
-          options: [
-            { label: ctx.tr.t("Posts.Options.choose"), value: "" },
-            { label: optText(ctx.tr, field.yes), value: "yes" },
-            { label: optText(ctx.tr, field.no), value: "no" },
-          ],
+          onClose: ctx.onCloseSelect,
+          onOpen: () => ctx.onOpenSelect(fieldId),
+          open: ctx.openSelect === fieldId,
+          size: "xs",
           value: current,
         }),
         noteNode,
@@ -173,12 +175,12 @@ const renderOptionField = <Msg>(
   }
 
   if (field.kind === "choice") {
-    const current = typeof rawValue === "string" ? rawValue : "";
-    const options = [
+    const current = typeof rawValue === "string" && rawValue !== "" ? rawValue : unsetOptionValue;
+    const items = [
       {
         label:
           field.none !== undefined ? optText(ctx.tr, field.none) : ctx.tr.t("Posts.Options.choose"),
-        value: "",
+        value: unsetOptionValue,
       },
       ...field.choices.flatMap((choice) => {
         if (limits?.choices !== undefined && !limits.choices.has(choice.value)) {
@@ -204,13 +206,17 @@ const renderOptionField = <Msg>(
       .key(fieldId)
       .class("flex flex-col gap-1")
       .children(
-        h.label.attr("for", fieldId).class("text-ui-xs font-medium text-ink-muted").children(label),
-        uiNativeSelect(h, {
+        h.span.class("text-ui-xs font-medium text-ink-muted").children(label),
+        uiSelect(h, {
           ariaLabel: label,
-          className: "h-7 text-ui-xs",
-          id: fieldId,
-          onChange: (value) => ctx.onChangeValue(field.name, value === "" ? undefined : value),
-          options,
+          items,
+          key: fieldId,
+          onChange: (value) =>
+            ctx.onChangeValue(field.name, value === unsetOptionValue ? undefined : value),
+          onClose: ctx.onCloseSelect,
+          onOpen: () => ctx.onOpenSelect(fieldId),
+          open: ctx.openSelect === fieldId,
+          size: "xs",
           value: current,
         }),
         noteNode,
@@ -227,20 +233,21 @@ const renderOptionField = <Msg>(
         .key(fieldId)
         .class("flex flex-col gap-1")
         .children(
-          h.label
-            .attr("for", fieldId)
-            .class("text-ui-xs font-medium text-ink-muted")
-            .children(label),
-          uiNativeSelect(h, {
+          h.span.class("text-ui-xs font-medium text-ink-muted").children(label),
+          uiSelect(h, {
             ariaLabel: label,
-            className: "h-7 text-ui-xs",
-            id: fieldId,
-            onChange: (value) => ctx.onChangeValue(field.name, value === "" ? undefined : value),
-            options: [
-              { label: ctx.tr.t("Posts.Options.choose"), value: "" },
+            items: [
+              { label: ctx.tr.t("Posts.Options.choose"), value: unsetOptionValue },
               ...lookup.choices.map((c) => ({ label: c.label, value: c.value })),
             ],
-            value: current,
+            key: fieldId,
+            onChange: (value) =>
+              ctx.onChangeValue(field.name, value === unsetOptionValue ? undefined : value),
+            onClose: ctx.onCloseSelect,
+            onOpen: () => ctx.onOpenSelect(fieldId),
+            open: ctx.openSelect === fieldId,
+            size: "xs",
+            value: current === "" ? unsetOptionValue : current,
           }),
           lookup.truncated &&
             h.p.class("text-ui-xs text-ink-tertiary").children(

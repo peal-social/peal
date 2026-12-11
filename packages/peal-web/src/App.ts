@@ -7,9 +7,10 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { KeymapProvider } from "peal-ui/effect/keyboard/keymap-provider";
 import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
-import { uiCommand, withTooltips } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiCommand, withTooltips } from "peal-ui/effect/overlays";
 import { uiAlert, uiButton, uiLinkButton, uiSettingsTitle } from "peal-ui/effect/primitives";
 import { withToasts } from "peal-ui/effect/toast";
+import { uiComposerDialog } from "peal-ui/effect/workspace/composer-dialog";
 import { sidebarWideQuery } from "peal-ui/lib/design-tokens";
 import { listenToSupportUnread, openSupportChat } from "peal-ui/lib/support/events";
 import { getThemePreference, setThemePreference, subscribeTheme } from "peal-ui/lib/theme";
@@ -163,7 +164,9 @@ const CommandSubpageSchema = Schema.Literals(["help", "post-filters", "theme", "
 
 const WorkspaceMsg = UiSchema.TaggedEnum({
   AdoptedAgentChat: { chatId: Schema.String },
+  CancelledDiscardComposer: {},
   ChangedCommandQuery: { query: Schema.String },
+  ChangedComposerDirty: { dirty: Schema.Boolean },
   ChangedShortcutsQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
   ChosenMeasurement: { choice: Schema.Literals(["granted", "refused"]) },
@@ -178,6 +181,8 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClosingSettingsDialogAnswered: { outcome: Schema.Literals(["navigated", "blocked"]) },
   ClosedShortcuts: {},
   ClosedSwitcher: {},
+  CommittedComposer: { postId: Schema.String, toastTitle: Schema.String },
+  ConfirmedDiscardComposer: {},
   DismissedTwoStepBanner: {},
   FollowedSettingsLink: { href: Schema.String },
   HeardSupportUnread: { count: Schema.Finite },
@@ -190,6 +195,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   NavigatedToPath: { path: Schema.String },
   OpenedAccountMenu: {},
   OpenedCommandMenu: {},
+  OpenedComposer: {},
   OpenedHelp: {},
   OpenedMobileMenu: {},
   OpenedMore: {},
@@ -199,6 +205,8 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   PressedAgentTab: { chatId: Schema.String },
   RanAccountAction: { action: Schema.String },
   RanCommandItem: { value: Schema.String },
+  RequestedCloseComposer: {},
+  RequestedExpandComposer: {},
   SettledCommandMenu: { open: Schema.Boolean },
   StopImpersonatingFailed: {},
   SyncedTheme: { preference: ThemePrefSchema },
@@ -444,6 +452,13 @@ export const WorkspaceArea = Html.component({
     commandOpen: Schema.Boolean,
     commandQuery: Schema.String,
     commandSubpage: Schema.NullOr(CommandSubpageSchema),
+    composerDirty: Schema.Boolean,
+    composerDiscardAction: Schema.Literals(["close", "expand"]),
+    composerDiscardOpen: Schema.Boolean,
+    composerOpen: Schema.Boolean,
+    /** The palette's New post ran: the composer modal opens once the palette settles closed. */
+    composerPending: Schema.Boolean,
+    composerSession: Schema.Int,
     measurementChosen: Schema.Struct({
       consent: Schema.Literals(["granted", "refused"]),
       decidedAt: Schema.String,
@@ -504,6 +519,11 @@ export const WorkspaceArea = Html.component({
     commandOpen: false,
     commandQuery: "",
     commandSubpage: null,
+    composerDirty: false,
+    composerDiscardAction: "close" as const,
+    composerDiscardOpen: false,
+    composerOpen: false,
+    composerPending: false,
     mobileMenuOpen: false,
     moreOpen: false,
     railTooltip: null,
@@ -522,6 +542,12 @@ export const WorkspaceArea = Html.component({
       commandOpen: false,
       commandQuery: "",
       commandSubpage: null,
+      composerDirty: false,
+      composerDiscardAction: "close" as const,
+      composerDiscardOpen: false,
+      composerOpen: false,
+      composerPending: false,
+      composerSession: 0,
       measurementChosen: null,
       measurementError: false,
       measurementSaving: false,
@@ -636,7 +662,9 @@ export const WorkspaceArea = Html.component({
         }).pipe(Command.asNoop),
       );
     },
+    CancelledDiscardComposer: ($) => $.evolve({ composerDiscardOpen: false }),
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
+    ChangedComposerDirty: ($, { dirty }) => $.evolve({ composerDirty: dirty }),
     ChangedShortcutsQuery: ($, { query }) => $.evolve({ shortcutsQuery: query }),
     ChangedTheme: ($, { preference }) =>
       $.evolve({ theme: preference }).run(ApplyWorkspaceThemeCmd.make({ preference })),
@@ -729,6 +757,36 @@ export const WorkspaceArea = Html.component({
       }),
     ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false, shortcutsQuery: "" }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
+    CommittedComposer: ($, { postId, toastTitle }) =>
+      $.evolve({
+        composerDirty: false,
+        composerDiscardAction: "close" as const,
+        composerDiscardOpen: false,
+        composerOpen: false,
+      }).run(
+        ShowToastCommand.make({
+          id: `post-committed-${postId}`,
+          title: toastTitle,
+          type: "success",
+        }).pipe(Command.asNoop),
+      ),
+    ConfirmedDiscardComposer: ($) => {
+      const action = $.model.composerDiscardAction;
+      const closed = $.evolve({
+        composerDirty: false,
+        composerDiscardAction: "close" as const,
+        composerDiscardOpen: false,
+        composerOpen: false,
+      });
+
+      if (action === "expand") {
+        const cmd = pushRouteForPath(`/${$.props.workspaceId}/posts/new`, $.props.locale);
+
+        return cmd === null ? closed : closed.run(cmd).viewTransition(["nav"]);
+      }
+
+      return closed;
+    },
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
     FollowedSettingsLink: ($, { href }) => {
       const cmd = replaceRouteForPath(href, $.props.locale);
@@ -781,12 +839,42 @@ export const WorkspaceArea = Html.component({
         commandOpen: true,
         commandQuery: "",
         commandSubpage: null,
+        composerPending: false,
         mobileMenuOpen: false,
         moreOpen: false,
         shortcutsOpen: false,
         shortcutsPending: false,
         switcherOpen: false,
       }),
+    OpenedComposer: ($) =>
+      $.props.route._tag === "WorkspacePostsNew" || $.model.composerOpen
+        ? $.evolve({
+            accountMenuOpen: false,
+            commandOpen: false,
+            commandQuery: "",
+            commandSubpage: null,
+            composerPending: false,
+            mobileMenuOpen: false,
+            moreOpen: false,
+            switcherOpen: false,
+          })
+        : $.evolve({
+            accountMenuOpen: false,
+            commandOpen: false,
+            commandQuery: "",
+            commandSubpage: null,
+            composerDirty: false,
+            composerDiscardAction: "close" as const,
+            composerDiscardOpen: false,
+            composerOpen: true,
+            composerPending: false,
+            composerSession: (n) => n + 1,
+            mobileMenuOpen: false,
+            moreOpen: false,
+            shortcutsOpen: false,
+            shortcutsPending: false,
+            switcherOpen: false,
+          }),
     // The rail's Help, as ? opens it: the command menu on its Help page.
     OpenedHelp: ($) =>
       $.evolve({
@@ -794,6 +882,7 @@ export const WorkspaceArea = Html.component({
         commandOpen: true,
         commandQuery: "",
         commandSubpage: "help",
+        composerPending: false,
         mobileMenuOpen: false,
         moreOpen: false,
         shortcutsOpen: false,
@@ -819,6 +908,7 @@ export const WorkspaceArea = Html.component({
         accountMenuOpen: false,
         commandOpen: false,
         commandSubpage: null,
+        composerPending: false,
         mobileMenuOpen: false,
         moreOpen: false,
         shortcutsOpen: true,
@@ -990,8 +1080,31 @@ export const WorkspaceArea = Html.component({
           commandOpen: false,
           commandQuery: "",
           commandSubpage: null,
+          composerPending: false,
           mobileMenuOpen: false,
           shortcutsPending: true,
+        });
+      }
+
+      if (value === "action:new-post") {
+        if ($.props.route._tag === "WorkspacePostsNew" || $.model.composerOpen) {
+          return $.evolve({
+            commandOpen: false,
+            commandQuery: "",
+            commandSubpage: null,
+            composerPending: false,
+            mobileMenuOpen: false,
+            shortcutsPending: false,
+          });
+        }
+
+        return $.evolve({
+          commandOpen: false,
+          commandQuery: "",
+          commandSubpage: null,
+          composerPending: true,
+          mobileMenuOpen: false,
+          shortcutsPending: false,
         });
       }
 
@@ -1022,21 +1135,86 @@ export const WorkspaceArea = Html.component({
         mobileMenuOpen: false,
       });
     },
-    // The palette's Keyboard shortcuts opens the sheet once the palette has
-    // settled closed: its popup is gone and the kit has given focus back to
-    // what had it before the palette, so the sheet gives focus back there
-    // too (INTERACTIONS.md, Command Palette).
-    SettledCommandMenu: ($, { open }) =>
-      !open && $.model.shortcutsPending && !$.model.commandOpen
-        ? $.evolve({
-            accountMenuOpen: false,
-            mobileMenuOpen: false,
-            shortcutsOpen: true,
-            shortcutsPending: false,
-            shortcutsQuery: "",
-            switcherOpen: false,
-          })
-        : $.model,
+    RequestedCloseComposer: ($) => {
+      if (!$.model.composerOpen) {
+        return $.model;
+      }
+
+      if ($.model.composerDirty) {
+        return $.evolve({
+          composerDiscardAction: "close" as const,
+          composerDiscardOpen: true,
+        });
+      }
+
+      return $.evolve({
+        composerDirty: false,
+        composerDiscardOpen: false,
+        composerOpen: false,
+      });
+    },
+    RequestedExpandComposer: ($) => {
+      if (!$.model.composerOpen) {
+        return $.model;
+      }
+
+      if ($.model.composerDirty) {
+        return $.evolve({
+          composerDiscardAction: "expand" as const,
+          composerDiscardOpen: true,
+        });
+      }
+
+      const closed = $.evolve({
+        composerDirty: false,
+        composerDiscardOpen: false,
+        composerOpen: false,
+      });
+      const cmd = pushRouteForPath(`/${$.props.workspaceId}/posts/new`, $.props.locale);
+
+      return cmd === null ? closed : closed.run(cmd).viewTransition(["nav"]);
+    },
+    // The palette's Keyboard shortcuts or New post opens its modal once the
+    // palette has settled closed: its popup is gone and the kit has given focus
+    // back to what had it before the palette, so closing the next modal gives
+    // focus back there too (INTERACTIONS.md, Command Palette).
+    SettledCommandMenu: ($, { open }) => {
+      if (open || $.model.commandOpen) {
+        return $.model;
+      }
+
+      if ($.model.composerPending) {
+        return $.props.route._tag === "WorkspacePostsNew" || $.model.composerOpen
+          ? $.evolve({ composerPending: false })
+          : $.evolve({
+              accountMenuOpen: false,
+              composerDirty: false,
+              composerDiscardAction: "close" as const,
+              composerDiscardOpen: false,
+              composerOpen: true,
+              composerPending: false,
+              composerSession: (n) => n + 1,
+              mobileMenuOpen: false,
+              moreOpen: false,
+              shortcutsOpen: false,
+              shortcutsPending: false,
+              switcherOpen: false,
+            });
+      }
+
+      if ($.model.shortcutsPending) {
+        return $.evolve({
+          accountMenuOpen: false,
+          mobileMenuOpen: false,
+          shortcutsOpen: true,
+          shortcutsPending: false,
+          shortcutsQuery: "",
+          switcherOpen: false,
+        });
+      }
+
+      return $.model;
+    },
     StopImpersonatingFailed: ($) => {
       const tr = createTranslator($.props.locale);
 
@@ -1092,6 +1270,7 @@ export const WorkspaceArea = Html.component({
           commandOpen: (open) => !open,
           commandQuery: "",
           commandSubpage: null,
+          composerPending: false,
           shortcutsOpen: false,
           shortcutsPending: false,
         });
@@ -1101,6 +1280,7 @@ export const WorkspaceArea = Html.component({
         return $.evolve({
           commandOpen: false,
           commandSubpage: null,
+          composerPending: false,
           shortcutsOpen: (open) => !open,
           shortcutsPending: false,
           shortcutsQuery: "",
@@ -1112,6 +1292,7 @@ export const WorkspaceArea = Html.component({
           commandOpen: true,
           commandQuery: "",
           commandSubpage: "help",
+          composerPending: false,
           shortcutsOpen: false,
           shortcutsPending: false,
         });
@@ -1134,9 +1315,27 @@ export const WorkspaceArea = Html.component({
       }
 
       if (id === "new-post") {
-        const cmd = pushRouteForPath(`/${$.props.workspaceId}/posts/new`, $.props.locale);
+        if ($.props.route._tag === "WorkspacePostsNew" || $.model.composerOpen) {
+          return $.model;
+        }
 
-        return cmd === null ? $.model : $.run(cmd).viewTransition(["nav"]);
+        return $.evolve({
+          accountMenuOpen: false,
+          commandOpen: false,
+          commandQuery: "",
+          commandSubpage: null,
+          composerDirty: false,
+          composerDiscardAction: "close" as const,
+          composerDiscardOpen: false,
+          composerOpen: true,
+          composerPending: false,
+          composerSession: (n) => n + 1,
+          mobileMenuOpen: false,
+          moreOpen: false,
+          shortcutsOpen: false,
+          shortcutsPending: false,
+          switcherOpen: false,
+        });
       }
 
       if (id.startsWith("nav:")) {
@@ -1247,6 +1446,8 @@ export const WorkspaceArea = Html.component({
     const canCloseAgentWithEscape =
       model.agentPanel.shown !== null &&
       !model.commandOpen &&
+      !model.composerOpen &&
+      !model.composerDiscardOpen &&
       !model.shortcutsOpen &&
       !model.switcherOpen &&
       !model.accountMenuOpen &&
@@ -1426,6 +1627,45 @@ export const WorkspaceArea = Html.component({
       slots: { content: settingsPage === null ? null : settingsPageView(settingsPage) },
     });
 
+    const composerDialogView = uiComposerDialog(h, {
+      body: PostComposerPage(h, {
+        key: `composer-modal-${wsId}-${String(model.composerSession)}`,
+        onEmit: (event) =>
+          event._tag === "DirtyChanged"
+            ? WorkspaceMsg.ChangedComposerDirty({ dirty: event.dirty })
+            : WorkspaceMsg.CommittedComposer({
+                postId: event.postId,
+                toastTitle: event.toastTitle,
+              }),
+        props: {
+          locale,
+          permissions,
+          presentation: "modal",
+          userId: user.id,
+          workspaceId: wsId,
+        },
+      }),
+      closeLabel: tr.t("Shortcuts.close"),
+      expandLabel: tr.t("Posts.Composer.expandDialog"),
+      key: `composer-dialog-${wsId}`,
+      onClose: () => WorkspaceMsg.RequestedCloseComposer(),
+      onExpand: () => WorkspaceMsg.RequestedExpandComposer(),
+      open: model.composerOpen,
+      title: tr.t("Posts.Composer.newTitle"),
+    });
+
+    const composerDiscardDialogView = uiAlertDialog(h, {
+      cancelLabel: tr.t("Posts.Composer.keepEditing"),
+      confirmLabel: tr.t("Posts.Composer.discardUnsavedConfirm"),
+      description: tr.t("Posts.Composer.discardUnsavedDescription"),
+      destructive: true,
+      key: `composer-discard-${wsId}`,
+      onCancel: () => WorkspaceMsg.CancelledDiscardComposer(),
+      onConfirm: () => WorkspaceMsg.ConfirmedDiscardComposer(),
+      open: model.composerDiscardOpen,
+      title: tr.t("Posts.Composer.discardUnsavedTitle"),
+    });
+
     // Every route sits under `PostActions`, `InboxListPrefs` and
     // `AgentNewChat`, so the frame keeps one shape from route to route: a
     // post's ⋯ menu in the location header and its page in the main both
@@ -1578,9 +1818,7 @@ export const WorkspaceArea = Html.component({
                             onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
                             ...(canCreate
                               ? {
-                                  onNewPost: WorkspaceMsg.NavigatedToPath({
-                                    path: `/${wsId}/posts/new`,
-                                  }),
+                                  onNewPost: WorkspaceMsg.OpenedComposer(),
                                 }
                               : {}),
                             onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
@@ -1661,11 +1899,18 @@ export const WorkspaceArea = Html.component({
                               name: w.name,
                             })),
                           },
-                          // The settings dialog draws in the top layer, wherever
-                          // it sits; here its pages' requirements join the page's.
+                          // The settings dialog and composer dialog draw in the
+                          // top layer, wherever they sit; here their pages'
+                          // requirements join the page's.
                           h.div
                             .class("flex h-full flex-col")
-                            .children(twoStepBanner, inner, settingsDialogView),
+                            .children(
+                              twoStepBanner,
+                              inner,
+                              settingsDialogView,
+                              composerDialogView,
+                              composerDiscardDialogView,
+                            ),
                         ),
                       ),
                   }),
@@ -1786,7 +2031,10 @@ export const WorkspaceArea = Html.component({
         return wrap(
           PostsPage(h, {
             key: `posts-${wsId}-${initialLayout}-${initialChannel ?? ""}-${initialTag ?? ""}-${initialQueue ?? ""}-${initialSort ?? ""}-${initialGroupBy ?? ""}-${initialQuery ?? ""}`,
+            onEmit: (event) =>
+              event._tag === "RequestedNewPost" ? WorkspaceMsg.OpenedComposer() : undefined,
             props: {
+              composerModal: canCreate,
               initialChannel,
               initialGroupBy,
               initialLayout,

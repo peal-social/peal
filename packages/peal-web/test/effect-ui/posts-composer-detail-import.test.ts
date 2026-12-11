@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Redacted, Schema, Stream } from "effect";
 import { Component, Query, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -21,6 +21,7 @@ import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { PostComposerPage, PostDetailPage, PostImportPage, PostsPage } from "#pages/posts.ts";
 import { RequestAssistantSuggestionCmd } from "#pages/posts/composer-assistant.ts";
+import { PostComposerEvent } from "#pages/posts/composer.ts";
 import { PostActions, PostDetailMenu } from "#pages/posts/post-actions.ts";
 import { PostTargetCountsCard } from "#pages/posts/post-counts.ts";
 import {
@@ -355,13 +356,17 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
           workspaceId: wsId,
         });
 
-        scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
+        scene
+          .expectHas(HtmlCommand.Focus)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
         const bodyBox = HtmlLocator.label("Text for all channels");
 
         // Type draft text and open Writing Assistant panel.
         scene
           .type(bodyBox, "Original human draft.")
+          .emitted(PostComposerEvent.DirtyChanged({ dirty: true }))
           .click(HtmlLocator.role("button", { name: tr.t("Assistant.trigger") }))
           .click(HtmlLocator.role("button", { name: tr.t("Assistant.write") }))
           .expectHas(RequestAssistantSuggestionCmd)

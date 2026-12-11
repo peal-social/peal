@@ -1104,6 +1104,30 @@ export const dialogPx = {
 } as const;
 
 /**
+ * The composer dialog (DESIGN.md, Dialogs: Composer dialog): opens the post
+ * composer over the current workspace page. `width` wide, its top at `topVh`
+ * of the viewport (leaving `bottomClearanceVh` below, so at most
+ * `100dvh - 16vh`), radius `radius` (`radiiPx.composer`), a `headerHeight`
+ * header row padded `headerPaddingX` with `headerButton` (`24px`) round ghost
+ * Expand and Close icon buttons `headerButtonGap` apart.
+ */
+export const composerDialogPx = {
+  bottomClearanceVh: 3,
+  headerButton: 24,
+  headerButtonGap: 8,
+  headerHeight: 44,
+  headerPaddingX: 12,
+  maxHeightOffsetVh: 16,
+  pillHeight: 24,
+  pillPaddingX: 8,
+  radius: 21,
+  topVh: 13,
+  viewportPaddingBottom: 24,
+  viewportPaddingX: 12,
+  width: 750,
+} as const;
+
+/**
  * The settings dialog (DESIGN.md, Dialogs: Settings dialog), which holds the
  * person's own settings over the page they were on: `width` by `height`, its
  * top at `topVh` of the viewport, at most the viewport less `viewportMargin`
@@ -1285,6 +1309,7 @@ export const designTokens = {
   codeSyntax,
   commandPalettePx,
   commandScopeChipPx,
+  composerDialogPx,
   contextSidebarPx,
   controlHeightsPx,
   darkBrand,

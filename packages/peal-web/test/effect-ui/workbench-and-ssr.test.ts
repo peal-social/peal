@@ -19,6 +19,8 @@ import {
   AnalyticsWidgetWorkbenchCases,
   CalendarWorkbench,
   CalendarWorkbenchCases,
+  ComposerDialogWorkbench,
+  ComposerDialogWorkbenchCases,
   calendarWorkbenchDetails,
   ChannelsWorkbench,
   ChannelsWorkbenchCases,
@@ -582,6 +584,42 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           .expect(
             HtmlLocator.role("searchbox", { name: fr.t("WorkspaceShell.settingsSearch.label") }),
           )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every ComposerDialogWorkbench case: modal dialog named by its pill, Expand and Close controls, dirty discard guard, and French locale",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(ComposerDialogWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(
+            Story.fromLog(ComposerDialogWorkbench, play.root.log()).divergence,
+          ).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const empty = yield* HtmlPlay.fromCase(ComposerDialogWorkbenchCases.empty);
+        const dialog = HtmlLocator.role("dialog", { name: en.t("Posts.Composer.newTitle") });
+
+        yield* empty.expect(dialog).toHaveAttribute("aria-modal", "true");
+        yield* empty
+          .expect(HtmlLocator.role("button", { name: en.t("Posts.Composer.expandDialog") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("button", { name: en.t("Shortcuts.close") }))
+          .toExist();
+
+        const fr = createTranslator("fr");
+        const french = yield* HtmlPlay.fromCase(ComposerDialogWorkbenchCases.french);
+
+        yield* french
+          .expect(HtmlLocator.role("dialog", { name: fr.t("Posts.Composer.newTitle") }))
+          .toExist();
+        yield* french
+          .expect(HtmlLocator.role("button", { name: fr.t("Posts.Composer.expandDialog") }))
           .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );

@@ -367,8 +367,8 @@ describe("the workspace shell", () => {
       Schema.Struct({ name: Schema.String, width: Schema.Number })
     )(
       await browser.evaluate(`(() => {
-        const link = document.querySelector('[data-slot="view-bar-end"] a[href$="/posts/new"]');
-        return { name: link.textContent.trim(), width: link.getBoundingClientRect().width };
+        const trigger = document.querySelector('[data-slot="view-bar-end"] [data-slot="button"]');
+        return { name: trigger.textContent.trim(), width: trigger.getBoundingClientRect().width };
       })()`)
     );
 

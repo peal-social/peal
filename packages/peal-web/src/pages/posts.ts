@@ -258,6 +258,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   ClickedCalendarToday: {},
   ClickedConfirmBulk: {},
   ClickedMore: {},
+  ClickedNewPost: {},
   ClickedRetryLoad: {},
   ClickedRetryPostAction: { commandId: Schema.String, postId: Schema.String },
   ClosedBulkConfirm: {},
@@ -656,7 +657,12 @@ const neighbourOf = (keys: readonly string[], key: string): string | null => {
   return at === -1 ? null : (keys[at + 1] ?? keys[at - 1] ?? null);
 };
 
+export const PostsPageEvent = UiSchema.TaggedEnum({
+  RequestedNewPost: {},
+});
+
 export const PostsPage = Html.component({
+  events: PostsPageEvent,
   message: PostsListMsg,
   model: Schema.Struct({
     bulkBusy: Schema.Boolean,
@@ -700,6 +706,7 @@ export const PostsPage = Html.component({
   }),
   name: "PostsPage",
   props: Schema.Struct({
+    composerModal: Schema.Boolean.pipe(Schema.optionalKey),
     initialChannel: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     initialGroupBy: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     initialLayout: Schema.Literals(["calendar", "list"]),
@@ -1248,6 +1255,7 @@ export const PostsPage = Html.component({
       }).run(...confirm.ids.map((id) => runBulkPostItem(confirm.kind, id)));
     },
     ClickedMore: ($) => $.loadMore("posts"),
+    ClickedNewPost: ($) => $.emit(PostsPageEvent.RequestedNewPost()),
     ClickedRetryLoad: ($) => $.run(retryPostsListCmd.make().pipe(Command.asNoop)),
     ClickedRetryPostAction: ($, { commandId, postId }) =>
       $.send(PostActions, PostActionsMsg.RetriedAction({ commandId, postId })),
@@ -1912,15 +1920,25 @@ export const PostsPage = Html.component({
               ),
             },
           }),
-          uiLinkButton(h, {
-            className: viewBarActionClass,
-            href: newPostHref,
-            size: "xs",
-            variant: "brand",
-          }).children(
-            icon(h, Plus, "size-3.5"),
-            h.span.class(viewBarActionLabelClass).children(tr.t("Posts.List.newPost")),
-          ),
+          h.props.composerModal === true
+            ? uiButton(h, {
+                className: viewBarActionClass,
+                onPress: PostsListMsg.ClickedNewPost(),
+                size: "xs",
+                variant: "brand",
+              }).children(
+                icon(h, Plus, "size-3.5"),
+                h.span.class(viewBarActionLabelClass).children(tr.t("Posts.List.newPost")),
+              )
+            : uiLinkButton(h, {
+                className: viewBarActionClass,
+                href: newPostHref,
+                size: "xs",
+                variant: "brand",
+              }).children(
+                icon(h, Plus, "size-3.5"),
+                h.span.class(viewBarActionLabelClass).children(tr.t("Posts.List.newPost")),
+              ),
         ],
       }),
       hasChipFilters &&
@@ -2088,11 +2106,18 @@ export const PostsPage = Html.component({
           // time out) is a list empty state (DESIGN.md, Empty states).
           if (value.items.length === 0 && !hasExtraFilter) {
             return uiEmptyState(h, {
-              action: uiLinkButton(h, {
-                href: newPostHref,
-                size: "sm",
-                variant: "brand",
-              }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
+              action:
+                h.props.composerModal === true
+                  ? uiButton(h, {
+                      onPress: PostsListMsg.ClickedNewPost(),
+                      size: "sm",
+                      variant: "brand",
+                    }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost"))
+                  : uiLinkButton(h, {
+                      href: newPostHref,
+                      size: "sm",
+                      variant: "brand",
+                    }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
               description: tr.t("Posts.List.empty"),
               illustration: emptyPostsIllustration(h),
               title: tr.t("Posts.List.emptyTitle"),
@@ -4053,170 +4078,252 @@ export const PostImportPage = Html.component({
     const allValid = canImport(importState);
     const invalidCount = checkedRows.length - validCount;
 
-    return h.div.class("mx-auto flex max-w-3xl flex-col gap-5 p-6").children(
-      Option.match(snapshot, {
-        onNone: () =>
-          AsyncResult.isFailure(h.queries.roster)
-            ? readFailureAlert(h, readFailureOf(h.queries.roster), {
-                fallbackKey: "ChannelsPage.loadFailed",
-                locale: h.props.locale,
-                onRetry: PostImportMsg.ClickedRetryRead(),
-                tr,
-                workspaceId: ws,
-              })
-            : uiSkeleton(h, "h-24 w-full"),
-        onSome: ({ state }) => {
-          const accounts = Option.match(state, {
-            onNone: () => [],
-            onSome: (s) =>
-              Object.entries(s.accounts).map(([socialAccountId, info]) => ({
-                ...info,
-                socialAccountId,
-              })),
-          });
-
-          if (accounts.length === 0) {
-            return uiAlert(h, {
-              description: tr.t("Posts.Import.channels.none"),
+    return h.div
+      .class("mx-auto flex w-full max-w-160 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10")
+      .children(
+        Option.match(snapshot, {
+          onNone: () =>
+            AsyncResult.isFailure(h.queries.roster)
+              ? readFailureAlert(h, readFailureOf(h.queries.roster), {
+                  fallbackKey: "ChannelsPage.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: PostImportMsg.ClickedRetryRead(),
+                  tr,
+                  workspaceId: ws,
+                })
+              : uiSkeleton(h, "h-24 w-full"),
+          onSome: ({ state }) => {
+            const accounts = Option.match(state, {
+              onNone: () => [],
+              onSome: (s) =>
+                Object.entries(s.accounts).map(([socialAccountId, info]) => ({
+                  ...info,
+                  socialAccountId,
+                })),
             });
-          }
 
-          return h.div.class("flex flex-col gap-5").children(
-            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-              h.p.class("text-ui text-ink-muted").children(tr.t("Posts.Import.fileHint")),
-              uiButton(h, {
-                className: "rounded-full",
-                onPress: PostImportMsg.ClickedDownloadSample(),
-                size: "xs",
-                variant: "outline",
-              }).children(icon(h, Download, "size-3"), tr.t("Posts.Import.help.sample")),
-            ),
-            uiFileDrop(h, {
-              accept: [".csv", "text/csv"],
-              className: "hairline rounded-card bg-surface-2/40",
-              description: tr.t("Posts.Import.help.intro", {
-                length: maxImportLength,
-                rows: maxImportRows,
-              }),
-              disabled: importBusy,
-              key: "posts-import-csv-drop",
-              label: tr.t("Posts.Import.file"),
-              multiple: false,
-              onPick: (files) => {
-                const chosen = files[0];
+            if (accounts.length === 0) {
+              return uiAlert(h, {
+                description: tr.t("Posts.Import.channels.none"),
+              });
+            }
 
-                return chosen !== undefined
-                  ? PostImportMsg.ChoseCsvFile({ file: chosen })
-                  : PostImportMsg.CheckFailed({
-                      message: tr.t("Posts.Import.fileRefused", {
-                        length: maxImportLength,
-                        reason: "empty",
-                      }),
-                    });
-              },
-            }),
-            h.div.class("flex items-center gap-2").children(
-              uiFileInput(h, {
-                accept: ".csv,text/csv",
-                ariaLabel: tr.t("Posts.Import.file"),
-                visible: true,
-              }).on("change", ({ files }) => {
-                const chosen = files[0];
-
-                return chosen !== undefined
-                  ? PostImportMsg.ChoseCsvFile({ file: chosen })
-                  : PostImportMsg.CheckFailed({
-                      message: tr.t("Posts.Import.fileRefused", {
-                        length: maxImportLength,
-                        reason: "empty",
-                      }),
-                    });
-              }),
-            ),
-            model.fileName !== null &&
-              h.p
-                .class("text-ui-xs text-ink-muted")
-                .children(tr.t("Posts.Import.chosenFile", { name: model.fileName })),
-            checking &&
-              h.div
-                .class("flex items-center gap-2 text-ui-xs text-ink-muted")
-                .children(tr.t("Posts.Import.checking")),
-            model.fileRefusal !== null &&
-              uiAlert(h, {
-                description: tr.t("Posts.Import.fileRefused", {
+            return h.div.class("flex flex-col gap-5").children(
+              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                h.p.class("text-ui text-ink-muted").children(tr.t("Posts.Import.fileHint")),
+                uiButton(h, {
+                  className: "rounded-full",
+                  onPress: PostImportMsg.ClickedDownloadSample(),
+                  size: "xs",
+                  variant: "outline",
+                }).children(icon(h, Download, "size-3"), tr.t("Posts.Import.help.sample")),
+              ),
+              uiFileDrop(h, {
+                accept: [".csv", "text/csv"],
+                className: "border-hairline rounded-card bg-card",
+                description: tr.t("Posts.Import.help.intro", {
                   length: maxImportLength,
-                  reason: model.fileRefusal,
+                  rows: maxImportRows,
                 }),
-                variant: "destructive",
-              }),
-            unreadableInfo !== null &&
-              (() => {
-                const w = unreadableWords(unreadableInfo.problem, unreadableInfo.column);
+                disabled: importBusy,
+                key: "posts-import-csv-drop",
+                label: tr.t("Posts.Import.file"),
+                multiple: false,
+                onPick: (files) => {
+                  const chosen = files[0];
 
-                return uiAlert(h, {
-                  description: tr.t(w.key, {
-                    column: w.column,
-                    named: w.named,
-                    rows: maxImportRows,
+                  return chosen !== undefined
+                    ? PostImportMsg.ChoseCsvFile({ file: chosen })
+                    : PostImportMsg.CheckFailed({
+                        message: tr.t("Posts.Import.fileRefused", {
+                          length: maxImportLength,
+                          reason: "empty",
+                        }),
+                      });
+                },
+              }),
+              h.div.class("flex items-center gap-2").children(
+                uiFileInput(h, {
+                  accept: ".csv,text/csv",
+                  ariaLabel: tr.t("Posts.Import.file"),
+                  visible: true,
+                }).on("change", ({ files }) => {
+                  const chosen = files[0];
+
+                  return chosen !== undefined
+                    ? PostImportMsg.ChoseCsvFile({ file: chosen })
+                    : PostImportMsg.CheckFailed({
+                        message: tr.t("Posts.Import.fileRefused", {
+                          length: maxImportLength,
+                          reason: "empty",
+                        }),
+                      });
+                }),
+              ),
+              model.fileName !== null &&
+                h.p
+                  .class("text-ui-xs text-ink-muted")
+                  .children(tr.t("Posts.Import.chosenFile", { name: model.fileName })),
+              checking &&
+                h.div
+                  .class("flex items-center gap-2 text-ui-xs text-ink-muted")
+                  .children(tr.t("Posts.Import.checking")),
+              model.fileRefusal !== null &&
+                uiAlert(h, {
+                  description: tr.t("Posts.Import.fileRefused", {
+                    length: maxImportLength,
+                    reason: model.fileRefusal,
                   }),
-                  title: tr.t("Posts.Import.unreadableTitle"),
                   variant: "destructive",
-                });
-              })(),
-            displayCheckError !== null &&
-              uiAlert(h, {
-                description: displayCheckError,
-                variant: "destructive",
-              }),
-            model.importFailure !== null &&
-              commandFailureAlert(h, model.importFailure, {
-                locale: h.props.locale,
-                onRetry: (commandId) => PostImportMsg.ClickedRetryImport({ commandId }),
-                tr,
-                workspaceId: ws,
-              }),
-            // Live ImportProgress view once submitted
-            Option.match(progressOutcome, {
-              onNone: () =>
-                model.activeImportId !== null
-                  ? h.div
-                      .class("hairline rounded-card flex flex-col gap-2 bg-surface-2/40 p-4")
-                      .children(
-                        h.p
-                          .class("text-ui-xs text-ink-muted")
-                          .children(tr.t("Posts.Import.importing")),
-                        uiSkeleton(h, "h-16 w-full"),
-                      )
-                  : null,
-              onSome: ({ accepted, converted }) => {
-                if (converted === "forbidden") {
+                }),
+              unreadableInfo !== null &&
+                (() => {
+                  const w = unreadableWords(unreadableInfo.problem, unreadableInfo.column);
+
                   return uiAlert(h, {
-                    description: tr.t("Posts.Import.failed", { reason: "forbidden" }),
+                    description: tr.t(w.key, {
+                      column: w.column,
+                      named: w.named,
+                      rows: maxImportRows,
+                    }),
+                    title: tr.t("Posts.Import.unreadableTitle"),
                     variant: "destructive",
                   });
-                }
+                })(),
+              displayCheckError !== null &&
+                uiAlert(h, {
+                  description: displayCheckError,
+                  variant: "destructive",
+                }),
+              model.importFailure !== null &&
+                commandFailureAlert(h, model.importFailure, {
+                  locale: h.props.locale,
+                  onRetry: (commandId) => PostImportMsg.ClickedRetryImport({ commandId }),
+                  tr,
+                  workspaceId: ws,
+                }),
+              // Live ImportProgress view once submitted
+              Option.match(progressOutcome, {
+                onNone: () =>
+                  model.activeImportId !== null
+                    ? h.div
+                        .class(
+                          "rounded-card border border-hairline bg-card flex flex-col gap-2 p-4",
+                        )
+                        .children(
+                          h.p
+                            .class("text-ui-xs text-ink-muted")
+                            .children(tr.t("Posts.Import.importing")),
+                          uiSkeleton(h, "h-16 w-full"),
+                        )
+                    : null,
+                onSome: ({ accepted, converted }) => {
+                  if (converted === "forbidden") {
+                    return uiAlert(h, {
+                      description: tr.t("Posts.Import.failed", { reason: "forbidden" }),
+                      variant: "destructive",
+                    });
+                  }
 
-                const progressRows = converted.rows.map((r) => describeImportRow(tr, r));
-                const refusedCount = refusedMeanwhile(converted.rows).length;
+                  const progressRows = converted.rows.map((r) => describeImportRow(tr, r));
+                  const refusedCount = refusedMeanwhile(converted.rows).length;
 
-                return h.div.class("flex flex-col gap-3").children(
-                  accepted.done
-                    ? uiAlert(h, {
-                        description:
-                          refusedCount === 0
-                            ? tr.t("Posts.Import.done", { before: 0, made: converted.created })
-                            : converted.created > 0
-                              ? tr.t("Posts.Import.meanwhile", {
-                                  created: converted.created,
-                                  refused: refusedCount,
-                                })
-                              : tr.t("Posts.Import.noneMade", { refused: refusedCount }),
-                        variant: refusedCount > 0 ? "destructive" : "default",
-                      })
+                  return h.div.class("flex flex-col gap-3").children(
+                    accepted.done
+                      ? uiAlert(h, {
+                          description:
+                            refusedCount === 0
+                              ? tr.t("Posts.Import.done", { before: 0, made: converted.created })
+                              : converted.created > 0
+                                ? tr.t("Posts.Import.meanwhile", {
+                                    created: converted.created,
+                                    refused: refusedCount,
+                                  })
+                                : tr.t("Posts.Import.noneMade", { refused: refusedCount }),
+                          variant: refusedCount > 0 ? "destructive" : "default",
+                        })
+                      : uiAlert(h, {
+                          description: `${tr.t("Posts.Import.importing")} (${String(accepted.outcomes.length)}/${String(accepted.rows)})`,
+                        }),
+                    progressRows.length > 0 &&
+                      uiTable(
+                        h,
+                        {},
+                        uiTableHeader(
+                          h,
+                          uiTableRow(
+                            h,
+                            undefined,
+                            uiTableHead(h, undefined, tr.t("Posts.Import.row")),
+                            uiTableHead(h, undefined, tr.t("Posts.Import.result")),
+                            uiTableHead(h, undefined, tr.t("Posts.Import.detail")),
+                          ),
+                        ),
+                        uiTableBody(
+                          h,
+                          ...progressRows.map((row) =>
+                            uiTableRow(
+                              h,
+                              undefined,
+                              uiTableCell(
+                                h,
+                                undefined,
+                                tr.t("Posts.Import.rowNumber", { row: row.row }),
+                              ),
+                              uiTableCell(
+                                h,
+                                undefined,
+                                uiBadge(
+                                  h,
+                                  tr.t("Posts.Import.rowState", { state: row.state }),
+                                  row.state === "created" ? "outline" : "destructive",
+                                ),
+                              ),
+                              uiTableCell(
+                                h,
+                                undefined,
+                                row.postId !== null
+                                  ? uiLinkButton(h, {
+                                      className: "rounded-full",
+                                      href: localizePath(
+                                        `/${ws}/posts/${row.postId}`,
+                                        h.props.locale,
+                                      ),
+                                      size: "xs",
+                                      variant: "outline",
+                                    }).children(tr.t("Posts.Import.openPost"))
+                                  : row.detail,
+                              ),
+                            ).key(`prog-${String(row.row)}`),
+                          ),
+                        ),
+                      ),
+                    accepted.done &&
+                      h.div.class("flex justify-end").children(
+                        uiLinkButton(h, {
+                          className: "rounded-full",
+                          href: localizePath(`/${ws}/posts`, h.props.locale),
+                          size: "xs",
+                          variant: "brand",
+                        }).children(tr.t("Posts.Import.allPosts")),
+                      ),
+                  );
+                },
+              }),
+              // CheckImport dry-run preview table (before submitting)
+              model.activeImportId === null &&
+                model.checkedCsv !== null &&
+                h.queries.check.pipe(AsyncResult.value, Option.isSome) &&
+                h.div.class("flex flex-col gap-3").children(
+                  checkedRows.length === 0
+                    ? uiAlert(h, { description: tr.t("Posts.Import.noRows") })
                     : uiAlert(h, {
-                        description: `${tr.t("Posts.Import.importing")} (${String(accepted.outcomes.length)}/${String(accepted.rows)})`,
+                        description: allValid
+                          ? tr.t("Posts.Import.allValid", { count: checkedRows.length })
+                          : tr.t("Posts.Import.someRefused", { count: invalidCount }),
+                        variant: allValid ? "default" : "destructive",
                       }),
-                  progressRows.length > 0 &&
+                  checkedRows.length > 0 &&
                     uiTable(
                       h,
                       {},
@@ -4232,7 +4339,7 @@ export const PostImportPage = Html.component({
                       ),
                       uiTableBody(
                         h,
-                        ...progressRows.map((row) =>
+                        ...checkedRows.map((row) =>
                           uiTableRow(
                             h,
                             undefined,
@@ -4247,145 +4354,67 @@ export const PostImportPage = Html.component({
                               uiBadge(
                                 h,
                                 tr.t("Posts.Import.rowState", { state: row.state }),
-                                row.state === "created" ? "outline" : "destructive",
+                                row.state === "valid" ? "outline" : "destructive",
                               ),
                             ),
-                            uiTableCell(
-                              h,
-                              undefined,
-                              row.postId !== null
-                                ? uiLinkButton(h, {
-                                    className: "rounded-full",
-                                    href: localizePath(
-                                      `/${ws}/posts/${row.postId}`,
-                                      h.props.locale,
-                                    ),
-                                    size: "xs",
-                                    variant: "outline",
-                                  }).children(tr.t("Posts.Import.openPost"))
-                                : row.detail,
-                            ),
-                          ).key(`prog-${String(row.row)}`),
+                            uiTableCell(h, undefined, row.detail),
+                          ).key(`chk-${String(row.row)}`),
                         ),
                       ),
                     ),
-                  accepted.done &&
+                  allValid &&
                     h.div.class("flex justify-end").children(
-                      uiLinkButton(h, {
+                      uiButton(h, {
                         className: "rounded-full",
-                        href: localizePath(`/${ws}/posts`, h.props.locale),
-                        size: "xs",
+                        disabled: model.importing,
+                        onPress: PostImportMsg.RequestedConfirmImport(),
+                        size: "sm",
                         variant: "brand",
-                      }).children(tr.t("Posts.Import.allPosts")),
-                    ),
-                );
-              },
-            }),
-            // CheckImport dry-run preview table (before submitting)
-            model.activeImportId === null &&
-              model.checkedCsv !== null &&
-              h.queries.check.pipe(AsyncResult.value, Option.isSome) &&
-              h.div.class("flex flex-col gap-3").children(
-                checkedRows.length === 0
-                  ? uiAlert(h, { description: tr.t("Posts.Import.noRows") })
-                  : uiAlert(h, {
-                      description: allValid
-                        ? tr.t("Posts.Import.allValid", { count: checkedRows.length })
-                        : tr.t("Posts.Import.someRefused", { count: invalidCount }),
-                      variant: allValid ? "default" : "destructive",
-                    }),
-                checkedRows.length > 0 &&
-                  uiTable(
-                    h,
-                    {},
-                    uiTableHeader(
-                      h,
-                      uiTableRow(
-                        h,
-                        undefined,
-                        uiTableHead(h, undefined, tr.t("Posts.Import.row")),
-                        uiTableHead(h, undefined, tr.t("Posts.Import.result")),
-                        uiTableHead(h, undefined, tr.t("Posts.Import.detail")),
+                      }).children(
+                        model.importing
+                          ? tr.t("Posts.Import.importing")
+                          : tr.t("Posts.Import.import", { count: checkedRows.length }),
                       ),
-                    ),
-                    uiTableBody(
-                      h,
-                      ...checkedRows.map((row) =>
-                        uiTableRow(
-                          h,
-                          undefined,
-                          uiTableCell(
-                            h,
-                            undefined,
-                            tr.t("Posts.Import.rowNumber", { row: row.row }),
-                          ),
-                          uiTableCell(
-                            h,
-                            undefined,
-                            uiBadge(
-                              h,
-                              tr.t("Posts.Import.rowState", { state: row.state }),
-                              row.state === "valid" ? "outline" : "destructive",
-                            ),
-                          ),
-                          uiTableCell(h, undefined, row.detail),
-                        ).key(`chk-${String(row.row)}`),
-                      ),
-                    ),
-                  ),
-                allValid &&
-                  h.div.class("flex justify-end").children(
-                    uiButton(h, {
-                      className: "rounded-full",
-                      disabled: model.importing,
-                      onPress: PostImportMsg.RequestedConfirmImport(),
-                      size: "sm",
-                      variant: "brand",
-                    }).children(
-                      model.importing
-                        ? tr.t("Posts.Import.importing")
-                        : tr.t("Posts.Import.import", { count: checkedRows.length }),
-                    ),
-                  ),
-              ),
-            // Workspace channels reference list for CSV social_accounts column
-            h.section.class("flex flex-col gap-2 pt-2").children(
-              h.h3
-                .class("text-ui font-medium text-foreground")
-                .children(tr.t("Posts.Import.channels.title")),
-              uiListFrame(
-                h,
-                ...accounts.map((acc) =>
-                  h.div
-                    .key(acc.socialAccountId)
-                    .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui-xs")
-                    .children(
-                      h.span
-                        .class("inline-flex items-center gap-2 font-medium text-foreground")
-                        .children(
-                          platformMark(h, acc.platform, "size-3.5 shrink-0"),
-                          channelTitle(acc),
-                        ),
-                      h.code
-                        .class("font-mono text-ui-xs text-ink-tertiary select-all")
-                        .children(acc.socialAccountId),
                     ),
                 ),
+              // Workspace channels reference list for CSV social_accounts column
+              h.section.class("flex flex-col gap-2 pt-2").children(
+                h.h3
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("Posts.Import.channels.title")),
+                uiListFrame(
+                  h,
+                  ...accounts.map((acc) =>
+                    h.div
+                      .key(acc.socialAccountId)
+                      .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui-xs")
+                      .children(
+                        h.span
+                          .class("inline-flex items-center gap-2 font-medium text-foreground")
+                          .children(
+                            platformMark(h, acc.platform, "size-3.5 shrink-0"),
+                            channelTitle(acc),
+                          ),
+                        h.code
+                          .class("font-mono text-ui-xs text-ink-tertiary select-all")
+                          .children(acc.socialAccountId),
+                      ),
+                  ),
+                ),
               ),
-            ),
-          );
-        },
-      }),
-      uiAlertDialog(h, {
-        cancelLabel: tr.t("Posts.Import.confirmCancel"),
-        confirmLabel: tr.t("Posts.Import.confirmSubmit"),
-        description: tr.t("Posts.Import.confirmDescription", { count: checkedRows.length }),
-        key: "posts-import-confirm",
-        onCancel: () => PostImportMsg.ClosedConfirmDialog(),
-        onConfirm: () => PostImportMsg.ClickedConfirmImport(),
-        open: model.confirmOpen,
-        title: tr.t("Posts.Import.confirmTitle"),
-      }),
-    );
+            );
+          },
+        }),
+        uiAlertDialog(h, {
+          cancelLabel: tr.t("Posts.Import.confirmCancel"),
+          confirmLabel: tr.t("Posts.Import.confirmSubmit"),
+          description: tr.t("Posts.Import.confirmDescription", { count: checkedRows.length }),
+          key: "posts-import-confirm",
+          onCancel: () => PostImportMsg.ClosedConfirmDialog(),
+          onConfirm: () => PostImportMsg.ClickedConfirmImport(),
+          open: model.confirmOpen,
+          title: tr.t("Posts.Import.confirmTitle"),
+        }),
+      );
   },
 });

@@ -14,6 +14,7 @@ import {
   catalogPagePx,
   commandPalettePx,
   commandScopeChipPx,
+  composerDialogPx,
   contextSidebarPx,
   controlHeightsPx,
   dataListPx,
@@ -543,6 +544,59 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(`padded \`0 ${settingsSidebarPx.heading.paddingX}px\``);
     expect(designDoc).toContain(
       `padded \`0 ${settingsSidebarPx.row.paddingEnd}px 0 ${settingsSidebarPx.row.paddingStart}px\`, a \`${settingsSidebarPx.row.icon}px\` icon in \`--ink-tertiary\` (\`--foreground\` on the current row), an \`${settingsSidebarPx.row.gap}px\` gap`,
+    );
+  });
+
+  it("keeps the composer dialog's values in lockstep with tokens.css, globals.css, its view and DESIGN.md", () => {
+    const view = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/workspace/composer-dialog.ts"),
+      "utf-8",
+    );
+    const step = (px: number) => `${px / 4}`;
+
+    expect(composerDialogPx.width).toBe(750);
+    expect(composerDialogPx.headerHeight).toBe(44);
+    expect(composerDialogPx.radius).toBe(radiiPx.composer);
+    expect(composerDialogPx.topVh + composerDialogPx.bottomClearanceVh).toBe(
+      composerDialogPx.maxHeightOffsetVh,
+    );
+
+    expect(tokensCss).toContain(`--composer-dialog-width: ${composerDialogPx.width}px;`);
+    expect(tokensCss).toContain(`--composer-dialog-top: ${composerDialogPx.topVh}vh;`);
+    expect(tokensCss).toContain(
+      `--composer-dialog-max-height: calc(100dvh - ${composerDialogPx.maxHeightOffsetVh}vh);`,
+    );
+    expect(tokensCss).toContain(
+      `--composer-dialog-header-height: ${composerDialogPx.headerHeight}px;`,
+    );
+    expect(tokensCss).toContain(`--radius-composer: ${composerDialogPx.radius}px;`);
+
+    expect(view).toContain(
+      `px-${step(composerDialogPx.viewportPaddingX)} pt-(--composer-dialog-top) pb-${step(composerDialogPx.viewportPaddingBottom)}`,
+    );
+    expect(view).toContain("max-h-(--composer-dialog-max-height)");
+    expect(view).toContain("max-w-(--composer-dialog-width)");
+    expect(view).toContain("rounded-composer");
+    expect(view).toContain("h-(--composer-dialog-header-height)");
+    expect(view).toContain(`px-${step(composerDialogPx.headerPaddingX)}`);
+    expect(view).toContain(`size-${step(composerDialogPx.headerButton)}`);
+    expect(view).toContain(`h-${step(composerDialogPx.pillHeight)}`);
+
+    expect(globalsCss).toContain('[data-slot="composer-dialog-expand"]::after');
+    expect(globalsCss).toContain('[data-slot="composer-dialog-close"]::after');
+    expect(globalsCss).toContain('[data-slot="composer-dialog"]');
+
+    expect(designDoc).toContain(
+      `It is \`${composerDialogPx.width}px\` wide (\`--composer-dialog-width\`)`,
+    );
+    expect(designDoc).toContain(
+      `its top edge at \`${composerDialogPx.topVh}vh\` (\`--composer-dialog-top\``,
+    );
+    expect(designDoc).toContain(
+      `\`${composerDialogPx.headerHeight}px\` tall (\`--composer-dialog-header-height\`)`,
+    );
+    expect(designDoc).toContain(
+      `Radius \`${composerDialogPx.radius}px\` (\`rounded-composer\`, \`radiiPx.composer\`)`,
     );
   });
 

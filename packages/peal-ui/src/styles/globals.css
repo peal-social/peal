@@ -1185,11 +1185,14 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     [data-slot="icon-popover-trigger"],
     [data-slot="context-compose"]
   ),
-  [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"] {
-    /* Context-header and chat-row icon triggers keep their compact 28px/24px
-       layout box on coarse pointers so long French titles ("Boîte de
-       réception") and sidebar chat rows are never crushed, while taking the
-       centred 44x44 touch hit area via ::after below. */
+  [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"],
+  [data-slot="composer-dialog-expand"],
+  [data-slot="composer-dialog-close"] {
+    /* Context-header, chat-row and composer-dialog header icon triggers keep
+       their compact 28px/24px layout box on coarse pointers so long French
+       titles ("Boîte de réception"), sidebar chat rows and the 44px composer
+       header are never crushed, while taking the centred 44x44 touch hit area
+       via ::after below. */
     position: relative;
     min-block-size: 0;
     min-inline-size: 0;
@@ -1201,6 +1204,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     [data-slot="context-compose"]
   )::after,
   [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"]::after,
+  [data-slot="composer-dialog-expand"]::after,
+  [data-slot="composer-dialog-close"]::after,
   [data-slot="switch"]::after,
   [data-slot="checkbox"]::after,
   [data-slot="radio-group-item"]::after,
@@ -1304,8 +1309,13 @@ html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
 
 /* Below 640px the bottom tab bar floats at the window's foot (DESIGN.md,
    Breakpoints): the selection bar sits 8px above it, and toasts above
-   whichever of the two is the highest, so nothing covers the bar. */
+   whichever of the two is the highest, so nothing covers the bar. The
+   composer dialog becomes a full-screen sheet with safe-area bottom padding. */
 @media (width < 40rem) {
+  [data-slot="composer-dialog"] {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
   html:has([data-slot="bottom-bar"]) [data-slot="selection-bar"],
   html:has([data-slot="bottom-bar"]) [data-slot="toaster"] {
     bottom: var(--bottom-bar-raised);

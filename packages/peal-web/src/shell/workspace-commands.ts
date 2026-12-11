@@ -427,7 +427,7 @@ export const workspaceCommandItems = ({
     items.push({
       group: createGroup,
       icon: PenSquare,
-      id: `nav:/${workspaceId}/posts/new`,
+      id: "action:new-post",
       keywords: "compose write create post",
       label: tr.t("CommandMenu.newPost"),
       shortcut: [newPostKey.toUpperCase()],
