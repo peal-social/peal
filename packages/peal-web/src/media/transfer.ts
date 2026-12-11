@@ -41,7 +41,7 @@ export const browserTransfer = Transfer.of({
       xhr.addEventListener("load", () => {
         resume(
           xhr.status >= 200 && xhr.status < 300
-            ? Effect.succeed(undefined)
+            ? Effect.undefined
             : Effect.fail(TransferFailed.make({ status: xhr.status })),
         );
       });

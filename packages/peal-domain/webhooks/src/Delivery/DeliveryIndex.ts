@@ -58,7 +58,7 @@ export interface Filter {
 }
 
 /** Where a page ends, newest first: the last delivery's creation, then its id. */
-const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ createdAt: Schema.Finite, id: Schema.String });
 type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

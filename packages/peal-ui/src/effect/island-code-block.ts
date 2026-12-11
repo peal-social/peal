@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Check, Copy } from "lucide";
 import { highlightedLineCount } from "../lib/highlighted-code";
 import { makeIslandHydrator } from "./astro-client";
+import { copyText } from "./clipboard";
 import { cx } from "./cx";
 import { icon } from "./icon";
 import { uiSiteIcon, uiSiteMark } from "./site-icons";
@@ -54,9 +55,7 @@ const CopyTextCmd = Command.make(
   "PealCodeBlockCopy",
   { args: { text: Schema.String } },
   ({ text }) =>
-    Effect.tryPromise(async () => {
-      await globalThis.navigator.clipboard.writeText(text);
-    }).pipe(
+    copyText(text).pipe(
       Effect.match({
         onFailure: () => CodeBlockMsg.CopyFailed(),
         onSuccess: () => CodeBlockMsg.Copied(),

@@ -799,11 +799,14 @@ const retryPartnerCmd = Command.make(
   ({ workspaceId }) => {
     const id = WorkspaceId.make(workspaceId);
 
-    return Effect.all([
-      AccessUI.Partnership.invalidate({ key: id }),
-      AccessUI.PartnerKeys.invalidate({ key: id }),
-      AccessUI.SelfService.invalidate({ input: {} }),
-    ]).pipe(Effect.asVoid);
+    return Effect.all(
+      [
+        AccessUI.Partnership.invalidate({ key: id }),
+        AccessUI.PartnerKeys.invalidate({ key: id }),
+        AccessUI.SelfService.invalidate({ input: {} }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid);
   },
 );
 

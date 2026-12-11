@@ -342,7 +342,7 @@ describe("LinkedIn", () => {
     Effect.gen(function* () {
       const { member } = yield* setUp();
       const unreached = yield* linkedinAdapter(settings).pipe(
-        Effect.provide(Layer.mergeAll(fakeHttp({}).layer, manyFiles().layer, MemoryCallNotes)),
+        Effect.provide([fakeHttp({}).layer, manyFiles().layer, MemoryCallNotes]),
       );
       const refused = yield* unreached
         .publish(yield* callOf(member.secret, "key-unsent", { media: [] }))

@@ -33,11 +33,11 @@ export const ContentDecayBucket = Schema.Struct({
   label: Schema.String,
   hoursSincePublish: Schema.Int,
   sampleSize: Schema.Int,
-  averageEngagement: Schema.NullOr(Schema.Number),
-  averagePercentOfFinal: Schema.NullOr(Schema.Number),
-  averageImpressions: Schema.NullOr(Schema.Number),
-  averageViews: Schema.NullOr(Schema.Number),
-  averageEngagementRate: Schema.NullOr(Schema.Number),
+  averageEngagement: Schema.NullOr(Schema.Finite),
+  averagePercentOfFinal: Schema.NullOr(Schema.Finite),
+  averageImpressions: Schema.NullOr(Schema.Finite),
+  averageViews: Schema.NullOr(Schema.Finite),
+  averageEngagementRate: Schema.NullOr(Schema.Finite),
 });
 export type ContentDecayBucket = typeof ContentDecayBucket.Type;
 

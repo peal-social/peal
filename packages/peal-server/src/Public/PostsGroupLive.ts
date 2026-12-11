@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schema from "effect/Schema";
@@ -67,6 +66,7 @@ import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-acc
 import { isSocial } from "peal-domain-social-accounts/Platform";
 import { StoredFiles } from "../Media/StoredFiles.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { MediaAnswers, PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 import { importMediaFromUrl } from "./MediaImport.ts";
@@ -143,22 +143,25 @@ const targetScheduleOf = (schedule: NonNullable<PublicTarget["schedule"]>, index
 /** The post's targets, one per social account, each with an id drawn from the request's key or fresh. */
 export const destinationsOf = (
   targets: ReadonlyArray<PublicTarget>,
-  idOf: (kind: string) => string,
+  idOf: (kind: string) => Effect.Effect<string>,
 ) =>
   Effect.gen(function* () {
-    const prepared = yield* Effect.forEach(targets, (target, index) =>
-      Effect.gen(function* () {
-        const schedule =
-          target.schedule === undefined
-            ? undefined
-            : yield* targetScheduleOf(target.schedule, index);
-        return {
-          targetId: idOf(`target-${index}`),
-          socialAccountId: target.socialAccountId,
-          ...(target.options === undefined ? {} : { options: target.options }),
-          ...(schedule === undefined ? {} : { schedule }),
-        };
-      }),
+    const prepared = yield* Effect.forEach(
+      targets,
+      (target, index) =>
+        Effect.gen(function* () {
+          const schedule =
+            target.schedule === undefined
+              ? undefined
+              : yield* targetScheduleOf(target.schedule, index);
+          return {
+            targetId: yield* idOf(`target-${index}`),
+            socialAccountId: target.socialAccountId,
+            ...(target.options === undefined ? {} : { options: target.options }),
+            ...(schedule === undefined ? {} : { schedule }),
+          };
+        }),
+      { concurrency: 1 },
     );
     return yield* decodeWith(Schema.Array(Destination), ["body", "targets"])(prepared);
   });
@@ -333,7 +336,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
     const resolveInlineMedia = Effect.fn(function* (
       content: PublicContent,
       workspaceId: WorkspaceId,
-      keys: ReturnType<typeof idempotency>,
+      keys: Effect.Success<ReturnType<typeof idempotency>>,
       requestHeaders: Parameters<typeof atSurface>[1],
     ) {
       let urlIndex = 0;
@@ -343,71 +346,81 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         readonly altText?: string;
       }) => {
         const idx = urlIndex++;
-        const assetId = MediaAssetId.make(keys.idOf(`inline-media-${idx}`));
-        return importMediaFromUrl({
-          workspaceId,
-          assetId,
-          url: spec.url,
-          ...(spec.fileName === undefined ? {} : { fileName: spec.fileName }),
-          ...(spec.altText === undefined ? {} : { altText: spec.altText }),
-          ...(keys.commandId === undefined ? {} : { commandId: `${keys.commandId}-media-${idx}` }),
-          headers: requestHeaders,
-          waitForReady: true,
-        }).pipe(
-          Effect.provideService(MediaApi.Client, media),
-          Effect.provideService(MediaAnswers, mediaAnswers),
-          Effect.provideService(StoredFiles, files),
-          Effect.provideService(PublicHttp, http),
-        );
+        return Effect.flatMap(keys.idOf(`inline-media-${idx}`), (drawn) => {
+          const assetId = MediaAssetId.make(drawn);
+          return importMediaFromUrl({
+            workspaceId,
+            assetId,
+            url: spec.url,
+            ...(spec.fileName === undefined ? {} : { fileName: spec.fileName }),
+            ...(spec.altText === undefined ? {} : { altText: spec.altText }),
+            ...(keys.commandId === undefined
+              ? {}
+              : { commandId: `${keys.commandId}-media-${idx}` }),
+            headers: requestHeaders,
+            waitForReady: true,
+          }).pipe(
+            Effect.provideService(MediaApi.Client, media),
+            Effect.provideService(MediaAnswers, mediaAnswers),
+            Effect.provideService(StoredFiles, files),
+            Effect.provideService(PublicHttp, http),
+          );
+        });
       };
 
-      const parts = yield* Effect.forEach(content.parts, (part) =>
-        Effect.gen(function* () {
-          const resolvedMedia: Array<string> = [];
-          const resolvedAlts: Array<{ readonly mediaId: string; readonly text: string }> = [
-            ...(part.altTexts ?? []),
-          ];
-          for (const entry of part.media ?? []) {
-            if (isInlineUrl(entry)) {
-              const imported = yield* importOne({ url: entry });
+      const parts = yield* Effect.forEach(
+        content.parts,
+        (part) =>
+          Effect.gen(function* () {
+            const resolvedMedia: Array<string> = [];
+            const resolvedAlts: Array<{ readonly mediaId: string; readonly text: string }> = [
+              ...(part.altTexts ?? []),
+            ];
+            for (const entry of part.media ?? []) {
+              if (isInlineUrl(entry)) {
+                const imported = yield* importOne({ url: entry });
+                resolvedMedia.push(imported.id);
+              } else {
+                resolvedMedia.push(entry);
+              }
+            }
+            for (const entry of part.mediaUrls ?? []) {
+              const imported = yield* importOne(entry);
               resolvedMedia.push(imported.id);
-            } else {
-              resolvedMedia.push(entry);
+              if (entry.altText !== undefined) {
+                resolvedAlts.push({ mediaId: imported.id, text: entry.altText });
+              }
             }
-          }
-          for (const entry of part.mediaUrls ?? []) {
-            const imported = yield* importOne(entry);
-            resolvedMedia.push(imported.id);
-            if (entry.altText !== undefined) {
-              resolvedAlts.push({ mediaId: imported.id, text: entry.altText });
-            }
-          }
-          const overrides =
-            part.overrides === undefined
-              ? undefined
-              : yield* Effect.forEach(part.overrides, (override) =>
-                  Effect.gen(function* () {
-                    if (override.media === undefined) return override;
-                    const overrideMedia: Array<string> = [];
-                    for (const entry of override.media) {
-                      if (isInlineUrl(entry)) {
-                        const imported = yield* importOne({ url: entry });
-                        overrideMedia.push(imported.id);
-                      } else {
-                        overrideMedia.push(entry);
-                      }
-                    }
-                    return { ...override, media: overrideMedia };
-                  }),
-                );
-          return {
-            text: part.text,
-            media: resolvedMedia,
-            ...(part.delaySeconds === undefined ? {} : { delaySeconds: part.delaySeconds }),
-            ...(overrides === undefined ? {} : { overrides }),
-            ...(resolvedAlts.length === 0 ? {} : { altTexts: resolvedAlts }),
-          };
-        }),
+            const overrides =
+              part.overrides === undefined
+                ? undefined
+                : yield* Effect.forEach(
+                    part.overrides,
+                    (override) =>
+                      Effect.gen(function* () {
+                        if (override.media === undefined) return override;
+                        const overrideMedia: Array<string> = [];
+                        for (const entry of override.media) {
+                          if (isInlineUrl(entry)) {
+                            const imported = yield* importOne({ url: entry });
+                            overrideMedia.push(imported.id);
+                          } else {
+                            overrideMedia.push(entry);
+                          }
+                        }
+                        return { ...override, media: overrideMedia };
+                      }),
+                    { concurrency: 1 },
+                  );
+            return {
+              text: part.text,
+              media: resolvedMedia,
+              ...(part.delaySeconds === undefined ? {} : { delaySeconds: part.delaySeconds }),
+              ...(overrides === undefined ? {} : { overrides }),
+              ...(resolvedAlts.length === 0 ? {} : { altTexts: resolvedAlts }),
+            };
+          }),
+        { concurrency: 1 },
       );
       return {
         parts,
@@ -446,7 +459,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         request.headers,
         headers["peal-workspace"],
       );
-      const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
+      const keys = yield* idempotency(
+        workspaceId,
+        operation,
+        headers["idempotency-key"],
+        body,
+        within,
+      );
       const options = {
         headers: atSurface("api", request.headers),
         consistency: "strong" as const,
@@ -488,7 +507,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             "posts.create",
             payload,
           );
-          const postId = PostId.make(keys.idOf("post"));
+          const postId = PostId.make(yield* keys.idOf("post"));
           const resolved = yield* resolveInlineMedia(
             payload.content,
             workspaceId,
@@ -585,7 +604,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               )
               .pipe(answer({ ...exists, ...scheduling, DuplicatePost }));
             if (inlineRecycling !== undefined) {
-              const ruleId = RecyclingRuleId.make(keys.idOf("recycling-rule"));
+              const ruleId = RecyclingRuleId.make(yield* keys.idOf("recycling-rule"));
               const recyclingOptions = {
                 ...options,
                 ...(options.commandId === undefined
@@ -631,7 +650,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         "bulkImport",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const rawKey = payload.importKey ?? headers["idempotency-key"] ?? randomUUID();
+          const rawKey = payload.importKey ?? headers["idempotency-key"] ?? (yield* randomUuid);
           const importKey = yield* decodeWith(ImportKey, ["body", "importKey"])(rawKey);
           const asCaller = { headers: atSurface("api", request.headers) };
           if (payload.dryRun === true) {
@@ -687,7 +706,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               ),
             };
           }
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "posts.bulkImport",
             headers["idempotency-key"] ?? payload.importKey,
@@ -943,7 +962,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             params,
             params.postId,
           );
-          const postId = PostId.make(keys.idOf("post"));
+          const postId = PostId.make(yield* keys.idOf("post"));
           yield* publishing
             .CopyPost({ postId, fromPostId: PostId.make(params.postId), workspaceId }, options)
             .pipe(
@@ -1407,7 +1426,7 @@ export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (
         "set",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "approvals.set",
             headers["idempotency-key"],

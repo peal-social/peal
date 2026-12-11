@@ -259,12 +259,13 @@ export const googleAdsNetwork = (settings: GoogleAdsSettings) =>
     /** A fresh access token for one call, from the connection's refresh token: never stored. */
     const accessFor = (reach: Reach) =>
       oauth.refresh(Redacted.value(reach.token), []).pipe(
-        Effect.map((issued) => issued.accessToken),
-        Effect.mapError((failure) =>
-          failure._tag === "TokenRefused"
-            ? TokenRejected.make()
-            : NetworkUnavailable.make({ code: failure.code, retryAfterMillis: null }),
-        ),
+        Effect.mapBoth({
+          onFailure: (failure) =>
+            failure._tag === "TokenRefused"
+              ? TokenRejected.make()
+              : NetworkUnavailable.make({ code: failure.code, retryAfterMillis: null }),
+          onSuccess: (issued) => issued.accessToken,
+        }),
       );
 
     /** Every row of a query, a page at a time, to its last page or the bound; a wait after the first page cuts it short. */

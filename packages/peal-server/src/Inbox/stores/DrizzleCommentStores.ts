@@ -210,8 +210,7 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                   comments: count,
                   openComments,
                   unanswered,
-                  lastCommentAt:
-                    lastCommentAt === null ? null : DateTime.makeUnsafe(new Date(lastCommentAt)),
+                  lastCommentAt: lastCommentAt === null ? null : DateTime.makeUnsafe(lastCommentAt),
                 };
               },
             );
@@ -541,7 +540,7 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               .where(
                 lt(
                   reviews.updatedAt,
-                  new Date(DateTime.toEpochMillis(now) - Duration.toMillis(reviewsKeptFor)),
+                  DateTime.toDateUtc(DateTime.subtractDuration(now, reviewsKeptFor)),
                 ),
               ),
           ).pipe(Effect.asVoid),

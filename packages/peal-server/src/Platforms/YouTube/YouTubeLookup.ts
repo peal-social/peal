@@ -49,7 +49,7 @@ export const youtubeLookup = Effect.gen(function* () {
             Effect.provideService(PlatformHttp, http),
           );
       default:
-        return Effect.succeed(undefined);
+        return Effect.undefined;
     }
   };
 });

@@ -56,11 +56,14 @@ export const create = Effect.fn("ShortLinks.create")(function* (request: CreateR
       Effect.orDie,
     );
 
-  return yield* Effect.forEach(destinations, (destination) =>
-    Option.match(destinationOf(destination, base.value), {
-      onNone: () => Effect.succeed(destination),
-      onSome: (written) =>
-        codeFor(written, 0).pipe(Effect.map((code) => shortUrlOf(base.value, code))),
-    }),
+  return yield* Effect.forEach(
+    destinations,
+    (destination) =>
+      Option.match(destinationOf(destination, base.value), {
+        onNone: () => Effect.succeed(destination),
+        onSome: (written) =>
+          codeFor(written, 0).pipe(Effect.map((code) => shortUrlOf(base.value, code))),
+      }),
+    { concurrency: 1 },
   );
 });

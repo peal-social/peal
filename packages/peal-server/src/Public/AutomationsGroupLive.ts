@@ -76,7 +76,7 @@ const decodeWorkflowSpec = Schema.decodeUnknownEffect(WorkflowSpec);
 const parseIfMatchVersion = (
   header: string | undefined,
 ): Effect.Effect<number | undefined, InvalidRequest> => {
-  if (header === undefined) return Effect.succeed(undefined);
+  if (header === undefined) return Effect.undefined;
   const cleaned = header.trim().replace(/^W\//u, "").replaceAll(/^"|"$/gu, "");
   if (!/^\d+$/u.test(cleaned)) {
     return Effect.fail(
@@ -280,13 +280,13 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const asCaller = { headers: atSurface("api", request.headers) };
           // Verify caller is authorized to manage automations in this workspace
           yield* automations.ListAutomations({}, { ...asCaller, take: 1 }).pipe(answer({}));
-          const { idOf } = idempotency(
+          const { idOf } = yield* idempotency(
             workspaceId,
             "automations.templates.create",
             headers["idempotency-key"],
             payload,
           );
-          const templateId = TemplateId.make(`tpl_${idOf("template")}`);
+          const templateId = TemplateId.make(`tpl_${yield* idOf("template")}`);
           const existing = yield* templateStore.getTemplate(workspaceId, templateId);
           if (existing !== null) {
             return yield* IdempotencyKeyReused.make({});
@@ -402,7 +402,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
               ...materialized,
               ...(target.name === undefined ? {} : { name: target.name }),
             };
-            const { commandId, idOf } = idempotency(
+            const { commandId, idOf } = yield* idempotency(
               workspaceId,
               `automations.templates.install.${index}`,
               headers["idempotency-key"],
@@ -428,7 +428,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
                   });
                   break;
                 }
-                const automationId = AutomationId.make(`auto_${idOf(`t${index}`)}`);
+                const automationId = AutomationId.make(`auto_${yield* idOf(`t${index}`)}`);
                 const created = yield* automations
                   .CreateAutomation(
                     {
@@ -493,7 +493,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
                   });
                   break;
                 }
-                const sequenceId = SequenceId.make(`seq_${idOf(`t${index}`)}`);
+                const sequenceId = SequenceId.make(`seq_${yield* idOf(`t${index}`)}`);
                 const created = yield* automations
                   .CreateSequence(
                     {
@@ -558,7 +558,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
                   });
                   break;
                 }
-                const workflowId = WorkflowId.make(`wf_${idOf(`t${index}`)}`);
+                const workflowId = WorkflowId.make(`wf_${yield* idOf(`t${index}`)}`);
                 const created = yield* automations
                   .CreateWorkflow(
                     {
@@ -623,7 +623,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
                   });
                   break;
                 }
-                const ruleId = AdRuleId.make(`adr_${idOf(`t${index}`)}`);
+                const ruleId = AdRuleId.make(`adr_${yield* idOf(`t${index}`)}`);
                 const created = yield* automations
                   .CreateAdRule(
                     {
@@ -713,7 +713,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.controls.update",
             headers["idempotency-key"],
@@ -746,7 +746,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.controls.adAccount",
             headers["idempotency-key"],
@@ -889,13 +889,13 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const asCaller = { headers: atSurface("api", request.headers) };
           const { activate, ...specInput } = payload;
           const spec = yield* decodeSpec(specInput).pipe(Effect.orDie);
-          const { commandId, idOf } = idempotency(
+          const { commandId, idOf } = yield* idempotency(
             workspaceId,
             "automations.create",
             headers["idempotency-key"],
             payload,
           );
-          const automationId = AutomationId.make(`auto_${idOf("automation")}`);
+          const automationId = AutomationId.make(`auto_${yield* idOf("automation")}`);
           yield* automations
             .CreateAutomation(
               {
@@ -937,7 +937,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const expectedVersion = yield* parseIfMatchVersion(headers["if-match"]);
           const spec = yield* decodeSpec(payload).pipe(Effect.orDie);
           const automationId = AutomationId.make(params.automationId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.update",
             headers["idempotency-key"],
@@ -974,7 +974,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const automationId = AutomationId.make(params.automationId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.delete",
             headers["idempotency-key"],
@@ -998,7 +998,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const automationId = AutomationId.make(params.automationId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.activate",
             headers["idempotency-key"],
@@ -1024,7 +1024,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const automationId = AutomationId.make(params.automationId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.pause",
             headers["idempotency-key"],
@@ -1237,7 +1237,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           yield* readDetails(params.automationId, asCaller);
           const approvalId = ApprovalId.make(params.approvalId);
           const automationId = AutomationId.make(params.automationId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.approvals.approve",
             headers["idempotency-key"],
@@ -1297,7 +1297,7 @@ export const AutomationsGroupLive = HttpApiBuilder.group(PublicApi, "automations
           yield* readDetails(params.automationId, asCaller);
           const approvalId = ApprovalId.make(params.approvalId);
           const automationId = AutomationId.make(params.automationId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "automations.approvals.reject",
             headers["idempotency-key"],

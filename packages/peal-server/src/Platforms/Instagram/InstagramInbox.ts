@@ -34,7 +34,7 @@ import {
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import {
-  appSecretProof,
+  addProof,
   type As,
   decoded,
   exchange,
@@ -520,22 +520,21 @@ export const instagramInbox = (settings: {
           `/${encodeURIComponent(platformUserId)}`,
         );
         url.searchParams.set("fields", "is_user_follow_business");
-        if (reached.proofOf !== null) {
-          url.searchParams.set(
-            "appsecret_proof",
-            appSecretProof(reached.token, reached.proofOf.appSecret),
-          );
-        }
-        return exchange(
-          {
-            url,
-            method: "GET",
-            headers: { authorization: `Bearer ${reached.token}`, accept: "application/json" },
-          },
-          FollowerProfile,
-        ).pipe(
-          Effect.map((profile) => profile.is_user_follow_business === true),
-          Effect.mapError(refusedAs),
+        return addProof(url, reached.token, reached.proofOf).pipe(
+          Effect.andThen(
+            exchange(
+              {
+                url,
+                method: "GET",
+                headers: { authorization: `Bearer ${reached.token}`, accept: "application/json" },
+              },
+              FollowerProfile,
+            ),
+          ),
+          Effect.mapBoth({
+            onFailure: refusedAs,
+            onSuccess: (profile) => profile.is_user_follow_business === true,
+          }),
           Effect.provideService(PlatformHttp, http),
         );
       },

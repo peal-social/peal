@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Popover } from "effect/ui/kit";
 import { ArrowUpRight, Check, ChevronDown, Copy } from "lucide";
 import { makeIslandHydrator } from "./astro-client";
+import { copyText } from "./clipboard";
 import { cx } from "./cx";
 import { icon } from "./icon";
 import { buttonClasses } from "./primitives";
@@ -36,9 +37,7 @@ const CopyPromptCmd = Command.make(
   "PealConnectMenuCopy",
   { args: { prompt: Schema.String } },
   ({ prompt }) =>
-    Effect.tryPromise(async () => {
-      await globalThis.navigator.clipboard.writeText(prompt);
-    }).pipe(
+    copyText(prompt).pipe(
       Effect.match({
         onFailure: () => ConnectMenuMsg.CopyFailed(),
         onSuccess: () => ConnectMenuMsg.Copied(),

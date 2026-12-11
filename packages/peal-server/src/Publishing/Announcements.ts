@@ -115,7 +115,7 @@ export const AnnouncementsLive = Layer.effect(
             postId: fact.postId,
             scheduledAt: fact.scheduledAt,
             timeZone: fact.timeZone,
-            targets: yield* Effect.forEach(fact.targets, withPlatform),
+            targets: yield* Effect.forEach(fact.targets, withPlatform, { concurrency: 1 }),
           });
         case "Unscheduled":
           return yield* tell(fact, "post.unscheduled", fact.postId, ids(fact.targets), {
@@ -126,7 +126,7 @@ export const AnnouncementsLive = Layer.effect(
             postId: fact.postId,
             cancelledAt: fact.occurredAt,
             scope: "post",
-            targets: yield* Effect.forEach(fact.targets, withPlatform),
+            targets: yield* Effect.forEach(fact.targets, withPlatform, { concurrency: 1 }),
           });
         case "ApprovalRequested":
           yield* tell(fact, "post.approval_requested", fact.postId, ids(fact.targets), {
@@ -180,15 +180,18 @@ export const AnnouncementsLive = Layer.effect(
               finishedAt: fact.occurredAt,
               outcome: fact.outcome,
               round: fact.round,
-              targets: yield* Effect.forEach(fact.targets, (target) =>
-                Effect.map(platformOf(target.socialAccountId), (platform) => ({
-                  socialAccountId: target.socialAccountId,
-                  platform,
-                  targetId: target.targetId,
-                  status: target.status,
-                  failureReason: target.failureReason,
-                  permalink: target.permalink,
-                })),
+              targets: yield* Effect.forEach(
+                fact.targets,
+                (target) =>
+                  Effect.map(platformOf(target.socialAccountId), (platform) => ({
+                    socialAccountId: target.socialAccountId,
+                    platform,
+                    targetId: target.targetId,
+                    status: target.status,
+                    failureReason: target.failureReason,
+                    permalink: target.permalink,
+                  })),
+                { concurrency: 1 },
               ),
             },
           );

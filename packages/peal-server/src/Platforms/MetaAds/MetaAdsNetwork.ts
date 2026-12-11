@@ -190,19 +190,19 @@ const countOf = (written: string | number | undefined): number | null => {
 
 const Token = Schema.Struct({
   access_token: Schema.NonEmptyString,
-  expires_in: Schema.optional(Schema.Number),
+  expires_in: Schema.optional(Schema.Finite),
 });
 const User = Schema.Struct({ id: IdText });
 const Permissions = Schema.Struct({
   data: Schema.Array(Schema.Struct({ permission: Schema.String, status: Schema.String })),
 });
-const Text = Schema.Union([Schema.String, Schema.Number]);
+const Text = Schema.Union([Schema.String, Schema.Finite]);
 const Account = Schema.Struct({
   account_id: IdText,
   name: Schema.optional(Schema.String),
   currency: Schema.String,
   timezone_name: Schema.optional(Schema.String),
-  account_status: Schema.optional(Schema.Number),
+  account_status: Schema.optional(Schema.Finite),
   spend_cap: Schema.optional(Text),
   amount_spent: Schema.optional(Text),
 });
@@ -559,14 +559,15 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
     const isRunning: NetworkAdapter["isRunning"] = (reach) =>
       on(reach.token, getCampaign({ campaign_id: reach.objectId, fields: ["status"] })).pipe(
         Effect.flatMap(decoded(Status)),
-        Effect.mapError(readFailure),
-        Effect.map(({ status }) =>
-          status === "ACTIVE"
-            ? ({ _tag: "Found", running: true } as const)
-            : status === "PAUSED"
-              ? ({ _tag: "Found", running: false } as const)
-              : ({ _tag: "Unknown" } as const),
-        ),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: ({ status }) =>
+            status === "ACTIVE"
+              ? ({ _tag: "Found", running: true } as const)
+              : status === "PAUSED"
+                ? ({ _tag: "Found", running: false } as const)
+                : ({ _tag: "Unknown" } as const),
+        }),
       );
 
     // --- The sweep's read ------------------------------------------------------
@@ -698,9 +699,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
     const storiesFromAd = (ad: typeof AdCreativeStory.Type): ReadonlyArray<AdStory> => {
       const adId = idOf(ad.id);
       const createdAt =
-        ad.created_time === undefined
-          ? null
-          : Option.getOrNull(DateTime.make(new Date(ad.created_time)));
+        ad.created_time === undefined ? null : Option.getOrNull(DateTime.make(ad.created_time));
       const creative = ad.creative;
       if (creative === undefined) return [];
       const found: Array<AdStory> = [];
@@ -774,8 +773,7 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         }),
       ).pipe(
         Effect.flatMap(decoded(AdCreativeStory)),
-        Effect.map((ad) => storiesFromAd(ad)[0] ?? null),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({ onFailure: readFailure, onSuccess: (ad) => storiesFromAd(ad)[0] ?? null }),
       );
 
     // --- The sign-in -------------------------------------------------------

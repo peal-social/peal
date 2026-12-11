@@ -402,9 +402,9 @@ describe("Phase C2 — Lead Gen, Messaging/Call Ads, Tracking Tags & Conversions
         assert.strictEqual(delivered.length, 1);
         assert.strictEqual(
           delivered[0]!.userData.emailHash,
-          sha256Hex("buyer.synthetic@example.invalid"),
+          yield* sha256Hex("buyer.synthetic@example.invalid"),
         );
-        assert.strictEqual(delivered[0]!.userData.phoneHash, sha256Hex("33699887766"));
+        assert.strictEqual(delivered[0]!.userData.phoneHash, yield* sha256Hex("33699887766"));
         assert.isFalse(JSON.stringify(delivered).includes("example.invalid"));
 
         // Replaying the same eventId in a second call must deduplicate completely!

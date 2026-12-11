@@ -65,7 +65,7 @@ export const clearMeasurementStorageEffect: Effect.Effect<void, never, BrowserSt
       yield* Effect.forEach(
         keys.filter(isTheSdks),
         (key) => store.remove(key).pipe(Effect.ignore),
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
     }
   },

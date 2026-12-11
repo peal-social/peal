@@ -1068,7 +1068,7 @@ export type InvalidRequest = {
 
 export type RequestIssue = {
     message: string;
-    path: Array<string | number | 'Infinity' | '-Infinity' | 'NaN'>;
+    path: Array<string | number>;
 };
 
 export type WorkspaceHeaderRequired = {
@@ -1375,7 +1375,7 @@ export type AdRuleStatus = 'draft' | 'active' | 'paused';
 export type AdRuleAction = {
     type: AdRuleActionType;
     mode?: 'percent' | 'flat';
-    delta?: number | 'Infinity' | '-Infinity' | 'NaN';
+    delta?: number;
     minBudget?: number | null;
     maxBudget?: number | null;
     channel?: 'slack' | 'email' | 'webhook';
@@ -1388,7 +1388,7 @@ export type AdRuleActionType = 'pause' | 'resume' | 'rebudget' | 'alert';
 export type AdRuleCondition = {
     fact: string;
     operator: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'not_in' | 'contains' | 'not_contains' | 'starts_with' | 'matches' | 'exists' | 'not_exists' | 'has_tag' | 'not_has_tag';
-    value?: string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean | null | Array<string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean>;
+    value?: string | number | boolean | null | Array<string | number | boolean>;
 };
 
 /**
@@ -1461,7 +1461,7 @@ export type AdRuleActivitySummary = {
     previousState: AdStateSnapshot | null;
     appliedState: AdStateSnapshot | null;
     budgetRaiseAmount: number;
-    budgetRaisePercent: number | 'Infinity' | '-Infinity' | 'NaN';
+    budgetRaisePercent: number;
     reason: string | null;
     executedAt: string;
     undoneAt: string | null;
@@ -1469,7 +1469,7 @@ export type AdRuleActivitySummary = {
 
 export type AdStateSnapshot = {
     status: 'active' | 'paused';
-    budgetAmount: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    budgetAmount: number | null;
 };
 
 export type AdRuleActivityPage = {
@@ -1599,7 +1599,7 @@ export type WorkflowGraph = {
     trigger: WorkflowTriggerConfig;
     nodes: Array<WorkflowNode>;
     edges: Array<WorkflowEdge>;
-    cooldownHours?: number | 'Infinity' | '-Infinity' | 'NaN';
+    cooldownHours?: number;
 };
 
 export type WorkflowEdge = {
@@ -1887,7 +1887,7 @@ export type BacktestReport = {
     matchedCount: number;
     wouldActCount: number;
     blockedCount: number;
-    estimatedSpendAffected: number | 'Infinity' | '-Infinity' | 'NaN';
+    estimatedSpendAffected: number;
     events: Array<BacktestMatchEvent>;
 };
 
@@ -1898,9 +1898,9 @@ export type BacktestMatchEvent = {
     action: string;
     wouldApply: boolean;
     blockedReason: string | null;
-    spend: number | 'Infinity' | '-Infinity' | 'NaN';
-    previousBudget: number | 'Infinity' | '-Infinity' | 'NaN' | null;
-    proposedBudget: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    spend: number;
+    previousBudget: number | null;
+    proposedBudget: number | null;
 };
 
 export type BacktestExistingBody = {
@@ -2075,7 +2075,7 @@ export type AutomationCondition = {
     value?: AutomationConditionValue;
 };
 
-export type AutomationConditionValue = string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean | null | Array<string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean>;
+export type AutomationConditionValue = string | number | boolean | null | Array<string | number | boolean>;
 
 export type AutomationTrigger = AutomationEventTrigger | AutomationScheduleTrigger;
 
@@ -2201,7 +2201,7 @@ export type AutomationControls = {
     paused: boolean;
     allowancePaused: boolean;
     allowancePauseReason: string | null;
-    defaultDailyRaiseLimitPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    defaultDailyRaiseLimitPercent: number | null;
     adAccounts: {
         [key: string]: AdAccountControl;
     };
@@ -2209,20 +2209,20 @@ export type AutomationControls = {
 
 export type AdAccountControl = {
     paused: boolean;
-    dailyRaiseLimitPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    dailyRaiseLimitPercent: number | null;
     dailyRaiseLimitAmount: number | null;
 };
 
 export type UpdateAdAccountControlsBody = {
     adAccountId: string;
     paused?: boolean;
-    dailyRaiseLimitPercent?: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    dailyRaiseLimitPercent?: number | null;
     dailyRaiseLimitAmount?: number | null;
 };
 
 export type UpdateControlsBody = {
     paused?: boolean;
-    defaultDailyRaiseLimitPercent?: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    defaultDailyRaiseLimitPercent?: number | null;
 };
 
 export type AutomationTemplateNotFound = {
@@ -2823,7 +2823,7 @@ export type Contact = {
 /**
  * Typed scalar value stored for one custom field on a contact.
  */
-export type CustomFieldValue = string | number | 'Infinity' | '-Infinity' | 'NaN' | boolean;
+export type CustomFieldValue = string | number | boolean;
 
 /**
  * One cross-channel platform identity linked to a contact.
@@ -5664,7 +5664,7 @@ export type SendConversionEventsResult = {
     deduplicatedCount: number;
     hashedServerSide: true;
     testMode: boolean;
-    eventMatchQualityScore: number | 'Infinity' | '-Infinity' | 'NaN';
+    eventMatchQualityScore: number;
     eventMatchQualityHints: Array<string>;
 };
 
@@ -5687,7 +5687,7 @@ export type ConversionEventInput = {
     eventTime: string;
     actionSource?: 'website' | 'app' | 'email' | 'phoneCall' | 'chat' | 'physicalStore' | 'other';
     eventSourceUrl?: string;
-    value?: number | 'Infinity' | '-Infinity' | 'NaN';
+    value?: number;
     currency?: string;
     orderId?: string;
     userData: ConversionUserData;
@@ -6271,7 +6271,7 @@ export type CreateAdAudience = {
     pixelId?: string;
     lookalikeOriginAudienceId?: string;
     lookalikeCountry?: string;
-    lookalikeRatio?: number | 'Infinity' | '-Infinity' | 'NaN';
+    lookalikeRatio?: number;
 };
 
 export type AdAudiencePage = {
@@ -6387,7 +6387,7 @@ export type AdInsightRow = {
     reach: number | null;
     clicks: number;
     results: number | null;
-    ctr: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    ctr: number | null;
     cpc: number | null;
     cpm: number | null;
     breakdowns: {
@@ -6403,7 +6403,7 @@ export type AdTreeMetrics = {
     impressions: number;
     clicks: number;
     results: number | null;
-    ctr: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    ctr: number | null;
     cpc: number | null;
     cpm: number | null;
 };
@@ -6588,7 +6588,7 @@ export type AdVideo = {
     adAccountId: string;
     title: string | null;
     description: string | null;
-    lengthSeconds: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    lengthSeconds: number | null;
     thumbnailUrl: string | null;
     status: string | null;
     createdAt: string | null;
@@ -7888,7 +7888,10 @@ export type InboxSourcePlatformRow = {
     reviews: number;
     mentions: number;
     total: number;
-    share: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Share of total inbox items (`0` to `1`).
+     */
+    share: number;
 };
 
 /**
@@ -7897,7 +7900,10 @@ export type InboxSourcePlatformRow = {
 export type InboxSourceKindRow = {
     kind: InboxSourceKind;
     count: number;
-    share: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Share of total inbox items (`0` to `1`).
+     */
+    share: number;
 };
 
 /**
@@ -8169,7 +8175,7 @@ export type LinkedInOrganizationInsights = {
     /**
      * Average LinkedIn share engagement rate (percentage, 0–100) across days in range, or null when unavailable.
      */
-    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    engagementRate: number | null;
     /**
      * Total Organization Page views over the range, or null when unavailable.
      */
@@ -8210,7 +8216,10 @@ export type TikTokAgeShare = {
      * Age bucket reported by TikTok (for example `25-34`).
      */
     age: string;
-    percentage: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Share of followers in this age bucket.
+     */
+    percentage: number;
 };
 
 /**
@@ -8221,7 +8230,10 @@ export type TikTokCountryShare = {
      * ISO 3166-1 alpha-2 country code.
      */
     code: string;
-    percentage: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Share of followers in this country.
+     */
+    percentage: number;
 };
 
 /**
@@ -8232,7 +8244,10 @@ export type TikTokGenderShare = {
      * Gender label reported by TikTok.
      */
     gender: string;
-    percentage: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Share of followers in this gender (0–1 or 0–100 as reported).
+     */
+    percentage: number;
 };
 
 /**
@@ -8472,7 +8487,10 @@ export type YouTubeAgeGenderShare = {
      * Gender reported by YouTube (`female`, `male`, `user_specified`).
      */
     gender: string;
-    viewerPercentage: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Percentage of viewers in this segment (0–100).
+     */
+    viewerPercentage: number;
 };
 
 /**
@@ -8498,15 +8516,18 @@ export type YouTubeVideoRetention = {
  * One retention sample along a YouTube video's elapsed duration.
  */
 export type YouTubeRetentionPoint = {
-    elapsedVideoTimeRatio: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Position through the video from 0.0 (start) to 1.0 (end).
+     */
+    elapsedVideoTimeRatio: number;
     /**
      * Ratio of views still watching at this point (can exceed 1.0 with rewatches), or null when omitted.
      */
-    audienceWatchRatio: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    audienceWatchRatio: number | null;
     /**
      * Retention relative to YouTube videos of similar length (0.0–1.0), or null when omitted.
      */
-    relativeRetentionPerformance: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    relativeRetentionPerformance: number | null;
 };
 
 /**
@@ -8579,11 +8600,11 @@ export type YouTubeChannelInsights = {
     /**
      * Average view duration in seconds, or null when unavailable.
      */
-    averageViewDurationSeconds: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageViewDurationSeconds: number | null;
     /**
      * Average percentage of video watched (0–100+), or null when unavailable.
      */
-    averageViewPercentage: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageViewPercentage: number | null;
     /**
      * Total likes over the range, or null when unavailable.
      */
@@ -8993,11 +9014,14 @@ export type AnalyticsPostingFrequency = {
      * ISO weeks in the range with at least one published post.
      */
     activeWeeks: number;
-    averagePostsPerWeek: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Mean posts published per ISO week across the requested range.
+     */
+    averagePostsPerWeek: number;
     /**
      * Pearson correlation coefficient (-1 to 1) between weekly post count and average per-post engagement across active weeks, or null when fewer than 3 active weeks exist or variance is zero.
      */
-    correlation: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    correlation: number | null;
     /**
      * Chronological weekly series, oldest ISO week first.
      */
@@ -9031,11 +9055,11 @@ export type AnalyticsPostingFrequencyBucket = {
     /**
      * Average per-post engagement across weeks in this tier, or null when no weeks match.
      */
-    averageEngagement: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageEngagement: number | null;
     /**
      * Average engagement rate (%) across weeks in this tier, or null when no weeks report exposure.
      */
-    averageEngagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageEngagementRate: number | null;
 };
 
 /**
@@ -9054,11 +9078,11 @@ export type AnalyticsPostingFrequencyWeek = {
     /**
      * Average engagement per counted post this week, or null when no counted posts were published.
      */
-    averageEngagement: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageEngagement: number | null;
     /**
      * Average engagement rate (%) per post with positive exposure this week, or null when none.
      */
-    averageEngagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageEngagementRate: number | null;
     /**
      * Sum of impressions across posts this week, or null when none report impressions.
      */
@@ -9108,23 +9132,23 @@ export type AnalyticsContentDecayBucket = {
     /**
      * Average total engagement across sampled posts in this bucket, or null when sampleSize is 0.
      */
-    averageEngagement: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageEngagement: number | null;
     /**
      * Average share (0–100%) of each post's latest engagement already achieved by this bucket, or null when no sampled posts have positive final engagement.
      */
-    averagePercentOfFinal: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averagePercentOfFinal: number | null;
     /**
      * Average impressions across sampled posts reporting impressions, or null when none do.
      */
-    averageImpressions: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageImpressions: number | null;
     /**
      * Average video/reel views across sampled posts reporting views, or null when none do.
      */
-    averageViews: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageViews: number | null;
     /**
      * Average engagement rate (%) across sampled posts with positive exposure, or null when none do.
      */
-    averageEngagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    averageEngagementRate: number | null;
 };
 
 /**
@@ -9252,7 +9276,7 @@ export type AnalyticsPostMetrics = {
     /**
      * Engagement rate as a percentage (e.g. `5.25` means 5.25%), computed as `(engagement / exposure) * 100` where `exposure` is the first positive count in `[impressions, reach, views]`. Null when no positive exposure count is reported.
      */
-    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    engagementRate: number | null;
 };
 
 /**
@@ -9384,7 +9408,7 @@ export type AnalyticsFollowerStats = {
     /**
      * Aggregate percentage follower growth over the range, or null when `growth` is null or baseline followers are 0.
      */
-    growthPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    growthPercent: number | null;
     /**
      * Aggregate bucketed follower series across matched accounts, oldest first.
      */
@@ -9424,7 +9448,7 @@ export type AnalyticsAccountFollowerStats = {
     /**
      * Percentage follower growth (`(growth / startFollowers) * 100`, rounded to 4 decimal places), or null when `growth` is null or `startFollowers` is 0.
      */
-    growthPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    growthPercent: number | null;
     /**
      * Bucketed follower series for this account, oldest first.
      */
@@ -9525,7 +9549,7 @@ export type AnalyticsBestTimeHour = {
     /**
      * Median engagement score (`likes + comments + shares + quotes`) for this slot, or null when below the minimum sample floor.
      */
-    median: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    median: number | null;
 };
 
 /**
@@ -9596,7 +9620,7 @@ export type AnalyticsDailyMetric = {
     /**
      * Aggregate engagement rate percentage for posts published on this UTC day, or null when no positive exposure count is reported.
      */
-    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    engagementRate: number | null;
     /**
      * Sum of account followers recorded on this UTC day, or null when no account was read.
      */
@@ -9709,7 +9733,7 @@ export type AnalyticsTotals = {
     /**
      * Aggregate engagement rate percentage across the totals, or null when no positive exposure count is reported.
      */
-    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    engagementRate: number | null;
 };
 
 /**

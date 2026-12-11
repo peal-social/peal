@@ -218,13 +218,107 @@ describe("an email of several notices", () => {
         idempotencyKey: "notices:synthetic",
       });
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
+      Effect.provide([
+        RuntimeContext.phantom,
+        NotificationsMailerLive.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              mailerTaking(takes, taken),
+              Layer.succeed(
+                People,
+                People.of({
+                  find: () =>
+                    Effect.succeedSome({
+                      email: "ana@peal.example",
+                      name: "Ana",
+                      locale: "en",
+                      confirmed: true,
+                      banned: false,
+                      twoFactor: false,
+                    }),
+                }),
+              ),
+              Layer.succeed(
+                Workforce,
+                Workforce.of({
+                  name: () => Effect.succeedSome("Ports"),
+                  acting: () => Effect.succeed([]),
+                  one: () => Effect.succeedNone,
+                }),
+              ),
+              Layer.succeed(
+                AppLinks,
+                AppLinks.of({
+                  page: (path) => `https://app.peal.example${path}`,
+                  api: (path) => `https://app.peal.example${path}`,
+                  assets: "https://app.peal.example/email",
+                }),
+              ),
+              Layer.succeed(
+                DigestLinks,
+                DigestLinks.of({
+                  tokenOf: () => Effect.succeed("token"),
+                  read: () => Effect.succeedNone,
+                }),
+              ),
+              Layer.succeed(
+                DigestSources,
+                DigestSources.of({
+                  workspacesOf: () => Effect.succeed([]),
+                  weekOf: () => Effect.die("unused"),
+                  engagementOf: () => Effect.succeedNone,
+                }),
+              ),
+              Layer.succeed(
+                AccountNames,
+                AccountNames.of({ names: () => Effect.succeed(() => Option.none()) }),
+              ),
+            ),
+          ),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+        ),
+      ]),
+    );
+
+  it.effect(
+    "refused for now after some went, names those that went, so no later try sends them again",
+    () =>
+      Effect.gen(function* () {
+        const taken: Array<string> = [];
+        const answer = yield* Effect.flip(sendAll(2, taken));
+        assert.deepStrictEqual(answer, PartlySent.make({ sent: [noticeOf(1), noticeOf(2)] }));
+        assert.deepStrictEqual(taken, ["notices:synthetic#0", "notices:synthetic#1"]);
+      }),
+  );
+
+  it.effect("refused for now before any went, is refused for now", () =>
+    Effect.gen(function* () {
+      const answer = yield* Effect.flip(sendAll(0, []));
+      assert.strictEqual(answer._tag, "Deferred");
+    }),
+  );
+
+  it.effect("sends the welcome email from PEAL_MAIL_WELCOME_FROM when configured", () =>
+    Effect.gen(function* () {
+      const sent: Array<{ readonly from?: string; readonly to: string }> = [];
+      const recording = Layer.succeed(
+        Mailer,
+        Mailer.of({ send: (email) => Effect.sync(() => void sent.push(email)) }),
+      );
+      yield* Effect.gen(function* () {
+        const mailer = yield* NotificationsMailer;
+        yield* mailer.welcome({
+          userId: ana,
+          locale: "en",
+          idempotencyKey: "welcome:synthetic",
+        });
+      }).pipe(
+        Effect.provide([
           RuntimeContext.phantom,
           NotificationsMailerLive.pipe(
             Layer.provide(
               Layer.mergeAll(
-                mailerTaking(takes, taken),
+                recording,
                 Layer.succeed(
                   People,
                   People.of({
@@ -276,114 +370,16 @@ describe("an email of several notices", () => {
                 ),
               ),
             ),
-            Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
-          ),
-        ),
-      ),
-    );
-
-  it.effect(
-    "refused for now after some went, names those that went, so no later try sends them again",
-    () =>
-      Effect.gen(function* () {
-        const taken: Array<string> = [];
-        const answer = yield* Effect.flip(sendAll(2, taken));
-        assert.deepStrictEqual(answer, PartlySent.make({ sent: [noticeOf(1), noticeOf(2)] }));
-        assert.deepStrictEqual(taken, ["notices:synthetic#0", "notices:synthetic#1"]);
-      }),
-  );
-
-  it.effect("refused for now before any went, is refused for now", () =>
-    Effect.gen(function* () {
-      const answer = yield* Effect.flip(sendAll(0, []));
-      assert.strictEqual(answer._tag, "Deferred");
-    }),
-  );
-
-  it.effect("sends the welcome email from PEAL_MAIL_WELCOME_FROM when configured", () =>
-    Effect.gen(function* () {
-      const sent: Array<{ readonly from?: string; readonly to: string }> = [];
-      const recording = Layer.succeed(
-        Mailer,
-        Mailer.of({ send: (email) => Effect.sync(() => void sent.push(email)) }),
-      );
-      yield* Effect.gen(function* () {
-        const mailer = yield* NotificationsMailer;
-        yield* mailer.welcome({
-          userId: ana,
-          locale: "en",
-          idempotencyKey: "welcome:synthetic",
-        });
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            RuntimeContext.phantom,
-            NotificationsMailerLive.pipe(
-              Layer.provide(
-                Layer.mergeAll(
-                  recording,
-                  Layer.succeed(
-                    People,
-                    People.of({
-                      find: () =>
-                        Effect.succeedSome({
-                          email: "ana@peal.example",
-                          name: "Ana",
-                          locale: "en",
-                          confirmed: true,
-                          banned: false,
-                          twoFactor: false,
-                        }),
-                    }),
-                  ),
-                  Layer.succeed(
-                    Workforce,
-                    Workforce.of({
-                      name: () => Effect.succeedSome("Ports"),
-                      acting: () => Effect.succeed([]),
-                      one: () => Effect.succeedNone,
-                    }),
-                  ),
-                  Layer.succeed(
-                    AppLinks,
-                    AppLinks.of({
-                      page: (path) => `https://app.peal.example${path}`,
-                      api: (path) => `https://app.peal.example${path}`,
-                      assets: "https://app.peal.example/email",
-                    }),
-                  ),
-                  Layer.succeed(
-                    DigestLinks,
-                    DigestLinks.of({
-                      tokenOf: () => Effect.succeed("token"),
-                      read: () => Effect.succeedNone,
-                    }),
-                  ),
-                  Layer.succeed(
-                    DigestSources,
-                    DigestSources.of({
-                      workspacesOf: () => Effect.succeed([]),
-                      weekOf: () => Effect.die("unused"),
-                      engagementOf: () => Effect.succeedNone,
-                    }),
-                  ),
-                  Layer.succeed(
-                    AccountNames,
-                    AccountNames.of({ names: () => Effect.succeed(() => Option.none()) }),
-                  ),
-                ),
-              ),
-              Layer.provide(
-                ConfigProvider.layer(
-                  ConfigProvider.fromUnknown({
-                    PEAL_MAIL_WELCOME_SIGNER: "Ada",
-                    PEAL_MAIL_WELCOME_FROM: "Ada from Peal <ada@peal.example>",
-                  }),
-                ),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({
+                  PEAL_MAIL_WELCOME_SIGNER: "Ada",
+                  PEAL_MAIL_WELCOME_FROM: "Ada from Peal <ada@peal.example>",
+                }),
               ),
             ),
           ),
-        ),
+        ]),
       );
       assert.strictEqual(sent.length, 1);
       assert.strictEqual(sent[0]?.from, "Ada from Peal <ada@peal.example>");

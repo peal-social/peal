@@ -100,7 +100,7 @@ export const ReceiversLive = Receivers.toLayer(
               ),
               Metric.update(webhookDeliveryDuration, durationMs / 1000),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           );
           return { at, durationMs, outcome };
         }).pipe(Effect.withTracerEnabled(false)),

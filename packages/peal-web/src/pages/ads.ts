@@ -375,14 +375,14 @@ const boostField = <Msg>(
 // ---------------------------------------------------------------------------
 
 const AdAccountInsightsMsg = UiSchema.TaggedEnum({
-  ChangedDays: { days: Schema.Number },
+  ChangedDays: { days: Schema.Finite },
   ClickedLoadMoreCampaigns: {},
 });
 
 const AdAccountInsightsPanel = Html.component({
   message: AdAccountInsightsMsg,
   model: Schema.Struct({
-    days: Schema.Number,
+    days: Schema.Finite,
   }),
   name: "AdAccountInsightsPanel",
   props: Schema.Struct({
@@ -689,14 +689,14 @@ const AdAccountInsightsPanel = Html.component({
 const SpendingCommandError = Schema.Union([AdsUI.AllowSpending.error, AdsUI.StopSpending.error]);
 
 const SpendingRetryAction = Schema.Union([
-  Schema.TaggedStruct("Allow", { amount: Schema.Number, currency: Schema.String }),
+  Schema.TaggedStruct("Allow", { amount: Schema.Finite, currency: Schema.String }),
   Schema.TaggedStruct("Stop", {}),
 ]);
 
 const AdAccountCardMsg = UiSchema.TaggedEnum({
   ChangedCeilingInput: { value: Schema.String },
   ClickedAllowSpending: {
-    amount: Schema.Number,
+    amount: Schema.Finite,
     currency: Schema.String,
     wasEnabled: Schema.Boolean,
   },
@@ -1371,10 +1371,10 @@ const BoostListRow = Html.component({
 
 const BoostSubmitPayload = Schema.Struct({
   adAccountId: Schema.String,
-  ageMax: Schema.Number,
-  ageMin: Schema.Number,
+  ageMax: Schema.Finite,
+  ageMin: Schema.Finite,
   beneficiary: Schema.NullOr(Schema.String),
-  budgetAmount: Schema.Number,
+  budgetAmount: Schema.Finite,
   budgetKind: Schema.Literals(["daily", "total"]),
   countries: Schema.Array(Schema.String),
   currency: Schema.String,
@@ -2325,10 +2325,10 @@ export const AdsPage = Html.component({
     boostDialog: Schema.NullOr(
       Schema.Struct({
         accountId: Schema.String,
-        nonce: Schema.Number,
+        nonce: Schema.Finite,
       }),
     ),
-    boostDialogNonce: Schema.Number,
+    boostDialogNonce: Schema.Finite,
     commandFailure: Schema.NullOr(
       Schema.Struct({
         action: AdsRetryAction,

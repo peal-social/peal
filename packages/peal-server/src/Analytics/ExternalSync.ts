@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type * as Domain from "@alchemy.run/domain";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import * as Clock from "effect/Clock";
@@ -19,6 +18,7 @@ import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Hashes from "../Hashes.ts";
 import { PlatformCalls } from "../Platforms/Calls.ts";
 import { TokenRefused } from "../Platforms/Refusal/TokenRefused.ts";
 import { RateWindows, windowOf } from "../Public/RateLimit.ts";
@@ -44,9 +44,9 @@ export const externalSyncSchedule = "23 */6 * * *";
 export const externalTargetId = (
   socialAccountId: SocialAccountId,
   platformPostId: string,
-): PostTargetId =>
-  PostTargetId.make(
-    `ext_${createHash("sha256").update(`${socialAccountId}\u0000${platformPostId}`).digest("hex").slice(0, 24)}`,
+): Effect.Effect<PostTargetId> =>
+  Hashes.sha256Hex(`${socialAccountId}\u0000${platformPostId}`).pipe(
+    Effect.map((hex) => PostTargetId.make(`ext_${hex.slice(0, 24)}`)),
   );
 
 export type ExternalSyncStatus =
@@ -310,7 +310,7 @@ export const ExternalSyncLive = Layer.effect(
             continue;
           }
 
-          const targetId = externalTargetId(account.socialAccountId, post.platformPostId);
+          const targetId = yield* externalTargetId(account.socialAccountId, post.platformPostId);
           const row = {
             targetId,
             postId: null,
@@ -406,12 +406,15 @@ export const ExternalSyncLive = Layer.effect(
             });
           }
 
-          const results = yield* Effect.forEach(targets, (account) =>
-            syncOne(account, {
-              now,
-              maxPosts,
-              respectRateLimit: request.respectRateLimit,
-            }),
+          const results = yield* Effect.forEach(
+            targets,
+            (account) =>
+              syncOne(account, {
+                now,
+                maxPosts,
+                respectRateLimit: request.respectRateLimit,
+              }),
+            { concurrency: 1 },
           );
 
           if (results.length > 0 && results.every((entry) => entry._tag === "RateLimited")) {

@@ -11,6 +11,7 @@ import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { issueKey, openWorkspace } from "./accounts.ts";
 import { ScriptFailed } from "./ScriptFailed.ts";
 
@@ -25,15 +26,13 @@ Effect.gen(function* () {
   }
   const run = `key-${yield* Clock.currentTimeMillis}`;
   const workspaceId = `ws-${run}`;
-  const key = yield* Effect.promise(async () => {
-    const owner = await openWorkspace(url, `owner-${run}`, workspaceId);
-    return issueKey(url, owner, "Scripts", [
-      "post:read",
-      "organization:update",
-      "analytics:read",
-      "audit-logs:read",
-    ]);
-  });
+  const owner = yield* openWorkspace(url, `owner-${run}`, workspaceId);
+  const key = yield* issueKey(url, owner, "Scripts", [
+    "post:read",
+    "organization:update",
+    "analytics:read",
+    "audit-logs:read",
+  ]);
   const fs = yield* FileSystem.FileSystem;
   yield* fs.writeFileString(
     file,
@@ -41,4 +40,4 @@ Effect.gen(function* () {
     { mode: 0o600 },
   );
   yield* Console.log(`wrote PEAL_URL, PEAL_WORKSPACE (${workspaceId}) and PEAL_API_KEY to ${file}`);
-}).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+}).pipe(Effect.provide([NodeServices.layer, FetchHttpClient.layer]), NodeRuntime.runMain);

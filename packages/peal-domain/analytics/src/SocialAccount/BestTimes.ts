@@ -43,7 +43,7 @@ export const Hour = Schema.Struct({
   hour: Schema.Int,
   posts: Schema.Int,
   /** Null under `minimumPostsPerHour`, or when the period has too few posts to rank. */
-  median: Schema.NullOr(Schema.Number),
+  median: Schema.NullOr(Schema.Finite),
 });
 export type Hour = typeof Hour.Type;
 

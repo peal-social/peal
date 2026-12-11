@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -301,15 +302,15 @@ export class Automation extends Domain.Aggregate(
         const unchanged =
           actions.reply === live.reply &&
           keywords.join("\n") === live.keywords.join("\n") &&
-          JSON.stringify(actions.dm) === JSON.stringify(currentDm) &&
-          JSON.stringify(actions.commentReply) === JSON.stringify(currentCommentReply) &&
+          Equal.equals(actions.dm, currentDm) &&
+          Equal.equals(actions.commentReply, currentCommentReply) &&
           actions.publicReplyPolicy === currentPolicy &&
           nextMatchMode === currentMatchMode &&
-          JSON.stringify(nextRepeat) === JSON.stringify(currentRepeat) &&
+          Equal.equals(nextRepeat, currentRepeat) &&
           actions.audience === currentAudience &&
-          JSON.stringify(actions.actions) === JSON.stringify(currentActions) &&
+          Equal.equals(actions.actions, currentActions) &&
           actions.alsoMatchInDms === currentAlsoMatchInDms &&
-          JSON.stringify(actions.triggers) === JSON.stringify(currentTriggers);
+          Equal.equals(actions.triggers, currentTriggers);
         if (unchanged) return [];
 
         const hasExtended =
