@@ -6,7 +6,9 @@ hooks {
     stash = "git"
     steps {
       ["fmt-and-lint"] {
-        batch = true
+        // One run for every file: Oxlint parallelizes inside, and each batch
+        // would load the TypeScript program again.
+        batch = false
         check = "bun scripts/hk-staged.ts {{files}}"
         fix = "bun scripts/hk-staged.ts --fix {{files}}"
         stage = "**/*"
@@ -25,7 +27,7 @@ hooks {
   ["check"] {
     steps {
       ["fmt-and-lint"] {
-        batch = true
+        batch = false
         check = "bun scripts/hk-staged.ts {{files}}"
       }
     }
@@ -35,7 +37,7 @@ hooks {
     fix = true
     steps {
       ["fmt-and-lint"] {
-        batch = true
+        batch = false
         check = "bun scripts/hk-staged.ts {{files}}"
         fix = "bun scripts/hk-staged.ts --fix {{files}}"
       }

@@ -117,7 +117,7 @@ const withSnapchat = <A, E>(
     const call = (key: string, overrides: Partial<PublishCall> = {}) =>
       callOf(secret, key, { media: [{ assetId: clip, altText: "" }], ...overrides });
     return yield* body({ fake, http, adapter, secret, call });
-  }).pipe(Effect.provide(Layer.mergeAll(http.layer, Files, MemoryCallNotes)));
+  }).pipe(Effect.provide([http.layer, Files, MemoryCallNotes]));
 };
 
 describe("Snapchat", () => {

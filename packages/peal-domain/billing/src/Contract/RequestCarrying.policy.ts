@@ -71,30 +71,33 @@ export const RequestCarryingLive = RequestCarrying.toLayer(
         yield* requests.send(RecordApplied.make({ requestId, refunded: null }));
         return;
       }
-      const credited = yield* Effect.forEach(event.credits, ({ invoiceId, amount }) =>
-        contracts
-          .credit({
-            invoiceId,
-            amount,
-            idempotencyKey: `credit-${event.subscriptionId}-${invoiceId}`,
-          })
-          .pipe(
-            Effect.map(({ credited }) => credited),
-            Effect.catchTag("CreditRefused", ({ code }) =>
-              problems
-                .send(
-                  RecordCreditProblem.make({
-                    key: `credit:${requestId}:${invoiceId}`,
-                    kind: "creditRefused",
-                    amount,
-                    currency: event.currency,
-                    code,
-                    reference: invoiceId,
-                  }),
-                )
-                .pipe(Effect.as(0)),
+      const credited = yield* Effect.forEach(
+        event.credits,
+        ({ invoiceId, amount }) =>
+          contracts
+            .credit({
+              invoiceId,
+              amount,
+              idempotencyKey: `credit-${event.subscriptionId}-${invoiceId}`,
+            })
+            .pipe(
+              Effect.map(({ credited }) => credited),
+              Effect.catchTag("CreditRefused", ({ code }) =>
+                problems
+                  .send(
+                    RecordCreditProblem.make({
+                      key: `credit:${requestId}:${invoiceId}`,
+                      kind: "creditRefused",
+                      amount,
+                      currency: event.currency,
+                      code,
+                      reference: invoiceId,
+                    }),
+                  )
+                  .pipe(Effect.as(0)),
+              ),
             ),
-          ),
+        { concurrency: 1 },
       );
       yield* contracts.end({
         subscriptionId: event.subscriptionId,

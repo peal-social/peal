@@ -9,40 +9,39 @@
 import * as S3 from "@distilled.cloud/s3";
 import { Credentials } from "@distilled.cloud/s3/Credentials";
 import { Endpoint } from "@distilled.cloud/s3/Endpoint";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as Clock from "effect/Clock";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { devServices } from "../src/Docker/Settings.ts";
 
-declare const process: { readonly argv: ReadonlyArray<string>; exit(code: number): never };
+declare const process: { readonly argv: ReadonlyArray<string>; exitCode: number | undefined };
 
-const endpoint = process.argv[2];
-if (endpoint === undefined) {
-  console.error("Usage: bun scripts/storage.ts <endpoint>");
-  process.exit(2);
-}
-
-const client = Layer.mergeAll(
-  FetchHttpClient.layer,
-  Layer.succeed(Endpoint, Effect.succeed(endpoint)),
-  Layer.succeed(
-    Credentials,
-    Effect.succeed({
-      accessKeyId: Redacted.make(devServices.s3AccessKeyId),
-      secretAccessKey: Redacted.make(devServices.s3SecretAccessKey),
-      sessionToken: undefined,
-      region: "us-east-1",
-    }),
-  ),
-);
+const client = (endpoint: string) =>
+  Layer.mergeAll(
+    FetchHttpClient.layer,
+    Layer.succeed(Endpoint, Effect.succeed(endpoint)),
+    Layer.succeed(
+      Credentials,
+      Effect.succeed({
+        accessKeyId: Redacted.make(devServices.s3AccessKeyId),
+        secretAccessKey: Redacted.make(devServices.s3SecretAccessKey),
+        sessionToken: undefined,
+        region: "us-east-1",
+      }),
+    ),
+  );
 
 const Bucket = devServices.s3Bucket;
-const Key = `storage-check/${Date.now()}.txt`;
-const body = `synthetic object ${Key}`;
 
-const program = Effect.gen(function* () {
+const check = Effect.gen(function* () {
+  const Key = `storage-check/${yield* Clock.currentTimeMillis}.txt`;
+  const body = `synthetic object ${Key}`;
   yield* S3.putObject({
     Bucket,
     Key,
@@ -53,11 +52,22 @@ const program = Effect.gen(function* () {
   const chunks = read.Body === undefined ? [] : Array.from(yield* Stream.runCollect(read.Body));
   const text = chunks.map((chunk) => new TextDecoder().decode(chunk)).join("");
   yield* S3.deleteObject({ Bucket, Key });
-  return text;
+  if (text === body) {
+    yield* Console.log(`ok   ${Key} read back`);
+    return;
+  }
+  const quoted = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.String))(text);
+  yield* Console.log(`FAIL ${Key} read back ${quoted}`);
+  process.exitCode = 1;
 });
 
-const text = await Effect.runPromise(program.pipe(Effect.provide(client)));
-console.log(
-  text === body ? `ok   ${Key} read back` : `FAIL ${Key} read back ${JSON.stringify(text)}`,
-);
-process.exit(text === body ? 0 : 1);
+const endpoint = process.argv[2];
+
+Effect.gen(function* () {
+  if (endpoint === undefined) {
+    yield* Console.error("Usage: bun scripts/storage.ts <endpoint>");
+    process.exitCode = 2;
+    return;
+  }
+  yield* check.pipe(Effect.provide(client(endpoint)));
+}).pipe(NodeRuntime.runMain);

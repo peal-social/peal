@@ -87,7 +87,7 @@ const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =
       until: (exit) => Exit.isSuccess(exit) && done(exit.value),
       times: 500,
     }),
-    Effect.flatMap((exit) => exit),
+    Effect.flatten,
   );
 
 describe("external-post syncing (/api/v1/analytics/external-posts & /posts/sync-external)", () => {
@@ -115,7 +115,7 @@ describe("external-post syncing (/api/v1/analytics/external-posts & /posts/sync-
           { accessToken: "synthetic-ext-token", refreshToken: null },
           "signIn",
         );
-        const claim = claimOf(wsId, "pinterest", "synthetic-pin-user");
+        const claim = yield* claimOf(wsId, "pinterest", "synthetic-pin-user");
         yield* socialAccounts
           .ConnectAccount(
             {

@@ -81,7 +81,7 @@ import { Unavailable } from "../Refusal/Unavailable.ts";
 // user's token, the system user, `debug_token`, the accounts shared.
 const UnifiedToken = Schema.Struct({
   access_token: TokenText,
-  expires_in: Schema.optional(Schema.Number),
+  expires_in: Schema.optional(Schema.Finite),
 });
 const UnifiedUser = Schema.Struct({ id: IdText });
 const DebugToken = Schema.Struct({
@@ -176,8 +176,8 @@ const graduations = { manual: "MANUAL", performance: "SS_PERFORMANCE" } as const
 const Quota = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      quota_usage: Schema.optional(Schema.Number),
-      config: Schema.optional(Schema.Struct({ quota_total: Schema.optional(Schema.Number) })),
+      quota_usage: Schema.optional(Schema.Finite),
+      config: Schema.optional(Schema.Struct({ quota_total: Schema.optional(Schema.Finite) })),
     }),
   ),
 });
@@ -224,7 +224,7 @@ const ShortLived = Schema.Union([
 ]);
 const LongLived = Schema.Struct({
   access_token: TokenText,
-  expires_in: Schema.optional(Schema.Number),
+  expires_in: Schema.optional(Schema.Finite),
 });
 const Profile = Schema.Struct({
   id: IdText,
@@ -656,8 +656,10 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         Duration.minutes(2),
       ).pipe(
         Effect.flatMap(decoded(Made)),
-        Effect.map(({ id }) => idText(id)),
-        Effect.mapError((failed) => callRefusal(failed, "media")),
+        Effect.mapBoth({
+          onFailure: (failed) => callRefusal(failed, "media"),
+          onSuccess: ({ id }) => idText(id),
+        }),
       );
 
     const statusOf = (secret: Secret, containerId: string) =>
@@ -673,9 +675,11 @@ export const instagramAdapter = (settings: InstagramSettings) =>
     const processed = (secret: Secret, containerIds: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         for (let round = 0; round < polling.times; round += 1) {
-          const statuses = [];
-          for (const id of containerIds)
-            statuses.push(yield* statusOf(secret, id).pipe(Effect.mapError(readRefusal)));
+          const statuses = yield* Effect.forEach(
+            containerIds,
+            (id) => statusOf(secret, id).pipe(Effect.mapError(readRefusal)),
+            { concurrency: 1 },
+          );
           const failed = statuses.find((each) => each.status_code === "ERROR");
           if (failed !== undefined)
             return yield* MediaRefused.make({ code: errorCodeOf(failed.status) });

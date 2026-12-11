@@ -1,11 +1,13 @@
+import { strict } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
 
 // The lint of the packages built on Alchemy and Effect (`alchemyPackages` in
-// oxfmt.config.ts), run by `bun run check` (scripts/lint-effect.ts). It is
-// Alchemy's own repository's oxlint.config.ts: the `effecttsgo` rules of
-// Effect's language service (Oxlint patched by `effect-tsgo patch --oxlint`,
-// scripts/patch-typescript.ts) and its type-aware TypeScript rules. Peal adds
-// the imports below: Effect, Alchemy and distilled before anything else.
+// oxfmt.config.ts), run by `bun run check` (scripts/lint-effect.ts) as
+// `effect-tsgo --tsrs-lint oxlint`: Oxlint with the `effecttsgo` rules of
+// Effect's language service, its type-aware rules on tsrs. It starts from
+// Alchemy's own repository's oxlint.config.ts and Effect's `strict` preset.
+// Peal adds the imports below: Effect, Alchemy and distilled before
+// anything else.
 
 // A library with an Effect-native replacement in the workspace, refused in
 // every package built on Effect: exact module names, and scopes.
@@ -157,6 +159,7 @@ const stacks = ["packages/peal-stacks/**"];
 const tests = ["**/test/**", "**/*.test.ts", "**/*.prove.test.ts"];
 
 export default defineConfig({
+  extends: [strict],
   options: {
     reportUnusedDisableDirectives: "error",
     typeAware: true,
@@ -185,122 +188,48 @@ export default defineConfig({
       { paths: effectFirstPaths, patterns: replacedScopes },
     ],
 
-    "effecttsgo/abort-controller-in-effect": "error",
-    "effecttsgo/acquire-release-disposable": "error",
-    "effecttsgo/all-of-map-to-for-each": "error",
-    "effecttsgo/any-unknown-in-error-context": "error",
-    "effecttsgo/catch-all-tag-dispatch-to-catch-tag": "error",
-    "effecttsgo/catch-all-to-map-error": "error",
-    "effecttsgo/catch-chain-to-first-success-of": "error",
-    "effecttsgo/catch-conditional-refail-to-catch-if": "error",
-    "effecttsgo/catch-die-to-or-die": "error",
-    "effecttsgo/catch-if-tag-to-catch-tag": "error",
-    "effecttsgo/catch-refail-to-tap-error": "error",
-    "effecttsgo/catch-tag-to-catch-reason": "error",
-    "effecttsgo/catch-to-ignore": "error",
-    "effecttsgo/catch-to-or-else-succeed": "error",
-    "effecttsgo/catch-unfailable-effect": "error",
-    "effecttsgo/class-self-mismatch": "error",
-    "effecttsgo/crypto-random-uuid-in-effect": "error",
-    "effecttsgo/duplicate-package": "error",
-    "effecttsgo/effect-do-notation": "error",
-    "effecttsgo/effect-fn-iife": "error",
-    "effecttsgo/effect-fn-implicit-any": "error",
-    "effecttsgo/effect-fn-opportunity": "error",
-    "effecttsgo/effect-gen-uses-adapter": "error",
-    "effecttsgo/effect-in-failure": "error",
-    "effecttsgo/effect-in-void-success": "error",
-    "effecttsgo/effect-map-flatten": "error",
-    "effecttsgo/effect-map-void": "error",
-    "effecttsgo/effect-sleep-zero-to-yield-now": "error",
-    "effecttsgo/effect-succeed-with-void": "error",
-    "effecttsgo/error-payload-shadows-name": "error",
-    "effecttsgo/experimental-api-usage": "error",
-    "effecttsgo/extends-native-error": "error",
-    "effecttsgo/flat-map-conditional-to-filter-or-fail": "off",
-    "effecttsgo/flat-map-ignored-param-to-and-then": "error",
-    "effecttsgo/flat-map-to-map": "error",
-    "effecttsgo/flat-map-to-tap": "error",
-    "effecttsgo/floating-effect": "error",
-    "effecttsgo/floating-effect-in-vitest": "error",
-    "effecttsgo/generic-effect-services": "error",
-    "effecttsgo/global-console-in-effect": "error",
-    "effecttsgo/global-date-in-effect": "error",
-    "effecttsgo/global-error-in-effect-catch": "error",
-    "effecttsgo/global-error-in-effect-failure": "error",
-    "effecttsgo/global-fetch-in-effect": "error",
-    "effecttsgo/global-random-in-effect": "error",
-    "effecttsgo/global-timers-in-effect": "error",
-    "effecttsgo/instance-of-schema": "error",
-    "effecttsgo/layer-merge-all-with-dependencies": "off",
-    // Layer factories stay functions: they return a fresh Layer per call.
-    "effecttsgo/lazy-effect": "off",
-    "effecttsgo/lazy-promise-in-effect-sync": "error",
-    "effecttsgo/leaking-requirements": "off",
-    "effecttsgo/map-some-to-as-some": "error",
-    "effecttsgo/match-effect-to-map-both": "error",
-    "effecttsgo/match-effect-to-match": "error",
-    "effecttsgo/missed-pipeable-opportunity": "error",
-    "effecttsgo/missing-effect-context": "error",
-    "effecttsgo/missing-effect-error": "error",
-    "effecttsgo/missing-effect-service-dependency": "error",
-    "effecttsgo/missing-layer-context": "error",
-    "effecttsgo/missing-return-yield-star": "error",
-    "effecttsgo/missing-star-in-yield-effect-gen": "error",
-    "effecttsgo/multiple-catch-tag": "error",
-    "effecttsgo/multiple-effect-provide": "error",
-    "effecttsgo/nested-effect-gen-yield": "error",
-    "effecttsgo/new-schema-class": "error",
-    "effecttsgo/non-object-effect-service-type": "error",
-    "effecttsgo/obsolete-match-import": "error",
-    "effecttsgo/obsolete-schema-import": "error",
-    "effecttsgo/option-match-to-from-option": "error",
-    "effecttsgo/outdated-api": "error",
-    "effecttsgo/overridden-schema-constructor": "error",
-    "effecttsgo/prefer-barrel-import": "error",
-    "effecttsgo/prefer-namespace-import": "error",
-    "effecttsgo/prefer-schema-type-property": "error",
-    "effecttsgo/prefer-succeed-some-or-none": "error",
-    "effecttsgo/prefer-typed-schema-decoder": "error",
-    "effecttsgo/prefer-unsafe-constructor": "error",
-    "effecttsgo/process-env-in-effect": "error",
-    "effecttsgo/promise-in-effect-success": "error",
-    "effecttsgo/provide-layer-succeed-to-provide-service": "error",
-    "effecttsgo/race-first-with-sleep-to-timeout": "error",
-    "effecttsgo/redundant-map-error": "error",
-    "effecttsgo/redundant-or-die": "error",
-    "effecttsgo/redundant-schema-tag-identifier": "error",
-    "effecttsgo/return-effect-in-gen": "off",
-    "effecttsgo/run-effect-inside-effect": "error",
-    "effecttsgo/run-of-exit-to-run-exit": "error",
-    "effecttsgo/schema-class-missing-brand": "off",
-    "effecttsgo/schema-class-object-literal": "error",
-    "effecttsgo/schema-literal-non-finite": "error",
-    "effecttsgo/schema-number": "off",
-    "effecttsgo/schema-opaque-instance-member": "error",
-    "effecttsgo/schema-struct-with-tag": "error",
-    "effecttsgo/schema-sync": "error",
-    "effecttsgo/schema-sync-in-effect": "error",
-    "effecttsgo/schema-union-of-literals": "error",
-    "effecttsgo/scope-in-layer-effect": "error",
-    "effecttsgo/service-not-as-class": "error",
-    // Layers built per call from runtime data (a grant's token, a stage's
-    // settings) are provided where they are made, as in Alchemy.
-    "effecttsgo/strict-effect-provide": "off",
-    "effecttsgo/sync-to-succeed": "error",
-    "effecttsgo/timeout-catch-tag-to-timeout-or-else": "error",
-    "effecttsgo/try-catch-in-effect-gen": "error",
-    "effecttsgo/unknown-in-effect-catch": "error",
-    "effecttsgo/unnecessary-arrow-block": "error",
-    "effecttsgo/unnecessary-effect-gen": "error",
-    "effecttsgo/unnecessary-fail-yieldable-error": "error",
-    "effecttsgo/unnecessary-pipe": "error",
-    "effecttsgo/unnecessary-pipe-chain": "error",
-    "effecttsgo/unnecessary-typeof-type": "error",
-    "effecttsgo/unsafe-effect-type-assertion": "error",
-    // Unstable modules are allowed one by one in tsconfig.base.json's
-    // `allowedUnstableApis`, which typecheck enforces.
-    "effecttsgo/unstable-api-usage": "off",
+    // Effect's rules: the `strict` preset above turns every rule Effect
+    // enables by default into an error. These opt-in ones are errors too.
+    "effecttsgo/crypto-random-uuid": "error",
+    "effecttsgo/effect-try-without-catch": "error",
+    "effecttsgo/for-loop-push-to-for-each": "error",
+    "effecttsgo/global-console": "error",
+    "effecttsgo/global-date": "error",
+    "effecttsgo/global-fetch": "error",
+    "effecttsgo/global-json-in-effect": "error",
+    "effecttsgo/global-random": "error",
+    "effecttsgo/global-timers": "error",
+    "effecttsgo/map-map-error-to-map-both": "error",
+    "effecttsgo/missing-concurrency-option": "error",
+    "effecttsgo/new-promise": "error",
+    "effecttsgo/node-builtin-import": "error",
+    "effecttsgo/prefer-schema-tagged-error": "error",
+    "effecttsgo/process-env": "error",
+    "effecttsgo/promise-all-in-effect": "error",
+    "effecttsgo/promise-race-in-effect": "error",
+    "effecttsgo/provide-merge-all-to-array": "error",
+    "effecttsgo/sql-tagged-row-type-to-sql-schema": "error",
+    "effecttsgo/type-union-to-schema-union": "error",
+
+    // Effect's opt-in rules left off:
+    // - Native `Array`, `String` and `Object` members are not Effect's
+    //   (`prefer-effect-array`, `-string`, `-record`): the rules themselves
+    //   warn that Effect's counterparts differ (holes, copies, return types).
+    // - `api-stability-leak` and `missing-pipeable-signature` guard the
+    //   public surface of a published Effect library; Peal's packages are an
+    //   application and its internal libraries.
+    // - `prefer-schema-over-json` is deprecated for `global-json-in-effect`.
+    //   `global-json` would refuse `JSON` in synchronous code, where the only
+    //   Schema replacement is the `*Sync` API that `schema-sync` refuses.
+    // - `strict-boolean-expressions` repeats TypeScript's rule of that name.
+    // - `deterministic-keys` derives a service's key from its file path;
+    //   Peal's keys are `Peal/<area>/<name>`, which moving a file keeps.
+    // - `strict-effect-provide`: layers built per call from runtime data (a
+    //   grant's token, a stage's settings) are provided where they are made,
+    //   as in Alchemy.
+    // - `async-function` and `yield-in-call-argument`: async functions
+    //   implement the Promise contracts of Better Auth, Vite and the browser,
+    //   and a `yield*` in a call's argument is only a matter of layout.
 
     "typescript/await-thenable": "error",
     "typescript/no-array-delete": "error",
@@ -338,6 +267,42 @@ export default defineConfig({
   },
   overrides: [
     {
+      // Alchemy's convention: `XProvider()`, `providers()` and the other
+      // Layer factories of a stack stay functions. They are the API Alchemy's
+      // own packages expose, return a fresh Layer per call, and build nothing
+      // when imported.
+      files: stacks,
+      rules: { "effecttsgo/lazy-effect": "off" },
+    },
+    {
+      // The in-memory doubles of a model's stores, for stories and tests, are
+      // factories (`memoryPostIndex()`): each call is a fresh store, which a
+      // test hands to several layers when they must share it.
+      files: [
+        "packages/peal-domain/analytics/src/Snapshots.ts",
+        "packages/peal-domain/audit-logs/src/EntryIndex.ts",
+        "packages/peal-domain/audit-logs/src/Staff/StaffIndex.ts",
+        "packages/peal-domain/blogs/src/Article/ArticleIndex.ts",
+        "packages/peal-domain/inbox/src/Thread/ThreadIndex.ts",
+        "packages/peal-domain/legal/src/Hold/HoldIndex.ts",
+        "packages/peal-domain/legal/src/Request/RequestIndex.ts",
+        "packages/peal-domain/media/src/Asset/AssetIndex.ts",
+        "packages/peal-domain/notifications/src/Inbox/NoticeIndex.ts",
+        "packages/peal-domain/publishing/src/Post/PostIndex.ts",
+        "packages/peal-domain/short-links/src/Clicks/LinkIndex.ts",
+        "packages/peal-domain/social-accounts/src/Account/AccountIndex.ts",
+        "packages/peal-domain/webhooks/src/Delivery/DeliveryIndex.ts",
+      ],
+      rules: { "effecttsgo/lazy-effect": "off" },
+    },
+    {
+      // A model's external systems (`Domain.ExternalSystem`): Alchemy
+      // Domain's runtime context is in every method by design, provided by
+      // the runtime that calls them.
+      files: ["packages/peal-domain/*/src/**/*.external.ts"],
+      rules: { "effecttsgo/leaking-requirements": "off" },
+    },
+    {
       // Infrastructure: Alchemy first, distilled only where Alchemy has no
       // package for the resource.
       files: stacks,
@@ -352,16 +317,26 @@ export default defineConfig({
       },
     },
     {
-      // Tests build fixtures with the clock, random ids and the environment
-      // of the test run, and erase the types of what they host.
+      // Tests build fixtures with the clock, random ids, JSON and the
+      // environment of the test run, drive Node's and Bun's APIs directly, and
+      // erase the types of what they host.
       files: tests,
       rules: {
         "effecttsgo/any-unknown-in-error-context": "off",
+        "effecttsgo/crypto-random-uuid": "off",
         "effecttsgo/crypto-random-uuid-in-effect": "off",
+        "effecttsgo/global-date": "off",
         "effecttsgo/global-date-in-effect": "off",
+        "effecttsgo/global-fetch": "off",
         "effecttsgo/global-fetch-in-effect": "off",
+        "effecttsgo/global-json-in-effect": "off",
+        "effecttsgo/global-random": "off",
         "effecttsgo/global-random-in-effect": "off",
+        "effecttsgo/global-timers": "off",
         "effecttsgo/global-timers-in-effect": "off",
+        "effecttsgo/new-promise": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
         "effecttsgo/process-env-in-effect": "off",
         "effecttsgo/schema-sync": "off",
         "effecttsgo/schema-sync-in-effect": "off",
@@ -414,22 +389,89 @@ export default defineConfig({
       ],
       rules: {
         "no-restricted-imports": "off",
+        "effecttsgo/global-console": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
         "effecttsgo/schema-sync": "off",
       },
     },
     {
-      // The web app's Node HTTP server streams static files and proxies
-      // WebSockets directly; its scripts and peal-ui's email-art generator run
-      // standalone under Node/Bun.
+      // The web app's Node HTTP server streams static files and proxies `/api`
+      // and WebSockets directly, its deadline covering the whole streamed
+      // body; its scripts and peal-ui's email-art generator run standalone
+      // under Node/Bun.
       files: [
         "packages/peal-ui/scripts/email-art.ts",
         "packages/peal-ui/scripts/email-art/files.ts",
         "packages/peal-web/src/server.ts",
+        "packages/peal-web/src/server/handlers.ts",
         "packages/peal-web/scripts/smoke.ts",
       ],
       rules: {
+        "effecttsgo/global-console": "off",
+        "effecttsgo/global-date": "off",
         "effecttsgo/global-date-in-effect": "off",
+        "effecttsgo/global-fetch": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
         "no-restricted-imports": "off",
+      },
+    },
+    {
+      // Node's own modules where Effect has no counterpart for what they do:
+      // - Transport connects to the address the outbound guard checked while
+      //   it names the host for TLS, which Effect's HttpClient cannot pin.
+      // - Dev hands Node's `createServer` to `NodeHttpServer.layer`.
+      // - Snapchat encrypts a video part by part with one AES-CBC stream;
+      //   `effect/crypto`'s Cipher encrypts a whole message at once.
+      // - The stage settings, the stage secrets' formats (Alchemy's
+      //   synchronous `Output.map`) and Bluesky's DPoP keys hash, derive and
+      //   sign synchronously; Effect's SHA-256, ECDH and ES256 are WebCrypto's,
+      //   which is asynchronous only.
+      files: [
+        "packages/peal-server/src/Dev.ts",
+        "packages/peal-server/src/Docker/Settings.ts",
+        "packages/peal-server/src/Docker/StageSecrets.ts",
+        "packages/peal-server/src/Outbound/Transport.ts",
+        "packages/peal-server/src/Platforms/Bluesky/Dpop.ts",
+        "packages/peal-server/src/Platforms/Snapchat/SnapchatAdapter.ts",
+      ],
+      rules: { "effecttsgo/node-builtin-import": "off" },
+    },
+    {
+      // The sites' scripts under a size budget (peal-e2e's
+      // site-measurement-layout test): the island bootloader, and the consent
+      // check and notice every page loads, carry no Effect runtime.
+      files: [
+        "packages/peal-ui/src/effect/astro-boot.ts",
+        "packages/peal-ui/src/lib/site/consent/**",
+      ],
+      rules: {
+        "effecttsgo/global-date": "off",
+        "effecttsgo/global-timers": "off",
+      },
+    },
+    {
+      // The sites' SEO check, which their tests call synchronously; Effect's
+      // SHA-256 is WebCrypto's, which is asynchronous only.
+      files: ["packages/peal-ui/src/lib/site/seo-hygiene.ts"],
+      rules: { "effecttsgo/node-builtin-import": "off" },
+    },
+    {
+      // The external canary is a Cloudflare Worker with no dependencies: the
+      // monitor of last resort bundles nothing it could fail to load.
+      files: ["packages/peal-stacks/global/uptime/src/CanaryWorker.ts"],
+      rules: {
+        "effecttsgo/global-timers": "off",
+        "effecttsgo/new-promise": "off",
+      },
+    },
+    {
+      // k6 load scripts run in k6's JavaScript runtime, not Node or Effect.
+      files: ["**/*.k6.js"],
+      rules: {
+        "effecttsgo/global-date": "off",
+        "effecttsgo/global-random": "off",
       },
     },
     {

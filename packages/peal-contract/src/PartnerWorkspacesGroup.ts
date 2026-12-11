@@ -24,7 +24,10 @@ export const maxPartnerWorkspacePageSize = 100;
 // `Peal-Workspace` because each operation acts on the partner's own tenant list.
 
 /** The partner already owns a customer workspace with this `externalId`. */
-export class ExternalIdInUse extends Schema.TaggedError<ExternalIdInUse>()(
+export class ExternalIdInUse extends Schema.TaggedError<
+  ExternalIdInUse,
+  { readonly brand: unique symbol }
+>()(
   "ExternalIdInUse",
   { ...errorEnvelope, workspaceId: Schema.optionalKey(Schema.String) },
   {
@@ -35,7 +38,7 @@ export class ExternalIdInUse extends Schema.TaggedError<ExternalIdInUse>()(
 ) {}
 
 /** Another workspace already uses this URL slug. */
-export class SlugInUse extends Schema.TaggedError<SlugInUse>()(
+export class SlugInUse extends Schema.TaggedError<SlugInUse, { readonly brand: unique symbol }>()(
   "SlugInUse",
   { ...errorEnvelope },
   {
@@ -46,7 +49,10 @@ export class SlugInUse extends Schema.TaggedError<SlugInUse>()(
 ) {}
 
 /** The partner does not own a customer workspace with this id. */
-export class CustomerWorkspaceNotFound extends Schema.TaggedError<CustomerWorkspaceNotFound>()(
+export class CustomerWorkspaceNotFound extends Schema.TaggedError<
+  CustomerWorkspaceNotFound,
+  { readonly brand: unique symbol }
+>()(
   "CustomerWorkspaceNotFound",
   { ...errorEnvelope, workspaceId: Schema.optionalKey(Schema.String) },
   {

@@ -1098,7 +1098,7 @@ export const loadConnectablesCmd = Command.make(
   ({ locale }) => {
     const tr = createTranslator(locale);
 
-    return fetchConnectables().pipe(
+    return fetchConnectables.pipe(
       Effect.match({
         onFailure: () =>
           NewChannelMsg.ConnectablesFailed({

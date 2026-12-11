@@ -27,7 +27,7 @@ export const withoutImageSettings = <A, E, R>(
     if (globalThis.__ALCHEMY_RUNTIME__) return yield* effect;
     const sources = yield* ConfigProvider.ConfigProvider;
     const deploying = ConfigProvider.make((path) =>
-      hidden.has(path.join("_")) ? Effect.succeed(undefined) : sources.load(path),
+      hidden.has(path.join("_")) ? Effect.undefined : sources.load(path),
     );
     return yield* effect.pipe(Effect.provideService(ConfigProvider.ConfigProvider, deploying));
   });

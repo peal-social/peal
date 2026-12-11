@@ -27,9 +27,12 @@ export const RealInboxPlatforms: Layer.Layer<InboxPlatforms, never, PlatformHttp
   Layer.effect(
     InboxPlatforms,
     Effect.gen(function* () {
-      const adapters: Partial<Record<Platform, InboxAdapter>> = yield* Effect.all({
-        // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
-      });
+      const adapters: Partial<Record<Platform, InboxAdapter>> = yield* Effect.all(
+        {
+          // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
+        },
+        { concurrency: 1 },
+      );
       // Bluesky and Mastodon, from their folders.
       Object.assign(adapters, yield* blueskyInboxEntry, yield* mastodonInboxEntry);
       // Facebook Pages, Instagram and Threads, where Meta's apps are set.

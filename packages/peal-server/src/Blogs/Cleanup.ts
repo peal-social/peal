@@ -19,13 +19,16 @@ export const forgetInArticles = Effect.fn("Peal.Blogs.forgetInArticles")(functio
   const index = yield* ArticleIndex;
   const blogs = yield* BlogsInternalApi.Client;
   const articleIds = yield* index.showing(args.workspaceId, args.assetId);
-  yield* Effect.forEach(articleIds, (articleId) =>
-    blogs
-      .ForgetAsset(
-        { articleId, assetId: args.assetId },
-        { commandId: `forget:${args.assetId}:${articleId}` },
-      )
-      .pipe(Effect.orDie),
+  yield* Effect.forEach(
+    articleIds,
+    (articleId) =>
+      blogs
+        .ForgetAsset(
+          { articleId, assetId: args.assetId },
+          { commandId: `forget:${args.assetId}:${articleId}` },
+        )
+        .pipe(Effect.orDie),
+    { concurrency: 1 },
   );
 });
 

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { copyText } from "peal-ui/effect/clipboard";
 
 /**
  * Writes `text` to the clipboard: `true` once it is there, `false` when the
@@ -6,15 +7,10 @@ import { Effect } from "effect";
  * so the caller can say so instead of claiming it copied.
  */
 export const writeClipboard = (text: string): Effect.Effect<boolean> =>
-  Effect.promise(async () => {
-    try {
-      await globalThis.navigator.clipboard.writeText(text);
-
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  copyText(text).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
 
 /**
  * Selects the text of the element with this `id` so the person can copy it

@@ -1,10 +1,11 @@
-import { createHmac } from "node:crypto";
 import * as ResponseValidation from "@distilled.cloud/core/response-validation";
 import * as Telegram from "@distilled.cloud/telegram/telegram";
 import * as Effect from "effect/Effect";
+import * as Base64Url from "effect/encoding/Base64Url";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { hmacSha256 } from "../../Hashes.ts";
 import {
   type InboxAdapter,
   InboxRefused,
@@ -20,12 +21,12 @@ import { answerAs } from "../SdkHttp.ts";
 import { defaultTelegramApi, onBot } from "./Bot.ts";
 
 const SentMessage = Schema.Struct({
-  message_id: Schema.Number,
+  message_id: Schema.Finite,
 });
 
 const FileInfo = Schema.Struct({
   file_id: Schema.String,
-  file_size: Schema.optionalKey(Schema.Number),
+  file_size: Schema.optionalKey(Schema.Finite),
   file_path: Schema.optionalKey(Schema.String),
 });
 
@@ -37,10 +38,11 @@ const FileInfo = Schema.Struct({
 export const telegramWebhookSecret = (
   digestKey: Redacted.Redacted<string>,
   socialAccountId: SocialAccountId | string,
-): string =>
-  createHmac("sha256", Redacted.value(digestKey))
-    .update(`telegram-webhook:${socialAccountId}`)
-    .digest("base64url");
+): Effect.Effect<string> =>
+  Effect.map(
+    hmacSha256(Redacted.value(digestKey), `telegram-webhook:${socialAccountId}`),
+    Base64Url.encode,
+  );
 
 const mapTelegramSendFailure = (failure: SdkFailure): Effect.Effect<Sending, InboxRefused> => {
   if (failure._tag === "Unreadable") {
@@ -217,17 +219,19 @@ export const telegramInbox = (options?: {
           : Telegram.getFile({ file_id: platformMessageId }).pipe(
               answerAs(FileInfo),
               onBot(http, api, secret.accessToken),
-              Effect.map((file) => ({
-                index: 0,
-                type: "file" as const,
-                platformAttachmentId: file.file_id,
-                // Never expose the bot token embedded in Telegram's `/file/bot<token>/<path>` URL.
-                url: null,
-                mimeType: null,
-                filename: file.file_path ?? null,
-                size: file.file_size ?? null,
-              })),
-              Effect.mapError(mapTelegramActionFailure),
+              Effect.mapBoth({
+                onFailure: mapTelegramActionFailure,
+                onSuccess: (file) => ({
+                  index: 0,
+                  type: "file" as const,
+                  platformAttachmentId: file.file_id,
+                  // Never expose the bot token embedded in Telegram's `/file/bot<token>/<path>` URL.
+                  url: null,
+                  mimeType: null,
+                  filename: file.file_path ?? null,
+                  size: file.file_size ?? null,
+                }),
+              }),
             ),
       follow: ({ secret, socialAccountId }) => {
         const publicUrl = options?.publicUrl;
@@ -242,11 +246,14 @@ export const telegramInbox = (options?: {
           return Effect.void;
         }
         const base = publicUrl.replace(/\/+$/u, "");
-        return Telegram.setWebhook({
-          url: `${base}/api/platform-events/telegram/${encodeURIComponent(socialAccountId)}`,
-          secret_token: telegramWebhookSecret(digestKey, socialAccountId),
-          allowed_updates: ["message", "edited_message"],
-        }).pipe(
+        return telegramWebhookSecret(digestKey, socialAccountId).pipe(
+          Effect.flatMap((secretToken) =>
+            Telegram.setWebhook({
+              url: `${base}/api/platform-events/telegram/${encodeURIComponent(socialAccountId)}`,
+              secret_token: secretToken,
+              allowed_updates: ["message", "edited_message"],
+            }),
+          ),
           Effect.provide(ResponseValidation.lenient),
           onBot(http, api, secret.accessToken),
           Effect.mapError(mapTelegramActionFailure),
@@ -270,11 +277,14 @@ export const telegramInbox = (options?: {
 
 /** Telegram's entry in the real inbox registry (always available; bots connect with their own token). */
 export const telegramInboxEntry = Effect.gen(function* () {
-  const [{ api }, publicUrl, digestKey] = yield* Effect.all([
-    telegramSettings.pipe(Effect.orDie),
-    publicUrlConfig.pipe(Effect.orDie),
-    digestKeyOf.pipe(Effect.orDie),
-  ]);
+  const [{ api }, publicUrl, digestKey] = yield* Effect.all(
+    [
+      telegramSettings.pipe(Effect.orDie),
+      publicUrlConfig.pipe(Effect.orDie),
+      digestKeyOf.pipe(Effect.orDie),
+    ],
+    { concurrency: 1 },
+  );
   return {
     telegram: yield* telegramInbox({ api, publicUrl, digestKey }),
   };

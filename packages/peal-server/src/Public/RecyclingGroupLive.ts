@@ -47,7 +47,7 @@ const prepare = Effect.fn(function* (
   within?: string,
 ) {
   const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
+  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
   return {
     workspaceId,
     idOf: keys.idOf,
@@ -216,7 +216,7 @@ export const RecyclingGroupLive = HttpApiBuilder.group(
             "recycling.create",
             payload,
           );
-          const ruleId = RecyclingRuleId.make(idOf("recycling-rule"));
+          const ruleId = RecyclingRuleId.make(yield* idOf("recycling-rule"));
           const postId = yield* decodeWith(PostId, ["body", "postId"])(payload.postId);
           const interval = yield* decodeRecyclingInterval(payload.interval);
           const ending = yield* decodeRecyclingEnding(payload.ending);

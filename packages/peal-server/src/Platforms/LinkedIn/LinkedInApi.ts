@@ -60,7 +60,7 @@ export const postUrn = /^urn:li:(?:share|ugcPost):[\w-]+$/u;
  * token endpoint's is OAuth's `error`.
  */
 const LinkedInError = Schema.Struct({
-  status: Schema.optional(Schema.Number),
+  status: Schema.optional(Schema.Finite),
   code: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),
@@ -172,9 +172,8 @@ const mentions = (error: LinkedInError, word: string) =>
 /** LinkedIn's limits are daily and reset at midnight UTC; it sends no header saying when. */
 const untilMidnight = (said: number | null, now: number) => {
   if (said !== null) return said;
-  const midnight = new Date(now);
-  midnight.setUTCHours(24, 0, 0, 0);
-  return midnight.getTime() - now;
+  const day = 86_400_000;
+  return (Math.floor(now / day) + 1) * day - now;
 };
 
 /**

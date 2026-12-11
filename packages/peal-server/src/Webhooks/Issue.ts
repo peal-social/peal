@@ -158,6 +158,7 @@ export const settleStale = Effect.gen(function* () {
   const vault = yield* WebhookVault;
   const endpointIds = yield* vault.unsettled(yield* cutoff, settledPerDraw);
   yield* Effect.forEach(endpointIds, (endpointId) => reconcile(EndpointId.make(endpointId)), {
+    concurrency: 1,
     discard: true,
   });
 });
