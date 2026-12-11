@@ -170,7 +170,7 @@ export const channelRowView = <Msg>(
   const connectedAt =
     channel.connectedAt === null || channel.connectedAt === undefined
       ? ""
-      : tr.dateTime(new Date(channel.connectedAt), { dateStyle: "medium" });
+      : tr.dateTime(channel.connectedAt, { dateStyle: "medium" });
   const mark = platformMark(h, channel.platform, "size-4 shrink-0");
 
   return uiContextMenu(h, {

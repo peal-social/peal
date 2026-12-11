@@ -146,7 +146,7 @@ const overWebSocket = (person: Person, path: string) =>
         new NodeWebSocket(socketUrl, { headers: { cookie: person.cookie, origin } }),
     );
     return yield* AccessApi.clientWebSocket(url).pipe(
-      Effect.provide(Layer.mergeAll(FetchHttpClient.layer, sockets)),
+      Effect.provide([FetchHttpClient.layer, sockets]),
     );
   });
 

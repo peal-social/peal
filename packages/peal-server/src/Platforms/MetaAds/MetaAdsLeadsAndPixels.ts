@@ -58,7 +58,7 @@ const LeadFormDetail = Schema.Struct({
   status: Schema.optional(Schema.String),
   locale: Schema.optional(Schema.String),
   privacy_policy_url: Schema.optional(Schema.String),
-  leads_count: Schema.optional(Schema.Number),
+  leads_count: Schema.optional(Schema.Finite),
   questions: LeadQuestionRaw.pipe(Schema.Array, Schema.optional),
   created_time: Schema.optional(Schema.String),
 });
@@ -101,13 +101,13 @@ const DaCheckPage = Schema.Struct({ data: Schema.Array(DaCheckDetail) });
 
 const PixelStatDetail = Schema.Struct({
   event: Schema.optional(Schema.String),
-  count: Schema.optional(Schema.Number),
+  count: Schema.optional(Schema.Finite),
   value: Schema.optional(Schema.String),
 });
 const PixelStatPage = Schema.Struct({ data: Schema.Array(PixelStatDetail) });
 
 const EventsReply = Schema.Struct({
-  events_received: Schema.optional(Schema.Number),
+  events_received: Schema.optional(Schema.Finite),
 });
 
 const validQuestionTypes = new Set<AdLeadFormQuestion["type"]>([
@@ -291,11 +291,13 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(LeadFormPage)),
-      Effect.map((page) => ({
-        items: page.data.map((row) => mapLeadForm(row, pageId)),
-        nextCursor: nextCursor(page.paging),
-      })),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => ({
+          items: page.data.map((row) => mapLeadForm(row, pageId)),
+          nextCursor: nextCursor(page.paging),
+        }),
+      }),
     );
   },
 
@@ -308,8 +310,7 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(LeadFormDetail)),
-      Effect.map((row) => mapLeadForm(row)),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({ onFailure: readFailure, onSuccess: (row) => mapLeadForm(row) }),
     ),
 
   createLeadForm: (reach) =>
@@ -331,18 +332,20 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(Made)),
-      Effect.map((made): ManagedLeadForm => ({
-        id: idOf(made.id),
-        pageId: reach.pageId,
-        name: reach.name,
-        status: "ACTIVE",
-        locale: reach.locale ?? null,
-        privacyPolicyUrl: reach.privacyPolicyUrl,
-        leadsCount: 0,
-        questions: [...reach.questions],
-        createdAt: null,
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (made): ManagedLeadForm => ({
+          id: idOf(made.id),
+          pageId: reach.pageId,
+          name: reach.name,
+          status: "ACTIVE",
+          locale: reach.locale ?? null,
+          privacyPolicyUrl: reach.privacyPolicyUrl,
+          leadsCount: 0,
+          questions: [...reach.questions],
+          createdAt: null,
+        }),
+      }),
     ),
 
   deleteLeadForm: (reach) =>
@@ -380,11 +383,13 @@ export const makeMetaAdsLeadsAndPixels = (
     }
     return call.pipe(
       Effect.flatMap(decoded(LeadPage)),
-      Effect.map((page) => ({
-        items: page.data.map((row) => mapLead(row, reach.formId ?? "unknown")),
-        nextCursor: nextCursor(page.paging),
-      })),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) => ({
+          items: page.data.map((row) => mapLead(row, reach.formId ?? "unknown")),
+          nextCursor: nextCursor(page.paging),
+        }),
+      }),
     );
   },
 
@@ -404,16 +409,18 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(Made)),
-      Effect.map((made): ManagedLead => ({
-        id: idOf(made.id),
-        formId: reach.formId,
-        adId: null,
-        campaignId: null,
-        isTest: true,
-        fields: reach.fields === undefined ? [] : [...reach.fields],
-        createdAt: null,
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (made): ManagedLead => ({
+          id: idOf(made.id),
+          formId: reach.formId,
+          adId: null,
+          campaignId: null,
+          isTest: true,
+          fields: reach.fields === undefined ? [] : [...reach.fields],
+          createdAt: null,
+        }),
+      }),
     ),
 
   deleteLead: (reach) =>
@@ -432,8 +439,7 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(PixelPage)),
-      Effect.map((page) => page.data.map(mapPixel)),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({ onFailure: readFailure, onSuccess: (page) => page.data.map(mapPixel) }),
     ),
 
   createTrackingTag: (reach) =>
@@ -445,17 +451,19 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(Made)),
-      Effect.map((made): ManagedTrackingTag => ({
-        id: idOf(made.id),
-        name: reach.name,
-        platform: "meta",
-        status: "active",
-        snippet: null,
-        automaticMatchingEnabled: null,
-        lastFiredAt: null,
-        createdAt: null,
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (made): ManagedTrackingTag => ({
+          id: idOf(made.id),
+          name: reach.name,
+          platform: "meta",
+          status: "active",
+          snippet: null,
+          automaticMatchingEnabled: null,
+          lastFiredAt: null,
+          createdAt: null,
+        }),
+      }),
     ),
 
   updateTrackingTag: (reach) =>
@@ -473,8 +481,7 @@ export const makeMetaAdsLeadsAndPixels = (
         on(reach.token, getAdsPixel({ ads_pixel_id: reach.tagId, fields: pixelFields })),
       ),
       Effect.flatMap(decoded(PixelDetail)),
-      Effect.map(mapPixel),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({ onFailure: writeFailure, onSuccess: mapPixel }),
     ),
 
   getTrackingTagDiagnostics: (reach) =>
@@ -486,15 +493,16 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(DaCheckPage)),
-      Effect.map((page) =>
-        page.data.map((row): ManagedTrackingTagDiagnostic => ({
-          key: row.key ?? "check",
-          title: row.title ?? "Diagnostic",
-          result: row.result ?? "unknown",
-          description: row.description ?? null,
-        })),
-      ),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) =>
+          page.data.map((row): ManagedTrackingTagDiagnostic => ({
+            key: row.key ?? "check",
+            title: row.title ?? "Diagnostic",
+            result: row.result ?? "unknown",
+            description: row.description ?? null,
+          })),
+      }),
     ),
 
   getTrackingTagStats: (reach) =>
@@ -506,14 +514,15 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(PixelStatPage)),
-      Effect.map((page) =>
-        page.data.map((row): ManagedTrackingTagStat => ({
-          event: row.event ?? row.value ?? "Event",
-          count: row.count === undefined ? 0 : Math.round(row.count),
-          period: null,
-        })),
-      ),
-      Effect.mapError(readFailure),
+      Effect.mapBoth({
+        onFailure: readFailure,
+        onSuccess: (page) =>
+          page.data.map((row): ManagedTrackingTagStat => ({
+            event: row.event ?? row.value ?? "Event",
+            count: row.count === undefined ? 0 : Math.round(row.count),
+            period: null,
+          })),
+      }),
     ),
 
   sendConversionEvents: (reach) =>
@@ -526,9 +535,11 @@ export const makeMetaAdsLeadsAndPixels = (
       }),
     ).pipe(
       Effect.flatMap(decoded(EventsReply)),
-      Effect.map((reply) => ({
-        receivedCount: reply.events_received ?? reach.events.length,
-      })),
-      Effect.mapError(writeFailure),
+      Effect.mapBoth({
+        onFailure: writeFailure,
+        onSuccess: (reply) => ({
+          receivedCount: reply.events_received ?? reach.events.length,
+        }),
+      }),
     ),
 });

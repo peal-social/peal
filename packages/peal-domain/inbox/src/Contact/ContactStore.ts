@@ -19,7 +19,7 @@ export const CustomFieldType = Schema.Literals(["text", "number", "boolean", "da
 export type CustomFieldType = typeof CustomFieldType.Type;
 
 /** Scalar value stored for one contact custom field. */
-export const CustomFieldValue = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
+export const CustomFieldValue = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
 export type CustomFieldValue = typeof CustomFieldValue.Type;
 
 /** One platform identity linked to a Contact record. */

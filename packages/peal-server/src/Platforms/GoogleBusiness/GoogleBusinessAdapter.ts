@@ -355,15 +355,12 @@ export const googleBusinessAdapter = (settings: GoogleBusinessSettings) =>
     const signIn: PlatformAdapter["signIn"] = {
       _tag: "Redirect",
       start: ({ state, redirectUri, client }) =>
-        Effect.succeed({
-          ...authorization({
-            client: client ?? settings.client,
-            redirectUri,
-            state,
-            scopes: googleBusinessScopes,
-          }),
-          server: null,
-        }),
+        authorization({
+          client: client ?? settings.client,
+          redirectUri,
+          state,
+          scopes: googleBusinessScopes,
+        }).pipe(Effect.map((started) => ({ ...started, server: null }))),
       complete: ({ code, redirectUri, kept, client }) =>
         Effect.gen(function* () {
           const issued = yield* oauth.exchange({

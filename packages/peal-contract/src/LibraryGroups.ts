@@ -230,7 +230,7 @@ export class QueuesGroup extends HttpApiGroup.make("queues")
       params: { queueId: Schema.String },
       query: {
         count: Schema.optionalKey(
-          Schema.NumberFromString.pipe(
+          Schema.FiniteFromString.pipe(
             Schema.decodeTo(
               Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxQueuePreviewCount })),
             ),

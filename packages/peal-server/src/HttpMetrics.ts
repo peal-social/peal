@@ -67,6 +67,6 @@ export const recordHttpRequest = (input: {
       Metric.update(Metric.withAttributes(httpRequests, attributes), 1),
       Metric.update(Metric.withAttributes(httpRequestDuration, attributes), durationSeconds),
     ],
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
 };

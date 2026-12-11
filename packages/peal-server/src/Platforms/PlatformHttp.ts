@@ -136,16 +136,18 @@ export const PlatformHttpLive = Layer.effect(
                   }),
                 ),
               ),
-              Effect.map(({ status, headers: answered, body: bytes }) => ({
-                status,
-                headers: answered,
-                body: bytes,
-              })),
-              Effect.mapError((failure): NoAnswer | E => {
-                if (cut !== undefined) return cut.error;
-                return failure._tag === "OutboundRefused"
-                  ? { _tag: "NoAnswer", sent: "unsent", reason: failure.reason }
-                  : { _tag: "NoAnswer", sent: "lost", reason: null };
+              Effect.mapBoth({
+                onFailure: (failure): NoAnswer | E => {
+                  if (cut !== undefined) return cut.error;
+                  return failure._tag === "OutboundRefused"
+                    ? { _tag: "NoAnswer", sent: "unsent", reason: failure.reason }
+                    : { _tag: "NoAnswer", sent: "lost", reason: null };
+                },
+                onSuccess: ({ status, headers: answered, body: bytes }) => ({
+                  status,
+                  headers: answered,
+                  body: bytes,
+                }),
               }),
             );
         }),

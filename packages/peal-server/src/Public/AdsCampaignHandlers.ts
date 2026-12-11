@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { type AdEntityStatus } from "peal-contract/AdsSchemas";
@@ -23,6 +22,7 @@ import { admit } from "peal-domain-ads/Ceiling/Admission";
 import { Currency } from "peal-domain-ads/Money";
 import { networkOf, traits } from "peal-domain-ads/Network";
 import type { ManagedAd, ManagedAdSet } from "../Ads/ManagementTypes.ts";
+import { randomUuid } from "../RandomIds.ts";
 import type { withAccountBoostHandlers } from "./AdsAccountBoostHandlers.ts";
 import {
   type AdsGroupContext,
@@ -131,7 +131,7 @@ export const withCampaignHandlers = (
           }
           const dryId =
             payload.commitmentId === undefined
-              ? BoostId.make(randomUUID())
+              ? BoostId.make(yield* randomUuid)
               : yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId);
           const ceilingState = yield* answers.Spending.get(networkAccountId, {
             headers: atSurface("api", request.headers),
@@ -182,7 +182,7 @@ export const withCampaignHandlers = (
         }
 
         const { validateOnly: _ignored, ...canonicalBody } = payload;
-        const keys = idempotency(
+        const keys = yield* idempotency(
           workspaceId,
           "ads.createStandaloneAd",
           headers["idempotency-key"],
@@ -191,7 +191,7 @@ export const withCampaignHandlers = (
         const callerId = payload.commitmentId !== undefined;
         const commitmentId = callerId
           ? yield* decodeWith(BoostId, ["body", "commitmentId"])(payload.commitmentId)
-          : BoostId.make(keys.idOf("standalone"));
+          : BoostId.make(yield* keys.idOf("standalone"));
 
         const { adapter, reach } = yield* reachFor(adAccountId);
         const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");
@@ -396,13 +396,13 @@ export const withCampaignHandlers = (
             "specialAdCategory",
           ])(payload.specialAdCategory ?? "none");
           const now = yield* DateTime.now;
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "ads.createCampaign",
             headers["idempotency-key"],
             payload,
           );
-          reservedId = BoostId.make(keys.idOf("campaign"));
+          reservedId = BoostId.make(yield* keys.idOf("campaign"));
           const { reply } = yield* ads
             .ReserveSpend(
               {
@@ -619,14 +619,14 @@ export const withCampaignHandlers = (
                   domainTargetingOf(payload.targeting),
                 );
           const now = yield* DateTime.now;
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "ads.updateCampaign",
             headers["idempotency-key"],
             { params, payload },
             params.campaignId,
           );
-          reservedId = BoostId.make(keys.idOf("campaign-update"));
+          reservedId = BoostId.make(yield* keys.idOf("campaign-update"));
           yield* ads
             .ReserveSpend(
               {

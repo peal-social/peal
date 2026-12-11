@@ -38,7 +38,7 @@ import { form } from "../Exchange.ts";
 import type { QuotaLedger } from "../Google/Quota.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import {
-  appSecretProof,
+  addProof,
   type As,
   decoded,
   exchange,
@@ -152,6 +152,11 @@ export const ledgerPace =
         yield* wallClock.sleep(Duration.millis(1000 - (now % 1000)));
       }
     });
+
+/** A reaction's `payload`, as JSON: the message, and the emoji when one is added. */
+const ReactionPayload = Schema.fromJsonString(
+  Schema.Struct({ message_id: Schema.String, reaction: Schema.optionalKey(Schema.String) }),
+);
 
 /** The ledger's buckets of the Conversations API's pace, one an account. */
 export const conversationsBucket = "meta.conversations:";
@@ -425,7 +430,7 @@ const RawAttachment = Schema.Struct({
   id: Schema.optional(Schema.String),
   mime_type: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
-  size: Schema.optional(Schema.Number),
+  size: Schema.optional(Schema.Finite),
   file_url: Schema.optional(Schema.String),
   image_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
   video_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
@@ -438,7 +443,7 @@ const Messages = Schema.Struct({
       data: Schema.Array(
         Schema.Struct({
           id: Schema.String,
-          created_time: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
+          created_time: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
           from: Schema.optional(Schema.Struct({ id: IdText })),
           message: Schema.optional(Schema.String),
           attachments: Schema.optional(Schema.Struct({ data: Schema.Array(RawAttachment) })),
@@ -755,25 +760,24 @@ export const metaMessages = (
   ) => {
     const reached = as(secret);
     const url = versioned(reached.origin, graphVersion, "/me/messages");
-    if (reached.proofOf !== null)
-      url.searchParams.set(
-        "appsecret_proof",
-        appSecretProof(reached.token, reached.proofOf.appSecret),
-      );
     const body = form({
       recipient: JSON.stringify({ id: recipientId }),
       message: JSON.stringify(messageBody),
       messaging_type: "MESSAGE_TAG",
       tag: "HUMAN_AGENT",
     });
-    return exchange(
-      {
-        url,
-        method: "POST",
-        headers: { ...body.headers, authorization: `Bearer ${reached.token}` },
-        body: body.body,
-      },
-      Schema.Unknown,
+    return addProof(url, reached.token, reached.proofOf).pipe(
+      Effect.andThen(
+        exchange(
+          {
+            url,
+            method: "POST",
+            headers: { ...body.headers, authorization: `Bearer ${reached.token}` },
+            body: body.body,
+          },
+          Schema.Unknown,
+        ),
+      ),
     );
   };
 
@@ -911,11 +915,11 @@ export const metaMessages = (
           page_id: "me",
           recipient: { id: recipient },
           sender_action: action === "add" ? "REACT" : "UNREACT",
-          payload: JSON.stringify(
+          payload: yield* Schema.encodeEffect(ReactionPayload)(
             action === "add"
               ? { message_id: platformMessageId, reaction: emoji ?? "❤️" }
               : { message_id: platformMessageId },
-          ),
+          ).pipe(Effect.orDie),
         }),
       ).pipe(Effect.mapError(refusedAs));
     });
@@ -994,23 +998,22 @@ export const metaMessages = (
       "fields",
       "attachments{id,mime_type,name,size,file_url,image_data,video_data}",
     );
-    if (reached.proofOf !== null) {
-      url.searchParams.set(
-        "appsecret_proof",
-        appSecretProof(reached.token, reached.proofOf.appSecret),
-      );
-    }
-    return exchange(
-      {
-        url,
-        method: "GET",
-        headers: { authorization: `Bearer ${reached.token}` },
-      },
-      Schema.Unknown,
-    ).pipe(
+    return addProof(url, reached.token, reached.proofOf).pipe(
+      Effect.andThen(
+        exchange(
+          {
+            url,
+            method: "GET",
+            headers: { authorization: `Bearer ${reached.token}` },
+          },
+          Schema.Unknown,
+        ),
+      ),
       Effect.flatMap(decoded(SingleMessageAttachments)),
-      Effect.map((res) => parseAttachments(res.attachments?.data)[index] ?? null),
-      Effect.mapError(refusedAs),
+      Effect.mapBoth({
+        onFailure: refusedAs,
+        onSuccess: (res) => parseAttachments(res.attachments?.data)[index] ?? null,
+      }),
     );
   };
 
@@ -1024,7 +1027,7 @@ export const metaMessages = (
             fromAccount:
               message.from !== undefined && String(message.from.id) === accountIdOf(secret),
             text: message.message ?? "",
-            at: new Date(DateTime.toEpochMillis(sentAtOf(message.created_time))),
+            at: DateTime.toDateUtc(sentAtOf(message.created_time)),
           })),
           text,
           startedAt,

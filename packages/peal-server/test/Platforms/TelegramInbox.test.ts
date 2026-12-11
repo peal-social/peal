@@ -194,7 +194,7 @@ describe("Telegram Bot DMs inbox adapter and webhook ingestion", () => {
         const ws = WorkspaceId.make("ws-tg-1");
         const sa = SocialAccountId.make("sa-tg-1");
         const digestKey = Redacted.make("synthetic-digest-key");
-        const expectedToken = telegramWebhookSecret(digestKey, sa);
+        const expectedToken = yield* telegramWebhookSecret(digestKey, sa);
         assert.isTrue(signedByTelegram(expectedToken, expectedToken));
         assert.isFalse(signedByTelegram(expectedToken, "wrong-token"));
 

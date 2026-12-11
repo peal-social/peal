@@ -9,7 +9,7 @@ import { Body } from "peal-domain-blogs/Article/Body";
 import type { Block, Inline, ListItem, Mark } from "peal-domain-blogs/Article/Body";
 import type { Content } from "peal-domain-blogs/Article/Content";
 import type { ArticleState } from "peal-domain-blogs/Article/State";
-import type { When } from "peal-domain-blogs/Schedule/Schedule";
+import { When } from "peal-domain-blogs/Schedule/Schedule";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SitePlatform } from "peal-domain-social-accounts/Platform";
@@ -48,7 +48,7 @@ import {
 import { ShowToastCommand } from "#app-context.ts";
 import { articleOf } from "#articles/api.ts";
 import type { Article } from "#articles/api.ts";
-import { articleFailureOf, contentOf, draftOf, whenOf } from "#articles/article-draft.ts";
+import { articleFailureOf, contentOf, draftOf, nowOf, whenOf } from "#articles/article-draft.ts";
 import type { ArticleDraft, ArticleFailure } from "#articles/article-draft.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -1264,7 +1264,8 @@ const ArticleMsg = UiSchema.TaggedEnum({
   ClosedDeleteDialog: {},
   ClosedUnpublishDialog: {},
   Deleted: {},
-  Failed: { action: ArticleAction, failure: ArticleCommandError },
+  // A schedule's failure keeps the time it sent, for a retry to send again.
+  Failed: { action: ArticleAction, failure: ArticleCommandError, when: Schema.optionalKey(When) },
   LifecycleDone: { action: ArticleAction },
   RequestedDelete: {},
   RequestedUnpublish: {},
@@ -1349,7 +1350,7 @@ const runScheduleArticleWithWhen = (
     input: { articleId: ArticleId.make(articleId), when },
   }).pipe(
     Command.match({
-      onFailure: (failure) => ArticleMsg.Failed({ action, failure }),
+      onFailure: (failure) => ArticleMsg.Failed({ action, failure, when }),
       onSuccess: () => ArticleMsg.LifecycleDone({ action }),
     }),
   );
@@ -1453,6 +1454,9 @@ export const ArticleEditorPage = Html.component({
       Schema.Struct({
         action: ArticleAction,
         error: ArticleCommandError,
+        // The time a schedule sent: its retry sends this one, whatever the
+        // field holds since.
+        when: Schema.NullOr(When),
       }),
     ),
     html: Schema.NullOr(Schema.String),
@@ -1576,8 +1580,14 @@ export const ArticleEditorPage = Html.component({
       Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
         ? $.model
         : $.evolve({ failure: null, html, localFailure: null }),
+    // An unknown outcome stays: its retry sends the time it sent, under its
+    // command id, whatever the field holds now.
     ChangedScheduledAt: ($, { value }) =>
-      $.evolve({ failure: null, localFailure: null, scheduledAt: value }),
+      $.evolve({
+        failure: $.model.failure?.error._tag === "Unknown" ? $.model.failure : null,
+        localFailure: null,
+        scheduledAt: value,
+      }),
     ChangedSiteStatus: ($, { value }) =>
       $.props.articleId !== null &&
       Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
@@ -1627,10 +1637,7 @@ export const ArticleEditorPage = Html.component({
         return $.model;
       }
 
-      const zone = browserTimeZone();
-      const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
-      const draft = currentDraftOf(loadedArticle, $.props.channelId, zone, $.model);
-      const when = whenOf({ ...draft, time: "" }, zone);
+      const when = nowOf(browserTimeZone());
 
       if (Option.isNone(when)) {
         return $.evolve({ localFailure: { _tag: "error", key: "InvalidTimeZone" } });
@@ -1736,16 +1743,16 @@ export const ArticleEditorPage = Html.component({
       }
 
       if (action === "schedule" || action === "scheduleNow") {
-        const loadedArticle = loadedArticleOf($.props.articleId, $.queries.details);
-        const draft = currentDraftOf(loadedArticle, $.props.channelId, zone, $.model);
-        const when = whenOf(action === "scheduleNow" ? { ...draft, time: "" } : draft, zone);
+        // The same time under the same command id: the model answers the
+        // first call, never a second schedule.
+        const { when } = $.model.failure;
 
-        if (Option.isNone(when)) {
-          return $.evolve({ localFailure: { _tag: "error", key: "InvalidTimeZone" } });
+        if (when === null) {
+          return $.evolve({ localFailure: { _tag: "error", key: "InvalidTime" } });
         }
 
         return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
-          runScheduleArticleWithWhen($.props.articleId, when.value, action, commandId),
+          runScheduleArticleWithWhen($.props.articleId, when, action, commandId),
         );
       }
 
@@ -1850,12 +1857,14 @@ export const ArticleEditorPage = Html.component({
       const draft = currentDraftOf(loadedArticle, $.props.channelId, zone, $.model);
       const when = whenOf(draft, zone);
 
-      if (Option.isNone(when)) {
+      if (Option.isNone(nowOf(zone))) {
         return $.evolve({ localFailure: { _tag: "error", key: "InvalidTimeZone" } });
       }
 
-      if (when.value._tag !== "Instant") {
-        return $.model;
+      // A time it cannot read is refused here, before anything is sent: it
+      // never turns into sending now.
+      if (Option.isNone(when)) {
+        return $.evolve({ localFailure: { _tag: "error", key: "InvalidTime" } });
       }
 
       return $.evolve({ failure: null, localFailure: null, submitting: true }).run(
@@ -1912,7 +1921,7 @@ export const ArticleEditorPage = Html.component({
           ),
         ).pipe(Command.asNoop),
       ),
-    Failed: ($, { action, failure }) => {
+    Failed: ($, { action, failure, when }) => {
       if (failure._tag === "TimedOut") {
         return $.evolve({ failure: null, localFailure: null, submitting: false }).run(
           ShowToastCommand.make({
@@ -1923,7 +1932,7 @@ export const ArticleEditorPage = Html.component({
       }
 
       return $.evolve({
-        failure: { action, error: failure },
+        failure: { action, error: failure, when: when ?? null },
         localFailure: null,
         submitting: false,
       });
@@ -1991,10 +2000,9 @@ export const ArticleEditorPage = Html.component({
     });
 
     const scheduledWhen = whenOf({ ...baseDraft, time: displayedScheduledAt }, zone);
-    const hasScheduleTime = Option.match(scheduledWhen, {
-      onNone: () => false,
-      onSome: (when) => when._tag === "Instant",
-    });
+    const hasScheduleTime = Option.isSome(scheduledWhen);
+    // A time typed that no clock shows: said at the field, never sent.
+    const timeUnreadable = displayedScheduledAt.trim() !== "" && !hasScheduleTime;
 
     const structuredFailure =
       model.localFailure ??
@@ -2213,11 +2221,23 @@ export const ArticleEditorPage = Html.component({
             uiInput(h, {
               className: "h-8 text-ui-xs",
               id: "article-schedule-at",
+              invalid: timeUnreadable,
               onUpdate: (value) => ArticleMsg.ChangedScheduledAt({ value }),
               type: "datetime-local",
               value: displayedScheduledAt,
-            }),
+            }).attr(
+              "aria-describedby",
+              timeUnreadable
+                ? "article-schedule-problem article-schedule-hint"
+                : "article-schedule-hint",
+            ),
+            timeUnreadable &&
+              h.p
+                .attr("id", "article-schedule-problem")
+                .class("text-ui-xs text-destructive-text")
+                .children(tr.t("Articles.editor.errors.InvalidTime")),
             h.p
+              .attr("id", "article-schedule-hint")
               .class("text-ui-xs text-ink-muted")
               .children(tr.t("Articles.editor.atHint", { zone })),
           ),

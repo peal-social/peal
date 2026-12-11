@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { threadsAdapter } from "../../src/Platforms/Threads/ThreadsAdapter.ts";
 import { fakeHttp } from "./fakeServers.ts";
@@ -23,7 +22,7 @@ const setUp = (options: Parameters<typeof fakeThreads>[0] = {}) =>
     const graph = scripted(api.handler);
     const http = fakeHttp({ [hosts.threadsGraph]: graph.handler });
     const adapter = yield* threadsAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(
-      Effect.provide(Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes)),
+      Effect.provide([http.layer, MetaFiles, MemoryCallNotes]),
     );
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Threads signs in on a page");

@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import type * as Effect from "effect/Effect";
+import { sha256Hex } from "../Sha256.ts";
 import type { Step } from "./Step.ts";
 
 /** What the configuration's run says of a step, one line each: `peal-host <status> <step>`. */
@@ -87,8 +88,8 @@ export const hostScript = (steps: ReadonlyArray<Step>): string => {
 };
 
 /** A configuration's digest: its steps, in order. Another digest is another configuration to apply. */
-export const digestOf = (steps: ReadonlyArray<Step>): string =>
-  createHash("sha256").update(JSON.stringify(steps)).digest("hex");
+export const digestOf = (steps: ReadonlyArray<Step>): Effect.Effect<string> =>
+  sha256Hex(JSON.stringify(steps));
 
 const stepStatuses: ReadonlyArray<StepStatus> = ["ok", "drift", "changed", "scheduled", "failed"];
 

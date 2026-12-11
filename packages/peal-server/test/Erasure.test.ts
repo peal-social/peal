@@ -262,7 +262,7 @@ describe.skipIf(databaseUrl === "")(
           assert.strictEqual(left.join("\n"), "");
           const folder = (yield* files.keys).filter((each) => each.includes(workspaceId));
           assert.deepStrictEqual(folder, []);
-        }).pipe(Effect.provide(served())),
+        }).pipe(Effect.provide(served)),
       240_000,
     );
   },

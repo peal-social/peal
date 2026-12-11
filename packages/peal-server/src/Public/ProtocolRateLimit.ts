@@ -108,8 +108,10 @@ export const ProtocolRateLimit = HttpRouter.middleware(
         if (!isRpc(path) || request.headers["upgrade"]?.toLowerCase() === "websocket")
           return yield* httpEffect;
         const body = yield* Effect.orDie(request.text);
-        const each = yield* Effect.forEach(requestsIn(body), (own) =>
-          counted(merged(request.headers, own)),
+        const each = yield* Effect.forEach(
+          requestsIn(body),
+          (own) => counted(merged(request.headers, own)),
+          { concurrency: 1 },
         );
         const over = each.find(past);
         if (over !== undefined && Option.isSome(over)) {

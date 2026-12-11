@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -37,6 +36,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { InboxGate } from "../Inbox/GateLive.ts";
 import { InboxRefused } from "../Inbox/InboxPlatforms.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { callerOf, idempotency } from "./Domain.ts";
 
 type PublicMention = typeof MentionSchema.Type;
@@ -332,13 +332,13 @@ export const MentionsGroupLive = HttpApiBuilder.group(PublicApi, "mentions", (ha
           }
 
           const startedAt = yield* DateTime.now;
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "mentions.reply",
             headers["idempotency-key"],
             { socialAccountId, mediaId, commentId, text: trimmed },
           );
-          const idempotencyKey = commandId ?? `mention-reply-${randomUUID()}`;
+          const idempotencyKey = commandId ?? `mention-reply-${yield* randomUuid}`;
 
           const sent = yield* inboxGateOption.value
             .through(socialAccountId, ({ adapter, secret }) =>
