@@ -259,15 +259,13 @@ describe("Studio draft commands with BrowserStorage", () => {
         const payload = storedDraftOf(savedEdit);
 
         const play = yield* HtmlPlay.make(DraftProbe, { payload, workspaceId: wsId }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              Layer.merge(LoadStudioDraftCommand.layer, SaveStudioDraftCommand.layer).pipe(
-                Layer.provide(mem.layer),
-              ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            Layer.merge(LoadStudioDraftCommand.layer, SaveStudioDraftCommand.layer).pipe(
+              Layer.provide(mem.layer),
             ),
-          ),
+          ]),
         );
 
         yield* play.click(HtmlLocator.role("button", { name: "Save Ada" }));

@@ -152,8 +152,10 @@ export const GeneratedFilesLive = Layer.effect(
       linkOf: (actor, assetId) =>
         actingAs(actor).pipe(
           Effect.flatMap((headers) => media.Download({ assetId }, { headers })),
-          Effect.map(({ download }) => download.url),
-          Effect.mapError(() => "mediaUnavailable" as const),
+          Effect.mapBoth({
+            onFailure: () => "mediaUnavailable" as const,
+            onSuccess: ({ download }) => download.url,
+          }),
         ),
       describe: (actor, assetId, text) =>
         Effect.gen(function* () {

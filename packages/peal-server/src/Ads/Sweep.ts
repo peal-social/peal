@@ -17,7 +17,7 @@ export const sweepTake = 50;
 export const readDays = 30;
 
 const day = 86_400_000;
-const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+const dayOf = (at: number) => DateTime.formatIsoDateUtc(DateTime.makeUnsafe(at));
 const empty = { campaigns: [], days: [], complete: false } as const;
 /** The statuses of an ad billing counts as managed: delivering, or in review to deliver. */
 const running = new Set(["active", "inReview"]);

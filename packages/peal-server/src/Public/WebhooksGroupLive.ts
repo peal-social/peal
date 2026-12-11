@@ -177,7 +177,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
           ])(payload.socialAccountIds ?? []);
           const key = headers["idempotency-key"];
           const endpointId = EndpointId.make(
-            idempotency(workspaceId, "webhooks.create", key, null).idOf("webhook"),
+            yield* (yield* idempotency(workspaceId, "webhooks.create", key, null)).idOf("webhook"),
           );
           const created = yield* createEndpoint(
             {
@@ -292,7 +292,7 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
         Effect.fn(function* ({ headers, params, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const endpointId = yield* endpointIdOf(params.webhookId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "webhooks.delete",
             headers["idempotency-key"],
@@ -319,14 +319,14 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
             query.type === undefined
               ? undefined
               : yield* decodeWith(SubscribableType, ["query", "type"])(query.type);
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "webhooks.test",
             headers["idempotency-key"],
             { params, query },
             endpointId,
           );
-          const eventId = EventId.make(keys.idOf("event"));
+          const eventId = EventId.make(yield* keys.idOf("event"));
           yield* webhooks
             .SendTest(
               { endpointId, workspaceId, eventId, ...(type === undefined ? {} : { type }) },

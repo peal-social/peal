@@ -34,7 +34,7 @@ const setUp = Effect.gen(function* () {
   const com = fakeWordPress(comOrigin, { com: true });
   const http = fakeHttp({ [origin]: site.handler, [comOrigin]: fakeWordPressComAuth(com) });
   const layer = Layer.mergeAll(http.layer, OnePng);
-  const account = yield* wordpressAccount().pipe(Effect.provide(layer));
+  const account = yield* wordpressAccount.pipe(Effect.provide(layer));
   const adapter = yield* wordpressSite({ comApi: comOrigin }).pipe(Effect.provide(layer));
   const signIn = account.signIn;
   if (signIn._tag !== "Secret")

@@ -97,7 +97,7 @@ export const isScopeEligible = (
 
 export const KeymapProviderProps = Schema.Struct({
   bindings: Schema.Array(KeyBindingSpec),
-  timeoutMs: Schema.optional(Schema.Number),
+  timeoutMs: Schema.optional(Schema.Finite),
 });
 
 export type KeymapProviderProps = typeof KeymapProviderProps.Type;
@@ -110,7 +110,7 @@ export type KeymapProviderModel = typeof KeymapProviderModel.Type;
 
 export const KeymapProviderMessage = UiSchema.TaggedEnum({
   MatchedBinding: { id: Schema.String, scope: ShortcutScope, whileModal: Schema.Boolean },
-  MovedPointer: { x: Schema.Number, y: Schema.Number },
+  MovedPointer: { x: Schema.Finite, y: Schema.Finite },
   PressedPointer: {},
 });
 

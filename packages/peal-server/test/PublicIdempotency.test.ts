@@ -138,45 +138,83 @@ const draft = (accountId: string, text: string) => ({
 });
 
 describe("public API Idempotency-Key conflict detection", () => {
-  it("derives commandId from workspace, operation, target and key without hashing the payload", () => {
-    const first = idempotency("ws-1", "posts.edit", "k-1", { text: "first" }, "post-1");
-    const second = idempotency("ws-1", "posts.edit", "k-1", { text: "second" }, "post-1");
-    const otherPost = idempotency("ws-1", "posts.edit", "k-1", { text: "second" }, "post-2");
-    assert.isDefined(first.commandId);
-    assert.strictEqual(first.commandId, second.commandId);
-    assert.notStrictEqual(first.commandId, otherPost.commandId);
-  });
+  it.effect(
+    "derives commandId from workspace, operation, target and key without hashing the payload",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* idempotency("ws-1", "posts.edit", "k-1", { text: "first" }, "post-1");
+        const second = yield* idempotency(
+          "ws-1",
+          "posts.edit",
+          "k-1",
+          { text: "second" },
+          "post-1",
+        );
+        const otherPost = yield* idempotency(
+          "ws-1",
+          "posts.edit",
+          "k-1",
+          { text: "second" },
+          "post-2",
+        );
+        assert.isDefined(first.commandId);
+        assert.strictEqual(first.commandId, second.commandId);
+        assert.notStrictEqual(first.commandId, otherPost.commandId);
+      }),
+  );
 
-  it("produces distinct derived ids when reusing Idempotency-Key across different workflow, campaign, ad set, and template targets", () => {
-    const key = "shared-entity-key-1";
-    const wfTestA = idempotency("ws-1", "workflows.test", key, {}, "wf_a");
-    const wfTestB = idempotency("ws-1", "workflows.test", key, {}, "wf_b");
-    assert.notStrictEqual(wfTestA.idOf("execution"), wfTestB.idOf("execution"));
+  it.effect(
+    "produces distinct derived ids when reusing Idempotency-Key across different workflow, campaign, ad set, and template targets",
+    () =>
+      Effect.gen(function* () {
+        const key = "shared-entity-key-1";
+        const wfTestA = yield* idempotency("ws-1", "workflows.test", key, {}, "wf_a");
+        const wfTestB = yield* idempotency("ws-1", "workflows.test", key, {}, "wf_b");
+        assert.notStrictEqual(yield* wfTestA.idOf("execution"), yield* wfTestB.idOf("execution"));
 
-    const wfTrigA = idempotency("ws-1", "workflows.trigger", key, {}, "wf_a");
-    const wfTrigB = idempotency("ws-1", "workflows.trigger", key, {}, "wf_b");
-    assert.notStrictEqual(wfTrigA.idOf("execution"), wfTrigB.idOf("execution"));
+        const wfTrigA = yield* idempotency("ws-1", "workflows.trigger", key, {}, "wf_a");
+        const wfTrigB = yield* idempotency("ws-1", "workflows.trigger", key, {}, "wf_b");
+        assert.notStrictEqual(yield* wfTrigA.idOf("execution"), yield* wfTrigB.idOf("execution"));
 
-    const wfDupA = idempotency("ws-1", "workflows.duplicate", key, {}, "wf_a");
-    const wfDupB = idempotency("ws-1", "workflows.duplicate", key, {}, "wf_b");
-    assert.notStrictEqual(wfDupA.idOf("workflow"), wfDupB.idOf("workflow"));
-    assert.notStrictEqual(wfDupA.commandId, wfDupB.commandId);
+        const wfDupA = yield* idempotency("ws-1", "workflows.duplicate", key, {}, "wf_a");
+        const wfDupB = yield* idempotency("ws-1", "workflows.duplicate", key, {}, "wf_b");
+        assert.notStrictEqual(yield* wfDupA.idOf("workflow"), yield* wfDupB.idOf("workflow"));
+        assert.notStrictEqual(wfDupA.commandId, wfDupB.commandId);
 
-    const campA = idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_a");
-    const campB = idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_b");
-    assert.notStrictEqual(campA.idOf("campaign-update"), campB.idOf("campaign-update"));
-    assert.notStrictEqual(campA.commandId, campB.commandId);
+        const campA = yield* idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_a");
+        const campB = yield* idempotency("ws-1", "ads.updateCampaign", key, {}, "cmp_b");
+        assert.notStrictEqual(
+          yield* campA.idOf("campaign-update"),
+          yield* campB.idOf("campaign-update"),
+        );
+        assert.notStrictEqual(campA.commandId, campB.commandId);
 
-    const adSetA = idempotency("ws-1", "ads.updateAdSet", key, {}, "as_a");
-    const adSetB = idempotency("ws-1", "ads.updateAdSet", key, {}, "as_b");
-    assert.notStrictEqual(adSetA.idOf("adset-update"), adSetB.idOf("adset-update"));
-    assert.notStrictEqual(adSetA.commandId, adSetB.commandId);
+        const adSetA = yield* idempotency("ws-1", "ads.updateAdSet", key, {}, "as_a");
+        const adSetB = yield* idempotency("ws-1", "ads.updateAdSet", key, {}, "as_b");
+        assert.notStrictEqual(
+          yield* adSetA.idOf("adset-update"),
+          yield* adSetB.idOf("adset-update"),
+        );
+        assert.notStrictEqual(adSetA.commandId, adSetB.commandId);
 
-    const tplA = idempotency("ws-1", "automations.templates.install.0", key, {}, "tpl_a");
-    const tplB = idempotency("ws-1", "automations.templates.install.0", key, {}, "tpl_b");
-    assert.notStrictEqual(tplA.idOf("t0"), tplB.idOf("t0"));
-    assert.notStrictEqual(tplA.commandId, tplB.commandId);
-  });
+        const tplA = yield* idempotency(
+          "ws-1",
+          "automations.templates.install.0",
+          key,
+          {},
+          "tpl_a",
+        );
+        const tplB = yield* idempotency(
+          "ws-1",
+          "automations.templates.install.0",
+          key,
+          {},
+          "tpl_b",
+        );
+        assert.notStrictEqual(yield* tplA.idOf("t0"), yield* tplB.idOf("t0"));
+        assert.notStrictEqual(tplA.commandId, tplB.commandId);
+      }),
+  );
 
   it.effect(
     "keeps the payload guard when the first request fails 5xx while the same one, sent meanwhile, is refused as in flight",

@@ -74,7 +74,7 @@ export class AuditLogsGroup extends HttpApiGroup.make("auditLogs")
         actor: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxActorFilterLength))),
         cursor: Schema.optionalKey(Schema.String),
         limit: Schema.optionalKey(
-          Schema.NumberFromString.pipe(
+          Schema.FiniteFromString.pipe(
             Schema.decodeTo(
               Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxAuditLogPageSize })),
             ),

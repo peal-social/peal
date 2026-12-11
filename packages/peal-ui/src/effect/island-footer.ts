@@ -1,4 +1,5 @@
-import { Effect, Option, Queue, Schema, Stream } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Popover } from "effect/ui/kit";
@@ -50,44 +51,34 @@ const isLocalCrossOrigin = (apiUrl: string): boolean => {
   }
 };
 
-const statusPollStream = (apiUrl: string) =>
-  Stream.callback<SiteFooterMsgType>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        if (isLocalCrossOrigin(apiUrl)) {
-          return () => undefined;
-        }
+/**
+ * Reads the status page once, without cookies. Unreachable, aborted, or not
+ * OK: no message, so the icon stays neutral.
+ */
+const loadStatus = (apiUrl: string) =>
+  Effect.gen(function* () {
+    const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+    const response = yield* client.get(apiUrl);
+    const checks = Schema.decodeUnknownOption(StatusChecksSchema)(yield* response.json);
+    const resolved = Option.getOrUndefined(checks.pipe(Option.flatMapNullishOr(statusOf)));
+    return SiteFooterMsg.StatusLoaded({ status: resolved ?? null });
+  }).pipe(
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, { credentials: "omit" }),
+    Effect.option,
+  );
 
-        const controller = new AbortController();
-
-        const run = async () => {
-          try {
-            const response = await fetch(apiUrl, {
-              credentials: "omit",
-              signal: controller.signal,
-            });
-
-            if (!response.ok) {
-              return;
-            }
-
-            const checks = Schema.decodeUnknownOption(StatusChecksSchema)(await response.json());
-
-            const resolved = Option.getOrUndefined(checks.pipe(Option.flatMapNullishOr(statusOf)));
-
-            Queue.offerUnsafe(queue, SiteFooterMsg.StatusLoaded({ status: resolved ?? null }));
-          } catch {
-            // Unreachable or aborted: keep neutral icon.
-          }
-        };
-
-        void run();
-
-        return () => {
-          controller.abort();
-        };
-      }),
-      (cleanup) => Effect.sync(cleanup),
+const statusPollStream = (apiUrl: string): Stream.Stream<SiteFooterMsgType> =>
+  Stream.unwrap(
+    Effect.suspend(() =>
+      isLocalCrossOrigin(apiUrl) ? Effect.succeedNone : loadStatus(apiUrl),
+    ).pipe(
+      Effect.map(
+        Option.match({
+          onNone: (): Stream.Stream<SiteFooterMsgType> => Stream.empty,
+          onSome: (message) => Stream.make(message),
+        }),
+      ),
     ),
   );
 

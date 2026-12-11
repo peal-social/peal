@@ -254,22 +254,25 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
           const { range, invalid } = resolveRange(now, query.from, query.to);
           if (invalid !== undefined) return yield* invalidRange(invalid);
 
-          const [compared, daysResult, posts] = yield* Effect.all([
-            analytics
-              .Comparison(range, { headers: apiHeaders })
-              .pipe(answer({ InvalidRange: invalidRange })),
-            analytics
-              .Days(range, { headers: apiHeaders })
-              .pipe(answer({ InvalidRange: invalidRange })),
-            allPostsInRange(
-              analytics,
-              apiHeaders,
-              range,
-              query.socialAccountId === undefined
-                ? undefined
-                : SocialAccountId.make(query.socialAccountId),
-            ),
-          ]);
+          const [compared, daysResult, posts] = yield* Effect.all(
+            [
+              analytics
+                .Comparison(range, { headers: apiHeaders })
+                .pipe(answer({ InvalidRange: invalidRange })),
+              analytics
+                .Days(range, { headers: apiHeaders })
+                .pipe(answer({ InvalidRange: invalidRange })),
+              allPostsInRange(
+                analytics,
+                apiHeaders,
+                range,
+                query.socialAccountId === undefined
+                  ? undefined
+                  : SocialAccountId.make(query.socialAccountId),
+              ),
+            ],
+            { concurrency: 1 },
+          );
 
           return buildDashboard({
             range,
@@ -294,19 +297,22 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
           const { range, invalid } = resolveRange(now, query.from, query.to);
           if (invalid !== undefined) return yield* invalidRange(invalid);
 
-          const [daysResult, posts] = yield* Effect.all([
-            analytics
-              .Days(range, { headers: apiHeaders })
-              .pipe(answer({ InvalidRange: invalidRange })),
-            allPostsInRange(
-              analytics,
-              apiHeaders,
-              range,
-              query.socialAccountId === undefined
-                ? undefined
-                : SocialAccountId.make(query.socialAccountId),
-            ),
-          ]);
+          const [daysResult, posts] = yield* Effect.all(
+            [
+              analytics
+                .Days(range, { headers: apiHeaders })
+                .pipe(answer({ InvalidRange: invalidRange })),
+              allPostsInRange(
+                analytics,
+                apiHeaders,
+                range,
+                query.socialAccountId === undefined
+                  ? undefined
+                  : SocialAccountId.make(query.socialAccountId),
+              ),
+            ],
+            { concurrency: 1 },
+          );
 
           const scopedDays = daysResult.days.filter(
             (row) =>

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -57,6 +56,7 @@ import { ManagedAds } from "../Ads/ManagedAds.ts";
 import type { ManagedCreative, ManagedImage, ManagedVideo } from "../Ads/ManagementTypes.ts";
 import { Reaching } from "../Ads/NetworkLive.ts";
 import { type StagedChangeRow, StagedChanges } from "../Ads/StagedChanges.ts";
+import { randomUuid } from "../RandomIds.ts";
 import {
   canPauseOrDeleteAds,
   canReadAds,
@@ -978,7 +978,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
             yield* connectedAccount(adAccountId, request.headers);
             const now = yield* DateTime.now;
             const row: StagedChangeRow = {
-              id: `chg_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+              id: `chg_${(yield* randomUuid).replaceAll("-", "").slice(0, 16)}`,
               workspaceId,
               adAccountId,
               kind: payload.kind,
@@ -1088,7 +1088,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
             }
             const now = yield* DateTime.now;
             const cloned: StagedChangeRow = {
-              id: `chg_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
+              id: `chg_${(yield* randomUuid).replaceAll("-", "").slice(0, 16)}`,
               workspaceId,
               adAccountId: existing.adAccountId,
               kind: existing.kind,
@@ -1140,7 +1140,7 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
             const networkAccountId = networkAccountOf(adAccountId);
             const now = yield* DateTime.now;
 
-            const keys = idempotency(
+            const keys = yield* idempotency(
               workspaceId,
               "ads.confirmStagedChange",
               headers["idempotency-key"],
@@ -1158,43 +1158,45 @@ export const AdsCreativesGroupLive = HttpApiBuilder.group(PublicApi, "adsCreativ
               readonly beneficiary: string | null;
               readonly payer: string | null;
             }) => {
-              const commitmentId = BoostId.make(keys.idOf(`staged-${change.id}`));
-              return ads
-                .ReserveSpend(
-                  {
-                    commitmentId,
-                    adAccountId,
-                    budget: input.budget,
-                    currency: input.currency,
-                    startsAt: input.startsAt,
-                    endsAt: input.endsAt,
-                    targeting: input.targeting,
-                    specialAdCategory: input.specialAdCategory,
-                    beneficiary: input.beneficiary,
-                    payer: input.payer,
-                  },
-                  {
-                    headers: atSurface("api", request.headers),
-                    consistency: "strong",
-                    ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-                  },
-                )
-                .pipe(
-                  answer({
-                    AdAccountNotFound,
-                    SpendingUnavailable,
-                    AccountUnusable,
-                    CurrencyMismatch,
-                    InvalidBoost: (rejection: { readonly violations: ReadonlyArray<string> }) =>
-                      InvalidBoost.make({ violations: [...rejection.violations] }),
-                    SpendingOff,
-                    HeldElsewhere,
-                    CeilingExceeded: ceilingExceeded,
-                    BoostExists: IdempotencyKeyReused,
-                    LimitReached: managedAdsLimit,
-                  }),
-                  Effect.as(commitmentId),
-                );
+              return Effect.flatMap(keys.idOf(`staged-${change.id}`), (id) => {
+                const commitmentId = BoostId.make(id);
+                return ads
+                  .ReserveSpend(
+                    {
+                      commitmentId,
+                      adAccountId,
+                      budget: input.budget,
+                      currency: input.currency,
+                      startsAt: input.startsAt,
+                      endsAt: input.endsAt,
+                      targeting: input.targeting,
+                      specialAdCategory: input.specialAdCategory,
+                      beneficiary: input.beneficiary,
+                      payer: input.payer,
+                    },
+                    {
+                      headers: atSurface("api", request.headers),
+                      consistency: "strong",
+                      ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+                    },
+                  )
+                  .pipe(
+                    answer({
+                      AdAccountNotFound,
+                      SpendingUnavailable,
+                      AccountUnusable,
+                      CurrencyMismatch,
+                      InvalidBoost: (rejection: { readonly violations: ReadonlyArray<string> }) =>
+                        InvalidBoost.make({ violations: [...rejection.violations] }),
+                      SpendingOff,
+                      HeldElsewhere,
+                      CeilingExceeded: ceilingExceeded,
+                      BoostExists: IdempotencyKeyReused,
+                      LimitReached: managedAdsLimit,
+                    }),
+                    Effect.as(commitmentId),
+                  );
+              });
             };
 
             const settleToConfirmed = (objectId: string, expected: string) => () =>

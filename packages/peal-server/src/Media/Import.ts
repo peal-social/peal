@@ -1,5 +1,5 @@
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import {
   type ContentType,
   contentTypeOf,
@@ -16,10 +16,13 @@ import { PublicHttp } from "../Outbound/PublicHttp.ts";
 export const maxImportBytes = maxByteSize.document;
 
 /** Why a file could not be fetched from its address; nothing was stored. */
-export class ImportRefused extends Data.TaggedError("ImportRefused")<{
-  readonly reason: "refused" | "unreachable" | "tooLarge" | "unsupportedType";
-  readonly contentType?: string;
-}> {}
+export class ImportRefused extends Schema.TaggedError<
+  ImportRefused,
+  { readonly brand: unique symbol }
+>()("ImportRefused", {
+  reason: Schema.Literals(["refused", "unreachable", "tooLarge", "unsupportedType"]),
+  contentType: Schema.optionalKey(Schema.String),
+}) {}
 
 /** What an address answered: its bytes and the type it named. */
 export interface Fetched {

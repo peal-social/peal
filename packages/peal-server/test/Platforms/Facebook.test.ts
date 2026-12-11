@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { facebookAdapter } from "../../src/Platforms/Facebook/FacebookAdapter.ts";
 import { fakeHttp } from "./fakeServers.ts";
@@ -21,7 +20,7 @@ const setUp = (options: Parameters<typeof fakeFacebook>[0] = {}) =>
     const graph = fakeFacebook(options);
     const http = fakeHttp(graph.handlers);
     const adapter = yield* facebookAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(
-      Effect.provide(Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes)),
+      Effect.provide([http.layer, MetaFiles, MemoryCallNotes]),
     );
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Facebook signs in on a page");

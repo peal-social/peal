@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,16 +65,16 @@ export const MemoryClusterHealth = Layer.succeed(
 
 const Runners = Schema.Struct({
   rows: Schema.Tuple([
-    Schema.Struct({ healthy: Schema.NumberFromString, registered: Schema.NumberFromString }),
+    Schema.Struct({ healthy: Schema.FiniteFromString, registered: Schema.FiniteFromString }),
   ]),
 });
 const Work = Schema.Struct({
   rows: Schema.Array(
     Schema.Struct({
       entity_type: Schema.String,
-      waiting: Schema.NumberFromString,
-      late: Schema.NumberFromString,
-      oldest_due: Schema.NullOr(Schema.NumberFromString),
+      waiting: Schema.FiniteFromString,
+      late: Schema.FiniteFromString,
+      oldest_due: Schema.NullOr(Schema.FiniteFromString),
     }),
   ),
 });
@@ -131,7 +132,7 @@ export const PostgresClusterHealth = <E, R>(url: Effect.Effect<Redacted.Redacted
                   oldestDueAt:
                     row.oldest_due === null || row.oldest_due === 0
                       ? null
-                      : new Date(row.oldest_due).toISOString(),
+                      : DateTime.formatIso(DateTime.makeUnsafe(row.oldest_due)),
                 })),
             }),
           };

@@ -36,7 +36,7 @@ import { CallNotes } from "../CallNotes.ts";
 import { MediaFiles } from "../MediaFiles.ts";
 import { facebookLogin, type Page, pictureOf } from "../Meta/FacebookLogin.ts";
 import {
-  appSecretProof,
+  addProof,
   type As,
   callRefusal,
   commitFailed,
@@ -268,8 +268,10 @@ export const facebookAdapter = (settings: FacebookSettings) =>
         Duration.minutes(2),
       ).pipe(
         Effect.flatMap(decoded(Photo)),
-        Effect.map(({ id }) => idText(id)),
-        Effect.mapError((failed) => callRefusal(failed, "media")),
+        Effect.mapBoth({
+          onFailure: (failed) => callRefusal(failed, "media"),
+          onSuccess: ({ id }) => idText(id),
+        }),
       );
 
     /** The request that makes a post visible, noted first: lost, it may be live. */
@@ -363,11 +365,15 @@ export const facebookAdapter = (settings: FacebookSettings) =>
     const videoStatus = (secret: Secret, videoId: string) => {
       const url = versioned(hosts.facebookGraph, graphVersion, `/${encodeURIComponent(videoId)}`);
       url.searchParams.set("fields", "status");
-      url.searchParams.set("appsecret_proof", appSecretProof(secret.accessToken, app.appSecret));
-      return exchange(
-        { url, method: "GET", headers: { authorization: `Bearer ${secret.accessToken}` } },
-        VideoStatus,
-      ).pipe(Effect.provideService(PlatformHttp, http));
+      return addProof(url, secret.accessToken, app).pipe(
+        Effect.andThen(
+          exchange(
+            { url, method: "GET", headers: { authorization: `Bearer ${secret.accessToken}` } },
+            VideoStatus,
+          ),
+        ),
+        Effect.provideService(PlatformHttp, http),
+      );
     };
 
     /** Uploads a reel's or a video story's file: Meta's upload host fetches it from its signed address. */

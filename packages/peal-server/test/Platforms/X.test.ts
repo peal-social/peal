@@ -200,7 +200,7 @@ describe("X", () => {
         const call = yield* callOf(reached.secret, "key-unsent", { media: [] });
         const bare = fakeHttp({});
         const unreached = yield* xAdapter(settings).pipe(
-          Effect.provide(Layer.mergeAll(bare.layer, manyFiles().layer, MemoryCallNotes)),
+          Effect.provide([bare.layer, manyFiles().layer, MemoryCallNotes]),
         );
         const refused = yield* unreached.publish(call).pipe(Effect.flip);
         assert.strictEqual(refused._tag, "Unavailable");
