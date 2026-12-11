@@ -263,21 +263,22 @@ const TagCardRow = Html.component({
                 type: "text",
                 value: model.editName,
               }),
-              uiSelect(h, {
-                ariaLabel: tr.t("Tags.colour"),
-                className: "w-32",
-                items: colourOptions,
-                key: `tag-edit-colour-${h.props.tagId}`,
-                onChange: (value) =>
-                  TagRowMsg.ChangedColour({
-                    colour: Option.getOrElse(decodeColour(value), () => model.editColour),
-                  }),
-                onClose: () => TagRowMsg.ClosedColour(),
-                onOpen: () => TagRowMsg.OpenedColour(),
-                open: model.colourOpen,
-                size: "sm",
-                value: model.editColour,
-              }),
+              h.div.class("w-32 shrink-0").children(
+                uiSelect(h, {
+                  ariaLabel: tr.t("Tags.colour"),
+                  items: colourOptions,
+                  key: `tag-edit-colour-${h.props.tagId}`,
+                  onChange: (value) =>
+                    TagRowMsg.ChangedColour({
+                      colour: Option.getOrElse(decodeColour(value), () => model.editColour),
+                    }),
+                  onClose: () => TagRowMsg.ClosedColour(),
+                  onOpen: () => TagRowMsg.OpenedColour(),
+                  open: model.colourOpen,
+                  size: "sm",
+                  value: model.editColour,
+                }),
+              ),
               uiButton(h, {
                 disabled:
                   model.submitting ||

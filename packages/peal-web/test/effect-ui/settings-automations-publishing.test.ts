@@ -18,6 +18,7 @@ import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { maxChannelLabelLength } from "#channels/channel-label.ts";
+import { createTranslator } from "#i18n/translator.ts";
 import { ChannelsPage } from "#pages/channels.ts";
 import { TagsSettingsPage } from "#pages/settings.ts";
 import { FollowUpsSettingsPage, QueuesSettingsPage } from "#pages/settings/automations.ts";
@@ -208,6 +209,59 @@ describe("SignaturesSettingsPage via signatureDetailsOf and savedItemErrorOf", (
           .expect(HtmlLocator.role("alert"))
           .toHaveText(/50 signatures/u);
       }),
+  );
+
+  it.effect("closing one signature select does not clobber another open select", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(SignaturesSettingsPage, {
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      scene
+        .loaded("shelf", { cursor: 1, state: Option.some(emptyShelf) } as never)
+        .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
+
+      const tr = createTranslator("en");
+      const scopeTrigger = HtmlLocator.role("combobox", { name: tr.t("Signatures.scope") });
+      const platformTrigger = HtmlLocator.role("combobox", { name: tr.t("Signatures.platform") });
+
+      scene
+        .childEmit(
+          Select,
+          "signature-create-scope",
+          SelectEvents.Picked({ reason: "item-press", value: "platform" }),
+        )
+        .childEmit(
+          Select,
+          "signature-create-scope",
+          SelectEvents.RequestedOpen({ reason: "trigger-press" }),
+        )
+        .expect(scopeTrigger)
+        .toHaveAttribute("aria-expanded", "true")
+        .childEmit(
+          Select,
+          "signature-create-platform",
+          SelectEvents.RequestedOpen({ reason: "trigger-press" }),
+        )
+        .expect(platformTrigger)
+        .toHaveAttribute("aria-expanded", "true")
+        // Stale close from the previously open Scope select must not close Platform.
+        .childEmit(
+          Select,
+          "signature-create-scope",
+          SelectEvents.RequestedClose({ reason: "outside-press" }),
+        )
+        .expect(platformTrigger)
+        .toHaveAttribute("aria-expanded", "true")
+        .childEmit(
+          Select,
+          "signature-create-platform",
+          SelectEvents.RequestedClose({ reason: "outside-press" }),
+        )
+        .expect(platformTrigger)
+        .toHaveAttribute("aria-expanded", "false");
+    }),
   );
 });
 

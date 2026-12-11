@@ -360,12 +360,13 @@ export const PlatformsPage = Html.component({
                                 .class("hidden columns-wide:inline-flex")
                                 .children(uiBadge(h, tr.t("Platforms.analytics"), "outline")),
                             uiLinkButton(h, {
+                              ariaLabel: tr.t("ChannelsPage.catalogue.connect", {
+                                platform: platformLabel,
+                              }),
                               href: href(`/channels/new/${row.platform}`),
                               size: "2xs",
                               variant: "outline",
-                            }).children(
-                              tr.t("ChannelsPage.catalogue.connect", { platform: platformLabel }),
-                            ),
+                            }).children(tr.t("Platforms.connect")),
                           ],
                         }),
                       );

@@ -1616,7 +1616,7 @@ const uiSelect = <Msg>(
           select
             .trigger(trigger)
             .children(
-              select.value(h.span.class("truncate")).children(options.placeholder ?? ""),
+              select.value(h.span.class("truncate")),
               select
                 .icon(h.span.class(selectChevronClass))
                 .children(icon(h, ChevronDown, "size-2.5")),

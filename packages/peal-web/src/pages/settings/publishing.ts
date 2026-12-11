@@ -234,7 +234,7 @@ const SignatureRowMsg = UiSchema.TaggedEnum({
     scope: ScopeKindSchema,
     text: Schema.String,
   },
-  ClosedSelect: {},
+  ClosedSelect: { field: SignatureSelectFieldSchema },
   Done: { toastKey: Schema.Literals(["Signatures.saved", "Signatures.deleted"]) },
   Failed: { error: SignatureRowError },
   OpenedSelect: { field: SignatureSelectFieldSchema },
@@ -380,7 +380,8 @@ const SignatureCardRow = Html.component({
         failure: null,
         openSelect: null,
       }),
-    ClosedSelect: ($) => $.evolve({ openSelect: null }),
+    ClosedSelect: ($, { field }) =>
+      $.model.openSelect === field ? $.evolve({ openSelect: null }) : $.model,
     Done: ($, { toastKey }) => {
       const tr = createTranslator($.props.locale);
 
@@ -475,20 +476,14 @@ const SignatureCardRow = Html.component({
               label: tr.t("Signatures.scopeOption", { scope }),
               value: scope,
             }));
-            const platformOptions = [
-              { label: tr.t("Signatures.choosePlatform"), value: "" },
-              ...PlatformName.literals.map((platform) => ({
-                label: tr.t("ChannelsPage.platform", { platform }),
-                value: platform,
-              })),
-            ];
-            const channelOptions = [
-              { label: tr.t("Signatures.chooseChannel"), value: "" },
-              ...channels.map((channel) => ({
-                label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
-                value: channel.id,
-              })),
-            ];
+            const platformOptions = PlatformName.literals.map((platform) => ({
+              label: tr.t("ChannelsPage.platform", { platform }),
+              value: platform,
+            }));
+            const channelOptions = channels.map((channel) => ({
+              label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
+              value: channel.id,
+            }));
 
             return h.div.class("flex min-h-15 flex-col gap-2 px-4 py-3 text-ui").children(
               model.failure !== null &&
@@ -540,7 +535,7 @@ const SignatureCardRow = Html.component({
                                 () => model.editScope,
                               ),
                             }),
-                          onClose: () => SignatureRowMsg.ClosedSelect(),
+                          onClose: () => SignatureRowMsg.ClosedSelect({ field: "scope" }),
                           onOpen: () => SignatureRowMsg.OpenedSelect({ field: "scope" }),
                           open: model.openSelect === "scope",
                           size: "sm",
@@ -552,7 +547,7 @@ const SignatureCardRow = Html.component({
                             items: platformOptions,
                             key: `signature-edit-platform-${h.props.signatureId}`,
                             onChange: (value) => SignatureRowMsg.ChangedPlatform({ value }),
-                            onClose: () => SignatureRowMsg.ClosedSelect(),
+                            onClose: () => SignatureRowMsg.ClosedSelect({ field: "platform" }),
                             onOpen: () => SignatureRowMsg.OpenedSelect({ field: "platform" }),
                             open: model.openSelect === "platform",
                             placeholder: tr.t("Signatures.choosePlatform"),
@@ -569,7 +564,7 @@ const SignatureCardRow = Html.component({
                                 items: channelOptions,
                                 key: `signature-edit-channel-${h.props.signatureId}`,
                                 onChange: (value) => SignatureRowMsg.ChangedChannelId({ value }),
-                                onClose: () => SignatureRowMsg.ClosedSelect(),
+                                onClose: () => SignatureRowMsg.ClosedSelect({ field: "channel" }),
                                 onOpen: () => SignatureRowMsg.OpenedSelect({ field: "channel" }),
                                 open: model.openSelect === "channel",
                                 placeholder: tr.t("Signatures.chooseChannel"),
@@ -668,7 +663,7 @@ const SignaturesMsg = UiSchema.TaggedEnum({
   ChangedText: { value: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
-  ClosedSelect: {},
+  ClosedSelect: { field: SignatureSelectFieldSchema },
   Failed: { error: PublishingUI.CreateSignature.error },
   OpenedSelect: { field: SignatureSelectFieldSchema },
   Submitted: {},
@@ -788,7 +783,8 @@ export const SignaturesSettingsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    ClosedSelect: ($) => $.evolve({ openSelect: null }),
+    ClosedSelect: ($, { field }) =>
+      $.model.openSelect === field ? $.evolve({ openSelect: null }) : $.model,
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
     OpenedSelect: ($, { field }) => $.evolve({ openSelect: field }),
     Submitted: ($) => {
@@ -837,20 +833,14 @@ export const SignaturesSettingsPage = Html.component({
       label: tr.t("Signatures.scopeOption", { scope }),
       value: scope,
     }));
-    const platformOptions = [
-      { label: tr.t("Signatures.choosePlatform"), value: "" },
-      ...PlatformName.literals.map((platform) => ({
-        label: tr.t("ChannelsPage.platform", { platform }),
-        value: platform,
-      })),
-    ];
-    const channelOptions = [
-      { label: tr.t("Signatures.chooseChannel"), value: "" },
-      ...channels.map((channel) => ({
-        label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
-        value: channel.id,
-      })),
-    ];
+    const platformOptions = PlatformName.literals.map((platform) => ({
+      label: tr.t("ChannelsPage.platform", { platform }),
+      value: platform,
+    }));
+    const channelOptions = channels.map((channel) => ({
+      label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
+      value: channel.id,
+    }));
 
     return uiSettingsPage(
       h,
@@ -927,7 +917,7 @@ export const SignaturesSettingsPage = Html.component({
                         SignaturesMsg.ChangedScope({
                           scope: Option.getOrElse(decodeScopeKind(value), () => model.scope),
                         }),
-                      onClose: () => SignaturesMsg.ClosedSelect(),
+                      onClose: () => SignaturesMsg.ClosedSelect({ field: "scope" }),
                       onOpen: () => SignaturesMsg.OpenedSelect({ field: "scope" }),
                       open: model.openSelect === "scope",
                       size: "sm",
@@ -946,7 +936,7 @@ export const SignaturesSettingsPage = Html.component({
                         items: platformOptions,
                         key: "signature-create-platform",
                         onChange: (value) => SignaturesMsg.ChangedPlatform({ value }),
-                        onClose: () => SignaturesMsg.ClosedSelect(),
+                        onClose: () => SignaturesMsg.ClosedSelect({ field: "platform" }),
                         onOpen: () => SignaturesMsg.OpenedSelect({ field: "platform" }),
                         open: model.openSelect === "platform",
                         placeholder: tr.t("Signatures.choosePlatform"),
@@ -970,7 +960,7 @@ export const SignaturesSettingsPage = Html.component({
                             items: channelOptions,
                             key: "signature-create-channel",
                             onChange: (value) => SignaturesMsg.ChangedChannelId({ value }),
-                            onClose: () => SignaturesMsg.ClosedSelect(),
+                            onClose: () => SignaturesMsg.ClosedSelect({ field: "channel" }),
                             onOpen: () => SignaturesMsg.OpenedSelect({ field: "channel" }),
                             open: model.openSelect === "channel",
                             placeholder: tr.t("Signatures.chooseChannel"),

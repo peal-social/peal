@@ -2055,6 +2055,7 @@ export const PostsPage = Html.component({
           AsyncResult.isFailure(h.queries.posts)
             ? null
             : h.div
+                .attr("aria-busy", "true")
                 .class("flex flex-col gap-2 p-4")
                 .children(
                   uiSkeleton(h, "h-10 w-full"),

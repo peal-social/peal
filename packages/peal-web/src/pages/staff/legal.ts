@@ -163,6 +163,7 @@ export const StaffLegalPage = Html.component({
         authority: "",
         failure: null,
         identifier: "",
+        kindOpen: false,
         legalBasis: "",
         pendingRequestId: null,
         reference: "",

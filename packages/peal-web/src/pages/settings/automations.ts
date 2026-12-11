@@ -461,21 +461,22 @@ const QueueCardRow = Html.component({
                       ),
                       h.div.class("flex flex-col gap-2").children(
                         h.div.class("flex flex-wrap items-center gap-2").children(
-                          uiSelect(h, {
-                            ariaLabel: tr.t("Queues.slotDay"),
-                            className: "w-36",
-                            items: weekdayOptions,
-                            key: `queue-row-day-${h.props.queueId}`,
-                            onChange: (value) =>
-                              QueueRowMsg.ChangedNewDay({
-                                day: Option.getOrElse(decodeWeekday(value), () => model.newDay),
-                              }),
-                            onClose: () => QueueRowMsg.ClosedNewDay(),
-                            onOpen: () => QueueRowMsg.OpenedNewDay(),
-                            open: model.newDayOpen,
-                            size: "sm",
-                            value: model.newDay,
-                          }),
+                          h.div.class("w-36 shrink-0").children(
+                            uiSelect(h, {
+                              ariaLabel: tr.t("Queues.slotDay"),
+                              items: weekdayOptions,
+                              key: `queue-row-day-${h.props.queueId}`,
+                              onChange: (value) =>
+                                QueueRowMsg.ChangedNewDay({
+                                  day: Option.getOrElse(decodeWeekday(value), () => model.newDay),
+                                }),
+                              onClose: () => QueueRowMsg.ClosedNewDay(),
+                              onOpen: () => QueueRowMsg.OpenedNewDay(),
+                              open: model.newDayOpen,
+                              size: "sm",
+                              value: model.newDay,
+                            }),
+                          ),
                           uiInput(h, {
                             ariaLabel: tr.t("Queues.slotTime"),
                             className: "w-28",
@@ -883,6 +884,7 @@ export const QueuesSettingsPage = Html.component({
         failure: null,
         isDefault: false,
         name: "",
+        newDayOpen: false,
         pendingId: null,
         slots: [],
         submitting: false,
@@ -980,21 +982,22 @@ export const QueuesSettingsPage = Html.component({
                     }),
                   ),
                   h.div.class("flex flex-wrap items-center gap-2").children(
-                    uiSelect(h, {
-                      ariaLabel: tr.t("Queues.slotDay"),
-                      className: "w-36",
-                      items: weekdayOptions,
-                      key: "queue-create-day",
-                      onChange: (value) =>
-                        QueuesPageMsg.ChangedNewDay({
-                          day: Option.getOrElse(decodeWeekday(value), () => model.newDay),
-                        }),
-                      onClose: () => QueuesPageMsg.ClosedNewDay(),
-                      onOpen: () => QueuesPageMsg.OpenedNewDay(),
-                      open: model.newDayOpen,
-                      size: "sm",
-                      value: model.newDay,
-                    }),
+                    h.div.class("w-36 shrink-0").children(
+                      uiSelect(h, {
+                        ariaLabel: tr.t("Queues.slotDay"),
+                        items: weekdayOptions,
+                        key: "queue-create-day",
+                        onChange: (value) =>
+                          QueuesPageMsg.ChangedNewDay({
+                            day: Option.getOrElse(decodeWeekday(value), () => model.newDay),
+                          }),
+                        onClose: () => QueuesPageMsg.ClosedNewDay(),
+                        onOpen: () => QueuesPageMsg.OpenedNewDay(),
+                        open: model.newDayOpen,
+                        size: "sm",
+                        value: model.newDay,
+                      }),
+                    ),
                     uiInput(h, {
                       ariaLabel: tr.t("Queues.slotTime"),
                       className: "w-28",
@@ -1737,6 +1740,7 @@ export const FollowUpsSettingsPage = Html.component({
 
       return $.evolve({
         channelId: "",
+        channelOpen: false,
         comment: freshFollowUp.comment,
         failure: null,
         likes: freshFollowUp.likes,
@@ -1772,13 +1776,10 @@ export const FollowUpsSettingsPage = Html.component({
       offered !== "none" &&
       Option.isOption(request) &&
       Option.isSome(request);
-    const channelOptions = [
-      { label: tr.t("Signatures.chooseChannel"), value: "" },
-      ...supportedChannels.map((channel) => ({
-        label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
-        value: channel.id,
-      })),
-    ];
+    const channelOptions = supportedChannels.map((channel) => ({
+      label: `${channelTitle(channel)} (${tr.t("ChannelsPage.platform", { platform: channel.platform })})`,
+      value: channel.id,
+    }));
 
     return uiSettingsPage(
       h,
@@ -1812,6 +1813,7 @@ export const FollowUpsSettingsPage = Html.component({
                       .children(tr.t("Signatures.channel")),
                     uiSelect(h, {
                       ariaLabel: tr.t("Signatures.channel"),
+                      disabled: supportedChannels.length === 0,
                       id: "follow-up-channel",
                       items: channelOptions,
                       key: "follow-up-channel",

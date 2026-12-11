@@ -457,6 +457,54 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const PlaceholderSelectDemo = Html.component({
+    message: SelectMsg,
+    model: Schema.Struct({ open: Schema.Boolean, value: Schema.String }),
+    name: "PlaceholderSelectDemo",
+    props: Schema.Struct({ initialValue: Schema.String }),
+  }).make({
+    init: ($) => ({ open: false, value: $.props.initialValue }),
+    update: {
+      Change: ($, { value }) => $.evolve({ open: false, value }),
+      Close: ($) => $.evolve({ open: false }),
+      Open: ($) => $.evolve({ open: true }),
+    },
+    view: (h, model) =>
+      uiSelect(h, {
+        ariaLabel: "Platform",
+        items: [
+          { label: "Bluesky", value: "bluesky" },
+          { label: "Mastodon", value: "mastodon" },
+        ],
+        key: "placeholder-select",
+        onChange: (value) => SelectMsg.Change({ value }),
+        onClose: () => SelectMsg.Close(),
+        onOpen: () => SelectMsg.Open(),
+        open: model.open,
+        placeholder: "Choose a platform",
+        value: model.value,
+      }),
+  });
+
+  it.effect(
+    "uiSelect renders placeholder when value is empty and selected option label when value is set",
+    () =>
+      Effect.gen(function* () {
+        const empty = yield* HtmlPlay.make(PlaceholderSelectDemo, { initialValue: "" });
+        const emptyTrigger = HtmlLocator.role("combobox", { name: "Platform" });
+
+        yield* empty.expect(emptyTrigger).toHaveText("Choose a platform");
+        yield* empty.click(emptyTrigger);
+        yield* empty.click(HtmlLocator.role("option", { name: "Bluesky" }));
+        yield* empty.expect(emptyTrigger).toHaveText("Bluesky");
+
+        const filled = yield* HtmlPlay.make(PlaceholderSelectDemo, { initialValue: "bluesky" });
+        const filledTrigger = HtmlLocator.role("combobox", { name: "Platform" });
+
+        yield* filled.expect(filledTrigger).toHaveText("Bluesky");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const ComboMsg = UiSchema.TaggedEnum({
     Change: { value: Schema.NullOr(Schema.String) },
     Close: {},

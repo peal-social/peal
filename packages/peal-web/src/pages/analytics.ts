@@ -404,6 +404,7 @@ const BestTimesWidgetBody = Html.component({
               workspaceId: h.props.workspaceId,
             })
           : h.div
+              .attr("aria-busy", "true")
               .class("flex flex-col gap-2")
               .children(uiSkeleton(h, "h-8 w-full"), uiSkeleton(h, "h-28 w-full")),
       onSome: (raw) => {
@@ -966,6 +967,7 @@ const DashboardWidgetBody = Html.component({
               workspaceId: h.props.workspaceId,
             })
           : h.div
+              .attr("aria-busy", "true")
               .class("flex flex-col gap-2")
               .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-24 w-full")),
       onSome: (compared) => {
@@ -1666,6 +1668,7 @@ export const AnalyticsPage = Html.component({
           Option.match(todayDate, {
             onNone: () =>
               h.div
+                .attr("aria-busy", "true")
                 .class("grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4")
                 .children(
                   uiSkeleton(h, "h-36 w-full"),

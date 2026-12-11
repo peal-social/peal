@@ -1265,4 +1265,71 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "MembersSettingsPage scoped ClosedMemberRole does not clobber another member's open select",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const memberA = UserId.make("user_member_a");
+        const memberB = UserId.make("user_member_b");
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          AccessUI.Members.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  invitations: {},
+                  members: {
+                    [userId]: "owner" as const,
+                    [memberA]: "editor" as const,
+                    [memberB]: "viewer" as const,
+                  },
+                  name: "Studio",
+                  slug: Slug.make("studio"),
+                  twoStepRequired: false,
+                }),
+              }),
+            ),
+          ),
+          AccessUI.PendingInvitations.toLayer(
+            Effect.succeed(() => Effect.succeed({ invitations: [] })),
+          ),
+          AccessUI.ChangeRole.toLayer(Effect.succeed(() => Effect.die("not invoked"))),
+          AccessUI.Invite.toLayer(Effect.succeed(() => Effect.die("not invoked"))),
+          AccessUI.CancelInvitation.toLayer(Effect.succeed(() => Effect.die("not invoked"))),
+          AccessUI.RemoveMember.toLayer(Effect.succeed(() => Effect.die("not invoked"))),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(MembersSettingsPage, {
+            currentUserId: userId,
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          const triggerA = HtmlLocator.role("combobox", {
+            name: tr.t("WorkspaceSettings.members.roleOf", { name: memberA }),
+          });
+          const triggerB = HtmlLocator.role("combobox", {
+            name: tr.t("WorkspaceSettings.members.roleOf", { name: memberB }),
+          });
+
+          yield* play.click(triggerA);
+          yield* play.expect(triggerA).toHaveAttribute("aria-expanded", "true");
+          yield* play.click(triggerB);
+          yield* play.expect(triggerB).toHaveAttribute("aria-expanded", "true");
+
+          // Stale close from Member A's select must not close Member B's open select.
+          play.root.send({ _tag: "ClosedMemberRole", userId: memberA });
+          yield* play.expect(triggerB).toHaveAttribute("aria-expanded", "true");
+
+          play.root.send({ _tag: "ClosedMemberRole", userId: memberB });
+          yield* play.expect(triggerB).toHaveAttribute("aria-expanded", "false");
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
 });

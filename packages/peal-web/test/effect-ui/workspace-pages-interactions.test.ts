@@ -321,6 +321,12 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           .expect(HtmlLocator.role("list", { name: tr.t("WorkspaceShell.pages.platforms") }))
           .toExist();
         yield* play.expect(Locator.attr("data-slot", "data-row")).toExist();
+        yield* play.expect(Locator.attr("aria-busy", "true")).toHaveCount(0);
+
+        const connectMastodon = HtmlLocator.role("link", {
+          name: tr.t("ChannelsPage.catalogue.connect", { platform: "Mastodon" }),
+        });
+        yield* play.expect(connectMastodon).toHaveText(tr.t("Platforms.connect"));
 
         const search = HtmlLocator.placeholder(tr.t("Platforms.searchPlaceholder"));
         yield* play.type(search, "mastodon");
