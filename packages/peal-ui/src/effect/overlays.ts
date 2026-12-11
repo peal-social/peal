@@ -435,6 +435,10 @@ const overlayCollisionPadding = 8;
 
 const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
 
+/** A tooltip's popup (DESIGN.md, Tooltips). */
+const tooltipPopupClass =
+  "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal whitespace-nowrap";
+
 /** A popover, menu, select or combobox list: radius 12, 1px hairline, opaque, overlay shadow. */
 const overlaySurfaceClass =
   "rounded-overlay border border-hairline bg-popover text-popover-foreground shadow-overlay outline-none";
@@ -523,6 +527,133 @@ const uiPopover = <Msg>(
             ) ?? null,
         );
     },
+  });
+
+/**
+ * A view bar's popover behind an icon (DESIGN.md, Header & view bars): a
+ * `28×28` pill, transparent until the pointer is on it or its popover is
+ * open, its `14px` icon in `--ink-tertiary`, named by `label` for assistive
+ * tech and in a tooltip. `marked` adds a `6px` `--brand` dot at its top end
+ * corner, for a filter or a display that differs from the default; the dot
+ * is out of the flow, so it never changes the bar's size. The tooltip hides
+ * while the popover is open. Both open states are the caller's;
+ * `IconPopover` (overlays/icon-popover.ts) keeps the tooltip's itself.
+ */
+const uiIconPopover = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly key: string;
+    readonly open: boolean;
+    readonly label: string;
+    readonly icon: View.Input<Msg>;
+    readonly marked?: boolean;
+    readonly align?: "center" | "end" | "start";
+    readonly content: View.Input<Msg>;
+    readonly className?: string;
+    readonly onOpen: () => Msg;
+    readonly onClose: () => Msg;
+    readonly tooltipOpen: boolean;
+    readonly onTooltipOpen: () => Msg;
+    readonly onTooltipClose: () => Msg;
+  },
+) =>
+  // The tooltip holds the popover, so the popover's trigger is drawn in the
+  // popover's own view, where its open state and anchor are its own; the
+  // tooltip only adds its events and its id to that trigger.
+  Tooltip(h, {
+    key: `${options.key}-tooltip`,
+    onEmit: {
+      RequestedClose: () => options.onTooltipClose(),
+      RequestedOpen: () => options.onTooltipOpen(),
+    },
+    props: {
+      collisionPadding: overlayCollisionPadding,
+      delay: motionMs.tooltipDelay,
+      disabled: options.open,
+      open: options.tooltipOpen && !options.open,
+      side: "bottom",
+      sideOffset: overlayPlacementPx.tooltipOffset,
+    },
+    view: (tooltip) =>
+      h.span.class("inline-flex").children(
+        Popover(h, {
+          key: options.key,
+          onEmit: (event) => {
+            let result: Msg | undefined;
+
+            if (event._tag === "RequestedOpen") {
+              result = options.onOpen();
+            } else if (event._tag === "RequestedClose") {
+              result = options.onClose();
+            }
+
+            return result;
+          },
+          props: {
+            align: options.align ?? "start",
+            collisionPadding: overlayCollisionPadding,
+            open: options.open,
+            side: "bottom",
+            sideOffset: overlayPlacementPx.popoverOffset,
+          },
+          view: (popover) =>
+            h.span.class("inline-flex").children(
+              popover
+                .trigger({
+                  element: tooltip.trigger(
+                    h.button
+                      .attrs({
+                        "aria-label": options.label,
+                        "data-slot": "icon-popover-trigger",
+                        type: "button",
+                      })
+                      .class(buttonClasses("ghost", "icon-sm", "relative")),
+                  ),
+                })
+                .children(
+                  options.icon,
+                  options.marked === true &&
+                    h.span
+                      .attrs({ "aria-hidden": "true", "data-slot": "icon-popover-mark" })
+                      .class("absolute top-1 right-1 size-1.5 rounded-full bg-brand"),
+                ),
+              popover
+                .portal(h.div)
+                ?.children(
+                  popover
+                    .positioner(
+                      h.div.attr("data-slot", "popover-positioner").class(popoverPositionerClass),
+                    )
+                    .children(
+                      popover
+                        .popup(
+                          h.div
+                            .attr("data-slot", "popover-popup")
+                            .class(
+                              cx(
+                                overlaySurfaceClass,
+                                "w-72 p-3 text-ui leading-copy",
+                                options.className,
+                              ),
+                            ),
+                        )
+                        .children(options.content),
+                    ),
+                ) ?? null,
+            ),
+        }),
+        tooltip
+          .positioner(h.div.attr("data-slot", "tooltip-positioner").class(popoverPositionerClass))
+          ?.children(
+            tooltip
+              .popup(
+                h.div
+                  .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
+                  .class(tooltipPopupClass),
+              )
+              .children(options.label),
+          ) ?? null,
+      ),
   });
 
 // ---------------------------------------------------------------------------
@@ -1124,9 +1255,7 @@ const uiTooltip = <Msg>(
                 .popup(
                   h.div
                     .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
-                    .class(
-                      "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal whitespace-nowrap",
-                    ),
+                    .class(tooltipPopupClass),
                 )
                 .children(
                   options.label,
@@ -1880,6 +2009,7 @@ export {
   uiDialog,
   uiDrawer,
   uiDropdownMenu,
+  uiIconPopover,
   uiPopover,
   uiSelect,
   uiSheet,

@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
   avatarPx,
+  breakpointsPx,
   commandPalettePx,
   commandScopeChipPx,
   controlHeightsPx,
@@ -24,6 +25,7 @@ import {
   selectPx,
   settingsPx,
   shortcutSheetPx,
+  sidebarPx,
   springEasingParams,
   springLinear,
   tagPillPx,
@@ -91,6 +93,34 @@ describe("workspace geometry and motion tokens", () => {
     for (const [name, value] of expectedVars) {
       expect(tokensCss).toContain(`${name}: ${value};`);
     }
+  });
+
+  it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {
+    // One row starts a row's height and the gap after the last.
+    expect(sidebarPx.pitch).toBe(workspaceGeometryPx.navItemHeight + sidebarPx.rowGap);
+    expect(globalsCss).toContain(
+      `@custom-variant sidebar (@media (width > ${breakpointsPx.sidebar}px));`,
+    );
+    // The rows' fill comes at once and fades out as a highlight does.
+    const fade = nestedUtility("sidebar-row-fade");
+    expect(fade).toContain(
+      "transition-duration: var(--speed-control-fade), var(--speed-highlight-out);",
+    );
+    expect(fade).toContain(
+      "transition-duration: var(--speed-control-fade), var(--speed-highlight-in);",
+    );
+
+    expect(designDoc).toContain(
+      `\`${workspaceGeometryPx.navItemHeight}px\` nav rows \`${sidebarPx.rowGap}px\` apart, so one starts every \`${sidebarPx.pitch}px\` (\`sidebarPx\`), with padding \`0 ${sidebarPx.paddingEnd}px 0 ${sidebarPx.paddingStart}px\`, a \`${sidebarPx.gap}px\` gap`,
+    );
+    expect(designDoc).toContain(
+      `\`${workspaceGeometryPx.navSectionHeight}px\` sentence-case section headings, padded \`0 ${sidebarPx.sectionPaddingX}px\``,
+    );
+    expect(designDoc).toContain(`\`${sidebarPx.sectionGapAbove}px\` below what comes before them`);
+    expect(designDoc).toContain("### Breakpoints");
+    expect(designDoc).toContain(`(\`@media (width > ${breakpointsPx.sidebar}px)\`)`);
+    expect(designDoc).toContain(`- **Wider than \`${breakpointsPx.sidebar}px\`** (\`sidebar:\`)`);
+    expect(designDoc).toContain(`- **\`${breakpointsPx.sidebar}px\` and narrower:**`);
   });
 
   it("keeps motion timing and easing tokens in lockstep with tokens.css", () => {
@@ -494,7 +524,7 @@ describe("workspace geometry and motion tokens", () => {
     // View tabs are the view bar's 28px filter pills, on the toolbar height.
     expect(viewTabPx.height).toBe(workspaceGeometryPx.filterPillHeight);
     expect(viewTabPx.height).toBe(controlHeightsPx.toolbar);
-    // The view bar is padded 0 8px, so its first tab lines up with the rows'
+    // The view bar is padded 6px 8px, so its first tab lines up with the rows'
     // 8px highlight inset (measured: the first tab sits 8px from the panel).
     expect(viewTabPx.barPaddingX).toBe(8);
     expect(viewTabPx.barPaddingX).toBe(workspaceGeometryPx.rowInset);
@@ -526,7 +556,7 @@ describe("workspace geometry and motion tokens", () => {
 
   it("documents tabs, segmented controls, tag pills, avatars and empty states in DESIGN.md", () => {
     expect(designDoc).toContain(
-      `padded \`0 ${viewTabPx.barPaddingX}px\` so its first tab sits \`${viewTabPx.barPaddingX}px\` from the panel's edge`,
+      `padded \`${viewTabPx.barPaddingY}px ${viewTabPx.barPaddingX}px\` so its first tab sits \`${viewTabPx.barPaddingX}px\` from the panel's edge`,
     );
     expect(designDoc).toContain(
       `separate pills with no track, \`${viewTabPx.height}px\` tall with padding \`0 ${viewTabPx.paddingX}px\`, \`mini\` text at weight \`${fontWeights.medium}\`, \`${viewTabPx.gap}px\` apart`,
@@ -570,7 +600,7 @@ describe("workspace geometry and motion tokens", () => {
       `Sticky \`${workspaceGeometryPx.locationBarHeight}px\` location header (\`--workspace-header-height\``,
     );
     expect(designDoc).toContain(
-      `single-line \`${workspaceGeometryPx.viewBarHeight}px\` view/filter bar (\`--workspace-view-bar-height\`)`,
+      `a \`${workspaceGeometryPx.viewBarHeight}px\` view/filter bar (\`--workspace-view-bar-height\`)`,
     );
     expect(designDoc).toContain(
       `\`${workspaceGeometryPx.rowHeight}px\` rows whose highlight is inset \`${workspaceGeometryPx.rowInset}px\` on each side (\`--workspace-row-inset\`)`,

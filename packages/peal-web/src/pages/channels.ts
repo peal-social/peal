@@ -21,7 +21,8 @@ import type { Platform as ChannelPlatform } from "peal-domain-social-accounts/Pl
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { emptyChannelsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlertDialog, uiDialog, uiPopover } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiDialog } from "peal-ui/effect/overlays";
+import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   labelClasses,
   uiAlert,
@@ -38,7 +39,7 @@ import {
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader } from "peal-ui/effect/workspace/data-list";
-import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { loadAnew } from "#app-context.ts";
@@ -570,103 +571,97 @@ export const ChannelsPage = Html.component({
           }),
           uiSearchField(h, {
             ariaLabel: tr.t("ChannelsPage.catalogue.search"),
-            className: "w-44 shrink-0",
+            className: viewBarSearchClass(hasSearch),
             name: "channels-search",
             onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
             placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
             value: model.search,
           }),
-          uiPopover(h, {
-            align: "start",
-            className: "w-80 p-3",
-            content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("ChannelsPage.list.typeFilter")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...channelCategories.map((category) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: ChannelsMsg.ToggledCategory({ category }),
-                      pressed: model.categories.includes(category),
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`cat-${category}`)
-                      .children(tr.t("ChannelsPage.list.category", { category })),
-                  ),
-                ),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("ChannelsPage.list.featureFilter")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...channelFeatures.map((feature) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: ChannelsMsg.ToggledFeature({ feature }),
-                      pressed: model.features.includes(feature),
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`feat-${feature}`)
-                      .children(tr.t("ChannelsPage.list.feature", { feature })),
-                  ),
-                ),
-              ),
-              connectedPlatforms.length > 0 &&
+          IconPopover(h, {
+            key: "channels-filter-popover",
+            onEmit: {
+              RequestedClose: () => ChannelsMsg.ClosedFilterPopover(),
+              RequestedOpen: () => ChannelsMsg.OpenedFilterPopover(),
+            },
+            props: {
+              align: "start",
+              className: "w-80 p-3",
+              label: tr.t("Lists.filters"),
+              marked: activePropertyCount > 0,
+              open: model.filterPopoverOpen,
+            },
+            slots: {
+              content: h.div.class("flex flex-col gap-3").children(
                 h.div.class("flex flex-col gap-1.5").children(
                   h.span
                     .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("ChannelsPage.list.platformFilter")),
-                  h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
-                    ...connectedPlatforms.map((platform) =>
+                    .children(tr.t("ChannelsPage.list.typeFilter")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...channelCategories.map((category) =>
                       uiButton(h, {
                         className: "rounded-full",
-                        onPress: ChannelsMsg.ToggledPlatform({ platform }),
-                        pressed: model.platforms.includes(platform),
+                        onPress: ChannelsMsg.ToggledCategory({ category }),
+                        pressed: model.categories.includes(category),
                         size: "xs",
                         variant: "ghost",
                       })
-                        .key(`plat-${platform}`)
-                        .children(
-                          platformMark(h, platform, "size-3 shrink-0"),
-                          tr.t("ChannelsPage.platform", { platform }),
-                        ),
+                        .key(`cat-${category}`)
+                        .children(tr.t("ChannelsPage.list.category", { category })),
                     ),
                   ),
                 ),
-              hasChipFilters &&
-                h.div.class("hairline-t flex justify-end pt-2").children(
-                  uiButton(h, {
-                    className: "rounded-full",
-                    onPress: ChannelsMsg.ClearedFilters(),
-                    size: "xs",
-                    variant: "ghost",
-                  }).children(tr.t("Lists.clear")),
-                ),
-            ),
-            key: "channels-filter-popover",
-            onClose: () => ChannelsMsg.ClosedFilterPopover(),
-            onOpen: () => ChannelsMsg.OpenedFilterPopover(),
-            open: model.filterPopoverOpen,
-            trigger: h.span
-              .class("inline-flex items-center gap-1.5")
-              .children(
-                icon(h, ListFilter, "size-3.5"),
-                h.span.children(tr.t("Lists.filter")),
-                activePropertyCount > 0 &&
+                h.div.class("flex flex-col gap-1.5").children(
                   h.span
-                    .class(
-                      "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-tint px-1 font-mono text-ui-xs tabular-nums text-brand-text",
-                    )
-                    .children(String(activePropertyCount)),
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("ChannelsPage.list.featureFilter")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...channelFeatures.map((feature) =>
+                      uiButton(h, {
+                        className: "rounded-full",
+                        onPress: ChannelsMsg.ToggledFeature({ feature }),
+                        pressed: model.features.includes(feature),
+                        size: "xs",
+                        variant: "ghost",
+                      })
+                        .key(`feat-${feature}`)
+                        .children(tr.t("ChannelsPage.list.feature", { feature })),
+                    ),
+                  ),
+                ),
+                connectedPlatforms.length > 0 &&
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.span
+                      .class("text-ui-xs font-medium text-ink-tertiary")
+                      .children(tr.t("ChannelsPage.list.platformFilter")),
+                    h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
+                      ...connectedPlatforms.map((platform) =>
+                        uiButton(h, {
+                          className: "rounded-full",
+                          onPress: ChannelsMsg.ToggledPlatform({ platform }),
+                          pressed: model.platforms.includes(platform),
+                          size: "xs",
+                          variant: "ghost",
+                        })
+                          .key(`plat-${platform}`)
+                          .children(
+                            platformMark(h, platform, "size-3 shrink-0"),
+                            tr.t("ChannelsPage.platform", { platform }),
+                          ),
+                      ),
+                    ),
+                  ),
+                hasChipFilters &&
+                  h.div.class("hairline-t flex justify-end pt-2").children(
+                    uiButton(h, {
+                      className: "rounded-full",
+                      onPress: ChannelsMsg.ClearedFilters(),
+                      size: "xs",
+                      variant: "ghost",
+                    }).children(tr.t("Lists.clear")),
+                  ),
               ),
-            triggerAriaLabel: tr.t("Lists.filters"),
-            triggerClassName:
-              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+              icon: icon(h, ListFilter, "size-3.5"),
+            },
           }),
           h.queries.roster.waiting && Option.isNone(snapshot)
             ? uiBadge(h, tr.t("ChannelsPage.reconnecting"), "outline")
@@ -685,88 +680,86 @@ export const ChannelsPage = Html.component({
                 ),
         ],
         right: [
-          uiPopover(h, {
-            align: "end",
-            className: "w-84 p-3",
-            content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.grouping")),
-                uiToggleGroup(h, {
-                  ariaLabel: tr.t("Lists.grouping"),
-                  items: [
-                    { label: tr.t("Lists.groupNone"), value: "none" },
-                    { label: tr.t("Lists.groupStatus"), value: "status" },
-                  ],
-                  key: "channels-display-grouping",
-                  onChange: (values) =>
-                    ChannelsMsg.ChangedGroupBy({
-                      groupBy: values[0] === "status" ? "status" : "none",
-                    }),
-                  value: [model.groupBy],
-                }),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.ordering")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...channelOrders.map((order) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: ChannelsMsg.ChangedOrder({ order }),
-                      pressed: model.order === order,
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`ord-${order}`)
-                      .children(tr.t("ChannelsPage.list.order", { order })),
+          IconPopover(h, {
+            key: "channels-display-popover",
+            onEmit: {
+              RequestedClose: () => ChannelsMsg.ClosedDisplayPopover(),
+              RequestedOpen: () => ChannelsMsg.OpenedDisplayPopover(),
+            },
+            props: {
+              align: "end",
+              className: "w-84 p-3",
+              label: tr.t("Lists.display"),
+              marked: isCustomDisplay,
+              open: model.displayPopoverOpen,
+            },
+            slots: {
+              content: h.div.class("flex flex-col gap-3").children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.grouping")),
+                  uiToggleGroup(h, {
+                    ariaLabel: tr.t("Lists.grouping"),
+                    items: [
+                      { label: tr.t("Lists.groupNone"), value: "none" },
+                      { label: tr.t("Lists.groupStatus"), value: "status" },
+                    ],
+                    key: "channels-display-grouping",
+                    onChange: (values) =>
+                      ChannelsMsg.ChangedGroupBy({
+                        groupBy: values[0] === "status" ? "status" : "none",
+                      }),
+                    value: [model.groupBy],
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.ordering")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...channelOrders.map((order) =>
+                      uiButton(h, {
+                        className: "rounded-full",
+                        onPress: ChannelsMsg.ChangedOrder({ order }),
+                        pressed: model.order === order,
+                        size: "xs",
+                        variant: "ghost",
+                      })
+                        .key(`ord-${order}`)
+                        .children(tr.t("ChannelsPage.list.order", { order })),
+                    ),
                   ),
                 ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.ordering")),
+                  uiToggleGroup(h, {
+                    ariaLabel: tr.t("Lists.ordering"),
+                    items: [
+                      {
+                        icon: ArrowUp,
+                        label: tr.t("Lists.direction", { direction: "asc" }),
+                        value: "asc",
+                      },
+                      {
+                        icon: ArrowDown,
+                        label: tr.t("Lists.direction", { direction: "desc" }),
+                        value: "desc",
+                      },
+                    ],
+                    key: "channels-display-direction",
+                    onChange: (values) =>
+                      ChannelsMsg.ChangedDirection({
+                        direction: values[0] === "desc" ? "desc" : "asc",
+                      }),
+                    value: [model.direction],
+                  }),
+                ),
               ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.ordering")),
-                uiToggleGroup(h, {
-                  ariaLabel: tr.t("Lists.ordering"),
-                  items: [
-                    {
-                      icon: ArrowUp,
-                      label: tr.t("Lists.direction", { direction: "asc" }),
-                      value: "asc",
-                    },
-                    {
-                      icon: ArrowDown,
-                      label: tr.t("Lists.direction", { direction: "desc" }),
-                      value: "desc",
-                    },
-                  ],
-                  key: "channels-display-direction",
-                  onChange: (values) =>
-                    ChannelsMsg.ChangedDirection({
-                      direction: values[0] === "desc" ? "desc" : "asc",
-                    }),
-                  value: [model.direction],
-                }),
-              ),
-            ),
-            key: "channels-display-popover",
-            onClose: () => ChannelsMsg.ClosedDisplayPopover(),
-            onOpen: () => ChannelsMsg.OpenedDisplayPopover(),
-            open: model.displayPopoverOpen,
-            trigger: h.span
-              .class("inline-flex items-center gap-1.5")
-              .children(
-                icon(h, SlidersHorizontal, "size-3.5"),
-                h.span.children(tr.t("Lists.display")),
-                isCustomDisplay &&
-                  h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
-              ),
-            triggerAriaLabel: tr.t("Lists.display"),
-            triggerClassName:
-              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+              icon: icon(h, SlidersHorizontal, "size-3.5"),
+            },
           }),
           uiLinkButton(h, {
             className: "h-7 rounded-full px-3 text-ui-xs",

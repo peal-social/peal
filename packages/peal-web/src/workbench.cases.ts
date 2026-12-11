@@ -2995,6 +2995,14 @@ export const WorkspaceWorkbenchCases = Case.make(WorkspaceWorkbench, {
     layer: WorkbenchServicesLayer,
     props: {},
   },
+  // At 880px wide and narrower the sidebar hides and the header's menu
+  // button opens it as this drawer; wider than 880px the drawer's content
+  // is the rail beside the inset panel.
+  drawerOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [WorkspaceMsg.OpenedMobile()],
+    props: {},
+  },
   shortcutSheetOpen: {
     layer: WorkbenchServicesLayer,
     messages: [WorkspaceMsg.OpenedShortcuts()],
@@ -3013,6 +3021,140 @@ export const WorkspaceWorkbenchCases = Case.make(WorkspaceWorkbench, {
     ],
     props: {},
   },
+});
+
+// ---------------------------------------------------------------------------
+// 5. Sidebar rows and sections (DESIGN.md, Workspace Geometry)
+// ---------------------------------------------------------------------------
+
+const SidebarMsg = UiSchema.TaggedEnum({
+  ToggledViews: { open: Schema.Boolean },
+});
+
+const SidebarStateSchema = Schema.Literals([
+  "all",
+  "rest",
+  "current",
+  "hover",
+  "iconRail",
+  "longFrenchLabels",
+]);
+
+type SidebarState = typeof SidebarStateSchema.Type;
+
+/**
+ * The sidebar's rows and sections, one `244px` column per state, on the
+ * canvas the rail sits on: at rest, with a current row, with a row under the
+ * pointer (drawn `highlighted`, the hover fill and text without a pointer),
+ * collapsed to the `52px` icon rail (`uiSidebarSection`'s `collapsed`: the
+ * headings hide, each row is its icon with a tooltip), and with long French
+ * labels, which truncate. The shell's own switch at
+ * `880px` is the workspace workbench's: view it at `881px` and `880px` wide.
+ */
+export const SidebarWorkbench = Html.component({
+  message: SidebarMsg,
+  model: Schema.Struct({ viewsOpen: Schema.Boolean }),
+  name: "SidebarWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(SidebarStateSchema) }),
+}).make({
+  init: () => ({ viewsOpen: true }),
+  update: {
+    ToggledViews: ($, { open }) => $.evolve({ viewsOpen: open }),
+  },
+  view: (h, model) => {
+    const shown = h.props.state ?? "all";
+
+    const column = (state: Exclude<SidebarState, "all">, title: string) => {
+      const french = state === "longFrenchLabels";
+      const rail = state === "iconRail";
+      const rows = [
+        {
+          icon: Activity,
+          label: french ? "Accueil de l’espace de travail partagé" : "Home",
+          shortcut: ["G", "H"],
+        },
+        {
+          icon: LayoutList,
+          label: french ? "Publications programmées pour l’équipe marketing" : "Posts",
+          shortcut: ["G", "P"],
+        },
+        {
+          icon: Inbox,
+          label: french ? "Boîte de réception des commentaires" : "Inbox",
+          shortcut: ["G", "I"],
+        },
+      ];
+
+      return h.div
+        .key(state)
+        .class(rail ? "flex w-13 shrink-0 flex-col gap-2" : "flex w-61 shrink-0 flex-col gap-2")
+        .children(
+          h.p.class("px-3 text-ui-xs text-ink-tertiary").children(title),
+          h.nav
+            .attrs({ "aria-label": title, "data-slot": "workbench-sidebar" })
+            .class(rail ? "flex flex-col bg-canvas px-2 py-2" : "flex flex-col bg-canvas px-3 py-2")
+            .children(
+              uiSidebarSection(h, {
+                children: rows.map((row, index) =>
+                  uiSidebarItem(h, {
+                    active: state !== "rest" && index === 1,
+                    collapsed: rail,
+                    highlighted: state === "hover" && index === 2,
+                    href: `#${state}-${String(index)}`,
+                    icon: row.icon,
+                    label: row.label,
+                    shortcut: row.shortcut,
+                  }),
+                ),
+                collapsed: rail,
+                title: french ? "Espace de travail partagé avec l’équipe" : "Workspace",
+              }),
+              !rail &&
+                uiCollapsible(h, {
+                  children: [
+                    uiSidebarItem(h, {
+                      href: `#${state}-calendar`,
+                      icon: CalendarIcon,
+                      label: french ? "Calendrier éditorial du trimestre" : "Calendar",
+                      shortcut: ["G", "C"],
+                    }),
+                  ],
+                  className: "mt-2",
+                  key: `wb-sidebar-views-${state}`,
+                  onToggle: (open) => SidebarMsg.ToggledViews({ open }),
+                  open: model.viewsOpen,
+                  title: french ? "Vues enregistrées" : "Views",
+                }),
+            ),
+        );
+    };
+
+    const columns: readonly (readonly [Exclude<SidebarState, "all">, string])[] = [
+      ["rest", "Rest"],
+      ["current", "Current"],
+      ["hover", "Hover"],
+      ["iconRail", "Icon rail"],
+      ["longFrenchLabels", "Long French labels"],
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-sidebar-states")
+      .class("flex min-h-dvh flex-wrap items-start gap-6 bg-canvas p-6 text-foreground")
+      .children(
+        ...columns
+          .filter(([state]) => shown === "all" || shown === state)
+          .map(([state, title]) => column(state, title)),
+      );
+  },
+});
+
+export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
+  current: { props: { state: "current" as const } },
+  default: { props: {} },
+  hover: { props: { state: "hover" as const } },
+  iconRail: { props: { state: "iconRail" as const } },
+  longFrenchLabels: { props: { state: "longFrenchLabels" as const } },
+  rest: { props: { state: "rest" as const } },
 });
 
 export { FIXED_MONTH };

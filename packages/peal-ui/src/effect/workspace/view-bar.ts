@@ -4,9 +4,14 @@ import { cx } from "../cx";
 import { viewTabClass, viewTabListClass } from "../primitives/toggle";
 
 /**
- * Dense single-line `43px` (`--workspace-view-bar-height`) secondary view/filter bar
- * directly under the `43px` location header: left view tabs / inline filters, right
- * layout switcher / CTAs. Padded `0 8px`, so its first tab sits `8px` from the panel's edge.
+ * Dense `43px` (`--workspace-view-bar-height`) secondary view/filter bar directly
+ * under the `43px` location header (DESIGN.md, Header & view bars): at the start
+ * the view tabs, a search field and the filter; at the end (`ml-auto`) the
+ * display popover and the primary action. Padded `6px 8px`, so its first tab
+ * sits `8px` from the panel's edge. Wider than `880px` the start group keeps
+ * one line and its search field gives up width (`viewBarSearchClass`) before
+ * the bar wraps; at `880px` and narrower the start group may wrap too. When the
+ * end group wraps, it ends at the bar's right edge on its own line.
  */
 export const uiViewBar = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -18,10 +23,10 @@ export const uiViewBar = <Msg, R = never>(
   },
 ) =>
   h.div
-    .attrs({ "data-hide-scrollbar": "", "data-slot": "view-bar" })
+    .attr("data-slot", "view-bar")
     .class(
       cx(
-        "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 md:h-(--workspace-view-bar-height) md:min-h-(--workspace-view-bar-height) md:flex-nowrap md:overflow-x-auto md:py-0",
+        "flex min-h-11 shrink-0 flex-wrap items-center gap-2 px-2 py-1.5 md:min-h-(--workspace-view-bar-height)",
         options.bordered !== false && "hairline-b",
         options.className,
       ),
@@ -29,13 +34,29 @@ export const uiViewBar = <Msg, R = never>(
     .children(
       options.left !== undefined &&
         h.div
-          .class("flex min-w-0 flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap")
+          .attr("data-slot", "view-bar-start")
+          // Grows from nothing, so the bar breaks its line by this group's
+          // narrowest width (the search field at its minimum), never by the
+          // search field's full width.
+          .class("flex flex-1 basis-0 flex-wrap items-center gap-1.5 sidebar:flex-nowrap")
           .children(options.left),
       options.right !== undefined &&
         h.div
-          .class("flex shrink-0 flex-wrap items-center gap-1.5 md:flex-nowrap")
+          .attr("data-slot", "view-bar-end")
+          .class("ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5")
           .children(options.right),
     );
+
+/**
+ * A view bar's search field (`uiSearchField`'s `className`): `96px` at least,
+ * growing into the room the bar has up to `160px`, and up to `240px` while it
+ * is focused or holds a query (`filled`).
+ */
+export const viewBarSearchClass = (filled: boolean): string =>
+  cx(
+    "w-24 grow transition-[max-width] duration-(--speed-control-fade) ease-control motion-reduce:transition-none",
+    filled ? "max-w-60" : "max-w-40 focus-within:max-w-60",
+  );
 
 export interface ViewTab<Msg> {
   readonly key: string;

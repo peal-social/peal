@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, test } from "@e2e-dev/web";
 import type { Browser } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
+import { Schema } from "effect";
 
 import { confirmedAccount } from "./support/accounts.ts";
 import { seedChannels } from "./support/channels.ts";
@@ -189,5 +190,194 @@ describe("a workspace's main pages", () => {
         })),
       ].filter(({ errors }) => errors.length > 0)
     ).toEqual([]);
+  });
+});
+
+// The workspace shell's layout at a width (DESIGN.md, Breakpoints): the
+// sidebar's and the panel's boxes, whether the header's menu button shows,
+// the sidebar's rows (their height and the distance from one to the next),
+// and the view bar's height, whether every control's box is inside it, and
+// how far its end group's right edge is from the bar's content edge.
+const ShellLayout = Schema.Struct({
+  menuShown: Schema.Boolean,
+  panel: Schema.Struct({
+    radius: Schema.String,
+    right: Schema.Number,
+    top: Schema.Number,
+    x: Schema.Number,
+  }),
+  railWidth: Schema.Number,
+  rowHeights: Schema.Array(Schema.Number),
+  rowPitches: Schema.Array(Schema.Number),
+  viewBar: Schema.Struct({
+    controlsInside: Schema.Boolean,
+    endAligned: Schema.Boolean,
+    height: Schema.Number,
+  }),
+});
+
+const shellLayout = `(() => {
+  const box = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+  const panel = document.querySelector('[data-slot="workspace-panel"]');
+  const panelBox = panel.getBoundingClientRect();
+  const items = [
+    ...document.querySelectorAll('[data-slot="workspace-rail"] [data-slot="sidebar-item"]'),
+  ];
+  // Rows of one group, one after the other.
+  const pairs = items
+    .slice(1)
+    .map((row, index) => [items[index], row])
+    .filter(([before, row]) => before.parentElement === row.parentElement);
+  const viewBar = document.querySelector('[data-slot="view-bar"]');
+  const barBox = viewBar.getBoundingClientRect();
+  const controls = [...viewBar.querySelectorAll("a, button, input")].map((control) =>
+    control.getBoundingClientRect()
+  );
+  const end = viewBar.querySelector('[data-slot="view-bar-end"]').getBoundingClientRect();
+
+  return {
+    menuShown: (box('[aria-label="Open the menu"]')?.width ?? 0) > 0,
+    panel: {
+      radius: getComputedStyle(panel).borderTopLeftRadius,
+      right: innerWidth - panelBox.right,
+      // From the top of the row the sidebar and the panel share, under any
+      // banner above the shell (the measurement consent's).
+      top:
+        panelBox.top -
+        document.querySelector('[data-slot="workspace-rail"]').parentElement.getBoundingClientRect().top,
+      x: panelBox.x,
+    },
+    railWidth: box('[data-slot="workspace-rail"]')?.width ?? 0,
+    rowHeights: items.map((row) => row.getBoundingClientRect().height),
+    rowPitches: pairs.map(
+      ([before, row]) => row.getBoundingClientRect().top - before.getBoundingClientRect().top
+    ),
+    viewBar: {
+      controlsInside:
+        controls.length > 0 &&
+        controls.every(
+          (control) =>
+            control.left >= barBox.left &&
+            control.right <= barBox.right &&
+            control.top >= barBox.top &&
+            control.bottom <= barBox.bottom
+        ),
+      // The end group's right edge on the bar's content edge, to the pixel.
+      endAligned:
+        Math.abs(
+          barBox.right - Number.parseFloat(getComputedStyle(viewBar).paddingRight) - end.right
+        ) < 1,
+      height: Math.round(barBox.height * 2) / 2,
+    },
+  };
+})()`;
+
+const layoutAt = async (browser: Browser) =>
+  Schema.decodeUnknownSync(ShellLayout)(await browser.evaluate(shellLayout));
+
+describe("the workspace shell", () => {
+  test("shows the sidebar beside an inset panel wider than 880px, and at 880px opens it from the header over a full-bleed panel", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const email = credentials
+      .user("member")
+      .username.replace("@", `+${run}-shell@`);
+
+    await confirmedAccount(app.baseUrl, {
+      email,
+      name: "Sam Example",
+      password,
+    });
+    await app.open("/login");
+    await screen.getByLabel("Email").fill(email);
+    await screen.getByLabel("Password").fill(password);
+    await screen.getByRole("main").getByRole("button", "Sign in").tap();
+
+    const { id: workspaceId } = await openedWorkspace(browser);
+
+    // With the sidebar, the Posts view bar is one 43px line holding every
+    // control, its end group at the bar's right edge.
+    await browser.setViewport({ height: 900, width: 1024 });
+    await browser.goto(`${app.baseUrl}/${workspaceId}/posts`);
+    expect(await settles(browser)).toBe(true);
+
+    const laptop = await layoutAt(browser);
+
+    expect(laptop.railWidth).toBe(244);
+    expect(laptop.viewBar).toEqual({
+      controlsInside: true,
+      endAligned: true,
+      height: 43,
+    });
+
+    await browser.setViewport({ height: 900, width: 881 });
+
+    const wide = await layoutAt(browser);
+
+    expect(wide.railWidth).toBe(244);
+    expect(wide.panel).toEqual({ radius: "12px", right: 8, top: 8, x: 244 });
+    expect(wide.menuShown).toBe(false);
+    // The sidebar's rows: 28px tall, 1px apart.
+    expect(wide.rowPitches.length).toBeGreaterThan(0);
+    expect(new Set(wide.rowHeights)).toEqual(new Set([28]));
+    expect(new Set(wide.rowPitches)).toEqual(new Set([29]));
+    expect(wide.viewBar).toEqual({
+      controlsInside: true,
+      endAligned: true,
+      height: 43,
+    });
+
+    await browser.setViewport({ height: 900, width: 880 });
+
+    const narrow = await layoutAt(browser);
+
+    expect(narrow.railWidth).toBe(0);
+    expect(narrow.panel).toEqual({ radius: "0px", right: 0, top: 0, x: 0 });
+    expect(narrow.menuShown).toBe(true);
+
+    const menu = screen.getByRole("button", "Open the menu");
+    await menu.tap();
+    const drawer = screen.getByRole("dialog", "Workspace");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("link", "Posts")).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    // Escape gives focus back to the menu button that opened the drawer.
+    await expect(menu).toBeFocused();
+
+    // At 880px [ opens and closes the drawer, rather than collapsing the
+    // hidden sidebar.
+    await browser.keyboard.press("[");
+    await expect(drawer).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    // At 768px the panel takes the whole width: every control of the Posts
+    // view bar is inside it and its end group ends at the bar's right edge.
+    await browser.setViewport({ height: 900, width: 768 });
+
+    const tablet = await layoutAt(browser);
+
+    expect(tablet.viewBar.controlsInside).toBe(true);
+    expect(tablet.viewBar.endAligned).toBe(true);
+
+    // The drawer closes by itself when the window grows past 880px, and
+    // focus goes to the page heading, since the menu button is hidden then.
+    await menu.tap();
+    await expect(drawer).toBeVisible();
+    await browser.setViewport({ height: 900, width: 1024 });
+    await expect(drawer).toBeHidden();
+    await expect(screen.getByRole("heading", "Posts")).toBeFocused();
+
+    // The view bar's Display icon button opens its popover, which holds the
+    // layout switch, and Escape gives focus back to the button.
+    const display = screen.getByRole("button", "Display");
+    await display.tap();
+    await expect(screen.getByRole("button", "Calendar")).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(screen.getByRole("button", "Calendar")).toBeHidden();
+    await expect(display).toBeFocused();
   });
 });

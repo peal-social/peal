@@ -13,6 +13,13 @@
    classes never drift from Peal's semantic token ladder. */
 @custom-variant dark (&:where([data-peal-never-match]));
 
+/* The workspace shell's one breakpoint (DESIGN.md, Breakpoints;
+   breakpointsPx.sidebar): wider than 880px the sidebar shows beside an inset
+   panel; at 880px and narrower it hides behind the header's menu button and
+   the panel goes full-bleed. A media query, so the server's HTML and the
+   first paint agree at every width. */
+@custom-variant sidebar (@media (width > 880px));
+
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
@@ -472,13 +479,6 @@
   textarea:focus::selection {
     background-color: color-mix(in oklab, var(--brand) 36%, transparent);
   }
-  [data-hide-scrollbar] {
-    scrollbar-width: none;
-    scrollbar-color: transparent transparent;
-  }
-  [data-hide-scrollbar]::-webkit-scrollbar {
-    display: none;
-  }
   /* Top-layer kit popovers, backdrops, positioners, and toast viewports render
      as popover="manual"; strip browser UA border/padding/background/margin. */
   [popover]:is(
@@ -635,6 +635,25 @@
   &[data-highlighted]::before {
     background-color: var(--overlay-row-fill);
     transition-duration: var(--speed-highlight-in);
+  }
+}
+
+/* A sidebar row (DESIGN.md, Workspace Geometry): its fill comes at once
+   under the pointer (or highlighted) and fades out over --speed-highlight-out,
+   as a list or menu highlight does; its text colour fades over
+   --speed-control-fade both ways. The current row's fill comes and goes at
+   once, so a click shows the new current row without a fade. Colour fades are
+   transitions and keep running under reduced motion. */
+@utility sidebar-row-fade {
+  transition-property: color, background-color;
+  transition-timing-function: var(--ease-control);
+  transition-duration: var(--speed-control-fade), var(--speed-highlight-out);
+
+  &:hover,
+  &[data-highlighted="true"],
+  &[data-active="true"],
+  &[aria-current] {
+    transition-duration: var(--speed-control-fade), var(--speed-highlight-in);
   }
 }
 
@@ -869,6 +888,7 @@
   [data-slot="sidebar-search-trigger"],
   [data-slot="sidebar-create-trigger"],
   [data-slot="tooltip-trigger"],
+  [data-slot="icon-popover-trigger"],
   [data-slot="calendar-day"] {
     min-height: 2.75rem;
     min-width: 2.75rem;
@@ -908,7 +928,6 @@
   }
 
   [data-slot="tabs-list"],
-  [data-slot="view-bar"],
   [data-slot="sidebar-header"],
   [data-slot="workspace-rail-bottom"],
   [data-slot="workspace-bottom-tray"] {
@@ -916,8 +935,10 @@
     min-height: 2.75rem;
   }
 
+  /* The view bar has no fixed height (DESIGN.md, Header & view bars): it
+     only keeps the 44px minimum. */
   [data-slot="view-bar"] {
-    padding-block: 0.375rem;
+    min-height: 2.75rem;
   }
 
   /* Prevent iOS Safari from auto-zooming focused form fields (< 16px). */

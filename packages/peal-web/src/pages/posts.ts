@@ -52,8 +52,9 @@ import {
   onPointerPress,
   shouldAllowPointerHover,
 } from "peal-ui/effect/keyboard/modality";
-import { uiAlertDialog, uiContextMenu, uiPopover } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiContextMenu } from "peal-ui/effect/overlays";
 import type { MenuItemEntry } from "peal-ui/effect/overlays";
+import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   uiAlert,
   uiBadge,
@@ -81,7 +82,7 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -1408,28 +1409,6 @@ export const PostsPage = Html.component({
     const activeChannelLabel =
       activeChannel !== undefined ? channelTitle(activeChannel) : tr.t("Posts.List.unknownChannel");
 
-    const filterTrigger = h.span
-      .class("inline-flex items-center gap-1.5")
-      .children(
-        icon(h, ListFilter, "size-3.5"),
-        h.span.children(tr.t("Lists.filter")),
-        activeFilterCount > 0 &&
-          h.span
-            .class(
-              "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-tint px-1 font-mono text-ui-xs tabular-nums text-brand-text",
-            )
-            .children(String(activeFilterCount)),
-      );
-
-    const displayTrigger = h.span
-      .class("inline-flex items-center gap-1.5")
-      .children(
-        icon(h, SlidersHorizontal, "size-3.5"),
-        h.span.children(tr.t("Lists.display")),
-        isCustomDisplay &&
-          h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
-      );
-
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
@@ -1469,270 +1448,276 @@ export const PostsPage = Html.component({
           }),
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
-            className: "w-40 shrink-0",
+            className: viewBarSearchClass(hasSearch),
             name: "posts-search",
             onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
             value: model.search,
           }),
-          uiPopover(h, {
-            align: "start",
-            className: "w-80 p-3",
-            content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Posts.List.status")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...(
-                    [
-                      { label: tr.t("Posts.List.anyStatus"), value: "" },
-                      { label: tr.t("Posts.status", { status: "draft" }), value: "draft" },
-                      {
-                        label: tr.t("Posts.status", { status: "awaitingApproval" }),
-                        value: "pendingApproval",
-                      },
-                      { label: tr.t("Posts.status", { status: "scheduled" }), value: "scheduled" },
-                      {
-                        label: tr.t("Posts.status", { status: "publishing" }),
-                        value: "publishing",
-                      },
-                      { label: tr.t("Posts.status", { status: "finished" }), value: "finished" },
-                      { label: tr.t("Posts.status", { status: "cancelled" }), value: "cancelled" },
-                    ] as const
-                  ).map((opt) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
-                      pressed: model.statusFilter === opt.value,
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`st-${opt.value || "any"}`)
-                      .children(opt.label),
-                  ),
-                ),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Posts.List.outcome")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...(
-                    [
-                      { label: tr.t("Posts.List.anyOutcome"), value: "" },
-                      {
-                        label: tr.t("Posts.outcome", { outcome: "published" }),
-                        value: "published",
-                      },
-                      {
-                        label: tr.t("Posts.outcome", { outcome: "partiallyPublished" }),
-                        value: "partiallyPublished",
-                      },
-                      {
-                        label: tr.t("Posts.outcome", { outcome: "unconfirmed" }),
-                        value: "unconfirmed",
-                      },
-                      { label: tr.t("Posts.outcome", { outcome: "failed" }), value: "failed" },
-                      {
-                        label: tr.t("Posts.outcome", { outcome: "cancelled" }),
-                        value: "cancelled",
-                      },
-                    ] as const
-                  ).map((opt) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
-                      pressed: model.outcomeFilter === opt.value,
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`out-${opt.value || "any"}`)
-                      .children(opt.label),
-                  ),
-                ),
-              ),
-              channelEntries.length > 0 &&
+          IconPopover(h, {
+            key: "posts-filter-popover",
+            onEmit: {
+              RequestedClose: () => PostsListMsg.ClosedFilterPopover(),
+              RequestedOpen: () => PostsListMsg.OpenedFilterPopover(),
+            },
+            props: {
+              align: "start",
+              className: "w-80 p-3",
+              label: tr.t("Posts.List.filters"),
+              marked: activeFilterCount > 0,
+              open: model.filterPopoverOpen,
+            },
+            slots: {
+              icon: icon(h, ListFilter, "size-3.5"),
+              content: h.div.class("flex flex-col gap-3").children(
                 h.div.class("flex flex-col gap-1.5").children(
                   h.span
                     .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Posts.List.channel")),
-                  h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
-                      pressed: model.channelFilter === "",
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(tr.t("Posts.List.anyChannel")),
-                    ...channelEntries.map(([id, acc]) =>
+                    .children(tr.t("Posts.List.status")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...(
+                      [
+                        { label: tr.t("Posts.List.anyStatus"), value: "" },
+                        { label: tr.t("Posts.status", { status: "draft" }), value: "draft" },
+                        {
+                          label: tr.t("Posts.status", { status: "awaitingApproval" }),
+                          value: "pendingApproval",
+                        },
+                        {
+                          label: tr.t("Posts.status", { status: "scheduled" }),
+                          value: "scheduled",
+                        },
+                        {
+                          label: tr.t("Posts.status", { status: "publishing" }),
+                          value: "publishing",
+                        },
+                        { label: tr.t("Posts.status", { status: "finished" }), value: "finished" },
+                        {
+                          label: tr.t("Posts.status", { status: "cancelled" }),
+                          value: "cancelled",
+                        },
+                      ] as const
+                    ).map((opt) =>
                       uiButton(h, {
                         className: "rounded-full",
-                        onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
-                        pressed: model.channelFilter === id,
+                        onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
+                        pressed: model.statusFilter === opt.value,
                         size: "xs",
                         variant: "ghost",
                       })
-                        .key(`ch-${id}`)
-                        .children(
-                          platformMark(h, acc.platform, "size-3 shrink-0"),
-                          channelTitle(acc),
-                        ),
+                        .key(`st-${opt.value || "any"}`)
+                        .children(opt.label),
                     ),
                   ),
                 ),
-              hasExtraFilter &&
-                h.div.class("hairline-t flex justify-end pt-2").children(
-                  uiButton(h, {
-                    className: "rounded-full",
-                    onPress: PostsListMsg.ClearedFilters(),
-                    size: "xs",
-                    variant: "ghost",
-                  }).children(tr.t("Lists.clear")),
-                ),
-            ),
-            key: "posts-filter-popover",
-            onClose: () => PostsListMsg.ClosedFilterPopover(),
-            onOpen: () => PostsListMsg.OpenedFilterPopover(),
-            open: model.filterPopoverOpen,
-            trigger: filterTrigger,
-            triggerAriaLabel: tr.t("Posts.List.filters"),
-            triggerClassName:
-              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
-          }),
-        ],
-        right: [
-          uiPopover(h, {
-            align: "end",
-            className: "w-84 p-3",
-            content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.layout")),
-                uiToggleGroup(h, {
-                  ariaLabel: tr.t("Lists.layout"),
-                  items: [
-                    { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
-                    { icon: Calendar, label: tr.t("Posts.List.layoutCalendar"), value: "calendar" },
-                  ],
-                  key: "posts-display-layout",
-                  onChange: (values) =>
-                    PostsListMsg.ChangedLayout({
-                      layout: values[0] === "calendar" ? "calendar" : "list",
-                    }),
-                  value: [model.layout],
-                }),
-              ),
-              model.layout === "list" &&
                 h.div.class("flex flex-col gap-1.5").children(
                   h.span
                     .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.grouping")),
+                    .children(tr.t("Posts.List.outcome")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...(
+                      [
+                        { label: tr.t("Posts.List.anyOutcome"), value: "" },
+                        {
+                          label: tr.t("Posts.outcome", { outcome: "published" }),
+                          value: "published",
+                        },
+                        {
+                          label: tr.t("Posts.outcome", { outcome: "partiallyPublished" }),
+                          value: "partiallyPublished",
+                        },
+                        {
+                          label: tr.t("Posts.outcome", { outcome: "unconfirmed" }),
+                          value: "unconfirmed",
+                        },
+                        { label: tr.t("Posts.outcome", { outcome: "failed" }), value: "failed" },
+                        {
+                          label: tr.t("Posts.outcome", { outcome: "cancelled" }),
+                          value: "cancelled",
+                        },
+                      ] as const
+                    ).map((opt) =>
+                      uiButton(h, {
+                        className: "rounded-full",
+                        onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
+                        pressed: model.outcomeFilter === opt.value,
+                        size: "xs",
+                        variant: "ghost",
+                      })
+                        .key(`out-${opt.value || "any"}`)
+                        .children(opt.label),
+                    ),
+                  ),
+                ),
+                channelEntries.length > 0 &&
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.span
+                      .class("text-ui-xs font-medium text-ink-tertiary")
+                      .children(tr.t("Posts.List.channel")),
+                    h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
+                      uiButton(h, {
+                        className: "rounded-full",
+                        onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
+                        pressed: model.channelFilter === "",
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(tr.t("Posts.List.anyChannel")),
+                      ...channelEntries.map(([id, acc]) =>
+                        uiButton(h, {
+                          className: "rounded-full",
+                          onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
+                          pressed: model.channelFilter === id,
+                          size: "xs",
+                          variant: "ghost",
+                        })
+                          .key(`ch-${id}`)
+                          .children(
+                            platformMark(h, acc.platform, "size-3 shrink-0"),
+                            channelTitle(acc),
+                          ),
+                      ),
+                    ),
+                  ),
+                hasExtraFilter &&
+                  h.div.class("hairline-t flex justify-end pt-2").children(
+                    uiButton(h, {
+                      className: "rounded-full",
+                      onPress: PostsListMsg.ClearedFilters(),
+                      size: "xs",
+                      variant: "ghost",
+                    }).children(tr.t("Lists.clear")),
+                  ),
+              ),
+            },
+          }),
+        ],
+        right: [
+          IconPopover(h, {
+            key: "posts-display-popover",
+            onEmit: {
+              RequestedClose: () => PostsListMsg.ClosedDisplayPopover(),
+              RequestedOpen: () => PostsListMsg.OpenedDisplayPopover(),
+            },
+            props: {
+              align: "end",
+              className: "w-84 p-3",
+              label: tr.t("Lists.display"),
+              marked: isCustomDisplay,
+              open: model.displayPopoverOpen,
+            },
+            slots: {
+              icon: icon(h, SlidersHorizontal, "size-3.5"),
+              content: h.div.class("flex flex-col gap-3").children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.layout")),
                   uiToggleGroup(h, {
-                    ariaLabel: tr.t("Lists.grouping"),
+                    ariaLabel: tr.t("Lists.layout"),
                     items: [
-                      { label: tr.t("Lists.groupStatus"), value: "status" },
-                      { label: tr.t("Lists.groupNone"), value: "none" },
+                      { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
+                      {
+                        icon: Calendar,
+                        label: tr.t("Posts.List.layoutCalendar"),
+                        value: "calendar",
+                      },
                     ],
-                    key: "posts-display-grouping",
+                    key: "posts-display-layout",
                     onChange: (values) =>
-                      PostsListMsg.ChangedGroupBy({
-                        groupBy: values[0] === "none" ? "none" : "status",
+                      PostsListMsg.ChangedLayout({
+                        layout: values[0] === "calendar" ? "calendar" : "list",
                       }),
-                    value: [model.groupBy],
+                    value: [model.layout],
                   }),
                 ),
-              model.layout === "list" &&
-                h.div.class("flex flex-col gap-2").children(
+                model.layout === "list" &&
                   h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-ui-xs font-medium text-ink-tertiary")
-                      .children(tr.t("Lists.ordering")),
+                      .children(tr.t("Lists.grouping")),
                     uiToggleGroup(h, {
-                      ariaLabel: tr.t("Lists.ordering"),
+                      ariaLabel: tr.t("Lists.grouping"),
                       items: [
-                        { label: tr.t("Posts.List.orderCreated"), value: "created" },
-                        { label: tr.t("Posts.List.orderScheduled"), value: "scheduled" },
+                        { label: tr.t("Lists.groupStatus"), value: "status" },
+                        { label: tr.t("Lists.groupNone"), value: "none" },
                       ],
-                      key: "posts-display-sort-field",
-                      onChange: (values) => {
-                        const byScheduled = values[0] === "scheduled";
-                        const nextSort = byScheduled
-                          ? sortDirection === "asc"
-                            ? "scheduledAsc"
-                            : "scheduledDesc"
-                          : sortDirection === "asc"
-                            ? "createdAsc"
-                            : "createdDesc";
-
-                        return PostsListMsg.ChangedSort({ sort: nextSort });
-                      },
-                      value: [sortByTime ? "scheduled" : "created"],
+                      key: "posts-display-grouping",
+                      onChange: (values) =>
+                        PostsListMsg.ChangedGroupBy({
+                          groupBy: values[0] === "none" ? "none" : "status",
+                        }),
+                      value: [model.groupBy],
                     }),
                   ),
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.span
-                      .class("text-ui-xs font-medium text-ink-tertiary")
-                      .children(tr.t("Posts.List.sort")),
-                    uiToggleGroup(h, {
-                      ariaLabel: tr.t("Posts.List.sort"),
-                      items: [
-                        {
-                          icon: ArrowDown,
-                          label: tr.t("Lists.direction", { direction: "desc" }),
-                          value: "desc",
-                        },
-                        {
-                          icon: ArrowUp,
-                          label: tr.t("Lists.direction", { direction: "asc" }),
-                          value: "asc",
-                        },
-                      ],
-                      key: "posts-display-sort-dir",
-                      onChange: (values) => {
-                        const asc = values[0] === "asc";
-                        const nextSort = sortByTime
-                          ? asc
-                            ? "scheduledAsc"
-                            : "scheduledDesc"
-                          : asc
-                            ? "createdAsc"
-                            : "createdDesc";
+                model.layout === "list" &&
+                  h.div.class("flex flex-col gap-2").children(
+                    h.div.class("flex flex-col gap-1.5").children(
+                      h.span
+                        .class("text-ui-xs font-medium text-ink-tertiary")
+                        .children(tr.t("Lists.ordering")),
+                      uiToggleGroup(h, {
+                        ariaLabel: tr.t("Lists.ordering"),
+                        items: [
+                          { label: tr.t("Posts.List.orderCreated"), value: "created" },
+                          { label: tr.t("Posts.List.orderScheduled"), value: "scheduled" },
+                        ],
+                        key: "posts-display-sort-field",
+                        onChange: (values) => {
+                          const byScheduled = values[0] === "scheduled";
+                          const nextSort = byScheduled
+                            ? sortDirection === "asc"
+                              ? "scheduledAsc"
+                              : "scheduledDesc"
+                            : sortDirection === "asc"
+                              ? "createdAsc"
+                              : "createdDesc";
 
-                        return PostsListMsg.ChangedSort({ sort: nextSort });
-                      },
-                      value: [sortDirection],
-                    }),
+                          return PostsListMsg.ChangedSort({ sort: nextSort });
+                        },
+                        value: [sortByTime ? "scheduled" : "created"],
+                      }),
+                    ),
+                    h.div.class("flex flex-col gap-1.5").children(
+                      h.span
+                        .class("text-ui-xs font-medium text-ink-tertiary")
+                        .children(tr.t("Posts.List.sort")),
+                      uiToggleGroup(h, {
+                        ariaLabel: tr.t("Posts.List.sort"),
+                        items: [
+                          {
+                            icon: ArrowDown,
+                            label: tr.t("Lists.direction", { direction: "desc" }),
+                            value: "desc",
+                          },
+                          {
+                            icon: ArrowUp,
+                            label: tr.t("Lists.direction", { direction: "asc" }),
+                            value: "asc",
+                          },
+                        ],
+                        key: "posts-display-sort-dir",
+                        onChange: (values) => {
+                          const asc = values[0] === "asc";
+                          const nextSort = sortByTime
+                            ? asc
+                              ? "scheduledAsc"
+                              : "scheduledDesc"
+                            : asc
+                              ? "createdAsc"
+                              : "createdDesc";
+
+                          return PostsListMsg.ChangedSort({ sort: nextSort });
+                        },
+                        value: [sortDirection],
+                      }),
+                    ),
+                    sortByTime &&
+                      h.p
+                        .class("text-ui-xs leading-snug text-ink-tertiary")
+                        .children(tr.t("Posts.List.byTimeNote")),
                   ),
-                  sortByTime &&
-                    h.p
-                      .class("text-ui-xs leading-snug text-ink-tertiary")
-                      .children(tr.t("Posts.List.byTimeNote")),
-                ),
-            ),
-            key: "posts-display-popover",
-            onClose: () => PostsListMsg.ClosedDisplayPopover(),
-            onOpen: () => PostsListMsg.OpenedDisplayPopover(),
-            open: model.displayPopoverOpen,
-            trigger: displayTrigger,
-            triggerAriaLabel: tr.t("Lists.display"),
-            triggerClassName:
-              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
-          }),
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("Lists.layout"),
-            items: [
-              { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
-              { icon: Calendar, label: tr.t("Posts.List.layoutCalendar"), value: "calendar" },
-            ],
-            key: "posts-layout-toggle",
-            onChange: (values) =>
-              PostsListMsg.ChangedLayout({
-                layout: values[0] === "calendar" ? "calendar" : "list",
-              }),
-            value: [model.layout],
-            variant: "pill",
+              ),
+            },
           }),
           uiLinkButton(h, {
             className: "h-7 rounded-full px-3 text-ui-xs",

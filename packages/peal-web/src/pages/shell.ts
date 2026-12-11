@@ -1,4 +1,4 @@
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
   ArrowLeft,
@@ -276,16 +276,21 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly notice?: View.Input<Msg, R>;
   readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
+  /** The page heading, for moving focus to it (`uiWorkspaceShell`'s `headingRef`). */
+  readonly headingRef?: Renderer.Ref<HTMLHeadingElement>;
 }
 
 /**
  * Dense keyboard-first workspace shell backed by `uiWorkspaceShell`:
- * - `8px` `--canvas` floor gutter (`p-2`)
+ * - wider than `880px`, an `8px` `--canvas` gutter above and after the panel,
+ *   with the `36px` bottom tray (or nothing) below it
  * - Collapsible `244px` / `52px` left sidebar rail with workspace switcher,
- *   dense `28px` nav items, section drill-down, and consolidated account menu
- * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`)
+ *   dense `28px` nav items `1px` apart, section drill-down, and consolidated
+ *   account menu; at `880px` and narrower it opens as a `uiDrawer` from the
+ *   header's menu button instead
+ * - Inset `rounded-xl` `--surface-1` panel (hairline + `--shadow-panel`) wider
+ *   than `880px`, full-bleed at `880px` and narrower
  * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumbs + `<h1>` + right actions
- * - Zero bottom bar; mobile navigation uses `uiDrawer`
  */
 export const workspaceFrame = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -387,7 +392,7 @@ export const workspaceFrame = <Msg, R = never>(
           searchShortcut: shortcutKeysOf(commandMenuKey),
           workspaces: options.workspaces,
         }),
-        h.div.class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5").children(
+        h.div.class("flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5").children(
           options.permissionsPending === true
             ? h.div
                 .class("flex flex-col gap-1 px-1 py-0.5")
@@ -402,7 +407,7 @@ export const workspaceFrame = <Msg, R = never>(
                   group.group === null
                     ? h.div
                         .key(`g-${gi}`)
-                        .class("flex flex-col gap-0.5")
+                        .class("flex flex-col gap-px")
                         .children(
                           ...group.links.map((item) => {
                             const itemIcon = pageIconMap[item.page];
@@ -442,7 +447,7 @@ export const workspaceFrame = <Msg, R = never>(
                         title: options.tr.t(`WorkspaceShell.groups.${group.group}`),
                       }),
                 )
-              : h.div.class("flex flex-col gap-2").children(
+              : h.div.class("flex flex-col").children(
                   uiSidebarItem(h, {
                     className: "rounded-full text-ink-tertiary hover:text-foreground",
                     collapsed: isCollapsed,
@@ -457,7 +462,7 @@ export const workspaceFrame = <Msg, R = never>(
                     group.group === null
                       ? h.div
                           .key(`sg-${gi}`)
-                          .class("flex flex-col gap-0.5")
+                          .class("mt-2 flex flex-col gap-px")
                           .children(
                             ...group.links.map((item) =>
                               uiSidebarItem(h, {
@@ -494,7 +499,7 @@ export const workspaceFrame = <Msg, R = never>(
         // Rail footer: quiet Settings, Mode switch, Admin (staff), and consolidated Account menu
         h.div
           .attr("data-slot", "sidebar-footer")
-          .class("flex shrink-0 flex-col gap-0.5 pt-2")
+          .class("flex shrink-0 flex-col gap-px pt-2")
           .children(
             nav.section !== "settings" &&
               uiSidebarItem(h, {
@@ -795,6 +800,7 @@ export const workspaceFrame = <Msg, R = never>(
     collapsed: options.sidebarCollapsed,
     drawerKey: `mobile-nav-${options.workspaceId}`,
     expandLabel: options.tr.t("WorkspaceShell.expandSidebar"),
+    ...(options.headingRef !== undefined ? { headingRef: options.headingRef } : {}),
     main: content,
     mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
     mobileNavLabel: options.tr.t("WorkspaceShell.label"),

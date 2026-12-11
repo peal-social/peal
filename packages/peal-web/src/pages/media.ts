@@ -27,7 +27,8 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { emptyMediaIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlertDialog, uiPopover } from "peal-ui/effect/overlays";
+import { uiAlertDialog } from "peal-ui/effect/overlays";
+import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   labelClasses,
   uiAlert,
@@ -48,7 +49,7 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { MediaUI, UploadMediaAssetCommand } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -1100,16 +1101,15 @@ export const MediaPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          h.div.class("w-44 shrink-0").children(
-            uiSearchField(h, {
-              ariaLabel: tr.t("Media.library.search"),
-              maxLength: maxMediaQueryLength,
-              name: "media-search",
-              onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
-              placeholder: tr.t("Media.library.searchPlaceholder"),
-              value: model.search,
-            }),
-          ),
+          uiSearchField(h, {
+            ariaLabel: tr.t("Media.library.search"),
+            className: viewBarSearchClass(model.search !== ""),
+            maxLength: maxMediaQueryLength,
+            name: "media-search",
+            onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
+            placeholder: tr.t("Media.library.searchPlaceholder"),
+            value: model.search,
+          }),
           uiToggleGroup(h, {
             ariaLabel: tr.t("Media.library.kindFilter"),
             items: [
@@ -1143,79 +1143,65 @@ export const MediaPage = Html.component({
           }),
         ],
         right: [
-          uiPopover(h, {
-            align: "end",
-            className: "w-72 p-3",
-            content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.layout")),
-                uiToggleGroup(h, {
-                  ariaLabel: tr.t("Lists.layout"),
-                  items: [
-                    { icon: LayoutGrid, label: tr.t("Lists.layoutGrid"), value: "grid" },
-                    { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
-                  ],
-                  key: "media-display-layout",
-                  onChange: (values) =>
-                    MediaMsg.ChangedLayout({ layout: values[0] === "list" ? "list" : "grid" }),
-                  value: [model.layout],
-                }),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.ordering")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...(
-                    [
-                      { label: tr.t("Lists.orderNewest"), value: "newest" },
-                      { label: tr.t("Lists.orderOldest"), value: "oldest" },
-                      { label: tr.t("Lists.orderLargest"), value: "largest" },
-                      { label: tr.t("Lists.orderSmallest"), value: "smallest" },
-                    ] as const
-                  ).map((opt) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: MediaMsg.ChangedOrder({ order: opt.value }),
-                      pressed: model.order === opt.value,
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`media-ord-${opt.value}`)
-                      .children(opt.label),
+          IconPopover(h, {
+            key: "media-display-popover",
+            onEmit: {
+              RequestedClose: () => MediaMsg.ClosedDisplayPopover(),
+              RequestedOpen: () => MediaMsg.OpenedDisplayPopover(),
+            },
+            props: {
+              align: "end",
+              className: "w-72 p-3",
+              label: tr.t("Lists.display"),
+              marked: model.order !== "newest",
+              open: model.displayPopoverOpen,
+            },
+            slots: {
+              content: h.div.class("flex flex-col gap-3").children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.layout")),
+                  uiToggleGroup(h, {
+                    ariaLabel: tr.t("Lists.layout"),
+                    items: [
+                      { icon: LayoutGrid, label: tr.t("Lists.layoutGrid"), value: "grid" },
+                      { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
+                    ],
+                    key: "media-display-layout",
+                    onChange: (values) =>
+                      MediaMsg.ChangedLayout({ layout: values[0] === "list" ? "list" : "grid" }),
+                    value: [model.layout],
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.ordering")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...(
+                      [
+                        { label: tr.t("Lists.orderNewest"), value: "newest" },
+                        { label: tr.t("Lists.orderOldest"), value: "oldest" },
+                        { label: tr.t("Lists.orderLargest"), value: "largest" },
+                        { label: tr.t("Lists.orderSmallest"), value: "smallest" },
+                      ] as const
+                    ).map((opt) =>
+                      uiButton(h, {
+                        className: "rounded-full",
+                        onPress: MediaMsg.ChangedOrder({ order: opt.value }),
+                        pressed: model.order === opt.value,
+                        size: "xs",
+                        variant: "ghost",
+                      })
+                        .key(`media-ord-${opt.value}`)
+                        .children(opt.label),
+                    ),
                   ),
                 ),
               ),
-            ),
-            key: "media-display-popover",
-            onClose: () => MediaMsg.ClosedDisplayPopover(),
-            onOpen: () => MediaMsg.OpenedDisplayPopover(),
-            open: model.displayPopoverOpen,
-            trigger: h.span
-              .class("inline-flex items-center gap-1.5")
-              .children(
-                icon(h, SlidersHorizontal, "size-3.5"),
-                h.span.children(tr.t("Lists.display")),
-                model.order !== "newest" &&
-                  h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
-              ),
-            triggerAriaLabel: tr.t("Lists.display"),
-            triggerClassName:
-              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
-          }),
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("Lists.layout"),
-            items: [
-              { icon: LayoutGrid, label: tr.t("Lists.layoutGrid"), value: "grid" },
-              { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
-            ],
-            key: "media-layout-toggle",
-            onChange: (values) =>
-              MediaMsg.ChangedLayout({ layout: values[0] === "list" ? "list" : "grid" }),
-            value: [model.layout],
-            variant: "pill",
+              icon: icon(h, SlidersHorizontal, "size-3.5"),
+            },
           }),
           h.label
             .attr("data-slot", "button")

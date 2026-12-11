@@ -1,4 +1,4 @@
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from "lucide";
 import { cx } from "../cx";
@@ -13,11 +13,17 @@ export interface ShellBreadcrumb {
 
 /**
  * Dense keyboard-first workspace shell used by workspace pages (`peal-web/src/pages/shell.ts`):
- * - `8px` `--canvas` floor gutter (`p-2`)
- * - Collapsible `244px` / `52px` left sidebar rail on desktop
- * - `uiDrawer` mobile navigation overlay
- * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`, zero shadow)
- * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumb trail + right actions
+ * - wider than `880px` (`sidebar:`), an `8px` `--canvas` gutter above and after
+ *   the panel (`sidebar:pt-2 sidebar:pr-2`); below it the `36px` bottom tray
+ *   when there is one, otherwise nothing beside a sidebar footer, or `8px`
+ * - Collapsible `244px` / `52px` left sidebar rail wider than `880px`
+ * - `uiDrawer` navigation overlay at `880px` and narrower, opened from the header
+ * - Inset `rounded-xl` `--surface-1` workspace panel (hairline + `--shadow-panel`)
+ *   wider than `880px`, full-bleed at `880px` and narrower
+ * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumb
+ *   trail + right actions; its `h1` takes focus from script (`tabindex="-1"`,
+ *   `headingRef`) when what had it goes away, such as the drawer's menu button
+ *   once the window is wider than `880px`
  */
 export const uiWorkspaceShell = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -45,6 +51,8 @@ export const uiWorkspaceShell = <Msg, R = never>(
     readonly bottomTray?: View.Input<Msg, R>;
     readonly overlays?: View.Input<Msg, R>;
     readonly className?: string;
+    /** The page heading (`h1`), for a caller that moves focus to it. */
+    readonly headingRef?: Renderer.Ref<HTMLHeadingElement>;
   },
 ) => {
   const isCollapsed = options.collapsed === true;
@@ -61,10 +69,10 @@ export const uiWorkspaceShell = <Msg, R = never>(
       h.div
         .class(
           cx(
-            "flex min-h-0 flex-1 overflow-hidden gap-0 md:pr-2 md:pt-2",
+            "flex min-h-0 flex-1 overflow-hidden gap-0 sidebar:pr-2 sidebar:pt-2",
             options.bottomTray !== undefined || options.sidebarBottom !== undefined
               ? "pb-0"
-              : "md:pb-2",
+              : "sidebar:pb-2",
           ),
         )
         .children(
@@ -76,7 +84,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
             })
             .class(
               cx(
-                "hidden shrink-0 flex-col overflow-hidden transition-[width] duration-100 md:flex",
+                "hidden shrink-0 flex-col overflow-hidden transition-[width] duration-100 sidebar:flex",
                 isCollapsed ? "w-13 px-2" : "w-61 px-3",
               ),
             )
@@ -107,7 +115,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
             h.div
               .attr("data-slot", "workspace-panel")
               .class(
-                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card md:hairline md:rounded-xl md:shadow-panel",
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card sidebar:hairline sidebar:rounded-xl sidebar:shadow-panel",
               )
               .children(
                 h.header
@@ -119,7 +127,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
                     h.div.class("flex min-w-0 items-center gap-1.5").children(
                       uiButton(h, {
                         ariaLabel: options.mobileMenuLabel ?? "Open navigation menu",
-                        className: "md:hidden",
+                        className: "sidebar:hidden",
                         onPress: options.onOpenMobile,
                         size: "icon-sm",
                         variant: "ghost",
@@ -129,7 +137,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
                           ariaLabel: isCollapsed
                             ? (options.expandLabel ?? "Expand sidebar")
                             : (options.collapseLabel ?? "Collapse sidebar"),
-                          className: "hidden md:inline-flex",
+                          className: "not-sidebar:hidden",
                           onPress: options.onToggleCollapsed,
                           size: "icon-xs",
                           variant: "ghost",
@@ -160,8 +168,9 @@ export const uiWorkspaceShell = <Msg, R = never>(
                               .class("text-ui-xs text-ink-tertiary/60")
                               .children("›"),
                           ]),
-                          h.h1
-                            .class("truncate text-ui font-medium text-foreground")
+                          (options.headingRef === undefined ? h.h1 : h.h1.ref(options.headingRef))
+                            .attr("tabindex", "-1")
+                            .class("truncate text-ui font-medium text-foreground outline-none")
                             .children(options.title),
                         ),
                     ),
@@ -180,7 +189,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
               h.div
                 .attr("data-slot", "workspace-bottom-tray")
                 .class(
-                  "hairline-t flex h-9 shrink-0 items-center justify-end gap-1 px-2 md:border-t-0 md:px-1",
+                  "hairline-t flex h-9 shrink-0 items-center justify-end gap-1 px-2 sidebar:border-t-0 sidebar:px-1",
                 )
                 .children(options.bottomTray),
           ),

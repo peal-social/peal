@@ -11,6 +11,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { IconPopover, IconPopoverEvents } from "peal-ui/effect/overlays/icon-popover";
 import { AnalyticsUI, PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { ShowToastCommand } from "#app-context.ts";
@@ -511,11 +512,12 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
         .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
         .loaded("today", CalendarDay.make("2026-12-08"));
 
-      // Switch view from List to Calendar via ToggleGroup child emission.
+      // Switch view from List to Calendar from the Display popover's layout.
       scene
+        .childEmit(IconPopover, "posts-display-popover", IconPopoverEvents.RequestedOpen())
         .childEmit(
           ToggleGroup,
-          "posts-layout-toggle",
+          "posts-display-layout",
           ToggleGroupEvents.Toggled({ value: ["calendar"] }),
         )
         .expect(Locator.text("December 2026"))
