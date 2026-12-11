@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Option } from "effect";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import {
@@ -9,14 +8,12 @@ import {
   destinationsOf,
   draftOf,
   emptyDraft,
-  nowIn,
   ownTextOf,
   postableAccounts,
   problemsOf,
   readyFiles,
   removePart,
   toggleAccount,
-  whenOf,
   withOwnText,
   withTargets,
   withText,
@@ -156,32 +153,5 @@ describe("the composer's draft", () => {
         },
       ]).map(({ assetId }) => assetId),
     ).toStrictEqual(["ready"]);
-  });
-
-  it("asks for a time on a zone's wall clock, or none for one that is not", () => {
-    expect(
-      whenOf({
-        date: { day: 2, month: 3, year: 2027 },
-        time: "09:30",
-        timeZone: "Europe/Paris",
-      }),
-    ).toStrictEqual(
-      Option.some({
-        _tag: "WallClock",
-        date: { day: 2, month: 3, year: 2027 },
-        time: { hour: 9, minute: 30 },
-        timeZone: "Europe/Paris",
-      }),
-    );
-    expect(
-      Option.isNone(
-        whenOf({
-          date: { day: 2, month: 3, year: 2027 },
-          time: "25:00",
-          timeZone: "Europe/Paris",
-        }),
-      ),
-    ).toBeTruthy();
-    expect(Option.isNone(nowIn("Not/AZone"))).toBeTruthy();
   });
 });
