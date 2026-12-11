@@ -295,4 +295,76 @@ describe("the posts list's rows", { serial: true }, () => {
     await browser.keyboard.press("Escape");
     await expect(rows.nth(0)).toHaveAttribute("aria-selected", "false");
   });
+
+  test("Tab reaches the list once, on its active row; j and k move it; Shift+F10 opens that row's menu", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    const list = screen.getByRole("listbox", "All posts");
+    const rows = list.getByRole("option");
+    const menu = screen.getByRole("menu");
+
+    // Opened afresh, no row is active yet.
+    await app.open(`/${workspaceId}/posts`);
+    await expect(rows).toHaveCount(2);
+    await browser.mouse.move(1430, 890);
+
+    // Nothing with no role sits between the listbox and its options as a
+    // focusable element (WCAG 4.1.2), and only the first row, its checkbox
+    // and its link are tab stops in the rows.
+    const tree = Schema.decodeUnknownSync(
+      Schema.Struct({
+        rowStops: Schema.Number,
+        stopsElsewhere: Schema.Number,
+        unnamed: Schema.Number,
+      })
+    )(
+      await browser.evaluate(`(() => {
+        const list = document.querySelector('[role="listbox"]');
+        const rows = [...list.querySelectorAll('[role="option"]')];
+        const stops = [...list.querySelectorAll('a[href], button, [tabindex]')].filter(
+          (el) => el.tabIndex >= 0 && el.closest('[role="option"]') !== null
+        );
+        return {
+          rowStops: rows.filter((row) => row.tabIndex >= 0).length,
+          stopsElsewhere: stops.filter((el) => el.closest('[role="option"]') !== rows[0]).length,
+          unnamed: [...list.querySelectorAll('div[tabindex]:not([role])')].length,
+        };
+      })()`)
+    );
+
+    expect(tree).toEqual({ rowStops: 1, stopsElsewhere: 0, unnamed: 0 });
+
+    // Shift+Tab from the row goes to its group's header, the control
+    // before it, and Tab comes back to the row: nothing around the row is
+    // a stop of its own.
+    await rows.nth(0).focus();
+    await browser.keyboard.press("Shift+Tab");
+    await expect(list.getByRole("button", "Drafts")).toBeFocused();
+    await browser.keyboard.press("Tab");
+    await expect(rows.nth(0)).toBeFocused();
+    await expect(rows.nth(0)).toHaveAttribute("data-active", "true");
+
+    await browser.keyboard.press("j");
+    await expect(rows.nth(1)).toBeFocused();
+    await browser.keyboard.press("k");
+    await expect(rows.nth(0)).toBeFocused();
+    await browser.keyboard.press("j");
+    await expect(rows.nth(1)).toBeFocused();
+
+    // Shift+F10 opens the menu on the active row itself, and Escape gives
+    // focus back to it.
+    await browser.keyboard.press("Shift+F10");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", "Open the post")).toBeVisible();
+    // The open menu is modal, so the list is out of the accessibility tree
+    // meanwhile: find the row by its slot.
+    await expect(
+      browser.locator('[data-slot="data-row"]').nth(1)
+    ).toHaveAttribute("data-popup-open", "");
+    await browser.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(rows.nth(1)).toBeFocused();
+  });
 });

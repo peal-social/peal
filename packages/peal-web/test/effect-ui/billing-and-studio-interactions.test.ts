@@ -3,7 +3,18 @@ import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { Command, Component, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { Checkbox, CheckboxEvents } from "effect/ui/kit";
+import {
+  Checkbox,
+  CheckboxEvents,
+  Form,
+  FormEvents,
+  Popover,
+  PopoverEvents,
+  RadioGroup,
+  RadioGroupEvents,
+  Select,
+  SelectEvents,
+} from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { rateCard } from "peal-contract/rate-card";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
@@ -66,6 +77,12 @@ const sampleMediaPage = [
     ],
   },
 ];
+
+// A tool pill's popover asks to open, as a press on the pill makes it.
+const opened = PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null });
+
+// A popover's form is submitted, by its button or by Enter in its field.
+const submitted = FormEvents.Submitted({ entries: [], fields: {} });
 
 const hasPromptKey = (value: unknown): boolean => {
   if (typeof value !== "object" || value === null) {
@@ -331,8 +348,10 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
         .toExist()
         .expect(Locator.text("alias://clip_1"))
         .toExist()
-        .expect(HtmlLocator.role("combobox", { name: "Aspect ratio" }))
-        .toHaveValue("9:16")
+        .expect(Locator.text("9:16 · Portrait"))
+        .toExist()
+        .expect(Locator.attr("data-format", "9:16"))
+        .toExist()
         .expect(Locator.attr("data-studio-font-relay"))
         .toHaveAttribute(
           "data-studio-font-relay",
@@ -388,16 +407,8 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
           .toExist();
 
         // Removing the voiced video clip triggers captionsLackSource warning and disables Export.
-        const removeButtons = HtmlLocator.role("button", { name: "Remove clip" });
-
         scene
-          .click(
-            Locator.make("remove-second-clip", (root) => {
-              const found = Locator.all(root, removeButtons)[1];
-
-              return found === undefined ? [] : [found];
-            }),
-          )
+          .click(HtmlLocator.role("button", { name: `Remove “Video · ${videoAssetId}”` }))
           .resolve(SaveStudioDraftCommand, undefined)
           .expect(Locator.text("The captions' video or sound was deleted"))
           .toExist()
@@ -406,22 +417,24 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
 
         // Remove the orphaned caption clip so the timeline is healthy again.
         scene
-          .click(
-            Locator.make("remove-caption-clip", (root) => {
-              const found = Locator.all(root, removeButtons)[1];
-
-              return found === undefined ? [] : [found];
-            }),
-          )
+          .click(HtmlLocator.role("button", { name: "Remove “Captions”" }))
           .resolve(SaveStudioDraftCommand, undefined)
           .expect(Locator.text("The captions' video or sound was deleted"))
           .toBeAbsent();
 
         // Add a prompted AI image clip -> waitsToBeGenerated blocks Export with Studio.generateFirst.
+        // The Generate pill opens its popover: the prompt field and the button.
         scene
-          .type(HtmlLocator.label("Generate an image"), "A calm sea at sunrise")
-          .click(HtmlLocator.role("button", { name: "Generate an image" }))
+          .expect(HtmlLocator.role("button", { name: "Generate" }))
+          .toExist()
+          .childEmit(Popover, "studio-generate-popover", opened)
+          .type(HtmlLocator.label("Prompt"), "A calm sea at sunrise")
+          .expect(HtmlLocator.role("button", { name: "Generate an image" }))
+          .toBeDisabled(false)
+          .childEmit(Form, "studio-generate-form", submitted)
           .resolve(SaveStudioDraftCommand, undefined)
+          .expect(HtmlLocator.label("Prompt"))
+          .toBeAbsent()
           .expect(Locator.text("Generate or delete the AI clips that have no picture yet"))
           .toExist()
           .expect(HtmlLocator.role("button", { name: "Export video" }))
@@ -429,7 +442,11 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
 
         // Fulfill the AI image clip with the ready library image -> Export becomes enabled.
         scene
-          .change(HtmlLocator.role("combobox", { name: "A calm sea at sunrise" }), imageAssetId)
+          .childEmit(
+            Select,
+            "studio-picture-clip_4",
+            SelectEvents.Picked({ reason: "item-press", value: imageAssetId }),
+          )
           .resolve(SaveStudioDraftCommand, undefined)
           .expect(Locator.text("Generate or delete the AI clips that have no picture yet"))
           .toBeAbsent()
@@ -469,6 +486,167 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
         scene
           .resolve(AssistantUI.RequestGeneration, { _tag: "CommandDone" } as never)
           .resolve(ShowToastCommand, Component.noop);
+      }),
+  );
+
+  it.effect("adds text from its popover, shapes from the tool row, and changes the format", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(StudioEditorPage, {
+        locale: "en",
+        origin,
+        userId: "ada",
+        workspaceId: wsId,
+      });
+
+      scene.loaded("media", sampleMediaPage as never).resolve(LoadStudioDraftCommand, null);
+
+      // No clip yet: the page empty state, Start over and Export disabled.
+      scene
+        .expect(HtmlLocator.role("heading", { name: "Add files" }))
+        .toExist()
+        .expect(HtmlLocator.role("toolbar", { name: "Tools" }))
+        .toExist()
+        .expect(HtmlLocator.role("button", { name: "Start over" }))
+        .toBeDisabled()
+        .expect(HtmlLocator.role("button", { name: "Export video" }))
+        .toBeDisabled();
+
+      // "Add text" opens its popover; "Add" adds the text and closes it.
+      scene
+        .expect(HtmlLocator.label("Your text"))
+        .toBeAbsent()
+        .expect(HtmlLocator.role("button", { name: "Add text" }))
+        .toExist()
+        .childEmit(Popover, "studio-text-popover", opened)
+        .type(HtmlLocator.label("Your text"), "Hello harbour")
+        .expect(HtmlLocator.role("button", { name: "Add" }))
+        .toBeDisabled(false)
+        .childEmit(Form, "studio-text-form", submitted)
+        .resolve(SaveStudioDraftCommand, undefined)
+        .expect(HtmlLocator.label("Your text"))
+        .toBeAbsent()
+        // A second submit (a double press) finds the field emptied: no
+        // second clip.
+        .childEmit(Popover, "studio-text-popover", opened)
+        .childEmit(Form, "studio-text-form", submitted)
+        .expect(HtmlLocator.role("button", { name: "Remove “Hello harbour”" }))
+        .toHaveCount(1)
+        .expect(HtmlLocator.role("heading", { name: "Add files" }))
+        .toBeAbsent()
+        .expect(HtmlLocator.role("list", { name: "Clips" }))
+        .toExist()
+        .expect(HtmlLocator.role("button", { name: "Remove “Hello harbour”" }))
+        .toExist()
+        .expect(HtmlLocator.role("button", { name: "Export video" }))
+        .toBeDisabled(false);
+
+      // A shape from its pill, named by what it does.
+      scene
+        .click(HtmlLocator.role("button", { name: "Add a rectangle" }))
+        .resolve(SaveStudioDraftCommand, undefined)
+        .expect(HtmlLocator.role("button", { name: "Remove “Rectangle”" }))
+        .toExist();
+
+      // The format select: the stage takes the format and the draft is saved.
+      scene
+        .expect(Locator.text("16:9 · Landscape"))
+        .toExist()
+        .childEmit(
+          Select,
+          "studio-format",
+          SelectEvents.Picked({ reason: "item-press", value: "1:1" }),
+        )
+        .resolve(SaveStudioDraftCommand, undefined)
+        .expect(Locator.text("1:1 · Square"))
+        .toExist()
+        .expect(Locator.attr("data-format", "1:1"))
+        .toExist();
+
+      // A file of the library goes on the timeline from its thumbnail.
+      scene
+        .click(HtmlLocator.role("button", { name: `Add “Image · ${imageAssetId}”` }))
+        .resolve(SaveStudioDraftCommand, undefined)
+        .expect(HtmlLocator.role("button", { name: `Remove “Image · ${imageAssetId}”` }))
+        .toExist();
+
+      // A document can't go on the timeline.
+      scene
+        .expect(HtmlLocator.role("button", { name: `Add “PDF document · ${docAssetId}”` }))
+        .toBeDisabled();
+    }),
+  );
+
+  it.effect("keeps the chosen kind when it is picked again, and adds one clip per prompt", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(StudioEditorPage, {
+        locale: "en",
+        origin,
+        userId: "ada",
+        workspaceId: wsId,
+      });
+
+      scene
+        .loaded("media", sampleMediaPage as never)
+        .resolve(LoadStudioDraftCommand, null)
+        .childEmit(Popover, "studio-generate-popover", opened)
+        .expect(HtmlLocator.role("dialog", { name: "Generate" }))
+        .toExist()
+        .expect(HtmlLocator.role("radiogroup", { name: "What to generate" }))
+        .toExist()
+        .childEmit(RadioGroup, "studio-ai-kind", RadioGroupEvents.Picked({ value: "aiVoice" }))
+        .expect(HtmlLocator.role("button", { name: "Generate a voice-over" }))
+        .toExist()
+        // Picking the chosen kind again keeps it.
+        .childEmit(RadioGroup, "studio-ai-kind", RadioGroupEvents.Picked({ value: "aiVoice" }))
+        .expect(HtmlLocator.role("button", { name: "Generate a voice-over" }))
+        .toExist()
+        .expect(HtmlLocator.role("button", { name: "Generate an image" }))
+        .toBeAbsent()
+        .type(HtmlLocator.label("Prompt"), "Welcome to the harbour")
+        .childEmit(Form, "studio-generate-form", submitted)
+        .resolve(SaveStudioDraftCommand, undefined)
+        // A second submit sends an empty prompt: no second clip.
+        .childEmit(Popover, "studio-generate-popover", opened)
+        .childEmit(Form, "studio-generate-form", submitted)
+        .expect(HtmlLocator.role("button", { name: "Remove “Welcome to the harbour”" }))
+        .toHaveCount(1);
+    }),
+  );
+
+  it.effect(
+    "opens the library as a sheet, links an empty library to Media, and speaks French",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(StudioEditorPage, {
+          locale: "fr",
+          origin,
+          userId: "ada",
+          workspaceId: wsId,
+        });
+
+        scene
+          .loaded("media", [{ cursor: null, entries: [] }] as never)
+          .resolve(LoadStudioDraftCommand, null);
+
+        scene
+          .expect(HtmlLocator.role("toolbar", { name: "Outils" }))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Ajouter un rectangle" }))
+          .toExist()
+          .expect(HtmlLocator.role("heading", { name: "Ajouter des fichiers" }))
+          .toExist()
+          .expect(HtmlLocator.role("heading", { name: "Aucun fichier" }))
+          .toExist()
+          .expect(HtmlLocator.role("link", { name: "Aller dans Médias" }))
+          .toHaveAttribute("href", `/fr/${wsId}/media`);
+
+        // The view bar's Library pill (shown at 800px and narrower) opens the sheet.
+        scene
+          .expect(HtmlLocator.role("dialog", { name: "Médiathèque" }))
+          .toBeAbsent()
+          .click(HtmlLocator.role("button", { name: "Médiathèque" }))
+          .expect(HtmlLocator.role("dialog", { name: "Médiathèque" }))
+          .toExist();
       }),
   );
 });

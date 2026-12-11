@@ -137,6 +137,8 @@ describe("App Shell, Routing, Workspace Area & Concurrent SSR (Effect UI)", () =
           route: AppRoute.WorkspacePosts({ params: { workspaceId: wsAlphaId }, search: {} }),
         });
         yield* play.expect(Locator.text(tr.t("OAuth.signedOut"))).toExist();
+        // Nothing failed: the reason is plain text, not an alert.
+        yield* play.expect(HtmlLocator.role("alert")).toBeAbsent();
         yield* play
           .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.submit") }))
           .toHaveAttribute("href", `/login?next=${encodeURIComponent(`/${wsAlphaId}/posts`)}`);

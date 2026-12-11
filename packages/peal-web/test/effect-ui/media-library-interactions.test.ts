@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Deferred, Duration, Effect, Layer, Option, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { Component, Query } from "effect/ui";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { AssetRow } from "peal-domain-media/Asset/AssetIndex";
 import type { DetailsState } from "peal-domain-media/Asset/Details.view";
@@ -191,6 +191,53 @@ const makeMediaLayer = (options: MockMediaOptions = {}) => {
 };
 
 describe("MediaPage wired #media/* behaviors", () => {
+  it.effect(
+    "with no file at all, shows the page empty state as one drop target with its picker as the way in",
+    () =>
+      Effect.gen(function* () {
+        const uploaded: string[] = [];
+        const layer = makeMediaLayer({
+          onUpload: ({ file }) =>
+            Effect.sync(() => {
+              uploaded.push(file.name);
+
+              return { assetId: imageAssetId };
+            }),
+          rows: [],
+        });
+        const play = yield* HtmlPlay.make(Component.provide(MediaPage, layer), {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        // The block keeps the page's copy: its heading, its description and
+        // the accepted formats and limits as its second paragraph.
+        yield* play
+          .expect(HtmlLocator.role("heading", { level: 2, name: tr.t("Media.library.emptyTitle") }))
+          .toExist();
+        yield* play.expect(Locator.text(tr.t("Media.library.empty"))).toExist();
+        yield* play.expect(Locator.text(tr.t("Media.uploader.accepted"))).toExist();
+
+        // A file dropped anywhere in it, here on the heading, uploads.
+        yield* play.drop(HtmlLocator.role("heading", { name: tr.t("Media.library.emptyTitle") }), {
+          files: [new File(["png"], "harbour.png", { type: "image/png" })],
+        });
+        yield* play.expect(Locator.text("harbour.png")).toExist();
+
+        // A file it can't take keeps the page's error.
+        yield* play.drop(Locator.attr("data-slot", "file-drop-area"), {
+          files: [new File(["hello"], "notes.txt", { type: "text/plain" })],
+        });
+        yield* play.expect(Locator.text(tr.t("Media.uploader.errors.unsupportedType"))).toExist();
+
+        // The keyboard's way in: Choose files to upload, the block's primary action.
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Media.uploader.choose") }));
+        yield* TestFiles.choose([new File(["png"], "boats.png", { type: "image/png" })]);
+        yield* play.expect(Locator.text("boats.png")).toExist();
+        assert.deepStrictEqual(uploaded, ["harbour.png", "boats.png"]);
+      }).pipe(Effect.provide([TestHost.layer(), TestFiles.layer])),
+  );
+
   it.effect(
     "debounces search queries with NFC normalization and supports all four media kind filters",
     () =>

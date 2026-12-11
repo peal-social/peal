@@ -12,7 +12,7 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DownloadExportCommand } from "#analytics/export-download.ts";
-import { addWidget, BoardSchema, defaultBoard } from "#analytics/widgets.ts";
+import { addWidget, BoardSchema, defaultBoard, periodRange } from "#analytics/widgets.ts";
 import type { Board } from "#analytics/widgets.ts";
 import { AnalyticsUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
@@ -27,6 +27,7 @@ const wsId = WorkspaceId.make("ws_analytics_board_test_1");
 const saId = SocialAccountId.make("sa_analytics_board_test_1");
 const postId = PostId.make("pst_analytics_board_test_1");
 const today = CalendarDay.make("2026-11-15");
+const todayDate = { day: 15, month: 11, year: 2026 };
 
 const makeTestFilesLayer = () => {
   const saved: File[] = [];
@@ -347,6 +348,34 @@ describe("AnalyticsPage wiring", () => {
         // Default board renders organic metrics and top posts
         yield* play.expect(Locator.text("Organic metrics only")).toExist();
         yield* play.expect(Locator.text("Peal Studio")).toExist();
+
+        // Each widget names its period and channel selects and its ⋯ after itself.
+        const followersPeriod = HtmlLocator.role("combobox", { name: "Followers — Period" });
+        yield* play.expect(followersPeriod).toHaveText("Last 30 days");
+        yield* play.expect(HtmlLocator.role("combobox", { name: "Followers — Channel" })).toExist();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "More options for Followers" }))
+          .toExist();
+        // The range line keeps each end's ISO date in a time element.
+        const thirty = periodRange("30", todayDate, "UTC");
+        yield* play
+          .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", thirty.from)))
+          .toExist();
+
+        // Changing a widget's period redraws its range.
+        const seven = periodRange("7", todayDate, "UTC");
+        yield* play.click(followersPeriod);
+        yield* play.click(HtmlLocator.role("option", { name: "Last 7 days" }));
+        yield* play.expect(followersPeriod).toHaveText("Last 7 days");
+        yield* play
+          .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", seven.from)))
+          .toExist();
+
+        // Engagement over time switches between its chart and its table.
+        yield* play.click(HtmlLocator.role("button", { name: "Table" }));
+        yield* play.expect(HtmlLocator.role("columnheader", { name: "Day" })).toExist();
+        yield* play.click(HtmlLocator.role("button", { name: "Chart" }));
+        yield* play.expect(HtmlLocator.role("columnheader", { name: "Day" })).toBeAbsent();
 
         // Open Add Widgets drawer and add Best Times + Export widgets
         yield* play.click(HtmlLocator.role("button", { name: "Add widgets" }));

@@ -1,19 +1,9 @@
 import { Effect, Option, Redacted, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import {
-  ArrowDown,
-  ArrowUp,
-  ListFilter,
-  LoaderCircle,
-  Pencil,
-  Plus,
-  Power,
-  RefreshCw,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide";
+import type { View } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
+import { ArrowDown, ArrowUp, ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
@@ -32,13 +22,14 @@ import {
   uiFilterChip,
   uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSearchField,
+  uiSettingsCard,
+  uiSettingsRow,
   uiSkeleton,
   uiStatusDot,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
-import { uiDataGroupHeader } from "peal-ui/effect/workspace/data-list";
+import { uiCatalogItemColumn, uiCatalogItemPage } from "peal-ui/effect/workspace/catalog-page";
 import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -56,13 +47,27 @@ import {
   isReordered,
   noChannelFilter,
   orderedChannels,
-  viewOfChannel,
 } from "#channels/channel-filter.ts";
 import type { ChannelFilter } from "#channels/channel-filter.ts";
 import { labelUpdateOf, maxChannelLabelLength } from "#channels/channel-label.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { channelErrorOf } from "#channels/channel-refusal.ts";
+import {
+  ChannelMenuButton,
+  ChannelRowActionSchema,
+  channelListView,
+  channelRowView,
+  channelStatusGroupsOf,
+  focusAfterDisconnect,
+} from "#channels/channel-row.ts";
 import { ConnectableSchema, connectWithSecret, fetchConnectables } from "#channels/connect-api.ts";
+import {
+  CatalogSearchInput,
+  catalogView,
+  connectPlatformOf,
+  featureSentenceOf,
+  platformNameOf,
+} from "#channels/connect-view.ts";
 import { channelCategories, channelFeatures } from "#channels/platform-features.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
@@ -92,7 +97,12 @@ const toggleValue = <A extends string>(list: readonly A[], value: A): A[] =>
 
 const ChannelAction = Schema.Union([
   Schema.TaggedStruct("Disable", { accountId: Schema.String }),
-  Schema.TaggedStruct("Disconnect", { accountId: Schema.String }),
+  // `focusAfter`: the channel whose ⋯ takes focus once it is gone (the
+  // next row, or the one before the last); null for the New channel link.
+  Schema.TaggedStruct("Disconnect", {
+    accountId: Schema.String,
+    focusAfter: Schema.NullOr(Schema.String),
+  }),
   Schema.TaggedStruct("Enable", { accountId: Schema.String }),
   Schema.TaggedStruct("Rename", { accountId: Schema.String, label: Schema.NullOr(Schema.String) }),
 ]);
@@ -111,23 +121,29 @@ const ChannelsMsg = UiSchema.TaggedEnum({
   ChangedRenameLabel: { value: Schema.String },
   ChangedSearch: { value: Schema.String },
   ChangedView: { view: ChannelViewFilter },
+  ChoseRowAction: { accountId: Schema.String, action: ChannelRowActionSchema },
   ClearedFilters: {},
   ClickedClearRename: {},
   ClickedConfirmDisconnect: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClickedSaveRename: {},
-  ClickedToggle: { accountId: Schema.String, enabled: Schema.Boolean },
   ClosedDisconnectDialog: {},
   ClosedDisplayPopover: {},
   ClosedFilterPopover: {},
   ClosedRenameDialog: {},
+  ClosedRowContextMenu: {},
+  ClosedRowMenu: {},
+  ClosedRowTooltip: {},
   CommandDone: {},
   CommandFailed: { action: ChannelAction, failure: ChannelFailure },
+  Disconnected: { focusAfter: Schema.NullOr(Schema.String) },
   OpenedDisplayPopover: {},
   OpenedFilterPopover: {},
-  OpenedRenameDialog: { accountId: Schema.String, currentLabel: Schema.NullOr(Schema.String) },
-  RequestedDisconnect: { accountId: Schema.String },
+  OpenedRowContextMenu: { accountId: Schema.String },
+  OpenedRowMenu: { accountId: Schema.String },
+  OpenedRowTooltip: { accountId: Schema.String },
+  PressedTurnOn: { accountId: Schema.String },
   ToggledCategory: { category: ChannelCategorySchema },
   ToggledFeature: { feature: ChannelFeatureSchema },
   ToggledPlatform: { platform: ChannelPlatformSchema },
@@ -150,7 +166,7 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
     }).pipe(
       Command.match({
         onFailure: (failure) => ChannelsMsg.CommandFailed({ action, failure }),
-        onSuccess: () => ChannelsMsg.CommandDone(),
+        onSuccess: () => ChannelsMsg.Disconnected({ focusAfter: action.focusAfter }),
       }),
     );
   }
@@ -198,11 +214,53 @@ const runChannelAction = (action: typeof ChannelAction.Type, commandId?: string)
   );
 };
 
+// The "New channel" link, which takes focus when the last channel goes.
+const NewChannelLink = Html.ref("NewChannelLink", "a");
+
+const focusChannelMenu = (accountId: string) =>
+  HtmlCommand.focus(ChannelMenuButton.at(accountId), (found) => found).pipe(Command.asNoop);
+
+/** What the list shows: the channels the filter and the search keep, in their order. */
+const shownChannelsOf = (
+  channels: readonly Channel[],
+  filter: ChannelFilter,
+  options: { readonly search: string; readonly locale: "en" | "fr" },
+): readonly Channel[] => {
+  const tr = createTranslator(options.locale);
+  const q = options.search.trim().toLowerCase();
+  const matched = channels.filter((acc) => {
+    if (!channelMatches(acc, filter)) {
+      return false;
+    }
+
+    if (q === "") {
+      return true;
+    }
+
+    const platformLabel = tr.t("ChannelsPage.platform", { platform: acc.platform }).toLowerCase();
+
+    return (
+      channelTitle(acc).toLowerCase().includes(q) ||
+      acc.handle.toLowerCase().includes(q) ||
+      platformLabel.includes(q) ||
+      acc.platform.toLowerCase().includes(q)
+    );
+  });
+
+  return orderedChannels(matched, filter, {
+    locale: options.locale,
+    nameOf: channelTitle,
+    platformNameOf: (platform) => tr.t("ChannelsPage.platform", { platform }),
+  });
+};
+
 export const ChannelsPage = Html.component({
   message: ChannelsMsg,
   model: Schema.Struct({
     categories: Schema.Array(ChannelCategorySchema),
     confirmDisconnectId: Schema.NullOr(Schema.String),
+    /** The row whose context menu is open. */
+    contextMenuAccountId: Schema.NullOr(Schema.String),
     direction: ChannelDirectionSchema,
     displayPopoverOpen: Schema.Boolean,
     failedAction: Schema.NullOr(ChannelAction),
@@ -210,11 +268,24 @@ export const ChannelsPage = Html.component({
     features: Schema.Array(ChannelFeatureSchema),
     filterPopoverOpen: Schema.Boolean,
     groupBy: ChannelGroupBySchema,
+    /**
+     * The row whose menu opened the rename dialog or the disconnect confirm,
+     * kept after it closes so the row's `⋯` button takes focus back.
+     */
+    lastDialog: Schema.NullOr(
+      Schema.Struct({
+        accountId: Schema.String,
+        dialog: Schema.Literals(["disconnect", "rename"]),
+      }),
+    ),
+    /** The row whose `⋯` menu is open, and the row whose `⋯` tooltip shows. */
+    menuAccountId: Schema.NullOr(Schema.String),
     order: ChannelOrderSchema,
     platforms: Schema.Array(ChannelPlatformSchema),
     renameAccountId: Schema.NullOr(Schema.String),
     renameLabel: Schema.String,
     search: Schema.String,
+    tooltipAccountId: Schema.NullOr(Schema.String),
     view: ChannelViewFilter,
   }),
   name: "ChannelsPage",
@@ -237,8 +308,11 @@ export const ChannelsPage = Html.component({
   },
   restore: (model) => ({
     ...model,
+    contextMenuAccountId: null,
     displayPopoverOpen: false,
     filterPopoverOpen: false,
+    menuAccountId: null,
+    tooltipAccountId: null,
   }),
 }).make({
   init: ($) => {
@@ -273,6 +347,7 @@ export const ChannelsPage = Html.component({
     return {
       categories: [...parsed.categories],
       confirmDisconnectId: null,
+      contextMenuAccountId: null,
       direction: parsed.direction,
       displayPopoverOpen: false,
       failedAction: null,
@@ -280,11 +355,14 @@ export const ChannelsPage = Html.component({
       features: [...parsed.features],
       filterPopoverOpen: false,
       groupBy: "none" as const,
+      lastDialog: null,
+      menuAccountId: null,
       order: parsed.order,
       platforms: [...parsed.platforms],
       renameAccountId: null,
       renameLabel: "",
       search: $.props.initialQuery ?? "",
+      tooltipAccountId: null,
       view: parsed.view,
     };
   },
@@ -320,6 +398,58 @@ export const ChannelsPage = Html.component({
           ),
         ).pipe(Command.asNoop),
       ),
+    // A row's menu (its ⋯ button or its context menu) closes, then does what
+    // its row's buttons did: Reconnect opens the platform's sign-in for the
+    // account, Rename its dialog, Disconnect its confirm.
+    ChoseRowAction: ($, { accountId, action }) => {
+      const closed = { contextMenuAccountId: null, menuAccountId: null };
+      const channel = Option.match(AsyncResult.value($.queries.roster), {
+        onNone: () => undefined,
+        onSome: ({ state }) =>
+          Option.match(state, {
+            onNone: () => undefined,
+            onSome: (roster) => channelsOf(roster).find((acc) => acc.id === accountId),
+          }),
+      });
+
+      if (channel === undefined) {
+        return $.evolve(closed);
+      }
+
+      switch (action) {
+        case "disconnect":
+          return $.evolve({
+            ...closed,
+            confirmDisconnectId: accountId,
+            lastDialog: { accountId, dialog: "disconnect" as const },
+          });
+        case "reconnect":
+          return $.evolve(closed).run(
+            Router.push(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspaceChannelsNewPlatform({
+                  params: { platform: channel.platform, workspaceId: $.props.workspaceId },
+                  search: { reconnect: accountId },
+                }),
+                $.props.locale,
+              ),
+            ).pipe(Command.asNoop),
+          );
+        case "rename":
+          return $.evolve({
+            ...closed,
+            lastDialog: { accountId, dialog: "rename" as const },
+            renameAccountId: accountId,
+            renameLabel: channel.label ?? "",
+          });
+        case "turnOff":
+        case "turnOn":
+          return $.evolve({ ...closed, failedAction: null, failure: null }).run(
+            runChannelAction({ _tag: action === "turnOff" ? "Disable" : "Enable", accountId }),
+          );
+      }
+    },
     ClearedFilters: ($) =>
       $.evolve({
         categories: [],
@@ -350,11 +480,42 @@ export const ChannelsPage = Html.component({
         return $.model;
       }
 
+      const roster = Option.match(AsyncResult.value($.queries.roster), {
+        onNone: () => [] as readonly Channel[],
+        onSome: ({ state }) =>
+          Option.match(state, { onNone: () => [] as readonly Channel[], onSome: channelsOf }),
+      });
+      const filter: ChannelFilter = {
+        categories: $.model.categories,
+        direction: $.model.direction,
+        features: $.model.features,
+        order: $.model.order,
+        platforms: $.model.platforms,
+        view: $.model.view,
+      };
+      const shown = shownChannelsOf(roster, filter, {
+        locale: $.props.locale,
+        search: $.model.search,
+      });
+      // In the order the rows are drawn: grouped, the groups' order.
+      const drawn =
+        $.model.groupBy === "status"
+          ? channelStatusGroupsOf(createTranslator($.props.locale), shown).flatMap(
+              (group) => group.rows,
+            )
+          : shown;
+
       return $.evolve({
         confirmDisconnectId: null,
         failedAction: null,
         failure: null,
-      }).run(runChannelAction({ _tag: "Disconnect", accountId }));
+      }).run(
+        runChannelAction({
+          _tag: "Disconnect",
+          accountId,
+          focusAfter: focusAfterDisconnect(drawn, accountId),
+        }),
+      );
     },
     ClickedRetryCommand: ($, { commandId }) =>
       $.model.failedAction === null
@@ -390,24 +551,39 @@ export const ChannelsPage = Html.component({
         }),
       );
     },
-    ClickedToggle: ($, { accountId, enabled }) =>
-      $.evolve({ failedAction: null, failure: null }).run(
-        runChannelAction({ _tag: enabled ? "Disable" : "Enable", accountId }),
-      ),
     ClosedDisconnectDialog: ($) => $.evolve({ confirmDisconnectId: null }),
     ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
     ClosedFilterPopover: ($) => $.evolve({ filterPopoverOpen: false }),
     ClosedRenameDialog: ($) => $.evolve({ renameAccountId: null, renameLabel: "" }),
+    ClosedRowContextMenu: ($) => $.evolve({ contextMenuAccountId: null }),
+    ClosedRowMenu: ($) => $.evolve({ menuAccountId: null }),
+    ClosedRowTooltip: ($) => $.evolve({ tooltipAccountId: null }),
     CommandDone: ($) => $.evolve({ failedAction: null, failure: null }),
     CommandFailed: ($, { action, failure }) => $.evolve({ failedAction: action, failure }),
+    // The row went: focus moves to the next row's ⋯ (or the one before),
+    // or to "New channel" when none is left (INTERACTIONS.md, Channels List).
+    Disconnected: ($, { focusAfter }) =>
+      $.evolve({ failedAction: null, failure: null }).run(
+        focusAfter === null
+          ? HtmlCommand.focus(NewChannelLink, (found) => found).pipe(Command.asNoop)
+          : focusChannelMenu(focusAfter),
+      ),
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true, filterPopoverOpen: false }),
     OpenedFilterPopover: ($) => $.evolve({ displayPopoverOpen: false, filterPopoverOpen: true }),
-    OpenedRenameDialog: ($, { accountId, currentLabel }) =>
-      $.evolve({
-        renameAccountId: accountId,
-        renameLabel: currentLabel ?? "",
-      }),
-    RequestedDisconnect: ($, { accountId }) => $.evolve({ confirmDisconnectId: accountId }),
+    OpenedRowContextMenu: ($, { accountId }) =>
+      $.evolve({ contextMenuAccountId: accountId, menuAccountId: null, tooltipAccountId: null }),
+    // Opening the menu closes its tooltip, so it doesn't come back over the
+    // button when the menu closes.
+    OpenedRowMenu: ($, { accountId }) =>
+      $.evolve({ contextMenuAccountId: null, menuAccountId: accountId, tooltipAccountId: null }),
+    OpenedRowTooltip: ($, { accountId }) => $.evolve({ tooltipAccountId: accountId }),
+    // The pill goes once the channel is on, so focus moves to the row's ⋯
+    // first rather than fall to the page.
+    PressedTurnOn: ($, { accountId }) =>
+      $.evolve({ failedAction: null, failure: null }).run(
+        runChannelAction({ _tag: "Enable", accountId }),
+        focusChannelMenu(accountId),
+      ),
     ToggledCategory: ($, { category }) =>
       $.evolve({ categories: (prev) => toggleValue(prev, category) }),
     ToggledFeature: ($, { feature }) =>
@@ -457,93 +633,34 @@ export const ChannelsPage = Html.component({
     const isCustomDisplay = isReordered(currentFilter) || model.groupBy !== "none";
     const connectedPlatforms = [...new Set(allChannels.map((channel) => channel.platform))];
 
-    const renderChannelRow = (acc: Channel) => {
-      const isPending = acc.status === "pending";
-      const isEnabled = acc.status !== "disabled";
-      const title = channelTitle(acc);
-      const platformLabel = tr.t("ChannelsPage.platform", {
-        platform: acc.platform,
-      });
-      const reconnectHref = localizePath(
-        `/${h.props.workspaceId}/channels/new/${encodeURIComponent(acc.platform)}?reconnect=${encodeURIComponent(acc.id)}`,
-        h.props.locale,
-      );
+    const renameDialogId = h.id("channel-rename");
+    const disconnectDialogId = h.id("channel-disconnect");
 
-      return h.div
-        .key(acc.id)
-        .attr("data-slot", "channel-row")
-        .class(
-          "flex flex-col gap-3 px-4 py-3 transition-colors duration-150 hover:bg-surface-2/60 sm:flex-row sm:items-center sm:justify-between",
-        )
-        .children(
-          h.div
-            .class("min-w-0 flex-1")
-            .children(
-              h.div
-                .class("flex flex-wrap items-center gap-2")
-                .children(
-                  uiStatusDot(
-                    h,
-                    acc.reconnectNeeded === true
-                      ? "destructive"
-                      : isPending
-                        ? "warning"
-                        : isEnabled
-                          ? "success"
-                          : "neutral",
-                  ),
-                  platformMark(h, acc.platform, "size-4 shrink-0"),
-                  h.span.class("truncate text-ui font-medium text-foreground").children(title),
-                  uiBadge(h, platformLabel, "secondary"),
-                  acc.reconnectNeeded === true &&
-                    uiBadge(h, tr.t("ChannelsPage.status.refreshNeeded"), "destructive"),
-                  isPending && uiBadge(h, tr.t("ChannelsPage.status.pending"), "secondary"),
-                  !isEnabled && uiBadge(h, tr.t("ChannelsPage.status.disabled"), "destructive"),
-                ),
-              acc.handle !== title &&
-                h.p.class("truncate pl-4 text-ui-xs text-ink-tertiary").children(acc.handle),
-            ),
-          h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
-            !isPending &&
-              uiLinkButton(h, {
-                ariaLabel: `${tr.t("ChannelsPage.reconnect")} ${title} on ${platformLabel}`,
-                href: reconnectHref,
-                size: "xs",
-                variant: "outline",
-              }).children(icon(h, RefreshCw, "size-3"), tr.t("ChannelsPage.reconnect")),
-            uiButton(h, {
-              ariaLabel: tr.t("ChannelsPage.rename.account", {
-                handle: acc.handle,
-              }),
-              disabled: isPending,
-              onPress: ChannelsMsg.OpenedRenameDialog({
-                accountId: acc.id,
-                currentLabel: acc.label,
-              }),
-              size: "icon-sm",
-              variant: "ghost",
-            }).children(icon(h, Pencil, "size-3.5")),
-            uiButton(h, {
-              ariaLabel: isEnabled ? tr.t("ChannelsPage.power.off") : tr.t("ChannelsPage.power.on"),
-              disabled: isPending,
-              onPress: ChannelsMsg.ClickedToggle({
-                accountId: acc.id,
-                enabled: isEnabled,
-              }),
-              size: "icon-sm",
-              variant: "ghost",
-            }).children(icon(h, Power, "size-3.5")),
-            uiButton(h, {
-              ariaLabel: tr.t("ChannelsPage.disconnect"),
-              disabled: isPending,
-              onPress: ChannelsMsg.RequestedDisconnect({
-                accountId: acc.id,
-              }),
-              size: "icon-sm",
-              variant: "ghost",
-            }).children(icon(h, Trash2, "size-3.5")),
-          ),
-        );
+    const renderChannelRow = (acc: Channel) => {
+      const dialogFromRow =
+        model.lastDialog?.accountId !== acc.id
+          ? undefined
+          : model.lastDialog.dialog === "rename"
+            ? renameDialogId
+            : disconnectDialogId;
+
+      return channelRowView(h, {
+        channel: acc,
+        contextMenuOpen: model.contextMenuAccountId === acc.id,
+        ...(dialogFromRow === undefined ? {} : { finalFocusFor: dialogFromRow }),
+        locale: h.props.locale,
+        menuOpen: model.menuAccountId === acc.id,
+        onAction: (action) => ChannelsMsg.ChoseRowAction({ accountId: acc.id, action }),
+        onContextMenuClose: () => ChannelsMsg.ClosedRowContextMenu(),
+        onContextMenuOpen: () => ChannelsMsg.OpenedRowContextMenu({ accountId: acc.id }),
+        onMenuClose: () => ChannelsMsg.ClosedRowMenu(),
+        onMenuOpen: () => ChannelsMsg.OpenedRowMenu({ accountId: acc.id }),
+        onTooltipClose: () => ChannelsMsg.ClosedRowTooltip(),
+        onTooltipOpen: () => ChannelsMsg.OpenedRowTooltip({ accountId: acc.id }),
+        onTurnOn: () => ChannelsMsg.PressedTurnOn({ accountId: acc.id }),
+        tooltipOpen: model.tooltipAccountId === acc.id,
+        workspaceId: h.props.workspaceId,
+      });
     };
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
@@ -766,7 +883,9 @@ export const ChannelsPage = Html.component({
             href: newHref,
             size: "xs",
             variant: "brand",
-          }).children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
+          })
+            .ref(NewChannelLink)
+            .children(icon(h, Plus, "size-3.5"), tr.t("ChannelsPage.list.newChannel")),
         ],
       }),
       hasChipFilters &&
@@ -824,145 +943,96 @@ export const ChannelsPage = Html.component({
               variant: "ghost",
             }).children(tr.t("Lists.clear")),
           ),
-      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-        model.failure !== null &&
-          commandFailureAlert(h, model.failure, {
-            locale: h.props.locale,
-            onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
-            tr,
-            workspaceId: h.props.workspaceId,
-          }),
-        Option.match(snapshot, {
-          onNone: () =>
-            AsyncResult.isFailure(h.queries.roster)
-              ? readFailureAlert(h, readFailure, {
-                  fallbackKey: "ChannelsPage.loadFailed",
-                  locale: h.props.locale,
-                  onRetry: ChannelsMsg.ClickedRetryRead(),
-                  tr,
-                  workspaceId: h.props.workspaceId,
-                })
-              : h.div
-                  .class("flex flex-col gap-2")
-                  .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
-          onSome: () => {
-            const q = model.search.trim().toLowerCase();
-            const matched = allChannels.filter((acc) => {
-              if (!channelMatches(acc, currentFilter)) {
-                return false;
-              }
-
-              if (q === "") {
-                return true;
-              }
-
-              const title = channelTitle(acc).toLowerCase();
-              const platformLabel = tr
-                .t("ChannelsPage.platform", { platform: acc.platform })
-                .toLowerCase();
-
-              return (
-                title.includes(q) ||
-                acc.handle.toLowerCase().includes(q) ||
-                platformLabel.includes(q) ||
-                acc.platform.toLowerCase().includes(q)
-              );
-            });
-            const ordered = orderedChannels(matched, currentFilter, {
+      // Alerts and the empty states keep a readable column; the list itself
+      // runs the panel's full width (DESIGN.md, Data lists).
+      (model.failure !== null || AsyncResult.isFailure(h.queries.roster)) &&
+        h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-3 px-4 pt-4 sm:px-6").children(
+          model.failure !== null &&
+            commandFailureAlert(h, model.failure, {
               locale: h.props.locale,
-              nameOf: channelTitle,
-              platformNameOf: (platform) => tr.t("ChannelsPage.platform", { platform }),
+              onRetry: (commandId) => ChannelsMsg.ClickedRetryCommand({ commandId }),
+              tr,
+              workspaceId: h.props.workspaceId,
+            }),
+          AsyncResult.isFailure(h.queries.roster) &&
+            readFailureAlert(h, readFailure, {
+              fallbackKey: "ChannelsPage.loadFailed",
+              locale: h.props.locale,
+              onRetry: ChannelsMsg.ClickedRetryRead(),
+              tr,
+              workspaceId: h.props.workspaceId,
+            }),
+        ),
+      Option.match(snapshot, {
+        onNone: () =>
+          AsyncResult.isFailure(h.queries.roster)
+            ? null
+            : // Three rows on the entity rows' 50px pitch, each a 44px block
+              // inset like their highlight (DESIGN.md, Data lists).
+              h.div
+                .attr("data-slot", "channels-skeleton")
+                .class("flex flex-col py-1.5")
+                .children(
+                  ...[0, 1, 2].map((index) =>
+                    h.div
+                      .key(`skeleton-${String(index)}`)
+                      .class("flex h-12.5 items-center px-(--workspace-row-inset)")
+                      .children(uiSkeleton(h, "h-11 w-full")),
+                  ),
+                ),
+        onSome: () => {
+          const ordered = shownChannelsOf(allChannels, currentFilter, {
+            locale: h.props.locale,
+            search: model.search,
+          });
+
+          // No channel at all: the page empty state, centred in the panel; a
+          // view or a search that shows none is a list empty state (DESIGN.md,
+          // Empty states).
+          if (allChannels.length === 0) {
+            return uiEmptyState(h, {
+              action: uiLinkButton(h, {
+                href: newHref,
+                size: "sm",
+                variant: "brand",
+              }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
+              description: tr.t("ChannelsPage.connectDescription"),
+              illustration: emptyChannelsIllustration(h),
+              title: tr.t("ChannelsPage.empty"),
+              variant: "page",
             });
+          }
 
-            const statusGroups = [
-              {
-                key: "attention",
-                rows: ordered.filter((acc) => viewOfChannel(acc) === "attention"),
-                title: tr.t("ChannelsPage.list.view", { view: "attention" }),
-                tone: "destructive" as const,
-              },
-              {
-                key: "active",
-                rows: ordered.filter((acc) => viewOfChannel(acc) === null),
-                title: tr.t("ChannelsPage.list.view", { view: "all" }),
-                tone: "success" as const,
-              },
-              {
-                key: "off",
-                rows: ordered.filter((acc) => viewOfChannel(acc) === "off"),
-                title: tr.t("ChannelsPage.list.view", { view: "off" }),
-                tone: "neutral" as const,
-              },
-            ].filter((group) => group.rows.length > 0);
-
-            return h.div.class("flex flex-col gap-3").children(
-              AsyncResult.isFailure(h.queries.roster) &&
-                readFailureAlert(h, readFailure, {
-                  fallbackKey: "ChannelsPage.loadFailed",
-                  locale: h.props.locale,
-                  onRetry: ChannelsMsg.ClickedRetryRead(),
-                  tr,
-                  workspaceId: h.props.workspaceId,
-                }),
-              ordered.length === 0
-                ? uiEmptyState(h, {
-                    ...(allChannels.length === 0
-                      ? {
-                          action: uiLinkButton(h, {
-                            className: "rounded-full",
-                            href: newHref,
-                            size: "sm",
-                            variant: "brand",
-                          }).children(
-                            icon(h, Plus, "size-3.5"),
-                            tr.t("WorkspaceHome.channels.connect"),
-                          ),
-                          illustration: emptyChannelsIllustration(h),
-                        }
-                      : {
-                          ...(hasChipFilters
-                            ? {
-                                action: uiButton(h, {
-                                  onPress: ChannelsMsg.ClearedFilters(),
-                                  variant: "ghost",
-                                }).children(tr.t("Lists.clear")),
-                              }
-                            : {}),
-                          variant: "list" as const,
-                        }),
-                    description:
-                      allChannels.length === 0
-                        ? tr.t("ChannelsPage.connectDescription")
-                        : tr.t("ChannelsPage.list.viewText", { view: model.view }),
-                    title:
-                      allChannels.length === 0
-                        ? tr.t("ChannelsPage.empty")
-                        : tr.t("ChannelsPage.list.noMatchTitle"),
-                  })
-                : model.groupBy === "status"
-                  ? h.div.class("flex flex-col gap-3").children(
-                      ...statusGroups.map((group) =>
-                        h.div
-                          .key(group.key)
-                          .class("flex flex-col gap-1.5")
-                          .children(
-                            uiDataGroupHeader(h, {
-                              className: "mx-0",
-                              count: group.rows.length,
-                              title: group.title,
-                              tone: group.tone,
-                            }),
-                            uiListFrame(h, ...group.rows.map(renderChannelRow)),
-                          ),
-                      ),
-                    )
-                  : uiListFrame(h, ...ordered.map(renderChannelRow)),
+          if (ordered.length === 0) {
+            return h.div.class("mx-auto w-full max-w-4xl p-4 sm:p-6").children(
+              uiEmptyState(h, {
+                ...(hasChipFilters
+                  ? {
+                      action: uiButton(h, {
+                        onPress: ChannelsMsg.ClearedFilters(),
+                        variant: "ghost",
+                      }).children(tr.t("Lists.clear")),
+                    }
+                  : {}),
+                description: tr.t("ChannelsPage.list.viewText", { view: model.view }),
+                title: tr.t("ChannelsPage.list.noMatchTitle"),
+                variant: "list",
+              }),
             );
-          },
-        }),
-      ),
+          }
+
+          return channelListView(h, {
+            ariaLabel: tr.t("ChannelsPage.listTitle"),
+            channels: ordered,
+            groupBy: model.groupBy,
+            locale: h.props.locale,
+            row: renderChannelRow,
+          });
+        },
+      }),
       uiDialog(h, {
         closeLabel: tr.t("ChannelsPage.rename.close"),
+        id: renameDialogId,
         content: h.div.class("flex flex-col gap-2").children(
           h.label
             .attr("for", "channel-rename-input")
@@ -1020,6 +1090,7 @@ export const ChannelsPage = Html.component({
           platform: disconnectTarget?.platform ?? "",
         }),
         destructive: true,
+        id: disconnectDialogId,
         key: "channel-disconnect-confirm",
         onCancel: () => ChannelsMsg.ClosedDisconnectDialog(),
         onConfirm: () => ChannelsMsg.ClickedConfirmDisconnect(),
@@ -1036,34 +1107,6 @@ export const ChannelsPage = Html.component({
 // New Channel Catalogue (/channels/new & /channels/new/:platform)
 // ---------------------------------------------------------------------------
 
-const knownPlatforms: readonly {
-  readonly id: ChannelPlatform;
-  readonly name: string;
-}[] = [
-  { id: "bluesky", name: "Bluesky" },
-  { id: "facebook", name: "Facebook" },
-  { id: "googleBusiness", name: "Google Business Profile" },
-  { id: "instagram", name: "Instagram" },
-  { id: "linkedin", name: "LinkedIn" },
-  { id: "mastodon", name: "Mastodon" },
-  { id: "pinterest", name: "Pinterest" },
-  { id: "snapchat", name: "Snapchat" },
-  { id: "threads", name: "Threads" },
-  { id: "tiktok", name: "TikTok" },
-  { id: "whatsapp", name: "WhatsApp" },
-  { id: "x", name: "X" },
-  { id: "youtube", name: "YouTube" },
-  { id: "wordpress", name: "WordPress" },
-  { id: "wordpressCom", name: "WordPress.com" },
-  { id: "devto", name: "DEV" },
-  { id: "hashnode", name: "Hashnode" },
-  { id: "slack", name: "Slack" },
-  { id: "discord", name: "Discord" },
-  { id: "telegram", name: "Telegram" },
-];
-
-const decodePlatform = Schema.decodeUnknownOption(ChannelPlatformSchema);
-
 const NewChannelSecretMsg = UiSchema.TaggedEnum({
   ChangedIdentifier: { value: Schema.String },
   ChangedSecret: { value: Schema.Redacted(Schema.String) },
@@ -1076,6 +1119,7 @@ const NewChannelSecretMsg = UiSchema.TaggedEnum({
 const NewChannelMsg = UiSchema.TaggedEnum({
   ChangedQuery: { value: Schema.String },
   ChangedServer: { value: Schema.String },
+  ClearedQuery: {},
   ClickedOAuthConnect: { login: Schema.NullOr(Schema.String) },
   ConnectablesFailed: { message: Schema.String },
   ConnectablesLoaded: { connectables: Schema.Array(ConnectableSchema) },
@@ -1125,7 +1169,7 @@ const submitSecretConnectCmd = Command.make(
   },
   ({ identifier, locale, platform, reconnectAccountId, secret, server, workspaceId }) => {
     const tr = createTranslator(locale);
-    const parsedPlatform = decodePlatform(platform === "wordpress-com" ? "wordpressCom" : platform);
+    const parsedPlatform = connectPlatformOf(platform);
 
     if (Option.isNone(parsedPlatform)) {
       return Effect.succeed(
@@ -1238,7 +1282,7 @@ const connectPlatformDescription = (
 };
 
 // Secret-holding leaf so NewChannelPage hydrates cleanly on SSR.
-const NewChannelSecretForm = Html.component({
+export const NewChannelSecretForm = Html.component({
   message: NewChannelSecretMsg,
   model: Schema.Struct({
     connecting: Schema.Boolean,
@@ -1305,72 +1349,219 @@ const NewChannelSecretForm = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
+    // A settings group (DESIGN.md, Catalogue pages): one row per field, its
+    // label beside or above the input, and the 32px brand submit at the
+    // group's bottom end.
     return h.div.class("flex flex-col gap-3").children(
       model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
       h.form
+        .attr("data-slot", "connect-form")
         .on("submit", () => NewChannelSecretMsg.SubmittedSecret(), { preventDefault: true })
-        .class("hairline rounded-card flex flex-col gap-3 bg-surface-2/45 p-4 shadow-card")
         .children(
-          h.props.needsServer &&
-            h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .attr("for", "connect-server")
-                .class(labelClasses)
-                .children(tr.t("ChannelsPage.websiteAddress")),
+          uiSettingsCard(
+            h,
+            h.props.needsServer &&
+              uiSettingsRow(
+                h,
+                { htmlFor: "connect-server", label: tr.t("ChannelsPage.websiteAddress") },
+                uiInput(h, {
+                  className: "w-full @lg:w-64",
+                  id: "connect-server",
+                  onUpdate: (value) => NewChannelSecretMsg.ChangedServer({ value }),
+                  placeholder: "https://example.com",
+                  type: "url",
+                  value: model.server,
+                }),
+              ),
+            uiSettingsRow(
+              h,
+              { htmlFor: "connect-identifier", label: tr.t("ChannelsPage.handle") },
               uiInput(h, {
-                id: "connect-server",
-                onUpdate: (value) => NewChannelSecretMsg.ChangedServer({ value }),
-                placeholder: "https://example.com",
-                type: "url",
-                value: model.server,
+                className: "w-full @lg:w-64",
+                id: "connect-identifier",
+                onUpdate: (value) => NewChannelSecretMsg.ChangedIdentifier({ value }),
+                type: "text",
+                value: model.identifier,
               }),
             ),
-          h.div.class("flex flex-col gap-1.5").children(
-            h.label
-              .attr("for", "connect-identifier")
-              .class(labelClasses)
-              .children(tr.t("ChannelsPage.handle")),
-            uiInput(h, {
-              id: "connect-identifier",
-              onUpdate: (value) => NewChannelSecretMsg.ChangedIdentifier({ value }),
-              type: "text",
-              value: model.identifier,
-            }),
-          ),
-          h.div.class("flex flex-col gap-1.5").children(
-            h.label
-              .attr("for", "connect-secret")
-              .class(labelClasses)
-              .children(tr.t("ChannelsPage.secret.secret", { platform: h.props.platform })),
-            uiInput(h, {
-              id: "connect-secret",
-              onUpdate: (value) =>
-                NewChannelSecretMsg.ChangedSecret({ value: Redacted.make(value) }),
-              required: true,
-              type: "password",
-              value: Redacted.value(model.secret),
-            }),
-          ),
-          h.div.class("pt-1").children(
-            uiButton(h, {
-              className: "rounded-full",
-              disabled: model.connecting || Redacted.value(model.secret).trim() === "",
-              size: "sm",
-              type: "submit",
-              variant: "brand",
-            }).children(
-              model.connecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
-              model.connecting
-                ? tr.t("ChannelsPage.connecting")
-                : tr.t("ChannelsPage.catalogue.connect", {
-                    platform: h.props.platformDisplayName,
-                  }),
+            uiSettingsRow(
+              h,
+              {
+                htmlFor: "connect-secret",
+                label: tr.t("ChannelsPage.secret.secret", { platform: h.props.platform }),
+              },
+              uiInput(h, {
+                className: "w-full @lg:w-64",
+                id: "connect-secret",
+                onUpdate: (value) =>
+                  NewChannelSecretMsg.ChangedSecret({ value: Redacted.make(value) }),
+                required: true,
+                type: "password",
+                value: Redacted.value(model.secret),
+              }),
+            ),
+            connectFormFooter(
+              h,
+              uiButton(h, {
+                disabled: model.connecting || Redacted.value(model.secret).trim() === "",
+                type: "submit",
+                variant: "brand",
+              }).children(
+                model.connecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
+                model.connecting
+                  ? tr.t("ChannelsPage.connecting")
+                  : tr.t("ChannelsPage.catalogue.connect", {
+                      platform: h.props.platformDisplayName,
+                    }),
+              ),
             ),
           ),
         ),
     );
   },
 });
+
+// The connect form's last part: its submit button at the group's end.
+const connectFormFooter = <Msg, R>(h: Html.H<Msg>, button: View.Input<Msg, R>) =>
+  h.div.attr("data-slot", "connect-form-footer").class("flex justify-end p-4").children(button);
+
+/**
+ * A platform's Connect page (`/:ws/channels/new/:platform`; DESIGN.md,
+ * Catalogue pages): the platform's tile, name and how connecting goes, then
+ * the meta row (what Peal does there) with the Connect button at its end
+ * when the platform needs no field; a platform that takes a server, several
+ * kinds of sign-in, or a secret gets its form below instead. While the
+ * server's connectable platforms load, a skeleton holds the button's place;
+ * a platform this server doesn't connect shows the alert under the header,
+ * and an unknown one (`platform: null`) the alert alone.
+ */
+export const platformPageView = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly locale: "en" | "fr";
+    readonly platform: ChannelPlatform | null;
+    readonly connectable: typeof ConnectableSchema.Type | null;
+    readonly connectablesLoaded: boolean;
+    readonly connectingLogin: string | null;
+    readonly error: string | null;
+    readonly server: string;
+    readonly onConnect: (login: string | null) => Msg;
+    readonly onServer: (value: string) => Msg;
+    /** The secret form (`NewChannelSecretForm`), for a platform that takes a secret. */
+    readonly secretForm: View.Input<Msg, R> | null;
+  },
+) => {
+  const tr = createTranslator(options.locale);
+  const { connectable, platform } = options;
+
+  if (platform === null) {
+    return uiCatalogItemColumn(
+      h,
+      uiAlert(h, { description: tr.t("ChannelsPage.catalogue.unknown"), variant: "destructive" }),
+    );
+  }
+
+  const logins = connectable?.logins ?? [];
+  const isSecret = connectable?.signIn === "secret";
+  const needsServer = connectable?.server === true;
+  const isConnecting = options.connectingLogin !== null;
+  const isOAuth = connectable !== null && !isSecret;
+  const hasForm = isOAuth && (needsServer || logins.length > 1);
+
+  const connectButton = (login: string | null, multiple: boolean, submit: boolean) => {
+    const busy = multiple ? options.connectingLogin === login : isConnecting;
+
+    return uiButton(h, {
+      disabled: isConnecting,
+      variant: "brand",
+      ...(submit ? { type: "submit" as const } : { onPress: options.onConnect(login) }),
+    }).children(
+      busy && icon(h, LoaderCircle, "size-3.5 animate-spin"),
+      busy
+        ? connectingButtonLabel(tr, platform)
+        : connectButtonLabel(tr, platform, login, multiple),
+    );
+  };
+
+  const action = !options.connectablesLoaded
+    ? uiSkeleton(h, "h-8 w-36 rounded-full")
+    : isOAuth && !hasForm
+      ? connectButton(logins[0] ?? null, false, false)
+      : undefined;
+
+  const several = logins.length > 1;
+  const oauthGroup =
+    hasForm &&
+    uiSettingsCard(
+      h,
+      needsServer &&
+        uiSettingsRow(
+          h,
+          { htmlFor: "connect-instance", label: tr.t("ChannelsPage.instance") },
+          uiInput(h, {
+            className: "w-full @lg:w-64",
+            id: "connect-instance",
+            onUpdate: options.onServer,
+            placeholder: "mastodon.social",
+            type: "text",
+            value: options.server,
+          }),
+        ),
+      ...(several
+        ? logins.map((login) => {
+            const description = loginCardDescription(tr, platform, login);
+
+            return h.div.key(login).children(
+              uiSettingsRow(
+                h,
+                {
+                  label: tr.t("ChannelsPage.platformVia", { connection: login, platform }),
+                  ...(description === null ? {} : { description }),
+                },
+                connectButton(login, true, false),
+              ),
+            );
+          })
+        : [connectFormFooter(h, connectButton(logins[0] ?? null, false, true))]),
+    );
+
+  // With one sign-in the group is a form, so Enter in the server's field
+  // connects; with several, each row's button says which, and Enter does
+  // nothing rather than guess.
+  const oauthForm =
+    oauthGroup !== false &&
+    (several
+      ? h.div.attr("data-slot", "connect-form").children(oauthGroup)
+      : h.form
+          .attr("data-slot", "connect-form")
+          .on("submit", () => options.onConnect(logins[0] ?? null), { preventDefault: true })
+          .children(oauthGroup));
+
+  return uiCatalogItemPage(
+    h,
+    {
+      ...(action === undefined ? {} : { action }),
+      description: connectPlatformDescription(tr, platform),
+      icon: platformMark(h, platform, "size-7 shrink-0"),
+      meta: [
+        {
+          label: tr.t("ChannelsPage.catalogue.features"),
+          value: featureSentenceOf(tr, options.locale, platform),
+        },
+      ],
+      name: platformNameOf(tr, platform),
+    },
+    options.error !== null && uiAlert(h, { description: options.error, variant: "destructive" }),
+    options.connectablesLoaded &&
+      connectable === null &&
+      uiAlert(h, {
+        description: tr.t("ChannelsPage.errors.notConfigured"),
+        variant: "destructive",
+      }),
+    isSecret && options.secretForm,
+    oauthForm,
+  );
+};
 
 export const NewChannelPage = Html.component({
   message: NewChannelMsg,
@@ -1401,6 +1592,10 @@ export const NewChannelPage = Html.component({
     }).run(loadConnectablesCmd.make({ locale: $.props.locale })),
   update: {
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ClearedQuery: ($) =>
+      $.evolve({ query: "" }).run(
+        HtmlCommand.focus(CatalogSearchInput, (found) => found).pipe(Command.asNoop),
+      ),
     ChangedServer: ($, { value }) => $.evolve({ error: null, server: value }),
     ClickedOAuthConnect: ($, { login }) => {
       if ($.model.connectingLogin !== null || $.props.platform === null) {
@@ -1436,187 +1631,62 @@ export const NewChannelPage = Html.component({
       $.run(navigateChannelExternalCmd.make({ url }).pipe(Command.asNoop)),
   },
   view: (h, model) => {
+    if (h.props.platform === null) {
+      return catalogView(h, {
+        locale: h.props.locale,
+        onClear: NewChannelMsg.ClearedQuery(),
+        onQuery: (value) => NewChannelMsg.ChangedQuery({ value }),
+        query: model.query,
+        workspaceId: h.props.workspaceId,
+      });
+    }
+
+    const parsedPlatform = connectPlatformOf(h.props.platform);
+
+    if (Option.isNone(parsedPlatform)) {
+      return platformPageView(h, {
+        connectable: null,
+        connectablesLoaded: model.connectablesLoaded,
+        connectingLogin: model.connectingLogin,
+        error: model.error,
+        locale: h.props.locale,
+        onConnect: (login) => NewChannelMsg.ClickedOAuthConnect({ login }),
+        onServer: (value) => NewChannelMsg.ChangedServer({ value }),
+        platform: null,
+        secretForm: null,
+        server: model.server,
+      });
+    }
+
+    const platform = parsedPlatform.value;
     const tr = createTranslator(h.props.locale);
+    const connectable = model.connectables.find((c) => c.platform === platform) ?? null;
 
-    if (h.props.platform !== null) {
-      const parsedPlatform = decodePlatform(
-        h.props.platform === "wordpress-com" ? "wordpressCom" : h.props.platform,
-      );
-
-      if (Option.isNone(parsedPlatform)) {
-        return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-4 sm:p-6").children(
-          uiAlert(h, {
-            description: tr.t("ChannelsPage.catalogue.unknown"),
-            variant: "destructive",
-          }),
-        );
-      }
-
-      const platform = parsedPlatform.value;
-      const platformDisplayName = tr.t("ChannelsPage.platform", { platform });
-      const connectable = model.connectables.find((c) => c.platform === platform);
-      const logins = connectable?.logins ?? [];
-      const isSecret = connectable?.signIn === "secret";
-      const needsServer = connectable?.server === true;
-      const isConnecting = model.connectingLogin !== null;
-
-      return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-4 sm:p-6").children(
-        h.div
-          .class("flex items-center gap-2.5")
-          .children(
-            platformMark(h, platform, "size-6 shrink-0"),
-            h.h2.class("text-base font-semibold text-foreground").children(platformDisplayName),
-          ),
-        h.p
-          .class("text-sm text-muted-foreground")
-          .children(connectPlatformDescription(tr, platform)),
-        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-        !model.connectablesLoaded && uiSkeleton(h, "h-10 w-48"),
-        model.connectablesLoaded && connectable === undefined
-          ? uiAlert(h, {
-              description: tr.t("ChannelsPage.errors.notConfigured"),
-              variant: "destructive",
-            })
-          : null,
-        model.connectablesLoaded && connectable !== undefined && isSecret
+    return platformPageView(h, {
+      connectable,
+      connectablesLoaded: model.connectablesLoaded,
+      connectingLogin: model.connectingLogin,
+      error: model.error,
+      locale: h.props.locale,
+      onConnect: (login) => NewChannelMsg.ClickedOAuthConnect({ login }),
+      onServer: (value) => NewChannelMsg.ChangedServer({ value }),
+      platform,
+      secretForm:
+        connectable?.signIn === "secret"
           ? NewChannelSecretForm(h, {
               key: `channel-secret-${h.props.workspaceId}-${h.props.platform}`,
               props: {
                 locale: h.props.locale,
-                needsServer,
+                needsServer: connectable.server === true,
                 platform,
-                platformDisplayName,
+                platformDisplayName: platformNameOf(tr, platform),
                 rawPlatform: h.props.platform,
                 reconnectAccountId: h.props.reconnectAccountId,
                 workspaceId: h.props.workspaceId,
               },
             })
           : null,
-        model.connectablesLoaded && connectable !== undefined && !isSecret
-          ? h.div.class("flex flex-col gap-3").children(
-              needsServer &&
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "connect-instance")
-                    .class(labelClasses)
-                    .children(tr.t("ChannelsPage.instance")),
-                  uiInput(h, {
-                    id: "connect-instance",
-                    onUpdate: (value) => NewChannelMsg.ChangedServer({ value }),
-                    placeholder: "mastodon.social",
-                    type: "text",
-                    value: model.server,
-                  }),
-                ),
-              logins.length > 1
-                ? h.div.class("flex flex-col gap-3").children(
-                    ...logins.map((login) => {
-                      const description = loginCardDescription(tr, platform, login);
-                      const isThisConnecting = model.connectingLogin === login;
-
-                      return h.div
-                        .key(login)
-                        .class(
-                          "hairline rounded-card flex flex-col gap-2.5 bg-surface-2/45 p-4 shadow-card",
-                        )
-                        .children(
-                          description !== null &&
-                            h.p
-                              .class("text-xs leading-relaxed text-muted-foreground")
-                              .children(description),
-                          h.div.children(
-                            uiButton(h, {
-                              className: "rounded-full",
-                              disabled: isConnecting,
-                              onPress: NewChannelMsg.ClickedOAuthConnect({ login }),
-                              size: "sm",
-                              variant: "brand",
-                            }).children(
-                              isThisConnecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
-                              isThisConnecting
-                                ? connectingButtonLabel(tr, platform)
-                                : connectButtonLabel(tr, platform, login, true),
-                            ),
-                          ),
-                        );
-                    }),
-                  )
-                : h.div.children(
-                    uiButton(h, {
-                      className: "rounded-full",
-                      disabled: isConnecting,
-                      onPress: NewChannelMsg.ClickedOAuthConnect({ login: logins[0] ?? null }),
-                      size: "sm",
-                      variant: "brand",
-                    }).children(
-                      isConnecting && icon(h, LoaderCircle, "size-3.5 animate-spin"),
-                      isConnecting
-                        ? connectingButtonLabel(tr, platform)
-                        : connectButtonLabel(tr, platform, logins[0] ?? null, false),
-                    ),
-                  ),
-            )
-          : null,
-      );
-    }
-
-    const q = model.query.trim().toLowerCase();
-    const visible =
-      q === ""
-        ? knownPlatforms
-        : knownPlatforms.filter((p) => {
-            const label = tr.t("ChannelsPage.platform", { platform: p.id }).toLowerCase();
-
-            return (
-              p.name.toLowerCase().includes(q) ||
-              p.id.toLowerCase().includes(q) ||
-              label.includes(q)
-            );
-          });
-
-    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-      uiSearchField(h, {
-        ariaLabel: tr.t("ChannelsPage.catalogue.search"),
-        className: "w-full sm:max-w-xs",
-        name: "new-channel-search",
-        onUpdate: (value) => NewChannelMsg.ChangedQuery({ value }),
-        placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
-        value: model.query,
-      }),
-      visible.length === 0
-        ? uiEmptyState(h, {
-            description: tr.t("ChannelsPage.catalogue.noMatchHint"),
-            title: tr.t("ChannelsPage.catalogue.noMatchTitle"),
-            variant: "list",
-          })
-        : h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
-            ...visible.map((p) => {
-              const label = tr.t("ChannelsPage.platform", { platform: p.id });
-
-              return h.a
-                .key(p.id)
-                .attr(
-                  "href",
-                  localizePath(`/${h.props.workspaceId}/channels/new/${p.id}`, h.props.locale),
-                )
-                .class(
-                  "hairline rounded-card flex min-h-12 flex-wrap items-center justify-between gap-2 bg-surface-2/45 px-4 py-3 text-ui font-medium text-foreground shadow-card transition-colors duration-150 hover:bg-surface-2/75",
-                )
-                .children(
-                  h.span
-                    .class("inline-flex min-w-0 items-center gap-2.5")
-                    .children(
-                      platformMark(h, p.id, "size-4 shrink-0"),
-                      h.span.class("truncate").children(label),
-                    ),
-                  uiBadge(
-                    h,
-                    tr.t("ChannelsPage.catalogue.connect", { platform: label }),
-                    "outline",
-                  ),
-                );
-            }),
-          ),
-    );
+      server: model.server,
+    });
   },
 });
