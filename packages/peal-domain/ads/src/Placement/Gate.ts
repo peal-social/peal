@@ -10,14 +10,20 @@ import type { NetworkAccountId } from "../Network.ts";
  * its queue was full, after the client's retries. Nothing reached the
  * network: a write is refused for now (`unavailable`), tried again later.
  */
-export class NotTaken extends Schema.TaggedError<NotTaken>()("NotTaken", {}) {}
+export class NotTaken extends Schema.TaggedError<NotTaken, { readonly brand: unique symbol }>()(
+  "NotTaken",
+  {},
+) {}
 
 /**
  * The gate took the call and lost it before it answered (its runner
  * stopped). The network may have acted: the call is looked up, never sent
  * again as it was.
  */
-export class Lost extends Schema.TaggedError<Lost>()("Lost", {}) {}
+export class Lost extends Schema.TaggedError<Lost, { readonly brand: unique symbol }>()(
+  "Lost",
+  {},
+) {}
 
 /**
  * One call at a time per ad account at its network: two boosts of one

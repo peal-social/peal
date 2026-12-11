@@ -3,6 +3,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { FolderRecord } from "./FolderRecord.ts";
 import { MarkerStore, s3MarkerStore } from "./OwnerMarker.ts";
 import { Ownership, OwnershipLive } from "./Ownership.ts";
@@ -34,6 +35,13 @@ export const folderClaim = Effect.gen(function* () {
  *     bun src/Media/ClaimFolder.ts          # what it would do
  *     bun src/Media/ClaimFolder.ts --yes    # do it
  */
+const show = (value: unknown) =>
+  Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json))(value).pipe(Effect.orDie);
+const showIndented = (value: unknown) =>
+  Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json, { space: 2 }))(value).pipe(
+    Effect.orDie,
+  );
+
 const main = Effect.gen(function* () {
   const settings = yield* s3Settings;
   if (Option.isNone(settings))
@@ -44,22 +52,18 @@ const main = Effect.gen(function* () {
   yield* Effect.gen(function* () {
     const before = yield* folderClaim;
     yield* Console.log(
-      JSON.stringify(
-        {
-          marker: Option.getOrNull(before.current),
-          database: Option.getOrNull(before.self),
-          cluster: before.cluster,
-        },
-        null,
-        2,
-      ),
+      yield* showIndented({
+        marker: Option.getOrNull(before.current),
+        database: Option.getOrNull(before.self),
+        cluster: before.cluster,
+      }),
     );
     if (!process.argv.includes("--yes"))
       return yield* Console.log(
         "Read only. Run again with --yes to write a marker naming this database.",
       );
     const written = yield* (yield* Ownership).claim;
-    yield* Console.log(`The marker now names this database: ${JSON.stringify(written)}`);
+    yield* Console.log(`The marker now names this database: ${yield* show(written)}`);
   }).pipe(Effect.provide(layer));
 });
 

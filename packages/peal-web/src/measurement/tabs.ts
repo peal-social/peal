@@ -24,6 +24,8 @@ export const TabNewsSchema = Schema.Union([
 
 export type TabNews = typeof TabNewsSchema.Type;
 
+const encodeNews = Schema.encodeEffect(Schema.fromJsonString(TabNewsSchema));
+
 /**
  * Tells the browser's other tabs via `BrowserStorage`: written, then removed at
  * once, so nothing stays. A browser that refuses storage tells nothing, and the
@@ -33,7 +35,10 @@ export const tellTabsEffect = (news: TabNews): Effect.Effect<void, never, Browse
   Effect.gen(function* tell() {
     const { local } = yield* BrowserStorage;
 
-    yield* local.set(tabsKey, JSON.stringify(news)).pipe(Effect.ignore);
+    yield* encodeNews(news).pipe(
+      Effect.flatMap((json) => local.set(tabsKey, json)),
+      Effect.ignore,
+    );
     yield* local.remove(tabsKey).pipe(Effect.ignore);
   });
 

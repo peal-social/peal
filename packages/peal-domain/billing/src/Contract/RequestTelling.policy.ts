@@ -118,7 +118,7 @@ export const RequestTellingLive = RequestTelling.toLayer(
                   withdrawnAt: event.effectiveAt,
                 },
           ),
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
     });
   }),

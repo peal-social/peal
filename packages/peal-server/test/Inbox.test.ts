@@ -132,7 +132,7 @@ const connect = (ws: WorkspaceId, platform: Platform, name: string) =>
       .ConnectAccount(
         {
           accountId,
-          claim: claimOf(ws, platform, `fake-${name}`),
+          claim: yield* claimOf(ws, platform, `fake-${name}`),
           workspaceId: ws,
           platform,
           login: null,
@@ -744,13 +744,13 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               });
               const secret = Redacted.make("synthetic-meta-app-secret");
               assert.isTrue(
-                signedBy(
+                yield* signedBy(
                   secret,
                   body,
                   `sha256=${createHmac("sha256", "synthetic-meta-app-secret").update(body).digest("hex")}`,
                 ),
               );
-              assert.isFalse(signedBy(secret, body, "sha256=00"));
+              assert.isFalse(yield* signedBy(secret, body, "sha256=00"));
               assert.strictEqual(yield* receiveMetaEvents(body, yield* DateTime.now), 1);
               // An entry Meta sent more than a day ago, kept and sent again, causes nothing; a list of batches is read whole.
               const stale = JSON.stringify([

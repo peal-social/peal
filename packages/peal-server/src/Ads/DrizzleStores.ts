@@ -47,7 +47,7 @@ const decodeCampaign = Schema.decodeUnknownEffect(Campaign);
 const decodeDay = Schema.decodeUnknownEffect(InsightDay);
 const decodeAdAccountId = Schema.decodeUnknownEffect(AdAccountId);
 const decodeDescribed = Schema.decodeUnknownEffect(Described);
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 
 /** The ad accounts' index on Postgres (`ads.accounts`). */
 export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
@@ -56,7 +56,7 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
     Effect.gen(function* () {
       const { db, run } = yield* sharedDrizzle(url);
       const decodeAll = (rows: ReadonlyArray<unknown>) =>
-        Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie));
+        Effect.forEach(rows, (row) => decodeAccount(row).pipe(Effect.orDie), { concurrency: 1 });
       return AccountIndex.of({
         put: (row) =>
           run(
@@ -191,7 +191,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${boosts.requestedAt}, ${boosts.boostId}) < (${new Date(end.requestedAt).toISOString()}::timestamptz, ${end.id})`,
+                        sql`(${boosts.requestedAt}, ${boosts.boostId}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.requestedAt))}::timestamptz, ${end.id})`,
                       ],
                     }),
                   ),
@@ -199,13 +199,16 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(boosts.requestedAt), desc(boosts.boostId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeBoost({
-                ...row,
-                startsAt: DateTime.makeUnsafe(row.startsAt),
-                endsAt: DateTime.makeUnsafe(row.endsAt),
-                requestedAt: DateTime.makeUnsafe(row.requestedAt),
-              }).pipe(Effect.orDie),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              (row) =>
+                decodeBoost({
+                  ...row,
+                  startsAt: DateTime.makeUnsafe(row.startsAt),
+                  endsAt: DateTime.makeUnsafe(row.endsAt),
+                  requestedAt: DateTime.makeUnsafe(row.requestedAt),
+                }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {
@@ -349,8 +352,10 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(sweeps.nextAt), asc(sweeps.adAccountId))
                 .limit(take),
             );
-            return yield* Effect.forEach(rows, (row) =>
-              decodeAdAccountId(row.adAccountId).pipe(Effect.orDie),
+            return yield* Effect.forEach(
+              rows,
+              (row) => decodeAdAccountId(row.adAccountId).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
           }),
         campaigns: (adAccountId, page) =>
@@ -372,8 +377,10 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(campaigns.campaignId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              decodeCampaign(row).pipe(Effect.orDie),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              (row) => decodeCampaign(row).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             return {
               entries,
@@ -417,7 +424,9 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                     .where(and(inRange, inArray(insightDays.objectId, [...objects.objectIds])))
                     .orderBy(asc(insightDays.objectId), asc(insightDays.day)),
             );
-            return yield* Effect.forEach(rows, (row) => decodeDay(row).pipe(Effect.orDie));
+            return yield* Effect.forEach(rows, (row) => decodeDay(row).pipe(Effect.orDie), {
+              concurrency: 1,
+            });
           }),
         forget: (adAccountId) =>
           run(

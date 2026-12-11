@@ -37,7 +37,7 @@ const decodeSpec = Schema.decodeUnknownEffect(AdRuleSpec);
 const parseIfMatchVersion = (
   raw: string | undefined,
 ): Effect.Effect<number | undefined, InvalidRequest> => {
-  if (raw === undefined || raw.trim() === "") return Effect.succeed(undefined);
+  if (raw === undefined || raw.trim() === "") return Effect.undefined;
   const cleaned = raw.trim().replace(/^W\//iu, "").replaceAll('"', "");
   const parsed = Number.parseInt(cleaned, 10);
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
@@ -109,10 +109,9 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
     const readRule = (ruleId: string, asCaller: { readonly headers: Record<string, string> }) =>
       automations.AdRuleDetails.get(AdRuleId.make(ruleId), asCaller).pipe(
         answer({ AdRuleNotFound }),
-        Effect.flatMap((state) =>
-          state === null || state._tag !== "Present"
-            ? Effect.fail(AdRuleNotFound.make({ ruleId }))
-            : Effect.succeed(state),
+        Effect.filterOrFail(
+          (state) => state !== null && state._tag === "Present",
+          () => AdRuleNotFound.make({ ruleId }),
         ),
       );
 
@@ -149,13 +148,13 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
           const asCaller = { headers: atSurface("api", request.headers) };
           const { activate, ...specInput } = payload;
           const spec = yield* decodeSpec(specInput).pipe(Effect.orDie);
-          const { commandId, idOf } = idempotency(
+          const { commandId, idOf } = yield* idempotency(
             workspaceId,
             "adRules.create",
             headers["idempotency-key"],
             payload,
           );
-          const ruleId = AdRuleId.make(`adr_${idOf("adRule")}`);
+          const ruleId = AdRuleId.make(`adr_${yield* idOf("adRule")}`);
           yield* automations
             .CreateAdRule(
               {
@@ -244,7 +243,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
           const expectedVersion = yield* parseIfMatchVersion(headers["if-match"]);
           const spec = yield* decodeSpec(payload).pipe(Effect.orDie);
           const ruleId = AdRuleId.make(params.ruleId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "adRules.update",
             headers["idempotency-key"],
@@ -275,7 +274,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const ruleId = AdRuleId.make(params.ruleId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "adRules.delete",
             headers["idempotency-key"],
@@ -299,7 +298,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const ruleId = AdRuleId.make(params.ruleId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "adRules.activate",
             headers["idempotency-key"],
@@ -325,7 +324,7 @@ export const AdRulesGroupLive = HttpApiBuilder.group(PublicApi, "adRules", (hand
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const asCaller = { headers: atSurface("api", request.headers) };
           const ruleId = AdRuleId.make(params.ruleId);
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "adRules.pause",
             headers["idempotency-key"],

@@ -111,9 +111,7 @@ const hostAccessInMemory = (
     ),
     StubAccessSupport,
     Layer.succeed(Session, (effect, { headers }) =>
-      session(headers).pipe(
-        Effect.flatMap((actor) => Effect.provideService(effect, CurrentActor, actor)),
-      ),
+      Effect.provideServiceEffect(effect, CurrentActor, session(headers)),
     ),
     NoopAudited,
   );
@@ -139,9 +137,7 @@ const hostAuditLogsInMemory = (
       Layer.provide(Layer.mergeAll(Domain.InMemory, sharedEntryIndex, MemoryStaffIndex)),
     ),
     Layer.succeed(Session, (effect, { headers }) =>
-      session(headers).pipe(
-        Effect.flatMap((actor) => Effect.provideService(effect, CurrentActor, actor)),
-      ),
+      Effect.provideServiceEffect(effect, CurrentActor, session(headers)),
     ),
     NoopAudited,
   );
@@ -246,13 +242,11 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
         assert.strictEqual(listed.workspaces.length, 1);
         assert.strictEqual(listed.workspaces[0]?.name, "Idempotent Studio");
       }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/create" }),
-            hostAccessInMemory(() => Effect.succeed(person(ownerId, sessionCred))),
-          ),
-        ),
+        Effect.provide([
+          TestHost.layer(),
+          Router.memory({ routes: AppRoute, url: "/create" }),
+          hostAccessInMemory(() => Effect.succeed(person(ownerId, sessionCred))),
+        ]),
       ),
   );
 
@@ -316,7 +310,7 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
 
           yield* play.expect(Locator.text(ownerId)).toExist();
           yield* play.expect(Locator.text("owner")).toExist();
-        }).pipe(Effect.provide(Layer.mergeAll(TestHost.layer(), AccessClientLayer)));
+        }).pipe(Effect.provide([TestHost.layer(), AccessClientLayer]));
       }),
   );
 
@@ -380,7 +374,7 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
           yield* play.expect(HtmlLocator.role("alert")).toExist();
           yield* play.expect(Locator.text(ownerId)).toExist();
           yield* play.expect(Locator.text("owner")).toExist();
-        }).pipe(Effect.provide(Layer.mergeAll(TestHost.layer(), AccessClientLayer)));
+        }).pipe(Effect.provide([TestHost.layer(), AccessClientLayer]));
       }),
   );
 
@@ -443,16 +437,14 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
         yield* play.expect(Locator.text("synthetic.action01")).toExist();
         yield* play.expect(showMore).toHaveCount(0);
       }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TestHost.layer(),
-            hostAuditLogsInMemory((headers) =>
-              Effect.succeed(
-                member(headers[workspaceHeader] ?? wsAlpha, allOwnerPerms, ownerId, sessionCred),
-              ),
+        Effect.provide([
+          TestHost.layer(),
+          hostAuditLogsInMemory((headers) =>
+            Effect.succeed(
+              member(headers[workspaceHeader] ?? wsAlpha, allOwnerPerms, ownerId, sessionCred),
             ),
           ),
-        ),
+        ]),
       ),
   );
 
@@ -517,19 +509,17 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
               { locale: "en", workspaceId: ws },
               { budget: "500 millis" },
             ).pipe(
-              Effect.provide(
-                Layer.mergeAll(
-                  Query.layer(),
-                  Layer.succeed(
-                    HttpServerRequest.HttpServerRequest,
-                    HttpServerRequest.fromWeb(
-                      new Request(`http://127.0.0.1:3001/${ws}/settings/members`, {
-                        headers: { cookie },
-                      }),
-                    ),
+              Effect.provide([
+                Query.layer(),
+                Layer.succeed(
+                  HttpServerRequest.HttpServerRequest,
+                  HttpServerRequest.fromWeb(
+                    new Request(`http://127.0.0.1:3001/${ws}/settings/members`, {
+                      headers: { cookie },
+                    }),
                   ),
                 ),
-              ),
+              ]),
             );
 
           // Also render a non-workspace route (/create) to verify NO peal-workspace header is sent
@@ -537,20 +527,18 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
             Component.provide(CreateWorkspaceComponent, accessOnlyUI(null)),
             { autoOpen: true, defaultName: "", locale: "en" },
           ).pipe(
-            Effect.provide(
-              Layer.mergeAll(
-                Query.layer(),
-                Router.static({ routes: AppRoute, url: "/create" }),
-                Layer.succeed(
-                  HttpServerRequest.HttpServerRequest,
-                  HttpServerRequest.fromWeb(
-                    new Request("http://127.0.0.1:3001/create", {
-                      headers: { cookie: "session=alice" },
-                    }),
-                  ),
+            Effect.provide([
+              Query.layer(),
+              Router.static({ routes: AppRoute, url: "/create" }),
+              Layer.succeed(
+                HttpServerRequest.HttpServerRequest,
+                HttpServerRequest.fromWeb(
+                  new Request("http://127.0.0.1:3001/create", {
+                    headers: { cookie: "session=alice" },
+                  }),
                 ),
               ),
-            ),
+            ]),
           );
 
           const [alphaHtml, betaHtml] = yield* Effect.all(
@@ -705,41 +693,39 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
           locale: "en",
           next: null,
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              SignInSettingsQuery.toLayer(
-                Effect.succeed(() =>
-                  Effect.succeed({
-                    signInProviders: [],
-                    signUp: "open" as const,
-                    turnstileSiteKey: null,
-                  }),
-                ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            SignInSettingsQuery.toLayer(
+              Effect.succeed(() =>
+                Effect.succeed({
+                  signInProviders: [],
+                  signUp: "open" as const,
+                  turnstileSiteKey: null,
+                }),
               ),
-              ShowToastCommand.layer.pipe(Layer.provide(Toaster.layer)),
-              AuthCommandsLayer.pipe(
-                Layer.provide(
-                  Layer.mergeAll(
-                    AuthService.testLayer(),
-                    BrowserStorage.memoryLayer,
-                    FetchHttpClient.layer,
-                  ),
-                ),
-              ),
-              Layer.succeed(MessageLog.MessageLog, {
-                enabled: true,
-                record: (entry) => {
-                  try {
-                    logged.push(JSON.stringify(entry));
-                  } catch {
-                    // Redacted values refuse serialization
-                  }
-                },
-              }),
             ),
-          ),
+            ShowToastCommand.layer.pipe(Layer.provide(Toaster.layer)),
+            AuthCommandsLayer.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  AuthService.testLayer(),
+                  BrowserStorage.memoryLayer,
+                  FetchHttpClient.layer,
+                ),
+              ),
+            ),
+            Layer.succeed(MessageLog.MessageLog, {
+              enabled: true,
+              record: (entry) => {
+                try {
+                  logged.push(JSON.stringify(entry));
+                } catch {
+                  // Redacted values refuse serialization
+                }
+              },
+            }),
+          ]),
         );
 
         const tr = createTranslator("en");
@@ -766,13 +752,11 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
           },
           { includeProps: true },
         ).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              Query.layer(),
-              Router.static({ routes: AppRoute, url: "/confirm-email" }),
-              AuthConfirmEmailCommand.layer.pipe(Layer.provide(AuthService.ssrLayer)),
-            ),
-          ),
+          Effect.provide([
+            Query.layer(),
+            Router.static({ routes: AppRoute, url: "/confirm-email" }),
+            AuthConfirmEmailCommand.layer.pipe(Layer.provide(AuthService.ssrLayer)),
+          ]),
         );
 
         const serialized = HtmlServer.serializeState(rendered.state);
@@ -887,16 +871,14 @@ describe("Domain EffectUI + HtmlPlay (Domain.InMemory)", () => {
       );
 
       const play = yield* HtmlPlay.make(StaffLegalPage, { locale: "en" }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TestHost.layer(),
-            Query.layer(),
-            mockRequests,
-            mockStanding,
-            mockAnswer,
-            ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
-          ),
-        ),
+        Effect.provide([
+          TestHost.layer(),
+          Query.layer(),
+          mockRequests,
+          mockStanding,
+          mockAnswer,
+          ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
+        ]),
       );
 
       yield* play.expect(Locator.text(tr.t("Staff.legal.recordedTitle"))).toExist();

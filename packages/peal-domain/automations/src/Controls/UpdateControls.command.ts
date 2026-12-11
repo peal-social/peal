@@ -9,7 +9,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 export const AdAccountControl = Schema.Struct({
   paused: Schema.Boolean,
   /** Maximum cumulative daily budget raise percent (0-1000); null for no percentage cap. */
-  dailyRaiseLimitPercent: Schema.NullOr(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
+  dailyRaiseLimitPercent: Schema.NullOr(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Maximum cumulative daily budget raise in minor units; null for no flat cap. */
   dailyRaiseLimitAmount: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
@@ -18,7 +18,7 @@ export type AdAccountControl = typeof AdAccountControl.Type;
 /** Recorded when workspace-wide automation controls change. */
 export class ControlsUpdated extends Domain.Event("ControlsUpdated", {
   paused: Schema.Boolean,
-  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Finite),
 }) {}
 
 /** Update global workspace automation kill switch and default daily raise limit. */
@@ -29,7 +29,7 @@ export class UpdateControls extends Domain.Command(
     input: {
       workspaceId: WorkspaceId,
       paused: Schema.optionalKey(Schema.Boolean),
-      defaultDailyRaiseLimitPercent: Schema.Number.check(
+      defaultDailyRaiseLimitPercent: Schema.Finite.check(
         Schema.isBetween({ minimum: 0, maximum: 1000 }),
       ).pipe(Schema.NullOr, Schema.optionalKey),
     },
@@ -37,7 +37,7 @@ export class UpdateControls extends Domain.Command(
     rejects: [MissingPermission],
     reply: {
       paused: Schema.Boolean,
-      defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+      defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Finite),
     },
   },
   {
@@ -61,7 +61,7 @@ export class UpdateAdAccountControl extends Domain.Command(
       workspaceId: WorkspaceId,
       adAccountId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
       paused: Schema.optionalKey(Schema.Boolean),
-      dailyRaiseLimitPercent: Schema.Number.check(
+      dailyRaiseLimitPercent: Schema.Finite.check(
         Schema.isBetween({ minimum: 0, maximum: 1000 }),
       ).pipe(Schema.NullOr, Schema.optionalKey),
       dailyRaiseLimitAmount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(

@@ -141,11 +141,14 @@ const retryCustomerBillingCmd = Command.make(
     }),
   },
   ({ customerId, month }) =>
-    Effect.all([
-      BillingUI.Standing.invalidate({ key: customerId }),
-      BillingUI.Usage.invalidate({ key: periodId(customerId, month) }),
-      BillingUI.ContractRequests.invalidate({ key: customerId }),
-    ]).pipe(Effect.asVoid),
+    Effect.all(
+      [
+        BillingUI.Standing.invalidate({ key: customerId }),
+        BillingUI.Usage.invalidate({ key: periodId(customerId, month) }),
+        BillingUI.ContractRequests.invalidate({ key: customerId }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid),
 );
 
 const openCheckoutHttpCmd = Command.make(
@@ -695,10 +698,13 @@ const retryBillingCmd = Command.make(
   "Billing/Retry",
   { args: Schema.Struct({ workspaceId: Schema.String }) },
   ({ workspaceId }) =>
-    Effect.all([
-      BillingUI.Prices.invalidate({ input: {} }),
-      BillingUI.Billed.invalidate({ key: WorkspaceId.make(workspaceId) }),
-    ]).pipe(Effect.asVoid),
+    Effect.all(
+      [
+        BillingUI.Prices.invalidate({ input: {} }),
+        BillingUI.Billed.invalidate({ key: WorkspaceId.make(workspaceId) }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid),
 );
 
 export const BillingPage = Html.component({
@@ -1218,7 +1224,7 @@ const StudioMediaKindSchema = Schema.Literals(["audio", "image", "video"]);
 const StudioAiKindSchema = Schema.Literals(["aiImage", "aiVoice", "aiFilm"]);
 
 const StudioMediaFileSchema = Schema.Struct({
-  durationMs: Schema.NullOr(Schema.Number),
+  durationMs: Schema.NullOr(Schema.Finite),
   id: Schema.String,
   kind: Schema.Literals(["audio", "document", "image", "video"]),
   label: Schema.String,
@@ -1230,7 +1236,7 @@ const StudioClipItemSchema = Schema.Struct({
   id: Schema.String,
   kind: StudioClipKindSchema,
   label: Schema.String,
-  lengthSeconds: Schema.Number,
+  lengthSeconds: Schema.Finite,
   mediaId: Schema.NullOr(Schema.String),
   mediaKind: Schema.NullOr(StudioMediaKindSchema),
   prompt: Schema.NullOr(Schema.String),

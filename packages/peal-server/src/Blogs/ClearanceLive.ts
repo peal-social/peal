@@ -91,15 +91,23 @@ export const ClearanceLive = Layer.effect(
         const fresh: Array<HeldFile["assetId"]> = [];
         return yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
-            const files = yield* Effect.forEach(assetsShown(content), (assetId) =>
-              Effect.map(
-                holds.hold({ assetId, workspaceId, articleId: input.articleId, commandId: holdId }),
-                (hold): HeldFile => {
-                  if (hold._tag === "Missing") return { assetId, answer: "missing" };
-                  if (!before.includes(assetId)) fresh.push(assetId);
-                  return { assetId, answer: hold.image ? "image" : "notImage" };
-                },
-              ),
+            const files = yield* Effect.forEach(
+              assetsShown(content),
+              (assetId) =>
+                Effect.map(
+                  holds.hold({
+                    assetId,
+                    workspaceId,
+                    articleId: input.articleId,
+                    commandId: holdId,
+                  }),
+                  (hold): HeldFile => {
+                    if (hold._tag === "Missing") return { assetId, answer: "missing" };
+                    if (!before.includes(assetId)) fresh.push(assetId);
+                    return { assetId, answer: hold.image ? "image" : "notImage" };
+                  },
+                ),
+              { concurrency: 1 },
             );
             const exit = yield* Effect.exit(
               restore(
@@ -120,12 +128,15 @@ export const ClearanceLive = Layer.effect(
               const after = yield* reader.current(input.articleId);
               const afterHeld = new Set(heldAssetsOf(after));
               const toRelease = fresh.filter((assetId) => !afterHeld.has(assetId));
-              yield* Effect.forEach(toRelease, (assetId) =>
-                holds.release({
-                  assetId,
-                  articleId: input.articleId,
-                  occurrence: `refused:${holdId}`,
-                }),
+              yield* Effect.forEach(
+                toRelease,
+                (assetId) =>
+                  holds.release({
+                    assetId,
+                    articleId: input.articleId,
+                    occurrence: `refused:${holdId}`,
+                  }),
+                { concurrency: 1 },
               );
             }
             return yield* exit;

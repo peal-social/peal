@@ -34,7 +34,7 @@ export const ListedLink = Schema.Struct({ ...LinkRow.fields, clicks: Schema.Int 
 export type ListedLink = typeof ListedLink.Type;
 
 /** Where a page ends, newest first: the last link's create time, then its code. */
-const PageEnd = Schema.Struct({ createdAt: Schema.Number, code: ShortCode });
+const PageEnd = Schema.Struct({ createdAt: Schema.Finite, code: ShortCode });
 type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

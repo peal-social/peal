@@ -1,8 +1,8 @@
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { OutboundGuard, OutboundGuardLive } from "./OutboundGuard.ts";
 import type { OutboundRefused } from "./OutboundRefused.ts";
 import { SystemDns } from "./SystemDns.ts";
@@ -16,7 +16,10 @@ import {
 } from "./Transport.ts";
 
 /** No answer came in the time allowed, the check of the address included. */
-export class OutboundTimedOut extends Data.TaggedError("OutboundTimedOut")<{}> {}
+export class OutboundTimedOut extends Schema.TaggedError<
+  OutboundTimedOut,
+  { readonly brand: unique symbol }
+>()("OutboundTimedOut", {}) {}
 
 /** One request to an address someone chose. */
 export interface PublicRequest {

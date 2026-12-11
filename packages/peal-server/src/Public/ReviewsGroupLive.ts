@@ -124,20 +124,20 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
   Effect.gen(function* () {
     const inbox = yield* InboxApi.Client;
 
-    const commandOptions = (
+    const commandOptions = Effect.fn("commandOptions")(function* (
       workspaceId: string,
       operation: string,
       key: string | undefined,
       requestHeaders: Headers.Headers,
       body: unknown,
-    ) => {
-      const { commandId } = idempotency(workspaceId, operation, key, body);
+    ) {
+      const { commandId } = yield* idempotency(workspaceId, operation, key, body);
       return {
         headers: atSurface("api", requestHeaders),
         consistency: "strong" as const,
         ...(commandId === undefined ? {} : { commandId }),
       };
-    };
+    });
 
     const loadReview = Effect.fn(function* (reviewId: ReviewId, apiHeaders: Headers.Headers) {
       const page = yield* inbox
@@ -200,7 +200,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           const { reply } = yield* inbox
             .ReplyToReview(
               { reviewId, text: payload.text },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "reviews.reply",
                 headers["idempotency-key"],
@@ -242,7 +242,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           yield* inbox
             .WithdrawReviewReply(
               { reviewId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "reviews.deleteReply",
                 headers["idempotency-key"],
@@ -276,7 +276,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           yield* inbox
             .ArchiveReview(
               { reviewId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "reviews.archive",
                 headers["idempotency-key"],
@@ -303,7 +303,7 @@ export const ReviewsGroupLive = HttpApiBuilder.group(PublicApi, "reviews", (hand
           yield* inbox
             .OpenReview(
               { reviewId },
-              commandOptions(
+              yield* commandOptions(
                 workspaceId,
                 "reviews.reopen",
                 headers["idempotency-key"],

@@ -213,7 +213,7 @@ describe("Pinterest", () => {
         );
         assert.strictEqual(pinterest.pins().length, 1);
         const unreached = yield* pinterestAdapter(settings).pipe(
-          Effect.provide(Layer.mergeAll(fakeHttp({}).layer, manyFiles().layer, MemoryCallNotes)),
+          Effect.provide([fakeHttp({}).layer, manyFiles().layer, MemoryCallNotes]),
         );
         assert.strictEqual((yield* unreached.publish(call).pipe(Effect.flip))._tag, "Unavailable");
       }),
@@ -239,7 +239,7 @@ describe("Pinterest", () => {
             },
           });
           const adapter = yield* pinterestAdapter(settings).pipe(
-            Effect.provide(Layer.mergeAll(http.layer, manyFiles().layer, MemoryCallNotes)),
+            Effect.provide([http.layer, manyFiles().layer, MemoryCallNotes]),
           );
           if (adapter.signIn._tag !== "Redirect")
             return assert.fail("Pinterest signs in on a page");

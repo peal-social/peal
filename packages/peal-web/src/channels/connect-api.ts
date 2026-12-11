@@ -16,7 +16,7 @@ export const CapabilitiesSchema = Schema.Struct({
   accountCounts: Schema.Boolean,
   comments: Schema.Boolean,
   edit: Schema.Boolean,
-  maxMedia: Schema.Number,
+  maxMedia: Schema.Finite,
   postCounts: Schema.Boolean,
   posts: Schema.Boolean,
   reply: Schema.Boolean,
@@ -83,10 +83,10 @@ export const connectPath = (platform: ChannelPlatform, step = ""): string =>
   `/api/v1/social-accounts/connect/${platform}${step}`;
 
 /** Lists the platforms this server connects, and how each signs in. */
-export const fetchConnectables = () =>
-  callRoute({ path: "/api/v1/social-accounts/connect" }, PlatformsSchema).pipe(
-    Effect.map(({ platforms }) => platforms.filter(isConnectable)),
-  );
+export const fetchConnectables = callRoute(
+  { path: "/api/v1/social-accounts/connect" },
+  PlatformsSchema,
+).pipe(Effect.map(({ platforms }) => platforms.filter(isConnectable)));
 
 /** Starts an OAuth sign-in on the platform's page and returns the redirect URL. */
 export const startConnect = (request: {
