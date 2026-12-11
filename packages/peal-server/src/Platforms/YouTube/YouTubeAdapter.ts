@@ -294,47 +294,45 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
     const reachedOf = (issued: Issued) =>
       listChannels({ part: ["snippet"], mine: true, maxResults: 50 }).pipe(
         sdk(issued.accessToken),
-        Effect.mapError(() => Unavailable.make({ code: "channelsUnread" })),
-        Effect.map((answer) =>
-          (answer.items ?? []).flatMap((channel): ReadonlyArray<Reached> => {
-            if (channel.id === undefined || channel.id === "") return [];
-            const snippet = Option.getOrUndefined(
-              Schema.decodeOption(ChannelSnippet)(channel.snippet ?? {}),
-            );
-            const title = snippet?.title?.trim() ?? "";
-            const secret: Secret = {
-              accessToken: issued.accessToken,
-              refreshToken: issued.refreshToken,
-              account: { id: channel.id, server: null },
-              ...(issued.subject === null ? {} : { grant: issued.subject }),
-            };
-            return [
-              {
-                platformAccountId: channel.id,
-                handle: handleOf(channel.id, snippet),
-                displayName: title === "" ? null : title,
-                avatarUrl: snippet?.thumbnails?.default?.url ?? null,
-                secret,
-                lifetime: issued.lifetime,
-                scopes: issued.scopes,
-              },
-            ];
-          }),
-        ),
+        Effect.mapBoth({
+          onFailure: () => Unavailable.make({ code: "channelsUnread" }),
+          onSuccess: (answer) =>
+            (answer.items ?? []).flatMap((channel): ReadonlyArray<Reached> => {
+              if (channel.id === undefined || channel.id === "") return [];
+              const snippet = Option.getOrUndefined(
+                Schema.decodeOption(ChannelSnippet)(channel.snippet ?? {}),
+              );
+              const title = snippet?.title?.trim() ?? "";
+              const secret: Secret = {
+                accessToken: issued.accessToken,
+                refreshToken: issued.refreshToken,
+                account: { id: channel.id, server: null },
+                ...(issued.subject === null ? {} : { grant: issued.subject }),
+              };
+              return [
+                {
+                  platformAccountId: channel.id,
+                  handle: handleOf(channel.id, snippet),
+                  displayName: title === "" ? null : title,
+                  avatarUrl: snippet?.thumbnails?.default?.url ?? null,
+                  secret,
+                  lifetime: issued.lifetime,
+                  scopes: issued.scopes,
+                },
+              ];
+            }),
+        }),
       );
 
     const signIn: PlatformAdapter["signIn"] = {
       _tag: "Redirect",
       start: ({ state, redirectUri, client }) =>
-        Effect.succeed({
-          ...authorization({
-            client: client ?? settings.client,
-            redirectUri,
-            state,
-            scopes: settings.comments ? [...youtubeScopes, youtubeCommentScope] : youtubeScopes,
-          }),
-          server: null,
-        }),
+        authorization({
+          client: client ?? settings.client,
+          redirectUri,
+          state,
+          scopes: settings.comments ? [...youtubeScopes, youtubeCommentScope] : youtubeScopes,
+        }).pipe(Effect.map((started) => ({ ...started, server: null }))),
       complete: ({ code, redirectUri, kept, client }) =>
         Effect.gen(function* () {
           const issued = yield* oauth.exchange({
@@ -464,7 +462,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           { contentType: file.contentType, size: file.byteSize },
         ).pipe(
           // The SDK refuses a session without an address, or one off Google's hosts, before the token goes there.
-          Effect.catchTag("SdkError", () => Effect.succeed(undefined)),
+          Effect.catchTag("SdkError", () => Effect.undefined),
           onUploadHost,
           google(call.grant.secret.accessToken),
           Effect.provideService(PlatformHttp, http),
@@ -943,21 +941,23 @@ export const youtubeLookups = {
       ...(query.cursor === null ? {} : { pageToken: query.cursor }),
     }).pipe(
       google(grant.secret.accessToken),
-      Effect.mapError((failed) => readRefusalOf(failed, nowUtc())),
-      Effect.map((answer) => ({
-        items: answer.items.flatMap((playlist) =>
-          playlist.id === undefined
-            ? []
-            : [
-                {
-                  id: playlist.id,
-                  title: playlist.snippet?.title ?? "",
-                  privacy: playlist.status?.privacyStatus ?? null,
-                },
-              ],
-        ),
-        nextCursor: answer.nextPageToken ?? null,
-      })),
+      Effect.mapBoth({
+        onFailure: (failed) => readRefusalOf(failed, nowUtc()),
+        onSuccess: (answer) => ({
+          items: answer.items.flatMap((playlist) =>
+            playlist.id === undefined
+              ? []
+              : [
+                  {
+                    id: playlist.id,
+                    title: playlist.snippet?.title ?? "",
+                    privacy: playlist.status?.privacyStatus ?? null,
+                  },
+                ],
+          ),
+          nextCursor: answer.nextPageToken ?? null,
+        }),
+      }),
     ),
   videoCategories: (
     grant: Grant,
@@ -969,14 +969,15 @@ export const youtubeLookups = {
       ...(query.language === null ? {} : { hl: query.language }),
     }).pipe(
       google(grant.secret.accessToken),
-      Effect.mapError((failed) => readRefusalOf(failed, nowUtc())),
-      Effect.map((answer) =>
-        (answer.items ?? []).flatMap((category) =>
-          category.id === undefined || category.snippet?.assignable !== true
-            ? []
-            : [{ id: category.id, title: category.snippet.title ?? "" }],
-        ),
-      ),
+      Effect.mapBoth({
+        onFailure: (failed) => readRefusalOf(failed, nowUtc()),
+        onSuccess: (answer) =>
+          (answer.items ?? []).flatMap((category) =>
+            category.id === undefined || category.snippet?.assignable !== true
+              ? []
+              : [{ id: category.id, title: category.snippet.title ?? "" }],
+          ),
+      }),
     ),
   captions: (grant: Grant, videoId: string) =>
     listCaptions({
@@ -984,22 +985,23 @@ export const youtubeLookups = {
       videoId,
     }).pipe(
       google(grant.secret.accessToken),
-      Effect.mapError((failed) => readRefusalOf(failed, nowUtc())),
-      Effect.map((answer) =>
-        (answer.items ?? []).flatMap((caption) =>
-          caption.id === undefined
-            ? []
-            : [
-                {
-                  id: caption.id,
-                  language: caption.snippet?.language ?? "",
-                  name: caption.snippet?.name ?? "",
-                  trackKind: caption.snippet?.trackKind ?? null,
-                  status: caption.snippet?.status ?? null,
-                },
-              ],
-        ),
-      ),
+      Effect.mapBoth({
+        onFailure: (failed) => readRefusalOf(failed, nowUtc()),
+        onSuccess: (answer) =>
+          (answer.items ?? []).flatMap((caption) =>
+            caption.id === undefined
+              ? []
+              : [
+                  {
+                    id: caption.id,
+                    language: caption.snippet?.language ?? "",
+                    name: caption.snippet?.name ?? "",
+                    trackKind: caption.snippet?.trackKind ?? null,
+                    status: caption.snippet?.status ?? null,
+                  },
+                ],
+          ),
+      }),
     ),
   createPlaylist: (
     grant: Grant,

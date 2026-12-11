@@ -70,6 +70,8 @@ const Kept = Schema.fromJsonString(
   Schema.Struct({ session: Schema.Record(Schema.String, Schema.Unknown), user: Schema.Unknown }),
 );
 
+const encodeKept = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json));
+
 const notFound = HttpServerResponse.empty({ status: 404 });
 
 /** The key a request to the in-memory bucket names: its path after `/test/bucket/`. */
@@ -238,29 +240,38 @@ export const TestRoutes = Layer.unwrap(
               context.internalAdapter.listSessions(userId),
             );
             const nowMs = yield* Clock.currentTimeMillis;
-            yield* Effect.forEach(sessions, (session) =>
-              Effect.promise(async () => {
-                const createdAt = dateAt(dateAt(session.createdAt).getTime() - back);
-                await context.adapter.update({
-                  model: "session",
-                  where: [{ field: "token", value: session.token }],
-                  update: { createdAt },
-                });
-                const storage = context.secondaryStorage;
-                const kept = storage === undefined ? null : await storage.get(session.token);
-                const parsed = Option.getOrNull(Schema.decodeUnknownOption(Kept)(kept));
-                if (storage !== undefined && parsed !== null) {
-                  const ttl = Math.max(
-                    1,
-                    Math.floor((dateAt(session.expiresAt).getTime() - nowMs) / 1000),
+            yield* Effect.forEach(
+              sessions,
+              (session) =>
+                Effect.gen(function* () {
+                  const createdAt = dateAt(dateAt(session.createdAt).getTime() - back);
+                  yield* Effect.promise(() =>
+                    context.adapter.update({
+                      model: "session",
+                      where: [{ field: "token", value: session.token }],
+                      update: { createdAt },
+                    }),
                   );
-                  await storage.set(
-                    session.token,
-                    JSON.stringify({ ...parsed, session: { ...parsed.session, createdAt } }),
-                    ttl,
-                  );
-                }
-              }),
+                  const storage = context.secondaryStorage;
+                  const kept =
+                    storage === undefined
+                      ? null
+                      : yield* Effect.promise(async () => storage.get(session.token));
+                  const parsed = Option.getOrNull(Schema.decodeUnknownOption(Kept)(kept));
+                  if (storage !== undefined && parsed !== null) {
+                    const ttl = Math.max(
+                      1,
+                      Math.floor((dateAt(session.expiresAt).getTime() - nowMs) / 1000),
+                    );
+                    // The date as JSON writes one: its ISO text.
+                    const text = yield* encodeKept({
+                      ...parsed,
+                      session: { ...parsed.session, createdAt: createdAt.toISOString() },
+                    });
+                    yield* Effect.promise(async () => storage.set(session.token, text, ttl));
+                  }
+                }),
+              { concurrency: 1 },
             );
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 }))),

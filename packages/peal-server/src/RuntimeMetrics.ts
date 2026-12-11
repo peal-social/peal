@@ -100,7 +100,7 @@ export const RuntimeMetricsLive = (
             Metric.update(heapUsedBytes, stats.used_heap_size),
             ...gcBatch.map((seconds) => Metric.update(gcDuration, seconds)),
           ],
-          { discard: true },
+          { concurrency: 1, discard: true },
         );
       });
 

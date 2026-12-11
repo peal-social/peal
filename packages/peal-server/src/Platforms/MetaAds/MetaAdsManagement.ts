@@ -85,7 +85,7 @@ export type MetaRunner = <A, E extends { readonly _tag: string }>(
   observe?: (usage: GraphUsage) => void,
 ) => Effect.Effect<A, Failed>;
 
-const Text = Schema.Union([Schema.String, Schema.Number]);
+const Text = Schema.Union([Schema.String, Schema.Finite]);
 
 const CampaignDetail = Schema.Struct({
   id: IdText,
@@ -164,8 +164,8 @@ const ImageDetail = Schema.Struct({
   hash: Schema.String,
   name: Schema.optional(Schema.String),
   url: Schema.optional(Schema.String),
-  width: Schema.optional(Schema.Number),
-  height: Schema.optional(Schema.Number),
+  width: Schema.optional(Schema.Finite),
+  height: Schema.optional(Schema.Finite),
   created_time: Schema.optional(Schema.String),
 });
 const ImagePage = Schema.Struct({ data: Schema.Array(ImageDetail), paging: Paging });
@@ -177,7 +177,7 @@ const VideoDetail = Schema.Struct({
   id: IdText,
   title: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
-  length: Schema.optional(Schema.Number),
+  length: Schema.optional(Schema.Finite),
   picture: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Struct({ video_status: Schema.optional(Schema.String) })),
   created_time: Schema.optional(Schema.String),
@@ -219,7 +219,7 @@ const ReportRunDetail = Schema.Struct({
   id: Schema.optional(IdText),
   report_run_id: Schema.optional(IdText),
   async_status: Schema.optional(Schema.String),
-  async_percent_completion: Schema.optional(Schema.Number),
+  async_percent_completion: Schema.optional(Schema.Finite),
 });
 
 const creativeFields = [
@@ -362,7 +362,7 @@ const intOf = (value: string | number | undefined): number | null => {
 };
 
 const dateOf = (value: string | undefined): DateTime.Utc | null =>
-  value === undefined ? null : Option.getOrNull(DateTime.make(new Date(value)));
+  value === undefined ? null : Option.getOrNull(DateTime.make(value));
 
 const statusMap: Readonly<Record<string, AdEntityStatus>> = {
   ACTIVE: "active",
@@ -608,8 +608,7 @@ export const metaAdsManagement = (
           }),
         ).pipe(
           Effect.flatMap(decoded(Made)),
-          Effect.map(({ id }) => ({ id: idOf(id) })),
-          Effect.mapError(writeFailure),
+          Effect.mapBoth({ onFailure: writeFailure, onSuccess: ({ id }) => ({ id: idOf(id) }) }),
         );
 
   const management: NetworkManagementAdapter = {
@@ -624,18 +623,19 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(CampaignPage)),
-        Effect.map((page) => ({
-          items: page.data.map(toManagedCampaign),
-          nextCursor: nextCursor(page.paging),
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) => ({
+            items: page.data.map(toManagedCampaign),
+            nextCursor: nextCursor(page.paging),
+          }),
+        }),
       ),
 
     getCampaign: (reach) =>
       on(reach.token, getCampaign({ campaign_id: reach.campaignId, fields: campaignFields })).pipe(
         Effect.flatMap(decoded(CampaignDetail)),
-        Effect.map(toManagedCampaign),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedCampaign }),
       ),
 
     createCampaign: (reach) =>
@@ -689,8 +689,7 @@ export const metaAdsManagement = (
           getCampaign({ campaign_id: reach.campaignId, fields: campaignFields }),
         ).pipe(
           Effect.flatMap(decoded(CampaignDetail)),
-          Effect.map(toManagedCampaign),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedCampaign }),
         );
       }),
 
@@ -714,8 +713,7 @@ export const metaAdsManagement = (
           getCampaign({ campaign_id: reach.campaignId, fields: campaignFields }),
         ).pipe(
           Effect.flatMap(decoded(CampaignDetail)),
-          Effect.map(toManagedCampaign),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedCampaign }),
         );
       }),
 
@@ -753,20 +751,23 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(AdSetPage)),
-        Effect.map((page) => ({
-          items: page.data
-            .map(toManagedAdSet)
-            .filter((row) => reach.campaignId === undefined || row.campaignId === reach.campaignId),
-          nextCursor: nextCursor(page.paging),
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) => ({
+            items: page.data
+              .map(toManagedAdSet)
+              .filter(
+                (row) => reach.campaignId === undefined || row.campaignId === reach.campaignId,
+              ),
+            nextCursor: nextCursor(page.paging),
+          }),
+        }),
       ),
 
     getAdSet: (reach) =>
       on(reach.token, getAdSet({ ad_set_id: reach.adSetId, fields: adSetFields })).pipe(
         Effect.flatMap(decoded(AdSetDetail)),
-        Effect.map(toManagedAdSet),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAdSet }),
       ),
 
     createAdSet: (reach) =>
@@ -844,8 +845,7 @@ export const metaAdsManagement = (
           getAdSet({ ad_set_id: reach.adSetId, fields: adSetFields }),
         ).pipe(
           Effect.flatMap(decoded(AdSetDetail)),
-          Effect.map(toManagedAdSet),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAdSet }),
         );
       }),
 
@@ -869,8 +869,7 @@ export const metaAdsManagement = (
           getAdSet({ ad_set_id: reach.adSetId, fields: adSetFields }),
         ).pipe(
           Effect.flatMap(decoded(AdSetDetail)),
-          Effect.map(toManagedAdSet),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAdSet }),
         );
       }),
 
@@ -906,24 +905,25 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(AdPage)),
-        Effect.map((page) => ({
-          items: page.data
-            .map(toManagedAd)
-            .filter(
-              (row) =>
-                (reach.campaignId === undefined || row.campaignId === reach.campaignId) &&
-                (reach.adSetId === undefined || row.adSetId === reach.adSetId),
-            ),
-          nextCursor: nextCursor(page.paging),
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) => ({
+            items: page.data
+              .map(toManagedAd)
+              .filter(
+                (row) =>
+                  (reach.campaignId === undefined || row.campaignId === reach.campaignId) &&
+                  (reach.adSetId === undefined || row.adSetId === reach.adSetId),
+              ),
+            nextCursor: nextCursor(page.paging),
+          }),
+        }),
       ),
 
     getAd: (reach) =>
       on(reach.token, getAd({ ad_id: reach.adId, fields: adFields })).pipe(
         Effect.flatMap(decoded(AdDetail)),
-        Effect.map(toManagedAd),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAd }),
       ),
 
     createAd: (reach) =>
@@ -968,8 +968,7 @@ export const metaAdsManagement = (
         ).pipe(Effect.mapError(writeFailure));
         return yield* on(reach.token, getAd({ ad_id: reach.adId, fields: adFields })).pipe(
           Effect.flatMap(decoded(AdDetail)),
-          Effect.map(toManagedAd),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAd }),
         );
       }),
 
@@ -990,8 +989,7 @@ export const metaAdsManagement = (
         ).pipe(Effect.mapError(writeFailure));
         return yield* on(reach.token, getAd({ ad_id: reach.adId, fields: adFields })).pipe(
           Effect.flatMap(decoded(AdDetail)),
-          Effect.map(toManagedAd),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedAd }),
         );
       }),
 
@@ -1021,38 +1019,41 @@ export const metaAdsManagement = (
         getAd({ ad_id: reach.adId, fields: ["id", "status", "effective_status", "issues_info"] }),
       ).pipe(
         Effect.flatMap(decoded(AdDetail)),
-        Effect.map((ad): ManagedAdReview => {
-          const eff = ad.effective_status ?? ad.status ?? null;
-          const issues = (ad.issues_info ?? []).map((issue) => ({
-            code: issue.error_code === undefined ? "meta_issue" : `meta.${idOf(issue.error_code)}`,
-            level:
-              issue.level === "WARNING"
-                ? ("warning" as const)
-                : issue.level === "INFO"
-                  ? ("info" as const)
-                  : ("error" as const),
-            field: issue.error_type ?? null,
-          }));
-          const reviewStatus: ManagedAdReview["reviewStatus"] =
-            eff === "DISAPPROVED"
-              ? "rejected"
-              : eff === "WITH_ISSUES" || issues.length > 0
-                ? "withIssues"
-                : eff === "PENDING_REVIEW" || eff === "PREAPPROVED" || eff === "IN_PROCESS"
-                  ? "inReview"
-                  : eff === "PAUSED" || eff === "CAMPAIGN_PAUSED" || eff === "ADSET_PAUSED"
-                    ? "paused"
-                    : eff === "ACTIVE"
-                      ? "approved"
-                      : "unknown";
-          return {
-            adId: idOf(ad.id),
-            reviewStatus,
-            effectiveStatus: eff,
-            issues,
-          };
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (ad): ManagedAdReview => {
+            const eff = ad.effective_status ?? ad.status ?? null;
+            const issues = (ad.issues_info ?? []).map((issue) => ({
+              code:
+                issue.error_code === undefined ? "meta_issue" : `meta.${idOf(issue.error_code)}`,
+              level:
+                issue.level === "WARNING"
+                  ? ("warning" as const)
+                  : issue.level === "INFO"
+                    ? ("info" as const)
+                    : ("error" as const),
+              field: issue.error_type ?? null,
+            }));
+            const reviewStatus: ManagedAdReview["reviewStatus"] =
+              eff === "DISAPPROVED"
+                ? "rejected"
+                : eff === "WITH_ISSUES" || issues.length > 0
+                  ? "withIssues"
+                  : eff === "PENDING_REVIEW" || eff === "PREAPPROVED" || eff === "IN_PROCESS"
+                    ? "inReview"
+                    : eff === "PAUSED" || eff === "CAMPAIGN_PAUSED" || eff === "ADSET_PAUSED"
+                      ? "paused"
+                      : eff === "ACTIVE"
+                        ? "approved"
+                        : "unknown";
+            return {
+              adId: idOf(ad.id),
+              reviewStatus,
+              effectiveStatus: eff,
+              issues,
+            };
+          },
         }),
-        Effect.mapError(readFailure),
       ),
 
     listCreatives: (reach) =>
@@ -1066,11 +1067,13 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(CreativePage)),
-        Effect.map((page) => ({
-          items: page.data.map(toManagedCreative),
-          nextCursor: nextCursor(page.paging),
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) => ({
+            items: page.data.map(toManagedCreative),
+            nextCursor: nextCursor(page.paging),
+          }),
+        }),
       ),
 
     getCreative: (reach) =>
@@ -1079,8 +1082,7 @@ export const metaAdsManagement = (
         getAdCreative({ ad_creative_id: reach.creativeId, fields: creativeFields }),
       ).pipe(
         Effect.flatMap(decoded(CreativeDetail)),
-        Effect.map(toManagedCreative),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedCreative }),
       ),
 
     createCreative: (reach) =>
@@ -1123,8 +1125,7 @@ export const metaAdsManagement = (
           getAdCreative({ ad_creative_id: reach.creativeId, fields: creativeFields }),
         ).pipe(
           Effect.flatMap(decoded(CreativeDetail)),
-          Effect.map(toManagedCreative),
-          Effect.mapError(readFailure),
+          Effect.mapBoth({ onFailure: readFailure, onSuccess: toManagedCreative }),
         );
       }),
 
@@ -1145,11 +1146,13 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(ImagePage)),
-        Effect.map((page) => ({
-          items: page.data.map(toManagedImage),
-          nextCursor: nextCursor(page.paging),
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) => ({
+            items: page.data.map(toManagedImage),
+            nextCursor: nextCursor(page.paging),
+          }),
+        }),
       ),
 
     uploadImage: (reach) =>
@@ -1182,11 +1185,13 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(VideoPage)),
-        Effect.map((page) => ({
-          items: page.data.map(toManagedVideo),
-          nextCursor: nextCursor(page.paging),
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) => ({
+            items: page.data.map(toManagedVideo),
+            nextCursor: nextCursor(page.paging),
+          }),
+        }),
       ),
 
     uploadVideo: (reach) =>
@@ -1231,12 +1236,14 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(PreviewPage)),
-        Effect.map((page): AdPreview => ({
-          format: reach.format,
-          iframeHtml: page.data[0]?.body ?? null,
-          previewUrl: null,
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page): AdPreview => ({
+            format: reach.format,
+            iframeHtml: page.data[0]?.body ?? null,
+            previewUrl: null,
+          }),
+        }),
       ),
 
     getAdPreview: (reach) =>
@@ -1248,12 +1255,14 @@ export const metaAdsManagement = (
         }),
       ).pipe(
         Effect.flatMap(decoded(PreviewPage)),
-        Effect.map((page): AdPreview => ({
-          format: reach.format,
-          iframeHtml: page.data[0]?.body ?? null,
-          previewUrl: null,
-        })),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page): AdPreview => ({
+            format: reach.format,
+            iframeHtml: page.data[0]?.body ?? null,
+            previewUrl: null,
+          }),
+        }),
       ),
 
     queryInsights: (reach) => {
@@ -1298,10 +1307,11 @@ export const metaAdsManagement = (
               );
       return call.pipe(
         Effect.flatMap(decoded(LiveInsightPage)),
-        Effect.map((page) =>
-          page.data.map((row) => toInsightRow(row, reach.currency, reach.level)),
-        ),
-        Effect.mapError(readFailure),
+        Effect.mapBoth({
+          onFailure: readFailure,
+          onSuccess: (page) =>
+            page.data.map((row) => toInsightRow(row, reach.currency, reach.level)),
+        }),
       );
     },
 

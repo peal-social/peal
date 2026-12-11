@@ -65,7 +65,7 @@ const meterEvent =
             Metric.update(Metric.withAttributes(billingMetering, { outcome: "ok" }), 1),
             emitMeter("ok"),
           ],
-          { discard: true },
+          { concurrency: 1, discard: true },
         ),
       ),
       Effect.catch((error) => {

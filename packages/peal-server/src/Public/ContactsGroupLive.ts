@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -37,6 +36,7 @@ import { readInbox, replyInInbox } from "peal-domain-inbox/Permissions";
 import { Platform as InboxPlatform } from "peal-domain-inbox/Platform";
 import type { Permission } from "peal-domain-shared/Permission";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { randomUuid } from "../RandomIds.ts";
 import { callerOf } from "./Domain.ts";
 
 type PublicContact = typeof ContactSchema.Type;
@@ -257,7 +257,7 @@ export const ContactsGroupLive = HttpApiBuilder.group(PublicApi, "contacts", (ha
             });
           }
           const created = yield* store.create({
-            contactId: ContactId.make(`cnt_${randomUUID()}`),
+            contactId: ContactId.make(`cnt_${yield* randomUuid}`),
             workspaceId,
             displayName: payload.displayName ?? null,
             email: payload.email ?? null,
@@ -510,7 +510,7 @@ export const CustomFieldsGroupLive = HttpApiBuilder.group(PublicApi, "customFiel
           }
           const now = yield* DateTime.now;
           const created = yield* store.createCustomField({
-            fieldId: CustomFieldId.make(`fld_${randomUUID()}`),
+            fieldId: CustomFieldId.make(`fld_${yield* randomUuid}`),
             workspaceId,
             name: payload.name.trim(),
             slug: payload.slug,

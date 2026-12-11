@@ -1,5 +1,6 @@
 import { isAuthError, isTransientError } from "@distilled.cloud/core/category";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 /**
  * How a call to the payment provider failed, sorted three ways:
@@ -17,10 +18,16 @@ import * as Predicate from "effect/Predicate";
  * Only the error's tag and code are kept, never its message: the provider's
  * words may name a customer, an address or an amount.
  */
-export type ProviderOutcome =
-  | { readonly sort: "refused"; readonly code: string }
-  | { readonly sort: "unavailable"; readonly tag: string }
-  | { readonly sort: "unknown"; readonly tag: string; readonly code: string | undefined };
+export const ProviderOutcome = Schema.Union([
+  Schema.Struct({ sort: Schema.Literal("refused"), code: Schema.String }),
+  Schema.Struct({ sort: Schema.Literal("unavailable"), tag: Schema.String }),
+  Schema.Struct({
+    sort: Schema.Literal("unknown"),
+    tag: Schema.String,
+    code: Schema.UndefinedOr(Schema.String),
+  }),
+]);
+export type ProviderOutcome = typeof ProviderOutcome.Type;
 
 const tagOf = (error: unknown): string =>
   Predicate.hasProperty(error, "_tag") && typeof error._tag === "string" ? error._tag : "unknown";

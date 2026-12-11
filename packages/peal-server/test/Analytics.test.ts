@@ -124,7 +124,7 @@ const connect = (ws: WorkspaceId, name: string) =>
     const accountId = SocialAccountId.make(`acc_${name}`);
     const secret = { accessToken: `synthetic-fake-token-${name}`, refreshToken: null };
     const generation = yield* vault.save(accountId, "mastodon", secret, "signIn");
-    const claim = claimOf(ws, "mastodon", `fake-${name}`);
+    const claim = yield* claimOf(ws, "mastodon", `fake-${name}`);
     yield* accounts
       .ConnectAccount(
         {
@@ -164,7 +164,7 @@ const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =
       until: (exit) => Exit.isSuccess(exit) && done(exit.value),
       times: 1000,
     }),
-    Effect.flatMap((exit) => exit),
+    Effect.flatten,
   );
 
 /**
@@ -415,9 +415,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               assert.deepStrictEqual(after.socialAccounts, []);
             }).pipe(
               Effect.scoped,
-              Effect.provide(
-                Layer.mergeAll(world.layer.pipe(Layer.provide(settings())), RuntimeContext.phantom),
-              ),
+              Effect.provide([world.layer.pipe(Layer.provide(settings())), RuntimeContext.phantom]),
             );
           },
           60_000,

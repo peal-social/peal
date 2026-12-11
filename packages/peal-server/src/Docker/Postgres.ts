@@ -1,6 +1,6 @@
-import { dirname } from "node:path";
 import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
+import * as NodePath from "@effect/platform-node/NodePath";
 import { makeRandom } from "alchemy";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
@@ -8,6 +8,7 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import type { BackupBucket } from "./Backups.ts";
 import { contentTag } from "./ContentTag.ts";
@@ -71,6 +72,7 @@ export const ServerPlatform = Context.Reference<Output.Output<string> | undefine
 export const PostgresImage = Effect.gen(function* () {
   const engine = yield* Engine;
   const platform = yield* ServerPlatform;
+  const { dirname } = yield* Path.Path;
   return yield* Docker.Image("PostgresImage", {
     ...engine,
     tag: yield* contentTag(dockerfile),
@@ -82,7 +84,7 @@ export const PostgresImage = Effect.gen(function* () {
       ...(platform === undefined ? {} : { platform }),
     },
   });
-});
+}).pipe(Effect.provide(NodePath.layer));
 
 /** The superuser's password, generated once and kept in the stack's state. */
 export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });

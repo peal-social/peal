@@ -1,6 +1,7 @@
-import { dirname } from "node:path";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
 /**
  * Files a deploy writes on the deploying machine for an image to copy:
@@ -19,21 +20,26 @@ export const sharedFolderMode = 0o755;
 export const sharedFileMode = 0o644;
 
 /** A folder and the folders above it that this makes, readable by every user. */
-export const sharedFolder = Effect.fn("sharedFolder")(function* (path: string) {
-  const fs = yield* FileSystem.FileSystem;
-  // The folders missing before the call, from `path` up: the ones it makes.
-  const missing: Array<string> = [];
-  for (
-    let folder = path;
-    dirname(folder) !== folder && !(yield* fs.exists(folder));
-    folder = dirname(folder)
-  )
-    missing.push(folder);
-  yield* fs.makeDirectory(path, { recursive: true });
-  for (const folder of missing) yield* fs.chmod(folder, sharedFolderMode);
-  yield* fs.chmod(path, sharedFolderMode);
-  return path;
-}, Effect.orDie);
+export const sharedFolder = Effect.fn("sharedFolder")(
+  function* (path: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const { dirname } = yield* Path.Path;
+    // The folders missing before the call, from `path` up: the ones it makes.
+    const missing: Array<string> = [];
+    for (
+      let folder = path;
+      dirname(folder) !== folder && !(yield* fs.exists(folder));
+      folder = dirname(folder)
+    )
+      missing.push(folder);
+    yield* fs.makeDirectory(path, { recursive: true });
+    for (const folder of missing) yield* fs.chmod(folder, sharedFolderMode);
+    yield* fs.chmod(path, sharedFolderMode);
+    return path;
+  },
+  Effect.provide(NodePath.layer),
+  Effect.orDie,
+);
 
 /** A file of `text`, readable by every user. */
 export const writeShared = Effect.fn("writeShared")(function* (path: string, text: string) {

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
@@ -16,6 +15,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth } from "../Auth/Auth.ts";
 import { trustedOriginsOf } from "../Auth/AuthSettings.ts";
 import { billingWebhookDuration, billingWebhooks } from "../DomainMetrics.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { openCheckout, openPortal } from "./Checkout.ts";
 import { receiveEvent, receiveThinEvent } from "./StripeEvents.ts";
 import { type StripeSettings, stripeSettings } from "./StripeSettings.ts";
@@ -85,7 +85,7 @@ const delivery = <R>(
           Math.max(0, ended - started) / 1000,
         ),
       ],
-      { discard: true },
+      { concurrency: 1, discard: true },
     );
     return json(answered.status, { outcome: answered.outcome });
   });
@@ -149,7 +149,7 @@ const routesWith = (settings: StripeSettings) =>
         return yield* openCheckout(settings, {
           headers: callerHeaders(request.headers),
           customerId: body.value.customerId,
-          orderId: randomUUID(),
+          orderId: yield* randomUuid,
           consentVersion: body.value.consentVersion,
           successUrl: successUrl.value,
           cancelUrl: cancelUrl.value,

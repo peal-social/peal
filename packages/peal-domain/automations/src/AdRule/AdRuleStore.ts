@@ -11,7 +11,7 @@ import { AdObjectLevel, AdRuleActionType, AdRuleSpec } from "./AdRuleSpec.ts";
 /** Persisted snapshot of an ad object's state before/after an automated action (enables undo). */
 export const AdStateSnapshotSchema = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
-  budgetAmount: Schema.NullOr(Schema.Number),
+  budgetAmount: Schema.NullOr(Schema.Finite),
 });
 export type AdStateSnapshot = typeof AdStateSnapshotSchema.Type;
 
@@ -46,7 +46,7 @@ export const AdRuleActivityRow = Schema.Struct({
   /** Positive budget raise amount in minor units for daily raise tracking (0 otherwise). */
   budgetRaiseAmount: Schema.Int,
   /** Positive budget raise percentage for daily raise tracking (0 otherwise). */
-  budgetRaisePercent: Schema.Number,
+  budgetRaisePercent: Schema.Finite,
   reason: Schema.NullOr(Schema.String),
   executedAt: Schema.DateTimeUtc,
   undoneAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -71,7 +71,7 @@ export class AdRuleStore extends Context.Service<
       readonly entries: ReadonlyArray<AdRuleRow>;
       readonly cursor: string | null;
     }>;
-    readonly listActiveRules: () => Effect.Effect<ReadonlyArray<AdRuleRow>>;
+    readonly listActiveRules: Effect.Effect<ReadonlyArray<AdRuleRow>>;
     readonly ofWorkspaceRules: (
       workspaceId: WorkspaceId,
     ) => Effect.Effect<ReadonlyArray<AdRuleRow>>;
@@ -144,8 +144,7 @@ export const MemoryAdRuleStore = Layer.sync(AdRuleStore, () => {
           cursor: slice.length > take ? (entries.at(-1)?.ruleId ?? null) : null,
         };
       }),
-    listActiveRules: () =>
-      Effect.sync(() => [...rules.values()].filter((r) => r.status === "active")),
+    listActiveRules: Effect.sync(() => [...rules.values()].filter((r) => r.status === "active")),
     ofWorkspaceRules: (workspaceId) =>
       Effect.sync(() => [...rules.values()].filter((r) => r.workspaceId === workspaceId)),
 

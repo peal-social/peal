@@ -30,7 +30,7 @@ import { ClaimLedger } from "./ClaimLedger.ts";
 import { claims, posts } from "./schema.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(PostRow);
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 
 /** A stored row as the index answers it: never its targets, which only `dropTarget` reads. */
 const rowOf = (row: typeof posts.$inferSelect) =>
@@ -79,7 +79,7 @@ const afterEnd = (end: PageEnd): SQL => {
     end.sort === "scheduledAsc" || end.sort === "scheduledDesc"
       ? posts.scheduledAt
       : posts.createdAt;
-  const at = new Date(end.at).toISOString();
+  const at = DateTime.formatIso(DateTime.makeUnsafe(end.at));
   return end.sort === "createdAsc" || end.sort === "scheduledAsc"
     ? sql`(${column}, ${posts.postId}) > (${at}::timestamptz, ${end.id})`
     : sql`(${column}, ${posts.postId}) < (${at}::timestamptz, ${end.id})`;
@@ -182,7 +182,9 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(...orderOf(sort))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), rowOf);
+            const entries = yield* Effect.forEach(rows.slice(0, page.take), rowOf, {
+              concurrency: 1,
+            });
             const last = entries.at(-1);
             return {
               entries,
@@ -208,7 +210,7 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 .orderBy(asc(posts.scheduledAt), asc(posts.postId))
                 .limit(take),
             );
-            const entries = yield* Effect.forEach(rows, rowOf);
+            const entries = yield* Effect.forEach(rows, rowOf, { concurrency: 1 });
             return { total: counted?.total ?? 0, entries };
           }),
       };

@@ -349,16 +349,23 @@ const sliced = <A>(reading: Generator<undefined, A>): Effect.Effect<A> =>
     return step.value;
   });
 
+/** A stream that did not inflate, or inflated past its room. */
+class NotInflated extends Schema.TaggedError<NotInflated, { readonly brand: unique symbol }>()(
+  "NotInflated",
+  {},
+) {}
+
 // An object stream's bytes in the clear. None when it does not inflate, as
 // in an encrypted file, or inflates to more than `room`.
 const plainOf = (stream: ObjectStream, room: number) =>
   stream.inflates && room > 0
-    ? Effect.tryPromise(
-        async () =>
+    ? Effect.tryPromise({
+        try: async () =>
           await inflated(stream.body, {
             maxOutputLength: Math.min(maxInflatedStream, room),
           }),
-      ).pipe(Effect.option)
+        catch: () => NotInflated.make(),
+      }).pipe(Effect.option)
     : Effect.succeedNone;
 
 /**

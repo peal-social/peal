@@ -422,20 +422,18 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
 
           yield* play.expect(Locator.text(tr.t("Analytics.post.forbidden"))).toExist();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              AnalyticsUI.PostSnapshots.toLayer(
-                Effect.succeed(() =>
-                  Effect.fail({
-                    _tag: "Rejected" as const,
-                    rejection: MissingPermission.make({ permission: "analytics:read" }),
-                  }),
-                ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            AnalyticsUI.PostSnapshots.toLayer(
+              Effect.succeed(() =>
+                Effect.fail({
+                  _tag: "Rejected" as const,
+                  rejection: MissingPermission.make({ permission: "analytics:read" }),
+                }),
               ),
             ),
-          ),
+          ]),
         );
 
         // Story targets show explicit story uncounted message.
@@ -454,20 +452,18 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
 
           yield* play.expect(Locator.text(tr.t("Analytics.post.story"))).toExist();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              AnalyticsUI.PostSnapshots.toLayer(
-                Effect.succeed(() =>
-                  Effect.fail({
-                    _tag: "Rejected" as const,
-                    rejection: PostNotFound.make({ targetId }),
-                  }),
-                ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            AnalyticsUI.PostSnapshots.toLayer(
+              Effect.succeed(() =>
+                Effect.fail({
+                  _tag: "Rejected" as const,
+                  rejection: PostNotFound.make({ targetId }),
+                }),
               ),
             ),
-          ),
+          ]),
         );
       }).pipe(Effect.scoped),
   );
@@ -907,6 +903,57 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
                 sent.push({ commandId, when });
 
                 return sent.length === 1 ? "lost" : "ok";
+              },
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "PostDetailPage schedules a draft at the time typed, and sends nothing for one it cannot read",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scheduled: unknown[] = [];
+        const whenField = HtmlLocator.label(tr.t("Posts.Composer.scheduleLegend"));
+        const scheduleButton = HtmlLocator.role("button", {
+          name: tr.t("Posts.Composer.schedule"),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(PostDetailHarness, {
+            locale: "en",
+            postId,
+            workspaceId: wsId,
+          });
+
+          yield* play.expect(Locator.text("Launch announcement draft")).toExist();
+          yield* play.click(notScheduledButton(tr));
+          yield* play.type(whenField, "2031-02-30T10:30");
+          yield* play.expect(scheduleButton).toBeDisabled();
+          yield* play.expect(Locator.text(tr.t("Posts.Composer.invalidTime"))).toExist();
+          expect(scheduled).toEqual([]);
+
+          yield* play.type(whenField, "2031-06-02T10:30");
+          yield* play.expect(Locator.text(tr.t("Posts.Composer.invalidTime"))).toBeAbsent();
+          yield* play.click(scheduleButton);
+
+          expect(scheduled).toEqual([
+            {
+              _tag: "WallClock",
+              date: { day: 2, month: 6, year: 2031 },
+              time: { hour: 10, minute: 30 },
+              timeZone: browserTimeZone(),
+            },
+          ]);
+        }).pipe(
+          Effect.provide(
+            detailLayers(draftPost, {
+              schedulePost: (when) => {
+                scheduled.push(when);
+
+                return "ok";
               },
             }),
           ),
