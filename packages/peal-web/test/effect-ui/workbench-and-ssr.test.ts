@@ -15,6 +15,8 @@ import {
   ChannelsWorkbenchCases,
   AnalyticsWidgetWorkbench,
   AnalyticsWidgetWorkbenchCases,
+  ConnectWorkbench,
+  ConnectWorkbenchCases,
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
@@ -271,6 +273,68 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const french = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.french);
         yield* french.expect(named(fr, "engagement").period).toExist();
         yield* french.expect(named(fr, "activity").more).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every ConnectWorkbench case: cards are links named Connect <platform> under their kind, a miss shows the empty state, a platform's page says what it does",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(ConnectWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(ConnectWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const catalog = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.catalog);
+        yield* catalog
+          .expect(HtmlLocator.role("searchbox", { name: en.t("ChannelsPage.catalogue.search") }))
+          .toExist();
+        for (const category of ["social", "chat", "website"] as const) {
+          yield* catalog
+            .expect(
+              HtmlLocator.role("region", {
+                name: en.t("ChannelsPage.catalogue.section", { category }),
+              }),
+            )
+            .toExist();
+        }
+        yield* catalog.expect(HtmlLocator.role("link", { name: "Connect Mastodon" })).toExist();
+        yield* catalog.expect(HtmlLocator.role("link", { name: "Connect Telegram" })).toExist();
+
+        const noMatch = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.noMatch);
+        yield* noMatch
+          .expect(
+            HtmlLocator.role("heading", { name: en.t("ChannelsPage.catalogue.noMatchTitle") }),
+          )
+          .toExist();
+        yield* noMatch.expect(HtmlLocator.role("link")).toHaveCount(0);
+
+        const french = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("heading", { name: fr.t("ChannelsPage.catalogue.title") }))
+          .toExist();
+        yield* french.expect(HtmlLocator.role("link", { name: "Connecter Mastodon" })).toExist();
+
+        const oauth = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.oauth);
+        yield* oauth.expect(HtmlLocator.role("heading", { name: "Bluesky", level: 2 })).toExist();
+        yield* oauth.expect(HtmlLocator.role("button", { name: "Connect Bluesky" })).toExist();
+
+        const form = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.form);
+        yield* form
+          .expect(HtmlLocator.role("textbox", { name: en.t("ChannelsPage.instance") }))
+          .toExist();
+
+        const notConfigured = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.notConfigured);
+        yield* notConfigured
+          .expect(Locator.text(en.t("ChannelsPage.errors.notConfigured")))
+          .toExist();
+
+        const unknown = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.unknown);
+        yield* unknown.expect(Locator.text(en.t("ChannelsPage.catalogue.unknown"))).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

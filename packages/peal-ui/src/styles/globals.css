@@ -31,6 +31,13 @@
    56px side padding and sits 70px under the header (--home-top). */
 @custom-variant home-wide (@container home-page (width > 800px));
 
+/* A catalogue page's grid (DESIGN.md, Catalogue pages;
+   catalogPagePx.twoColumnsAtMost and oneColumnAtMost): the page is a size
+   container named catalog-page; one column at 400px and narrower, two up to
+   640px, three wider. */
+@custom-variant catalog-two (@container catalog-page (width > 400px));
+@custom-variant catalog-three (@container catalog-page (width > 640px));
+
 /* An entity list and its column header (DESIGN.md, Data lists;
    dataListPx.entityRow.narrowPanel): they sit in a size container named
    data-columns; wider than 640px the column header and the date column

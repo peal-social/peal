@@ -1440,6 +1440,10 @@
       "column": "{column, select, status {État} added {Ajouté le} other {Canal}}"
     },
     "catalogue": {
+      "title": "Connecter un canal",
+      "description": "Choisissez la plateforme du compte sur lequel cet espace de travail publie.",
+      "features": "Fonctions",
+      "section": "{category, select, social {Réseaux sociaux} chat {Messageries} other {Sites web}}",
       "search": "Rechercher une plateforme",
       "searchPlaceholder": "Rechercher une plateforme…",
       "types": "Types",
@@ -1447,7 +1451,8 @@
       "connected": "{count, plural, one {# connecté} other {# connectés}}",
       "connect": "Connecter {platform}",
       "noMatchTitle": "Aucune plateforme ne correspond",
-      "noMatchHint": "Essayez un autre nom, ou effacez les filtres.",
+      "noMatchHint": "Essayez un autre nom.",
+      "clearSearch": "Effacer la recherche",
       "unknown": "Ce serveur ne connecte pas cette plateforme."
     }
   },
@@ -3749,7 +3754,7 @@
       "account": "Profil",
       "notifications": "Notifications",
       "notificationSettings": "Notifications par e-mail",
-      "newChannel": "Nouveau canal",
+      "newChannel": "Connecter un canal",
       "channelPlatform": "Plateforme",
       "agentSettings": "Agent",
       "newSkill": "Nouvelle compétence",
@@ -3952,7 +3957,7 @@
     "connect": "{count, plural, =0 {Connecter} one {Connecter # plateforme} other {Connecter # plateformes}}",
     "leaving": "Ouverture…",
     "notNow": "Passer pour l’instant",
-    "otherWays": "Les sites web et les messageries se connectent depuis <link>Nouveau canal</link>.",
+    "otherWays": "Les sites web et les messageries se connectent depuis <link>Connecter un canal</link>.",
     "cost": {
       "free": "Vos {free, number} premiers comptes sont gratuits.",
       "needsPayment": "Vos {free, number} premiers comptes sont gratuits. Au-delà, Peal demande un moyen de paiement.",

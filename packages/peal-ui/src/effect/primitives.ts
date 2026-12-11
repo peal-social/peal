@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import type { ByteSize } from "effect";
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import {
   Avatar,
@@ -265,6 +265,15 @@ const searchFieldLargeClasses = cx(
   "h-11 w-full min-w-0 rounded-full py-3 pr-6.25 pl-9 text-ui font-medium [&::-webkit-search-cancel-button]:cursor-pointer",
 );
 
+// The catalogue search field (DESIGN.md, Form controls; catalogPagePx.search):
+// a 44px pill across a catalogue's column, its border --hairline at rest,
+// regular text at weight 400, its 16px icon 12px from the start.
+const searchFieldCatalogClasses = cx(
+  "border-hairline",
+  fieldStateClasses,
+  "h-11 w-full min-w-0 rounded-full py-3 pr-6.25 pl-9 text-ui-lg font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
+);
+
 const labelClasses =
   "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
@@ -384,7 +393,8 @@ const uiInput = <Msg>(
 /**
  * The search field (DESIGN.md, Form controls): a 28px pill with a 14px search
  * icon inside, at the start. `size: "large"` is the keyboard shortcuts
- * sheet's 44px field. `className` sizes the field (its wrapper).
+ * sheet's 44px field, `size: "catalog"` a catalogue page's 44px field.
+ * `className` sizes the field (its wrapper).
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
@@ -397,11 +407,13 @@ const uiSearchField = <Msg>(
     readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
-    readonly size?: "default" | "large";
+    readonly size?: "default" | "large" | "catalog";
     readonly className?: string;
+    /** The input, for moving focus to it (after clearing the search). */
+    readonly ref?: Renderer.Ref<HTMLInputElement>;
   },
 ) => {
-  const large = options.size === "large";
+  const large = options.size === "large" || options.size === "catalog";
 
   let input = Input(h, {
     onUpdate: ({ value }) => options.onUpdate(value),
@@ -411,7 +423,13 @@ const uiSearchField = <Msg>(
     },
   })
     .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
-    .class(large ? searchFieldLargeClasses : searchFieldClasses);
+    .class(
+      options.size === "catalog"
+        ? searchFieldCatalogClasses
+        : large
+          ? searchFieldLargeClasses
+          : searchFieldClasses,
+    );
 
   if (options.placeholder !== undefined) {
     input = input.attr("placeholder", options.placeholder);
@@ -427,6 +445,10 @@ const uiSearchField = <Msg>(
 
   if (options.maxLength !== undefined) {
     input = input.attr("maxlength", String(options.maxLength));
+  }
+
+  if (options.ref !== undefined) {
+    input = input.ref(options.ref);
   }
 
   return h.div

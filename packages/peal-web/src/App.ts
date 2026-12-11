@@ -48,6 +48,7 @@ import { invitationOf } from "#auth/sign-up-mode.ts";
 import { tabStorage } from "#auth/signed-out-notice.ts";
 import { isLeaving, resetTabPerson, showPerson, tabPerson } from "#auth/tab-person.ts";
 import { LoadAgentPanelCommand, SaveAgentPanelCommand } from "#browser/storage-commands.ts";
+import { connectPlatformOf, platformNameOf } from "#channels/connect-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { asksConsent } from "#measurement/asks.ts";
 import {
@@ -1323,10 +1324,15 @@ export const WorkspaceArea = Html.component({
             key: `channels-new-${wsId}`,
             props: { locale, platform: null, reconnectAccountId: null, workspaceId: wsId },
           }),
+          // The header's h1 says what the page's h2 says.
+          { title: tr.t("ChannelsPage.catalogue.title") },
         );
       }
 
       case "WorkspaceChannelsNewPlatform": {
+        // The last crumb names the platform; an unknown one keeps "Platform".
+        const platform = connectPlatformOf(route.params.platform);
+
         return wrap(
           NewChannelPage(h, {
             key: `channels-new-${wsId}-${route.params.platform}`,
@@ -1337,6 +1343,7 @@ export const WorkspaceArea = Html.component({
               workspaceId: wsId,
             },
           }),
+          Option.isSome(platform) ? { title: platformNameOf(tr, platform.value) } : undefined,
         );
       }
 

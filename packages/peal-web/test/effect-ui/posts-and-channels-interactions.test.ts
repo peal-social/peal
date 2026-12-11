@@ -14,7 +14,12 @@ import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { ChannelsPage, loadConnectablesCmd, NewChannelPage } from "#pages/channels.ts";
+import {
+  ChannelsPage,
+  loadConnectablesCmd,
+  NewChannelPage,
+  NewChannelSecretForm,
+} from "#pages/channels.ts";
 import { PostsListMsg, PostsPage, retryPostsListCmd } from "#pages/posts.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 
@@ -869,6 +874,142 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .toBeAbsent()
           .expect(Locator.text("Active Channel", { exact: true }))
           .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage heads a platform's page with its name and features, puts Connect in the meta row, and starts the sign-in",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "bluesky",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .expect(HtmlLocator.role("heading", { name: "Bluesky" }))
+          .toExist()
+          .expect(Locator.text(tr.t("ChannelsPage.catalogue.features"), { exact: true }))
+          .toExist();
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [{ logins: [], platform: "bluesky", server: false, signIn: "page" }],
+        } as never);
+
+        const connect = HtmlLocator.role("button", { name: "Connect Bluesky" });
+
+        scene
+          .expect(connect)
+          .toExist()
+          .expect(HtmlLocator.role("textbox"))
+          .toBeAbsent()
+          .click(connect)
+          .expectHas(StartChannelConnectCommand)
+          .expect(HtmlLocator.role("button", { name: tr.t("PlatformConnect.connecting") }))
+          .toBeDisabled()
+          .resolve(StartChannelConnectCommand, {
+            _tag: "ConnectFailed",
+            message: "Too many attempts. Try again in a minute.",
+          } as never)
+          .expect(Locator.text("Too many attempts. Try again in a minute."))
+          .toExist()
+          .expect(connect)
+          .toExist();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage puts a server's field and Connect in a form, and says when the server doesn't connect the platform",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "mastodon",
+          reconnectAccountId: reconnectId,
+          workspaceId: wsId,
+        });
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [{ logins: [], platform: "mastodon", server: true, signIn: "page" }],
+        } as never);
+
+        const connect = HtmlLocator.role("button", { name: "Connect Mastodon" });
+
+        scene
+          .expect(HtmlLocator.role("textbox", { name: tr.t("ChannelsPage.instance") }))
+          .toExist()
+          .expect(connect)
+          .toHaveCount(1)
+          .expect(connect)
+          .toHaveAttribute("type", "submit")
+          .type(
+            HtmlLocator.role("textbox", { name: tr.t("ChannelsPage.instance") }),
+            "social.example",
+          )
+          .click(connect)
+          // Reconnect mode: the sign-in carries the account to reconnect and the server.
+          .expectHas(
+            StartChannelConnectCommand.make({
+              locale: "en",
+              login: null,
+              platform: "mastodon",
+              reconnectAccountId: reconnectId,
+              server: "social.example",
+              workspaceId: wsId,
+            }),
+          )
+          .resolve(StartChannelConnectCommand, { _tag: "ConnectFailed", message: "" } as never);
+
+        const missing = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "pinterest",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        missing.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [],
+        } as never);
+
+        missing
+          .expect(HtmlLocator.role("heading", { name: "Pinterest" }))
+          .toExist()
+          .expect(Locator.text(tr.t("ChannelsPage.errors.notConfigured")))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Connect Pinterest" }))
+          .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage shows a secret platform's labelled fields in a form whose submit waits for the secret",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelSecretForm, {
+          locale: "en",
+          needsServer: false,
+          platform: "devto",
+          platformDisplayName: "DEV",
+          rawPlatform: "devto",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .expect(HtmlLocator.label(tr.t("ChannelsPage.handle")))
+          .toExist()
+          .expect(HtmlLocator.label(tr.t("ChannelsPage.secret.secret", { platform: "devto" })))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Connect DEV" }))
+          .toBeDisabled();
       }),
   );
 

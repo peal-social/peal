@@ -8,6 +8,7 @@ import {
   analyticsWidgetPx,
   avatarPx,
   breakpointsPx,
+  catalogPagePx,
   commandPalettePx,
   commandScopeChipPx,
   controlHeightsPx,
@@ -152,6 +153,70 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(`\`${homePagePx.sectionGap}px\` apart (as in settings)`);
     expect(homePagePx.sectionGap).toBe(settingsPx.groupGap);
     expect(homePagePx.titleHeight).toBe(settingsPx.titleHeight);
+  });
+
+  it("keeps catalogue pages' column, grid and cards in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Catalogue pages"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    for (const [name, value] of [
+      ["--catalog-column-width", catalogPagePx.columnWidth],
+      ["--catalog-top", catalogPagePx.top],
+      ["--catalog-item-top", catalogPagePx.item.top],
+    ] as const) {
+      expect(tokensCss).toContain(`${name}: ${value}px;`);
+      expect(section).toMatch(new RegExp(`\`${value}px\`[^(]*\\(\`${escapeRegExp(name)}\``, "u"));
+    }
+
+    expect(globalsCss).toContain(
+      `@custom-variant catalog-two (@container catalog-page (width > ${catalogPagePx.oneColumnAtMost}px));`,
+    );
+    expect(globalsCss).toContain(
+      `@custom-variant catalog-three (@container catalog-page (width > ${catalogPagePx.twoColumnsAtMost}px));`,
+    );
+
+    // Three cards and their two gaps fill the column, as measured (203px).
+    const cardWidth = (catalogPagePx.columnWidth - 2 * catalogPagePx.gridGap) / 3;
+    expect(Math.round(cardWidth)).toBe(203);
+    expect(section).toContain(`\`${Math.round(cardWidth)}px\` cards`);
+
+    // The catalogue search field is the large field's size and padding.
+    expect(catalogPagePx.search.height).toBe(shortcutSheetPx.search.height);
+    expect(catalogPagePx.search.paddingStart).toBe(shortcutSheetPx.search.paddingStart);
+    expect(catalogPagePx.search.paddingEnd).toBe(shortcutSheetPx.search.paddingEnd);
+
+    for (const value of [
+      catalogPagePx.descriptionGap,
+      catalogPagePx.searchGap,
+      catalogPagePx.firstSectionGap,
+      catalogPagePx.sectionGap,
+      catalogPagePx.labelGap,
+      catalogPagePx.gridGap,
+      catalogPagePx.card.minHeight,
+      catalogPagePx.card.padding,
+      catalogPagePx.card.tile,
+      catalogPagePx.card.icon,
+      catalogPagePx.card.descriptionGap,
+      catalogPagePx.card.descriptionLineHeight,
+      catalogPagePx.item.tile,
+      catalogPagePx.item.icon,
+      catalogPagePx.item.nameGap,
+      catalogPagePx.item.descriptionLineHeight,
+      catalogPagePx.item.formGap,
+      catalogPagePx.item.meta.gap,
+      catalogPagePx.item.meta.inset,
+      catalogPagePx.item.meta.pairGap,
+      catalogPagePx.item.meta.labelLineHeight,
+      catalogPagePx.item.meta.valueLineHeight,
+    ]) {
+      expect(section).toContain(`\`${value}px\``);
+    }
+
+    // Cards and the settings card share their corners.
+    expect(catalogPagePx.card.radius).toBe(settingsPx.card.radius);
+    expect(catalogPagePx.columnWidth).toBe(settingsPx.card.width);
   });
 
   it("keeps an analytics widget's card, header and breakpoint in lockstep with globals.css and DESIGN.md", () => {
