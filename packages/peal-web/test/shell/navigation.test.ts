@@ -181,6 +181,22 @@ describe(navigationOf, () => {
     ]);
   });
 
+  it("names the calendar's, the drafts' and the approvals' own addresses as Posts, the page they show", () => {
+    for (const path of ["/calendar", "/drafts", "/approvals"]) {
+      const shown = navigationOf({
+        pathname: `${base}${path}`,
+        permissions: editor,
+        workspace,
+      });
+
+      expect([path, shown.current, shown.breadcrumb]).toStrictEqual([
+        path,
+        "posts",
+        { page: "posts", trail: [] },
+      ]);
+    }
+  });
+
   it("keeps the inbox open as a split view on a thread, and names nothing on a page it does not list", () => {
     const thread = navigationOf({
       pathname: `${base}/inbox/abc`,

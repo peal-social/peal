@@ -12,6 +12,7 @@ import { selectTriggerClasses } from "../src/effect/overlays.ts";
 import {
   buttonClasses,
   inputClasses,
+  inputLargeClasses,
   searchFieldClasses,
   selectClasses,
   textareaClasses,
@@ -122,6 +123,7 @@ const settled = (
 
 const fields = [
   ["text input", inputClasses],
+  ["large text input", inputLargeClasses],
   ["textarea", textareaClasses],
   ["native select", selectClasses],
   ["search field", searchFieldClasses],
@@ -150,7 +152,7 @@ describe("field states in the compiled CSS", () => {
     expect(settled(declarations, "outline-color", ["aria-invalid"])).toBeUndefined();
   });
 
-  it.each(fields.slice(0, 4))(
+  it.each(fields.slice(0, 5))(
     "leaves a read-only %s at rest under the pointer",
     (_name, classes) => {
       const declarations = declarationsOf(classes);
@@ -180,4 +182,24 @@ describe("pressed toggle buttons in the compiled CSS", () => {
       expect(settled(declarations, "background-color", ["hover"])).toBe("var(--control-hover)");
     },
   );
+});
+
+describe("the signed-out pages' 44px controls in the compiled CSS", () => {
+  it("draws the large field 44px tall with the card's radius and no vertical padding", () => {
+    const declarations = declarationsOf(inputLargeClasses);
+
+    expect(settled(declarations, "height", [])).toBe("calc(var(--spacing) * 11)");
+    expect(settled(declarations, "padding-block", [])).toBe("0px");
+    expect(settled(declarations, "padding-inline", [])).toBe("calc(var(--spacing) * 3)");
+    expect(settled(declarations, "border-color", [])).toBe("var(--input)");
+  });
+
+  it("draws the xl button as a 44px brand pill", () => {
+    const declarations = declarationsOf(buttonClasses("brand", "xl"));
+
+    expect(settled(declarations, "height", [])).toBe("calc(var(--spacing) * 11)");
+    expect(settled(declarations, "padding-inline", [])).toBe("calc(var(--spacing) * 4.5)");
+    expect(settled(declarations, "background-color", [])).toBe("var(--brand)");
+    expect(settled(declarations, "background-color", ["hover"])).toBe("var(--brand-hover)");
+  });
 });

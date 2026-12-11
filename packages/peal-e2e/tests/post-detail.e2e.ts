@@ -85,7 +85,7 @@ describe("a post's page", { serial: true }, () => {
     screen,
   }) => {
     await browser.setViewport({ height: 900, width: 1440 });
-    const row = browser.locator('[data-slot="context-menu-trigger"]').first();
+    const row = browser.locator('[data-slot="data-row"]').first();
 
     // The list reads the post once it is recorded, a moment after the save.
     await expect
@@ -93,9 +93,7 @@ describe("a post's page", { serial: true }, () => {
         async () => {
           await app.open(`/${workspaceId}/posts`);
 
-          return await browser
-            .locator('[data-slot="context-menu-trigger"]')
-            .count();
+          return await browser.locator('[data-slot="data-row"]').count();
         },
         { timeout: 30_000 }
       )

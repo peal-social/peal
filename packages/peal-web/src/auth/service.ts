@@ -381,13 +381,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
               Effect.flatMap((res) =>
                 res.ok
                   ? Effect.void
-                  : Effect.fail(
-                      AuthError.make({
-                        code: "ACCEPT_FAILED",
-                        message: "Could not accept invitation.",
-                        status: res.status,
-                      }),
-                    ),
+                  : Effect.fail(toAuthErrorFromResponse(res.body, res.status, "ACCEPT_FAILED")),
               ),
             ),
 

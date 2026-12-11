@@ -23,13 +23,17 @@ const statusDotToneClass: Readonly<Record<StatusTone, string>> = {
   warning: "bg-warning",
 };
 
-/** Compact semantic 8px status dot (zero decorative color drift). */
+/**
+ * Compact semantic 8px status dot (zero decorative color drift); `small` is
+ * `6px`, a calendar event's (DESIGN.md, Calendar).
+ */
 export const uiStatusDot = <Msg>(
   h: Html.H<Msg>,
   tone: StatusTone,
   options: {
     readonly ariaLabel?: string;
     readonly className?: string;
+    readonly size?: "default" | "small";
   } = {},
 ) =>
   h.span
@@ -41,7 +45,12 @@ export const uiStatusDot = <Msg>(
       "data-tone": tone,
     })
     .class(
-      cx("inline-block size-2 shrink-0 rounded-full", statusDotToneClass[tone], options.className),
+      cx(
+        "inline-block shrink-0 rounded-full",
+        options.size === "small" ? "size-1.5" : "size-2",
+        statusDotToneClass[tone],
+        options.className,
+      ),
     );
 
 /** Dense KPI metric tile with mandatory `tabular-nums` alignment. */

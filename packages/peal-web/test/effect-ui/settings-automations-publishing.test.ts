@@ -2,7 +2,7 @@ import { describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { Command } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Checkbox, CheckboxEvents } from "effect/ui/kit";
+import { Checkbox, CheckboxEvents, Menu, MenuEvents } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { FollowUpRuleId } from "peal-domain-publishing/FollowUps/FollowUpRule.id";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
@@ -96,9 +96,12 @@ describe("ChannelsPage rename validation via labelUpdateOf", () => {
 
       scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
+      // Rename is in the Bluesky channel's ⋯ menu.
+      const renameMenu = `channel-menu-${blueskyId}`;
+
       // Open rename dialog on Bluesky channel.
       scene
-        .click(HtmlLocator.role("button", { name: "Rename @peal.bsky.social" }))
+        .childEmit(Menu, renameMenu, MenuEvents.Picked({ value: "rename" }))
         .type(HtmlLocator.label("Name in Peal"), "  Launch feed  ")
         .click(HtmlLocator.role("button", { name: "Save" }))
         .expectExact(
@@ -113,7 +116,7 @@ describe("ChannelsPage rename validation via labelUpdateOf", () => {
 
       // Whitespace-only input sends null (clears the custom label).
       scene
-        .click(HtmlLocator.role("button", { name: "Rename @peal.bsky.social" }))
+        .childEmit(Menu, renameMenu, MenuEvents.Picked({ value: "rename" }))
         .type(HtmlLocator.label("Name in Peal"), "   ")
         .click(HtmlLocator.role("button", { name: "Save" }))
         .expectExact(
@@ -128,7 +131,7 @@ describe("ChannelsPage rename validation via labelUpdateOf", () => {
 
       // Label exceeding maxChannelLabelLength or containing control characters disables Save.
       scene
-        .click(HtmlLocator.role("button", { name: "Rename @peal.bsky.social" }))
+        .childEmit(Menu, renameMenu, MenuEvents.Picked({ value: "rename" }))
         .type(HtmlLocator.label("Name in Peal"), "a".repeat(maxChannelLabelLength + 1))
         .expect(HtmlLocator.role("button", { name: "Save" }))
         .toBeDisabled()
