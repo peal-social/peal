@@ -70,6 +70,7 @@ describe("the rail", { serial: true }, () => {
     const rail = screen.getByRole("navigation", "Main navigation");
     const home = rail.getByRole("link", "Home");
     const inbox = rail.getByRole("link", "Inbox");
+    const agent = rail.getByRole("link", "Agent");
 
     await expect(home).toHaveAttribute("aria-current", "true");
 
@@ -97,6 +98,7 @@ describe("the rail", { serial: true }, () => {
       .toBe(`/${workspaceId}/inbox`);
     await expect(inbox).toHaveAttribute("aria-current", "true");
     await expect(home).not.toHaveAttribute("aria-current", "true");
+    await expect(screen.getByRole("complementary", "Inbox")).toBeVisible();
 
     // [ hides the contextual sidebar; the panel keeps 8px from the rail.
     const panelX = async () =>
@@ -111,7 +113,7 @@ describe("the rail", { serial: true }, () => {
 
     // Collapse sidebar in the context's ⋯ menu hides what had focus: focus
     // goes to the page heading, not to the page's body.
-    await screen.getByRole("button", "More options for Home").tap();
+    await screen.getByRole("button", "More options for Inbox").tap();
     await screen.getByRole("menuitem", /^Collapse sidebar/u).tap();
     await expect.poll(panelX).toBe(56);
     await expect(
@@ -119,6 +121,18 @@ describe("the rail", { serial: true }, () => {
     ).toBeFocused();
     await browser.keyboard.press("[");
     await expect.poll(panelX).toBe(292);
+
+    // Switching to Agent swaps the contextual sidebar to Agent's chat list.
+    await agent.tap();
+    await expect
+      .poll(async () => await pathOf(browser))
+      .toBe(`/${workspaceId}/agent`);
+    await expect(agent).toHaveAttribute("aria-current", "true");
+    await expect(inbox).not.toHaveAttribute("aria-current", "true");
+    await expect(screen.getByRole("complementary", "Agent")).toBeVisible();
+    await expect(
+      screen.getByRole("complementary", "Agent").getByRole("button", "New chat")
+    ).toBeVisible();
   });
 
   test("the account menu holds Settings, the theme and Sign out; Search opens the command menu", async ({

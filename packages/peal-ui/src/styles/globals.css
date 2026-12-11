@@ -1193,6 +1193,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
 
   [data-slot="tabs-list"],
   [data-slot="context-header"],
+  [data-slot="context-actions"],
   [data-slot="workspace-bottom-tray"] {
     height: auto;
     min-height: 2.75rem;

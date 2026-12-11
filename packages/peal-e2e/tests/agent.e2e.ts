@@ -99,12 +99,53 @@ describe("the agent", { serial: true }, () => {
         )
     ).toBeVisible();
 
+    // The chat list lives in the Agent contextual sidebar, with the open chat
+    // marked current and "New chat" as the header's compose button.
+    const sidebar = screen.getByRole("complementary", "Agent");
+    await expect(sidebar.getByText("Agent", { exact: true })).toBeVisible();
+    await expect(
+      browser.locator(
+        '[data-slot="context-sidebar"] [data-slot="sidebar-item"][aria-current="page"]'
+      )
+    ).toHaveCount(1);
+    await expect(browser.locator("select")).toHaveCount(0);
+
     // "New chat" starts over: a draft written in this chat stays behind.
     const composer = screen.getByRole("textbox", "Message to Peal");
     await composer.fill("A draft I leave behind.");
-    await screen.getByRole("link", "New chat").tap();
+    await sidebar.getByRole("button", "New chat").tap();
     await expect(browser).toHaveURL(`/${workspaceId}/agent`);
     await expect(composer).toHaveValue("");
+  });
+
+  test("at 800px the header's menu opens the chat list in the drawer; choosing a chat closes it and opens it in the panel", async ({
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 800 });
+    await screen.getByRole("button", "Open the menu").tap();
+
+    const drawer = screen.getByRole("dialog", "Agent");
+    await expect(drawer.getByRole("button", "New chat")).toBeVisible();
+
+    const chatLink = drawer
+      .getByRole("navigation", "Recent chats")
+      .getByRole("link")
+      .first();
+
+    await expect(chatLink).toBeVisible();
+    await chatLink.tap();
+
+    await expect(drawer).toBeHidden();
+    await expect
+      .poll(async () => await browser.url(), { timeout: 15_000 })
+      .toMatch(new RegExp(`/${workspaceId}/agent/[^/]+$`, "u"));
+
+    await screen.getByRole("button", "Open the menu").tap();
+    await drawer.getByRole("button", "New chat").tap();
+    await expect(drawer).toBeHidden();
+    await expect(browser).toHaveURL(`/${workspaceId}/agent`);
+    await browser.setViewport({ height: 900, width: 1440 });
   });
 
   test("keeps a long French suggestion inside its row at 1024 and 390", async ({

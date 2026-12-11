@@ -362,9 +362,9 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(
       `a \`${suggestion.row}px\` ghost row (padding \`6px ${suggestion.paddingX}px\`, \`${suggestion.radius}px\` radius): a \`${suggestion.icon}px\` icon`,
     );
-    // The chat list takes the sidebar's width and rows.
-    expect(agentPagePx.listWidth).toBe(workspaceGeometryPx.railWidth);
-    expect(section).toContain(`\`${agentPagePx.listWidth}px\` wide (the sidebar's`);
+    // The chat list lives in the Agent context's contextual sidebar and keeps its rows.
+    expect(agentPagePx.listWidth).toBe(contextSidebarPx.width);
+    expect(section).toContain("the Agent context's contextual sidebar");
     expect(section).toContain(
       `\`${workspaceGeometryPx.navItemHeight}px\` rows \`${sidebarPx.rowGap}px\` apart, a \`${sidebarPx.pitch}px\` pitch`,
     );
@@ -508,6 +508,10 @@ describe("workspace geometry and motion tokens", () => {
     expect(rail).toContain(`its \`${contextSidebarPx.header.action}px\` ⋯ menu`);
     expect(rail).toContain(
       `padded \`${contextSidebarPx.body.paddingTop}px ${contextSidebarPx.body.paddingX}px 0\``,
+    );
+    // The inbox's and the agent's lists in their contexts.
+    expect(designDoc).toContain(
+      `the rows start \`${contextSidebarPx.listGap}px\` under them (\`contextSidebarPx.listGap\`)`,
     );
     expect(designDoc).toContain(
       `\`${bottomBarPx.height}px\` tall, radius \`${bottomBarPx.radius}px\`, on \`--popover\` with a \`1px\` \`--hairline\` and \`--shadow-overlay\`, \`${bottomBarPx.inset}px\` from the start and from the bottom`,

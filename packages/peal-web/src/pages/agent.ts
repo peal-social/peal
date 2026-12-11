@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  SquarePen,
   Star,
   Trash2,
   X,
@@ -23,7 +24,7 @@ import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlertDialog } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiSelect } from "peal-ui/effect/overlays";
 import {
   uiAlert,
   uiBadge,
@@ -31,7 +32,6 @@ import {
   uiCopyButton,
   uiInput,
   uiLinkButton,
-  uiNativeSelect,
   uiSkeleton,
   uiStatusDot,
 } from "peal-ui/effect/primitives";
@@ -46,8 +46,8 @@ import {
   uiAgentThread,
   uiAgentWidgetCard,
 } from "peal-ui/effect/workspace/agent-page";
+import { uiContextCompose, uiContextList } from "peal-ui/effect/workspace/rail";
 import { uiSidebarItem } from "peal-ui/effect/workspace/sidebar";
-import { uiSplitPane } from "peal-ui/effect/workspace/split-pane";
 import { emptyDraft, messageIdFor, refusedFrom, sendingFrom, sentFrom } from "#agent/drafts.ts";
 import { ageOf, dayGroupsOf } from "#agent/history.ts";
 import { parseMarkdown } from "#agent/markdown.ts";
@@ -69,6 +69,7 @@ import { ShowToastCommand } from "#app-context.ts";
 import { selectTextOf, writeClipboard } from "#browser/clipboard-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
+import { AgentNewChat, AgentNewChatMsg } from "#shell/context-lists.ts";
 
 const AgentStep = Schema.Literals([
   "approve",
@@ -103,34 +104,25 @@ const AgentMsg = UiSchema.TaggedEnum({
   AllocatedConversation: { conversationId: Schema.String },
   AllocatedMessage: { conversationId: Schema.String, messageId: Schema.String },
   ApprovalSettled: {},
-  CanceledRename: {},
   ChangedPrompt: { value: Schema.String },
-  ChangedRenameTitle: { value: Schema.String },
   ClickedApprove: { approvalId: Schema.String, digest: Schema.String },
   ClickedCopyMarkdown: { text: Schema.String },
   ClickedDecline: { approvalId: Schema.String },
-  ClickedDeleteConfirm: { conversationId: Schema.String },
-  ClickedNewChat: {},
   ClickedNewLocalChat: {},
   ClickedPickSkill: { name: Schema.String, skillId: Schema.String },
   ClickedRefreshTranscript: {},
   ClickedRemoveSkill: { skillId: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
-  ClickedRetryHistory: {},
   ClickedSelectLocalChat: { chatId: Schema.NullOr(Schema.String) },
-  ClickedStar: { conversationId: Schema.String, starred: Schema.Boolean },
-  ClosedDeleteConfirm: {},
-  ConversationDeleted: { conversationId: Schema.String },
-  ConversationUpdated: {},
+  ClosedChatSwitcher: {},
   CopiedMarkdown: {},
   CopyMarkdownFailed: {},
   Failed: { failure: AgentCommandError, step: AgentStep },
-  OpenedDeleteConfirm: { conversationId: Schema.String },
-  OpenedRename: { conversationId: Schema.String, currentTitle: Schema.String },
+  HeardNewChat: {},
+  OpenedChatSwitcher: {},
   Sent: { chatId: Schema.String },
   Started: { conversationId: Schema.String },
   Submitted: {},
-  SubmittedRename: {},
   TranscriptFailed: {},
   TranscriptLoaded: { nowEpochMs: Schema.Finite, transcript: TranscriptSchema },
 });
@@ -311,7 +303,8 @@ export const AgentPage = Html.component({
   message: AgentMsg,
   model: Schema.Struct({
     approvingId: Schema.NullOr(Schema.String),
-    confirmDeleteId: Schema.NullOr(Schema.String),
+    /** The compact panel's chat switcher select list is open. */
+    chatSwitcherOpen: Schema.Boolean,
     copiedMarkdown: Schema.Boolean,
     failure: Schema.NullOr(
       Schema.Struct({
@@ -329,8 +322,6 @@ export const AgentPage = Html.component({
     pendingText: Schema.NullOr(Schema.String),
     pickedSkills: Schema.Array(PickedSkillSchema),
     prompt: Schema.String,
-    renamingId: Schema.NullOr(Schema.String),
-    renamingTitle: Schema.String,
     retryMessageId: Schema.NullOr(Schema.String),
     retryText: Schema.NullOr(Schema.String),
     sending: Schema.Boolean,
@@ -375,10 +366,15 @@ export const AgentPage = Html.component({
       query: AgentUI.WorkspaceSkills,
     },
   },
+  reads: {
+    // "New chat" in the chat list, which is in the contextual sidebar.
+    newChat: { onChange: () => AgentMsg.HeardNewChat(), optional: true, owner: AgentNewChat },
+  },
+  restore: (model) => ({ ...model, chatSwitcherOpen: false }),
 }).make({
   init: ($) => ({
     approvingId: null,
-    confirmDeleteId: null,
+    chatSwitcherOpen: false,
     copiedMarkdown: false,
     failure: null,
     localChatId: $.props.chatId,
@@ -391,8 +387,6 @@ export const AgentPage = Html.component({
     pendingText: null,
     pickedSkills: [],
     prompt: "",
-    renamingId: null,
-    renamingTitle: "",
     retryMessageId: null,
     retryText: null,
     sending: false,
@@ -476,9 +470,7 @@ export const AgentPage = Html.component({
         pendingApprovalDigest: null,
         pendingApprovalId: null,
       }),
-    CanceledRename: ($) => $.evolve({ renamingId: null, renamingTitle: "" }),
     ChangedPrompt: ($, { value }) => $.evolve({ failure: null, prompt: value }),
-    ChangedRenameTitle: ($, { value }) => $.evolve({ renamingTitle: value }),
     ClickedApprove: ($, { approvalId, digest }) => {
       const chatId = activeChatIdOf($.props, $.model);
 
@@ -533,30 +525,6 @@ export const AgentPage = Html.component({
         ),
       );
     },
-    ClickedDeleteConfirm: ($, { conversationId }) =>
-      $.evolve({ confirmDeleteId: null, failure: null }).run(
-        AgentUI.DeleteConversation.make({
-          input: { conversationId: ConversationId.make(conversationId) },
-        }).pipe(
-          Command.match({
-            onFailure: (failure) => AgentMsg.Failed({ failure, step: "delete" }),
-            onSuccess: () => AgentMsg.ConversationDeleted({ conversationId }),
-          }),
-        ),
-      ),
-    // "New chat" on the page starts over: the draft goes with the chat it was
-    // written in, unless a message is on its way.
-    ClickedNewChat: ($) =>
-      $.model.sending
-        ? $.model
-        : $.evolve({
-            copiedMarkdown: false,
-            failure: null,
-            pickedSkills: [],
-            prompt: "",
-            retryMessageId: null,
-            retryText: null,
-          }),
     ClickedNewLocalChat: ($) =>
       $.evolve({
         copiedMarkdown: false,
@@ -694,21 +662,17 @@ export const AgentPage = Html.component({
 
       return $.model;
     },
-    ClickedRetryHistory: ($) =>
-      $.run(
-        retryAgentHistoryCmd
-          .make({ userId: $.props.userId, workspaceId: $.props.workspaceId })
-          .pipe(Command.asNoop),
-      ),
     ClickedSelectLocalChat: ($, { chatId }) =>
       chatId === null
         ? $.evolve({
+            chatSwitcherOpen: false,
             failure: null,
             localChatId: null,
             transcript: noTranscript,
             transcriptError: false,
           })
         : $.evolve({
+            chatSwitcherOpen: false,
             failure: null,
             localChatId: chatId,
             transcript: noTranscript,
@@ -719,52 +683,7 @@ export const AgentPage = Html.component({
               workspaceId: $.props.workspaceId,
             }),
           ),
-    ClickedStar: ($, { conversationId, starred }) =>
-      $.evolve({ failure: null }).run(
-        AgentUI.StarConversation.make({
-          input: {
-            conversationId: ConversationId.make(conversationId),
-            starred,
-          },
-        }).pipe(
-          Command.match({
-            onFailure: (failure) => AgentMsg.Failed({ failure, step: "star" }),
-            onSuccess: () => AgentMsg.ConversationUpdated(),
-          }),
-        ),
-      ),
-    ClosedDeleteConfirm: ($) => $.evolve({ confirmDeleteId: null }),
-    ConversationDeleted: ($, { conversationId }) => {
-      const currentChatId = activeChatIdOf($.props, $.model);
-      const deletedActive = currentChatId === conversationId;
-
-      if ($.props.compact === true) {
-        return $.evolve({
-          confirmDeleteId: null,
-          failure: null,
-          ...(deletedActive
-            ? { localChatId: null, transcript: noTranscript, transcriptError: false }
-            : {}),
-        });
-      }
-
-      const next = $.evolve({ confirmDeleteId: null, failure: null });
-
-      return deletedActive
-        ? next.run(
-            Router.push(
-              AppRoute,
-              localizedRouteOf(
-                AppRoute.WorkspaceAgent({
-                  params: { workspaceId: $.props.workspaceId },
-                }),
-                $.props.locale,
-              ),
-            ).pipe(Command.asNoop),
-          )
-        : next;
-    },
-    ConversationUpdated: ($) => $.evolve({ failure: null, renamingId: null, renamingTitle: "" }),
+    ClosedChatSwitcher: ($) => $.evolve({ chatSwitcherOpen: false }),
     CopiedMarkdown: ($) =>
       $.evolve({ copiedMarkdown: true }).run(
         ShowToastCommand.make({
@@ -815,9 +734,21 @@ export const AgentPage = Html.component({
 
       return $.evolve({ approvingId: null, failure: { error: failure, step }, sending: false });
     },
-    OpenedDeleteConfirm: ($, { conversationId }) => $.evolve({ confirmDeleteId: conversationId }),
-    OpenedRename: ($, { conversationId, currentTitle }) =>
-      $.evolve({ renamingId: conversationId, renamingTitle: currentTitle }),
+    // "New chat" in the chat list (the contextual sidebar's, the drawer's)
+    // starts over: the draft goes with the chat it was written in, unless a
+    // message is on its way. The ⌘J panel keeps its own.
+    HeardNewChat: ($) =>
+      $.props.compact === true || $.model.sending
+        ? $.model
+        : $.evolve({
+            copiedMarkdown: false,
+            failure: null,
+            pickedSkills: [],
+            prompt: "",
+            retryMessageId: null,
+            retryText: null,
+          }),
+    OpenedChatSwitcher: ($) => $.evolve({ chatSwitcherOpen: true }),
     Sent: ($, { chatId }) => {
       const nextDraft = sentFrom({
         ...emptyDraft,
@@ -913,28 +844,6 @@ export const AgentPage = Html.component({
         ),
       );
     },
-    SubmittedRename: ($) => {
-      const conversationId = $.model.renamingId;
-      const title = $.model.renamingTitle.replace(/[\r\n]+/gu, " ").trim();
-
-      if (conversationId === null || title === "") {
-        return $.evolve({ renamingId: null, renamingTitle: "" });
-      }
-
-      return $.evolve({ failure: null }).run(
-        AgentUI.RenameConversation.make({
-          input: {
-            conversationId: ConversationId.make(conversationId),
-            title,
-          },
-        }).pipe(
-          Command.match({
-            onFailure: (failure) => AgentMsg.Failed({ failure, step: "rename" }),
-            onSuccess: () => AgentMsg.ConversationUpdated(),
-          }),
-        ),
-      );
-    },
     TranscriptFailed: ($) => $.evolve({ transcriptError: true }),
     TranscriptLoaded: ($, { nowEpochMs, transcript }) =>
       $.evolve({
@@ -949,7 +858,6 @@ export const AgentPage = Html.component({
     const ws = h.props.workspaceId;
     const isCompact = h.props.compact === true;
     const activeChatId = activeChatIdOf(h.props, model);
-    const historyFailure = readFailureOf(h.queries.history);
 
     const historyItems = Option.match(AsyncResult.value(h.queries.history), {
       onNone: () => [],
@@ -1315,21 +1223,28 @@ export const AgentPage = Html.component({
                   variant: "ghost",
                 }).children(icon(h, Plus, "size-3.5")),
                 historyItems.length > 0 &&
-                  uiNativeSelect(h, {
+                  uiSelect(h, {
                     ariaLabel: tr.t("Agent.menu.switch"),
-                    className: "h-6 max-w-48 truncate text-xs",
-                    onChange: (value) =>
-                      AgentMsg.ClickedSelectLocalChat({
-                        chatId: value === "" ? null : value,
-                      }),
-                    options: [
+                    className: "max-w-48",
+                    items: [
                       { label: tr.t("Agent.newChat"), value: "" },
                       ...historyItems.map((c) => ({
                         label: c.title || tr.t("Agent.newChat"),
                         value: c.conversationId,
                       })),
                     ],
+                    key: "agent-compact-chat-switch",
+                    onChange: (value) =>
+                      AgentMsg.ClickedSelectLocalChat({
+                        chatId: value === "" ? null : value,
+                      }),
+                    onClose: () => AgentMsg.ClosedChatSwitcher(),
+                    onOpen: () => AgentMsg.OpenedChatSwitcher(),
+                    open: model.chatSwitcherOpen,
+                    size: "xs",
+                    text: "mini",
                     value: activeChatId ?? "",
+                    width: "fit",
                   }),
               ),
               uiLinkButton(h, {
@@ -1376,172 +1291,375 @@ export const AgentPage = Html.component({
         workspaceId: ws,
       });
 
-    return h.div.class("flex min-h-0 flex-1 flex-col").children(
-      uiSplitPane(h, {
-        className: "h-full",
-        detail:
-          activeChatId === null
-            ? uiAgentNewChat(h, {
-                alert: failureAlert,
-                composer: composerForm,
-                description: tr.t("Agent.welcomeLine"),
-                suggestions: starterExamples,
-                title: tr.t("Agent.welcome"),
-              })
-            : uiAgentThread(
-                h,
-                { alert: failureAlert, composer: composerForm },
-                renderTranscriptAndApprovals(),
-              ),
-        // The chat list takes the sidebar's width and its rows' metrics:
-        // `28px` rows `1px` apart, a `29px` pitch (DESIGN.md, Agent).
-        listClassName: "md:w-(--workspace-rail-width)",
-        list: h.div.class("flex flex-col gap-2 p-2").children(
-          uiSidebarItem(h, {
-            active: activeChatId === null,
-            href: localizePath(`/${ws}/agent`, h.props.locale),
-            icon: Plus,
-            label: tr.t("Agent.newChat"),
-            onPress: AgentMsg.ClickedNewChat(),
-          }),
-          Option.match(AsyncResult.value(h.queries.history), {
-            onNone: () =>
-              AsyncResult.isFailure(h.queries.history)
-                ? readFailureAlert(h, historyFailure, {
-                    locale: h.props.locale,
-                    onRetry: AgentMsg.ClickedRetryHistory(),
-                    tr,
-                    workspaceId: ws,
-                  })
-                : uiSkeleton(h, "h-20 w-full"),
-            onSome: () => {
-              const nowUtc = DateTime.makeUnsafe(model.nowEpochMs);
-              const groups = dayGroupsOf(historyItems, nowUtc, localTimeZone());
+    // The chat list is `AgentChatList`'s, in the contextual sidebar
+    // (DESIGN.md, Agent): the panel holds the chat or the new chat.
+    return h.div
+      .attr("data-slot", "agent-detail")
+      .class("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto")
+      .children(
+        activeChatId === null
+          ? uiAgentNewChat(h, {
+              alert: failureAlert,
+              composer: composerForm,
+              description: tr.t("Agent.welcomeLine"),
+              suggestions: starterExamples,
+              title: tr.t("Agent.welcome"),
+            })
+          : uiAgentThread(
+              h,
+              { alert: failureAlert, composer: composerForm },
+              renderTranscriptAndApprovals(),
+            ),
+      );
+  },
+});
 
-              return h.div.class("flex flex-col gap-2").children(
-                AsyncResult.isFailure(h.queries.history) &&
-                  readFailureAlert(h, historyFailure, {
-                    locale: h.props.locale,
-                    onRetry: AgentMsg.ClickedRetryHistory(),
-                    tr,
-                    workspaceId: ws,
-                  }),
-                ...groups.map((group) => {
-                  const groupHeading =
-                    group.day === "today"
-                      ? tr.t("Agent.dateLine", { day: "today", date: "", time: "" }).trim()
-                      : group.day === "yesterday"
-                        ? tr.t("Agent.dateLine", { day: "yesterday", date: "", time: "" }).trim()
-                        : new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
-                            dateStyle: "medium",
-                          }).format(DateTime.toDateUtc(group.day));
+const AgentChatListMsg = UiSchema.TaggedEnum({
+  CanceledRename: {},
+  ChangedRenameTitle: { value: Schema.String },
+  ClickedDeleteConfirm: { conversationId: Schema.String },
+  ClickedNewChat: {},
+  ClickedRetryHistory: {},
+  ClickedStar: { conversationId: Schema.String, starred: Schema.Boolean },
+  ClosedDeleteConfirm: {},
+  ConversationDeleted: { conversationId: Schema.String },
+  ConversationUpdated: {},
+  Failed: { failure: AgentCommandError, step: AgentStep },
+  FollowedRow: {},
+  OpenedDeleteConfirm: { conversationId: Schema.String },
+  OpenedRename: { conversationId: Schema.String, currentTitle: Schema.String },
+  SubmittedRename: {},
+});
 
-                  return h.div
-                    .key(group.key)
-                    .class("flex flex-col gap-px")
-                    .children(
-                      h.div
-                        .class("flex h-7 items-center px-1 text-ui-xs font-medium text-ink-muted")
-                        .children(groupHeading),
-                      ...group.chats.map((c) => {
-                        const title = c.title || tr.t("Agent.newChat");
+/** A chat or "New chat" was chosen: the drawer that holds the list closes. */
+export const AgentChatListEvents = UiSchema.TaggedEnum({ Followed: {} });
 
-                        if (model.renamingId === c.conversationId) {
-                          return h.form
-                            .key(`rename-${c.conversationId}`)
-                            .on("submit", () => AgentMsg.SubmittedRename(), {
-                              preventDefault: true,
-                            })
-                            .class("flex items-center gap-1 px-1 py-0.5")
-                            .children(
-                              uiInput(h, {
-                                ariaLabel: tr.t("Agent.menu.titleLabel"),
-                                className: "h-7 flex-1 text-xs",
-                                onUpdate: (value) => AgentMsg.ChangedRenameTitle({ value }),
-                                value: model.renamingTitle,
-                              }),
-                              uiButton(h, {
-                                ariaLabel: tr.t("Agent.menu.save"),
-                                size: "icon-xs",
-                                type: "submit",
-                                variant: "brand",
-                              }).children(icon(h, Check, "size-3")),
-                              uiButton(h, {
-                                ariaLabel: tr.t("Agent.menu.cancel"),
-                                onPress: AgentMsg.CanceledRename(),
-                                size: "icon-xs",
-                                variant: "ghost",
-                              }).children(icon(h, X, "size-3")),
-                            );
-                        }
+const agentHomeRoute = (props: { readonly locale: "en" | "fr"; readonly workspaceId: string }) =>
+  Router.push(
+    AppRoute,
+    localizedRouteOf(
+      AppRoute.WorkspaceAgent({ params: { workspaceId: props.workspaceId } }),
+      props.locale,
+    ),
+  ).pipe(Command.asNoop);
 
-                        return h.div
-                          .key(c.conversationId)
-                          .class("group/chat relative flex items-center")
-                          .children(
-                            h.div.class("min-w-0 flex-1").children(
-                              uiSidebarItem(h, {
-                                active: activeChatId === c.conversationId,
-                                badge: formatRelativeAge(
-                                  c.lastMessageAt,
-                                  nowUtc,
-                                  h.props.locale,
-                                  tr.t("Agent.justNow"),
-                                ),
-                                href: localizePath(
-                                  `/${ws}/agent/${c.conversationId}`,
-                                  h.props.locale,
-                                ),
-                                ...(c.starred ? { icon: Star } : {}),
-                                label: title,
-                              }),
-                            ),
-                            h.div
-                              .class(
-                                "flex shrink-0 items-center gap-0.5 pl-1 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/chat:opacity-100 group-focus-within/chat:opacity-100",
-                              )
-                              .children(
-                                uiButton(h, {
-                                  ariaLabel: tr.t("Agent.menu.star"),
-                                  onPress: AgentMsg.ClickedStar({
-                                    conversationId: c.conversationId,
-                                    starred: !c.starred,
-                                  }),
-                                  size: "icon-xs",
-                                  variant: "ghost",
-                                }).children(
-                                  icon(
-                                    h,
-                                    Star,
-                                    c.starred ? "size-3 text-warning" : "size-3 text-ink-tertiary",
-                                  ),
-                                ),
-                                uiButton(h, {
-                                  ariaLabel: tr.t("Agent.menu.rename"),
-                                  onPress: AgentMsg.OpenedRename({
-                                    conversationId: c.conversationId,
-                                    currentTitle: title,
-                                  }),
-                                  size: "icon-xs",
-                                  variant: "ghost",
-                                }).children(icon(h, Pencil, "size-3 text-ink-tertiary")),
-                                uiButton(h, {
-                                  ariaLabel: tr.t("Agent.menu.delete"),
-                                  onPress: AgentMsg.OpenedDeleteConfirm({
-                                    conversationId: c.conversationId,
-                                  }),
-                                  size: "icon-xs",
-                                  variant: "ghost",
-                                }).children(icon(h, Trash2, "size-3 text-ink-tertiary")),
-                              ),
-                          );
-                      }),
-                    );
-                }),
-              );
-            },
+/**
+ * The agent's chat list in the contextual sidebar (`surface: "sidebar"`) or
+ * the drawer (`"drawer"`), DESIGN.md, Agent: "New chat" (the header's compose
+ * button in the sidebar, the first row in the drawer), then the chats by day,
+ * each a sidebar row with its age, and its star, rename and delete buttons.
+ * The `menu` slot is the context's ⋯ menu, which the sidebar's header holds.
+ * "New chat" goes to the new chat and tells `AgentNewChat`, so the page
+ * starts over with an empty composer.
+ */
+export const AgentChatList = Html.component({
+  events: AgentChatListEvents,
+  message: AgentChatListMsg,
+  model: Schema.Struct({
+    confirmDeleteId: Schema.NullOr(Schema.String),
+    failure: Schema.NullOr(Schema.Struct({ error: AgentCommandError, step: AgentStep })),
+    nowEpochMs: Schema.Finite,
+    renamingId: Schema.NullOr(Schema.String),
+    renamingTitle: Schema.String,
+  }),
+  name: "AgentChatList",
+  props: Schema.Struct({
+    chatId: Schema.NullOr(Schema.String),
+    locale: Schema.Literals(["en", "fr"]),
+    surface: Schema.Literals(["drawer", "sidebar"]),
+    userId: Schema.String,
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    history: {
+      args: ({ props }) => ({
+        key: deskId(WorkspaceId.make(props.workspaceId), UserId.make(props.userId)),
+      }),
+      query: AgentUI.History,
+    },
+  },
+  restore: (model) => ({ ...model, confirmDeleteId: null, renamingId: null, renamingTitle: "" }),
+  slots: ["menu"],
+}).make({
+  init: () => ({
+    confirmDeleteId: null,
+    failure: null,
+    nowEpochMs: DateTime.toEpochMillis(DateTime.nowUnsafe()),
+    renamingId: null,
+    renamingTitle: "",
+  }),
+  update: {
+    CanceledRename: ($) => $.evolve({ renamingId: null, renamingTitle: "" }),
+    ChangedRenameTitle: ($, { value }) => $.evolve({ renamingTitle: value }),
+    ClickedDeleteConfirm: ($, { conversationId }) =>
+      $.evolve({ confirmDeleteId: null, failure: null }).run(
+        AgentUI.DeleteConversation.make({
+          input: { conversationId: ConversationId.make(conversationId) },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => AgentChatListMsg.Failed({ failure, step: "delete" }),
+            onSuccess: () => AgentChatListMsg.ConversationDeleted({ conversationId }),
           }),
         ),
+      ),
+    ClickedNewChat: ($) => {
+      const told = $.send(AgentNewChat, AgentNewChatMsg.Requested()).emit(
+        AgentChatListEvents.Followed(),
+      );
+
+      return $.props.chatId === null ? told : told.run(agentHomeRoute($.props));
+    },
+    ClickedRetryHistory: ($) =>
+      $.run(
+        retryAgentHistoryCmd
+          .make({ userId: $.props.userId, workspaceId: $.props.workspaceId })
+          .pipe(Command.asNoop),
+      ),
+    ClickedStar: ($, { conversationId, starred }) =>
+      $.evolve({ failure: null }).run(
+        AgentUI.StarConversation.make({
+          input: { conversationId: ConversationId.make(conversationId), starred },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => AgentChatListMsg.Failed({ failure, step: "star" }),
+            onSuccess: () => AgentChatListMsg.ConversationUpdated(),
+          }),
+        ),
+      ),
+    ClosedDeleteConfirm: ($) => $.evolve({ confirmDeleteId: null }),
+    // Deleting the open chat goes to the new chat.
+    ConversationDeleted: ($, { conversationId }) => {
+      const next = $.evolve({ confirmDeleteId: null, failure: null });
+
+      return $.props.chatId === conversationId ? next.run(agentHomeRoute($.props)) : next;
+    },
+    ConversationUpdated: ($) => $.evolve({ failure: null, renamingId: null, renamingTitle: "" }),
+    Failed: ($, { failure, step }) => $.evolve({ failure: { error: failure, step } }),
+    FollowedRow: ($) => $.emit(AgentChatListEvents.Followed()),
+    OpenedDeleteConfirm: ($, { conversationId }) => $.evolve({ confirmDeleteId: conversationId }),
+    OpenedRename: ($, { conversationId, currentTitle }) =>
+      $.evolve({ renamingId: conversationId, renamingTitle: currentTitle }),
+    SubmittedRename: ($) => {
+      const conversationId = $.model.renamingId;
+      const title = $.model.renamingTitle.replace(/[\r\n]+/gu, " ").trim();
+
+      if (conversationId === null || title === "") {
+        return $.evolve({ renamingId: null, renamingTitle: "" });
+      }
+
+      return $.evolve({ failure: null }).run(
+        AgentUI.RenameConversation.make({
+          input: { conversationId: ConversationId.make(conversationId), title },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => AgentChatListMsg.Failed({ failure, step: "rename" }),
+            onSuccess: () => AgentChatListMsg.ConversationUpdated(),
+          }),
+        ),
+      );
+    },
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+    const ws = h.props.workspaceId;
+    const isSidebar = h.props.surface === "sidebar";
+    const activeChatId = h.props.chatId;
+    const historyFailure = readFailureOf(h.queries.history);
+    const newChatLabel = tr.t("Agent.newChat");
+    const historyItems = Option.match(AsyncResult.value(h.queries.history), {
+      onNone: () => [],
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => [],
+          onSome: (s) => s.listed,
+        }),
+    });
+    // In the drawer a chosen chat closes it; in the sidebar it stays.
+    const follow = isSidebar ? {} : { onPress: AgentChatListMsg.FollowedRow() };
+
+    const chats = Option.match(AsyncResult.value(h.queries.history), {
+      onNone: () =>
+        AsyncResult.isFailure(h.queries.history)
+          ? readFailureAlert(h, historyFailure, {
+              locale: h.props.locale,
+              onRetry: AgentChatListMsg.ClickedRetryHistory(),
+              tr,
+              workspaceId: ws,
+            })
+          : uiSkeleton(h, "h-20 w-full"),
+      onSome: () => {
+        const nowUtc = DateTime.makeUnsafe(model.nowEpochMs);
+        const groups = dayGroupsOf(historyItems, nowUtc, localTimeZone());
+
+        return h.div.class("flex flex-col gap-2").children(
+          AsyncResult.isFailure(h.queries.history) &&
+            readFailureAlert(h, historyFailure, {
+              locale: h.props.locale,
+              onRetry: AgentChatListMsg.ClickedRetryHistory(),
+              tr,
+              workspaceId: ws,
+            }),
+          ...groups.map((group) => {
+            const groupHeading =
+              group.day === "today"
+                ? tr.t("Agent.dateLine", { day: "today", date: "", time: "" }).trim()
+                : group.day === "yesterday"
+                  ? tr.t("Agent.dateLine", { day: "yesterday", date: "", time: "" }).trim()
+                  : new Intl.DateTimeFormat(h.props.locale === "fr" ? "fr-FR" : "en-US", {
+                      dateStyle: "medium",
+                    }).format(DateTime.toDateUtc(group.day));
+            const headingId = `agent-chats-${h.props.surface}-${group.key}`;
+
+            return h.div
+              .key(group.key)
+              .class("flex flex-col gap-px")
+              .children(
+                h.div
+                  .attr("id", headingId)
+                  .class("flex h-7 items-center px-1 text-ui-xs font-medium text-ink-muted")
+                  .children(groupHeading),
+                h.div
+                  .attrs({ "aria-labelledby": headingId, role: "list" })
+                  .class("flex flex-col gap-px")
+                  .children(
+                    ...group.chats.map((c) => {
+                      const title = c.title || newChatLabel;
+
+                      if (model.renamingId === c.conversationId) {
+                        return h.form
+                          .key(`rename-${c.conversationId}`)
+                          .attr("role", "listitem")
+                          .on("submit", () => AgentChatListMsg.SubmittedRename(), {
+                            preventDefault: true,
+                          })
+                          .class("flex items-center gap-1 px-1 py-0.5")
+                          .children(
+                            uiInput(h, {
+                              ariaLabel: tr.t("Agent.menu.titleLabel"),
+                              className: "h-7 flex-1 text-xs",
+                              onUpdate: (value) => AgentChatListMsg.ChangedRenameTitle({ value }),
+                              value: model.renamingTitle,
+                            }),
+                            uiButton(h, {
+                              ariaLabel: tr.t("Agent.menu.save"),
+                              size: "icon-xs",
+                              type: "submit",
+                              variant: "brand",
+                            }).children(icon(h, Check, "size-3")),
+                            uiButton(h, {
+                              ariaLabel: tr.t("Agent.menu.cancel"),
+                              onPress: AgentChatListMsg.CanceledRename(),
+                              size: "icon-xs",
+                              variant: "ghost",
+                            }).children(icon(h, X, "size-3")),
+                          );
+                      }
+
+                      return h.div
+                        .key(c.conversationId)
+                        .attr("role", "listitem")
+                        .class("group/chat relative flex items-center")
+                        .children(
+                          h.div.class("min-w-0 flex-1").children(
+                            uiSidebarItem(h, {
+                              active: activeChatId === c.conversationId,
+                              badge: formatRelativeAge(
+                                c.lastMessageAt,
+                                nowUtc,
+                                h.props.locale,
+                                tr.t("Agent.justNow"),
+                              ),
+                              href: localizePath(
+                                `/${ws}/agent/${c.conversationId}`,
+                                h.props.locale,
+                              ),
+                              ...(c.starred ? { icon: Star } : {}),
+                              label: title,
+                              ...follow,
+                            }),
+                          ),
+                          h.div
+                            .class(
+                              "flex shrink-0 items-center gap-0.5 pl-1 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/chat:opacity-100 group-focus-within/chat:opacity-100",
+                            )
+                            .children(
+                              uiButton(h, {
+                                ariaLabel: tr.t("Agent.menu.star"),
+                                onPress: AgentChatListMsg.ClickedStar({
+                                  conversationId: c.conversationId,
+                                  starred: !c.starred,
+                                }),
+                                size: "icon-xs",
+                                variant: "ghost",
+                              }).children(
+                                icon(
+                                  h,
+                                  Star,
+                                  c.starred ? "size-3 text-warning" : "size-3 text-ink-tertiary",
+                                ),
+                              ),
+                              uiButton(h, {
+                                ariaLabel: tr.t("Agent.menu.rename"),
+                                onPress: AgentChatListMsg.OpenedRename({
+                                  conversationId: c.conversationId,
+                                  currentTitle: title,
+                                }),
+                                size: "icon-xs",
+                                variant: "ghost",
+                              }).children(icon(h, Pencil, "size-3 text-ink-tertiary")),
+                              uiButton(h, {
+                                ariaLabel: tr.t("Agent.menu.delete"),
+                                onPress: AgentChatListMsg.OpenedDeleteConfirm({
+                                  conversationId: c.conversationId,
+                                }),
+                                size: "icon-xs",
+                                variant: "ghost",
+                              }).children(icon(h, Trash2, "size-3 text-ink-tertiary")),
+                            ),
+                        );
+                    }),
+                  ),
+              );
+          }),
+        );
+      },
+    });
+
+    return h.div.class("contents").children(
+      uiContextList(h, {
+        ...(isSidebar
+          ? {
+              actions: uiContextCompose(h, {
+                icon: SquarePen,
+                key: "agent-new-chat",
+                label: newChatLabel,
+                onPress: AgentChatListMsg.ClickedNewChat(),
+              }),
+            }
+          : {}),
+        body: h.nav
+          .attrs({ "aria-label": tr.t("Agent.recent"), "data-slot": "agent-chat-list" })
+          .class("flex flex-col gap-2")
+          .children(
+            // The drawer has no header: "New chat" is its first row.
+            !isSidebar &&
+              uiSidebarItem(h, {
+                active: activeChatId === null,
+                icon: Plus,
+                label: newChatLabel,
+                onPress: AgentChatListMsg.ClickedNewChat(),
+              }),
+            model.failure !== null &&
+              commandFailureAlert(h, model.failure.error, {
+                locale: h.props.locale,
+                tr,
+                workspaceId: ws,
+              }),
+            chats,
+          ),
+        menu: h.slots.menu,
+        surface: h.props.surface,
+        title: tr.t("WorkspaceShell.pages.agent"),
       }),
       uiAlertDialog(h, {
         cancelLabel: tr.t("Agent.menu.cancel"),
@@ -1549,11 +1667,11 @@ export const AgentPage = Html.component({
         description: tr.t("Agent.menu.deleteLine"),
         destructive: true,
         key: "agent-delete-chat-confirm",
-        onCancel: () => AgentMsg.ClosedDeleteConfirm(),
+        onCancel: () => AgentChatListMsg.ClosedDeleteConfirm(),
         onConfirm: () =>
           model.confirmDeleteId !== null
-            ? AgentMsg.ClickedDeleteConfirm({ conversationId: model.confirmDeleteId })
-            : AgentMsg.ClosedDeleteConfirm(),
+            ? AgentChatListMsg.ClickedDeleteConfirm({ conversationId: model.confirmDeleteId })
+            : AgentChatListMsg.ClosedDeleteConfirm(),
         open: model.confirmDeleteId !== null,
         title: tr.t("Agent.menu.deleteTitle"),
       }),

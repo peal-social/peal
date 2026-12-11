@@ -48,8 +48,8 @@ import {
 } from "peal-ui/effect/primitives";
 import { uiDataList } from "peal-ui/effect/workspace/data-list";
 import { uiCommentRow } from "peal-ui/effect/workspace/detail-page";
-import { uiSplitPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
+import { uiContextList } from "peal-ui/effect/workspace/rail";
+import { uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { InboxUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { channelTitle } from "#channels/channel-name.ts";
@@ -94,14 +94,13 @@ import { nestComments, oldestFirst, pendingReplyOf, stateOf } from "#inbox/threa
 import { unreadNow } from "#inbox/unread.ts";
 import { isWebAddress } from "#posts/permalink.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
+import { InboxListPrefs, InboxListPrefsMsg, InboxOrderSchema } from "#shell/context-lists.ts";
 
 const ComposerChoiceSchema = Schema.Struct({
   id: Schema.String,
   replied: Schema.Boolean,
   written: Schema.Boolean,
 });
-
-const InboxViewSchema = Schema.Literals(["comments", "messages", "reviews"]);
 
 /** A channel as the roster gives it: what the list names it by. */
 interface RosterAccount {
@@ -1997,13 +1996,132 @@ export const InboxReviewDetail = Html.component({
 });
 
 // ---------------------------------------------------------------------------
-// Inbox Split Page (/inbox, /inbox/:threadId, /inbox/reviews/:threadId,
-// /inbox/messages/:conversationId)
+// ---------------------------------------------------------------------------
+// The inbox's context (/inbox, /inbox/:threadId, /inbox/reviews/:threadId,
+// /inbox/messages/:conversationId): its list in the contextual sidebar
+// (`InboxList`, also the drawer's at 880px and narrower) and the open item in
+// the panel (`InboxPage`), DESIGN.md, Contextual sidebar and Inbox. Both read
+// the list from the address (the view, the channel, "Waiting for an answer")
+// and the same queries, whose cache holds one entry per query and arguments,
+// pages loaded included; the list's other choices are in `InboxListPrefs`.
 // ---------------------------------------------------------------------------
 
-const InboxOrderSchema = Schema.Literals(["recent", "unanswered"]);
+const InboxProps = Schema.Struct({
+  activeId: Schema.NullOr(Schema.String),
+  activeKind: Schema.Literals(["comment", "message", "none", "review"]),
+  /** The address's `?channel=`, `?status=` and `?view=`, as they are now. */
+  channel: Schema.NullOr(Schema.String),
+  status: Schema.NullOr(Schema.String),
+  view: Schema.NullOr(Schema.String),
+  locale: Schema.Literals(["en", "fr"]),
+  workspaceId: Schema.String,
+});
 
-const InboxMsg = UiSchema.TaggedEnum({
+type InboxPropsType = typeof InboxProps.Type;
+
+/**
+ * The list the address asks for: its view (the open item's kind when the
+ * address names none) and the comments' filter, as written there (before
+ * the roster drops a channel the member can't read).
+ */
+const inboxAskedOf = (props: InboxPropsType): InboxState => {
+  const parsed = inboxStateOfParams({
+    channel: props.channel ?? undefined,
+    status: props.status ?? undefined,
+    view: props.view ?? undefined,
+  });
+
+  return {
+    filter: parsed.filter,
+    view:
+      props.view !== null
+        ? parsed.view
+        : props.activeKind === "review"
+          ? "reviews"
+          : props.activeKind === "message"
+            ? "messages"
+            : parsed.view,
+  };
+};
+
+type InboxRoster = AsyncResult.AsyncResult<
+  {
+    readonly state: Option.Option<{
+      readonly accounts: { readonly [id: string]: RosterAccount };
+    }>;
+  },
+  unknown
+>;
+
+/** The channels the member reads, by id, once the roster is in. */
+const accountsOf = (roster: InboxRoster): Map<string, RosterAccount> =>
+  Option.match(AsyncResult.value(roster), {
+    onNone: () => new Map<string, RosterAccount>(),
+    onSome: ({ state }) =>
+      Option.match(state, {
+        onNone: () => new Map<string, RosterAccount>(),
+        onSome: (s) => new Map<string, RosterAccount>(Object.entries(s.accounts)),
+      }),
+  });
+
+/** "Northwind on Mastodon": a channel and its platform, or the platform alone. */
+const channelLabelOf = (
+  tr: ReturnType<typeof createTranslator>,
+  locale: "en" | "fr",
+  accountsById: ReadonlyMap<string, RosterAccount>,
+  socialAccountId: string,
+  platform: string,
+): string => {
+  const platformName = tr.t("ChannelsPage.platform", { platform });
+  const acc = accountsById.get(socialAccountId);
+
+  if (acc !== undefined) {
+    const channel = channelTitle(acc);
+
+    return tr.has("ChannelsPage.channelOnPlatform")
+      ? tr.t("ChannelsPage.channelOnPlatform", { channel, platform: platformName })
+      : locale === "fr"
+        ? `${channel} sur ${platformName}`
+        : `${channel} on ${platformName}`;
+  }
+
+  return platformName;
+};
+
+/** Who a conversation is with, by name or handle. */
+const peopleLabelOf = (
+  tr: ReturnType<typeof createTranslator>,
+  participants: readonly { readonly displayName: string | null; readonly handle: string }[],
+): string => {
+  const names = participants
+    .map((p) => p.displayName ?? p.handle)
+    .filter((name) => name.trim() !== "");
+
+  return names.length > 0 ? names.join(", ") : tr.t("InboxMessages.message.them");
+};
+
+/** The open item's id as the lists name it: the address's, or the one it decodes to. */
+const decodedIdOf = (
+  props: InboxPropsType,
+  kind: "comment" | "message" | "review",
+  listed: (id: string) => boolean,
+  decode: (segment: string) => string,
+): string | null =>
+  props.activeKind === kind && props.activeId !== null
+    ? listed(props.activeId)
+      ? props.activeId
+      : decode(props.activeId)
+    : null;
+
+const itemsOf = <A, E>(
+  result: AsyncResult.AsyncResult<{ readonly items: readonly A[] }, E>,
+): readonly A[] =>
+  Option.match(AsyncResult.value(result), {
+    onNone: () => [],
+    onSome: ({ items }) => items,
+  });
+
+const InboxListMsg = UiSchema.TaggedEnum({
   ChangedChannel: { channelId: Schema.String },
   ChangedOrder: { order: InboxOrderSchema },
   ChangedSearch: { value: Schema.String },
@@ -2014,12 +2132,16 @@ const InboxMsg = UiSchema.TaggedEnum({
   ClickedLoadMoreThreads: {},
   ClosedDisplay: {},
   ClosedFilter: {},
+  FollowedRow: {},
   OpenedDisplay: {},
   OpenedFilter: {},
   ToggledUnreadOnly: { pressed: Schema.Boolean },
   ToggledWaiting: { pressed: Schema.Boolean },
   ToggledWaitingReviews: { pressed: Schema.Boolean },
 });
+
+/** A row of the list was followed: the drawer that holds it closes. */
+export const InboxListEvents = UiSchema.TaggedEnum({ Followed: {} });
 
 const parseInboxView = (tab: string): InboxView =>
   inboxViews.find((each) => each === tab) ?? "comments";
@@ -2065,28 +2187,26 @@ const filterPill = <Msg>(
     variant: "ghost",
   }).key(options.key);
 
-export const InboxPage = Html.component({
-  message: InboxMsg,
+/**
+ * The inbox's list in the contextual sidebar (`surface: "sidebar"`) or the
+ * drawer (`"drawer"`), DESIGN.md, Inbox: the header's Filter and Display
+ * buttons, the views (Comments, Reviews, Messages) and the rows, each a link
+ * that opens its item in the panel. The `menu` slot is the context's ⋯ menu,
+ * which the sidebar's header holds. The view, the channel and "Waiting for an
+ * answer" on comments are the address's, so the list in the drawer and the
+ * one in the sidebar always agree; the rest is `InboxListPrefs`'s.
+ */
+export const InboxList = Html.component({
+  events: InboxListEvents,
+  message: InboxListMsg,
   model: Schema.Struct({
-    channelId: Schema.NullOr(Schema.String),
     displayOpen: Schema.Boolean,
     filterOpen: Schema.Boolean,
-    order: InboxOrderSchema,
-    search: Schema.String,
-    unanswered: Schema.Boolean,
-    unreadOnly: Schema.Boolean,
-    view: InboxViewSchema,
-    waitingReviews: Schema.Boolean,
   }),
-  name: "InboxPage",
+  name: "InboxList",
   props: Schema.Struct({
-    activeId: Schema.NullOr(Schema.String),
-    activeKind: Schema.Literals(["comment", "message", "none", "review"]),
-    initialChannel: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-    initialStatus: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
-    initialView: Schema.NullOr(Schema.String),
-    locale: Schema.Literals(["en", "fr"]),
-    workspaceId: Schema.String,
+    ...InboxProps.fields,
+    surface: Schema.Literals(["drawer", "sidebar"]),
   }),
   queries: {
     activeOutbox: {
@@ -2109,9 +2229,7 @@ export const InboxPage = Html.component({
       query: SocialAccountsUI.Roster,
     },
     threads: {
-      args: ({ model }) => ({
-        input: threadsInput({ channelId: model.channelId, unanswered: model.unanswered }),
-      }),
+      args: ({ props }) => ({ input: threadsInput(inboxAskedOf(props).filter) }),
       query: InboxUI.Threads,
     },
     unreadCount: {
@@ -2119,63 +2237,37 @@ export const InboxPage = Html.component({
       query: InboxUI.UnreadCount,
     },
   },
+  reads: { prefs: InboxListPrefs },
   // An open popover is a moment, not a place: a restored page starts with
   // both closed (INTERACTIONS.md, State Preservation).
-  restore: (model) => ({ ...model, displayOpen: false, filterOpen: false }),
+  restore: () => ({ displayOpen: false, filterOpen: false }),
+  slots: ["menu"],
 }).make({
-  init: ($) => {
-    const parsed = inboxStateOfParams({
-      channel: $.props.initialChannel ?? undefined,
-      status: $.props.initialStatus ?? undefined,
-      view: $.props.initialView ?? undefined,
-    });
-
-    const view: InboxView =
-      $.props.initialView !== null
-        ? parsed.view
-        : $.props.activeKind === "review"
-          ? "reviews"
-          : $.props.activeKind === "message"
-            ? "messages"
-            : parsed.view;
-
-    return {
-      channelId: parsed.filter.channelId,
-      displayOpen: false,
-      filterOpen: false,
-      order: "recent" as const,
-      search: "",
-      unanswered: parsed.filter.unanswered,
-      unreadOnly: false,
-      view,
-      waitingReviews: false,
-    };
-  },
+  init: () => ({ displayOpen: false, filterOpen: false }),
   update: {
     ChangedChannel: ($, { channelId }) => {
-      const nextChannel = channelId.trim() === "" ? null : channelId;
+      const asked = inboxAskedOf($.props);
       const nextState: InboxState = {
-        filter: { channelId: nextChannel, unanswered: $.model.unanswered },
-        view: $.model.view,
+        filter: { ...asked.filter, channelId: channelId.trim() === "" ? null : channelId },
+        view: asked.view,
       };
 
-      return $.evolve({ channelId: nextChannel }).run(
+      return $.run(
         Router.replace(
           AppRoute,
           localizedRouteOf(inboxRouteOf($.props, nextState), $.props.locale),
         ).pipe(Command.asNoop),
       );
     },
-    ChangedOrder: ($, { order }) => $.evolve({ order }),
-    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedOrder: ($, { order }) =>
+      $.send(InboxListPrefs, InboxListPrefsMsg.ChangedOrder({ order })),
+    ChangedSearch: ($, { value }) =>
+      $.send(InboxListPrefs, InboxListPrefsMsg.ChangedSearch({ value })),
     ChangedTab: ($, { tab }) => {
-      const nextView = parseInboxView(tab);
-      const nextState: InboxState = {
-        filter: { channelId: $.model.channelId, unanswered: $.model.unanswered },
-        view: nextView,
-      };
+      const asked = inboxAskedOf($.props);
+      const nextState: InboxState = { filter: asked.filter, view: parseInboxView(tab) };
 
-      return $.evolve({ view: nextView }).run(
+      return $.run(
         Router.replace(
           AppRoute,
           localizedRouteOf(inboxRouteOf($.props, nextState), $.props.locale),
@@ -2185,16 +2277,10 @@ export const InboxPage = Html.component({
     ClearedFilters: ($) => {
       const nextState: InboxState = {
         filter: { channelId: null, unanswered: false },
-        view: $.model.view,
+        view: inboxAskedOf($.props).view,
       };
 
-      return $.evolve({
-        channelId: null,
-        search: "",
-        unanswered: false,
-        unreadOnly: false,
-        waitingReviews: false,
-      }).run(
+      return $.send(InboxListPrefs, InboxListPrefsMsg.Cleared()).run(
         Router.replace(
           AppRoute,
           localizedRouteOf(inboxRouteOf($.props, nextState), $.props.locale),
@@ -2206,124 +2292,75 @@ export const InboxPage = Html.component({
     ClickedLoadMoreThreads: ($) => $.loadMore("threads"),
     ClosedDisplay: ($) => $.evolve({ displayOpen: false }),
     ClosedFilter: ($) => $.evolve({ filterOpen: false }),
+    FollowedRow: ($) => $.emit(InboxListEvents.Followed()),
     OpenedDisplay: ($) => $.evolve({ displayOpen: true, filterOpen: false }),
     OpenedFilter: ($) => $.evolve({ displayOpen: false, filterOpen: true }),
-    ToggledUnreadOnly: ($, { pressed }) => $.evolve({ unreadOnly: pressed }),
+    ToggledUnreadOnly: ($, { pressed }) =>
+      $.send(InboxListPrefs, InboxListPrefsMsg.ToggledUnreadOnly({ pressed })),
     ToggledWaiting: ($, { pressed }) => {
+      const asked = inboxAskedOf($.props);
       const nextState: InboxState = {
-        filter: { channelId: $.model.channelId, unanswered: pressed },
-        view: $.model.view,
+        filter: { ...asked.filter, unanswered: pressed },
+        view: asked.view,
       };
 
-      return $.evolve({ unanswered: pressed }).run(
+      return $.run(
         Router.replace(
           AppRoute,
           localizedRouteOf(inboxRouteOf($.props, nextState), $.props.locale),
         ).pipe(Command.asNoop),
       );
     },
-    ToggledWaitingReviews: ($, { pressed }) => $.evolve({ waitingReviews: pressed }),
+    ToggledWaitingReviews: ($, { pressed }) =>
+      $.send(InboxListPrefs, InboxListPrefsMsg.ToggledWaitingReviews({ pressed })),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
+    const prefs = h.reads.prefs;
+    const isSidebar = h.props.surface === "sidebar";
     const threadsFailure = readFailureOf(h.queries.threads);
     const conversationsFailure = readFailureOf(h.queries.conversations);
     const reviewsFailure = readFailureOf(h.queries.reviews);
 
     const rosterLoaded = h.queries.roster.pipe(AsyncResult.value, Option.isSome);
-    const accountsById = Option.match(AsyncResult.value(h.queries.roster), {
-      onNone: () => new Map<string, RosterAccount>(),
-      onSome: ({ state }) =>
-        Option.match(state, {
-          onNone: () => new Map<string, RosterAccount>(),
-          onSome: (s) => new Map<string, RosterAccount>(Object.entries(s.accounts)),
-        }),
-    });
-
-    const readableChannelIds = [...accountsById.keys()];
-    const rawFilter = { channelId: model.channelId, unanswered: model.unanswered };
+    const accountsById = accountsOf(h.queries.roster);
+    const asked = inboxAskedOf(h.props);
     const effectiveFilter = rosterLoaded
-      ? knownThreadFilter(rawFilter, readableChannelIds)
-      : rawFilter;
-    const currentInboxState: InboxState = {
-      filter: effectiveFilter,
-      view: model.view,
-    };
+      ? knownThreadFilter(asked.filter, [...accountsById.keys()])
+      : asked.filter;
+    const view = asked.view;
+    const currentInboxState: InboxState = { filter: effectiveFilter, view };
+    const labelOf = (socialAccountId: string, platform: string) =>
+      channelLabelOf(tr, h.props.locale, accountsById, socialAccountId, platform);
 
-    const channelLabelOf = (socialAccountId: string, platform: string): string => {
-      const platformName = tr.t("ChannelsPage.platform", { platform });
-      const acc = accountsById.get(socialAccountId);
+    const threadsList = itemsOf(h.queries.threads);
+    const conversationsList = itemsOf(h.queries.conversations);
+    const reviewsList = itemsOf(h.queries.reviews);
 
-      if (acc !== undefined) {
-        const channel = channelTitle(acc);
-
-        return tr.has("ChannelsPage.channelOnPlatform")
-          ? tr.t("ChannelsPage.channelOnPlatform", { channel, platform: platformName })
-          : h.props.locale === "fr"
-            ? `${channel} sur ${platformName}`
-            : `${channel} on ${platformName}`;
-      }
-
-      return platformName;
-    };
-
-    const threadsList = Option.match(AsyncResult.value(h.queries.threads), {
-      onNone: () => [],
-      onSome: ({ items }) => items,
-    });
-
-    const conversationsList = Option.match(AsyncResult.value(h.queries.conversations), {
-      onNone: () => [],
-      onSome: ({ items }) => items,
-    });
-
-    const reviewsList = Option.match(AsyncResult.value(h.queries.reviews), {
-      onNone: () => [],
-      onSome: ({ items }) => items,
-    });
-
-    const decodedThreadId =
-      h.props.activeKind === "comment" && h.props.activeId !== null
-        ? threadsList.some((t) => t.threadId === h.props.activeId)
-          ? h.props.activeId
-          : threadIdOf(h.props.activeId)
-        : null;
-
-    const decodedConversationId =
-      h.props.activeKind === "message" && h.props.activeId !== null
-        ? conversationsList.some((c) => c.conversationId === h.props.activeId)
-          ? h.props.activeId
-          : conversationIdOf(h.props.activeId)
-        : null;
-
-    const decodedReviewId =
-      h.props.activeKind === "review" && h.props.activeId !== null
-        ? reviewsList.some((r) => r.reviewId === h.props.activeId)
-          ? h.props.activeId
-          : threadIdOf(h.props.activeId)
-        : null;
-
-    const activeThread =
-      decodedThreadId !== null
-        ? (threadsList.find((t) => t.threadId === decodedThreadId) ?? null)
-        : null;
+    const decodedThreadId = decodedIdOf(
+      h.props,
+      "comment",
+      (id) => threadsList.some((t) => t.threadId === id),
+      threadIdOf,
+    );
+    const decodedConversationId = decodedIdOf(
+      h.props,
+      "message",
+      (id) => conversationsList.some((c) => c.conversationId === id),
+      conversationIdOf,
+    );
+    const decodedReviewId = decodedIdOf(
+      h.props,
+      "review",
+      (id) => reviewsList.some((r) => r.reviewId === id),
+      threadIdOf,
+    );
 
     const activeConversation =
       decodedConversationId !== null
         ? (conversationsList.find((c) => c.conversationId === decodedConversationId) ?? null)
         : null;
-
-    const activeReview =
-      decodedReviewId !== null
-        ? (reviewsList.find((r) => r.reviewId === decodedReviewId) ?? null)
-        : null;
-
-    const activeLocationReviews =
-      activeReview !== null
-        ? reviewsList.filter((r) => r.socialAccountId === activeReview.socialAccountId)
-        : [];
-
     const activeOutboxState: ConversationState | null = rawViewStateOf(h.queries.activeOutbox);
 
     const isConversationUnread = (conv: ConversationRow): boolean =>
@@ -2335,73 +2372,60 @@ export const InboxPage = Html.component({
     const waitingReviewsCount = reviewsList.filter((r) => r.waiting).length;
     const unreadConversationsCount = Option.match(AsyncResult.value(h.queries.unreadCount), {
       onNone: () => conversationsList.filter(isConversationUnread).length,
-      onSome: ({ total }) => {
-        if (
-          activeConversation !== null &&
-          activeConversation.unread &&
-          !unreadNow(activeConversation, activeOutboxState)
-        ) {
-          return Math.max(0, total - 1);
-        }
-
-        return total;
-      },
+      onSome: ({ total }) =>
+        activeConversation !== null &&
+        activeConversation.unread &&
+        !unreadNow(activeConversation, activeOutboxState)
+          ? Math.max(0, total - 1)
+          : total,
     });
 
-    const peopleLabelOf = (
-      participants: readonly { readonly displayName: string | null; readonly handle: string }[],
-    ): string => {
-      const names = participants
-        .map((p) => p.displayName ?? p.handle)
-        .filter((name) => name.trim() !== "");
-
-      return names.length > 0 ? names.join(", ") : tr.t("InboxMessages.message.them");
-    };
-
-    const normalizedSearch = model.search.trim().toLowerCase();
+    const normalizedSearch = prefs.search.trim().toLowerCase();
     const hasSearch = normalizedSearch !== "";
     const hasCommentFilters = effectiveFilter.unanswered || effectiveFilter.channelId !== null;
     const viewFiltered =
       hasSearch ||
-      (model.view === "comments"
+      (view === "comments"
         ? hasCommentFilters
-        : model.view === "reviews"
-          ? model.waitingReviews
-          : model.unreadOnly);
+        : view === "reviews"
+          ? prefs.waitingReviews
+          : prefs.unreadOnly);
     const channelEntries = [...accountsById.entries()];
+    // In the drawer a followed row closes it; in the sidebar it stays.
+    const follow = isSidebar ? {} : { onFollow: InboxListMsg.FollowedRow() };
 
-    // The Filter popover: the text filter first (the 400px pane has no room
-    // for a search field beside three tabs and two buttons), then the view's
-    // own filters as pressed pills (DESIGN.md, Inbox).
+    // The Filter popover: the text filter first (the sidebar has no room for
+    // a search field beside its buttons), then the view's own filters as
+    // pressed pills (DESIGN.md, Inbox).
     const filterContent = h.div.class("flex flex-col gap-3").children(
       uiSearchField(h, {
         ariaLabel: tr.t("Lists.filter"),
         className: "w-full",
         name: "inbox-search",
-        onUpdate: (value) => InboxMsg.ChangedSearch({ value }),
+        onUpdate: (value) => InboxListMsg.ChangedSearch({ value }),
         placeholder: tr.t("Lists.filterPlaceholder"),
-        value: model.search,
+        value: prefs.search,
       }),
       filterSection(h, tr.t("InboxList.status"), [
-        model.view === "comments"
+        view === "comments"
           ? filterPill(h, {
               key: "waiting",
-              onPress: InboxMsg.ToggledWaiting({ pressed: !effectiveFilter.unanswered }),
+              onPress: InboxListMsg.ToggledWaiting({ pressed: !effectiveFilter.unanswered }),
               pressed: effectiveFilter.unanswered,
             }).children(tr.t("InboxList.waiting"))
-          : model.view === "reviews"
+          : view === "reviews"
             ? filterPill(h, {
                 key: "waiting-reviews",
-                onPress: InboxMsg.ToggledWaitingReviews({ pressed: !model.waitingReviews }),
-                pressed: model.waitingReviews,
+                onPress: InboxListMsg.ToggledWaitingReviews({ pressed: !prefs.waitingReviews }),
+                pressed: prefs.waitingReviews,
               }).children(tr.t("InboxList.waiting"))
             : filterPill(h, {
                 key: "unread",
-                onPress: InboxMsg.ToggledUnreadOnly({ pressed: !model.unreadOnly }),
-                pressed: model.unreadOnly,
+                onPress: InboxListMsg.ToggledUnreadOnly({ pressed: !prefs.unreadOnly }),
+                pressed: prefs.unreadOnly,
               }).children(tr.t("InboxMessages.row.unread")),
       ]),
-      model.view === "comments" &&
+      view === "comments" &&
         channelEntries.length > 0 &&
         filterSection(
           h,
@@ -2409,14 +2433,14 @@ export const InboxPage = Html.component({
           [
             filterPill(h, {
               key: "channel-any",
-              onPress: InboxMsg.ChangedChannel({ channelId: "" }),
+              onPress: InboxListMsg.ChangedChannel({ channelId: "" }),
               pressed: effectiveFilter.channelId === null,
             }).children(tr.t("InboxList.allChannels")),
             ...channelEntries.map(([id, acc]) =>
               filterPill(h, {
-                ariaLabel: channelLabelOf(id, acc.platform),
+                ariaLabel: labelOf(id, acc.platform),
                 key: `channel-${id}`,
-                onPress: InboxMsg.ChangedChannel({ channelId: id }),
+                onPress: InboxListMsg.ChangedChannel({ channelId: id }),
                 pressed: effectiveFilter.channelId === id,
               }).children(
                 platformMark(h, acc.platform, "size-3 shrink-0"),
@@ -2429,7 +2453,7 @@ export const InboxPage = Html.component({
       viewFiltered &&
         h.div.class("hairline-t flex justify-end pt-2").children(
           uiButton(h, {
-            onPress: InboxMsg.ClearedFilters(),
+            onPress: InboxListMsg.ClearedFilters(),
             size: "xs",
             variant: "ghost",
           }).children(tr.t("Lists.clear")),
@@ -2449,87 +2473,90 @@ export const InboxPage = Html.component({
         ],
         key: "inbox-display-order",
         onChange: (values) =>
-          InboxMsg.ChangedOrder({
+          InboxListMsg.ChangedOrder({
             order: values[0] === "unanswered" ? "unanswered" : "recent",
           }),
-        value: [model.order],
+        value: [prefs.order],
       }),
     );
 
-    const viewBar = uiViewBar(h, {
-      left: [
-        uiViewTabs(h, {
-          ariaLabel: tr.t("InboxList.lists"),
-          className: "min-w-0",
-          tabs: inboxViews.map((viewName) => {
-            const count =
-              viewName === "reviews"
-                ? waitingReviewsCount
-                : viewName === "messages"
-                  ? unreadConversationsCount
-                  : waitingThreadsCount;
+    // The popovers open towards the panel from the sidebar, and back over
+    // the drawer from its end.
+    const popoverAlign = isSidebar ? ("start" as const) : ("end" as const);
 
-            return {
-              attrs: { "data-view": viewName },
-              ...(count > 0 ? { count } : {}),
-              current: model.view === viewName,
-              href: localizePath(
-                withInboxQuery(`/${ws}/inbox`, { filter: effectiveFilter, view: viewName }),
-                h.props.locale,
-              ),
-              key: viewName,
-              label:
-                viewName === "reviews"
-                  ? tr.t("InboxList.reviews")
-                  : viewName === "messages"
-                    ? tr.t("InboxList.messages")
-                    : tr.t("InboxList.comments"),
-              onSelect: InboxMsg.ChangedTab({ tab: viewName }),
-            };
-          }),
-        }),
-      ],
-      right: [
-        IconPopover(h, {
-          key: "inbox-filter-popover",
-          onEmit: {
-            RequestedClose: () => InboxMsg.ClosedFilter(),
-            RequestedOpen: () => InboxMsg.OpenedFilter(),
-          },
-          props: {
-            align: "end",
-            className: "w-80 p-3",
-            label: tr.t("Lists.filters"),
-            marked: viewFiltered,
-            open: model.filterOpen,
-          },
-          slots: {
-            content: filterContent,
-            icon: icon(h, ListFilter, "size-3.5"),
-          },
-        }),
-        IconPopover(h, {
-          key: "inbox-display-popover",
-          onEmit: {
-            RequestedClose: () => InboxMsg.ClosedDisplay(),
-            RequestedOpen: () => InboxMsg.OpenedDisplay(),
-          },
-          props: {
-            align: "end",
-            className: "w-72 p-3",
-            label: tr.t("Lists.display"),
-            marked: model.order !== "recent",
-            open: model.displayOpen,
-          },
-          slots: {
-            content: displayContent,
-            icon: icon(h, SlidersHorizontal, "size-3.5"),
-          },
-        }),
-      ],
+    const actions = [
+      IconPopover(h, {
+        key: "inbox-filter-popover",
+        onEmit: {
+          RequestedClose: () => InboxListMsg.ClosedFilter(),
+          RequestedOpen: () => InboxListMsg.OpenedFilter(),
+        },
+        props: {
+          align: popoverAlign,
+          className: "w-80 p-3",
+          label: tr.t("Lists.filters"),
+          marked: viewFiltered,
+          open: model.filterOpen,
+        },
+        slots: {
+          content: filterContent,
+          icon: icon(h, ListFilter, "size-3.5"),
+        },
+      }),
+      IconPopover(h, {
+        key: "inbox-display-popover",
+        onEmit: {
+          RequestedClose: () => InboxListMsg.ClosedDisplay(),
+          RequestedOpen: () => InboxListMsg.OpenedDisplay(),
+        },
+        props: {
+          align: popoverAlign,
+          className: "w-72 p-3",
+          label: tr.t("Lists.display"),
+          marked: prefs.order !== "recent",
+          open: model.displayOpen,
+        },
+        slots: {
+          content: displayContent,
+          icon: icon(h, SlidersHorizontal, "size-3.5"),
+        },
+      }),
+    ];
+
+    // The views wrap onto a second line rather than scroll when the
+    // sidebar's 220px can't hold them (French).
+    const viewTabs = uiViewTabs(h, {
+      ariaLabel: tr.t("InboxList.lists"),
+      className: "min-w-0 flex-wrap",
+      tabs: inboxViews.map((viewName) => {
+        const count =
+          viewName === "reviews"
+            ? waitingReviewsCount
+            : viewName === "messages"
+              ? unreadConversationsCount
+              : waitingThreadsCount;
+
+        return {
+          attrs: { "data-view": viewName },
+          ...(count > 0 ? { count } : {}),
+          current: view === viewName,
+          href: localizePath(
+            withInboxQuery(`/${ws}/inbox`, { filter: effectiveFilter, view: viewName }),
+            h.props.locale,
+          ),
+          key: viewName,
+          label:
+            viewName === "reviews"
+              ? tr.t("InboxList.reviews")
+              : viewName === "messages"
+                ? tr.t("InboxList.messages")
+                : tr.t("InboxList.comments"),
+          onSelect: InboxListMsg.ChangedTab({ tab: viewName }),
+        };
+      }),
     });
 
-    const showMore = (onPress: typeof InboxMsg.Type) =>
+    const showMore = (onPress: typeof InboxListMsg.Type) =>
       h.div.class("flex justify-center pt-2 pb-3").children(
         uiButton(h, {
           onPress,
@@ -2552,7 +2579,7 @@ export const InboxPage = Html.component({
         onNone: () => (AsyncResult.isFailure(h.queries.reviews) ? null : inboxListSkeleton(h)),
         onSome: ({ items, more }) => {
           const filteredReviews = items.filter((rev) => {
-            if (model.waitingReviews && !rev.waiting) {
+            if (prefs.waitingReviews && !rev.waiting) {
               return false;
             }
 
@@ -2566,7 +2593,7 @@ export const InboxPage = Html.component({
             );
           });
           const orderedReviews =
-            model.order === "unanswered"
+            prefs.order === "unanswered"
               ? Arr.sort(
                   filteredReviews,
                   Order.mapInput(Order.Number, (rev: ReviewRow) => (rev.waiting ? 0 : 1)),
@@ -2599,6 +2626,7 @@ export const InboxPage = Html.component({
                           h.props.locale,
                         ),
                         locale: h.props.locale,
+                        ...follow,
                         platform: rev.platform ?? "googleBusiness",
                         reviewer: rev.reviewer,
                         rowKey: `row-${rev.reviewId}`,
@@ -2610,7 +2638,7 @@ export const InboxPage = Html.component({
                     ),
                   ),
                 }),
-                more._tag === "Available" && showMore(InboxMsg.ClickedLoadMoreReviews()),
+                more._tag === "Available" && showMore(InboxListMsg.ClickedLoadMoreReviews()),
               );
         },
       }),
@@ -2631,7 +2659,7 @@ export const InboxPage = Html.component({
           AsyncResult.isFailure(h.queries.conversations) ? null : inboxListSkeleton(h),
         onSome: ({ items, more }) => {
           const filteredConversations = items.filter((conv) => {
-            if (model.unreadOnly && !isConversationUnread(conv)) {
+            if (prefs.unreadOnly && !isConversationUnread(conv)) {
               return false;
             }
 
@@ -2639,13 +2667,13 @@ export const InboxPage = Html.component({
               return true;
             }
 
-            const people = peopleLabelOf(conv.participants).toLowerCase();
-            const channelLabel = channelLabelOf(conv.socialAccountId, conv.platform).toLowerCase();
+            const people = peopleLabelOf(tr, conv.participants).toLowerCase();
+            const channelLabel = labelOf(conv.socialAccountId, conv.platform).toLowerCase();
 
             return people.includes(normalizedSearch) || channelLabel.includes(normalizedSearch);
           });
           const orderedConversations =
-            model.order === "unanswered"
+            prefs.order === "unanswered"
               ? Arr.sort(
                   filteredConversations,
                   Order.mapInput(Order.Number, (conv: ConversationRow) =>
@@ -2670,7 +2698,7 @@ export const InboxPage = Html.component({
                       h,
                       conv.conversationId,
                       inboxConversationRow(h, {
-                        channelLabel: channelLabelOf(conv.socialAccountId, conv.platform),
+                        channelLabel: labelOf(conv.socialAccountId, conv.platform),
                         current:
                           h.props.activeKind === "message" &&
                           decodedConversationId === conv.conversationId,
@@ -2683,7 +2711,8 @@ export const InboxPage = Html.component({
                         ),
                         lastMessageAt: conv.lastMessageAt,
                         locale: h.props.locale,
-                        people: peopleLabelOf(conv.participants),
+                        ...follow,
+                        people: peopleLabelOf(tr, conv.participants),
                         platform: conv.platform,
                         rowKey: `row-${conv.conversationId}`,
                         unread: isConversationUnread(conv),
@@ -2691,7 +2720,7 @@ export const InboxPage = Html.component({
                     ),
                   ),
                 }),
-                more._tag === "Available" && showMore(InboxMsg.ClickedLoadMoreConversations()),
+                more._tag === "Available" && showMore(InboxListMsg.ClickedLoadMoreConversations()),
               );
         },
       }),
@@ -2712,13 +2741,13 @@ export const InboxPage = Html.component({
         onSome: ({ items, more }) => {
           const filteredThreads = hasSearch
             ? items.filter((thread) =>
-                channelLabelOf(thread.socialAccountId, thread.platform)
+                labelOf(thread.socialAccountId, thread.platform)
                   .toLowerCase()
                   .includes(normalizedSearch),
               )
             : items;
           const orderedThreads =
-            model.order === "unanswered"
+            prefs.order === "unanswered"
               ? Arr.sort(
                   filteredThreads,
                   Order.flip(
@@ -2748,7 +2777,7 @@ export const InboxPage = Html.component({
                       h,
                       thread.threadId,
                       inboxThreadRow(h, {
-                        channelLabel: channelLabelOf(thread.socialAccountId, thread.platform),
+                        channelLabel: labelOf(thread.socialAccountId, thread.platform),
                         comments: thread.comments,
                         current:
                           h.props.activeKind === "comment" && decodedThreadId === thread.threadId,
@@ -2761,6 +2790,7 @@ export const InboxPage = Html.component({
                         ),
                         lastCommentAt: thread.lastCommentAt,
                         locale: h.props.locale,
+                        ...follow,
                         platform: thread.platform,
                         rowKey: `row-${thread.threadId}`,
                         unanswered: thread.unanswered,
@@ -2768,103 +2798,191 @@ export const InboxPage = Html.component({
                     ),
                   ),
                 }),
-                more._tag === "Available" && showMore(InboxMsg.ClickedLoadMoreThreads()),
+                more._tag === "Available" && showMore(InboxListMsg.ClickedLoadMoreThreads()),
               );
         },
       }),
     ];
 
-    return uiSplitPane(h, {
-      className: "h-full",
-      detail: h.div
-        .class(
-          h.props.activeId === null
-            ? "flex min-h-full flex-1 flex-col items-center justify-center p-4 sm:p-6"
-            : "flex flex-col p-4 sm:p-6",
-        )
+    return uiContextList(h, {
+      actions,
+      body: h.div
+        .class("flex flex-col")
         .children(
-          h.props.activeId === null
-            ? uiEmptyState(h, {
-                description: tr.t("InboxList.nothingOpenHint"),
-                illustration: emptyInboxIllustration(h),
-                title: tr.t("InboxList.nothingOpen"),
+          ...(view === "reviews"
+            ? reviewsBody()
+            : view === "messages"
+              ? messagesBody()
+              : commentsBody()),
+        ),
+      menu: h.slots.menu,
+      surface: h.props.surface,
+      title: tr.t("WorkspaceShell.pages.inbox"),
+      toolbar: viewTabs,
+    });
+  },
+});
+
+/**
+ * The open item of the inbox in the panel (DESIGN.md, Inbox: Detail): a
+ * post's comments, a review with its location's others, or a conversation;
+ * with nothing open, the inbox's empty state. Its list is `InboxList`'s, in
+ * the contextual sidebar.
+ */
+export const InboxPage = Html.component({
+  message: UiSchema.TaggedEnum({}),
+  model: Schema.Struct({}),
+  name: "InboxPage",
+  props: InboxProps,
+  queries: {
+    activeOutbox: {
+      args: ({ props }) =>
+        props.activeKind === "message" && props.activeId !== null
+          ? { key: ConversationId.make(conversationIdOf(props.activeId)) }
+          : undefined,
+      query: InboxUI.Outbox,
+    },
+    conversations: {
+      args: ({ props }) => (props.activeKind === "message" ? { input: {} } : undefined),
+      query: InboxUI.Conversations,
+    },
+    reviews: {
+      args: ({ props }) => (props.activeKind === "review" ? { input: {} } : undefined),
+      query: InboxUI.Reviews,
+    },
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
+    threads: {
+      args: ({ props }) =>
+        props.activeKind === "comment"
+          ? { input: threadsInput(inboxAskedOf(props).filter) }
+          : undefined,
+      query: InboxUI.Threads,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+    const ws = h.props.workspaceId;
+    const accountsById = accountsOf(h.queries.roster);
+    const labelOf = (socialAccountId: string, platform: string) =>
+      channelLabelOf(tr, h.props.locale, accountsById, socialAccountId, platform);
+
+    const threadsList = itemsOf(h.queries.threads);
+    const conversationsList = itemsOf(h.queries.conversations);
+    const reviewsList = itemsOf(h.queries.reviews);
+
+    const decodedThreadId = decodedIdOf(
+      h.props,
+      "comment",
+      (id) => threadsList.some((t) => t.threadId === id),
+      threadIdOf,
+    );
+    const decodedConversationId = decodedIdOf(
+      h.props,
+      "message",
+      (id) => conversationsList.some((c) => c.conversationId === id),
+      conversationIdOf,
+    );
+    const decodedReviewId = decodedIdOf(
+      h.props,
+      "review",
+      (id) => reviewsList.some((r) => r.reviewId === id),
+      threadIdOf,
+    );
+
+    const activeThread =
+      decodedThreadId !== null
+        ? (threadsList.find((t) => t.threadId === decodedThreadId) ?? null)
+        : null;
+    const activeConversation =
+      decodedConversationId !== null
+        ? (conversationsList.find((c) => c.conversationId === decodedConversationId) ?? null)
+        : null;
+    const activeReview =
+      decodedReviewId !== null
+        ? (reviewsList.find((r) => r.reviewId === decodedReviewId) ?? null)
+        : null;
+    const activeLocationReviews =
+      activeReview !== null
+        ? reviewsList.filter((r) => r.socialAccountId === activeReview.socialAccountId)
+        : [];
+    const activeOutboxState: ConversationState | null = rawViewStateOf(h.queries.activeOutbox);
+
+    return h.div
+      .attr("data-slot", "inbox-detail")
+      .class(
+        h.props.activeId === null
+          ? "flex min-h-full flex-1 flex-col items-center justify-center p-4 sm:p-6"
+          : "flex flex-col p-4 sm:p-6",
+      )
+      .children(
+        h.props.activeId === null
+          ? uiEmptyState(h, {
+              description: tr.t("InboxList.nothingOpenHint"),
+              illustration: emptyInboxIllustration(h),
+              title: tr.t("InboxList.nothingOpen"),
+            })
+          : h.props.activeKind === "comment" && decodedThreadId !== null
+            ? InboxThreadDetail(h, {
+                key: `thread-${decodedThreadId}`,
+                props: {
+                  channelLabel:
+                    activeThread !== null
+                      ? labelOf(activeThread.socialAccountId, activeThread.platform)
+                      : tr.t("Inbox.comment.somePlatform"),
+                  locale: h.props.locale,
+                  platform: activeThread?.platform ?? null,
+                  socialAccountId: activeThread?.socialAccountId ?? null,
+                  threadId: decodedThreadId,
+                  workspaceId: ws,
+                },
               })
-            : h.props.activeKind === "comment" && decodedThreadId !== null
-              ? InboxThreadDetail(h, {
-                  key: `thread-${decodedThreadId}`,
+            : h.props.activeKind === "message" && decodedConversationId !== null
+              ? InboxConversationDetail(h, {
+                  key: `conv-${decodedConversationId}`,
                   props: {
                     channelLabel:
-                      activeThread !== null
-                        ? channelLabelOf(activeThread.socialAccountId, activeThread.platform)
+                      activeConversation !== null
+                        ? labelOf(activeConversation.socialAccountId, activeConversation.platform)
                         : tr.t("Inbox.comment.somePlatform"),
+                    ...(activeConversation !== null ? { conversation: activeConversation } : {}),
+                    conversationId: decodedConversationId,
                     locale: h.props.locale,
-                    platform: activeThread?.platform ?? null,
-                    socialAccountId: activeThread?.socialAccountId ?? null,
-                    threadId: decodedThreadId,
+                    peopleLabel:
+                      activeConversation !== null
+                        ? peopleLabelOf(tr, activeConversation.participants)
+                        : tr.t("InboxMessages.message.them"),
+                    unread:
+                      activeConversation !== null
+                        ? unreadNow(activeConversation, activeOutboxState)
+                        : false,
                     workspaceId: ws,
                   },
                 })
-              : h.props.activeKind === "message" && decodedConversationId !== null
-                ? InboxConversationDetail(h, {
-                    key: `conv-${decodedConversationId}`,
+              : activeReview !== null
+                ? InboxReviewDetail(h, {
+                    key: `review-${activeReview.reviewId}`,
                     props: {
-                      channelLabel:
-                        activeConversation !== null
-                          ? channelLabelOf(
-                              activeConversation.socialAccountId,
-                              activeConversation.platform,
-                            )
-                          : tr.t("Inbox.comment.somePlatform"),
-                      ...(activeConversation !== null ? { conversation: activeConversation } : {}),
-                      conversationId: decodedConversationId,
+                      activeReviewId: activeReview.reviewId,
+                      channelLabel: labelOf(
+                        activeReview.socialAccountId,
+                        activeReview.platform ?? "googleBusiness",
+                      ),
                       locale: h.props.locale,
-                      peopleLabel:
-                        activeConversation !== null
-                          ? peopleLabelOf(activeConversation.participants)
-                          : tr.t("InboxMessages.message.them"),
-                      unread:
-                        activeConversation !== null
-                          ? isConversationUnread(activeConversation)
-                          : false,
+                      reviews: activeLocationReviews,
                       workspaceId: ws,
                     },
                   })
-                : activeReview !== null
-                  ? InboxReviewDetail(h, {
-                      key: `review-${activeReview.reviewId}`,
-                      props: {
-                        activeReviewId: activeReview.reviewId,
-                        channelLabel: channelLabelOf(
-                          activeReview.socialAccountId,
-                          activeReview.platform ?? "googleBusiness",
-                        ),
-                        locale: h.props.locale,
-                        reviews: activeLocationReviews,
-                        workspaceId: ws,
-                      },
-                    })
-                  : uiEmptyState(h, {
-                      description: tr.t("InboxList.nothingOpenHint"),
-                      illustration: emptyReviewsIllustration(h),
-                      title: tr.t("InboxList.nothingOpen"),
-                    }),
-        ),
-      // The view bar stays put: only the rows under it scroll (DESIGN.md,
-      // Inbox), so the views and filters are always at hand.
-      list: h.div.class("flex min-h-0 flex-1 flex-col").children(
-        viewBar,
-        h.div
-          .attr("data-slot", "inbox-list-scroll")
-          .class("min-h-0 flex-1 overflow-y-auto")
-          .children(
-            ...(model.view === "reviews"
-              ? reviewsBody()
-              : model.view === "messages"
-                ? messagesBody()
-                : commentsBody()),
-          ),
-      ),
-      listClassName: "md:w-100",
-    });
+                : uiEmptyState(h, {
+                    description: tr.t("InboxList.nothingOpenHint"),
+                    illustration: emptyReviewsIllustration(h),
+                    title: tr.t("InboxList.nothingOpen"),
+                  }),
+      );
   },
 });

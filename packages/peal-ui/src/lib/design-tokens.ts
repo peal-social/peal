@@ -601,7 +601,7 @@ export const agentPagePx = {
   bottom: 16,
   /** From the title and its description to the composer card. */
   headerGap: 24,
-  /** The chat list beside the chat: the sidebar's width. */
+  /** The chat list in the Agent context: the contextual sidebar's width. */
   listWidth: 244,
   /** The agent's text in a chat, a detail page's body line. */
   replyLineHeight: 25.5,
@@ -898,6 +898,8 @@ export const railPx = {
  */
 export const contextSidebarPx = {
   body: { paddingTop: 26, paddingX: 12 },
+  /** The inbox's views to its rows' scroller (`uiContextList`'s `toolbar` to its `body`). */
+  listGap: 8,
   header: { action: 28, height: 28, paddingEnd: 12, paddingStart: 20, top: 16 },
   width: 244,
 } as const;

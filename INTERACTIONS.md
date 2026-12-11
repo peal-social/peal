@@ -63,9 +63,10 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 ### Inbox (`/:ws/inbox`)
 
-- The views (Comments, Reviews, Messages) are links in the list's view bar: a plain click switches the view in place and replaces the address (`?view=`), keeping the open item; a click with a modifier opens the link.
-- The Filter and Display buttons open their popovers (see "Escape Layer Unwinding" for focus): the Filter popover's first field is the text filter, then the view's filter pills and, for comments, the channel pills; each pill is a toggle (`aria-pressed`). Choosing a filter keeps the popover open; Escape closes it and gives focus back to its button.
-- Each row is a link, its own tab stop, inside its list item: Tab goes from row to row, Enter opens the item in the detail and the address follows it. The list has no cursor of its own (no `j`/`k`). Keyboard focus on a row draws the cursor's ring; the open item's row has `aria-current="true"`. The keyboard's modality (after a shortcut such as `g i`) draws no ring on the rows: only the focused one shows it.
+- The list is the contextual sidebar's (`InboxList`; the drawer's at `880px` and narrower), the open item the panel's (`InboxPage`). Tab order: the rail, then the sidebar (the context's ⋯ menu, Filter, Display, the views, the rows), then the panel.
+- The views (Comments, Reviews, Messages) are links under the context's header: a plain click switches the view in place and replaces the address (`?view=`), keeping the open item; a click with a modifier opens the link. The address is the list's state: the list in the drawer and the one in the sidebar always show the same view and filters.
+- The Filter and Display buttons (in the context's header; in the drawer, at the end of its first row) open their popovers (see "Escape Layer Unwinding" for focus): the Filter popover's first field is the text filter, then the view's filter pills and, for comments, the channel pills; each pill is a toggle (`aria-pressed`). Choosing a filter keeps the popover open; Escape closes it and gives focus back to its button.
+- Each row is a link, its own tab stop, inside its list item: Tab goes from row to row, Enter opens the item in the panel and the address follows it. Focus stays on the row in the sidebar, so the next row is one Tab away; the panel comes after the list in the Tab order. In the drawer, following a row (Enter, or a plain click) closes the drawer and focus goes back to the header's menu button, as the settings drawer does. The list has no cursor of its own (no `j`/`k`). Keyboard focus on a row draws the cursor's ring; the open item's row has `aria-current="true"`. The keyboard's modality (after a shortcut such as `g i`) draws no ring on the rows: only the focused one shows it.
 - In the detail, each comment's (or review's) actions are buttons in a group named for it, always shown and in the tab order. Reply moves the reply box to that comment (its label says whom it answers) without moving focus.
 - `mod+Enter` in a reply box (`aria-keyshortcuts`) sends the reply (`uiCommentComposer`, an element `keydown` handler); Enter alone is a new line, and Enter that ends an IME composition only confirms the text. Nothing is sent while the text is empty, over the platform's limit or while a reply is on its way.
 
@@ -103,6 +104,9 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - Another page starts at the top: the page's pane is drawn anew for each page, rather than keeping the last one's scroll.
 
 ### Agent Page (`/:ws/agent`, `/:ws/agent/:chatId`)
+
+- The chat list is the contextual sidebar's (`AgentChatList`; the drawer's at `880px` and narrower), the chat the panel's. Tab order in the sidebar: the context's ⋯ menu, New chat, then each chat's row (a link) and its star, rename and delete buttons. Choosing a chat keeps focus on its row; in the drawer it closes the drawer and focus goes back to the header's menu button.
+- New chat (the header's compose button, the drawer's first row) opens the new chat and clears the composer unless a message is on its way; the ⌘J panel's draft stays. Delete asks first; deleting the open chat opens the new chat.
 
 - In the composer (`uiAgentComposer`, a textarea), Enter sends the message and Shift+Enter is a new line; Enter that ends an input method's composition only confirms the text. It is an element `keydown` handler, so it never reaches the document's listeners. Enter with nothing to send does nothing (no empty line).
 - Typing `/` at the start opens the skills menu above the composer; its rows are buttons, reached with Tab.
@@ -159,7 +163,7 @@ Focus when an overlay opens:
 ## 6. State Preservation & Hydration Safety
 
 - Components holding secrets (`Schema.Redacted`) isolate secret input state in leaf components so parent route models stay serializable and hydrate cleanly during SSR. `KeymapProvider` opts out of state restoration with `restore: false`.
-- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`, `InboxPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
+- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`, `InboxList`, `AgentChatList`, `AgentPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
 
 ## 7. Signed-out pages' focus
 

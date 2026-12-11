@@ -298,6 +298,58 @@ export const uiContextHeader = <Msg, R = never>(
     );
 
 /**
+ * A context's own list in the contextual sidebar (DESIGN.md, Contextual
+ * sidebar: Inbox and Agent), drawn by the page that holds its state:
+ * - `sidebar`: the header row `16px` from the top (`uiContextHeader`: the
+ *   title, its ⋯ menu, its actions), then, padded `26px 12px 0`, what stays
+ *   above the rows (`toolbar`, such as the inbox's views) and `8px` under it
+ *   the rows' scroller, so only the rows scroll
+ * - `drawer` (`880px` and narrower): no header row, the drawer has the
+ *   title; the actions end a `28px` row at the top, then the toolbar and
+ *   the rows
+ */
+export const uiContextList = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly surface: "sidebar" | "drawer";
+    readonly title: string;
+    readonly menu?: View.Input<Msg, R>;
+    readonly actions?: View.Input<Msg, R>;
+    readonly toolbar?: View.Input<Msg, R>;
+    readonly body: View.Input<Msg, R>;
+  },
+) => {
+  const isSidebar = options.surface === "sidebar";
+
+  return h.div
+    .attrs({ "data-slot": "context-list", "data-surface": options.surface })
+    .class(cx("flex min-h-0 flex-1 flex-col", isSidebar && "pt-4"))
+    .children(
+      isSidebar
+        ? uiContextHeader(h, {
+            title: options.title,
+            ...(options.menu !== undefined ? { menu: options.menu } : {}),
+            ...(options.actions !== undefined ? { actions: options.actions } : {}),
+          })
+        : options.actions !== undefined &&
+            h.div
+              .attr("data-slot", "context-actions")
+              .class("flex h-7 shrink-0 items-center justify-end gap-1")
+              .children(options.actions),
+      h.div
+        .class(cx("flex min-h-0 flex-1 flex-col gap-2", isSidebar && "px-3 pt-6.5"))
+        .children(
+          options.toolbar !== undefined &&
+            h.div.attr("data-slot", "context-toolbar").class("shrink-0").children(options.toolbar),
+          h.div
+            .attr("data-slot", "context-list-scroll")
+            .class("min-h-0 flex-1 overflow-y-auto")
+            .children(options.body),
+        ),
+    );
+};
+
+/**
  * The context's compose action in its header: a `28px` round icon button
  * with a `1px` ring (the outline control's shadow), its icon in
  * `--foreground`, named by `label` in a tooltip with its keys.

@@ -200,6 +200,80 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           yield* play.expect(railCurrent).toHaveAttribute("href", `/northwind-studio/${key}`);
         }
 
+        // Inbox context: the contextual sidebar holds Inbox's header (Filter,
+        // Display), its views, and its rows, with the active row marked.
+        const inbox = yield* HtmlPlay.fromCase(RailWorkbenchCases.inbox);
+        yield* inbox
+          .expect(Locator.inside(context, Locator.attr("data-slot", "context-title")))
+          .toHaveText(en.t("WorkspaceShell.pages.inbox"));
+        yield* inbox
+          .expect(
+            Locator.inside(context, HtmlLocator.role("button", { name: en.t("Lists.filters") })),
+          )
+          .toExist();
+        yield* inbox
+          .expect(
+            Locator.inside(context, HtmlLocator.role("button", { name: en.t("Lists.display") })),
+          )
+          .toExist();
+        yield* inbox
+          .expect(
+            Locator.inside(
+              context,
+              HtmlLocator.role("navigation", { name: en.t("InboxList.lists") }),
+            ),
+          )
+          .toExist();
+        yield* inbox
+          .expect(Locator.inside(context, Locator.attr("aria-current", "true")))
+          .toExist();
+
+        // Agent context: the contextual sidebar holds Agent's header (New chat)
+        // and its chat list, with the open chat marked as the page.
+        const agent = yield* HtmlPlay.fromCase(RailWorkbenchCases.agent);
+        yield* agent
+          .expect(Locator.inside(context, Locator.attr("data-slot", "context-title")))
+          .toHaveText(en.t("WorkspaceShell.pages.agent"));
+        yield* agent
+          .expect(
+            Locator.inside(context, HtmlLocator.role("button", { name: en.t("Agent.newChat") })),
+          )
+          .toExist();
+        yield* agent
+          .expect(
+            Locator.inside(context, HtmlLocator.role("link", { name: /^Launch week drafts/u })),
+          )
+          .toHaveAttribute("aria-current", "page");
+
+        // Drawer states (880px and narrower): named by the context, holding its list.
+        const inboxDrawer = yield* HtmlPlay.fromCase(RailWorkbenchCases.inboxDrawer);
+        const inboxDialog = HtmlLocator.role("dialog", {
+          name: en.t("WorkspaceShell.pages.inbox"),
+        });
+        yield* inboxDrawer.expect(inboxDialog).toExist();
+        yield* inboxDrawer
+          .expect(
+            Locator.inside(
+              inboxDialog,
+              HtmlLocator.role("button", { name: en.t("Lists.filters") }),
+            ),
+          )
+          .toExist();
+
+        const agentDrawer = yield* HtmlPlay.fromCase(RailWorkbenchCases.agentDrawer);
+        const agentDialog = HtmlLocator.role("dialog", {
+          name: en.t("WorkspaceShell.pages.agent"),
+        });
+        yield* agentDrawer.expect(agentDialog).toExist();
+        yield* agentDrawer
+          .expect(
+            Locator.inside(
+              agentDialog,
+              HtmlLocator.role("button", { name: en.t("Agent.newChat") }),
+            ),
+          )
+          .toExist();
+
         // Settings: the settings sidebar, and no rail item is the page.
         const settings = yield* HtmlPlay.fromCase(RailWorkbenchCases.settings);
         yield* settings

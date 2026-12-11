@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref, Stream } from "effect";
 import { Command, Component, Query, Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
@@ -21,11 +22,14 @@ import { createTranslator } from "#i18n/translator.ts";
 import { conversationSegmentOf, threadSegmentOf } from "#inbox/inbox-query.ts";
 import {
   InboxConversationDetail,
+  InboxList,
+  InboxListEvents,
   InboxPage,
   InboxReviewDetail,
   InboxThreadDetail,
 } from "#pages/inbox.ts";
 import { AppRoute } from "#routes.ts";
+import { InboxListPrefs, InboxListPrefsMsg, inboxListDefaults } from "#shell/context-lists.ts";
 
 const tr = createTranslator("en");
 const wsId = WorkspaceId.make("ws_00000000000000000000000000000001");
@@ -132,7 +136,7 @@ const sampleReview = (key: string, over: Partial<ReviewRow> = {}): ReviewRow => 
   ...over,
 });
 
-describe("InboxPage URL-synced filters and live unread counts", () => {
+describe("InboxList URL-synced filters and live unread counts", () => {
   it.effect(
     "preserves URL filters in row links, encodes base64url segments, syncs filter toggles via Router.replace, and drops unread count via unreadNow",
     () =>
@@ -141,13 +145,14 @@ describe("InboxPage URL-synced filters and live unread counts", () => {
         const conv = sampleConversation();
         const convSegment = conversationSegmentOf(conv.conversationId);
 
-        const scene = yield* HtmlScene.make(InboxPage, {
+        const scene = yield* HtmlScene.make(InboxList, {
           activeId: convSegment,
           activeKind: "message",
-          initialChannel: accMastodon,
-          initialStatus: "waiting",
-          initialView: "comments",
+          channel: accMastodon,
           locale: "en",
+          status: "waiting",
+          surface: "sidebar",
+          view: "comments",
           workspaceId: wsId,
         });
 
@@ -237,8 +242,15 @@ describe("InboxPage URL-synced filters and live unread counts", () => {
               }),
             ).pipe(Command.asNoop),
           )
-          .resolve(Router.Replace, "navigated")
-          .keepPending("threads");
+          .resolve(Router.Replace, "navigated");
+
+        // The address is the list's: once it has no status, the list asks
+        // for every thread and the pill is no longer pressed.
+        scene
+          .props((props) => ({ ...props, status: null }))
+          .keepPending("threads")
+          .expect(waitingToggle)
+          .toHaveAttribute("aria-pressed", "false");
       }),
   );
 
@@ -246,13 +258,14 @@ describe("InboxPage URL-synced filters and live unread counts", () => {
     "drops an unknown channel from the URL via knownThreadFilter and displays noMatch when filters exclude everything",
     () =>
       Effect.gen(function* () {
-        const scene = yield* HtmlScene.make(InboxPage, {
+        const scene = yield* HtmlScene.make(InboxList, {
           activeId: null,
           activeKind: "none",
-          initialChannel: "sa_deleted_channel",
-          initialStatus: "waiting",
-          initialView: null,
+          channel: "sa_deleted_channel",
           locale: "en",
+          status: "waiting",
+          surface: "sidebar",
+          view: null,
           workspaceId: wsId,
         });
 
@@ -274,6 +287,144 @@ describe("InboxPage URL-synced filters and live unread counts", () => {
           .expect(HtmlLocator.role("button", { name: tr.t("InboxList.allChannels") }))
           .toHaveAttribute("aria-pressed", "true");
       }),
+  );
+});
+
+const sampleThread = (key: string, unanswered: number, lastCommentAt: string) => ({
+  adId: null,
+  comments: unanswered + 1,
+  isAd: false,
+  lastCommentAt: at(lastCommentAt),
+  openComments: unanswered,
+  platform: "mastodon",
+  platformPostId: `m-${key}`,
+  postId: PostId.make(`pst_${key}`),
+  publishedAt: at("2026-12-01T12:00:00Z"),
+  socialAccountId: accMastodon,
+  status: "reading",
+  threadId: ThreadId.make(`pst_${key}/${accMastodon}`),
+  unanswered,
+});
+
+describe("InboxList in the contextual sidebar and the drawer", () => {
+  it.effect(
+    "a row followed in the drawer closes it; Display's order goes to InboxListPrefs, and the shared order orders the rows",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(InboxList, {
+          activeId: null,
+          activeKind: "none",
+          channel: null,
+          locale: "en",
+          status: null,
+          surface: "drawer",
+          view: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("threads", [
+            {
+              cursor: null,
+              entries: [
+                sampleThread("newest", 1, "2026-12-02T12:00:00Z"),
+                sampleThread("older", 3, "2026-12-01T12:00:00Z"),
+              ],
+            },
+          ] as never)
+          .loaded("reviews", [{ cursor: null, entries: [] }] as never)
+          .loaded("conversations", [{ cursor: null, entries: [] }] as never)
+          .loaded("unreadCount", { bySocialAccount: [], total: 0 } as never);
+
+        const counts = () =>
+          scene.all(Locator.attr("data-slot", "data-row-count")).map(Locator.textOf).join(",");
+
+        // Newest first by default.
+        assert.strictEqual(counts(), "1,3");
+
+        // In the drawer, a followed row (clicked on its inner text, not only
+        // on the anchor box) tells the frame to close it.
+        scene
+          .click(
+            Locator.inside(
+              HtmlLocator.role("link", {
+                name: new RegExp(tr.t("Inbox.row.counts", { comments: 2, unanswered: 1 }), "u"),
+              }),
+              Locator.attr("data-slot", "data-row-subtitle"),
+            ),
+          )
+          .emitted(InboxListEvents.Followed());
+
+        // Display's ordering is not in the address: it goes to the owner the
+        // sidebar's list and the drawer's share.
+        scene.childEmit(IconPopover, "inbox-display-popover", IconPopoverEvents.RequestedOpen());
+        scene
+          .childEmit(
+            ToggleGroup,
+            "inbox-display-order",
+            ToggleGroupEvents.Toggled({ value: ["unanswered"] }),
+          )
+          .sent(InboxListPrefs, InboxListPrefsMsg.ChangedOrder({ order: "unanswered" }));
+
+        // Once the owner shares it, the list orders the waiting first.
+        scene.shared(InboxListPrefs, { ...inboxListDefaults, order: "unanswered" });
+        assert.strictEqual(counts(), "3,1");
+      }),
+  );
+
+  it.effect("the sidebar's list has the context's header row, its rows close nothing", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(InboxList, {
+        activeId: null,
+        activeKind: "none",
+        channel: null,
+        locale: "en",
+        status: null,
+        surface: "sidebar",
+        view: null,
+        workspaceId: wsId,
+      });
+
+      scene
+        .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+        .loaded("threads", [
+          { cursor: null, entries: [sampleThread("one", 1, "2026-12-02T12:00:00Z")] },
+        ] as never)
+        .loaded("reviews", [{ cursor: null, entries: [] }] as never)
+        .loaded("conversations", [{ cursor: null, entries: [] }] as never)
+        .loaded("unreadCount", { bySocialAccount: [], total: 0 } as never);
+
+      // The header holds the context's title.
+      scene
+        .expect(Locator.attr("data-slot", "context-title"))
+        .toHaveText(tr.t("WorkspaceShell.pages.inbox"));
+      // Its rows are plain links: nothing hears their click in the sidebar.
+      scene
+        .expect(HtmlLocator.role("link", { name: /^Comments under the post on Peal Mastodon/u }))
+        .toExist();
+    }),
+  );
+});
+
+describe("InboxPage in the panel", () => {
+  it.effect("shows the inbox's empty state with nothing open, and no list of its own", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(InboxPage, {
+        activeId: null,
+        activeKind: "none",
+        channel: null,
+        locale: "en",
+        status: null,
+        view: null,
+        workspaceId: wsId,
+      });
+
+      scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
+      scene.expect(Locator.text(tr.t("InboxList.nothingOpen"))).toExist();
+      scene.expect(Locator.attr("data-slot", "data-row")).toBeAbsent();
+      scene.expect(Locator.attr("data-slot", "view-tabs")).toBeAbsent();
+    }),
   );
 });
 

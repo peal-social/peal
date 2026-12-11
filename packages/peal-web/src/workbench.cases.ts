@@ -21,6 +21,7 @@ import {
   Keyboard,
   LayoutList,
   LifeBuoy,
+  ListFilter,
   Link2,
   LoaderCircle,
   MessageSquare,
@@ -87,6 +88,7 @@ import {
   withTooltips,
 } from "peal-ui/effect/overlays";
 import type { CommandItem } from "peal-ui/effect/overlays";
+import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   uiAlert,
   uiAvatar,
@@ -183,6 +185,7 @@ import {
   uiBottomBar,
   uiContextCompose,
   uiContextHeader,
+  uiContextList,
   uiRail,
   uiRailAccount,
   uiRailItem,
@@ -3503,7 +3506,9 @@ const RailWorkbenchMsg = UiSchema.TaggedEnum({
 const RailStateSchema = Schema.Literals([
   "home",
   "inbox",
+  "inboxFrench",
   "agent",
+  "agentFrench",
   "settings",
   "api",
   "staff",
@@ -3517,11 +3522,13 @@ type RailState = typeof RailStateSchema.Type;
 
 const railPaths: Readonly<Record<RailState, string>> = {
   agent: "/agent",
+  agentFrench: "/agent",
   api: "/settings/api-keys",
   collapsed: "/posts",
   french: "/posts",
   home: "",
   inbox: "/inbox",
+  inboxFrench: "/inbox",
   pending: "",
   settings: "/settings/tags",
   staff: "/posts",
@@ -3529,14 +3536,182 @@ const railPaths: Readonly<Record<RailState, string>> = {
 };
 
 /**
+ * The inbox's and the agent's lists as their contexts draw them
+ * (`uiContextList`, DESIGN.md, Contextual sidebar), for the workbench: the
+ * inbox's Filter and Display buttons, its views and a few rows, the first
+ * one open; the agent's New chat and today's chats, the first one open.
+ * The pages draw them from their queries (`InboxList`, `AgentChatList`).
+ */
+const railContextList = (
+  h: Html.H<typeof RailWorkbenchMsg.Type>,
+  options: {
+    readonly context: "agent" | "inbox";
+    readonly surface: "drawer" | "sidebar";
+    readonly menu: View.Input<typeof RailWorkbenchMsg.Type>;
+    readonly locale: "en" | "fr";
+    readonly workspaceId: string;
+  },
+) => {
+  const tr = createTranslator(options.locale);
+  const ws = options.workspaceId;
+
+  if (options.context === "agent") {
+    const chats = [
+      { id: "c-launch", title: "Launch week drafts for LinkedIn and Bluesky" },
+      { id: "c-replies", title: "Answer the waiting comments" },
+      { id: "c-report", title: "Weekly report" },
+    ];
+
+    return uiContextList(h, {
+      ...(options.surface === "sidebar"
+        ? {
+            actions: uiContextCompose(h, {
+              icon: SquarePen,
+              key: "wb-agent-new-chat",
+              label: tr.t("Agent.newChat"),
+              onPress: RailWorkbenchMsg.Ignored(),
+            }),
+          }
+        : {}),
+      body: h.nav
+        .attr("aria-label", tr.t("Agent.recent"))
+        .class("flex flex-col gap-2")
+        .children(
+          options.surface === "drawer" &&
+            uiSidebarItem(h, {
+              icon: Plus,
+              label: tr.t("Agent.newChat"),
+              onPress: RailWorkbenchMsg.Ignored(),
+            }),
+          h.div.class("flex flex-col gap-px").children(
+            h.div
+              .attr("id", `wb-agent-today-${options.surface}`)
+              .class("flex h-7 items-center px-1 text-ui-xs font-medium text-ink-muted")
+              .children(tr.t("Agent.groups.today")),
+            h.div
+              .attrs({ "aria-labelledby": `wb-agent-today-${options.surface}`, role: "list" })
+              .class("flex flex-col gap-px")
+              .children(
+                ...chats.map((chat, index) =>
+                  h.div
+                    .key(chat.id)
+                    .attr("role", "listitem")
+                    .children(
+                      uiSidebarItem(h, {
+                        active: index === 0,
+                        badge: "2h",
+                        href: `#${chat.id}`,
+                        label: chat.title,
+                      }),
+                    ),
+                ),
+              ),
+          ),
+        ),
+      menu: options.menu,
+      surface: options.surface,
+      title: tr.t("WorkspaceShell.pages.agent"),
+    });
+  }
+
+  const rows = [
+    inboxThreadRow(h, {
+      channelLabel: "@northwind@mastodon.social on Mastodon",
+      comments: 3,
+      current: true,
+      href: `/${ws}/inbox/t-current`,
+      lastCommentAt: wbInboxAt,
+      locale: options.locale,
+      platform: "mastodon",
+      rowKey: "wb-context-current",
+      unanswered: 2,
+    }),
+    inboxThreadRow(h, {
+      channelLabel: "northwind.bsky.social on Bluesky",
+      comments: 4,
+      current: false,
+      href: `/${ws}/inbox/t-bluesky`,
+      lastCommentAt: wbInboxAt,
+      locale: options.locale,
+      platform: "bluesky",
+      rowKey: "wb-context-bluesky",
+      unanswered: 1,
+    }),
+    inboxThreadRow(h, {
+      channelLabel: "Northwind Studio — the long-form newsletter of the design team",
+      comments: 6,
+      current: false,
+      href: `/${ws}/inbox/t-long`,
+      lastCommentAt: wbInboxAt,
+      locale: options.locale,
+      platform: "linkedin",
+      rowKey: "wb-context-long",
+      unanswered: 0,
+    }),
+  ];
+
+  return uiContextList(h, {
+    actions: [
+      IconPopover(h, {
+        key: "wb-inbox-filter",
+        onEmit: () => RailWorkbenchMsg.Ignored(),
+        props: { label: tr.t("Lists.filters"), open: false },
+        slots: { content: false, icon: icon(h, ListFilter, "size-3.5") },
+      }),
+      IconPopover(h, {
+        key: "wb-inbox-display",
+        onEmit: () => RailWorkbenchMsg.Ignored(),
+        props: { label: tr.t("Lists.display"), open: false },
+        slots: { content: false, icon: icon(h, SlidersHorizontal, "size-3.5") },
+      }),
+    ],
+    body: uiDataList(h, {
+      ariaLabel: tr.t("InboxList.comments"),
+      semantics: "list",
+      children: rows.map((row, index) =>
+        h.div
+          .key(`wb-context-row-${String(index)}`)
+          .attr("role", "listitem")
+          .children(row),
+      ),
+    }),
+    menu: options.menu,
+    surface: options.surface,
+    title: tr.t("WorkspaceShell.pages.inbox"),
+    toolbar: uiViewTabs(h, {
+      ariaLabel: tr.t("InboxList.lists"),
+      className: "min-w-0 flex-wrap",
+      tabs: [
+        {
+          count: 2,
+          current: true,
+          href: "#comments",
+          key: "comments",
+          label: tr.t("InboxList.comments"),
+        },
+        { current: false, href: "#reviews", key: "reviews", label: tr.t("InboxList.reviews") },
+        {
+          count: 1,
+          current: false,
+          href: "#messages",
+          key: "messages",
+          label: tr.t("InboxList.messages"),
+        },
+      ],
+    }),
+  });
+};
+
+/**
  * The workspace frame with its rail and contextual sidebar (`workspaceFrame`),
- * for an owner of a synthetic workspace: on Home, the inbox, the agent (whose
- * contexts show Home's for now), a settings page (the settings sidebar),
- * PealAPI, as staff (the staff console in the account menu), as a viewer (no
- * New post, no agent), in French, and with the contextual sidebar hidden.
- * `open` opens the account menu, the workspace switcher or, below `640px`,
- * the More sheet. View it at `1440px`, `880px` (the drawer) and `390px` (the
- * bottom tab bar).
+ * for an owner of a synthetic workspace: on Home, the inbox and the agent
+ * (their own lists in the contextual sidebar, also in French), a settings
+ * page (the settings sidebar), PealAPI, as staff (the staff console in the
+ * account menu), as a viewer (no New post, no agent), in French, and with
+ * the contextual sidebar hidden. `open` opens the account menu, the
+ * workspace switcher, the drawer (the context's list as `880px` and
+ * narrower show it) or, below `640px`, the More sheet. View it at `1440px`,
+ * `880px` (the drawer) and `390px` (the bottom tab bar).
  */
 export const RailWorkbench = Html.component({
   message: RailWorkbenchMsg,
@@ -3552,13 +3727,13 @@ export const RailWorkbench = Html.component({
   name: "RailWorkbench",
   props: Schema.Struct({
     state: Schema.optionalKey(RailStateSchema),
-    open: Schema.optionalKey(Schema.Literals(["account", "more", "switcher"])),
+    open: Schema.optionalKey(Schema.Literals(["account", "drawer", "more", "switcher"])),
   }),
 }).make({
   init: ($) => ({
     accountOpen: $.props.open === "account",
     collapsed: $.props.state === "collapsed",
-    mobileOpen: false,
+    mobileOpen: $.props.open === "drawer",
     moreOpen: $.props.open === "more",
     railTooltip: null,
     switcherOpen: $.props.open === "switcher",
@@ -3580,7 +3755,14 @@ export const RailWorkbench = Html.component({
   },
   view: (h, model) => {
     const state = h.props.state ?? "home";
-    const locale = state === "french" ? "fr" : "en";
+    const locale =
+      state === "french" || state === "inboxFrench" || state === "agentFrench" ? "fr" : "en";
+    const listContext =
+      state === "inbox" || state === "inboxFrench"
+        ? ("inbox" as const)
+        : state === "agent" || state === "agentFrench"
+          ? ("agent" as const)
+          : null;
     const tr = createTranslator(locale);
     const workspaceId = "northwind-studio";
     const permissions =
@@ -3592,6 +3774,14 @@ export const RailWorkbench = Html.component({
       h,
       {
         accountMenuOpen: model.accountOpen,
+        ...(listContext !== null
+          ? {
+              contextList: (
+                surface: "drawer" | "sidebar",
+                menu: View.Input<typeof RailWorkbenchMsg.Type>,
+              ) => railContextList(h, { context: listContext, locale, menu, surface, workspaceId }),
+            }
+          : {}),
         locale,
         mobileMenuOpen: model.mobileOpen,
         moreOpen: model.moreOpen,
@@ -3654,11 +3844,15 @@ export const RailWorkbench = Html.component({
 export const RailWorkbenchCases = Case.make(RailWorkbench, {
   accountOpen: { props: { open: "account" as const } },
   agent: { props: { state: "agent" as const } },
+  agentDrawer: { props: { open: "drawer" as const, state: "agent" as const } },
+  agentFrench: { props: { state: "agentFrench" as const } },
   api: { props: { state: "api" as const } },
   collapsed: { props: { state: "collapsed" as const } },
   default: { props: {} },
   french: { props: { state: "french" as const } },
   inbox: { props: { state: "inbox" as const } },
+  inboxDrawer: { props: { open: "drawer" as const, state: "inbox" as const } },
+  inboxFrench: { props: { state: "inboxFrench" as const } },
   moreOpen: { props: { open: "more" as const } },
   pending: { props: { state: "pending" as const } },
   settings: { props: { state: "settings" as const } },

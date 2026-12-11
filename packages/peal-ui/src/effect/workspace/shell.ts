@@ -65,9 +65,9 @@ export const uiWorkspaceShell = <Msg, R = never>(
     /** The bottom tab bar (`uiBottomBar`), below `640px`. */
     readonly bottomBar?: View.Input<Msg, R>;
     /** The contextual sidebar wider than `880px`. */
-    readonly sidebar: View.Input<Msg>;
+    readonly sidebar: View.Input<Msg, R>;
     /** The drawer's content at `880px` and narrower, the sidebar when left out. */
-    readonly mobileSidebar?: View.Input<Msg>;
+    readonly mobileSidebar?: View.Input<Msg, R>;
     readonly actions?: View.Input<Msg, R>;
     readonly main: View.Input<Msg, R>;
     readonly bottomTray?: View.Input<Msg, R>;
