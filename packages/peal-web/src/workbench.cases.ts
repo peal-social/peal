@@ -22,6 +22,7 @@ import {
   Link2,
   LoaderCircle,
   MessageSquare,
+  Music,
   PenSquare,
   Plus,
   RefreshCw,
@@ -173,6 +174,7 @@ import {
   widgetMetric,
 } from "#analytics/widget-view.ts";
 import type { Figures } from "#analytics/widgets.ts";
+import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import type { Channel } from "#channels/accounts.ts";
 import { channelListView, channelRowView } from "#channels/channel-row.ts";
@@ -182,6 +184,8 @@ import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
 import { AppRoute } from "#routes.ts";
+import { studioEditorView } from "#studio/editor-view.ts";
+import type { StudioEditorClip, StudioLibraryFile } from "#studio/editor-view.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -4664,6 +4668,274 @@ export const ConnectWorkbenchCases = Case.make(ConnectWorkbench, {
   search: { layer: ConnectWorkbenchLayer, props: { state: "search" as const } },
   secret: { layer: ConnectWorkbenchLayer, props: { state: "secret" as const } },
   unknown: { layer: ConnectWorkbenchLayer, props: { state: "unknown" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 11. Studio editor (DESIGN.md, Studio editor)
+// ---------------------------------------------------------------------------
+
+const StudioWbMsg = UiSchema.TaggedEnum({
+  Acted: {},
+  ChangedAspect: { aspect: Schema.Literals(["16:9", "9:16", "1:1"]) },
+  ChangedKind: { kind: Schema.Literals(["aiImage", "aiVoice", "aiFilm"]) },
+  ChangedPrompt: { value: Schema.String },
+  ChangedText: { value: Schema.String },
+  SetFormatOpen: { open: Schema.Boolean },
+  SetGenerateOpen: { open: Schema.Boolean },
+  SetLibraryOpen: { open: Schema.Boolean },
+  SetPictureOpen: { clipId: Schema.NullOr(Schema.String) },
+  SetTextOpen: { open: Schema.Boolean },
+  ToggledFile: { mediaId: Schema.String },
+});
+
+const StudioStateSchema = Schema.Literals([
+  "empty",
+  "tracks",
+  "generating",
+  "exportFailed",
+  "french",
+  "libraryEmpty",
+  "libraryFiles",
+  "libraryLoading",
+]);
+
+type StudioState = typeof StudioStateSchema.Type;
+
+// Synthetic files and clips, by their kind and a made-up id.
+const wbStudioFiles: readonly StudioLibraryFile[] = [
+  { durationMs: null, id: "med_wb_harbour", kind: "image", label: "Image · med_wb_harbour" },
+  { durationMs: 6000, id: "med_wb_boats", kind: "video", label: "Video · med_wb_boats (6s)" },
+  {
+    durationMs: 12_000,
+    id: "med_wb_gulls",
+    kind: "audio",
+    label: "Audio file · med_wb_gulls (12s)",
+  },
+  { durationMs: null, id: "med_wb_menu", kind: "document", label: "PDF document · med_wb_menu" },
+  { durationMs: null, id: "med_wb_beach", kind: "image", label: "Image · med_wb_beach" },
+];
+
+const wbStudioClip = (
+  overrides: Partial<StudioEditorClip> & { readonly id: string },
+): StudioEditorClip => ({
+  captionSource: null,
+  kind: "media",
+  label: "",
+  lengthSeconds: 4,
+  mediaId: null,
+  mediaKind: null,
+  prompt: null,
+  ...overrides,
+});
+
+const wbStudioClips: readonly StudioEditorClip[] = [
+  wbStudioClip({
+    id: "clip_1",
+    label: "Image · med_wb_harbour",
+    mediaId: "med_wb_harbour",
+    mediaKind: "image",
+  }),
+  wbStudioClip({ id: "clip_2", kind: "title", label: "Spring menu at the harbour" }),
+  wbStudioClip({ id: "clip_3", kind: "rectangle", label: "Rectangle" }),
+  wbStudioClip({
+    id: "clip_4",
+    label: "Video · med_wb_boats (6s)",
+    lengthSeconds: 6,
+    mediaId: "med_wb_boats",
+    mediaKind: "video",
+  }),
+  wbStudioClip({
+    captionSource: "alias://clip_4",
+    id: "clip_5",
+    kind: "caption",
+    label: "Captions",
+    lengthSeconds: 6,
+  }),
+];
+
+/**
+ * The Studio editor in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `studioEditorView`
+ * with synthetic files and clips: an empty editor, one with clips, one
+ * generating (the Generate popover open, an AI clip waiting for its picture,
+ * an export starting), a failed export, French, and the library empty, with
+ * files picked, and loading. A file's picture is a brand-tinted block.
+ */
+export const StudioEditorWorkbench = Html.component({
+  message: StudioWbMsg,
+  model: Schema.Struct({
+    aiKind: Schema.Literals(["aiImage", "aiVoice", "aiFilm"]),
+    aiPrompt: Schema.String,
+    aspect: Schema.Literals(["16:9", "9:16", "1:1"]),
+    formatOpen: Schema.Boolean,
+    generateOpen: Schema.Boolean,
+    libraryOpen: Schema.Boolean,
+    pictureOpenClipId: Schema.NullOr(Schema.String),
+    selected: Schema.Array(Schema.String),
+    textOpen: Schema.Boolean,
+    titleText: Schema.String,
+  }),
+  name: "StudioEditorWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(StudioStateSchema) }),
+}).make({
+  init: ($) => {
+    const state = $.props.state ?? "empty";
+
+    return {
+      aiKind: "aiImage" as const,
+      aiPrompt: state === "generating" ? "A calm sea at sunrise, soft light" : "",
+      aspect: "16:9" as const,
+      formatOpen: false,
+      generateOpen: state === "generating",
+      libraryOpen: false,
+      pictureOpenClipId: null,
+      selected: state === "libraryFiles" ? ["med_wb_harbour", "med_wb_boats"] : [],
+      textOpen: false,
+      titleText: "",
+    };
+  },
+  update: {
+    Acted: ($) => $.model,
+    ChangedAspect: ($, { aspect }) => $.evolve({ aspect, formatOpen: false }),
+    ChangedKind: ($, { kind }) => $.evolve({ aiKind: kind }),
+    ChangedPrompt: ($, { value }) => $.evolve({ aiPrompt: value }),
+    ChangedText: ($, { value }) => $.evolve({ titleText: value }),
+    SetFormatOpen: ($, { open }) => $.evolve({ formatOpen: open }),
+    SetGenerateOpen: ($, { open }) => $.evolve({ generateOpen: open, textOpen: false }),
+    SetLibraryOpen: ($, { open }) => $.evolve({ libraryOpen: open }),
+    SetPictureOpen: ($, { clipId }) => $.evolve({ pictureOpenClipId: clipId }),
+    SetTextOpen: ($, { open }) => $.evolve({ generateOpen: false, textOpen: open }),
+    ToggledFile: ($, { mediaId }) =>
+      $.evolve({
+        selected: $.model.selected.includes(mediaId)
+          ? $.model.selected.filter((id) => id !== mediaId)
+          : [...$.model.selected, mediaId],
+      }),
+  },
+  view: (h, model) => {
+    const state: StudioState = h.props.state ?? "empty";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const withClips = state === "tracks" || state === "generating" || state === "exportFailed";
+    const clips: readonly StudioEditorClip[] =
+      state === "generating"
+        ? [
+            ...wbStudioClips,
+            wbStudioClip({
+              id: "clip_6",
+              kind: "aiImage",
+              label: "A lighthouse at dusk",
+              mediaKind: "image",
+              prompt: "A lighthouse at dusk",
+            }),
+          ]
+        : withClips
+          ? wbStudioClips
+          : [];
+    const acted = StudioWbMsg.Acted();
+
+    return h.div
+      .attr("data-slot", "workbench-studio-editor")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex h-200 w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) shrink-0 items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.editor")),
+              ),
+            studioEditorView(h, {
+              aiKind: model.aiKind,
+              aiPrompt: model.aiPrompt,
+              alerts: [
+                state === "exportFailed" &&
+                  commandFailureAlert(
+                    h,
+                    { _tag: "Unknown", commandId: "cmd_wb_export" },
+                    { locale, onRetry: () => acted, tr },
+                  ),
+                state === "generating" &&
+                  uiAlert(h, { description: tr.t("Studio.generateFirst"), variant: "warning" }),
+              ].filter((alert) => alert !== false),
+              aspect: model.aspect,
+              canRender: withClips && state !== "generating",
+              clips,
+              formatOpen: model.formatOpen,
+              generateOpen: model.generateOpen,
+              library:
+                state === "libraryLoading"
+                  ? { _tag: "Loading" }
+                  : {
+                      _tag: "Ready",
+                      files: state === "libraryEmpty" ? [] : wbStudioFiles,
+                      loadingMore: false,
+                      more: state === "libraryFiles",
+                    },
+              libraryAlert: null,
+              libraryOpen: model.libraryOpen,
+              locale,
+              media: (_slot, _mediaId, kind) =>
+                kind === "audio"
+                  ? icon(h, Music, "size-4")
+                  : h.div.attr("aria-hidden", "true").class("size-full bg-brand-tint"),
+              on: {
+                addAiClip: () => acted,
+                addCaptions: acted,
+                addFigure: () => acted,
+                addMedia: () => acted,
+                addSelected: () => acted,
+                addTitle: () => StudioWbMsg.SetTextOpen({ open: false }),
+                assignedPicture: () => StudioWbMsg.SetPictureOpen({ clipId: null }),
+                changedAiKind: (kind) => StudioWbMsg.ChangedKind({ kind }),
+                changedAiPrompt: (value) => StudioWbMsg.ChangedPrompt({ value }),
+                changedAspect: (aspect) => StudioWbMsg.ChangedAspect({ aspect }),
+                changedTitleText: (value) => StudioWbMsg.ChangedText({ value }),
+                clearDraft: acted,
+                closedFormat: () => StudioWbMsg.SetFormatOpen({ open: false }),
+                closedGenerate: () => StudioWbMsg.SetGenerateOpen({ open: false }),
+                closedLibrary: () => StudioWbMsg.SetLibraryOpen({ open: false }),
+                closedPicture: () => StudioWbMsg.SetPictureOpen({ clipId: null }),
+                closedText: () => StudioWbMsg.SetTextOpen({ open: false }),
+                focusLibrary: acted,
+                loadMore: acted,
+                openedFormat: () => StudioWbMsg.SetFormatOpen({ open: true }),
+                openedGenerate: () => StudioWbMsg.SetGenerateOpen({ open: true }),
+                openedLibrary: StudioWbMsg.SetLibraryOpen({ open: true }),
+                openedPicture: (clipId) => StudioWbMsg.SetPictureOpen({ clipId }),
+                openedText: () => StudioWbMsg.SetTextOpen({ open: true }),
+                removeClip: () => acted,
+                render: acted,
+                toggledMedia: (mediaId) => StudioWbMsg.ToggledFile({ mediaId }),
+              },
+              pictureOpenClipId: model.pictureOpenClipId,
+              rendering: state === "generating",
+              selectedMediaIds: model.selected,
+              textOpen: model.textOpen,
+              titleText: model.titleText,
+              workspaceId: "ws_00000000000000000000000000000001",
+            }),
+          ),
+      );
+  },
+});
+
+export const StudioEditorWorkbenchCases = Case.make(StudioEditorWorkbench, {
+  default: { props: {} },
+  empty: { props: { state: "empty" as const } },
+  exportFailed: { props: { state: "exportFailed" as const } },
+  french: { props: { state: "french" as const } },
+  generating: { props: { state: "generating" as const } },
+  libraryEmpty: { props: { state: "libraryEmpty" as const } },
+  libraryFiles: { props: { state: "libraryFiles" as const } },
+  libraryLoading: { props: { state: "libraryLoading" as const } },
+  tracks: { props: { state: "tracks" as const } },
 });
 
 export { FIXED_MONTH };

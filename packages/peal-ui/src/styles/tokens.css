@@ -139,6 +139,9 @@
   --catalog-column-width: 640px;
   --catalog-top: 64px;
   --catalog-item-top: 76px;
+  /* The Studio editor's stage (DESIGN.md, Studio editor): at most this tall
+     in any format. */
+  --studio-stage-max-height: 360px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

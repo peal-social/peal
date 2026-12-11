@@ -38,6 +38,12 @@
 @custom-variant catalog-two (@container catalog-page (width > 400px));
 @custom-variant catalog-three (@container catalog-page (width > 640px));
 
+/* The Studio editor (DESIGN.md, Studio editor; studioEditorPx.wideAbove):
+   the page is a size container named studio-editor; wider than 800px the
+   library pane sits beside the canvas, narrower it opens as a sheet from the
+   view bar's Library pill. */
+@custom-variant studio-wide (@container studio-editor (width > 800px));
+
 /* An entity list and its column header (DESIGN.md, Data lists;
    dataListPx.entityRow.narrowPanel): they sit in a size container named
    data-columns; wider than 640px the column header and the date column
@@ -1185,4 +1191,50 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
    Unlayered, so it wins over the viewport's bottom utilities. */
 html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
   bottom: var(--toast-raised-bottom);
+}
+
+/* The Studio editor's stage (DESIGN.md, Studio editor): as wide as its column
+   lets it be in the format's aspect, and at most --studio-stage-max-height
+   tall, so at most 640px wide in 16:9, 360px in 1:1 and 202.5px in 9:16. */
+[data-slot="studio-stage"] {
+  --studio-stage-ratio: calc(16 / 9);
+
+  aspect-ratio: var(--studio-stage-ratio);
+  width: min(100%, calc(var(--studio-stage-max-height) * var(--studio-stage-ratio)));
+}
+
+[data-slot="studio-stage"][data-format="9:16"] {
+  --studio-stage-ratio: calc(9 / 16);
+}
+
+[data-slot="studio-stage"][data-format="1:1"] {
+  --studio-stage-ratio: 1;
+}
+
+/* The library pane once "Add from library" focuses it (DESIGN.md, Studio
+   editor): the keyboard's focus outline shows as for any focus; after a
+   press of the pointer, which shows no focus outline, the same 1px
+   --brand-focus outline flashes and fades out over 1s, so the pane the button
+   went to is seen. Under reduced motion it stays while the pane has focus. */
+@keyframes studio-library-attention {
+  from {
+    outline-color: var(--brand-focus);
+  }
+
+  to {
+    outline-color: transparent;
+  }
+}
+
+[data-slot="studio-library"]:focus:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  animation: studio-library-attention 1s var(--ease-out-quad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="studio-library"]:focus:not(:focus-visible) {
+    animation: none;
+    outline-color: var(--brand-focus);
+  }
 }

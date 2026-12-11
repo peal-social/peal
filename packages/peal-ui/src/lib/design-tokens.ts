@@ -509,6 +509,31 @@ export const catalogPagePx = {
 } as const;
 
 /**
+ * The Studio editor, `/:ws/editor` (DESIGN.md, Studio editor): the view bar,
+ * then a `toolRow`-tall tool row padded `toolRowPaddingX` at the sides, its
+ * pills `toolGap` apart; under it the canvas column and, once the page (a
+ * size container) is wider than `wideAbove`, the library pane beside it,
+ * as wide as a detail page's properties column. The stage sits
+ * `stagePadding` inside the canvas column, its corners `stageRadius`, at
+ * most `stageMaxHeight` tall whatever the format; its clips follow as
+ * `44px` list rows. The library's files are a grid of `libraryColumns`
+ * square thumbnails `libraryGap` apart with `thumbnailRadius` corners.
+ */
+export const studioEditorPx = {
+  libraryColumns: 2,
+  libraryGap: 8,
+  libraryWidth: 363,
+  stageMaxHeight: 360,
+  stagePadding: 24,
+  stageRadius: 16,
+  thumbnailRadius: 8,
+  toolGap: 8,
+  toolRow: 43,
+  toolRowPaddingX: 16,
+  wideAbove: 800,
+} as const;
+
+/**
  * An analytics widget (DESIGN.md, Analytics widgets): a card with the settings
  * card's surface, `cardRadius` corners and `cardPadding`, its header and body
  * `sectionGap` apart, on a grid `gridGap` apart. From a `wideFrom` card (a size
@@ -1032,6 +1057,7 @@ export const designTokens = {
   shortcutSheetPx,
   sidebarPx,
   stateDots,
+  studioEditorPx,
   tagPillPx,
   textUtilitiesScale,
   toastPx,
