@@ -320,9 +320,9 @@ export const renderPostsCalendar = <Msg>(
       key: post.postId,
       props: {
         channels: postDisplayTitle(post),
+        firstLine: post.firstLine,
         href: localizePath(`/${ws}/posts/${post.postId}`, locale),
         outside,
-        postId: post.postId,
         tone: postStatusTone(post.status, post.result),
         when: whenOf(post),
         ...(view === "week" && isPlaced(post) && post.scheduledAt !== null

@@ -53,6 +53,7 @@ const afterFirst = cursorOf(
     socialAccountIds: [],
     tagIds: [],
     queueId: null,
+    firstLine: null,
   },
   "createdAsc",
 );

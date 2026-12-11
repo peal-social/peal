@@ -1,5 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -42,6 +42,7 @@ import {
   ScopeTaken,
 } from "../src/FollowUps/StartFollowUpRule.command.ts";
 import { CreatePost } from "../src/Post/CreatePost.command.ts";
+import { List } from "../src/Post/List.query.ts";
 import { QueueCreated } from "../src/Queue/CreateQueue.command.ts";
 import { Queue } from "../src/Queue/Queue.aggregate.ts";
 import { QueueId } from "../src/Queue/Slot.id.ts";
@@ -151,11 +152,20 @@ describe("a deleted workspace's posts", () => {
           }),
         ),
         Story.given(Settings.ref(ws), ApprovalsChosen.make({ approvals: "always" })),
+        // The list keeps the post's first line until the erasure.
+        Story.query(List, {}, (page) =>
+          assert.deepStrictEqual(
+            page.entries.map((row) => row.firstLine),
+            ["Hello from a synthetic workspace"],
+          ),
+        ),
         Story.when(EraseWorkspace.make({ workspaceId: ws })),
         Story.then(erasure, WorkspaceErasing.make()),
         Story.then(erasure, WorkspaceErased.make()),
         Story.saga(WorkspaceErasure, ws, { _tag: "Completed", result: undefined }),
         Story.state(post, { _tag: "Absent" }),
+        // Its row is gone from the index, its first line with it.
+        Story.query(List, {}, []),
         Story.state(Thread.ref(threadId), { _tag: "Absent" }),
         Story.state(PostTags.ref(postId), { workspaceId: null, tagIds: [] }),
         Story.state(Link.ref(linkId), { _tag: "Absent" }),

@@ -1,8 +1,13 @@
 import { assert, describe, layer } from "@effect/vitest";
+import { eq } from "drizzle-orm";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Scope from "effect/Scope";
+import { firstLineOf } from "peal-domain-publishing/Post/FirstLine";
 import {
   MemoryPostIndex,
   parseCursor,
@@ -16,7 +21,13 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ClaimLedger, MemoryClaimLedger } from "../../src/Publishing/ClaimLedger.ts";
-import { DrizzleClaimLedger, DrizzlePostIndex } from "../../src/Publishing/DrizzleStores.ts";
+import {
+  DrizzleClaimLedger,
+  DrizzlePostIndex,
+  PostIndexWriteFailed,
+} from "../../src/Publishing/DrizzleStores.ts";
+import { posts } from "../../src/Publishing/schema.ts";
+import { sharedDrizzle } from "../../src/SharedDrizzle.ts";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./support.ts";
 
 // One suite per port, each run against every implementation.
@@ -41,6 +52,7 @@ const rowOf = (workspaceId: WorkspaceId, at: string, over: Partial<PostRow> = {}
   socialAccountIds: [],
   tagIds: [],
   queueId: null,
+  firstLine: null,
   ...over,
 });
 const targetOf = (row: PostRow, account: string) => ({
@@ -72,6 +84,55 @@ for (const [name, store, available] of implementations) {
             yield* index.remove(row.postId);
             assert.deepStrictEqual((yield* index.page(ws, {}, first(10))).entries, []);
           }),
+        );
+
+        it.effect(
+          "keeps a post's first line, takes a new one on an edit, and forgets it with the post",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* PostIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const row = rowOf(ws, "2026-11-20T10:00:00Z", { firstLine: "Synthetic opening" });
+              const lines = index
+                .page(ws, {}, first(10))
+                .pipe(Effect.map((page) => page.entries.map((each) => each.firstLine)));
+              yield* index.insert(row, []);
+              assert.deepStrictEqual(yield* lines, ["Synthetic opening"]);
+              yield* index.update(row.postId, { status: "scheduled" });
+              // A post written again (an event delivered twice) leaves its row as it is.
+              yield* index.insert({ ...row, firstLine: "Written twice" }, []);
+              assert.deepStrictEqual((yield* index.page(ws, {}, first(10))).entries, [
+                { ...row, status: "scheduled" },
+              ]);
+              // A row known from its writing is never one the job fills.
+              assert.isFalse(yield* index.learnFirstLine(row.postId, "From the job"));
+              yield* index.update(row.postId, { firstLine: null });
+              assert.deepStrictEqual(yield* lines, [null]);
+              yield* index.update(row.postId, { firstLine: "Edited opening" });
+              assert.deepStrictEqual(yield* lines, ["Edited opening"]);
+              yield* index.remove(row.postId);
+              assert.deepStrictEqual(yield* lines, []);
+            }),
+        );
+
+        it.effect(
+          "keeps the first line of a text holding NUL and other controls, written and edited",
+          () =>
+            Effect.gen(function* () {
+              const index = yield* PostIndex;
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const said = (body: string) =>
+                firstLineOf({ parts: [{ text: body, media: [], delaySeconds: 0 }] });
+              const row = rowOf(ws, "2026-11-20T10:00:00Z", { firstLine: said("Hi\u0000there") });
+              yield* index.insert(row, []);
+              yield* index.update(row.postId, {
+                firstLine: said("Edited\u0000\u0007 text\u0080!"),
+              });
+              assert.deepStrictEqual(
+                (yield* index.page(ws, {}, first(10))).entries.map((each) => each.firstLine),
+                ["Edited text !"],
+              );
+            }),
         );
 
         it.effect(
@@ -308,3 +369,92 @@ for (const [name, store, available] of implementations) {
     },
   );
 }
+
+describe.skipIf(databaseUrl === "")(
+  "PostIndex: drizzle, rows written before it kept first lines",
+  () => {
+    layer(Layer.merge(DrizzlePostIndex(url).pipe(Layer.provide(Migrated)), Migrated))((it) => {
+      it.effect("a write that fails says which and Postgres' code, never the post's text", () =>
+        Effect.gen(function* () {
+          const index = yield* PostIndex;
+          const row = rowOf(WorkspaceId.make(`ws-${unique()}`), "2026-11-20T10:00:00Z", {
+            firstLine: "Synthetic secret\u0000line",
+          });
+          const exit = yield* Effect.exit(index.insert(row, []));
+          assert.isTrue(Exit.isFailure(exit));
+          const cause = Exit.isFailure(exit) ? exit.cause : Cause.empty;
+          const defect = Cause.squash(cause);
+          assert.instanceOf(defect, PostIndexWriteFailed);
+          assert.deepStrictEqual(
+            defect instanceof PostIndexWriteFailed ? [defect.write, defect.code] : [],
+            ["insert", "22021"],
+          );
+          assert.notInclude(Cause.pretty(cause), "Synthetic secret");
+        }),
+      );
+
+      it.effect(
+        "lists them by id, fills each once, never over a live edit nor into a deleted row",
+        () =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const index = yield* PostIndex;
+              const { db, scope } = yield* sharedDrizzle(url);
+              const ws = WorkspaceId.make(`ws-${unique()}`);
+              const [a, b, c] = ["a", "b", "c"].map((name) =>
+                rowOf(ws, "2026-11-20T10:00:00Z", {
+                  postId: PostId.make(`post-${unique()}-${name}`),
+                  firstLine: "Set by the test",
+                }),
+              );
+              if (a === undefined || b === undefined || c === undefined) return;
+              for (const row of [a, b, c]) {
+                yield* index.insert(row, []);
+                // As the migration left a row written before: its first line not known.
+                yield* db
+                  .update(posts)
+                  .set({ firstLine: null, firstLineKnown: false })
+                  .where(eq(posts.postId, row.postId))
+                  .pipe(Scope.provide(scope), Effect.orDie);
+              }
+              const ours = (ids: ReadonlyArray<PostId>) =>
+                ids.filter((id) => [a.postId, b.postId, c.postId].includes(id));
+              const sorted = [a.postId, b.postId, c.postId].sort();
+              assert.deepStrictEqual(
+                ours(yield* index.unknownFirstLines(Option.none(), 10_000)),
+                sorted,
+              );
+              // A row not known shows no first line.
+              assert.deepStrictEqual(
+                (yield* index.page(ws, {}, first(10))).entries.map((row) => row.firstLine),
+                [null, null, null],
+              );
+              yield* index.update(b.postId, { firstLine: "Live edit" });
+              yield* index.remove(c.postId);
+              assert.isTrue(yield* index.learnFirstLine(a.postId, "From the job"));
+              assert.isFalse(yield* index.learnFirstLine(a.postId, "Again"));
+              assert.isFalse(yield* index.learnFirstLine(b.postId, "Stale from the job"));
+              assert.isFalse(yield* index.learnFirstLine(c.postId, "Gone"));
+              const lines = new Map(
+                (yield* index.page(ws, {}, first(10))).entries.map((row) => [
+                  row.postId,
+                  row.firstLine,
+                ]),
+              );
+              assert.deepStrictEqual(
+                lines,
+                new Map([
+                  [a.postId, "From the job"],
+                  [b.postId, "Live edit"],
+                ]),
+              );
+              assert.deepStrictEqual(
+                ours(yield* index.unknownFirstLines(Option.none(), 10_000)),
+                [],
+              );
+            }),
+          ),
+      );
+    });
+  },
+);
