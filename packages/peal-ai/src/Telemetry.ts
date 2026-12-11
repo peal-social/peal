@@ -1,4 +1,5 @@
 import type { LanguageModel } from "effect/ai";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -42,14 +43,18 @@ export const genAiErrors = Metric.counter("peal.ai.errors", {
 
 const boundModel = (model: string): string => model.trim().slice(0, 64) || "unknown";
 
-const errorTagOf = (cause: unknown): string => {
+const errorTagOf = (cause: Cause.Cause<unknown>): string => {
+  const error = Cause.squash(cause);
   if (
-    typeof cause === "object" &&
-    cause !== null &&
-    "_tag" in cause &&
-    typeof (cause as { readonly _tag?: unknown })._tag === "string"
+    typeof error === "object" &&
+    error !== null &&
+    "_tag" in error &&
+    typeof (error as { readonly _tag?: unknown })._tag === "string"
   ) {
-    return (cause as { readonly _tag: string })._tag.slice(0, 64);
+    return (error as { readonly _tag: string })._tag.slice(0, 64);
+  }
+  if (error instanceof Error && error.name !== "") {
+    return error.name.slice(0, 64);
   }
   return "UnknownError";
 };
@@ -209,6 +214,12 @@ export const instrumentLanguageModel = (
         const started = yield* Clock.currentTimeMillis;
         let inputTokens = 0;
         let outputTokens = 0;
+        yield* Effect.annotateCurrentSpan({
+          "gen_ai.system": info.system,
+          "gen_ai.request.model": boundModel(info.model),
+          "gen_ai.operation.name": "stream_text",
+          "peal.ai.task": task,
+        });
         return model.streamText(options).pipe(
           Stream.tap((part) => {
             const usage = extractUsage(part);
@@ -217,20 +228,29 @@ export const instrumentLanguageModel = (
             return Effect.void;
           }),
           Stream.onExit((exit) =>
-            Effect.flatMap(Clock.currentTimeMillis, (ended) =>
-              recordGenAiOutcome({
+            Effect.gen(function* () {
+              const ended = yield* Clock.currentTimeMillis;
+              const errorType = Exit.isFailure(exit) ? errorTagOf(exit.cause) : undefined;
+              yield* Effect.annotateCurrentSpan({
+                "gen_ai.usage.input_tokens": inputTokens,
+                "gen_ai.usage.output_tokens": outputTokens,
+                ...(errorType === undefined ? {} : { "error.type": errorType }),
+              });
+              yield* recordGenAiOutcome({
                 system: info.system,
                 model: info.model,
                 task,
                 durationMs: Math.max(0, ended - started),
                 inputTokens,
                 outputTokens,
-                ...(Exit.isFailure(exit) ? { errorType: errorTagOf(exit.cause) } : {}),
-              }),
-            ),
+                ...(errorType === undefined ? {} : { errorType }),
+              });
+            }),
           ),
         );
       }),
+    ).pipe(
+      Stream.withSpan("gen_ai.stream_text"),
     )) as unknown as LanguageModel.LanguageModel["streamText"];
 
   return {

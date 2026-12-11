@@ -132,10 +132,12 @@ export const PostHogProductAnalytics = (
       const forgotten = yield* Ref.make<ReadonlySet<string>>(new Set());
       // Serializes forgotten-set checks/updates with queue offers and clears (never held across HTTP I/O).
       const stateLock = yield* Semaphore.make(1);
-      // Held while a request is in flight, so a purge waits for it.
+      // Held while a request is in flight, so a purge or shutdown waits for it.
       const posting = yield* Semaphore.make(1);
-      // Taken from the queue and not yet answered: dropped if the server stops meanwhile.
-      const inFlight = yield* Ref.make(0);
+      // Set once the layer begins shutting down so the sender stops taking new batches.
+      const stopping = yield* Ref.make(false);
+      // Taken from the queue and not yet finished: flushed or counted dropped on shutdown.
+      const inFlight = yield* Ref.make<ReadonlyArray<CapturedEvent>>([]);
       const service = Option.getOrElse(
         decodeToken(settings.service ?? "peal-server"),
         () => "peal-server",
@@ -217,30 +219,39 @@ export const PostHogProductAnalytics = (
             const batch = taken.filter((event) => !leftOutCaptured(event, gone));
             yield* count("dropped", taken.length - batch.length);
             if (batch.length > 0) yield* sendBatch(batch);
+            yield* Ref.set(inFlight, []);
           }),
         );
 
-      const sender = Queue.takeBetween(queue, 1, maxBatch).pipe(
-        Effect.tap((taken) => Ref.set(inFlight, taken.length)),
-        Effect.flatMap(post),
-        Effect.andThen(Ref.set(inFlight, 0)),
-        Effect.andThen(Effect.sleep(sendPause)),
-        Effect.forever,
-      );
+      const sender = Effect.gen(function* () {
+        if (yield* Ref.get(stopping)) return yield* Effect.never;
+        const taken = yield* Queue.takeBetween(queue, 1, maxBatch);
+        yield* Ref.set(inFlight, taken);
+        yield* post(taken);
+        yield* Effect.sleep(sendPause);
+      }).pipe(Effect.forever);
       const running = yield* Effect.forkScoped(sender);
 
-      // At shutdown: a batch cut short counts dropped, what waits is sent
-      // within the time given, the rest dropped.
+      // At shutdown: let any in-flight batch finish within `shutdownTimeout`
+      // before interrupting the sender, then flush remaining queued events.
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
+          yield* Ref.set(stopping, true);
+          const drained = yield* posting
+            .withPermits(1)(Effect.void)
+            .pipe(Effect.timeoutOption(shutdownTimeout));
           yield* Fiber.interrupt(running);
-          yield* count("dropped", yield* Ref.get(inFlight));
+          const unfinished = yield* Ref.getAndSet(inFlight, []);
           const waiting = yield* Queue.clear(queue).pipe(
             Effect.orElseSucceed((): CapturedEvent[] => []),
           );
-          const left = yield* Ref.make(waiting.length);
+          const pending = Option.isSome(drained) ? [...unfinished, ...waiting] : waiting;
+          if (Option.isNone(drained)) {
+            yield* count("dropped", unfinished.length);
+          }
+          const left = yield* Ref.make(pending.length);
           yield* Effect.forEach(
-            Arr.chunksOf(waiting, maxBatch),
+            Arr.chunksOf(pending, maxBatch),
             (batch) => post(batch).pipe(Effect.andThen(Ref.update(left, (n) => n - batch.length))),
             { concurrency: 1, discard: true },
           ).pipe(

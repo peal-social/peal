@@ -13,7 +13,7 @@ export const defaultAppHost = "https://eu.posthog.com";
 export interface Erasure {
   /** The project's numeric id. */
   readonly projectId: string;
-  /** A personal API key with `person:write` on the project. */
+  /** A personal API key with `person:write` and `query:read` on the project. */
   readonly personalKey: Redacted.Redacted<string>;
   /** Where persons are deleted, without a trailing slash. */
   readonly appHost: string;
@@ -136,7 +136,7 @@ const excluded = optional("PEAL_POSTHOG_EXCLUDED_IDS").pipe(
  * | `PEAL_POSTHOG_KEY` | the project's token (`phc_…`) | unset: off |
  * | `PEAL_POSTHOG_HOST` | where events go | `https://eu.i.posthog.com` |
  * | `PEAL_POSTHOG_ENVIRONMENT` | the `environment` of every event | `production` under `NODE_ENV=production`, else `development` |
- * | `PEAL_POSTHOG_PERSONAL_API_KEY`, `PEAL_POSTHOG_PROJECT_ID` | together: a personal key with `person:write` and the project's id, so an erasure deletes its persons at PostHog | unset: erasures logged for the operator |
+ * | `PEAL_POSTHOG_PERSONAL_API_KEY`, `PEAL_POSTHOG_PROJECT_ID` | together: a personal key with `person:write` and `query:read` and the project's id, so erasures delete persons and daily billing reconciliation queries PostHog | unset: erasures logged for the operator; reconciliation skipped |
  * | `PEAL_POSTHOG_APP_HOST` | where persons are deleted | `https://eu.posthog.com` |
  * | `PEAL_POSTHOG_EXCLUDED_IDS` | user and workspace ids, comma-separated, nothing is sent about | none |
  */

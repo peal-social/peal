@@ -267,7 +267,7 @@ describe(sanitized, () => {
     expect(sanitized(group, anonymous)).toBeNull();
   });
 
-  it("keeps an error as the report was redacted", () => {
+  it("keeps an error as the report was redacted, including trace_id for Axiom correlation", () => {
     const exception: MeasuredEvent = {
       event: "$exception",
       properties: {
@@ -278,6 +278,7 @@ describe(sanitized, () => {
         distinct_id: anonymousId,
         error_kind: "uncaught",
         release: "synthetic-release",
+        trace_id: "0123456789abcdef0123456789abcdef",
       },
       uuid: "019a7b2c-0000-7000-8000-000000000009",
     };
@@ -288,6 +289,7 @@ describe(sanitized, () => {
       distinct_id: anonymousId,
       error_kind: "uncaught",
       release: "synthetic-release",
+      trace_id: "0123456789abcdef0123456789abcdef",
     });
   });
 

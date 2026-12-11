@@ -380,6 +380,14 @@ describe("the Telemetry stack", () => {
         operator: "Above",
         threshold: 0,
       });
+      assert.deepInclude(props(recorded, "BillingReconciliationFailed"), {
+        operator: "Above",
+        threshold: 0,
+      });
+      assert.deepInclude(props(recorded, "BillingReconciliationDrift"), {
+        operator: "Above",
+        threshold: 0,
+      });
 
       assert.strictEqual(props(recorded, "BackupsUnreported")["alertOnNoData"], true);
       assert.deepInclude(props(recorded, "DiskAlmostFull"), { operator: "Below", threshold: 0.1 });

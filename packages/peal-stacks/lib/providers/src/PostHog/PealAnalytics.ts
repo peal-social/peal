@@ -57,8 +57,9 @@ export const pealProjectPrivacySettings = (stage: PealPostHogStage): ManagedSett
   session_recording_sample_rate: stage === "production" ? "0.25" : "1.00",
   session_recording_minimum_duration_milliseconds: 10_000,
   session_recording_retention_period: "30d",
-  recording_domains:
-    stage === "production" ? ["https://app.peal.social"] : ["https://sandbox.peal.social"],
+  // Must stay empty: peal-web's first-party `/pulse` relay strips Origin/Referer,
+  // so setting authorized recording domains causes PostHog to reject every replay.
+  recording_domains: [],
 });
 
 /** Canonical internal/excluded traffic filter cohort (non-PII property based). */
@@ -266,7 +267,7 @@ export const pealDashboardSpecs = (stage: PealPostHogStage): ReadonlyArray<PealD
           hogql: [
             "SELECT",
             "  coalesce(toString(properties.domain), 'other') AS domain,",
-            "  coalesce(toString(properties.plan), 'unknown') AS plan,",
+            "  coalesce(nullIf(toString(properties.plan), ''), nullIf(toString(workspace.properties.plan), ''), 'unknown') AS plan,",
             "  count() AS commands,",
             "  uniqExactIf(properties.workspace_id, properties.workspace_id IS NOT NULL) AS workspaces",
             "FROM events",

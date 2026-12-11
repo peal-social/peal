@@ -471,34 +471,36 @@ const failureOf = (cause: Cause.Cause<unknown>): string => {
  * 503, so the provider sends the event again; the command id makes a
  * second delivery apply once.
  */
-const receive = Effect.fn("Peal.Billing.receiveEvent")(function* <A, E, R>(
+const receive = <A, E, R>(
+  spanName: "Peal.Billing.receiveEvent" | "Peal.Billing.receiveThinEvent",
   secret: Option.Option<Redacted.Redacted<string>>,
   payload: string,
   signature: string | undefined,
   decode: (event: unknown) => Option.Option<A>,
   handle: (event: A) => Effect.Effect<Delivery, E, R>,
-) {
-  if (Option.isNone(secret)) return { status: 400, outcome: "noSecret" } satisfies Delivery;
-  const verified = yield* Webhooks.constructEvent({
-    payload,
-    signature,
-    secret: Redacted.value(secret.value),
-  }).pipe(Effect.option);
-  if (Option.isNone(verified)) return { status: 400, outcome: "badSignature" } satisfies Delivery;
-  const event = decode(verified.value);
-  if (Option.isNone(event)) return handled("unreadable");
-  return yield* handle(event.value).pipe(
-    Effect.catchCause((cause) =>
-      // The failure's tag only: a cause carries the provider's or a command's words, which may name a customer.
-      Effect.logWarning(
-        "A payment provider's event could not be recorded; it will be sent again",
-      ).pipe(
-        Effect.annotateLogs({ failure: failureOf(cause) }),
-        Effect.as({ status: 503, outcome: "unavailable" } satisfies Delivery),
+) =>
+  Effect.gen(function* () {
+    if (Option.isNone(secret)) return { status: 400, outcome: "noSecret" } satisfies Delivery;
+    const verified = yield* Webhooks.constructEvent({
+      payload,
+      signature,
+      secret: Redacted.value(secret.value),
+    }).pipe(Effect.option);
+    if (Option.isNone(verified)) return { status: 400, outcome: "badSignature" } satisfies Delivery;
+    const event = decode(verified.value);
+    if (Option.isNone(event)) return handled("unreadable");
+    return yield* handle(event.value).pipe(
+      Effect.catchCause((cause) =>
+        // The failure's tag only: a cause carries the provider's or a command's words, which may name a customer.
+        Effect.logWarning(
+          "A payment provider's event could not be recorded; it will be sent again",
+        ).pipe(
+          Effect.annotateLogs({ failure: failureOf(cause) }),
+          Effect.as({ status: 503, outcome: "unavailable" } satisfies Delivery),
+        ),
       ),
-    ),
-  );
-});
+    );
+  }).pipe(Effect.withSpan(spanName));
 
 /** A snapshot event's delivery (`POST /api/stripe/events`). */
 export const receiveEvent = (
@@ -507,6 +509,7 @@ export const receiveEvent = (
   signature: string | undefined,
 ) =>
   receive(
+    "Peal.Billing.receiveEvent",
     settings.webhookSecret,
     payload,
     signature,
@@ -521,6 +524,7 @@ export const receiveThinEvent = (
   signature: string | undefined,
 ) =>
   receive(
+    "Peal.Billing.receiveThinEvent",
     settings.meterWebhookSecret,
     payload,
     signature,

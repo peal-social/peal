@@ -1,5 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import { createWebSpanContext, isUntracedWebPath, normalizeWebRoute } from "#instrumentation.ts";
+import {
+  createWebSpanContext,
+  isUntracedWebPath,
+  normalizeWebRoute,
+  safeErrorMessage,
+} from "#instrumentation.ts";
 
 describe("peal-web instrumentation", () => {
   it("normalizes dynamic workspace and entity IDs into bounded routes without query strings", () => {
@@ -39,5 +44,19 @@ describe("peal-web instrumentation", () => {
 
     assert.match(fresh.traceId, /^[0-9a-f]{32}$/u);
     assert.strictEqual(fresh.parentSpanId, undefined);
+  });
+
+  it("redacts emails, JWTs, Peal API keys, and query tokens from SSR error messages", () => {
+    const err = new Error(
+      "Failed for alice@example.com with peal_live_secret123 at https://app.peal.test/reset?token=secret_tok and jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+    );
+    const out = safeErrorMessage(err);
+    assert.notInclude(out, "alice@example.com");
+    assert.notInclude(out, "peal_live_secret123");
+    assert.notInclude(out, "secret_tok");
+    assert.notInclude(out, "eyJhbGciOiJIUzI1NiJ9");
+    assert.include(out, "[email]");
+    assert.include(out, "[key]");
+    assert.include(out, "[token]");
   });
 });

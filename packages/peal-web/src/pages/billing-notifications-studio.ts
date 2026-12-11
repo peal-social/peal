@@ -59,8 +59,10 @@ import { ladderOf, nextAccountOf, priced } from "#billing/ladder.ts";
 import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage-commands.ts";
 import { channelsOf } from "#channels/accounts.ts";
 import { channelTitle } from "#channels/channel-name.ts";
+import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import type { Translator } from "#i18n/translator.ts";
+import { namedSession, sessionHeader } from "#measurement/session-header.ts";
 import { mediaOfRow } from "#media/media.ts";
 import { localizePath } from "#routes.ts";
 import { relayedAddressOf, relayedSourceOf, upstreamAddressOf } from "#studio/asset-relay.ts";
@@ -155,8 +157,13 @@ const openCheckoutHttpCmd = Command.make(
     return Effect.gen(function* runCheckout() {
       const billingUrl = `${origin}${localizePath(`/${workspaceId}/billing`, locale)}`;
       const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.post("/api/billing/checkout").pipe(
+      const trace = generateTraceparent();
+      const sessionId = namedSession();
+
+      rememberTraceId(trace.traceId);
+      let req = HttpClientRequest.post("/api/billing/checkout").pipe(
         HttpClientRequest.setHeader("peal-workspace", workspaceId),
+        HttpClientRequest.setHeader("traceparent", trace.traceparent),
         HttpClientRequest.bodyJsonUnsafe({
           cancelUrl: billingUrl,
           consentVersion: orderConsentVersion,
@@ -165,6 +172,11 @@ const openCheckoutHttpCmd = Command.make(
           successUrl: billingUrl,
         }),
       );
+
+      if (sessionId !== null) {
+        req = HttpClientRequest.setHeader(req, sessionHeader, sessionId);
+      }
+
       const res = yield* client.execute(req);
       const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
 
@@ -207,14 +219,24 @@ const openPortalHttpCmd = Command.make(
     return Effect.gen(function* runPortal() {
       const billingUrl = `${origin}${localizePath(`/${workspaceId}/billing`, locale)}`;
       const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.post("/api/billing/portal").pipe(
+      const trace = generateTraceparent();
+      const sessionId = namedSession();
+
+      rememberTraceId(trace.traceId);
+      let req = HttpClientRequest.post("/api/billing/portal").pipe(
         HttpClientRequest.setHeader("peal-workspace", workspaceId),
+        HttpClientRequest.setHeader("traceparent", trace.traceparent),
         HttpClientRequest.bodyJsonUnsafe({
           customerId,
           flow: "manage",
           returnUrl: billingUrl,
         }),
       );
+
+      if (sessionId !== null) {
+        req = HttpClientRequest.setHeader(req, sessionHeader, sessionId);
+      }
+
       const res = yield* client.execute(req);
       const raw: unknown = yield* res.json.pipe(Effect.orElseSucceed(() => null));
 

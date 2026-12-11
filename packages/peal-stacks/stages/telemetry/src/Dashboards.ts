@@ -178,7 +178,7 @@ export const dashboardsOf = (settings: TelemetrySettings): ReadonlyArray<Dashboa
           name: "Dispatch & SendTarget spans by status (5m)",
           type: "TimeSeries",
           query: {
-            apl: `${traces} | where tostring(['attributes.custom']['domain.consumer']) in ("Dispatch", "SendTarget") | summarize count() by tostring(['attributes.custom']['domain.consumer']), ['status.code'], bin(_time, 5m)`,
+            apl: `${traces} | where tostring(['attributes.custom']['domain.policy']) == "Dispatch" or tostring(['attributes.custom']['domain.saga']) == "SendTarget" | extend consumer = coalesce(tostring(['attributes.custom']['domain.policy']), tostring(['attributes.custom']['domain.saga'])) | summarize count() by consumer, ['status.code'], bin(_time, 5m)`,
           },
         },
         {
@@ -186,7 +186,7 @@ export const dashboardsOf = (settings: TelemetrySettings): ReadonlyArray<Dashboa
           name: "Publishing span p95 duration",
           type: "TimeSeries",
           query: {
-            apl: `${traces} | where tostring(['attributes.custom']['domain.consumer']) in ("Dispatch", "SendTarget") | summarize p95 = percentile(duration, 95) by tostring(['attributes.custom']['domain.consumer']), bin(_time, 5m)`,
+            apl: `${traces} | where tostring(['attributes.custom']['domain.policy']) == "Dispatch" or tostring(['attributes.custom']['domain.saga']) == "SendTarget" | extend consumer = coalesce(tostring(['attributes.custom']['domain.policy']), tostring(['attributes.custom']['domain.saga'])) | summarize p95 = percentile(duration, 95) by consumer, bin(_time, 5m)`,
           },
         },
         {
@@ -194,7 +194,7 @@ export const dashboardsOf = (settings: TelemetrySettings): ReadonlyArray<Dashboa
           name: "Recent publishing errors",
           type: "Table",
           query: {
-            apl: `${traces} | where tostring(['attributes.custom']['domain.consumer']) in ("Dispatch", "SendTarget") and ['status.code'] == "ERROR" | project _time, trace_id, name, ['status.message'], ['service.version'] | take 30`,
+            apl: `${traces} | where (tostring(['attributes.custom']['domain.policy']) == "Dispatch" or tostring(['attributes.custom']['domain.saga']) == "SendTarget") and ['status.code'] == "ERROR" | project _time, trace_id, name, ['status.message'], ['service.version'] | take 30`,
           },
         },
       ],
@@ -215,7 +215,7 @@ export const dashboardsOf = (settings: TelemetrySettings): ReadonlyArray<Dashboa
           name: "Domain consumers by span count and errors",
           type: "Table",
           query: {
-            apl: `${traces} | where ['service.name'] == "peal-runner" and isnotnull(['attributes.custom']['domain.consumer']) | summarize spans = count(), errors = countif(['status.code'] == "ERROR"), p95 = percentile(duration, 95) by tostring(['attributes.custom']['domain.consumer']) | top 30 by spans desc`,
+            apl: `${traces} | where ['service.name'] == "peal-runner" | extend consumer = coalesce(tostring(['attributes.custom']['domain.policy']), tostring(['attributes.custom']['domain.saga']), tostring(['attributes.custom']['domain.projection']), tostring(['attributes.custom']['domain.view'])) | where isnotempty(consumer) | summarize spans = count(), errors = countif(['status.code'] == "ERROR"), p95 = percentile(duration, 95) by consumer | top 30 by spans desc`,
           },
         },
         {
@@ -324,14 +324,14 @@ export const dashboardsOf = (settings: TelemetrySettings): ReadonlyArray<Dashboa
         {
           id: "corr-note",
           type: "Note",
-          text: `Correlates \`peal.workspace_id\`, \`peal.billing_account_id\`, \`posthog.session_id\`, \`stripe.event_id\`, and \`stripe.customer_id\`. Metrics MPL: \`${metricsName}\`:\`peal.product_analytics.events\`, \`peal.product_analytics.correlation\`, \`peal.billing.webhooks\`, \`peal.billing.metering\`.`,
+          text: `Correlates \`peal.workspace_id\`, \`peal.billing_account_id\`, \`posthog.session_id\`, \`stripe.event_id\`, and \`stripe.customer_id\`. Metrics MPL: \`${metricsName}\`:\`peal.product_analytics.events\`, \`peal.product_analytics.correlation\`, \`peal.billing.webhooks\`, \`peal.billing.metering\`, \`peal.billing.reconciliation.runs\`, \`peal.billing.reconciliation.drift\`.`,
         },
         {
           id: "corr-stripe-webhooks",
           name: "Stripe webhook & meter spans (15m)",
           type: "TimeSeries",
           query: {
-            apl: `${traces} | where name in ("Peal.Billing.receiveEvent", "Peal.Billing.receiveThinEvent", "Peal.Billing.meterEvent", "Peal.Billing.checkout", "Peal.Billing.portal") | summarize count() by name, ['status.code'], bin(_time, 15m)`,
+            apl: `${traces} | where name in ("Peal.Billing.receiveEvent", "Peal.Billing.receiveThinEvent", "Peal.Billing.meterEvent", "Peal.Billing.openCheckout", "Peal.Billing.openPortal") | summarize count() by name, ['status.code'], bin(_time, 15m)`,
           },
         },
         {
@@ -472,6 +472,18 @@ export const mplQueryPackOf = (settings: TelemetrySettings): ReadonlyArray<MplQu
       id: "billing-metering",
       title: "Stripe usage metering outcomes",
       mpl: `${m("peal.billing.metering")}\n| map increase\n| align to 15m using sum\n| group by outcome using sum`,
+    },
+    {
+      dashboard: "Billing & Correlation",
+      id: "billing-reconciliation-runs",
+      title: "Daily Stripe <-> PostHog reconciliation outcomes",
+      mpl: `${m("peal.billing.reconciliation.runs")}\n| map increase\n| align to 60m using sum\n| group by outcome using sum`,
+    },
+    {
+      dashboard: "Billing & Correlation",
+      id: "billing-reconciliation-drift",
+      title: "Stripe <-> PostHog reconciliation drift gauges",
+      mpl: `${m("peal.billing.reconciliation.drift")}\n| align to 60m using max\n| group by kind using max`,
     },
     {
       dashboard: "Ingest & Cost",

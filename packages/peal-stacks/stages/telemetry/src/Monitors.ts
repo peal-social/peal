@@ -307,7 +307,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
           "More than 20 redacted browser errors were reported to /api/client-errors in 15 minutes (peal.client_errors).",
         action:
           "Inspect client error logs by kind, release, and trace_id and cross-reference unminified stacks in PostHog EU Error Tracking.",
-        startQuery: `${logsDs} | where body == "The web app reported an error" | summarize count(), any(${logAttribute("peal.client_error.trace_id")}) by tostring(${logAttribute("peal.client_error.release")}), tostring(${logAttribute("peal.client_error.kind")}), tostring(${logAttribute("peal.client_error.message")}) | take 25`,
+        startQuery: `${logsDs} | where body == "The web app reported an error" | summarize count(), any(${logAttribute("peal.client_error.trace_id")}) by tostring(${logAttribute("peal.web.release")}), tostring(${logAttribute("peal.client_error.kind")}), tostring(${logAttribute("exception.message")}) | take 25`,
       }),
       query: {
         mpl: [
@@ -395,7 +395,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
           "One or more server product analytics events failed ProductEvent schema or PII-gate validation in 15 minutes (peal.product_analytics.events outcome=invalid).",
         action:
           "Inspect server warnings for the rejected event name and fix the caller so no forbidden key or raw user content reaches PostHog EU.",
-        startQuery: `${logsDs} | where body contains "Product analytics" or body contains "ProductEvent" | project _time, ['service.name'], ['service.version'], severity_text, body | take 30`,
+        startQuery: `${logsDs} | where body startswith "Left out a " or body == "Product analytics failed" | project _time, ['service.name'], ['service.version'], severity_text, ${logAttribute("peal.product_analytics.event")}, body | take 30`,
       }),
       query: {
         mpl: [
@@ -534,6 +534,64 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       wakesRoutine: true,
     },
     {
+      id: "billing-reconciliation-failed",
+      title: "Stripe billing reconciliation errored",
+      severity: "warning",
+      description: describeMonitor({
+        severity: "warning",
+        summary:
+          "One or more Stripe <-> PostHog billing reconciliation runs failed to collect data (peal.billing.reconciliation.runs outcome=error).",
+        action:
+          "Inspect runner ERROR logs for `Stripe billing reconciliation failed` and verify Stripe credentials and PEAL_POSTHOG_PERSONAL_API_KEY scopes (`person:write` and `query:read`).",
+        startQuery: `${logsDs} | where body contains "Stripe billing reconciliation" | project _time, ['service.name'], ['service.version'], severity_text, body, trace_id | take 20`,
+      }),
+      query: {
+        mpl: [
+          metric("peal.billing.reconciliation.runs"),
+          '| where outcome == "error"',
+          "| map increase",
+          "| align using sum",
+          "| group using sum",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 0,
+      intervalMinutes: 15,
+      rangeMinutes: 60,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
+      id: "billing-reconciliation-drift",
+      title: "Stripe and PostHog billing reconciliation detected drift",
+      severity: "critical",
+      description: describeMonitor({
+        severity: "critical",
+        summary:
+          "Daily Stripe <-> PostHog <-> Billing reconciliation detected non-zero revenue, invoice, subscription, meter, or customer linkage drift (peal.billing.reconciliation.drift).",
+        action:
+          "Inspect runner warning logs for `Stripe billing reconciliation detected drift` and reconcile missing Stripe webhook events or orphaned customers.",
+        startQuery: `${logsDs} | where body == "Stripe billing reconciliation detected drift" | project _time, ['service.version'], body, trace_id | take 10`,
+      }),
+      query: {
+        mpl: [
+          metric("peal.billing.reconciliation.drift"),
+          "| align using max",
+          "| group by kind using max",
+        ].join("\n"),
+      },
+      operator: "Above",
+      threshold: 0,
+      intervalMinutes: 15,
+      rangeMinutes: 60,
+      triggerAfterNPositiveResults: 1,
+      triggerFromNRuns: 1,
+      alertOnNoData: false,
+      wakesRoutine: true,
+    },
+    {
       id: "publishing-stalled",
       title: "Publishing lag exceeds 2m SLO",
       severity: "critical",
@@ -543,7 +601,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
           "Publishing p95 lag exceeded the 2-minute SLO (120s on domain.lag of Dispatch and SendTarget) for 10 minutes.",
         action:
           "Check peal-runner replicas, Postgres lock contention, and platform HTTP 429/5xx spikes in traces for Dispatch/SendTarget.",
-        startQuery: `${tracesDs} | where tostring(['attributes.custom']['domain.consumer']) in ("Dispatch", "SendTarget") | summarize count(), p95 = percentile(duration, 95) by name, ['status.code'], ['service.version']`,
+        startQuery: `${tracesDs} | where tostring(['attributes.custom']['domain.policy']) == "Dispatch" or tostring(['attributes.custom']['domain.saga']) == "SendTarget" | summarize count(), p95 = percentile(duration, 95) by name, ['status.code'], ['service.version']`,
       }),
       // Milliseconds from an event's commit to its handling (Alchemy Domain's histogram).
       query: {
@@ -572,7 +630,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
           "More than 5 runs of publishing steps (Dispatch, SendTarget) failed in 30 minutes; the cluster is retrying them.",
         action:
           "Inspect peal-runner error logs and SendTarget traces to identify the failing social platform or expired token.",
-        startQuery: `${tracesDs} | where tostring(['attributes.custom']['domain.consumer']) in ("Dispatch", "SendTarget") and ['status.code'] == "ERROR" | project _time, trace_id, name, ['status.message'], ['service.version'] | take 30`,
+        startQuery: `${tracesDs} | where (tostring(['attributes.custom']['domain.policy']) == "Dispatch" or tostring(['attributes.custom']['domain.saga']) == "SendTarget") and ['status.code'] == "ERROR" | project _time, trace_id, name, ['status.message'], ['service.version'] | take 30`,
       }),
       query: {
         mpl: [
@@ -602,7 +660,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
           "One of the 16 domain models exceeded 5 minutes p95 consumer lag (domain.lag) for 10 minutes.",
         action:
           "Identify the lagging domain.consumer in runner logs/traces and verify runner CPU, heap, and Postgres queries.",
-        startQuery: `${tracesDs} | where ['service.name'] == "peal-runner" and isnotnull(['attributes.custom']['domain.consumer']) | summarize p95 = percentile(duration, 95), errors = countif(['status.code'] == "ERROR") by tostring(['attributes.custom']['domain.consumer']) | top 16 by p95 desc`,
+        startQuery: `${tracesDs} | where ['service.name'] == "peal-runner" | extend consumer = coalesce(tostring(['attributes.custom']['domain.policy']), tostring(['attributes.custom']['domain.saga']), tostring(['attributes.custom']['domain.projection']), tostring(['attributes.custom']['domain.view'])) | where isnotempty(consumer) | summarize p95 = percentile(duration, 95), errors = countif(['status.code'] == "ERROR") by consumer | top 16 by p95 desc`,
       }),
       query: {
         mpl: [
@@ -691,7 +749,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       query: {
         mpl: [
           metric("peal.webhooks.deliveries"),
-          `| where outcome in ${list(["failed", "timeout", "dns_error"])}`,
+          `| where outcome in ${list(["failed", "timeout", "connection", "refused"])}`,
           "| map increase",
           "| align using sum",
           "| group using sum",

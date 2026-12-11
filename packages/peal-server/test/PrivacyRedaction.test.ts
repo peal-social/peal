@@ -3,6 +3,7 @@ import {
   clientAddressAttributes,
   collectorConfig,
   collectorRedactionRules,
+  sensitiveHeaderAttributes,
 } from "../src/Docker/CollectorConfig.ts";
 import { boundPlatform } from "../src/DomainMetrics.ts";
 import { boundHttpMethod } from "../src/HttpMetrics.ts";
@@ -27,6 +28,11 @@ describe("privacy, redaction, and cardinality guardrails", () => {
       "Webhook secret whsec_0123456789abcdef",
       "Header Authorization: Bearer super.secret.token-value",
       "Header Authorization: Basic dXNlcjpwYXNz",
+      "Header Authorization: Token custom-opaque-synthetic-123",
+      "PostHog keys phc_synthetic0123456789 and phx_syntheticabcdef0123",
+      `Axiom token ${"xaat"}-synthetic-0123456789`,
+      "GitHub token ghp_synthetic0123456789abc",
+      "AI keys sk-ant-synthetic-0123456789 and sk-proj-synthetic-0123456789",
     ];
     const forbidden = [
       "alice.smith+test@customer-corp.eu",
@@ -37,6 +43,13 @@ describe("privacy, redaction, and cardinality guardrails", () => {
       "whsec_0123456789abcdef",
       "super.secret.token-value",
       "dXNlcjpwYXNz",
+      "custom-opaque-synthetic-123",
+      "phc_synthetic0123456789",
+      "phx_syntheticabcdef0123",
+      `${"xaat"}-synthetic-0123456789`,
+      "ghp_synthetic0123456789abc",
+      "sk-ant-synthetic-0123456789",
+      "sk-proj-synthetic-0123456789",
     ];
 
     const combined = applyCollectorRedaction(payloads.join(" | "));
@@ -66,11 +79,61 @@ describe("privacy, redaction, and cardinality guardrails", () => {
       config.service.pipelines.metrics,
     ]) {
       expect(pipeline.processors).toContain("attributes/client_address");
+      expect(pipeline.processors).toContain("attributes/sensitive_headers");
     }
     const deleted = config.processors["attributes/client_address"].actions.map((a) => a.key);
     for (const ipAttr of clientAddressAttributes) {
       expect(deleted).toContain(ipAttr);
     }
+    const deletedHeaders = config.processors["attributes/sensitive_headers"].actions.map(
+      (a) => a.key,
+    );
+    for (const headerAttr of sensitiveHeaderAttributes) {
+      expect(deletedHeaders).toContain(headerAttr);
+    }
+
+    // Effect OTel records exceptions as span events, so transform/redact must scrub spanevent context too.
+    const spaneventBlock = config.processors["transform/redact"].trace_statements.find(
+      (block) => block.context === "spanevent",
+    );
+    expect(spaneventBlock).toBeDefined();
+    expect(spaneventBlock?.statements.join("\n")).toContain('attributes["exception.message"]');
+    expect(spaneventBlock?.statements.join("\n")).toContain('attributes["exception.stacktrace"]');
+
+    const spanBlock = config.processors["transform/redact"].trace_statements.find(
+      (block) => block.context === "span",
+    );
+    expect(spanBlock?.statements.join("\n")).toContain('attributes["db.query.text"]');
+    expect(spanBlock?.statements.join("\n")).toContain('attributes["url.full"]');
+
+    const logBlock = config.processors["transform/redact"].log_statements[0];
+    expect(logBlock?.statements.join("\n")).toContain('attributes["stderr"]');
+
+    // Tail sampling must match real Alchemy Domain span attributes and real Stripe webhook routes.
+    const policies = config.processors.tail_sampling.policies;
+    expect(policies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "publishing-critical",
+          string_attribute: { key: "domain.policy", values: ["Dispatch"] },
+        }),
+        expect.objectContaining({
+          name: "publishing-send-target",
+          string_attribute: { key: "domain.saga", values: ["SendTarget"] },
+        }),
+      ]),
+    );
+    const billingPolicy = policies.find((p) => p.name === "billing-routes");
+    expect(
+      (billingPolicy as { string_attribute?: { values: ReadonlyArray<string> } })?.string_attribute
+        ?.values,
+    ).toEqual(
+      expect.arrayContaining([
+        "/api/stripe/events",
+        "/api/stripe/events/thin",
+        "/rpc/billing/w/:workspace",
+      ]),
+    );
   });
 
   it("keeps untraced paths dark (short links, health/ready probes, unsubscribe capability URLs)", () => {
@@ -96,6 +159,8 @@ describe("privacy, redaction, and cardinality guardrails", () => {
     expect(normalizeHttpRoute("/w/my-team/social-accounts/acc_987654321")).toBe(
       "/w/:workspace/social-accounts/:id",
     );
+    expect(normalizeHttpRoute("/api/v1/users/a@b.co")).toBe("/api/v1/users/:id");
+    expect(normalizeHttpRoute("/api/v1/billing/cus_987654321")).toBe("/api/v1/billing/:id");
     expect(surfaceOfPath("/api/v1/posts")).toBe("public_api");
     expect(surfaceOfPath("/rpc/publishing")).toBe("domain");
     expect(surfaceOfPath("/mcp")).toBe("mcp");

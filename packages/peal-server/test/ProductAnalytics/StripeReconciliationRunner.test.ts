@@ -9,11 +9,13 @@ import { billingReconciliationDrift, billingReconciliationRuns } from "../../src
 import { jobs } from "../../src/Jobs.ts";
 import { pealInMemory } from "../../src/PealLive.ts";
 import {
+  posthogStripeBillingAccountsQuery,
   ReconciliationCollectionError,
   type ReconciliationSources,
   reconciliationWindowDays,
   runReconciliationWith,
   runStripeReconciliation,
+  stripeBackedBillingEvents,
 } from "../../src/ProductAnalytics/StripeReconciliationRunner.ts";
 
 describe("StripeReconciliationRunner", () => {
@@ -213,4 +215,13 @@ describe("StripeReconciliationRunner", () => {
         assert.isAtLeast(afterSkipped - beforeSkipped, 2);
       }),
   );
+
+  it("scopes PostHog billing account reconciliation query to Stripe-backed billing events only", () => {
+    const sql = posthogStripeBillingAccountsQuery("2026-06-15 00:00:00", "2026-07-15 00:00:00");
+    assert.include(sql, "WHERE event IN (");
+    for (const eventName of stripeBackedBillingEvents) {
+      assert.include(sql, `'${eventName}'`);
+    }
+    assert.notInclude(sql, "workspace_created");
+  });
 });

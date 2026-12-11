@@ -23,12 +23,16 @@ const commandLifecycleEvent: Readonly<Record<string, CatalogueEventName>> = {
   // Access
   "access.createWorkspace": "workspace_created",
   "access.deleteWorkspace": "workspace_deleted",
+  "access.invite": "member_invited",
   "access.inviteMember": "member_invited",
   "access.acceptInvitation": "member_joined",
+  "access.createKey": "api_key_created",
   "access.issueApiKey": "api_key_created",
+  "access.revokeKey": "api_key_revoked",
   "access.revokeApiKey": "api_key_revoked",
   // Publishing
   "publishing.createPost": "post_created",
+  "publishing.sendPost": "post_created",
   "publishing.schedulePost": "post_scheduled",
   // Short links
   "shortLinks.createLink": "short_link_created",
@@ -40,6 +44,7 @@ const commandLifecycleEvent: Readonly<Record<string, CatalogueEventName>> = {
   // Inbox
   "inbox.sendBroadcast": "inbox_broadcast_sent",
   // AI assistant & agent
+  "assistant.requestGeneration": "assistant_generation_completed",
   "assistant.generate": "assistant_generation_completed",
   "assistant.make": "assistant_generation_completed",
   "agent.sendMessage": "agent_message_sent",
