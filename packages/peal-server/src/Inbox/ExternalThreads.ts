@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,6 +14,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { AdStory } from "../Ads/NetworkAdapter.ts";
 import { Reaching } from "../Ads/NetworkLive.ts";
+import * as Hashes from "../Hashes.ts";
 import { claimOf } from "../SocialAccounts/Connect.ts";
 
 const isInboxPlatform = Schema.is(InboxPlatformSchema);
@@ -27,9 +27,9 @@ const isInboxPlatform = Schema.is(InboxPlatformSchema);
 export const externalThreadId = (
   socialAccountId: SocialAccountId,
   platformPostId: string,
-): ThreadId =>
-  ThreadId.make(
-    `ext_${createHash("sha256").update(`${socialAccountId}\u0000${platformPostId}`).digest("hex").slice(0, 24)}`,
+): Effect.Effect<ThreadId> =>
+  Hashes.sha256Hex(`${socialAccountId}\u0000${platformPostId}`).pipe(
+    Effect.map((hex) => ThreadId.make(`ext_${hex.slice(0, 24)}`)),
   );
 
 /**
@@ -87,7 +87,7 @@ export const attachExternalThread = Effect.fn("Peal.Inbox.attachExternalThread")
   }
 
   const now = yield* DateTime.now;
-  const threadId = externalThreadId(input.socialAccountId, input.platformPostId);
+  const threadId = yield* externalThreadId(input.socialAccountId, input.platformPostId);
   const followed = yield* inbox
     .FollowThread(
       {
@@ -148,7 +148,7 @@ const matchSocialAccountForAdStory = Effect.fn("Peal.Inbox.matchSocialAccountFor
     const expectedClaim =
       story.platformAccountId === null
         ? null
-        : claimOf(workspaceId, story.platform, story.platformAccountId);
+        : yield* claimOf(workspaceId, story.platform, story.platformAccountId);
     let fallback: SocialAccountId | null = null;
     for (const accountId of accountIds) {
       const access = yield* socialAccounts.Access.get(accountId, { atLeast: [] }).pipe(

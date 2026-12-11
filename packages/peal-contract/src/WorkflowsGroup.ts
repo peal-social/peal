@@ -99,7 +99,7 @@ export const WorkflowGraphSchema = Schema.Struct({
   nodes: Schema.Array(WorkflowNodeSchema).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   edges: Schema.Array(WorkflowEdgeSchema).check(Schema.isMaxLength(200)),
   cooldownHours: Schema.optionalKey(
-    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 720 })),
+    Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 720 })),
   ),
 }).annotate({ identifier: "WorkflowGraph" });
 

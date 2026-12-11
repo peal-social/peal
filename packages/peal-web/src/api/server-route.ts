@@ -11,7 +11,10 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 // one, its reason; never a platform's words.
 
 /** A refusal the route answered, by its kind, or `Unavailable` when no answer came. */
-export class RouteRefused extends Schema.TaggedError<RouteRefused>()("RouteRefused", {
+export class RouteRefused extends Schema.TaggedError<
+  RouteRefused,
+  { readonly brand: unique symbol }
+>()("RouteRefused", {
   kind: Schema.String,
   reason: Schema.optionalKey(Schema.String),
 }) {}

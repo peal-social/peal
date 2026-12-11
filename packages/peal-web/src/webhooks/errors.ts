@@ -47,7 +47,7 @@ const reasons = new Map<string, WebhookErrorKey>([
 
 const Refusal = Schema.Struct({
   _tag: Schema.String,
-  allowed: Schema.optionalKey(Schema.Number),
+  allowed: Schema.optionalKey(Schema.Finite),
   problem: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
 });

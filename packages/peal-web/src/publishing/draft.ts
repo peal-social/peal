@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 import type { Content, Part } from "peal-domain-publishing/Post/Content";
 import type { Destination } from "peal-domain-publishing/Post/Target";
 import { violationsOf } from "peal-domain-publishing/Rules/Check";
@@ -17,8 +17,6 @@ import {
 } from "peal-domain-publishing/Rules/PostText";
 import type { TextUnit } from "peal-domain-publishing/Rules/PostText";
 import type { Violation } from "peal-domain-publishing/Rules/Violation";
-import type { When } from "peal-domain-publishing/Schedule/Schedule";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -329,42 +327,3 @@ export const countsOf = (draft: Draft, accounts: readonly KnownSocialAccount[]):
       };
     });
   });
-
-/** A date, a time of day and a zone, as the schedule's fields hold them. */
-export interface WallClockChoice {
-  readonly date: {
-    readonly year: number;
-    readonly month: number;
-    readonly day: number;
-  };
-  /** `HH:mm`. */
-  readonly time: string;
-  readonly timeZone: string;
-}
-
-const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
-
-/**
- * The time a choice asks the model for, on the zone's wall clock, which
- * the model turns into an instant by its own rule for the hours clocks
- * skip or repeat: none for a time or zone that is not one.
- */
-export const whenOf = (choice: WallClockChoice): Option.Option<When> => {
-  const valid = /^\d{2}:\d{2}$/u.test(choice.time);
-  const [hour = 0, minute = 0] = choice.time.split(":").map(Number);
-
-  return !valid || hour > 23 || minute > 59
-    ? Option.none()
-    : decodeTimeZone(choice.timeZone).pipe(
-        Option.map((timeZone): When => ({
-          _tag: "WallClock",
-          date: choice.date,
-          time: { hour, minute },
-          timeZone,
-        })),
-      );
-};
-
-/** Now, on the person's zone, which the post keeps as its own. */
-export const nowIn = (timeZone: string): Option.Option<When> =>
-  decodeTimeZone(timeZone).pipe(Option.map((zone): When => ({ _tag: "Now", timeZone: zone })));

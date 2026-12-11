@@ -18,16 +18,19 @@ export const WebhooksPersonalDataLive = Layer.effect(
     const person = yield* AsPerson;
     return PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), (workspaceId) =>
-          client.Endpoints.get(workspaceId, { headers: person.headers(workspaceId) }).pipe(
-            Effect.map((state): ReadonlyArray<EndpointsCopy> => [
-              {
-                workspaceId: WorkspaceId.make(workspaceId),
-                endpoints: Object.values(state?.endpoints ?? {}),
-              },
-            ]),
-            orNothing("webhooks"),
-          ),
+        Effect.forEach(
+          soleWorkspaces(subject),
+          (workspaceId) =>
+            client.Endpoints.get(workspaceId, { headers: person.headers(workspaceId) }).pipe(
+              Effect.map((state): ReadonlyArray<EndpointsCopy> => [
+                {
+                  workspaceId: WorkspaceId.make(workspaceId),
+                  endpoints: Object.values(state?.endpoints ?? {}),
+                },
+              ]),
+              orNothing("webhooks"),
+            ),
+          { concurrency: 1 },
         ).pipe(Effect.map((found) => sectionOf(subject, found.flat()))),
     });
   }),

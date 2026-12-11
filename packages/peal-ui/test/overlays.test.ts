@@ -24,7 +24,7 @@ describe("overlay primitives", () => {
 
   const TipDemo = Html.component({
     message: TipMsg,
-    model: Schema.Number,
+    model: Schema.Finite,
     name: "TipDemo",
   }).make({
     init: () => 0,

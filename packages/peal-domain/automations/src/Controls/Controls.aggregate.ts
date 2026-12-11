@@ -23,7 +23,7 @@ export const ControlsState = Schema.Struct({
   /** Automatic pause set when `automationRuns` allowance is exhausted without a payment method. */
   allowancePaused: Schema.Boolean,
   allowancePauseReason: Schema.NullOr(Schema.String),
-  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Number),
+  defaultDailyRaiseLimitPercent: Schema.NullOr(Schema.Finite),
   adAccounts: Schema.Record(Schema.String, AdAccountControl),
 });
 export type ControlsState = typeof ControlsState.Type;

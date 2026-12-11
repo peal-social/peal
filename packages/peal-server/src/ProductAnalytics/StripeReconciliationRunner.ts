@@ -8,7 +8,6 @@ import {
   GetInvoices,
   GetSubscriptions,
 } from "@distilled.cloud/stripe/stripe";
-import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -43,12 +42,13 @@ const pageSize = 100;
 const decodeWorkspaceId = Schema.decodeUnknownOption(WorkspaceId);
 
 /** Typed error for upstream collection failures during reconciliation. */
-export class ReconciliationCollectionError extends Data.TaggedError(
-  "ReconciliationCollectionError",
-)<{
-  readonly source: "stripe" | "posthog" | "billing";
-  readonly cause: unknown;
-}> {}
+export class ReconciliationCollectionError extends Schema.TaggedError<
+  ReconciliationCollectionError,
+  { readonly brand: unique symbol }
+>()("ReconciliationCollectionError", {
+  source: Schema.Literals(["stripe", "posthog", "billing"]),
+  cause: Schema.Unknown,
+}) {}
 
 /** Sources collected before passing into {@link reconcileBillingRevenue}. */
 export interface ReconciliationSources {
@@ -99,15 +99,17 @@ const hogqlRows = (
     },
   }).pipe(
     Effect.timeout(requestTimeout),
-    Effect.mapError((cause) => new ReconciliationCollectionError({ source: "posthog", cause })),
-    Effect.map((response) => {
-      if (typeof response !== "object" || response === null || !("results" in response)) {
-        return [] as ReadonlyArray<ReadonlyArray<unknown>>;
-      }
-      const results = (response as { readonly results?: unknown }).results;
-      return Array.isArray(results)
-        ? results.filter((row): row is ReadonlyArray<unknown> => Array.isArray(row))
-        : [];
+    Effect.mapBoth({
+      onFailure: (cause) => new ReconciliationCollectionError({ source: "posthog", cause }),
+      onSuccess: (response) => {
+        if (typeof response !== "object" || response === null || !("results" in response)) {
+          return [] as ReadonlyArray<ReadonlyArray<unknown>>;
+        }
+        const results = (response as { readonly results?: unknown }).results;
+        return Array.isArray(results)
+          ? results.filter((row): row is ReadonlyArray<unknown> => Array.isArray(row))
+          : [];
+      },
     }),
   );
 
@@ -286,49 +288,52 @@ export const liveReconciliationSources = (
           }
         }
 
-        const [accountRows, invoiceRows, meterRows] = yield* Effect.all([
-          hogqlRows(
-            posthog.projectId,
-            [
-              "SELECT DISTINCT toString(properties.billing_account_id)",
-              "FROM events",
-              `WHERE timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
-              "  AND properties.billing_account_id IS NOT NULL",
-              "  AND toString(properties.billing_account_id) != ''",
-              "LIMIT 10000",
-            ].join("\n"),
-          ).pipe(runPosthog),
-          hogqlRows(
-            posthog.projectId,
-            [
-              "SELECT",
-              "  toString(properties.stripe_invoice_id),",
-              "  toString(properties.billing_account_id),",
-              "  toInt64OrZero(toString(properties.amount_cents)),",
-              "  lower(toString(properties.currency))",
-              "FROM events",
-              "WHERE event = 'billing_invoice_paid'",
-              `  AND timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
-              "  AND properties.stripe_invoice_id IS NOT NULL",
-              "LIMIT 10000",
-            ].join("\n"),
-          ).pipe(runPosthog),
-          hogqlRows(
-            posthog.projectId,
-            [
-              "SELECT",
-              "  toString(properties.stripe_customer_id),",
-              "  toString(properties.meter),",
-              "  sum(toFloat64OrZero(toString(properties.value)))",
-              "FROM events",
-              "WHERE event = 'billing_meter_reported'",
-              "  AND toString(properties.outcome) = 'ok'",
-              `  AND timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
-              "GROUP BY properties.stripe_customer_id, properties.meter",
-              "LIMIT 10000",
-            ].join("\n"),
-          ).pipe(runPosthog),
-        ]);
+        const [accountRows, invoiceRows, meterRows] = yield* Effect.all(
+          [
+            hogqlRows(
+              posthog.projectId,
+              [
+                "SELECT DISTINCT toString(properties.billing_account_id)",
+                "FROM events",
+                `WHERE timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
+                "  AND properties.billing_account_id IS NOT NULL",
+                "  AND toString(properties.billing_account_id) != ''",
+                "LIMIT 10000",
+              ].join("\n"),
+            ).pipe(runPosthog),
+            hogqlRows(
+              posthog.projectId,
+              [
+                "SELECT",
+                "  toString(properties.stripe_invoice_id),",
+                "  toString(properties.billing_account_id),",
+                "  toInt64OrZero(toString(properties.amount_cents)),",
+                "  lower(toString(properties.currency))",
+                "FROM events",
+                "WHERE event = 'billing_invoice_paid'",
+                `  AND timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
+                "  AND properties.stripe_invoice_id IS NOT NULL",
+                "LIMIT 10000",
+              ].join("\n"),
+            ).pipe(runPosthog),
+            hogqlRows(
+              posthog.projectId,
+              [
+                "SELECT",
+                "  toString(properties.stripe_customer_id),",
+                "  toString(properties.meter),",
+                "  sum(toFloat64OrZero(toString(properties.value)))",
+                "FROM events",
+                "WHERE event = 'billing_meter_reported'",
+                "  AND toString(properties.outcome) = 'ok'",
+                `  AND timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
+                "GROUP BY properties.stripe_customer_id, properties.meter",
+                "LIMIT 10000",
+              ].join("\n"),
+            ).pipe(runPosthog),
+          ],
+          { concurrency: 1 },
+        );
 
         const posthogBillingAccountIds = accountRows
           .map((row) => asString(row[0]))
@@ -404,7 +409,7 @@ const recordDriftMetrics = (report: ReconciliationReport): Effect.Effect<void> =
         report.orphanedBillingAccounts.length,
       ),
     ],
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
 
 /**

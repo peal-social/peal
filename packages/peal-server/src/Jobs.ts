@@ -59,9 +59,7 @@ const purgeSignIns = (now: DateTime.Utc) =>
  * process left behind, and records from before they named a workspace.
  */
 const purgeIdempotencyKeys = (now: DateTime.Utc) =>
-  Effect.flatMap(IdempotencyKeys, (store) =>
-    store.purge(new Date(DateTime.toEpochMillis(now))),
-  ).pipe(
+  Effect.flatMap(IdempotencyKeys, (store) => store.purge(DateTime.toDateUtc(now))).pipe(
     Effect.tap((removed) =>
       Effect.logInfo("The expired idempotency records were deleted").pipe(
         Effect.annotateLogs({ removed }),
@@ -120,7 +118,8 @@ export const jobs = {
   inboxMessages: job({
     cron: "* * * * *",
     skipIfOlderThan: "1 minute",
-    run: (now) => Effect.all([sweepMessages(now), sweepBroadcasts(now)], { discard: true }),
+    run: (now) =>
+      Effect.all([sweepMessages(now), sweepBroadcasts(now)], { concurrency: 1, discard: true }),
   }),
   inboxRetention: job({ cron: "47 * * * *", skipIfOlderThan: "1 hour", run: purgeInbox }),
   analyticsPurge: job({
@@ -136,12 +135,12 @@ export const jobs = {
   adsSweep: job({
     cron: "*/10 * * * *",
     skipIfOlderThan: "10 minutes",
-    run: (now) => adsSweep(new Date(DateTime.toEpochMillis(now))).pipe(Effect.orDie),
+    run: (now) => adsSweep(DateTime.toDateUtc(now)).pipe(Effect.orDie),
   }),
   adsPurge: job({
     cron: "0 4 * * *",
     skipIfOlderThan: "1 day",
-    run: (now) => adsPurge(new Date(DateTime.toEpochMillis(now))).pipe(Effect.orDie),
+    run: (now) => adsPurge(DateTime.toDateUtc(now)).pipe(Effect.orDie),
   }),
   signInsPurge: job({ cron: "11 * * * *", skipIfOlderThan: "1 hour", run: purgeSignIns }),
   quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
@@ -172,6 +171,7 @@ export const jobs = {
           expireDueApprovals(now),
         ],
         {
+          concurrency: 1,
           discard: true,
         },
       ),
@@ -226,7 +226,7 @@ export const recordCronRun = (
         Math.max(0, durationMs) / 1000,
       ),
     ],
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
 
 /**
@@ -242,9 +242,9 @@ export const initCronMetrics: Effect.Effect<void> = Effect.forEach(
         Metric.update(Metric.withAttributes(cronRuns, { cron, outcome: "ok" }), 0),
         Metric.update(Metric.withAttributes(cronRuns, { cron, outcome: "failed" }), 0),
       ],
-      { discard: true },
+      { concurrency: 1, discard: true },
     ),
-  { discard: true },
+  { concurrency: 1, discard: true },
 );
 
 /**
@@ -276,7 +276,7 @@ export const cronRun = <R>(name: string, definition: Job<R>) =>
         ),
         recordCronRun(name, "ok", Math.max(0, ended - started)),
       ],
-      { discard: true },
+      { concurrency: 1, discard: true },
     );
     return result;
   }).pipe(
@@ -313,6 +313,6 @@ export const LocalJobs = Layer.effectDiscard(
         Effect.repeat(Schedule.cron(definition.cron)),
         Effect.forkScoped,
       ),
-    { discard: true },
+    { concurrency: 1, discard: true },
   ),
 );

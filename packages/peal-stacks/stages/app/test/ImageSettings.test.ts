@@ -45,10 +45,13 @@ describe("the settings the runtime image sets", () => {
         NODE_ENV: "development",
         SHORT_LINK_BASE: "https://sandbox.peal.test/",
       });
-      const read = yield* Effect.all([
-        Config.String("NODE_ENV").pipe(Config.withDefault("unset")),
-        Config.String("SHORT_LINK_BASE"),
-      ]).pipe(withoutImageSettings, Effect.provideService(ConfigProvider.ConfigProvider, provider));
+      const read = yield* Effect.all(
+        [
+          Config.String("NODE_ENV").pipe(Config.withDefault("unset")),
+          Config.String("SHORT_LINK_BASE"),
+        ],
+        { concurrency: 1 },
+      ).pipe(withoutImageSettings, Effect.provideService(ConfigProvider.ConfigProvider, provider));
       assert.deepStrictEqual(read, ["unset", "https://sandbox.peal.test/"]);
       assert.notInclude(asked, "NODE_ENV");
       assert.include(asked, "SHORT_LINK_BASE");

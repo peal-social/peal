@@ -121,6 +121,14 @@ export const relayed = (pathname: string): boolean =>
 /** What sends a request on, as `fetch` does. */
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
 
+/** PostHog did not answer: too slow when `timedOut`, unreachable otherwise. */
+class PostHogUnanswered extends Schema.TaggedError<
+  PostHogUnanswered,
+  { readonly brand: unique symbol }
+>()("PostHogUnanswered", {
+  timedOut: Schema.Boolean,
+}) {}
+
 // The most the app's SDK may send at once: a replay's batch, compressed, is
 // far less.
 const maxAppBody = 4 * 1024 * 1024;
@@ -435,27 +443,32 @@ export const relayToPostHog = Effect.fn("relayToPostHog")(function* relay(
 
   const signal = AbortSignal.timeout(timeoutMs);
 
-  return yield* Effect.tryPromise(async () => {
-    const reply = await send(relayedUrl, {
-      body,
-      headers,
-      method: request.method,
-      redirect: "manual",
-      signal,
-    });
+  return yield* Effect.tryPromise({
+    try: async () => {
+      const reply = await send(relayedUrl, {
+        body,
+        headers,
+        method: request.method,
+        redirect: "manual",
+        signal,
+      });
 
-    const type = reply.headers.get("content-type");
-    const replied = await reply.arrayBuffer();
+      const type = reply.headers.get("content-type");
+      const replied = await reply.arrayBuffer();
 
-    return new Response(
-      route.value.method === "GET" && reply.ok ? withOwnEndpoints(replied) : replied,
-      {
-        headers: type === null ? {} : { "content-type": type },
-        status: reply.status,
-      },
-    );
+      return new Response(
+        route.value.method === "GET" && reply.ok ? withOwnEndpoints(replied) : replied,
+        {
+          headers: type === null ? {} : { "content-type": type },
+          status: reply.status,
+        },
+      );
+    },
+    catch: () => new PostHogUnanswered({ timedOut: signal.aborted }),
   }).pipe(
     // Too slow is 504, unreachable 502.
-    Effect.orElseSucceed(() => answer(signal.aborted ? 504 : 502)),
+    Effect.catchTag("PostHogUnanswered", ({ timedOut }) =>
+      Effect.succeed(answer(timedOut ? 504 : 502)),
+    ),
   );
 });

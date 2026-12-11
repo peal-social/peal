@@ -65,7 +65,7 @@ const decodeAutomationRow = Schema.decodeUnknownEffect(AutomationRow);
 const decodeRunRow = Schema.decodeUnknownEffect(RunRow);
 const decodeCheckRow = Schema.decodeUnknownEffect(CheckRow);
 const decodeActionRow = Schema.decodeUnknownEffect(ActionRow);
-const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const toDate = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 
 const toAutomationRow = (row: typeof rules.$inferSelect) =>
   decodeAutomationRow({
@@ -205,7 +205,9 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(rules.createdAt), desc(rules.automationId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toAutomationRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toAutomationRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.automationId ?? null) : null,
@@ -227,9 +229,10 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
                 )
                 .orderBy(desc(rules.createdAt), desc(rules.automationId)),
             ),
-            (rows) => Effect.forEach(rows, toAutomationRow),
+            (rows) => Effect.forEach(rows, toAutomationRow, { concurrency: 1 }),
           ),
-        listActiveScheduled: () =>
+        // Drawn anew each time it runs: the query is built when it runs.
+        listActiveScheduled: Effect.suspend(() =>
           Effect.flatMap(
             run(
               db
@@ -238,12 +241,13 @@ export const DrizzleAutomationIndex = <E, R>(url: Url<E, R>) =>
                 .where(and(eq(rules.status, "active"), eq(rules.kind, "schedule")))
                 .orderBy(desc(rules.createdAt), desc(rules.automationId)),
             ),
-            (rows) => Effect.forEach(rows, toAutomationRow),
+            (rows) => Effect.forEach(rows, toAutomationRow, { concurrency: 1 }),
           ),
+        ),
         ofWorkspace: (workspaceId) =>
           Effect.flatMap(
             run(db.select().from(rules).where(eq(rules.workspaceId, workspaceId))),
-            (rows) => Effect.forEach(rows, toAutomationRow),
+            (rows) => Effect.forEach(rows, toAutomationRow, { concurrency: 1 }),
           ),
         removeWorkspace: (workspaceId) =>
           run(db.delete(rules).where(eq(rules.workspaceId, workspaceId))).pipe(Effect.asVoid),
@@ -373,7 +377,9 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(runs.startedAt), desc(runs.runId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toRunRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toRunRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.runId ?? null) : null,
@@ -435,7 +441,9 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(checks.checkedAt), desc(checks.checkId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toCheckRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toCheckRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.checkId ?? null) : null,
@@ -496,7 +504,9 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(actions.executedAt), desc(actions.actionId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toActionRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toActionRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.actionId ?? null) : null,
@@ -611,7 +621,7 @@ export const DrizzleRunStore = <E, R>(url: Url<E, R>) =>
               run(db.delete(automatedOutputs).where(eq(automatedOutputs.workspaceId, workspaceId))),
               run(db.delete(scheduleTicks).where(eq(scheduleTicks.workspaceId, workspaceId))),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       });
     }),
@@ -828,7 +838,9 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(sequences.createdAt), desc(sequences.sequenceId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toSequenceRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toSequenceRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.sequenceId ?? null) : null,
@@ -843,7 +855,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 .where(eq(sequences.workspaceId, workspaceId))
                 .orderBy(desc(sequences.createdAt), desc(sequences.sequenceId)),
             ),
-            (rows) => Effect.forEach(rows, toSequenceRow),
+            (rows) => Effect.forEach(rows, toSequenceRow, { concurrency: 1 }),
           ),
         putEnrollment: (row) => {
           const cycle = enrollmentCycleOf(row);
@@ -930,7 +942,9 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(enrollments.enrolledAt), desc(enrollments.enrollmentId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toEnrollmentRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toEnrollmentRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.enrollmentId ?? null) : null,
@@ -952,7 +966,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(enrollments.nextDueAt))
                 .limit(limit),
             ),
-            (rows) => Effect.forEach(rows, toEnrollmentRow),
+            (rows) => Effect.forEach(rows, toEnrollmentRow, { concurrency: 1 }),
           ),
         claimDueEnrollment: ({
           enrollmentId,
@@ -998,7 +1012,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                   ),
                 ),
             ),
-            (rows) => Effect.forEach(rows, toEnrollmentRow),
+            (rows) => Effect.forEach(rows, toEnrollmentRow, { concurrency: 1 }),
           ),
         ofWorkspaceEnrollments: (workspaceId) =>
           Effect.flatMap(
@@ -1009,7 +1023,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
                 .where(eq(enrollments.workspaceId, workspaceId))
                 .orderBy(desc(enrollments.enrolledAt), desc(enrollments.enrollmentId)),
             ),
-            (rows) => Effect.forEach(rows, toEnrollmentRow),
+            (rows) => Effect.forEach(rows, toEnrollmentRow, { concurrency: 1 }),
           ),
         removeWorkspace: (workspaceId) =>
           Effect.all(
@@ -1017,7 +1031,7 @@ export const DrizzleSequenceStore = <E, R>(url: Url<E, R>) =>
               run(db.delete(enrollments).where(eq(enrollments.workspaceId, workspaceId))),
               run(db.delete(sequences).where(eq(sequences.workspaceId, workspaceId))),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       });
     }),
@@ -1150,7 +1164,9 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(workflows.createdAt), desc(workflows.workflowId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.workflowId ?? null) : null,
@@ -1171,7 +1187,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                 )
                 .orderBy(desc(workflows.createdAt), desc(workflows.workflowId)),
             ),
-            (rows) => Effect.forEach(rows, toWorkflowRow),
+            (rows) => Effect.forEach(rows, toWorkflowRow, { concurrency: 1 }),
           ),
         ofWorkspaceWorkflows: (workspaceId) =>
           Effect.flatMap(
@@ -1182,7 +1198,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                 .where(eq(workflows.workspaceId, workspaceId))
                 .orderBy(desc(workflows.createdAt), desc(workflows.workflowId)),
             ),
-            (rows) => Effect.forEach(rows, toWorkflowRow),
+            (rows) => Effect.forEach(rows, toWorkflowRow, { concurrency: 1 }),
           ),
         putExecution: (row) =>
           run(
@@ -1297,7 +1313,9 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(workflowExecutions.startedAt), desc(workflowExecutions.executionId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowExecutionRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toWorkflowExecutionRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.executionId ?? null) : null,
@@ -1319,7 +1337,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(workflowExecutions.resumeAt))
                 .limit(limit),
             ),
-            (rows) => Effect.forEach(rows, toWorkflowExecutionRow),
+            (rows) => Effect.forEach(rows, toWorkflowExecutionRow, { concurrency: 1 }),
           ),
         listWaitingForReply: (workspaceId, contactId) =>
           Effect.flatMap(
@@ -1336,7 +1354,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                   ),
                 ),
             ),
-            (rows) => Effect.forEach(rows, toWorkflowExecutionRow),
+            (rows) => Effect.forEach(rows, toWorkflowExecutionRow, { concurrency: 1 }),
           ),
         appendExecutionEvent: (row) =>
           run(
@@ -1366,7 +1384,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
                 .where(eq(workflowExecutionEvents.executionId, executionId))
                 .orderBy(asc(workflowExecutionEvents.seq)),
             ),
-            (rows) => Effect.forEach(rows, toWorkflowExecutionEventRow),
+            (rows) => Effect.forEach(rows, toWorkflowExecutionEventRow, { concurrency: 1 }),
           ),
         lastReferralAt: ({ workflowId, contactId, referralKey }) =>
           Effect.map(
@@ -1423,7 +1441,7 @@ export const DrizzleWorkflowStore = <E, R>(url: Url<E, R>) =>
               ),
               run(db.delete(workflows).where(eq(workflows.workspaceId, workspaceId))),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       });
     }),
@@ -1544,21 +1562,25 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(adRules.createdAt), desc(adRules.ruleId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.ruleId ?? null) : null,
             };
           }),
-        listActiveRules: () =>
+        // Drawn anew each time it runs: the query is built when it runs.
+        listActiveRules: Effect.suspend(() =>
           Effect.flatMap(
             run(db.select().from(adRules).where(eq(adRules.status, "active"))),
-            (rows) => Effect.forEach(rows, toAdRuleRow),
+            (rows) => Effect.forEach(rows, toAdRuleRow, { concurrency: 1 }),
           ),
+        ),
         ofWorkspaceRules: (workspaceId) =>
           Effect.flatMap(
             run(db.select().from(adRules).where(eq(adRules.workspaceId, workspaceId))),
-            (rows) => Effect.forEach(rows, toAdRuleRow),
+            (rows) => Effect.forEach(rows, toAdRuleRow, { concurrency: 1 }),
           ),
         putActivity: (row) =>
           run(
@@ -1639,7 +1661,9 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(adRuleActivity.executedAt), desc(adRuleActivity.activityId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleActivityRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toAdRuleActivityRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.activityId ?? null) : null,
@@ -1683,7 +1707,7 @@ export const DrizzleAdRuleStore = <E, R>(url: Url<E, R>) =>
               run(db.delete(adRuleActivity).where(eq(adRuleActivity.workspaceId, workspaceId))),
               run(db.delete(adRules).where(eq(adRules.workspaceId, workspaceId))),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       });
     }),
@@ -1831,7 +1855,9 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(approvals.createdAt), desc(approvals.approvalId))
                 .limit(take + 1),
             );
-            const entries = yield* Effect.forEach(fetched.slice(0, take), toApprovalRow);
+            const entries = yield* Effect.forEach(fetched.slice(0, take), toApprovalRow, {
+              concurrency: 1,
+            });
             return {
               entries,
               cursor: fetched.length > take ? (entries.at(-1)?.approvalId ?? null) : null,
@@ -1847,12 +1873,12 @@ export const DrizzleApprovalStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(asc(approvals.expiresAt))
                 .limit(limit),
             ),
-            (rows) => Effect.forEach(rows, toApprovalRow),
+            (rows) => Effect.forEach(rows, toApprovalRow, { concurrency: 1 }),
           ),
         ofWorkspace: (workspaceId) =>
           Effect.flatMap(
             run(db.select().from(approvals).where(eq(approvals.workspaceId, workspaceId))),
-            (rows) => Effect.forEach(rows, toApprovalRow),
+            (rows) => Effect.forEach(rows, toApprovalRow, { concurrency: 1 }),
           ),
         removeWorkspace: (workspaceId) =>
           run(db.delete(approvals).where(eq(approvals.workspaceId, workspaceId))).pipe(
@@ -1980,7 +2006,9 @@ export const DrizzleTemplateStore = <E, R>(url: Url<E, R>) =>
                 .orderBy(desc(templates.createdAt), desc(templates.templateId))
                 .limit(take + 1),
             );
-            const wsTemplates = yield* Effect.forEach(fetched.slice(0, take), toTemplateRow);
+            const wsTemplates = yield* Effect.forEach(fetched.slice(0, take), toTemplateRow, {
+              concurrency: 1,
+            });
             if (fetched.length > take) {
               return {
                 entries: wsTemplates,

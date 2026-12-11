@@ -339,14 +339,12 @@ describe("the platforms' lookups, through the account's gate", () => {
         ask,
       });
     }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          LookupsLive.pipe(
-            Layer.provide(Layer.mergeAll(gate(refusal), adaptersOf([tiktok(ready), pinterest]))),
-          ),
-          RuntimeContext.phantom,
+      Effect.provide([
+        LookupsLive.pipe(
+          Layer.provide(Layer.mergeAll(gate(refusal), adaptersOf([tiktok(ready), pinterest]))),
         ),
-      ),
+        RuntimeContext.phantom,
+      ]),
     );
 
   it.effect("TikTok's creator, and what their settings restrict, come from its adapter", () =>

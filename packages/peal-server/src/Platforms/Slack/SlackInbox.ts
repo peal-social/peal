@@ -67,7 +67,7 @@ const SlackFileItem = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
   name: Schema.optionalKey(Schema.String),
   mimetype: Schema.optionalKey(Schema.String),
-  size: Schema.optionalKey(Schema.Number),
+  size: Schema.optionalKey(Schema.Finite),
 });
 
 const SlackMessageItem = Schema.Struct({

@@ -66,7 +66,7 @@ const WebhookHeaderRowSchema = Schema.Struct({
 
 const WebhookErrorModelSchema = Schema.Union([
   Schema.Struct({ key: Schema.String }),
-  Schema.Struct({ allowed: Schema.Number, key: Schema.Literal("tooMany") }),
+  Schema.Struct({ allowed: Schema.Finite, key: Schema.Literal("tooMany") }),
   Schema.Struct({ key: Schema.Literal("urlRefused"), reason: Schema.String }),
 ]);
 
@@ -192,21 +192,24 @@ const retryWebhooksCmd = Command.make(
   "Settings/RetryWebhooks",
   { args: Schema.Struct({ workspaceId: Schema.String }) },
   ({ workspaceId }) =>
-    Effect.all([
-      WebhooksUI.Endpoints.invalidate({ key: WorkspaceId.make(workspaceId) }),
-      WebhooksUI.List.invalidate({ input: {} }),
-    ]).pipe(Effect.asVoid),
+    Effect.all(
+      [
+        WebhooksUI.Endpoints.invalidate({ key: WorkspaceId.make(workspaceId) }),
+        WebhooksUI.List.invalidate({ input: {} }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid),
 );
 
 const WebhookCreateMsg = UiSchema.TaggedEnum({
   ChangedDescription: { value: Schema.String },
-  ChangedHeaderName: { index: Schema.Number, value: Schema.String },
-  ChangedHeaderValue: { index: Schema.Number, value: Schema.Redacted(Schema.String) },
+  ChangedHeaderName: { index: Schema.Finite, value: Schema.String },
+  ChangedHeaderValue: { index: Schema.Finite, value: Schema.Redacted(Schema.String) },
   ChangedUrl: { value: Schema.String },
   ClickedAddHeader: {},
   ClickedCopySecret: {},
   ClickedDismissSecret: {},
-  ClickedRemoveHeader: { index: Schema.Number },
+  ClickedRemoveHeader: { index: Schema.Finite },
   ClickedToggleAllEvents: {},
   HttpFailed: { error: WebhookErrorModelSchema },
   SecretIssued: { secret: Schema.Redacted(Schema.String) },
@@ -220,13 +223,13 @@ const WebhookCreateEvents = UiSchema.TaggedEnum({
 
 const WebhookEditMsg = UiSchema.TaggedEnum({
   ChangedDescription: { value: Schema.String },
-  ChangedHeaderName: { index: Schema.Number, value: Schema.String },
-  ChangedHeaderValue: { index: Schema.Number, value: Schema.Redacted(Schema.String) },
+  ChangedHeaderName: { index: Schema.Finite, value: Schema.String },
+  ChangedHeaderValue: { index: Schema.Finite, value: Schema.Redacted(Schema.String) },
   ChangedUrl: { value: Schema.String },
   ClickedAddHeader: {},
   ClickedCancel: {},
   ClickedOpen: {},
-  ClickedRemoveHeader: { index: Schema.Number },
+  ClickedRemoveHeader: { index: Schema.Finite },
   ClickedToggleAllEvents: {},
   CommandFailed: { failure: WebhooksUI.UpdateEndpoint.error },
   HttpFailed: { error: WebhookErrorModelSchema },
@@ -267,7 +270,7 @@ const WebhooksSettingsMsg = UiSchema.TaggedEnum({
   CommandDone: { toastKey: Schema.String },
   CommandFailed: { failure: WebhookCommandError },
   EndpointMutatedExternally: { toastKey: Schema.NullOr(Schema.String) },
-  ResentAllFailed: { requested: Schema.Number, sent: Schema.Number },
+  ResentAllFailed: { requested: Schema.Finite, sent: Schema.Finite },
 });
 
 const createWebhookEndpointCmd = Command.make(

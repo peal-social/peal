@@ -13,7 +13,10 @@ import {
 } from "./Errors.ts";
 
 /** No BYO OAuth app with this id exists in the workspace. */
-export class OAuthAppNotFound extends Schema.TaggedError<OAuthAppNotFound>()(
+export class OAuthAppNotFound extends Schema.TaggedError<
+  OAuthAppNotFound,
+  { readonly brand: unique symbol }
+>()(
   "OAuthAppNotFound",
   { ...errorEnvelope, oauthAppId: Schema.optionalKey(Schema.String) },
   {

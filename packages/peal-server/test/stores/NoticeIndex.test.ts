@@ -3,6 +3,9 @@ import { assert, describe, layer } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { SqlSchema } from "effect/sql";
 import {
   type Issue,
   MemoryNoticeIndex,
@@ -266,6 +269,14 @@ for (const [name, store, available] of implementations) {
   );
 }
 
+const Count = Schema.Struct({ count: Schema.Int });
+
+/** The one row of a count query, decoded. */
+const countOf = <E, R>(execute: () => Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  SqlSchema.findOneOption({ Request: Schema.Void, Result: Count, execute })(undefined).pipe(
+    Effect.map(Option.getOrUndefined),
+  );
+
 describe.skipIf(databaseUrl === "")(
   `NoticeIndex: drizzle physical tables & concurrency${databaseUrl === "" ? ` (${databaseMissing})` : ""}`,
   () => {
@@ -287,16 +298,22 @@ describe.skipIf(databaseUrl === "")(
             yield* index.issue([notice]);
             yield* index.address(notice.noticeId, [forgotten, reader]);
 
-            const [forgottenReaders] = yield* sql<{ readonly count: number }>`
+            const forgottenReaders = yield* countOf(
+              () => sql`
               SELECT count(*)::int AS count FROM notifications.readers WHERE user_id = ${forgotten}
-            `;
-            const [forgottenMarks] = yield* sql<{ readonly count: number }>`
+            `,
+            );
+            const forgottenMarks = yield* countOf(
+              () => sql`
               SELECT count(*)::int AS count FROM notifications.read_marks WHERE user_id = ${forgotten}
-            `;
-            const [readerMarks] = yield* sql<{ readonly count: number }>`
+            `,
+            );
+            const readerMarks = yield* countOf(
+              () => sql`
               SELECT count(*)::int AS count FROM notifications.read_marks
               WHERE user_id = ${reader} AND notice_id = ${notice.noticeId}
-            `;
+            `,
+            );
             assert.strictEqual(forgottenReaders?.count, 0);
             assert.strictEqual(forgottenMarks?.count, 0);
             assert.strictEqual(readerMarks?.count, 0);

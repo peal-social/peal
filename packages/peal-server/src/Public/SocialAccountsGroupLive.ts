@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -35,11 +34,13 @@ import { Locale } from "peal-domain-social-accounts/ConnectLink/CreateLink.comma
 import { defaultHours } from "peal-domain-social-accounts/ConnectLink/Rules";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { Login, SocialPlatform } from "peal-domain-social-accounts/Platform";
+import * as Hashes from "../Hashes.ts";
 import { makesPosts, type ReadRefusal } from "../Platforms/Adapter.ts";
 import { type GateFailure, PlatformCalls } from "../Platforms/Calls.ts";
 import { PlatformAdapters } from "../Platforms/Registry.ts";
 import { missingScopesOf } from "../Platforms/RequiredScopes.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
+import { randomBase64Url } from "../RandomIds.ts";
 import { SocialAccountAnswers } from "./Answering.ts";
 import { answer, atSurface, callerOf, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -155,20 +156,25 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
         };
       });
 
-      const commandOptions = (
+      const commandOptions = Effect.fn("commandOptions")(function* (
         workspaceId: string,
         operation: string,
         headers: { readonly "idempotency-key"?: string },
         requestHeaders: Parameters<typeof atSurface>[1],
         body: unknown,
-      ) => {
-        const { commandId } = idempotency(workspaceId, operation, headers["idempotency-key"], body);
+      ) {
+        const { commandId } = yield* idempotency(
+          workspaceId,
+          operation,
+          headers["idempotency-key"],
+          body,
+        );
         return {
           headers: atSurface("api", requestHeaders),
           consistency: "strong" as const,
           ...(commandId === undefined ? {} : { commandId }),
         };
-      };
+      });
 
       return handlers
         .handle(
@@ -247,10 +253,16 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             yield* socialAccounts
               .RenameAccount(
                 { accountId: SocialAccountId.make(params.socialAccountId), label },
-                commandOptions(workspaceId, "socialAccounts.rename", headers, request.headers, {
-                  params,
-                  payload,
-                }),
+                yield* commandOptions(
+                  workspaceId,
+                  "socialAccounts.rename",
+                  headers,
+                  request.headers,
+                  {
+                    params,
+                    payload,
+                  },
+                ),
               )
               .pipe(answer({ AccountNotFound: notFound }));
             return yield* details(params.socialAccountId, request.headers, answers);
@@ -263,7 +275,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             yield* socialAccounts
               .DisableAccount(
                 { accountId: SocialAccountId.make(params.socialAccountId) },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "socialAccounts.disable",
                   headers,
@@ -282,7 +294,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             yield* socialAccounts
               .EnableAccount(
                 { accountId: SocialAccountId.make(params.socialAccountId) },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "socialAccounts.enable",
                   headers,
@@ -301,7 +313,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             yield* socialAccounts
               .DisconnectAccount(
                 { accountId: SocialAccountId.make(params.socialAccountId) },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "socialAccounts.disconnect",
                   headers,
@@ -419,7 +431,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                   workspaceId,
                   options: decoded,
                 },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "socialAccounts.setDefaults",
                   headers,
@@ -461,7 +473,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
             yield* publishing
               .ClearDefaults(
                 { socialAccountId: SocialAccountId.make(params.socialAccountId), workspaceId },
-                commandOptions(
+                yield* commandOptions(
                   workspaceId,
                   "socialAccounts.clearDefaults",
                   headers,
@@ -483,7 +495,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ headers, params, payload, request }) {
             const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
             const socialAccountId = SocialAccountId.make(params.socialAccountId);
-            const options = commandOptions(
+            const options = yield* commandOptions(
               workspaceId,
               "socialAccounts.setMessages",
               headers,
@@ -518,8 +530,6 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
         );
     }),
 );
-
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLinks", (handlers) =>
   Effect.gen(function* () {
@@ -569,15 +579,20 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const key = headers["idempotency-key"];
-          const { commandId } = idempotency(workspaceId, "connectLinks.create", key, payload);
+          const { commandId } = yield* idempotency(
+            workspaceId,
+            "connectLinks.create",
+            key,
+            payload,
+          );
           // The token is the link's credential, shown once and never kept: only its digest names the link. Sent
           // again under the same key with the same request, the same token comes back, so a retry answers the
           // same address.
           const token =
             commandId === undefined
-              ? randomBytes(32).toString("base64url")
-              : Buffer.from(sha256(`connect-link\u0000${commandId}`), "hex").toString("base64url");
-          const linkId = ConnectLinkId.make(sha256(token));
+              ? yield* randomBase64Url(32)
+              : yield* Hashes.sha256Base64Url(`connect-link\u0000${commandId}`);
+          const linkId = ConnectLinkId.make(yield* Hashes.sha256Hex(token));
           // The model's own schemas check the platforms, the login and the locale.
           const input = yield* decodeWith(CreateLinkInput)({
             platforms: payload.platforms,
@@ -665,7 +680,7 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
           const id = Schema.decodeOption(ConnectLinkId)(params.connectLinkId);
           if (id._tag === "None") return yield* ConnectLinkNotFound.make({});
-          const { commandId } = idempotency(
+          const { commandId } = yield* idempotency(
             workspaceId,
             "connectLinks.revoke",
             headers["idempotency-key"],

@@ -112,9 +112,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci-budget.ts --job="checks" --budget=45 -- bun scripts/ci-checks.ts
 
-  # Parallel type-aware lint shards: Ultracite/oxlint on non-Effect packages
-  # and Effect's patched oxlint (`effecttsgo/*`) split into four bounded-memory
-  # batches so no process exceeds 7.5 GB RSS or hangs. No retries.
+  # Type-aware lint, its rules on tsrs (`effect-tsgo --tsrs-lint oxlint`):
+  # Ultracite's on the packages not built on Effect, and Effect's patched
+  # Oxlint (`effecttsgo/*`, oxlint.effect.config.ts) on the others, each in
+  # one process. No retries.
   lint:
     name: lint (${{ matrix.part }})
     strategy:
@@ -125,25 +126,9 @@ jobs:
             plan_key: lint_ultracite
             budget: 25
             node: "true"
-          - part: effect-server
-            plan_key: lint_server
-            budget: 70
-            node: "false"
-          - part: effect-ui
-            plan_key: lint_ui
-            budget: 20
-            node: "false"
-          - part: effect-web
-            plan_key: lint_web
-            budget: 95
-            node: "false"
-          - part: effect-domain
-            plan_key: lint_domain
-            budget: 70
-            node: "false"
-          - part: effect-stacks
-            plan_key: lint_stacks
-            budget: 35
+          - part: effect
+            plan_key: lint_effect
+            budget: 60
             node: "true"
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
@@ -176,25 +161,19 @@ jobs:
         run: |
           bun scripts/ci-budget.ts --job="lint (ultracite)" --budget="$BUDGET" -- bash -euo pipefail -c '
             bun nx run-many -t typegen --projects=peal-blog,peal-site
-            ./node_modules/.bin/oxlint --deny-warnings
+            ./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings
           '
-      - if: steps.plan.outputs[matrix.plan_key] == 'true' && matrix.part != 'ultracite'
+      - if: steps.plan.outputs[matrix.plan_key] == 'true' && matrix.part == 'effect'
         env:
           AFFECTED: ${{ steps.plan.outputs.affected }}
           BUDGET: ${{ matrix.budget }}
           FULL: ${{ steps.plan.outputs.full }}
-          PART: ${{ matrix.part }}
         run: |
-          batch="${PART#effect-}"
           projects_flag=""
           if [ "$FULL" != "true" ] && [ -n "$AFFECTED" ]; then
             projects_flag="--projects=$AFFECTED"
           fi
-          if [ "$batch" = "stacks" ]; then
-            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- sh -eu -c 'bun nx run peal-stacks-telemetry:typegen && exec bun scripts/lint-effect.ts --skip-format --batch=stacks "$@"' -- ${projects_flag:+"$projects_flag"}
-          else
-            bun scripts/ci-budget.ts --job="lint ($PART)" --budget="$BUDGET" -- bun scripts/lint-effect.ts --skip-format --batch="$batch" ${projects_flag:+"$projects_flag"}
-          fi
+          bun scripts/ci-budget.ts --job="lint (effect)" --budget="$BUDGET" -- sh -eu -c 'bun nx run peal-stacks-telemetry:typegen && exec bun scripts/lint-effect.ts --skip-format "$@"' -- ${projects_flag:+"$projects_flag"}
 
   # Typechecking across bounded-memory shards so heavy Effect projects
   # (`peal-server`, `peal-web`, `peal-stacks-app`) run in parallel without

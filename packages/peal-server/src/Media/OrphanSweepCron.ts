@@ -71,7 +71,7 @@ export const runOrphanSweep = <E>(layer: Layer.Layer<OrphanSweep, E>) =>
           ),
           recordCronRun("mediaOrphanSweep", "ok", Math.max(0, ended - started)),
         ],
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
     }).pipe(
       Effect.provide(layer),

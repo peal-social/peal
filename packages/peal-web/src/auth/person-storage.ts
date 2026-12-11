@@ -60,6 +60,7 @@ export const forgetPersonKeysEffect = (
     const prefixes = keptKinds.map((kind) => `peal.${kind}.${userId}.`);
 
     yield* Effect.forEach(prefixes, (prefix) => local.clearPrefix(prefix).pipe(Effect.ignore), {
+      concurrency: 1,
       discard: true,
     });
   });

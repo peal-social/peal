@@ -2,6 +2,7 @@ import { Memory } from "@alchemy.run/better-auth/Memory";
 import * as Domain from "@alchemy.run/domain";
 import { afterAll, assert, describe, layer } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -148,9 +149,14 @@ describe.skipIf(Option.isNone(liveSettings))(
       Effect.flatMap(StoredFiles, (files) => files.read(key, { limit: 1, first: 1 }));
 
     afterAll(async () => {
-      const left = await Effect.runPromise(emptyPrefix(settings));
-      console.info(
-        `live media run: the prefix holds ${left.keys.length} keys and ${left.uploads.length} open uploads after the cleanup`,
+      const left = await Effect.runPromise(
+        emptyPrefix(settings).pipe(
+          Effect.tap((left) =>
+            Console.info(
+              `live media run: the prefix holds ${left.keys.length} keys and ${left.uploads.length} open uploads after the cleanup`,
+            ),
+          ),
+        ),
       );
       if (left.keys.length > 0 || left.uploads.length > 0)
         throw new Error("The live run's prefix is not empty");

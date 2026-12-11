@@ -191,13 +191,16 @@ export const WebhookVaultLive = Layer.effect(
                   ),
               },
             );
-          const values = yield* Effect.forEach(headers, (header) =>
-            header.value === null
-              ? copied(header.name).pipe(Effect.map((value) => ({ name: header.name, value })))
-              : Effect.succeed({
-                  name: header.name,
-                  value: header.value.pipe(Redacted.value, Option.some),
-                }),
+          const values = yield* Effect.forEach(
+            headers,
+            (header) =>
+              header.value === null
+                ? copied(header.name).pipe(Effect.map((value) => ({ name: header.name, value })))
+                : Effect.succeed({
+                    name: header.name,
+                    value: header.value.pipe(Redacted.value, Option.some),
+                  }),
+            { concurrency: 1 },
           );
           const sealed = yield* Effect.forEach(
             values.flatMap(({ name, value }) =>
@@ -218,6 +221,7 @@ export const WebhookVaultLive = Layer.effect(
                   createdAt,
                 })),
               ),
+            { concurrency: 1 },
           );
           yield* rows.putHeaders(sealed);
           return {
@@ -226,18 +230,21 @@ export const WebhookVaultLive = Layer.effect(
           };
         }),
       macs: (endpointId, secretIds, content) =>
-        Effect.forEach(secretIds, (secretId, position) =>
-          openSecret(endpointId, secretId).pipe(
-            Effect.flatMap(keyOf),
-            Effect.flatMap((key) =>
-              Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(content))),
+        Effect.forEach(
+          secretIds,
+          (secretId, position) =>
+            openSecret(endpointId, secretId).pipe(
+              Effect.flatMap(keyOf),
+              Effect.flatMap((key) =>
+                Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(content))),
+              ),
+              Effect.map((tag) => Option.some(Buffer.from(tag).toString("base64"))),
+              // A retiring secret lost signs no more; the current one is required.
+              Effect.catchTag("NotConfigured", (error) =>
+                position === 0 ? Effect.fail(error) : Effect.succeed(Option.none<string>()),
+              ),
             ),
-            Effect.map((tag) => Option.some(Buffer.from(tag).toString("base64"))),
-            // A retiring secret lost signs no more; the current one is required.
-            Effect.catchTag("NotConfigured", (error) =>
-              position === 0 ? Effect.fail(error) : Effect.succeed(Option.none<string>()),
-            ),
-          ),
+          { concurrency: 1 },
         ).pipe(Effect.map((tags) => tags.flatMap((tag) => Option.toArray(tag)))),
       openHeaders: (endpointId, setId, origin) =>
         rows.headers(setId).pipe(
@@ -245,13 +252,16 @@ export const WebhookVaultLive = Layer.effect(
           Effect.flatMap((values) =>
             values.length === 0
               ? notConfigured()
-              : Effect.forEach(values, (row) =>
-                  row.endpointId === endpointId && row.origin === origin
-                    ? cipher.open(row.sealed, headerContext(endpointId, row.name, origin)).pipe(
-                        Effect.map((value) => ({ name: row.name, value })),
-                        Effect.catch(notConfigured),
-                      )
-                    : notConfigured(),
+              : Effect.forEach(
+                  values,
+                  (row) =>
+                    row.endpointId === endpointId && row.origin === origin
+                      ? cipher.open(row.sealed, headerContext(endpointId, row.name, origin)).pipe(
+                          Effect.map((value) => ({ name: row.name, value })),
+                          Effect.catch(notConfigured),
+                        )
+                      : notConfigured(),
+                  { concurrency: 1 },
                 ),
           ),
         ),

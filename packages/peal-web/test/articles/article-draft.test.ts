@@ -4,7 +4,7 @@ import { Body } from "peal-domain-blogs/Article/Body";
 import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { Article } from "#articles/api.ts";
-import { articleFailureOf, contentOf, draftOf, whenOf } from "#articles/article-draft.ts";
+import { articleFailureOf, contentOf, draftOf, nowOf, whenOf } from "#articles/article-draft.ts";
 
 const body = Schema.decodeSync(Body)({
   content: [{ content: [{ text: "Sow early.", type: "text" }], type: "paragraph" }],
@@ -72,7 +72,7 @@ describe("an article's draft", () => {
     expect(contentOf(draft)).toStrictEqual(Option.none());
   });
 
-  it("sends at the wall-clock time in the zone, or now when none is given", () => {
+  it("sends at the wall-clock time in the zone", () => {
     const draft = draftOf(article, "unused", "Europe/Paris");
 
     const when = whenOf(draft, "Europe/Paris");
@@ -84,10 +84,22 @@ describe("an article's draft", () => {
         ),
       ),
     ).toStrictEqual(Option.some("2026-11-20T08:30:00.000Z"));
-    expect(
-      whenOf({ ...draft, time: "" }, "Europe/Paris").pipe(Option.map(({ _tag }) => _tag)),
-    ).toStrictEqual(Option.some("Now"));
     expect(whenOf(draft, "+01:00")).toStrictEqual(Option.none());
+  });
+
+  it("never turns a time it cannot read into sending now", () => {
+    const draft = draftOf(article, "unused", "Europe/Paris");
+
+    for (const time of ["", "2031-02-30T10:30", "2031-06-02T24:00", "soon"]) {
+      expect(whenOf({ ...draft, time }, "Europe/Paris"), time).toStrictEqual(Option.none());
+    }
+  });
+
+  it("sends now on the reader's zone, or nothing for a zone the model does not know", () => {
+    expect(nowOf("Europe/Paris").pipe(Option.map(({ _tag }) => _tag))).toStrictEqual(
+      Option.some("Now"),
+    );
+    expect(nowOf("+01:00")).toStrictEqual(Option.none());
   });
 
   it("words the refusals it knows, the site's rules all at once, and the others as unknown", () => {

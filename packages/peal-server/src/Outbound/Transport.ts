@@ -1,10 +1,10 @@
 import * as http from "node:http";
 import * as https from "node:https";
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Destination } from "./OutboundGuard.ts";
 
@@ -45,7 +45,10 @@ export interface Answer {
 }
 
 /** The connection could not be made, or broke before the answer was read. Never says more: the error may name the address. */
-export class TransportFailed extends Data.TaggedError("TransportFailed")<{}> {}
+export class TransportFailed extends Schema.TaggedError<
+  TransportFailed,
+  { readonly brand: unique symbol }
+>()("TransportFailed", {}) {}
 
 /**
  * Sends one request to the address the guard checked, never another: it
