@@ -15,6 +15,7 @@ import { ThreadId } from "peal-domain-inbox/Thread/Thread.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { IconPopover, IconPopoverEvents } from "peal-ui/effect/overlays/icon-popover";
 import { InboxUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { conversationSegmentOf, threadSegmentOf } from "#inbox/inbox-query.ts";
@@ -196,13 +197,34 @@ describe("InboxPage URL-synced filters and live unread counts", () => {
           .expect(HtmlLocator.role("link", { name: /Peal Mastodon/u }))
           .toHaveAttributes({ href: expectedHref });
 
-        // Messages tab should show no unread badge because live activeOutbox readAt > lastFromOthersAt!
+        // The thread's row: its sub-line in words and figures ("2 of 3
+        // waiting") and the waiting count as a pill.
         scene
-          .expect(HtmlLocator.role("tab", { name: tr.t("InboxList.messages") }))
-          .toHaveText(tr.t("InboxList.messages"));
+          .expect(Locator.attr("data-slot", "data-row-subtitle"))
+          .toHaveText(tr.t("Inbox.row.counts", { comments: 3, unanswered: 2 }));
+        scene.expect(Locator.attr("data-slot", "data-row-count")).toHaveText("2");
+        // Only the current view's tab is current: the thread isn't the open item.
+        scene.expect(Locator.attr("aria-current", "page")).toHaveCount(1);
 
-        // Toggling off the waiting filter updates the URL via Router.replace without status=waiting.
+        // The views are links in the view bar: Comments counts its waiting
+        // thread; Messages shows no count because the live activeOutbox
+        // readAt is past lastFromOthersAt.
+        scene
+          .expect(HtmlLocator.role("link", { name: tr.t("InboxList.messages") }))
+          .toHaveText(tr.t("InboxList.messages"));
+        scene
+          .expect(HtmlLocator.role("link", { name: `${tr.t("InboxList.comments")} 1` }))
+          .toHaveAttribute("aria-current", "page");
+
+        // No native select anywhere: the channel filter is in the Filter popover.
+        scene.expect(Locator.attr("data-slot", "native-select")).toBeAbsent();
+
+        // Toggling off the waiting filter (in the Filter popover) updates the
+        // URL via Router.replace without status=waiting.
         const waitingToggle = HtmlLocator.role("button", { name: tr.t("InboxList.waiting") });
+
+        scene.childEmit(IconPopover, "inbox-filter-popover", IconPopoverEvents.RequestedOpen());
+        scene.expect(waitingToggle).toHaveAttribute("aria-pressed", "true");
 
         scene
           .click(waitingToggle)
@@ -244,8 +266,13 @@ describe("InboxPage URL-synced filters and live unread counts", () => {
         // Empty list with waiting filter shows InboxList.noMatch.
         scene.expect(Locator.text(tr.t("InboxList.noMatch"))).toExist();
 
-        // Channel select renders cleanly and resets to All channels.
-        scene.expect(HtmlLocator.label(tr.t("InboxList.channel"))).toExist();
+        // The Filter popover holds the channels as pills: the unknown one is
+        // dropped, so "All channels" is the pressed one.
+        scene.childEmit(IconPopover, "inbox-filter-popover", IconPopoverEvents.RequestedOpen());
+        scene.expect(HtmlLocator.role("group", { name: tr.t("InboxList.channel") })).toExist();
+        scene
+          .expect(HtmlLocator.role("button", { name: tr.t("InboxList.allChannels") }))
+          .toHaveAttribute("aria-pressed", "true");
       }),
   );
 });
@@ -393,18 +420,41 @@ describe("InboxThreadDetail tree nesting, composer targeting, Mastodon mention l
         .expect(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }))
         .toBeDisabled();
 
-      // Shortening to a valid reply enables Send and submits to c1a!
+      // Over the limit the field says so, and the count names what is too many.
+      yield* play.expect(composerBox).toHaveAttribute("aria-invalid", "true");
+      yield* play.expect(Locator.text(tr.t("Inbox.box.tooLong", { over: 10 }))).toExist();
+
+      // The comments are rows, not cards; the one being answered (Ada's) is
+      // marked, so its actions show.
+      yield* play.expect(Locator.attr("data-slot", "card")).toBeAbsent();
+      yield* play.expect(Locator.attr("data-targeted", "true")).toHaveCount(1);
+      yield* play
+        .expect(
+          HtmlLocator.role("group", { name: tr.t("Inbox.comment.actions", { author: "Ada" }) }),
+        )
+        .toExist();
+
+      // Shortening to a valid reply enables Send; ⌘Enter sends it to c1a.
       yield* play.type(composerBox, "Thanks Ada!");
       yield* play
         .expect(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }))
         .toBeDisabled(false);
+      yield* play
+        .expect(composerBox)
+        .toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter");
+      yield* play.keydown(composerBox, "Enter", { meta: true });
+
+      // The send button sends as well, once the box is written in again.
+      yield* play.type(composerBox, "And on holidays too.");
       yield* play.click(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }));
 
       const sent = yield* Ref.get(replyCalls);
 
-      assert.strictEqual(sent.length, 1);
+      assert.strictEqual(sent.length, 2);
       assert.strictEqual(sent[0]?.commentId, c1a.commentId);
       assert.strictEqual(sent[0]?.text, "Thanks Ada!");
+      assert.strictEqual(sent[1]?.commentId, c1a.commentId);
+      assert.strictEqual(sent[1]?.text, "And on holidays too.");
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
 });

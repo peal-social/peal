@@ -413,9 +413,14 @@ export const settingsPx = {
  * is a card with `composerRadius` corners and a `sendButton` icon button.
  */
 export const detailPagePx = {
+  /** Under a comment, its answers: the hairline's distance from the column (the avatar's centre) and the padding after it. */
+  answersPadding: 16,
+  answersRule: 9,
   bodyLineHeight: 25.5,
   columnGap: 43,
   commentAvatar: 18,
+  /** A comment row (`uiCommentRow`): its padding, reaching past the column, and the gap between its parts and between rows. */
+  commentRow: { gap: 4, paddingX: 8, paddingY: 6 },
   composerRadius: 12,
   contentWidth: 620,
   paddingX: 24,
@@ -424,6 +429,8 @@ export const detailPagePx = {
   propertyIcon: 14,
   propertyRow: 28,
   sectionHeadingLineHeight: 23,
+  /** What was sent back under a comment: the padding after its hairline. */
+  sentReplyPadding: 12,
   sendButton: 28,
   top: 60,
   twoColumnsAbove: 800,
@@ -770,10 +777,20 @@ export const dataListPx = {
    */
   entityRow: {
     columnHeaderHeight: 30,
+    /** A row that opens an item: its count pill, its height and side padding. */
+    countPill: { height: 18, paddingX: 6 },
     dateColumnCh: 11,
     height: 50,
     leadingIcon: 16,
     leadingSlot: 24,
+    /**
+     * A row that opens an item: the brand dot of a waiting or unread item,
+     * centred in a dot column after the highlight's inset, so the row's
+     * start padding is the inset and the column.
+     */
+    linkPaddingStart: 24,
+    marker: 6,
+    markerColumn: 16,
     menuButton: 32,
     menuIcon: 16,
     narrowPanel: 640,

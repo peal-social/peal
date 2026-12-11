@@ -5101,7 +5101,7 @@
     },
     "row": {
       "thread": "Comments under the post on {channel}",
-      "counts": "{unanswered, number} waiting of {comments, number}",
+      "counts": "{unanswered, number} of {comments, number} waiting",
       "lastComment": "Latest comment on {at}",
       "noComment": "No comment is left on the platform.",
       "openPost": "Open the post",
@@ -5131,7 +5131,8 @@
       "liked": "Liked",
       "onPlatform": "View the comment on the platform",
       "answers": "Answers to this comment",
-      "replies": "Replies sent from Peal"
+      "replies": "Replies sent from Peal",
+      "actions": "Actions on {author}’s comment"
     },
     "reply": {
       "from": "Reply sent from Peal on {at}",
@@ -5153,7 +5154,8 @@
       "send": "Send",
       "sending": "Sending…",
       "sent": "The reply is on its way.",
-      "pending": "{status, select, sending {A reply to this comment is on its way. Wait until it has gone out to write another.} other {A reply to this comment may have gone out. Say what you found on the platform before writing another.}}"
+      "pending": "{status, select, sending {A reply to this comment is on its way. Wait until it has gone out to write another.} other {A reply to this comment may have gone out. Say what you found on the platform before writing another.}}",
+      "meter": "{length, number} / {maximum, number}{unit, select, utf8Bytes { bytes} other {}}"
     },
     "action": {
       "reply": "Reply",
@@ -5250,7 +5252,8 @@
       "withdrawTitle": "Delete the location’s reply?",
       "withdrawDescription": "Google removes the reply for everyone who sees the review. This cannot be undone.",
       "cancel": "Cancel",
-      "reply": "{status, select, sending {Reply on its way} sent {Reply sent} failed {Reply not sent} unconfirmed {Reply not confirmed yet: the next read of the location says} withdrawn {Reply deleted} other {}}"
+      "reply": "{status, select, sending {Reply on its way} sent {Reply sent} failed {Reply not sent} unconfirmed {Reply not confirmed yet: the next read of the location says} withdrawn {Reply deleted} other {}}",
+      "actions": "Actions on {reviewer}’s review"
     },
     "box": {
       "label": "Reply to {reviewer} as the location",

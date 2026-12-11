@@ -5101,7 +5101,7 @@
     },
     "row": {
       "thread": "Commentaires sous la publication sur {channel}",
-      "counts": "{unanswered, number} en attente sur {comments, number}",
+      "counts": "{unanswered, number} sur {comments, number} en attente",
       "lastComment": "Dernier commentaire le {at}",
       "noComment": "Aucun commentaire ne reste sur la plateforme.",
       "openPost": "Ouvrir la publication",
@@ -5131,7 +5131,8 @@
       "liked": "Aimé",
       "onPlatform": "Voir le commentaire sur la plateforme",
       "answers": "Réponses à ce commentaire",
-      "replies": "Réponses envoyées depuis Peal"
+      "replies": "Réponses envoyées depuis Peal",
+      "actions": "Actions sur le commentaire de {author}"
     },
     "reply": {
       "from": "Réponse envoyée depuis Peal le {at}",
@@ -5153,7 +5154,8 @@
       "send": "Envoyer",
       "sending": "Envoi…",
       "sent": "La réponse est en route.",
-      "pending": "{status, select, sending {Une réponse à ce commentaire est en route. Attendez qu’elle soit partie pour en écrire une autre.} other {Une réponse à ce commentaire est peut-être partie. Dites ce que vous avez trouvé sur la plateforme avant d’en écrire une autre.}}"
+      "pending": "{status, select, sending {Une réponse à ce commentaire est en route. Attendez qu’elle soit partie pour en écrire une autre.} other {Une réponse à ce commentaire est peut-être partie. Dites ce que vous avez trouvé sur la plateforme avant d’en écrire une autre.}}",
+      "meter": "{length, number} / {maximum, number}{unit, select, utf8Bytes { octets} other {}}"
     },
     "action": {
       "reply": "Répondre",
@@ -5250,7 +5252,8 @@
       "withdrawTitle": "Supprimer la réponse de l’établissement ?",
       "withdrawDescription": "Google retire la réponse pour toutes les personnes qui voient l’avis. Cette action est irréversible.",
       "cancel": "Annuler",
-      "reply": "{status, select, sending {Réponse en cours d’envoi} sent {Réponse envoyée} failed {Réponse non envoyée} unconfirmed {Réponse pas encore confirmée : la prochaine lecture de l’établissement le dira} withdrawn {Réponse supprimée} other {}}"
+      "reply": "{status, select, sending {Réponse en cours d’envoi} sent {Réponse envoyée} failed {Réponse non envoyée} unconfirmed {Réponse pas encore confirmée : la prochaine lecture de l’établissement le dira} withdrawn {Réponse supprimée} other {}}",
+      "actions": "Actions sur l’avis de {reviewer}"
     },
     "box": {
       "label": "Répondre à {reviewer} au nom de l’établissement",

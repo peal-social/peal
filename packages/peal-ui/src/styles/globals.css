@@ -704,7 +704,10 @@
    ring in the focus colour. Only the active row draws it, so the row with the
    ring is always the row x and o act on, even when the pointer has made
    another row active while focus stayed behind; a selected row takes the brand tint and a lighter brand
-   ring, and the cursor's ring over it. In forced colours the cursor keeps a
+   ring, and the cursor's ring over it. A row that is a link (the inbox's
+   threads) takes keyboard focus itself, so it is always active: it draws the
+   cursor's ring while it has keyboard focus, and never from the
+   keyboard's modality alone (:not(a)), or every link row would ring. In forced colours the cursor keeps a
    system-coloured outline, as box-shadows are dropped there. The row's
    checkbox is revealed here too. */
 @utility list-row {
@@ -739,7 +742,7 @@
   }
 
   &[data-active="true"]:focus-visible::before,
-  [data-modality="keyboard"] &[data-active="true"]::before {
+  [data-modality="keyboard"] &[data-active="true"]:not(a)::before {
     background-color: var(--workspace-row-fill);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
     outline: 1px solid transparent;
@@ -754,7 +757,7 @@
   }
 
   &[data-selected="true"][data-active="true"]:focus-visible::before,
-  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]::before {
+  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]:not(a)::before {
     background-color: var(--brand-tint);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
   }

@@ -1479,6 +1479,72 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const LinkRowsMsg = UiSchema.TaggedEnum({ Focused: { key: Schema.String } });
+
+  const linkRows = [
+    { key: "launch", title: "Launch thread" },
+    { key: "holiday", title: "Holiday hours" },
+  ] as const;
+
+  // Link rows (the inbox's): each its own tab stop, or, given `tabStop`,
+  // one roving tab stop with the list's keyboard model.
+  const LinkRowsDemo = Html.component({
+    message: LinkRowsMsg,
+    model: Schema.Struct({ focused: Schema.NullOr(Schema.String) }),
+    name: "LinkRowsDemo",
+  }).make({
+    init: () => ({ focused: null }),
+    update: { Focused: ($, { key }) => $.evolve({ focused: key }) },
+    view: (h, model) =>
+      h.div.children(
+        h.ul
+          .attr("aria-label", "Own stops")
+          .children(
+            ...linkRows.map((row) =>
+              h.li.children(
+                uiDataRow(h, { href: `/own/${row.key}`, rowKey: row.key, title: row.title }),
+              ),
+            ),
+          ),
+        h.ul.attr("aria-label", "One stop").children(
+          ...linkRows.map((row) =>
+            h.li.children(
+              uiDataRow(h, {
+                href: `/one/${row.key}`,
+                onFocusIn: LinkRowsMsg.Focused({ key: row.key }),
+                rowKey: row.key,
+                tabStop: row.key === (model.focused ?? linkRows[0].key),
+                title: row.title,
+              }),
+            ),
+          ),
+        ),
+      ),
+  });
+
+  it.effect("uiDataRow link rows are their own tab stops, or one roving stop given tabStop", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(LinkRowsDemo, {});
+      const own = HtmlLocator.role("list", { name: "Own stops" });
+      const one = HtmlLocator.role("list", { name: "One stop" });
+      const ownLinks = Locator.inside(own, HtmlLocator.role("link"));
+      const oneStops = Locator.inside(
+        one,
+        Locator.and(HtmlLocator.role("link"), Locator.attr("tabindex", "0")),
+      );
+      const oneHoliday = Locator.inside(one, HtmlLocator.role("link", { name: /Holiday hours/u }));
+
+      yield* play.expect(ownLinks).toHaveCount(2);
+      yield* play.expect(Locator.and(ownLinks, Locator.attr("tabindex"))).toBeAbsent();
+      yield* play.expect(oneStops).toHaveCount(1);
+      yield* play.expect(oneHoliday).toHaveAttribute("tabindex", "-1");
+
+      yield* play.fire(oneHoliday, "focusin");
+      yield* play.expect(oneHoliday).toHaveAttribute("tabindex", "0");
+      yield* play.expect(oneStops).toHaveCount(1);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const GroupHeaderMsg = UiSchema.TaggedEnum({
     Created: {},
     Toggled: {},

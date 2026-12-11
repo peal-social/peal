@@ -20,18 +20,10 @@ import { formatPostTime } from "#posts/post-time.ts";
 import { MadeLinkSchema, reviewLinkPath } from "#review/make-link.ts";
 import { shownThreadOf, stillSays } from "#review/threads.ts";
 import { localizePath } from "#routes.ts";
+import { initialsOf } from "#ui/initials.ts";
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 const AccessSchema = Schema.Literals(["approve", "comment", "view"]);
-
-/** Up to two letters of a name, for an avatar without a picture. */
-const initialsOf = (name: string): string =>
-  name
-    .split(/\s+/u)
-    .filter((word) => word !== "")
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join("");
 
 const ThreadActionError = Schema.Union([
   PublishingUI.AddComment.error,
