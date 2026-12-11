@@ -4304,6 +4304,7 @@ export const ComposerDialogWorkbench = Html.component({
   message: ComposerDialogWorkbenchMsg,
   model: Schema.Struct({
     channels: Schema.Array(Schema.String),
+    discardAction: Schema.Literals(["close", "expand"]),
     discardOpen: Schema.Boolean,
     expanded: Schema.Boolean,
     open: Schema.Boolean,
@@ -4319,6 +4320,7 @@ export const ComposerDialogWorkbench = Html.component({
 
     return {
       channels: dirty ? ["ch_bsky", "ch_masto"] : [],
+      discardAction: "close" as const,
       discardOpen: false,
       expanded: false,
       open: true,
@@ -4332,12 +4334,23 @@ export const ComposerDialogWorkbench = Html.component({
     CancelledDiscard: ($) => $.evolve({ discardOpen: false }),
     ChangedText: ($, { value }) => $.evolve({ text: value }),
     ChangedTitle: ($, { value }) => $.evolve({ title: value }),
-    ConfirmedDiscard: ($) => $.evolve({ discardOpen: false, open: false, text: "", title: "" }),
+    ConfirmedDiscard: ($) =>
+      $.evolve({
+        discardAction: "close" as const,
+        discardOpen: false,
+        expanded: $.model.discardAction === "expand" ? true : $.model.expanded,
+        open: false,
+        text: "",
+        title: "",
+      }),
     RequestedClose: ($) =>
       $.model.text.trim() !== "" || $.model.title.trim() !== ""
-        ? $.evolve({ discardOpen: true })
+        ? $.evolve({ discardAction: "close" as const, discardOpen: true })
         : $.evolve({ open: false }),
-    RequestedExpand: ($) => $.evolve({ expanded: true, open: false }),
+    RequestedExpand: ($) =>
+      $.model.text.trim() !== "" || $.model.title.trim() !== ""
+        ? $.evolve({ discardAction: "expand" as const, discardOpen: true })
+        : $.evolve({ expanded: true, open: false }),
     ToggledChannel: ($, { id }) =>
       $.evolve({
         channels: (prev) =>

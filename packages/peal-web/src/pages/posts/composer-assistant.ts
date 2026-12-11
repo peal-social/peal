@@ -143,7 +143,7 @@ export const renderAssistantPanel = <Msg>(
     readonly onChangePlatform: (platform: Platform | null) => Msg;
     readonly onChangeSubject: (subject: string) => Msg;
     readonly onChangeTone: (tone: AssistantTone) => Msg;
-    readonly onCloseSelect: () => Msg;
+    readonly onCloseSelect: (id: string) => Msg;
     readonly onDiscard: Msg;
     readonly onOpenSelect: (id: string) => Msg;
     readonly onRun: Msg;
@@ -194,7 +194,7 @@ export const renderAssistantPanel = <Msg>(
 
             return options.onChangeMode(Option.getOrElse(parsed, () => "rewrite" as const));
           },
-          onClose: options.onCloseSelect,
+          onClose: () => options.onCloseSelect("assistant-mode"),
           onOpen: () => options.onOpenSelect("assistant-mode"),
           open: options.openSelect === "assistant-mode",
           size: "xs",
@@ -214,7 +214,7 @@ export const renderAssistantPanel = <Msg>(
 
               return options.onChangeTone(Option.getOrElse(parsed, () => "professional" as const));
             },
-            onClose: options.onCloseSelect,
+            onClose: () => options.onCloseSelect("assistant-tone"),
             onOpen: () => options.onOpenSelect("assistant-tone"),
             open: options.openSelect === "assistant-tone",
             size: "xs",
@@ -234,7 +234,7 @@ export const renderAssistantPanel = <Msg>(
 
               return options.onChangeLanguage(Option.getOrElse(parsed, () => "en" as const));
             },
-            onClose: options.onCloseSelect,
+            onClose: () => options.onCloseSelect("assistant-language"),
             onOpen: () => options.onOpenSelect("assistant-language"),
             open: options.openSelect === "assistant-language",
             size: "xs",
@@ -263,7 +263,7 @@ export const renderAssistantPanel = <Msg>(
 
               return options.onChangePlatform(Option.getOrNull(parsed));
             },
-            onClose: options.onCloseSelect,
+            onClose: () => options.onCloseSelect("assistant-platform"),
             onOpen: () => options.onOpenSelect("assistant-platform"),
             open: options.openSelect === "assistant-platform",
             size: "xs",
@@ -280,9 +280,9 @@ export const renderAssistantPanel = <Msg>(
       options.mode === "write" &&
         uiInput(h, {
           ariaLabel: tr.t("Assistant.subject"),
-          className: "h-7 text-ui-xs",
           onUpdate: options.onChangeSubject,
           placeholder: tr.t("Assistant.subjectHint"),
+          size: "xs",
           type: "text",
           value: options.subject,
         }),

@@ -4120,7 +4120,6 @@ export const PostImportPage = Html.component({
               ),
               uiFileDrop(h, {
                 accept: [".csv", "text/csv"],
-                className: "border-hairline rounded-card bg-card",
                 description: tr.t("Posts.Import.help.intro", {
                   length: maxImportLength,
                   rows: maxImportRows,

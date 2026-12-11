@@ -56,6 +56,8 @@ export const uiWorkspaceShell = <Msg, R = never>(
     readonly mobileOpen: boolean;
     readonly onOpenMobile: Msg;
     readonly onCloseMobile: Msg;
+    /** Forwarded from the mobile drawer's `Settled` event (`false` once faded out). */
+    readonly onSettledMobile?: (open: boolean) => Msg;
     /** The contextual sidebar's name: its landmark's and the drawer's title. */
     readonly mobileNavLabel?: string;
     readonly mobileMenuLabel?: string;
@@ -119,6 +121,9 @@ export const uiWorkspaceShell = <Msg, R = never>(
               .children(options.mobileSidebar ?? options.sidebar),
             key: options.drawerKey,
             onClose: () => options.onCloseMobile,
+            ...(options.onSettledMobile !== undefined
+              ? { onSettled: options.onSettledMobile }
+              : {}),
             open: options.mobileOpen,
             side: "left",
             title: options.mobileNavLabel ?? "Navigation",

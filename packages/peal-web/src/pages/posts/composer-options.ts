@@ -80,7 +80,7 @@ export interface ChannelOptionRenderContext<Msg> {
   readonly lookupChoices?: ReadonlyMap<string, LookupChoices>;
   readonly mediaKinds: PostMediaKinds;
   readonly onChangeValue: (name: string, value: boolean | string | undefined) => Msg;
-  readonly onCloseSelect: () => Msg;
+  readonly onCloseSelect: (id: string) => Msg;
   readonly onCopyToSiblings?: Msg;
   readonly onOpenSelect: (id: string) => Msg;
   readonly openSelect: string | null;
@@ -163,7 +163,7 @@ const renderOptionField = <Msg>(
               field.name,
               value === "yes" ? true : value === "no" ? false : undefined,
             ),
-          onClose: ctx.onCloseSelect,
+          onClose: () => ctx.onCloseSelect(fieldId),
           onOpen: () => ctx.onOpenSelect(fieldId),
           open: ctx.openSelect === fieldId,
           size: "xs",
@@ -213,7 +213,7 @@ const renderOptionField = <Msg>(
           key: fieldId,
           onChange: (value) =>
             ctx.onChangeValue(field.name, value === unsetOptionValue ? undefined : value),
-          onClose: ctx.onCloseSelect,
+          onClose: () => ctx.onCloseSelect(fieldId),
           onOpen: () => ctx.onOpenSelect(fieldId),
           open: ctx.openSelect === fieldId,
           size: "xs",
@@ -243,7 +243,7 @@ const renderOptionField = <Msg>(
             key: fieldId,
             onChange: (value) =>
               ctx.onChangeValue(field.name, value === unsetOptionValue ? undefined : value),
-            onClose: ctx.onCloseSelect,
+            onClose: () => ctx.onCloseSelect(fieldId),
             onOpen: () => ctx.onOpenSelect(fieldId),
             open: ctx.openSelect === fieldId,
             size: "xs",
@@ -266,10 +266,10 @@ const renderOptionField = <Msg>(
         h.label.attr("for", fieldId).class("text-ui-xs font-medium text-ink-muted").children(label),
         uiInput(h, {
           ariaLabel: label,
-          className: "h-7 text-ui-xs",
           id: fieldId,
           onUpdate: (value) => ctx.onChangeValue(field.name, value === "" ? undefined : value),
           placeholder: ctx.tr.t("Posts.Options.lookupTyped"),
+          size: "xs",
           type: "text",
           value: current,
         }),
@@ -292,10 +292,10 @@ const renderOptionField = <Msg>(
       h.label.attr("for", fieldId).class("text-ui-xs font-medium text-ink-muted").children(label),
       uiInput(h, {
         ariaLabel: label,
-        className: "h-7 text-ui-xs",
         id: fieldId,
         onUpdate: (value) => ctx.onChangeValue(field.name, value === "" ? undefined : value),
         placeholder: field.hint !== undefined ? optText(ctx.tr, field.hint) : label,
+        size: "xs",
         type: inputType,
         value: current,
       }),

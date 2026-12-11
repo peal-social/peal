@@ -97,35 +97,38 @@ export const uiComposerDialog = <Msg, R = never>(
                     d
                       .title(h.h2.attr("data-slot", "composer-dialog-pill").class(pillClass))
                       .children(options.title),
-                    h.div.class("flex items-center gap-2").children(
-                      options.onExpand !== undefined &&
-                        options.expandLabel !== undefined &&
-                        TooltipTrigger(h, {
-                          key: `${options.key}-expand`,
-                          onEmit: (event) =>
-                            event._tag === "Pressed" ? options.onExpand?.() : undefined,
-                          props: {
-                            className: headerIconButtonClass,
-                            label: options.expandLabel,
-                            side: "bottom",
-                            slot: "composer-dialog-expand",
-                          },
-                          slots: {
-                            content: icon(h, Maximize2, "size-3.5"),
-                          },
-                        }),
-                      d
-                        .close(
-                          h.button
-                            .attrs({
-                              "aria-label": options.closeLabel,
-                              "data-slot": "composer-dialog-close",
-                              type: "button",
-                            })
-                            .class(headerIconButtonClass),
-                        )
-                        .children(icon(h, X, "size-3.5")),
-                    ),
+                    h.div
+                      .attr("data-slot", "composer-dialog-actions")
+                      .class("flex items-center gap-2")
+                      .children(
+                        options.onExpand !== undefined &&
+                          options.expandLabel !== undefined &&
+                          TooltipTrigger(h, {
+                            key: `${options.key}-expand`,
+                            onEmit: (event) =>
+                              event._tag === "Pressed" ? options.onExpand?.() : undefined,
+                            props: {
+                              className: headerIconButtonClass,
+                              label: options.expandLabel,
+                              side: "bottom",
+                              slot: "composer-dialog-expand",
+                            },
+                            slots: {
+                              content: icon(h, Maximize2, "size-3.5"),
+                            },
+                          }),
+                        d
+                          .close(
+                            h.button
+                              .attrs({
+                                "aria-label": options.closeLabel,
+                                "data-slot": "composer-dialog-close",
+                                type: "button",
+                              })
+                              .class(headerIconButtonClass),
+                          )
+                          .children(icon(h, X, "size-3.5")),
+                      ),
                   ),
                 h.div
                   .attr("data-slot", "composer-dialog-body")

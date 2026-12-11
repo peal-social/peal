@@ -215,28 +215,47 @@ describe(
       await browser.keyboard.press("Escape");
       await expect(dialog).toBeVisible();
 
-      // Dirty Escape opens discard confirm focused on safe answer ("Keep editing").
+      // Dirty Escape from #post-text opens discard confirm focused on safe answer ("Keep editing").
+      await browser.locator("#post-text").focus();
       await browser.keyboard.press("Escape");
       const confirm = screen.getByRole("alertdialog", "Discard draft?");
 
       await expect(confirm).toBeVisible();
       await expect(confirm.getByRole("button", "Keep editing")).toBeFocused();
 
-      // Escape closes only the discard confirm and keeps the draft intact.
-      await browser.keyboard.press("Escape");
+      // Clicking "Keep editing" dismisses only the discard confirm, keeps the draft, and restores focus to #post-text.
+      await confirm.getByRole("button", "Keep editing").tap();
       await expect(confirm).toBeHidden();
       await expect(dialog).toBeVisible();
+      await expect(browser.locator("#post-text")).toBeFocused();
       await expect(browser.locator("#post-text")).toHaveValue(
         "Unsaved synthetic draft text."
       );
 
-      // Confirming Discard draft closes both dialogs.
+      // Confirming "Discard draft" closes both dialogs and restores focus to the trigger (`newPostButton`).
       await browser.keyboard.press("Escape");
       await expect(confirm).toBeVisible();
       await confirm.getByRole("button", "Discard draft").tap();
       await expect(confirm).toBeHidden();
       await expect(dialog).toBeHidden();
+      await expect(newPostButton).toBeFocused();
       expect(await pathOf(browser)).toBe(`/${workspaceId}/posts`);
+
+      // Cmd/Ctrl+K -> "New post" closes palette, waits for settle, opens composer modal,
+      // and Escape restores focus to what had it before the palette (`newPostButton`).
+      await newPostButton.focus();
+      await browser.keyboard.press("ControlOrMeta+k");
+      await expect(screen.getByRole("dialog", "Command menu")).toBeVisible();
+      await screen
+        .getByRole("listbox")
+        .getByRole("option", /^New post/u)
+        .tap();
+      await expect(dialog).toBeVisible();
+      await expect(browser.locator("#post-text")).toBeFocused();
+      expect(await pathOf(browser)).toBe(`/${workspaceId}/posts`);
+      await browser.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(newPostButton).toBeFocused();
     });
 
     test("saving a draft and scheduling from the modal closes it, stays on /posts, and shows the confirmation toast", async ({
@@ -304,12 +323,44 @@ describe(
         .poll(async () => await pathOf(browser))
         .toBe(`/${workspaceId}/posts/new`);
       await expect(browser.locator("#post-text")).toBeFocused();
+      expect(
+        await browser.evaluate<number>(
+          `document.querySelectorAll('#post-text').length`
+        )
+      ).toBe(1);
+
+      // Pressing `c` while already on /:ws/posts/new does not open a duplicate modal.
+      await browser.locator("h1").focus();
+      await browser.keyboard.press("c");
+      await expect(dialog).toBeHidden();
+      expect(
+        await browser.evaluate<number>(
+          `document.querySelectorAll('#post-text').length`
+        )
+      ).toBe(1);
 
       const cardWidth = await browser.evaluate<number>(
         `Math.round(document.querySelector('[data-slot="post-composer-card"]').getBoundingClientRect().width)`
       );
 
       expect(cardWidth).toBe(750);
+
+      // SettingsDialog + Cmd/Ctrl+K -> "New post" navigates cleanly to /posts/new without stacking.
+      await app.open(`/${workspaceId}/settings/account`);
+      await untilSettled(browser);
+      await expect(screen.getByRole("dialog", "Profile")).toBeVisible();
+      await browser.keyboard.press("ControlOrMeta+k");
+      await expect(screen.getByRole("dialog", "Command menu")).toBeVisible();
+      await screen
+        .getByRole("listbox")
+        .getByRole("option", /^New post/u)
+        .tap();
+      await expect
+        .poll(async () => await pathOf(browser))
+        .toBe(`/${workspaceId}/posts/new`);
+      await expect(screen.getByRole("dialog", "Profile")).toBeHidden();
+      await expect(dialog).toBeHidden();
+      await expect(browser.locator("#post-text")).toBeFocused();
 
       // /posts/import renders the 640px column cleanly without tint wash.
       await app.open(`/${workspaceId}/posts/import`);

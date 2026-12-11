@@ -194,6 +194,13 @@ export interface WorkspaceFrameOptions<Msg, R = never, RA = never, RC = never> {
   readonly onSelectWorkspace: (workspaceId: string) => Msg;
   readonly onCreateWorkspace: Msg;
   readonly onNewPost?: Msg;
+  /**
+   * "New post" triggered from inside the mobile navigation drawer (`<= 880px`):
+   * closes the drawer first and opens the composer once the drawer settles
+   * closed so focus restores to the header menu button rather than the
+   * unmounting drawer row.
+   */
+  readonly onNewPostFromMobileMenu?: Msg;
   readonly onOpenAccountMenu: () => Msg;
   readonly onCloseAccountMenu: () => Msg;
   /**
@@ -206,6 +213,7 @@ export interface WorkspaceFrameOptions<Msg, R = never, RA = never, RC = never> {
   readonly onCloseAgentPanel?: Msg;
   readonly onOpenMobileMenu: Msg;
   readonly onCloseMobileMenu: Msg;
+  readonly onSettledMobileMenu?: (open: boolean) => Msg;
   readonly onOpenMore?: Msg;
   readonly onCloseMore?: Msg;
   readonly onOpenCommandMenu?: Msg;
@@ -535,7 +543,7 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
                   uiSidebarItem(h, {
                     icon: SquarePen,
                     label: tr.t("WorkspaceShell.pages.newPost"),
-                    onPress: options.onNewPost,
+                    onPress: options.onNewPostFromMobileMenu ?? options.onNewPost,
                   }),
                 ),
               homeRows({ onPress: options.onCloseMobileMenu }),
@@ -970,6 +978,9 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
     mobileSidebar,
     onCloseMobile: options.onCloseMobileMenu,
     onOpenMobile: options.onOpenMobileMenu,
+    ...(options.onSettledMobileMenu !== undefined
+      ? { onSettledMobile: options.onSettledMobileMenu }
+      : {}),
     onToggleCollapsed: options.onToggleSidebar,
     overlays: h.div
       .class("contents")

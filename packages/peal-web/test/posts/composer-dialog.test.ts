@@ -1,17 +1,44 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Option, Schema, Stream } from "effect";
+import { Deferred, Effect, Layer, Option, Schema, Stream } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { Command, Component, Query, Router, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import { uiComposerDialog } from "peal-ui/effect/workspace/composer-dialog";
-import { PublishingUI, SocialAccountsUI, UploadMediaFileCommand } from "#api/domain-ui.ts";
+import {
+  AccessUI,
+  AllDomainUILayers,
+  commandHeadersFor,
+  LegalUI,
+  NotificationsUI,
+  PublishingUI,
+  ServerClientsLayer,
+  SocialAccountsUI,
+  UploadMediaFileCommand,
+} from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import {
+  AppRuntimeServicesLayer,
+  SaveMeasurementChoiceCommand,
+  ShowToastCommand,
+  SignOutCommand,
+} from "#app-context.ts";
+import { WorkspaceArea } from "#App.ts";
+import { SetActiveWorkspaceCommand } from "#auth/commands.ts";
+import { AuthService } from "#auth/service.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import { LoadAgentPanelCommand, SaveAgentPanelCommand } from "#browser/storage-commands.ts";
+import { BrowserStorage } from "#browser/storage.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { isComposerDirty, PostComposerEvent, PostComposerPage } from "#pages/posts/composer.ts";
 import { AppRoute } from "#routes.ts";
+import type { AppRouteValue } from "#routes.ts";
+import { SettingsDialogPropsSchema } from "#shell/settings-dialog.ts";
 import { workspaceCommandItems } from "#shell/workspace-commands.ts";
 import { ComposerDialogWorkbench } from "#workbench.cases.ts";
 
@@ -149,6 +176,19 @@ describe("composer dialog & uiSelect migrations", () => {
           .expect(HtmlLocator.role("alertdialog", { name: "Discard draft?" }))
           .toBeAbsent();
         yield* dirty.expect(HtmlLocator.role("dialog", { name: "New post" })).toBeAbsent();
+
+        // Dirty Expand also asks before discarding.
+        const dirtyExpand = yield* HtmlPlay.make(ComposerDialogWorkbench, { state: "dirty" });
+
+        yield* dirtyExpand.click(HtmlLocator.role("button", { name: "Expand to full page" }));
+        yield* dirtyExpand
+          .expect(HtmlLocator.role("alertdialog", { name: "Discard draft?" }))
+          .toExist();
+        yield* dirtyExpand.click(HtmlLocator.role("button", { name: "Discard draft" }));
+        yield* dirtyExpand
+          .expect(HtmlLocator.role("alertdialog", { name: "Discard draft?" }))
+          .toBeAbsent();
+        yield* dirtyExpand.expect(HtmlLocator.role("dialog", { name: "New post" })).toBeAbsent();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
@@ -205,6 +245,7 @@ describe("composer dialog & uiSelect migrations", () => {
     () =>
       Effect.gen(function* () {
         const toasts: string[] = [];
+        const submittingHistory: boolean[] = [];
         let createdCalls = 0;
 
         const HostMsg = UiSchema.TaggedEnum({
@@ -213,6 +254,7 @@ describe("composer dialog & uiSelect migrations", () => {
           ConfirmedDiscard: {},
           DirtyChanged: { dirty: Schema.Boolean },
           RequestedClose: {},
+          SubmittingChanged: { submitting: Schema.Boolean },
         });
 
         const ModalComposerHost = Html.component({
@@ -240,6 +282,11 @@ describe("composer dialog & uiSelect migrations", () => {
             DirtyChanged: ($, { dirty }) => $.evolve({ dirty }),
             RequestedClose: ($) =>
               $.model.dirty ? $.evolve({ discardOpen: true }) : $.evolve({ open: false }),
+            SubmittingChanged: ($, { submitting }) => {
+              submittingHistory.push(submitting);
+
+              return $.model;
+            },
           },
           view: (h, model) => {
             const tr = createTranslator("en");
@@ -251,10 +298,12 @@ describe("composer dialog & uiSelect migrations", () => {
                   onEmit: (event) =>
                     event._tag === "DirtyChanged"
                       ? HostMsg.DirtyChanged({ dirty: event.dirty })
-                      : HostMsg.Committed({
-                          postId: event.postId,
-                          toastTitle: event.toastTitle,
-                        }),
+                      : event._tag === "SubmittingChanged"
+                        ? HostMsg.SubmittingChanged({ submitting: event.submitting })
+                        : HostMsg.Committed({
+                            postId: event.postId,
+                            toastTitle: event.toastTitle,
+                          }),
                   props: {
                     locale: "en",
                     presentation: "modal",
@@ -359,6 +408,7 @@ describe("composer dialog & uiSelect migrations", () => {
         yield* play.click(HtmlLocator.role("button", { name: tr.t("Posts.Composer.saveDraft") }));
 
         expect(createdCalls).toBe(1);
+        expect(submittingHistory).toEqual([true, false]);
         expect(toasts).toEqual([tr.t("Posts.Composer.saved")]);
         yield* play
           .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
@@ -380,5 +430,442 @@ describe("composer dialog & uiSelect migrations", () => {
         .expect(Locator.attr("id", "post-text"))
         .toExist();
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "PostComposerPage scopes ClosedSelect by select id so switching between uiSelects never clobbers the newly opened select",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const layer = Layer.mergeAll(
+          Query.layer(),
+          Router.static({ routes: AppRoute, url: `/${wsId}/posts/new` }),
+          Layer.succeed(NewEntitySuffix, Effect.succeed("sel_01")),
+          ShowToastCommand.toLayer(Effect.succeed(() => Effect.succeed(Component.noop))),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.succeed({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          PublishingUI.CreatePost.toLayer(
+            Effect.succeed(() => Effect.die(new Error("unexpected create"))),
+          ),
+          PublishingUI.SendPost.toLayer(
+            Effect.succeed(() => Effect.die(new Error("unexpected send"))),
+          ),
+          UploadMediaFileCommand.toLayer(
+            Effect.succeed(() => Effect.die(new Error("unexpected upload"))),
+          ),
+        );
+
+        const play = yield* HtmlPlay.make(Component.provide(PostComposerPage, layer), {
+          locale: "en",
+          presentation: "modal",
+          workspaceId: wsId,
+        });
+
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Assistant.trigger") }));
+
+        // Open mode select, then switch to tone select; stale close from mode must not close tone.
+        play.root.send({ _tag: "OpenedSelect", id: "assistant-mode" });
+        yield* play.expect(HtmlLocator.role("listbox")).toExist();
+        play.root.send({ _tag: "OpenedSelect", id: "assistant-tone" });
+        play.root.send({ _tag: "ClosedSelect", id: "assistant-mode" });
+        yield* play
+          .expect(
+            HtmlLocator.role("option", { name: tr.t("Assistant.tone", { tone: "friendly" }) }),
+          )
+          .toExist();
+        play.root.send({ _tag: "ClosedSelect", id: "assistant-tone" });
+        yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "WorkspaceArea closes composer on route changes (including Forward to /posts/new), defers Expand until Settled, prevents stacking over SettingsDialog, guards in-flight submits, and defers mobile drawer New post until drawer settles",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const userId = "usr_composer_review_01";
+        const signedInUser = {
+          activeWorkspaceId: wsId,
+          email: "sam@example.invalid",
+          emailVerified: true,
+          id: userId,
+          impersonatedBy: null,
+          language: "en" as const,
+          name: "Sam Example",
+          role: null,
+          twoFactorEnabled: false,
+        };
+        const toasts: string[] = [];
+        const createGate = yield* Deferred.make<void>();
+
+        const RouteHostMsg = UiSchema.TaggedEnum({
+          SetRoute: {
+            route: AppRoute,
+            settingsDialog: Schema.optionalKey(SettingsDialogPropsSchema),
+          },
+        });
+
+        const WorkspaceRouteHost = Html.component({
+          message: RouteHostMsg,
+          model: Schema.Struct({
+            route: AppRoute,
+            settingsDialog: Schema.NullOr(SettingsDialogPropsSchema),
+          }),
+          name: "WorkspaceRouteHost",
+          props: Schema.Struct({ initialRoute: AppRoute }),
+        }).make({
+          init: ($) => ({ route: $.props.initialRoute, settingsDialog: null }),
+          update: {
+            SetRoute: ($, { route, settingsDialog }) =>
+              $.evolve({ route, settingsDialog: settingsDialog ?? null }),
+          },
+          view: (h, model) =>
+            WorkspaceArea(h, {
+              key: `workspace-area-${wsId}`,
+              props: {
+                locale: "en",
+                measurement: null,
+                origin: "https://app.example.invalid",
+                route: model.route,
+                ...(model.settingsDialog !== null ? { settingsDialog: model.settingsDialog } : {}),
+                user: signedInUser,
+                workspaceId: wsId,
+              },
+            }),
+        });
+
+        const routeOf = (path: string): AppRouteValue =>
+          Option.getOrThrow(AppRoute.resolve(path)).route;
+
+        const ssrInfra = Layer.mergeAll(
+          AuthService.ssrLayer,
+          BrowserStorage.ssrLayer,
+          FetchHttpClient.layer,
+        );
+
+        const appDefaults = Layer.mergeAll(
+          AllDomainUILayers.pipe(
+            Layer.provide(commandHeadersFor(null)),
+            Layer.provideMerge(ServerClientsLayer),
+          ),
+          ReadRouterHashCommand.toLayer(Effect.succeed(() => Effect.succeed(""))),
+          Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+          AppRuntimeServicesLayer.pipe(Layer.provideMerge(ssrInfra)),
+        );
+
+        const baseLayers = (initialUrl: string) =>
+          Layer.merge(
+            appDefaults,
+            Layer.mergeAll(
+              TestHost.layer(),
+              Query.layer(),
+              Router.memory({ routes: AppRoute, url: initialUrl }),
+              Layer.succeed(NewEntitySuffix, Effect.succeed("ws_modal_01")),
+              LoadAgentPanelCommand.toLayer(
+                Effect.succeed(() => Effect.succeed({ shown: null, tabs: [] })),
+              ),
+              SaveAgentPanelCommand.toLayer(Effect.succeed(() => Effect.void)),
+              SetActiveWorkspaceCommand.toLayer(Effect.succeed(() => Effect.void)),
+              SignOutCommand.toLayer(Effect.succeed(() => Effect.void)),
+              SaveMeasurementChoiceCommand.toLayer(
+                Effect.succeed(({ choice }) =>
+                  Effect.succeed({ choice, decidedAt: "2026-01-01T00:00:00.000Z", ok: true }),
+                ),
+              ),
+              ShowToastCommand.toLayer(
+                Effect.succeed(({ title }) => {
+                  toasts.push(title);
+
+                  return Effect.succeed(Component.noop);
+                }),
+              ),
+              AccessUI.Closure.toLayer(
+                Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+              ),
+              LegalUI.Connections.toLayer(
+                Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] })),
+              ),
+              AccessUI.Members.toLayer(
+                Effect.succeed(() =>
+                  Stream.make({
+                    cursor: 1,
+                    state: Option.some({
+                      invitations: {},
+                      members: { [userId]: "owner" as const },
+                      name: "Northwind",
+                      slug: Slug.make("northwind"),
+                      twoStepRequired: false,
+                    }),
+                  }),
+                ),
+              ),
+              AccessUI.Workspaces.toLayer(
+                Effect.succeed(() =>
+                  Effect.succeed({
+                    workspaces: [
+                      {
+                        name: "Northwind",
+                        role: "owner" as const,
+                        slug: Slug.make("northwind"),
+                        twoStepRequired: false,
+                        workspaceId: WorkspaceId.make(wsId),
+                      },
+                    ],
+                  }),
+                ),
+              ),
+              NotificationsUI.Unread.toLayer(Effect.succeed(() => Effect.succeed({ count: 0 }))),
+              SocialAccountsUI.Roster.toLayer(
+                Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+              ),
+              PublishingUI.List.toLayer(
+                Effect.succeed(() => Effect.succeed({ items: [], nextCursor: null } as never)),
+              ),
+              PublishingUI.CreatePost.toLayer(
+                Effect.succeed(() =>
+                  Effect.gen(function* () {
+                    yield* Deferred.await(createGate);
+
+                    return { reply: { postId: "post_ws_modal_01", revision: 1 } } as never;
+                  }),
+                ),
+              ),
+              PublishingUI.SendPost.toLayer(
+                Effect.succeed(() =>
+                  Effect.succeed({
+                    commandId: "cmd_ws_01",
+                    commits: [{ stream: "post:post_ws_modal_01", version: 1 }],
+                    receipt: { stream: "post:post_ws_modal_01", version: 1 },
+                    reply: { revision: 1, status: "Scheduled" },
+                  } as never),
+                ),
+              ),
+              UploadMediaFileCommand.toLayer(
+                Effect.succeed(() => Effect.die(new Error("unexpected upload"))),
+              ),
+            ),
+          );
+
+        // 1. Route change (including external Forward to WorkspacePostsNew) closes modal cleanly,
+        // and pressing `c` on /posts/new never mounts a second composer.
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(WorkspaceRouteHost, {
+            initialRoute: routeOf(`/${wsId}`),
+          });
+
+          yield* play.press("c");
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toExist();
+
+          // External route transition (e.g. Forward to WorkspacePostsNew) closes modal cleanly.
+          play.root.send(RouteHostMsg.SetRoute({ route: routeOf(`/${wsId}/posts/new`) }));
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+          yield* play.expect(Locator.attr("id", "post-text")).toHaveCount(1);
+
+          // Pressing `c` while already on /posts/new does not open modal.
+          yield* play.press("c");
+          yield* play.expectIgnored();
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+          yield* play.expect(Locator.attr("id", "post-text")).toHaveCount(1);
+        }).pipe(Effect.provide(baseLayers(`/${wsId}`)));
+
+        // 2. Expand defers Router.push until SettledComposer({ open: false }), and reopening cancels it.
+        yield* Effect.gen(function* () {
+          const router = yield* Router.Router;
+          const play = yield* HtmlPlay.make(WorkspaceArea, {
+            locale: "en",
+            measurement: null,
+            origin: "https://app.example.invalid",
+            route: routeOf(`/${wsId}`),
+            user: signedInUser,
+            workspaceId: wsId,
+          });
+
+          // Clean Expand: closes modal without pushing /posts/new in the same tick.
+          yield* play.press("c");
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toExist();
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("Posts.Composer.expandDialog") }),
+          );
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+          expect(router.location().url).toBe(`/${wsId}`);
+
+          // Reopening before settling cancels the pending navigation.
+          play.root.send({ _tag: "OpenedComposer" });
+          play.root.send({ _tag: "SettledComposer", open: false });
+          yield* TestHost.settle;
+          expect(router.location().url).toBe(`/${wsId}`);
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toExist();
+
+          // Expanding again and letting it settle navigates to /:ws/posts/new.
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("Posts.Composer.expandDialog") }),
+          );
+          expect(router.location().url).toBe(`/${wsId}`);
+          play.root.send({ _tag: "SettledComposer", open: false });
+          yield* TestHost.settle;
+          expect(router.location().url).toBe(`/${wsId}/posts/new`);
+        }).pipe(Effect.provide(baseLayers(`/${wsId}`)));
+
+        // 3. SettingsDialog + Cmd+K -> "New post" never stacks ComposerDialog over SettingsDialog.
+        yield* Effect.gen(function* () {
+          const router = yield* Router.Router;
+          const homeRoute = routeOf(`/${wsId}`);
+          const accountRoute = routeOf(`/${wsId}/settings/account`);
+          const play = yield* HtmlPlay.make(WorkspaceArea, {
+            locale: "en",
+            measurement: null,
+            origin: "https://app.example.invalid",
+            route: accountRoute,
+            settingsDialog: {
+              background: homeRoute,
+              closesBack: true,
+              page: accountRoute,
+            },
+            user: signedInUser,
+            workspaceId: wsId,
+          });
+
+          yield* play.press("k", { ctrl: true });
+          yield* play.click(
+            Locator.inside(HtmlLocator.role("listbox"), Locator.text(tr.t("CommandMenu.newPost"))),
+          );
+          play.root.send({ _tag: "SettledCommandMenu", open: false });
+          yield* TestHost.settle;
+
+          // ComposerDialog never stacks; route navigates cleanly to /posts/new.
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+          expect(router.location().url).toBe(`/${wsId}/posts/new`);
+        }).pipe(Effect.provide(baseLayers(`/${wsId}/settings/account`)));
+
+        // 3b. SettingsDialog over /posts/new + Cmd+K -> "New post" closes SettingsDialog back to /posts/new.
+        yield* Effect.gen(function* () {
+          const router = yield* Router.Router;
+          const postsNewRoute = routeOf(`/${wsId}/posts/new`);
+          const accountRoute = routeOf(`/${wsId}/settings/account`);
+
+          yield* router.push(accountRoute);
+
+          const play = yield* HtmlPlay.make(WorkspaceArea, {
+            locale: "en",
+            measurement: null,
+            origin: "https://app.example.invalid",
+            route: accountRoute,
+            settingsDialog: {
+              background: postsNewRoute,
+              closesBack: true,
+              page: accountRoute,
+            },
+            user: signedInUser,
+            workspaceId: wsId,
+          });
+
+          yield* play.press("k", { ctrl: true });
+          yield* play.click(
+            Locator.inside(HtmlLocator.role("listbox"), Locator.text(tr.t("CommandMenu.newPost"))),
+          );
+          play.root.send({ _tag: "SettledCommandMenu", open: false });
+          yield* TestHost.settle;
+
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+          expect(router.location().url).toBe(`/${wsId}/posts/new`);
+        }).pipe(Effect.provide(baseLayers(`/${wsId}/posts/new`)));
+
+        // 4. In-flight submit blocks Close, Expand, and ConfirmedDiscard; CommittedComposer ignored when closed.
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(WorkspaceArea, {
+            locale: "en",
+            measurement: null,
+            origin: "https://app.example.invalid",
+            route: routeOf(`/${wsId}`),
+            user: signedInUser,
+            workspaceId: wsId,
+          });
+
+          // CommittedComposer while closed is ignored (no toast).
+          const beforeToasts = toasts.length;
+
+          play.root.send({
+            _tag: "CommittedComposer",
+            postId: "post_stale",
+            toastTitle: "Stale toast",
+          });
+          yield* TestHost.settle;
+          expect(toasts.length).toBe(beforeToasts);
+
+          // Open composer, type text (dirty), start Save draft (gated by createGate so submitting stays true).
+          yield* play.press("c");
+          yield* play.click(HtmlLocator.label("@northwind@mastodon.example"));
+          yield* play.type(HtmlLocator.label(tr.t("Posts.Composer.textLabel")), "In-flight draft");
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Posts.Composer.saveDraft") }));
+
+          // Close & Expand are blocked while submitting is true.
+          play.root.send({ _tag: "RequestedCloseComposer" });
+          play.root.send({ _tag: "RequestedExpandComposer" });
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toExist();
+          yield* play
+            .expect(
+              HtmlLocator.role("alertdialog", { name: tr.t("Posts.Composer.discardUnsavedTitle") }),
+            )
+            .toBeAbsent();
+
+          // Complete submit: modal closes cleanly and toast fires.
+          yield* Deferred.succeed(createGate, undefined);
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+          expect(toasts).toContain(tr.t("Posts.Composer.saved"));
+        }).pipe(Effect.provide(baseLayers(`/${wsId}`)));
+
+        // 5. Mobile drawer "New post" closes drawer first and opens ComposerDialog once SettledMobileMenu fires.
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(WorkspaceArea, {
+            locale: "en",
+            measurement: null,
+            origin: "https://app.example.invalid",
+            route: routeOf(`/${wsId}`),
+            user: signedInUser,
+            workspaceId: wsId,
+          });
+
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("WorkspaceShell.openMenu") }));
+          const drawer = HtmlLocator.role("dialog");
+
+          yield* play.expect(drawer).toExist();
+          yield* play.click(
+            Locator.inside(
+              drawer,
+              HtmlLocator.role("button", { name: tr.t("WorkspaceShell.pages.newPost") }),
+            ),
+          );
+          // Drawer closed, composer not yet open until drawer settles.
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toBeAbsent();
+
+          play.root.send({ _tag: "SettledMobileMenu", open: false });
+          yield* play
+            .expect(HtmlLocator.role("dialog", { name: tr.t("Posts.Composer.newTitle") }))
+            .toExist();
+        }).pipe(Effect.provide(baseLayers(`/${wsId}`)));
+      }).pipe(Effect.scoped),
   );
 });

@@ -361,6 +361,8 @@ const uiDrawer = <Msg, R = never>(
     readonly closeLabel?: string;
     readonly className?: string;
     readonly onClose: () => Msg;
+    /** Forwarded from `Drawer`'s `Settled` event (`false` once faded out). */
+    readonly onSettled?: (open: boolean) => Msg;
     readonly content: View.Input<Msg, R>;
     readonly footer?: View.Input<Msg, R>;
   },
@@ -369,7 +371,12 @@ const uiDrawer = <Msg, R = never>(
 
   return Drawer(h, {
     key: options.key,
-    onEmit: (event) => (event._tag === "RequestedClose" ? options.onClose() : undefined),
+    onEmit: (event) =>
+      event._tag === "RequestedClose"
+        ? options.onClose()
+        : event._tag === "Settled"
+          ? options.onSettled?.(event.open)
+          : undefined,
     props: {
       open: options.open,
       swipeDirection: drawerSwipeDirection[side],

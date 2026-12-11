@@ -1180,6 +1180,13 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     position: relative;
   }
 
+  [data-slot="composer-dialog-actions"] {
+    /* Expand and Close are 24px icons with centred 44px ::after hit areas;
+       a 20px gap puts their centres 44px apart so their hit areas sit side by
+       side with zero overlap (DESIGN.md, Touch targets). */
+    gap: 1.25rem;
+  }
+
   [data-slot="context-header"] :is(
     [data-slot="icon-menu-trigger"],
     [data-slot="icon-popover-trigger"],

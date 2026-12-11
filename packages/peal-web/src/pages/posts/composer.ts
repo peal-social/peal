@@ -421,7 +421,7 @@ const ComposerMsg = UiSchema.TaggedEnum({
   ClickedRunAssistant: {},
   ClickedSaveDraft: {},
   ClickedSchedule: {},
-  ClosedSelect: {},
+  ClosedSelect: { id: Schema.String },
   CopiedOptionsToSiblings: {
     fromChannelId: Schema.String,
     platform: PlatformName,
@@ -665,6 +665,7 @@ export const isComposerDirty = (model: {
 export const PostComposerEvent = UiSchema.TaggedEnum({
   Committed: { postId: Schema.String, toastTitle: Schema.String },
   DirtyChanged: { dirty: Schema.Boolean },
+  SubmittingChanged: { submitting: Schema.Boolean },
 });
 
 // ---------------------------------------------------------------------------
@@ -729,6 +730,7 @@ export const PostComposerPage = Html.component({
   },
   restore: (model) => ({
     ...model,
+    assistantBusy: false,
     openSelect: null,
     submitting: false,
     uploads: model.uploads.filter((att) => att.status !== "uploading"),
@@ -1169,9 +1171,9 @@ export const PostComposerPage = Html.component({
         $.model.pendingSubmit.commandId !== null &&
         matchesPendingSubmit("publishNow", $.model, $.model.pendingSubmit)
       ) {
-        return $.evolve({ failure: null, submitting: true }).run(
-          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
-        );
+        return $.evolve({ failure: null, submitting: true })
+          .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+          .run(issueComposerCommand($.model.pendingSubmit, $.props.workspaceId));
       }
 
       const rosterAccounts = Option.match(AsyncResult.value($.queries.roster), {
@@ -1198,15 +1200,17 @@ export const PostComposerPage = Html.component({
 
       const platformMap = new Map(rosterAccounts.map((a) => [a.id, a.platform]));
 
-      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
-        allocatePostIdsCmd.make({
-          action: "publishNow",
-          channels: $.model.selectedChannels.map((socialAccountId) => ({
-            platform: platformMap.get(socialAccountId) ?? null,
-            socialAccountId,
-          })),
-        }),
-      );
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true })
+        .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+        .run(
+          allocatePostIdsCmd.make({
+            action: "publishNow",
+            channels: $.model.selectedChannels.map((socialAccountId) => ({
+              platform: platformMap.get(socialAccountId) ?? null,
+              socialAccountId,
+            })),
+          }),
+        );
     },
     ClickedRemoveAttachment: ($, { channelId, localId, mediaId, partKey }) => {
       const wasDirty = isComposerDirty($.model);
@@ -1302,9 +1306,9 @@ export const PostComposerPage = Html.component({
         commandId,
       };
 
-      return $.evolve({ failure: null, pendingSubmit: retrySubmit, submitting: true }).run(
-        issueComposerCommand(retrySubmit, $.props.workspaceId),
-      );
+      return $.evolve({ failure: null, pendingSubmit: retrySubmit, submitting: true })
+        .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+        .run(issueComposerCommand(retrySubmit, $.props.workspaceId));
     },
     ClickedRunAssistant: ($) => {
       if ($.model.assistantBusy) {
@@ -1345,9 +1349,9 @@ export const PostComposerPage = Html.component({
         $.model.pendingSubmit.commandId !== null &&
         matchesPendingSubmit("draft", $.model, $.model.pendingSubmit)
       ) {
-        return $.evolve({ failure: null, submitting: true }).run(
-          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
-        );
+        return $.evolve({ failure: null, submitting: true })
+          .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+          .run(issueComposerCommand($.model.pendingSubmit, $.props.workspaceId));
       }
 
       const rosterAccounts = Option.match(AsyncResult.value($.queries.roster), {
@@ -1363,15 +1367,17 @@ export const PostComposerPage = Html.component({
       });
       const platformMap = new Map(rosterAccounts.map((a) => [a.id, a.platform]));
 
-      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
-        allocatePostIdsCmd.make({
-          action: "draft",
-          channels: $.model.selectedChannels.map((socialAccountId) => ({
-            platform: platformMap.get(socialAccountId) ?? null,
-            socialAccountId,
-          })),
-        }),
-      );
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true })
+        .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+        .run(
+          allocatePostIdsCmd.make({
+            action: "draft",
+            channels: $.model.selectedChannels.map((socialAccountId) => ({
+              platform: platformMap.get(socialAccountId) ?? null,
+              socialAccountId,
+            })),
+          }),
+        );
     },
     ClickedSchedule: ($) => {
       if ($.model.submitting || $.model.uploads.some((att) => att.status === "uploading")) {
@@ -1387,9 +1393,9 @@ export const PostComposerPage = Html.component({
         $.model.pendingSubmit.commandId !== null &&
         matchesPendingSubmit("schedule", $.model, $.model.pendingSubmit)
       ) {
-        return $.evolve({ failure: null, submitting: true }).run(
-          issueComposerCommand($.model.pendingSubmit, $.props.workspaceId),
-        );
+        return $.evolve({ failure: null, submitting: true })
+          .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+          .run(issueComposerCommand($.model.pendingSubmit, $.props.workspaceId));
       }
 
       const rosterAccounts = Option.match(AsyncResult.value($.queries.roster), {
@@ -1416,17 +1422,20 @@ export const PostComposerPage = Html.component({
 
       const platformMap = new Map(rosterAccounts.map((a) => [a.id, a.platform]));
 
-      return $.evolve({ failure: null, pendingSubmit: null, submitting: true }).run(
-        allocatePostIdsCmd.make({
-          action: "schedule",
-          channels: $.model.selectedChannels.map((socialAccountId) => ({
-            platform: platformMap.get(socialAccountId) ?? null,
-            socialAccountId,
-          })),
-        }),
-      );
+      return $.evolve({ failure: null, pendingSubmit: null, submitting: true })
+        .emit(PostComposerEvent.SubmittingChanged({ submitting: true }))
+        .run(
+          allocatePostIdsCmd.make({
+            action: "schedule",
+            channels: $.model.selectedChannels.map((socialAccountId) => ({
+              platform: platformMap.get(socialAccountId) ?? null,
+              socialAccountId,
+            })),
+          }),
+        );
     },
-    ClosedSelect: ($) => $.evolve({ openSelect: null }),
+    ClosedSelect: ($, { id }) =>
+      $.model.openSelect === id ? $.evolve({ openSelect: null }) : $.model,
     CopiedOptionsToSiblings: ($, { fromChannelId, platform, targetIds }) => {
       const fromValues = $.model.optionValues[fromChannelId] ?? initialValues(platform);
       const nextOptionValues = { ...$.model.optionValues };
@@ -1473,6 +1482,10 @@ export const PostComposerPage = Html.component({
       });
     },
     Failed: ($, { failure }) => {
+      const doneSubmitting = $.model.submitting
+        ? [PostComposerEvent.SubmittingChanged({ submitting: false })]
+        : [];
+
       if (failure._tag === "TimedOut") {
         const committed = $.model.pendingSubmit;
 
@@ -1481,7 +1494,7 @@ export const PostComposerPage = Html.component({
             failure,
             pendingSubmit: null,
             submitting: false,
-          });
+          }).emit(...doneSubmitting);
         }
 
         // Committed, but its answer was lost: whether it waits for an
@@ -1500,6 +1513,7 @@ export const PostComposerPage = Html.component({
             pendingSubmit: null,
             submitting: false,
           }).emit(
+            ...doneSubmitting,
             PostComposerEvent.Committed({
               postId: committed.postId,
               toastTitle: committedTitleOf(tr, committedMeta),
@@ -1511,14 +1525,16 @@ export const PostComposerPage = Html.component({
           failure: null,
           pendingSubmit: null,
           submitting: false,
-        }).run(
-          ...finishCommittedPost(
-            $.props.locale,
-            $.props.workspaceId,
-            committed.postId,
-            committedMeta,
-          ),
-        );
+        })
+          .emit(...doneSubmitting)
+          .run(
+            ...finishCommittedPost(
+              $.props.locale,
+              $.props.workspaceId,
+              committed.postId,
+              committedMeta,
+            ),
+          );
       }
 
       if (failure._tag === "Unknown" && $.model.pendingSubmit !== null) {
@@ -1529,14 +1545,14 @@ export const PostComposerPage = Html.component({
             commandId: failure.commandId,
           },
           submitting: false,
-        });
+        }).emit(...doneSubmitting);
       }
 
       return $.evolve({
         failure,
         pendingSubmit: null,
         submitting: false,
-      });
+      }).emit(...doneSubmitting);
     },
     MediaUploaded: ($, { assetId, localId }) => {
       const item = $.model.uploads.find((att) => att.localId === localId);
@@ -1684,8 +1700,17 @@ export const PostComposerPage = Html.component({
         : next.emit(PostComposerEvent.DirtyChanged({ dirty: nowDirty }));
     },
     // Nothing was sent: the person's text and time stay as they are.
-    ScheduleRefused: ($) => $.evolve({ scheduleRefused: true, submitting: false }),
+    ScheduleRefused: ($) => {
+      const next = $.evolve({ scheduleRefused: true, submitting: false });
+
+      return $.model.submitting
+        ? next.emit(PostComposerEvent.SubmittingChanged({ submitting: false }))
+        : next;
+    },
     Saved: ($, { awaitsApproval, postId, writes }) => {
+      const doneSubmitting = $.model.submitting
+        ? [PostComposerEvent.SubmittingChanged({ submitting: false })]
+        : [];
       const nextWrites: readonly Write[] = withWrites($.model.recentWrites, writes);
       // Read before it is cleared: the toast tells what was sent.
       const sent = $.model.pendingSubmit;
@@ -1704,6 +1729,7 @@ export const PostComposerPage = Html.component({
           recentWrites: [...nextWrites],
           submitting: false,
         }).emit(
+          ...doneSubmitting,
           PostComposerEvent.Committed({
             postId,
             toastTitle: committedTitleOf(tr, committedMeta),
@@ -1716,7 +1742,9 @@ export const PostComposerPage = Html.component({
         pendingSubmit: null,
         recentWrites: [...nextWrites],
         submitting: false,
-      }).run(...finishCommittedPost($.props.locale, $.props.workspaceId, postId, committedMeta));
+      })
+        .emit(...doneSubmitting)
+        .run(...finishCommittedPost($.props.locale, $.props.workspaceId, postId, committedMeta));
     },
     SelectedAllChannels: ($, { ids }) =>
       $.evolve({
@@ -2014,9 +2042,9 @@ export const PostComposerPage = Html.component({
     const whenInput = uiInput(h, {
       ...scheduleBoundsOf(DateTime.nowUnsafe(), browserTimeZone()),
       ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
-      className: "h-7 w-40 shrink-0 rounded-full px-2.5 text-ui-xs",
       invalid: showsScheduleProblem,
       onUpdate: (value) => ComposerMsg.ChangedScheduledAt({ value }),
+      size: "xs",
       type: "datetime-local",
       value: model.scheduledAt,
     });
@@ -2473,7 +2501,7 @@ export const PostComposerPage = Html.component({
                                 platform,
                                 value: value ?? null,
                               }),
-                            onCloseSelect: () => ComposerMsg.ClosedSelect(),
+                            onCloseSelect: (id) => ComposerMsg.ClosedSelect({ id }),
                             ...(siblingIds.length > 0
                               ? {
                                   onCopyToSiblings: ComposerMsg.CopiedOptionsToSiblings({
@@ -2654,7 +2682,8 @@ export const PostComposerPage = Html.component({
                                 delaySeconds: Number(value) || 0,
                                 key: part.key,
                               }),
-                            onClose: () => ComposerMsg.ClosedSelect(),
+                            onClose: () =>
+                              ComposerMsg.ClosedSelect({ id: `part-delay:${part.key}` }),
                             onOpen: () =>
                               ComposerMsg.OpenedSelect({ id: `part-delay:${part.key}` }),
                             open: model.openSelect === `part-delay:${part.key}`,
@@ -2799,7 +2828,7 @@ export const PostComposerPage = Html.component({
                         ComposerMsg.ChangedPollDuration({
                           durationMinutes: Number(value) || 1440,
                         }),
-                      onClose: () => ComposerMsg.ClosedSelect(),
+                      onClose: () => ComposerMsg.ClosedSelect({ id: "poll-duration" }),
                       onOpen: () => ComposerMsg.OpenedSelect({ id: "poll-duration" }),
                       open: model.openSelect === "poll-duration",
                       size: "xs",
@@ -2884,7 +2913,7 @@ export const PostComposerPage = Html.component({
                 onChangePlatform: (platform) => ComposerMsg.ChangedAssistantPlatform({ platform }),
                 onChangeSubject: (subject) => ComposerMsg.ChangedAssistantSubject({ subject }),
                 onChangeTone: (tone) => ComposerMsg.ChangedAssistantTone({ tone }),
-                onCloseSelect: () => ComposerMsg.ClosedSelect(),
+                onCloseSelect: (id) => ComposerMsg.ClosedSelect({ id }),
                 onDiscard: ComposerMsg.DiscardedAssistantSuggestion(),
                 onOpenSelect: (id) => ComposerMsg.OpenedSelect({ id }),
                 onRun: ComposerMsg.ClickedRunAssistant(),
@@ -2989,15 +3018,17 @@ export const PostComposerPage = Html.component({
                       .attr("for", "composer-date-phrase")
                       .class("text-ink-tertiary")
                       .children(tr.t("Posts.Composer.phraseLabel")),
-                    uiInput(h, {
-                      ariaLabel: tr.t("Posts.Composer.phraseLabel"),
-                      className: "h-7 w-60 text-ui-xs",
-                      id: "composer-date-phrase",
-                      onUpdate: (value) => ComposerMsg.ChangedDatePhrase({ value }),
-                      placeholder: tr.t("Posts.Composer.phrasePlaceholder"),
-                      type: "text",
-                      value: model.datePhrase,
-                    }),
+                    h.div.class("w-60").children(
+                      uiInput(h, {
+                        ariaLabel: tr.t("Posts.Composer.phraseLabel"),
+                        id: "composer-date-phrase",
+                        onUpdate: (value) => ComposerMsg.ChangedDatePhrase({ value }),
+                        placeholder: tr.t("Posts.Composer.phrasePlaceholder"),
+                        size: "xs",
+                        type: "text",
+                        value: model.datePhrase,
+                      }),
+                    ),
                     Option.match(resolvedPhrase, {
                       onNone: () => false,
                       onSome: (res) =>
@@ -3069,27 +3100,23 @@ export const PostComposerPage = Html.component({
                       ),
                   model.parts.length === 0 &&
                     uiButton(h, {
-                      className: "h-7 shrink-0 rounded-full px-2.5",
                       onPress: ComposerMsg.AddedPart(),
                       size: "xs",
                       variant: "ghost",
                     }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.Parts.add")),
                   model.poll === null &&
                     uiButton(h, {
-                      className: "h-7 shrink-0 rounded-full px-2.5",
                       onPress: ComposerMsg.AddedPoll(),
                       size: "xs",
                       variant: "ghost",
                     }).children(icon(h, ListChecks, "size-3.5"), tr.t("Posts.Poll.add")),
                   uiButton(h, {
-                    className: "h-7 shrink-0 rounded-full px-2.5",
                     onPress: ComposerMsg.ToggledAssistant(),
                     pressed: model.assistantOpen,
                     size: "xs",
                     variant: "ghost",
                   }).children(icon(h, Sparkles, "size-3.5"), tr.t("Assistant.trigger")),
                   uiButton(h, {
-                    className: "h-7 shrink-0 rounded-full px-2.5",
                     onPress: ComposerMsg.ToggledPreviews(),
                     size: "xs",
                     variant: "ghost",
@@ -3097,9 +3124,13 @@ export const PostComposerPage = Html.component({
                     icon(h, Eye, "size-3.5"),
                     model.showPreviews ? tr.t("Posts.Preview.close") : tr.t("Posts.Preview.open"),
                   ),
-                  showsScheduleProblem
-                    ? whenInput.attr("aria-describedby", scheduleProblemId)
-                    : whenInput,
+                  h.div
+                    .class("w-40 shrink-0")
+                    .children(
+                      showsScheduleProblem
+                        ? whenInput.attr("aria-describedby", scheduleProblemId)
+                        : whenInput,
+                    ),
                   showsScheduleProblem &&
                     h.span
                       .attr("id", scheduleProblemId)
@@ -3108,21 +3139,18 @@ export const PostComposerPage = Html.component({
                 ),
                 h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
                   uiButton(h, {
-                    className: "h-7 shrink-0 rounded-full px-2.5",
                     disabled: model.submitting || hasUploading,
                     onPress: ComposerMsg.ClickedSaveDraft(),
                     size: "xs",
                     variant: "secondary",
                   }).children(tr.t("Posts.Composer.saveDraft")),
                   uiButton(h, {
-                    className: "h-7 shrink-0 rounded-full px-2.5",
                     disabled: model.submitting || hasUploading || !hasScheduleTime,
                     onPress: ComposerMsg.ClickedSchedule(),
                     size: "xs",
                     variant: "secondary",
                   }).children(tr.t("Posts.Composer.schedule")),
                   uiButton(h, {
-                    className: "h-7 shrink-0 rounded-full px-3",
                     disabled: model.submitting || hasUploading,
                     onPress: ComposerMsg.ClickedPublishNow(),
                     size: "xs",
