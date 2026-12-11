@@ -29,8 +29,6 @@ import {
   Sort as PostSortSchema,
 } from "peal-domain-publishing/Post/PostIndex";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -130,6 +128,7 @@ import {
 import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
+import { scheduleBoundsOf, scheduledWhenOf, submittedWhenOf } from "#posts/scheduled-at.ts";
 import { postOf } from "#posts/shapes.ts";
 import type { PostStatus } from "#posts/shapes.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
@@ -2243,34 +2242,9 @@ export const PostsPage = Html.component({
 
 export { PostComposerPage } from "#pages/posts/composer.ts";
 
-const parseWallClock = (raw: string) => {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/u.exec(raw.trim());
+const scheduleProblemId = "post-schedule-problem";
 
-  if (match === null) {
-    return Option.none();
-  }
-
-  const datePart = match[1];
-  const timePart = match[2];
-
-  if (datePart === undefined || timePart === undefined) {
-    return Option.none();
-  }
-
-  const date = Schema.decodeUnknownOption(LocalDate)(datePart);
-  const time = Schema.decodeUnknownOption(LocalTime)(timePart);
-
-  if (Option.isNone(date) || Option.isNone(time)) {
-    return Option.none();
-  }
-
-  return Option.some({
-    _tag: "WallClock" as const,
-    date: date.value,
-    time: time.value,
-    timeZone: TimeZone.make(browserTimeZone()),
-  });
-};
+const parseWallClock = (raw: string) => scheduledWhenOf(raw, browserTimeZone());
 
 // ---------------------------------------------------------------------------
 // Post Detail Page (/posts/:postId)
@@ -2335,9 +2309,16 @@ const PostDetailMsg = UiSchema.TaggedEnum({
   Failed: { action: PostDetailAction, failure: PostDetailFailure },
   RequestedCancel: {},
   RequestedDelete: {},
+  ScheduleRefused: {},
   Sent: {},
   ToggledRejectForm: {},
 });
+
+// A time the page cannot read is refused before anything is sent: it never
+// turns into sending now.
+const refuseDetailScheduleCmd = Command.make("PostDetail/RefuseSchedule", {}, () =>
+  Effect.succeed(PostDetailMsg.ScheduleRefused()),
+);
 
 const retryPostDetailsCmd = Command.make(
   "PostDetail/RetryRead",
@@ -2455,18 +2436,22 @@ const runSchedulePost = (
   scheduledAt: string | null,
   commandId?: string,
 ) => {
-  const wallClock = scheduledAt === null ? Option.none() : parseWallClock(scheduledAt);
-  const when = Option.getOrElse(wallClock, () => ({
-    _tag: "Now" as const,
-    timeZone: TimeZone.make(browserTimeZone()),
-  }));
+  const when = submittedWhenOf(
+    scheduledAt === null ? "publishNow" : "schedule",
+    scheduledAt ?? "",
+    browserTimeZone(),
+  );
+
+  if (Option.isNone(when)) {
+    return refuseDetailScheduleCmd.make({});
+  }
 
   return PublishingUI.SchedulePost.make({
     commandId,
     input: {
       postId: PostId.make(postId),
       queueId: null,
-      when,
+      when: when.value,
       workspaceId: WorkspaceId.make(workspaceId),
     },
   }).pipe(
@@ -2527,6 +2512,7 @@ export const PostDetailPage = Html.component({
     rejectComment: Schema.String,
     rejectFormOpen: Schema.Boolean,
     scheduleAt: Schema.String,
+    scheduleRefused: Schema.Boolean,
     submitting: Schema.Boolean,
   }),
   name: "PostDetailPage",
@@ -2556,6 +2542,7 @@ export const PostDetailPage = Html.component({
     rejectComment: "",
     rejectFormOpen: false,
     scheduleAt: "",
+    scheduleRefused: false,
     submitting: false,
   }),
   update: {
@@ -2563,7 +2550,7 @@ export const PostDetailPage = Html.component({
       $.run(runCopyPost($.props.postId, newPostId, $.props.workspaceId)),
     ChangedEditText: ($, { value }) => $.evolve({ editText: value }),
     ChangedRejectComment: ($, { value }) => $.evolve({ rejectComment: value }),
-    ChangedScheduleAt: ($, { value }) => $.evolve({ scheduleAt: value }),
+    ChangedScheduleAt: ($, { value }) => $.evolve({ scheduleAt: value, scheduleRefused: false }),
     ClickedApprove: ($, { requestId, subjectHash }) =>
       $.model.submitting
         ? $.model
@@ -2841,6 +2828,8 @@ export const PostDetailPage = Html.component({
         : $.evolve({ failedAction: action, failure, submitting: false }),
     RequestedCancel: ($) => $.evolve({ confirmCancelOpen: true }),
     RequestedDelete: ($) => $.evolve({ confirmDeleteOpen: true }),
+    // Nothing was sent: the time stays in its field.
+    ScheduleRefused: ($) => $.evolve({ scheduleRefused: true, submitting: false }),
     Sent: ($) =>
       $.evolve({
         failedAction: null,
@@ -2888,6 +2877,17 @@ export const PostDetailPage = Html.component({
     });
 
     const hasScheduleTime = Option.isSome(parseWallClock(model.scheduleAt));
+    const showsScheduleProblem =
+      model.scheduleRefused || (model.scheduleAt.trim() !== "" && !hasScheduleTime);
+    const whenInput = uiInput(h, {
+      ...scheduleBoundsOf(DateTime.nowUnsafe(), browserTimeZone()),
+      ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
+      className: "h-7 w-44 rounded-full px-2.5 text-ui-xs",
+      invalid: showsScheduleProblem,
+      onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
+      type: "datetime-local",
+      value: model.scheduleAt,
+    });
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
       model.failure !== null &&
@@ -2896,6 +2896,11 @@ export const PostDetailPage = Html.component({
           onRetry: (commandId) => PostDetailMsg.ClickedRetryCommand({ commandId }),
           tr,
           workspaceId: h.props.workspaceId,
+        }),
+      showsScheduleProblem &&
+        uiAlert(h, {
+          description: tr.t("Posts.Composer.invalidTime"),
+          variant: "destructive",
         }),
       Option.match(snapshot, {
         onNone: () =>
@@ -3107,18 +3112,21 @@ export const PostDetailPage = Html.component({
                         "hairline rounded-card flex flex-wrap items-center justify-between gap-2 bg-surface-2/40 px-4 py-2.5",
                       )
                       .children(
-                        h.div.class("flex items-center gap-2").children(
-                          h.span
-                            .class("text-ui-xs font-medium text-ink-tertiary")
-                            .children(tr.t("Posts.Composer.scheduleLegend")),
-                          uiInput(h, {
-                            ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
-                            className: "h-7 w-44 rounded-full px-2.5 text-ui-xs",
-                            onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
-                            type: "datetime-local",
-                            value: model.scheduleAt,
-                          }),
-                        ),
+                        h.div
+                          .class("flex items-center gap-2")
+                          .children(
+                            h.span
+                              .class("text-ui-xs font-medium text-ink-tertiary")
+                              .children(tr.t("Posts.Composer.scheduleLegend")),
+                            showsScheduleProblem
+                              ? whenInput.attr("aria-describedby", scheduleProblemId)
+                              : whenInput,
+                            showsScheduleProblem &&
+                              h.span
+                                .attr("id", scheduleProblemId)
+                                .class("text-ui-xs text-destructive-text")
+                                .children(tr.t("Posts.Composer.invalidTime")),
+                          ),
                         uiButton(h, {
                           className: "rounded-full",
                           disabled: model.submitting || !hasScheduleTime,
