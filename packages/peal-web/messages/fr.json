@@ -1440,6 +1440,9 @@
       "column": "{column, select, status {État} added {Ajouté le} other {Canal}}"
     },
     "catalogue": {
+      "title": "Connecter un canal",
+      "description": "Choisissez la plateforme du compte sur lequel cet espace de travail publie.",
+      "features": "Fonctions",
       "search": "Rechercher une plateforme",
       "searchPlaceholder": "Rechercher une plateforme…",
       "types": "Types",

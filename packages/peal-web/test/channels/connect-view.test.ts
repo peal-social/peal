@@ -1,0 +1,92 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Option } from "effect";
+import {
+  catalogSectionsOf,
+  connectPlatformOf,
+  featureSentenceOf,
+  knownPlatforms,
+  platformNameOf,
+} from "#channels/connect-view.ts";
+import { categoryOf, channelCategories, featuresOf } from "#channels/platform-features.ts";
+import { createTranslator } from "#i18n/translator.ts";
+
+const en = createTranslator("en");
+const fr = createTranslator("fr");
+
+describe(catalogSectionsOf, () => {
+  it("puts every platform once under its kind, in the kinds' order", () => {
+    const sections = catalogSectionsOf(en, "");
+
+    expect(sections.map(({ category }) => category)).toStrictEqual([...channelCategories]);
+    expect(sections.flatMap(({ platforms }) => platforms).toSorted()).toStrictEqual(
+      knownPlatforms.map(({ id }) => id).toSorted(),
+    );
+
+    for (const { category, platforms } of sections) {
+      for (const platform of platforms) {
+        expect(categoryOf(platform)).toBe(category);
+      }
+    }
+  });
+
+  it("keeps only the matching platforms and leaves out a kind with none", () => {
+    const sections = catalogSectionsOf(en, "  MASTO ");
+
+    expect(sections).toStrictEqual([{ category: "social", platforms: ["mastodon"] }]);
+  });
+
+  it("matches the platform's id as well as its name", () => {
+    expect(catalogSectionsOf(en, "devto").flatMap(({ platforms }) => platforms)).toStrictEqual([
+      "devto",
+    ]);
+  });
+
+  it("answers no section for a search that matches nothing", () => {
+    expect(catalogSectionsOf(fr, "zzz-nothing")).toStrictEqual([]);
+  });
+});
+
+describe(connectPlatformOf, () => {
+  it("reads the platform an address names, WordPress.com spelt with a hyphen", () => {
+    expect(connectPlatformOf("mastodon")).toStrictEqual(Option.some("mastodon"));
+    expect(connectPlatformOf("wordpress-com")).toStrictEqual(Option.some("wordpressCom"));
+    expect(connectPlatformOf("unknown-network")).toStrictEqual(Option.none());
+  });
+});
+
+describe(featureSentenceOf, () => {
+  it("names each thing Peal does on the platform, from the Channels list's labels, in one sentence", () => {
+    for (const [tr, locale] of [
+      [en, "en"],
+      [fr, "fr"],
+    ] as const) {
+      const features = featuresOf("facebook");
+      const sentence = featureSentenceOf(tr, locale, "facebook");
+      const [first, ...rest] = features.map((feature) =>
+        tr.t("ChannelsPage.list.feature", { feature }),
+      );
+
+      expect(rest.length).toBeGreaterThan(0);
+      expect(sentence.startsWith(first ?? "")).toBe(true);
+
+      for (const label of rest) {
+        expect(sentence).toContain(label.toLocaleLowerCase(locale));
+      }
+    }
+  });
+
+  it("is the one label alone for a platform with one feature", () => {
+    const [only] = featuresOf("devto");
+
+    expect(featuresOf("devto")).toHaveLength(1);
+    expect(featureSentenceOf(en, "en", "devto")).toBe(
+      en.t("ChannelsPage.list.feature", { feature: only ?? "articles" }),
+    );
+  });
+});
+
+describe(platformNameOf, () => {
+  it("names WordPress.com for the breadcrumb, not its id", () => {
+    expect(platformNameOf(en, "wordpressCom")).toBe("WordPress.com");
+  });
+});

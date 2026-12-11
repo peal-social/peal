@@ -456,6 +456,58 @@ export const homePagePx = {
   wideAbove: 800,
 } as const;
 
+/**
+ * A catalogue page, such as Connect a channel (DESIGN.md, Catalogue pages):
+ * one column `columnWidth` wide, centred, `top` under the location header,
+ * the title, its description `descriptionGap` under it, the search field
+ * `searchGap` below that, then the sections, the first `firstSectionGap`
+ * under the search and each next one `sectionGap` under the last card of the
+ * one before; a section's label sits `labelGap` above its grid. The grid has
+ * three columns `gridGap` apart; two once the page (a size container) is
+ * `twoColumnsAtMost` wide or narrower, one at `oneColumnAtMost`. `item` is
+ * a catalogue entry's page: its header, its meta row and its form.
+ */
+export const catalogPagePx = {
+  card: {
+    descriptionGap: 12,
+    descriptionLineHeight: 15,
+    descriptionLines: 4,
+    icon: 20,
+    minHeight: 156,
+    nameGap: 8,
+    padding: 16,
+    radius: 10,
+    tile: 36,
+    tileRadius: 8,
+  },
+  columnWidth: 640,
+  descriptionGap: 4,
+  firstSectionGap: 48,
+  gridGap: 16,
+  item: {
+    descriptionLineHeight: 23,
+    formGap: 32,
+    icon: 28,
+    meta: {
+      gap: 41,
+      inset: 17,
+      labelLineHeight: 18,
+      pairGap: 32,
+      valueLineHeight: 19.5,
+    },
+    nameGap: 16,
+    tile: 48,
+    top: 76,
+  },
+  labelGap: 15,
+  oneColumnAtMost: 400,
+  search: { height: 44, icon: 16, iconStart: 12, paddingEnd: 25, paddingStart: 36 },
+  searchGap: 31,
+  sectionGap: 64,
+  top: 64,
+  twoColumnsAtMost: 640,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -871,6 +923,7 @@ export const designTokens = {
   avatarPx,
   brand,
   breakpointsPx,
+  catalogPagePx,
   charts,
   codeSyntax,
   commandPalettePx,

@@ -134,6 +134,11 @@
   /* Home's column under the location header, wider than 800px: its mark
      sits lower than a detail page's title (--detail-top). */
   --home-top: 70px;
+  /* A catalogue page (DESIGN.md, Catalogue pages): its column, and its top
+     under the location header; a catalogue entry's page sits lower. */
+  --catalog-column-width: 640px;
+  --catalog-top: 64px;
+  --catalog-item-top: 76px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

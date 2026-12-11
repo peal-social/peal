@@ -1440,6 +1440,9 @@
       "column": "{column, select, status {Status} added {Added} other {Channel}}"
     },
     "catalogue": {
+      "title": "Connect a channel",
+      "description": "Choose the platform of the account this workspace posts to.",
+      "features": "Features",
       "search": "Search platforms",
       "searchPlaceholder": "Search platforms…",
       "types": "Types",

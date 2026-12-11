@@ -1,5 +1,5 @@
 import { DateTime, Effect, Layer, Schema } from "effect";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Router, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
@@ -165,9 +165,12 @@ import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
 import type { Channel } from "#channels/accounts.ts";
 import { channelListView, channelRowView } from "#channels/channel-row.ts";
+import { catalogView } from "#channels/connect-view.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
+import { AppRoute } from "#routes.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -4066,6 +4069,162 @@ export const ChannelsWorkbenchCases = Case.make(ChannelsWorkbench, {
   hover: { props: { state: "hover" as const } },
   longName: { props: { state: "longName" as const } },
   off: { props: { state: "off" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 10. Connect a channel (DESIGN.md, Catalogue pages)
+// ---------------------------------------------------------------------------
+
+const ConnectWbMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
+  ChangedServer: { value: Schema.String },
+  Connected: {},
+});
+
+const ConnectStateSchema = Schema.Literals([
+  "catalog",
+  "search",
+  "noMatch",
+  "french",
+  "oauth",
+  "form",
+  "secret",
+  "notConfigured",
+  "unknown",
+]);
+
+type ConnectState = typeof ConnectStateSchema.Type;
+
+const connectInitialQuery: Partial<Record<ConnectState, string>> = {
+  noMatch: "zzz-nothing",
+  search: "o",
+};
+
+/**
+ * Connect a channel in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `catalogView` and
+ * `platformPageView` with synthetic data: the catalogue (all platforms, a
+ * search, a search that matches nothing, in French), then a platform's page
+ * whose Connect button sits in the meta row (Bluesky), one with a server's
+ * field in a form (Mastodon), one that takes a secret (DEV), one this server
+ * doesn't connect (Pinterest), and an unknown platform.
+ */
+export const ConnectWorkbench = Html.component({
+  message: ConnectWbMsg,
+  model: Schema.Struct({ query: Schema.String, server: Schema.String }),
+  name: "ConnectWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ConnectStateSchema) }),
+}).make({
+  init: ($) => ({ query: connectInitialQuery[$.props.state ?? "catalog"] ?? "", server: "" }),
+  update: {
+    ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ChangedServer: ($, { value }) => $.evolve({ server: value }),
+    Connected: ($) => $.model,
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "catalog";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const workspaceId = "ws_00000000000000000000000000000001";
+    const isCatalog =
+      state === "catalog" || state === "search" || state === "noMatch" || state === "french";
+
+    const platformOf = {
+      form: "mastodon",
+      notConfigured: "pinterest",
+      oauth: "bluesky",
+      secret: "devto",
+    } as const;
+
+    const page = isCatalog
+      ? catalogView(h, {
+          locale,
+          onQuery: (value) => ConnectWbMsg.ChangedQuery({ value }),
+          query: model.query,
+          workspaceId,
+        })
+      : platformPageView(h, {
+          connectable:
+            state === "unknown" || state === "notConfigured"
+              ? null
+              : {
+                  logins: [],
+                  platform: platformOf[state],
+                  server: state === "form",
+                  signIn: state === "secret" ? "secret" : "page",
+                },
+          connectablesLoaded: true,
+          connectingLogin: null,
+          error: null,
+          locale,
+          onConnect: () => ConnectWbMsg.Connected(),
+          onServer: (value) => ConnectWbMsg.ChangedServer({ value }),
+          platform: state === "unknown" ? null : platformOf[state],
+          secretForm:
+            state === "secret"
+              ? NewChannelSecretForm(h, {
+                  key: "wb-connect-secret",
+                  props: {
+                    locale,
+                    needsServer: false,
+                    platform: "devto",
+                    platformDisplayName: "DEV",
+                    rawPlatform: "devto",
+                    reconnectAccountId: null,
+                    workspaceId,
+                  },
+                })
+              : null,
+          server: model.server,
+        });
+
+    return h.div
+      .attr("data-slot", "workbench-connect")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(
+                    isCatalog
+                      ? tr.t("ChannelsPage.list.newChannel")
+                      : state === "unknown"
+                        ? tr.t("WorkspaceShell.pages.channelPlatform")
+                        : tr.t("ChannelsPage.platform", { platform: platformOf[state] }),
+                  ),
+              ),
+            page,
+          ),
+      );
+  },
+});
+
+// The secret form goes to the Channels list once it connects: a memory
+// router stands in for the app's.
+const ConnectWorkbenchLayer = Router.memory({
+  routes: AppRoute,
+  url: "/ws_00000000000000000000000000000001/channels/new",
+});
+
+export const ConnectWorkbenchCases = Case.make(ConnectWorkbench, {
+  catalog: { layer: ConnectWorkbenchLayer, props: { state: "catalog" as const } },
+  default: { layer: ConnectWorkbenchLayer, props: {} },
+  form: { layer: ConnectWorkbenchLayer, props: { state: "form" as const } },
+  french: { layer: ConnectWorkbenchLayer, props: { state: "french" as const } },
+  noMatch: { layer: ConnectWorkbenchLayer, props: { state: "noMatch" as const } },
+  notConfigured: { layer: ConnectWorkbenchLayer, props: { state: "notConfigured" as const } },
+  oauth: { layer: ConnectWorkbenchLayer, props: { state: "oauth" as const } },
+  search: { layer: ConnectWorkbenchLayer, props: { state: "search" as const } },
+  secret: { layer: ConnectWorkbenchLayer, props: { state: "secret" as const } },
+  unknown: { layer: ConnectWorkbenchLayer, props: { state: "unknown" as const } },
 });
 
 export { FIXED_MONTH };
