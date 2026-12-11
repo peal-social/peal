@@ -8,6 +8,7 @@ import type { When } from "peal-domain-blogs/Schedule/Schedule";
 import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { Article } from "#articles/api.ts";
+import { scheduledAtOf } from "#posts/scheduled-at.ts";
 import { instantOf, wallClockOf } from "#posts/zoned-time.ts";
 
 // What the article's editor holds, and how it becomes what the blogs
@@ -108,44 +109,26 @@ export const contentOf = (draft: ArticleDraft): Option.Option<Content> =>
     })),
   );
 
-const localPattern =
-  /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})T(?<hour>\d{2}):(?<minute>\d{2})$/u;
-
-// The instant the input names in the zone, if it names one.
-const instantFrom = (local: string, timeZone: string): Option.Option<DateTime.Utc> => {
-  const parts = localPattern.exec(local)?.groups;
-
-  if (parts === undefined) {
-    return Option.none();
-  }
-
-  return instantOf(
-    {
-      date: {
-        day: Number(parts["day"]),
-        month: Number(parts["month"]),
-        year: Number(parts["year"]),
-      },
-      time: { hour: Number(parts["hour"]), minute: Number(parts["minute"]) },
-    },
-    timeZone,
-  );
-};
+// The instant the input names in the zone, if it names one: a date the
+// calendar lacks or a time no clock shows is none.
+const instantFrom = (local: string, timeZone: string): Option.Option<DateTime.Utc> =>
+  scheduledAtOf(local).pipe(Option.flatMap((wall) => instantOf(wall, timeZone)));
 
 const decodeZone = Schema.decodeUnknownOption(TimeZone);
 
+/** Now, in the reader's zone; none for a zone the model does not know. */
+export const nowOf = (timeZone: string): Option.Option<When> =>
+  decodeZone(timeZone).pipe(Option.map((zone): When => ({ _tag: "Now", timeZone: zone })));
+
 /**
- * When the article goes out, as the model takes it: at the time, or now,
- * in the reader's zone; none for a zone the model does not know.
+ * When a scheduled article goes out, as the model takes it: the draft's
+ * time in the reader's zone. None for a time it cannot read, an empty one
+ * included, or a zone the model does not know: a schedule never turns
+ * into sending now.
  */
 export const whenOf = (draft: ArticleDraft, timeZone: string): Option.Option<When> =>
-  decodeZone(timeZone).pipe(
-    Option.map((zone): When =>
-      Option.match(instantFrom(draft.time, timeZone), {
-        onNone: (): When => ({ _tag: "Now", timeZone: zone }),
-        onSome: (at): When => ({ _tag: "Instant", at, timeZone: zone }),
-      }),
-    ),
+  Option.all({ at: instantFrom(draft.time, timeZone), zone: decodeZone(timeZone) }).pipe(
+    Option.map(({ at, zone }): When => ({ _tag: "Instant", at, timeZone: zone })),
   );
 
 /** The errors the editor words, by tag; any other is unknown. */
