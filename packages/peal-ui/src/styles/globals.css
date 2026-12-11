@@ -639,15 +639,20 @@
 }
 
 /* A sidebar row (DESIGN.md, Workspace Geometry): its fill comes at once
-   under the pointer and fades out over --speed-highlight-out, as a list or
-   menu highlight does; its text colour fades over --speed-control-fade both
-   ways. Colour fades are transitions and keep running under reduced motion. */
+   under the pointer (or highlighted) and fades out over --speed-highlight-out,
+   as a list or menu highlight does; its text colour fades over
+   --speed-control-fade both ways. The current row's fill comes and goes at
+   once, so a click shows the new current row without a fade. Colour fades are
+   transitions and keep running under reduced motion. */
 @utility sidebar-row-fade {
   transition-property: color, background-color;
   transition-timing-function: var(--ease-control);
   transition-duration: var(--speed-control-fade), var(--speed-highlight-out);
 
-  &:hover {
+  &:hover,
+  &[data-highlighted="true"],
+  &[data-active="true"],
+  &[aria-current] {
     transition-duration: var(--speed-control-fade), var(--speed-highlight-in);
   }
 }
@@ -883,6 +888,7 @@
   [data-slot="sidebar-search-trigger"],
   [data-slot="sidebar-create-trigger"],
   [data-slot="tooltip-trigger"],
+  [data-slot="icon-popover-trigger"],
   [data-slot="calendar-day"] {
     min-height: 2.75rem;
     min-width: 2.75rem;
@@ -922,7 +928,6 @@
   }
 
   [data-slot="tabs-list"],
-  [data-slot="view-bar"],
   [data-slot="sidebar-header"],
   [data-slot="workspace-rail-bottom"],
   [data-slot="workspace-bottom-tray"] {
@@ -930,8 +935,10 @@
     min-height: 2.75rem;
   }
 
+  /* The view bar has no fixed height (DESIGN.md, Header & view bars): it
+     only keeps the 44px minimum. */
   [data-slot="view-bar"] {
-    padding-block: 0.375rem;
+    min-height: 2.75rem;
   }
 
   /* Prevent iOS Safari from auto-zooming focused form fields (< 16px). */

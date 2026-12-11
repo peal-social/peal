@@ -1,4 +1,4 @@
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
   ArrowLeft,
@@ -276,17 +276,21 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
   readonly notice?: View.Input<Msg, R>;
   readonly overlays?: View.Input<Msg, R>;
   readonly pageTitleOverride?: string;
+  /** The page heading, for moving focus to it (`uiWorkspaceShell`'s `headingRef`). */
+  readonly headingRef?: Renderer.Ref<HTMLHeadingElement>;
 }
 
 /**
  * Dense keyboard-first workspace shell backed by `uiWorkspaceShell`:
- * - `8px` `--canvas` floor gutter (`p-2`)
+ * - wider than `880px`, an `8px` `--canvas` gutter above and after the panel,
+ *   with the `36px` bottom tray (or nothing) below it
  * - Collapsible `244px` / `52px` left sidebar rail with workspace switcher,
  *   dense `28px` nav items `1px` apart, section drill-down, and consolidated
- *   account menu; at `880px` and narrower it opens as a drawer instead
- * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`)
+ *   account menu; at `880px` and narrower it opens as a `uiDrawer` from the
+ *   header's menu button instead
+ * - Inset `rounded-xl` `--surface-1` panel (hairline + `--shadow-panel`) wider
+ *   than `880px`, full-bleed at `880px` and narrower
  * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumbs + `<h1>` + right actions
- * - Zero bottom bar; mobile navigation uses `uiDrawer`
  */
 export const workspaceFrame = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -796,6 +800,7 @@ export const workspaceFrame = <Msg, R = never>(
     collapsed: options.sidebarCollapsed,
     drawerKey: `mobile-nav-${options.workspaceId}`,
     expandLabel: options.tr.t("WorkspaceShell.expandSidebar"),
+    ...(options.headingRef !== undefined ? { headingRef: options.headingRef } : {}),
     main: content,
     mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
     mobileNavLabel: options.tr.t("WorkspaceShell.label"),

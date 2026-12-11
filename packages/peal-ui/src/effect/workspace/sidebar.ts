@@ -13,7 +13,8 @@ import { uiAvatar, uiKbdSequence } from "../primitives";
  * Dense `28px` sidebar navigation row (`sidebarPx`): padding `0 9px 0 6px`, a
  * `6px` gap, `rounded-lg`, `small` at weight `500` in `--ink-muted`, a `14px`
  * icon; the current row takes the `--surface-3` fill and `--foreground` text.
- * Under the pointer the fill comes at once and fades out over `150ms`
+ * Under the pointer (or `highlighted`) the fill comes at once and fades out
+ * over `150ms`; the current row's fill comes and goes at once
  * (`sidebar-row-fade`). Callers set rows `1px` apart, a `29px` pitch.
  */
 export const uiSidebarItem = <Msg>(
@@ -24,6 +25,12 @@ export const uiSidebarItem = <Msg>(
     readonly onPress?: Msg;
     readonly icon?: IconNode;
     readonly active?: boolean;
+    /**
+     * Draws the row as the pointer leaves it (`data-highlighted`): the hover
+     * fill and text without a pointer, for a workbench or a row a caller
+     * highlights itself.
+     */
+    readonly highlighted?: boolean;
     readonly collapsed?: boolean;
     readonly badge?: number | string;
     readonly shortcut?: readonly string[];
@@ -32,13 +39,14 @@ export const uiSidebarItem = <Msg>(
 ) => {
   const isActive = options.active === true;
   const isCollapsed = options.collapsed === true;
+  const isHighlighted = options.highlighted === true;
 
   const rowClass = cx(
     "group/nav sidebar-row-fade flex h-7 w-full items-center rounded-lg text-left text-ui font-medium outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
     isCollapsed ? "justify-center px-0" : "justify-between gap-1.5 pr-2.25 pl-1.5",
     isActive
       ? "bg-surface-3/90 text-foreground"
-      : "text-ink-muted hover:bg-surface-2/70 hover:text-foreground",
+      : "text-ink-muted hover:bg-surface-2/70 hover:text-foreground data-[highlighted=true]:bg-surface-2/70 data-[highlighted=true]:text-foreground",
     options.className,
   );
 
@@ -58,7 +66,9 @@ export const uiSidebarItem = <Msg>(
                 options.icon,
                 cx(
                   "size-3.5 shrink-0",
-                  isActive ? "text-foreground" : "text-ink-tertiary group-hover/nav:text-ink-muted",
+                  isActive
+                    ? "text-foreground"
+                    : "text-ink-tertiary group-hover/nav:text-ink-muted group-data-[highlighted=true]/nav:text-ink-muted",
                 ),
               ),
             h.span.class("truncate").children(options.label),
@@ -69,7 +79,7 @@ export const uiSidebarItem = <Msg>(
               .children(String(options.badge))
           : options.shortcut !== undefined && options.shortcut.length > 0
             ? h.span
-                .class("hidden shrink-0 md:group-hover/nav:inline-flex")
+                .class("hidden shrink-0 sidebar:group-hover/nav:inline-flex")
                 .children(uiKbdSequence(h, options.shortcut))
             : false,
       ];
@@ -82,6 +92,7 @@ export const uiSidebarItem = <Msg>(
       props: {
         active: isActive,
         current: isActive && options.href !== undefined,
+        highlighted: isHighlighted,
         className: cx(options.href === undefined && "cursor-pointer", rowClass),
         label: options.label,
         side: "right",
@@ -101,6 +112,7 @@ export const uiSidebarItem = <Msg>(
       .attrs({
         ...(isActive ? { "aria-current": "page" } : {}),
         "data-active": isActive ? "true" : "false",
+        ...(isHighlighted ? { "data-highlighted": "true" } : {}),
         "data-slot": "sidebar-item",
         href: options.href,
       })
@@ -116,6 +128,7 @@ export const uiSidebarItem = <Msg>(
   return h.button
     .attrs({
       "data-active": isActive ? "true" : "false",
+      ...(isHighlighted ? { "data-highlighted": "true" } : {}),
       "data-slot": "sidebar-item",
       type: "button",
     })

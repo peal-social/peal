@@ -2,7 +2,7 @@ import { Effect, Option, Queue, Redacted, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
-import { Html, HtmlHead } from "effect/ui/html";
+import { Html, HtmlCommand, HtmlHead } from "effect/ui/html";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { KeymapProvider } from "peal-ui/effect/keyboard/keymap-provider";
@@ -10,6 +10,7 @@ import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
 import { uiCommand, withTooltips } from "peal-ui/effect/overlays";
 import { uiAlert, uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import { withToasts } from "peal-ui/effect/toast";
+import { sidebarWideQuery } from "peal-ui/lib/design-tokens";
 import { listenToSupportUnread, openSupportChat } from "peal-ui/lib/support/events";
 import { getThemePreference, setThemePreference, subscribeTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
@@ -178,9 +179,11 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   StopImpersonatingFailed: {},
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
+  ToggledMobileMenu: {},
   ToggledSidebar: {},
   TriggeredKeymapBinding: { id: Schema.String },
   TwoStepRequired: {},
+  WidenedPastSidebar: {},
 });
 
 const ApplyWorkspaceThemeCmd = Command.make(
@@ -234,6 +237,55 @@ const twoStepRefusalStream = Stream.callback<void>((queue) =>
         Queue.offerUnsafe(queue, undefined);
       }),
     ),
+    (stop) => Effect.sync(stop),
+  ),
+);
+
+// The page heading, which takes focus when the drawer closes because the
+// window grew wider than 880px: the menu button that opened it is hidden
+// then, so the kit can't give focus back to it.
+const WorkspaceHeading = Html.ref("WorkspaceHeading", "h1");
+
+const wideNow = () =>
+  typeof globalThis.matchMedia === "function" && globalThis.matchMedia(sidebarWideQuery).matches;
+
+// ⌘\ and [ (INTERACTIONS.md, Global & Shell): wider than 880px they collapse
+// or expand the sidebar; at 880px and narrower, where the sidebar is a
+// drawer, they open or close the drawer. The width is read when the key is
+// pressed, never to draw.
+const SidebarKeyCmd = Command.make("WorkspaceSidebarKey", {}, () =>
+  Effect.sync(() => (wideNow() ? WorkspaceMsg.ToggledSidebar() : WorkspaceMsg.ToggledMobileMenu())),
+);
+
+// While the drawer is open: the window growing wider than 880px, where the
+// sidebar shows beside the panel and the drawer has no place. It starts only
+// once the drawer is open, so it never reads the width to draw.
+const widenedPastSidebarStream = Stream.callback<void>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (typeof globalThis.matchMedia !== "function") {
+        return () => {};
+      }
+
+      const query = globalThis.matchMedia(sidebarWideQuery);
+      const listener = (event: MediaQueryListEvent) => {
+        if (event.matches) {
+          Queue.offerUnsafe(queue, undefined);
+        }
+      };
+
+      query.addEventListener("change", listener);
+
+      // The window may have grown between the drawer opening and this
+      // listener starting, which the change event then came before.
+      if (query.matches) {
+        Queue.offerUnsafe(queue, undefined);
+      }
+
+      return () => {
+        query.removeEventListener("change", listener);
+      };
+    }),
     (stop) => Effect.sync(stop),
   ),
 );
@@ -446,6 +498,13 @@ export const WorkspaceArea = Html.component({
     });
 
     return [
+      ...(model.mobileMenuOpen
+        ? [
+            Subscription.make("widened-past-sidebar", "drawer-open", () =>
+              widenedPastSidebarStream.pipe(Stream.as(WorkspaceMsg.WidenedPastSidebar())),
+            ),
+          ]
+        : []),
       Subscription.make("two-step-refusal", props.workspaceId, () =>
         twoStepRefusalStream.pipe(Stream.as(WorkspaceMsg.TwoStepRequired())),
       ),
@@ -783,6 +842,12 @@ export const WorkspaceArea = Html.component({
         }).pipe(Command.asNoop),
       );
     },
+    ToggledMobileMenu: ($) =>
+      $.evolve({
+        accountMenuOpen: false,
+        mobileMenuOpen: (open) => !open,
+        switcherOpen: false,
+      }),
     ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: (collapsed) => !collapsed }),
     TriggeredKeymapBinding: ($, { id }) => {
       if (id === "close-agent-panel") {
@@ -840,7 +905,7 @@ export const WorkspaceArea = Html.component({
       }
 
       if (id === "sidebar") {
-        return $.evolve({ sidebarCollapsed: (collapsed) => !collapsed });
+        return $.run(SidebarKeyCmd.make({}));
       }
 
       if (id === "new-post") {
@@ -858,6 +923,12 @@ export const WorkspaceArea = Html.component({
       return $.model;
     },
     TwoStepRequired: ($) => $.evolve({ twoStepRequired: true }),
+    WidenedPastSidebar: ($) =>
+      $.model.mobileMenuOpen
+        ? $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
+            HtmlCommand.focus(WorkspaceHeading, (found) => found).pipe(Command.asNoop),
+          )
+        : $.model,
   },
   view: (h, model) => {
     const { locale, origin, route, user, workspaceId: wsId } = h.props;
@@ -1040,6 +1111,7 @@ export const WorkspaceArea = Html.component({
               {
                 accountMenuOpen: model.accountMenuOpen,
                 ...(actions !== undefined ? { actions } : {}),
+                headingRef: WorkspaceHeading,
                 agentPanel: model.agentPanel,
                 agentPanelOpen: model.agentPanel.shown !== null,
                 locale,

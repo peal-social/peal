@@ -40,6 +40,8 @@ export const TooltipTriggerProps = Schema.Struct({
   current: Schema.optional(Schema.Boolean),
   /** The trigger's `data-active`, for a navigation row. */
   active: Schema.optional(Schema.Boolean),
+  /** The trigger's `data-highlighted`, for a navigation row drawn as under the pointer. */
+  highlighted: Schema.optional(Schema.Boolean),
 });
 
 /**
@@ -84,6 +86,7 @@ export const TooltipTrigger = Html.component({
       triggerAttrs: {
         ...(props.current === true ? { "aria-current": "page" } : {}),
         ...(props.active !== undefined ? { "data-active": props.active ? "true" : "false" } : {}),
+        ...(props.highlighted === true ? { "data-highlighted": "true" } : {}),
       },
     });
   },

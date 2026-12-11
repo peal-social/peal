@@ -73,38 +73,51 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
     }).pipe(Effect.provide(TestHost.layer({ flush: { seed: 17 } })), Effect.scoped),
   );
 
-  it.effect("mounts every SidebarWorkbench case: the current row, a collapsed section", () =>
-    Effect.gen(function* () {
-      for (const item of Object.values(SidebarWorkbenchCases)) {
-        const play = yield* HtmlPlay.fromCase(item);
+  it.effect(
+    "mounts every SidebarWorkbench case: the current row, a highlighted row, the icon rail",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(SidebarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
 
-        expect(Story.fromLog(SidebarWorkbench, play.root.log()).divergence).toBeUndefined();
-      }
+          expect(Story.fromLog(SidebarWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
 
-      // At rest no row is the current page; with a current row, that one is.
-      const rest = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.rest);
-      yield* rest.expect(Locator.attr("aria-current", "page")).toBeAbsent();
+        // At rest no row is the current page; with a current row, that one is.
+        const rest = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.rest);
+        yield* rest.expect(Locator.attr("aria-current", "page")).toBeAbsent();
 
-      const current = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.current);
-      yield* current
-        .expect(
-          Locator.and(Locator.attr("aria-current", "page"), Locator.attr("href", "#current-1")),
-        )
-        .toExist();
+        const current = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.current);
+        yield* current
+          .expect(
+            Locator.and(Locator.attr("aria-current", "page"), Locator.attr("href", "#current-1")),
+          )
+          .toExist();
 
-      // A collapsed section keeps its heading and hides its rows.
-      const collapsed = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.collapsedSection);
-      yield* collapsed.expect(HtmlLocator.role("button", { name: "Views" })).toExist();
-      yield* collapsed.expect(HtmlLocator.role("link", { name: "Calendar" })).toBeAbsent();
+        // The hover column draws its row highlighted, as under the pointer.
+        const hover = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.hover);
+        yield* hover
+          .expect(
+            Locator.and(Locator.attr("data-highlighted", "true"), Locator.attr("href", "#hover-2")),
+          )
+          .toExist();
 
-      // Long French labels keep their whole name for assistive tech.
-      const french = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.longFrenchLabels);
-      yield* french
-        .expect(
-          HtmlLocator.role("link", { name: /^Publications programmées pour l’équipe marketing/u }),
-        )
-        .toExist();
-    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+        // Collapsed to the icon rail, the section's heading goes and each row
+        // stays, named by its tooltip's label.
+        const rail = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.iconRail);
+        yield* rail.expect(Locator.text("Workspace")).toBeAbsent();
+        yield* rail.expect(HtmlLocator.role("link", { name: "Posts" })).toExist();
+
+        // Long French labels keep their whole name for assistive tech.
+        const french = yield* HtmlPlay.fromCase(SidebarWorkbenchCases.longFrenchLabels);
+        yield* french
+          .expect(
+            HtmlLocator.role("link", {
+              name: /^Publications programmées pour l’équipe marketing/u,
+            }),
+          )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
   it.effect(

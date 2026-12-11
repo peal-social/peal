@@ -460,6 +460,13 @@ export const breakpointsPx = {
 } as const;
 
 /**
+ * The media query for wider than the sidebar's breakpoint, for script that
+ * reacts to the window crossing it (closing the drawer, the sidebar keys).
+ * Script never reads it to draw: the `sidebar:` variant does that in CSS.
+ */
+export const sidebarWideQuery = `(width > ${breakpointsPx.sidebar}px)`;
+
+/**
  * View tabs: the separate pills of a view bar or an in-place tab list
  * (DESIGN.md, Tabs and segmented controls). The view bar is padded `6px 8px`,
  * so its first tab sits `8px` from the panel's edge.

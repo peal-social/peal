@@ -24,7 +24,7 @@ Global bindings are built in `packages/peal-web/src/shell/workspace-commands.ts`
 - `mod+k`: Open/toggle Command Palette (`uiCommand` over `Dialog` + inline `Combobox`, active even while a modal or input is focused)
 - `?`: Open the Command Palette on its Help page (Keyboard shortcuts, Docs, Contact support when the support chat is offered, What's new, Status page)
 - `mod+/` (or `mod+shift+/` where `/` is typed with Shift): Open/toggle the Keyboard Shortcuts sheet (`uiShortcutSheet`); while the sheet is open the binding also runs from inside it, its search field included, so the same keys close it
-- `mod+\` or `[`: Toggle sidebar rail collapsed (`244px` ↔ `52px`)
+- `mod+\` or `[`: Wider than `880px`, toggle the sidebar rail collapsed (`244px` ↔ `52px`); at `880px` and narrower, where the sidebar is a drawer, open or close the drawer instead, leaving the collapse state as it was. `WorkspaceArea` reads the width (`matchMedia`) when the key is pressed, never to draw. An open drawer closes by itself when the window grows wider than `880px`: while it is open `WorkspaceArea` subscribes to the media query's `change` events (no document `keydown` listener) and moves focus to the page heading, since the menu button that opened it is hidden then. Escape closes the drawer and gives focus back to the menu button
 - `mod+j`: Toggle slide-over Agent panel (when permitted)
 - `c`: Create new post (when permitted)
 
@@ -78,7 +78,7 @@ The command palette and the shortcut sheet sit in the same modal layer: opening 
 
 When `Escape` closes an overlay (popover, menu, context menu, dialog, drawer, command palette, shortcut sheet), it closes only the topmost one and focus goes back to the element that opened it: the trigger, or for a context menu the element that had focus before it opened.
 
-A trigger (a `uiButton`, the sidebar's workspace switcher and account menu, a `uiSelect`) keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over `150ms` on plain `ease` when the overlay closes (`motionMs.controlFade`, `motionEasing.ease`).
+A trigger (a `uiButton`, the view bar's Filter and Display icon buttons, the sidebar's workspace switcher and account menu, a `uiSelect`) keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over `150ms` on plain `ease` when the overlay closes (`motionMs.controlFade`, `motionEasing.ease`).
 
 Focus when an overlay opens:
 
@@ -87,7 +87,7 @@ Focus when an overlay opens:
 - A confirm dialog (`uiAlertDialog`) opens with focus on the first field of its body when it has one (a type-to-confirm input), otherwise on its safe answer (Cancel, "Keep it"), never on the destructive one. A form dialog (`uiDialog`) opens on its first field. Escape closes it and focus goes back to the element that opened it: its trigger, such as an API key's Revoke button. Once a revoke is confirmed, that button goes, so focus moves to the list of keys. `uiContextMenu` keeps its menu drawn until the kit's close has ended (`mounted`), so the kit's own return runs. A confirm a menu item opened loses that item when the menu closes, and the dialog, already open, doesn't follow the menu's return, so the menu's trigger carries the dialog's `id` (`uiAlertDialog`'s `id`, `uiContextMenu`'s `finalFocusFor`) and takes focus back: a post's row after its row menu's "Cancel the post" or "Discard the draft".
 - A context menu opened from the keyboard (the Menu key or Shift+F10) opens below the element it belongs to, aligned to its start and `4px` along x (as at the pointer), and highlights its first item. Escape, or choosing an item, gives focus back to the element that had it before the menu opened; a right click puts focus in the row first, so a menu opened with the pointer gives focus back there too.
 - `F6` moves focus into the toast region ("Notifications (F6)") while it holds a toast and, pressed again, back to where it was in the page; the kit's `ToastProvider` provides it. Inside, Tab moves through the toasts and their buttons and Escape closes the focused toast.
-- A tooltip opens `500ms` after the pointer rests on its trigger, and at once when the trigger gets keyboard focus. It stays open while the pointer moves from the trigger onto the tooltip and rests there (WCAG 1.4.13), and closes at once when the pointer leaves both, focus moves away, the trigger is pressed or Escape is pressed. It never takes focus. Its keys, when they are one key or a chord, are also the trigger's `aria-keyshortcuts`.
+- A tooltip opens `500ms` after the pointer rests on its trigger, and at once when the trigger gets keyboard focus. It stays open while the pointer moves from the trigger onto the tooltip and rests there (WCAG 1.4.13), and closes at once when the pointer leaves both, focus moves away, the trigger is pressed or Escape is pressed. It never takes focus. Its keys, when they are one key or a chord, are also the trigger's `aria-keyshortcuts`. On the view bar's Filter and Display icon buttons (`uiIconPopover`) the tooltip doesn't show while their popover is open, and pressing one closes its tooltip.
 
 ## 5. Pointer-vs-Keyboard Modality Arbitration
 

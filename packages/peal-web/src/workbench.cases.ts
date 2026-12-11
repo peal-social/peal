@@ -3036,7 +3036,7 @@ const SidebarStateSchema = Schema.Literals([
   "rest",
   "current",
   "hover",
-  "collapsedSection",
+  "iconRail",
   "longFrenchLabels",
 ]);
 
@@ -3045,8 +3045,10 @@ type SidebarState = typeof SidebarStateSchema.Type;
 /**
  * The sidebar's rows and sections, one `244px` column per state, on the
  * canvas the rail sits on: at rest, with a current row, with a row under the
- * pointer (its hover fill and text drawn on it), with a section collapsed,
- * and with long French labels, which truncate. The shell's own switch at
+ * pointer (drawn `highlighted`, the hover fill and text without a pointer),
+ * collapsed to the `52px` icon rail (`uiSidebarSection`'s `collapsed`: the
+ * headings hide, each row is its icon with a tooltip), and with long French
+ * labels, which truncate. The shell's own switch at
  * `880px` is the workspace workbench's: view it at `881px` and `880px` wide.
  */
 export const SidebarWorkbench = Html.component({
@@ -3064,6 +3066,7 @@ export const SidebarWorkbench = Html.component({
 
     const column = (state: Exclude<SidebarState, "all">, title: string) => {
       const french = state === "longFrenchLabels";
+      const rail = state === "iconRail";
       const rows = [
         {
           icon: Activity,
@@ -3084,43 +3087,44 @@ export const SidebarWorkbench = Html.component({
 
       return h.div
         .key(state)
-        .class("flex w-61 shrink-0 flex-col gap-2")
+        .class(rail ? "flex w-13 shrink-0 flex-col gap-2" : "flex w-61 shrink-0 flex-col gap-2")
         .children(
           h.p.class("px-3 text-ui-xs text-ink-tertiary").children(title),
           h.nav
             .attrs({ "aria-label": title, "data-slot": "workbench-sidebar" })
-            .class("flex flex-col bg-canvas px-3 py-2")
+            .class(rail ? "flex flex-col bg-canvas px-2 py-2" : "flex flex-col bg-canvas px-3 py-2")
             .children(
               uiSidebarSection(h, {
                 children: rows.map((row, index) =>
                   uiSidebarItem(h, {
                     active: state !== "rest" && index === 1,
-                    ...(state === "hover" && index === 2
-                      ? { className: "bg-surface-2/70 text-foreground" }
-                      : {}),
+                    collapsed: rail,
+                    highlighted: state === "hover" && index === 2,
                     href: `#${state}-${String(index)}`,
                     icon: row.icon,
                     label: row.label,
                     shortcut: row.shortcut,
                   }),
                 ),
+                collapsed: rail,
                 title: french ? "Espace de travail partagé avec l’équipe" : "Workspace",
               }),
-              uiCollapsible(h, {
-                children: [
-                  uiSidebarItem(h, {
-                    href: `#${state}-calendar`,
-                    icon: CalendarIcon,
-                    label: french ? "Calendrier éditorial du trimestre" : "Calendar",
-                    shortcut: ["G", "C"],
-                  }),
-                ],
-                className: "mt-2",
-                key: `wb-sidebar-views-${state}`,
-                onToggle: (open) => SidebarMsg.ToggledViews({ open }),
-                open: state === "collapsedSection" ? false : model.viewsOpen,
-                title: french ? "Vues enregistrées" : "Views",
-              }),
+              !rail &&
+                uiCollapsible(h, {
+                  children: [
+                    uiSidebarItem(h, {
+                      href: `#${state}-calendar`,
+                      icon: CalendarIcon,
+                      label: french ? "Calendrier éditorial du trimestre" : "Calendar",
+                      shortcut: ["G", "C"],
+                    }),
+                  ],
+                  className: "mt-2",
+                  key: `wb-sidebar-views-${state}`,
+                  onToggle: (open) => SidebarMsg.ToggledViews({ open }),
+                  open: model.viewsOpen,
+                  title: french ? "Vues enregistrées" : "Views",
+                }),
             ),
         );
     };
@@ -3129,7 +3133,7 @@ export const SidebarWorkbench = Html.component({
       ["rest", "Rest"],
       ["current", "Current"],
       ["hover", "Hover"],
-      ["collapsedSection", "Collapsed section"],
+      ["iconRail", "Icon rail"],
       ["longFrenchLabels", "Long French labels"],
     ];
 
@@ -3145,10 +3149,10 @@ export const SidebarWorkbench = Html.component({
 });
 
 export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
-  collapsedSection: { props: { state: "collapsedSection" as const } },
   current: { props: { state: "current" as const } },
   default: { props: {} },
   hover: { props: { state: "hover" as const } },
+  iconRail: { props: { state: "iconRail" as const } },
   longFrenchLabels: { props: { state: "longFrenchLabels" as const } },
   rest: { props: { state: "rest" as const } },
 });

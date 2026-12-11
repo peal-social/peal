@@ -2,19 +2,13 @@ import { describe, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
 import { Command, Router } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import {
-  Menu,
-  MenuEvents,
-  Popover,
-  PopoverEvents,
-  ToggleGroup,
-  ToggleGroupEvents,
-} from "effect/ui/kit";
+import { Menu, MenuEvents, ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { IconPopover, IconPopoverEvents } from "peal-ui/effect/overlays/icon-popover";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -678,11 +672,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
         const rows = HtmlLocator.role("option");
 
         scene
-          .childEmit(
-            Popover,
-            "posts-display-popover",
-            PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
-          )
+          .childEmit(IconPopover, "posts-display-popover", IconPopoverEvents.RequestedOpen())
           .childEmit(
             ToggleGroup,
             "posts-display-grouping",
@@ -703,11 +693,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
         // Filter popover narrows by channel and surfaces a removable chip in active-filters-bar.
         scene
-          .childEmit(
-            Popover,
-            "posts-filter-popover",
-            PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
-          )
+          .childEmit(IconPopover, "posts-filter-popover", IconPopoverEvents.RequestedOpen())
           .click(HtmlLocator.role("button", { name: "Reconnect Channel" }))
           .loaded("posts", [{ cursor: null, entries: [allEntries[1]] }] as never)
           .expect(Locator.attr("data-slot", "active-filters-bar"))
@@ -741,11 +727,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
       // Reorder channels by Name descending via Display popover -> Reconnect comes before Active.
       scene
-        .childEmit(
-          Popover,
-          "channels-display-popover",
-          PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
-        )
+        .childEmit(IconPopover, "channels-display-popover", IconPopoverEvents.RequestedOpen())
         .click(
           HtmlLocator.role("button", {
             name: tr.t("ChannelsPage.list.order", { order: "name" }),
@@ -761,11 +743,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
       // Filter popover narrows to Mastodon only and exposes a removable chip.
       scene
-        .childEmit(
-          Popover,
-          "channels-filter-popover",
-          PopoverEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
-        )
+        .childEmit(IconPopover, "channels-filter-popover", IconPopoverEvents.RequestedOpen())
         .click(
           HtmlLocator.role("button", {
             name: tr.t("ChannelsPage.platform", { platform: "mastodon" }),
