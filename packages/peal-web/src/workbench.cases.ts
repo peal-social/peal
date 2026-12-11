@@ -145,6 +145,7 @@ import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/dat
 import {
   propertyButtonClass,
   uiCommentComposer,
+  uiCommentRow,
   uiDetailPage,
   uiDetailSection,
   uiPropertyRow,
@@ -168,6 +169,9 @@ import { channelListView, channelRowView } from "#channels/channel-row.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { authorAvatar, formatTimestamp, replyComposer, sentRow } from "#inbox/inbox-detail.ts";
+import { inboxConversationRow, inboxReviewRow, inboxThreadRow } from "#inbox/inbox-rows.ts";
+import { replyFit } from "#inbox/reply-text.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -2818,7 +2822,7 @@ export const WorkspaceWorkbench = Html.component({
                   h.p
                     .class("text-ui text-ink-muted")
                     .children(
-                      "400px split-pane list with 0.5px right hairline divider and 55px inbox rows.",
+                      "400px split-pane list with 0.5px right hairline divider and 50px entity rows.",
                     ),
                 ),
               list: uiDataList(h, {
@@ -2826,7 +2830,7 @@ export const WorkspaceWorkbench = Html.component({
                 children: workspaceRows.map((row) =>
                   uiDataRow(h, {
                     active: model.selection.activeKey === row.key,
-                    density: "inbox",
+                    density: "entity",
                     identifier: row.id,
                     onOpen: WorkspaceMsg.OpenedInspector({ key: row.key }),
                     rowKey: row.key,
@@ -4066,6 +4070,288 @@ export const ChannelsWorkbenchCases = Case.make(ChannelsWorkbench, {
   hover: { props: { state: "hover" as const } },
   longName: { props: { state: "longName" as const } },
   off: { props: { state: "off" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// Inbox: list rows, comment rows and the reply box (DESIGN.md, Inbox)
+// ---------------------------------------------------------------------------
+
+const InboxWbMsg = UiSchema.TaggedEnum({
+  ChangedReply: { value: Schema.String },
+  Pressed: {},
+});
+
+const InboxStateSchema = Schema.Literals([
+  "rows",
+  "rowsFrench",
+  "comments",
+  "composerEmpty",
+  "composerOverLimit",
+  "composerMastodon",
+]);
+
+type InboxWbState = typeof InboxStateSchema.Type;
+
+const wbInboxAt = DateTime.makeUnsafe("2026-12-11T07:07:00Z");
+
+/**
+ * The inbox's parts, drawn by the page's own row and detail views with
+ * synthetic data: its list rows in a `400px` pane (unread, read, the
+ * current thread, under the pointer, a long title, a waiting review and an
+ * unread conversation; again in French), comment rows (waiting, answered,
+ * the one being answered, with a reply that is still to check), and the
+ * reply box empty, over the 500-character limit, and with the Mastodon
+ * mention note.
+ */
+export const InboxWorkbench = Html.component({
+  message: InboxWbMsg,
+  model: Schema.Struct({ reply: Schema.String }),
+  name: "InboxWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(InboxStateSchema) }),
+}).make({
+  init: ($) => ({
+    reply:
+      $.props.state === "composerOverLimit"
+        ? "a".repeat(510)
+        : $.props.state === "composerMastodon"
+          ? "Yes, every Sunday from 9."
+          : "",
+  }),
+  update: {
+    ChangedReply: ($, { value }) => $.evolve({ reply: value }),
+    Pressed: ($) => $.model,
+  },
+  view: (h, model) => {
+    const shown = h.props.state ?? "rows";
+
+    const rows = (locale: "en" | "fr") => {
+      const ws = "ws_00000000000000000000000000000001";
+
+      return uiDataList(h, {
+        ariaLabel: createTranslator(locale).t("InboxList.comments"),
+        semantics: "list",
+        children: [
+          inboxThreadRow(h, {
+            channelLabel: "@northwind@mastodon.social on Mastodon",
+            comments: 2,
+            current: true,
+            href: `/${ws}/inbox/t-current`,
+            lastCommentAt: wbInboxAt,
+            locale,
+            platform: "mastodon",
+            rowKey: `${locale}-current`,
+            unanswered: 2,
+          }),
+          inboxThreadRow(h, {
+            channelLabel: "northwind.bsky.social on Bluesky",
+            comments: 3,
+            current: false,
+            highlighted: true,
+            href: `/${ws}/inbox/t-hover`,
+            lastCommentAt: wbInboxAt,
+            locale,
+            platform: "bluesky",
+            rowKey: `${locale}-hover`,
+            unanswered: 1,
+          }),
+          inboxThreadRow(h, {
+            channelLabel: "Northwind Studio — the long-form newsletter of the design team",
+            comments: 12,
+            current: false,
+            href: `/${ws}/inbox/t-long`,
+            lastCommentAt: wbInboxAt,
+            locale,
+            platform: "linkedin",
+            rowKey: `${locale}-long`,
+            unanswered: 12,
+          }),
+          inboxThreadRow(h, {
+            channelLabel: "@northwind@mastodon.social on Mastodon",
+            comments: 4,
+            current: false,
+            href: `/${ws}/inbox/t-read`,
+            lastCommentAt: wbInboxAt,
+            locale,
+            platform: "mastodon",
+            rowKey: `${locale}-read`,
+            unanswered: 0,
+          }),
+          inboxReviewRow(h, {
+            current: false,
+            href: `/${ws}/inbox/reviews/r-1`,
+            locale,
+            platform: "googleBusiness",
+            reviewer: "Sam Rivera",
+            rowKey: `${locale}-review`,
+            stars: 4,
+            text: "Great bread, the queue was long on Sunday.",
+            updatedAt: wbInboxAt,
+            waiting: true,
+          }),
+          inboxConversationRow(h, {
+            channelLabel: "northwind.bsky.social on Bluesky",
+            current: false,
+            href: `/${ws}/inbox/messages/c-1`,
+            lastMessageAt: wbInboxAt,
+            locale,
+            people: "Ada Lovelace",
+            platform: "bluesky",
+            rowKey: `${locale}-conversation`,
+            unread: true,
+          }),
+        ].map((row, index) =>
+          h.div
+            .key(`${locale}-item-${String(index)}`)
+            .attr("role", "listitem")
+            .children(row),
+        ),
+      });
+    };
+
+    const tr = createTranslator("en");
+
+    const comments = () => {
+      const comment = (options: {
+        readonly key: string;
+        readonly author: string;
+        readonly text: string;
+        readonly state: "answered" | "new";
+        readonly targeted?: boolean;
+        readonly unconfirmed?: boolean;
+      }) =>
+        uiCommentRow(h, {
+          actions: [
+            uiButton(h, {
+              onPress: InboxWbMsg.Pressed(),
+              pressed: options.targeted === true,
+              size: "2xs",
+              variant: "ghost",
+            }).children(icon(h, MessageSquare, "size-3"), tr.t("Inbox.action.reply")),
+            uiButton(h, {
+              onPress: InboxWbMsg.Pressed(),
+              size: "2xs",
+              variant: "ghost",
+            }).children(
+              options.state === "new"
+                ? tr.t("Inbox.action.markAnswered")
+                : tr.t("Inbox.action.markWaiting"),
+            ),
+          ],
+          actionsLabel: tr.t("Inbox.comment.actions", { author: options.author }),
+          author: options.author,
+          avatar: authorAvatar(h, options.key, options.author),
+          ...(options.unconfirmed === true
+            ? {
+                body: sentRow(h, {
+                  after: uiAlert(h, {
+                    description: tr.t("Inbox.reply.unconfirmed", {
+                      reason: tr.t("Inbox.reply.reason", { reason: "noResponse" }),
+                    }),
+                  }),
+                  from: tr.t("Inbox.reply.from", { at: formatTimestamp(wbInboxAt, "en") }),
+                  key: `${options.key}-reply`,
+                  status: tr.t("Inbox.reply.status", { status: "unconfirmed" }),
+                  text: "We open at 9 on Sundays.",
+                  tone: "secondary",
+                }),
+              }
+            : {}),
+          meta: uiBadge(
+            h,
+            tr.t("Inbox.comment.state", { state: options.state }),
+            options.state === "new" ? "default" : "secondary",
+          ),
+          rowKey: options.key,
+          ...(options.targeted === true ? { targeted: true } : {}),
+          text: options.text,
+          time: {
+            dateTime: DateTime.formatIso(wbInboxAt),
+            label: formatTimestamp(wbInboxAt, "en"),
+          },
+        });
+
+      return h.div.class("flex flex-col gap-1").children(
+        comment({
+          author: "@reader@fake.invalid",
+          key: "c-waiting",
+          state: "new",
+          text: "Do you deliver on Sundays?",
+        }),
+        comment({
+          author: "Grace Hopper",
+          key: "c-answered",
+          state: "answered",
+          text: "Thanks, it arrived this morning.",
+          unconfirmed: true,
+        }),
+        comment({
+          author: "Ada Lovelace",
+          key: "c-replying",
+          state: "new",
+          targeted: true,
+          text: "A very long question to check how the row wraps its text when the comment is far wider than the column on a normal laptop screen and beyond.",
+        }),
+      );
+    };
+
+    const composer = () => {
+      const mastodon = shown === "composerMastodon" || shown === "composerOverLimit";
+      const fit = replyFit(
+        mastodon ? "mastodon" : "bluesky",
+        mastodon ? "reader@fake.invalid" : null,
+        model.reply,
+      );
+
+      return replyComposer(h, {
+        blocked: fit.empty || fit.remaining < 0,
+        busy: false,
+        fit,
+        id: `wb-inbox-reply-${shown}`,
+        label: tr.t("Inbox.box.label", { author: "@reader@fake.invalid" }),
+        notes: [
+          fit.mention === null ? null : tr.t("Inbox.box.mention", { mention: fit.mention }),
+          tr.t("Inbox.box.public"),
+        ],
+        onSubmit: InboxWbMsg.Pressed(),
+        onUpdate: (value) => InboxWbMsg.ChangedReply({ value }),
+        sendLabel: tr.t("Inbox.box.send"),
+        tr,
+        value: model.reply,
+      });
+    };
+
+    const panel = (state: InboxWbState) =>
+      state === "rows"
+        ? rows("en")
+        : state === "rowsFrench"
+          ? rows("fr")
+          : state === "comments"
+            ? comments()
+            : composer();
+
+    return h.div
+      .attr("data-slot", "workbench-inbox")
+      .class("flex min-h-dvh flex-col gap-4 bg-canvas p-6 text-foreground")
+      .children(
+        h.section
+          .key(shown)
+          .class(
+            shown === "rows" || shown === "rowsFrench"
+              ? "hairline flex w-100 max-w-full flex-col rounded-card bg-card"
+              : "hairline flex w-155 max-w-full flex-col gap-2 rounded-card bg-card p-6",
+          )
+          .children(panel(shown)),
+      );
+  },
+});
+
+export const InboxWorkbenchCases = Case.make(InboxWorkbench, {
+  comments: { props: { state: "comments" as const } },
+  composerEmpty: { props: { state: "composerEmpty" as const } },
+  composerMastodon: { props: { state: "composerMastodon" as const } },
+  composerOverLimit: { props: { state: "composerOverLimit" as const } },
+  default: { props: {} },
+  rowsFrench: { props: { state: "rowsFrench" as const } },
 });
 
 export { FIXED_MONTH };

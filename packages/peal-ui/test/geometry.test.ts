@@ -406,7 +406,7 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain("--workspace-row-cursor-ring: var(--brand-focus);");
 
     expect(designDoc).toContain(
-      `\`${workspaceGeometryPx.rowHeight}px\` tall (\`55px\` at the inbox density) and edge to edge, so one starts every \`${workspaceGeometryPx.rowHeight}px\``,
+      `\`${workspaceGeometryPx.rowHeight}px\` tall and edge to edge, so one starts every \`${workspaceGeometryPx.rowHeight}px\``,
     );
     expect(designDoc).toContain(
       `The columns start \`${dataListPx.paddingX}px\` in and sit \`${dataListPx.gap}px\` apart`,
@@ -431,6 +431,49 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(
       `\`${dataListPx.selectionBarClearance.fine}px\` of scroll padding at the bottom (\`--selection-bar-clearance\`; \`${dataListPx.selectionBarClearance.coarse}px\` on coarse pointers`,
     );
+  });
+
+  it("sizes the rows that open an item and the comment rows from the tokens, in lockstep with DESIGN.md", () => {
+    const read = (file: string) =>
+      readFileSync(path.join(import.meta.dirname, `../src/effect/${file}`), "utf-8");
+    const dataList = read("workspace/data-list.ts");
+    const detailPage = read("workspace/detail-page.ts");
+    const step = (px: number) => `${px / 4}`;
+    const { entityRow } = dataListPx;
+    const { commentRow } = detailPagePx;
+
+    // The dot sits in the start gutter, before the leading slot's start.
+    expect(dataList).toContain(
+      `left-${step(entityRow.markerInset)} size-${step(entityRow.marker)}`,
+    );
+    expect(entityRow.markerInset + entityRow.marker).toBeLessThanOrEqual(entityRow.paddingStart);
+    expect(dataList).toContain(
+      `h-${step(entityRow.countPill.height)} min-w-${step(entityRow.countPill.height)}`,
+    );
+    expect(dataList).toContain(`px-${step(entityRow.countPill.paddingX)} text-micro`);
+
+    // A comment row's padding reaches past the column by as much, so its text keeps the edge.
+    expect(detailPage).toContain(
+      `-mx-${step(commentRow.paddingX)} flex min-w-0 flex-col gap-${step(commentRow.gap)} rounded-highlight px-${step(commentRow.paddingX)} py-${step(commentRow.paddingY)}`,
+    );
+
+    expect(designDoc).toContain(
+      `A \`${entityRow.marker}px\` \`--brand\` dot sits in the row's start gutter, \`${entityRow.markerInset}px\` from its edge`,
+    );
+    expect(designDoc).toContain(
+      `\`${entityRow.countPill.height}px\` tall, at least \`${entityRow.countPill.height}px\` wide, padding \`0 ${entityRow.countPill.paddingX}px\``,
+    );
+    expect(designDoc).toContain(
+      `the row padded \`${commentRow.paddingY}px ${commentRow.paddingX}px\` with \`8px\` corners (\`rounded-highlight\`), reaching \`${commentRow.paddingX}px\` past the column`,
+    );
+    expect(designDoc).toContain(`rows sit \`${commentRow.gap}px\` apart`);
+    expect(designDoc).toContain(
+      `padded \`${detailPagePx.sentReplyPadding}px\` after it: "Reply sent from Peal`,
+    );
+    expect(designDoc).toContain(
+      `a \`1px\` \`--hairline\` at the avatar's centre (\`${detailPagePx.answersRule}px\` in), padded \`${detailPagePx.answersPadding}px\` after it`,
+    );
+    expect(detailPagePx.answersRule * 2).toBe(detailPagePx.commentAvatar);
   });
 
   it("sizes entity rows, their column header and row menu, and the row action pill from the tokens, in lockstep with the CSS and DESIGN.md", () => {

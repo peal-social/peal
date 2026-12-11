@@ -19,6 +19,8 @@ import {
   ListRowsWorkbenchCases,
   HomeWorkbench,
   HomeWorkbenchCases,
+  InboxWorkbench,
+  InboxWorkbenchCases,
   PostDetailWorkbench,
   PostDetailWorkbenchCases,
   OverlaysWorkbench,
@@ -339,6 +341,84 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* create
           .expect(HtmlLocator.role("button", { name: "New post in Scheduled" }))
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every InboxWorkbench case: link rows as list items with one current, figures in words, comment rows and the reply box",
+    () =>
+      Effect.gen(function* () {
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        for (const item of Object.values(InboxWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(InboxWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        // Rows: list items holding links; only the open thread is current;
+        // its sub-line reads "2 of 2 waiting"; the waiting count is a pill
+        // (above 0 only); a waiting review and an unread
+        // conversation say so through their dot.
+        const rows = yield* HtmlPlay.fromCase(InboxWorkbenchCases.default);
+        yield* rows.expect(HtmlLocator.role("list")).toHaveCount(1);
+        yield* rows.expect(HtmlLocator.role("listitem")).toHaveCount(6);
+        yield* rows.expect(HtmlLocator.role("option")).toBeAbsent();
+        yield* rows.expect(Locator.attr("aria-current", "page")).toHaveCount(1);
+        yield* rows
+          .expect(HtmlLocator.role("link", { name: /^Comments under the post on @northwind/u }))
+          .toHaveCount(2);
+        yield* rows
+          .expect(Locator.text(en.t("Inbox.row.counts", { comments: 2, unanswered: 2 })))
+          .toExist();
+        yield* rows.expect(Locator.attr("data-slot", "data-row-count")).toHaveCount(3);
+        yield* rows.expect(Locator.attr("data-slot", "data-row-marker")).toHaveCount(5);
+        yield* rows
+          .expect(HtmlLocator.role("link", { name: /^Unread With Ada Lovelace/u }))
+          .toExist();
+
+        const french = yield* HtmlPlay.fromCase(InboxWorkbenchCases.rowsFrench);
+        yield* french
+          .expect(Locator.text(fr.t("Inbox.row.counts", { comments: 2, unanswered: 2 })))
+          .toExist();
+
+        // Comment rows: no cards; the one being answered is marked; a reply
+        // still to check offers its two answers only, never a resend.
+        const comments = yield* HtmlPlay.fromCase(InboxWorkbenchCases.comments);
+        yield* comments.expect(Locator.attr("data-slot", "comment-row")).toHaveCount(3);
+        yield* comments.expect(Locator.attr("data-targeted", "true")).toHaveCount(1);
+        yield* comments.expect(Locator.attr("data-slot", "card")).toBeAbsent();
+        yield* comments
+          .expect(HtmlLocator.role("button", { name: en.t("Inbox.retry") }))
+          .toBeAbsent();
+        yield* comments
+          .expect(
+            HtmlLocator.role("group", {
+              name: en.t("Inbox.comment.actions", { author: "Ada Lovelace" }),
+            }),
+          )
+          .toExist();
+
+        // The reply box: its label names the field; empty, it can't send.
+        const label = en.t("Inbox.box.label", { author: "@reader@fake.invalid" });
+        const send = HtmlLocator.role("button", { name: en.t("Inbox.box.send") });
+        const empty = yield* HtmlPlay.fromCase(InboxWorkbenchCases.composerEmpty);
+        yield* empty.expect(HtmlLocator.label(label)).toExist();
+        yield* empty.expect(send).toBeDisabled();
+        yield* empty.expect(Locator.text(en.t("Inbox.box.public"))).toExist();
+
+        // Over the 500-character limit: invalid, too many said, no sending.
+        const over = yield* HtmlPlay.fromCase(InboxWorkbenchCases.composerOverLimit);
+        yield* over.expect(HtmlLocator.label(label)).toHaveAttribute("aria-invalid", "true");
+        yield* over.expect(send).toBeDisabled();
+
+        // On Mastodon the box says the reply starts with the mention.
+        const mastodon = yield* HtmlPlay.fromCase(InboxWorkbenchCases.composerMastodon);
+        yield* mastodon
+          .expect(Locator.text(en.t("Inbox.box.mention", { mention: "@reader@fake.invalid" })))
+          .toExist();
+        yield* mastodon.expect(send).toBeDisabled(false);
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
