@@ -1,10 +1,17 @@
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
+import { Config, Effect } from "effect";
 import * as HtmlServerVite from "effect/ui/html/HtmlServerVite";
 import { defineConfig } from "vite";
 
-const apiTarget =
-  process.env["PEAL_SERVER_URL"] ?? process.env["PEAL_API_URL"] ?? "http://127.0.0.1:8787";
+// Read when Vite loads this file, for the dev server's proxy: no build
+// output depends on it.
+const apiTarget = Effect.runSync(
+  Config.String("PEAL_SERVER_URL").pipe(
+    Config.orElse(() => Config.String("PEAL_API_URL")),
+    Config.withDefault("http://127.0.0.1:8787"),
+  ),
+);
 
 export default defineConfig({
   build: {

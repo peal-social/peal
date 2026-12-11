@@ -86,14 +86,16 @@ const runWithAnalytics = <A, E>(url: string, use: Effect.Effect<A, E, ProductAna
   );
 
 describe("ProductAnalytics correlation spine", () => {
-  it("generates deterministic RFC 4122 UUIDs from event seeds for deduplication", () => {
-    const a = deterministicEventUuid("stripe:evt_123");
-    const b = deterministicEventUuid("stripe:evt_123");
-    const c = deterministicEventUuid("stripe:evt_456");
-    assert.strictEqual(a, b);
-    assert.notStrictEqual(a, c);
-    assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
-  });
+  it.effect("generates deterministic RFC 4122 UUIDs from event seeds for deduplication", () =>
+    Effect.gen(function* () {
+      const a = yield* deterministicEventUuid("stripe:evt_123");
+      const b = yield* deterministicEventUuid("stripe:evt_123");
+      const c = yield* deterministicEventUuid("stripe:evt_456");
+      assert.strictEqual(a, b);
+      assert.notStrictEqual(a, c);
+      assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+    }),
+  );
 
   it("validates x-posthog-session-id strictly and rejects unconsented or malformed headers", () => {
     const valid = parsePostHogSessionId(
@@ -175,7 +177,7 @@ describe("ProductAnalytics correlation spine", () => {
         assert.strictEqual(events.length, 2);
         const [first, second] = events;
         assert.strictEqual(first?.["uuid"], second?.["uuid"]);
-        assert.strictEqual(first?.["uuid"], deterministicEventUuid("pub:evt_001"));
+        assert.strictEqual(first?.["uuid"], yield* deterministicEventUuid("pub:evt_001"));
 
         const props = first?.["properties"] as Record<string, unknown>;
         assert.strictEqual(props["$session_id"], consentedSessionId);

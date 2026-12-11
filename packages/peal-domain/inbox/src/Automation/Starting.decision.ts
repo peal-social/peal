@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import { memberActing } from "../Acting.ts";
 import { replyInInbox } from "../Permissions.ts";
 import { automationAllowed } from "../Platform.ts";
@@ -118,19 +119,18 @@ export class Starting extends Domain.Decision(StartAutomation, {
       const same =
         automation.state._tag === "Live" &&
         automation.state.workspaceId === cmd.workspaceId &&
-        JSON.stringify(automation.state.scope) === JSON.stringify(cmd.scope) &&
+        Equal.equals(automation.state.scope, cmd.scope) &&
         automation.state.reply === actions.reply &&
         automation.state.keywords.join("\n") === keywords.join("\n") &&
-        JSON.stringify(dmOf(automation.state)) === JSON.stringify(actions.dm) &&
-        JSON.stringify(commentReplyOf(automation.state)) === JSON.stringify(actions.commentReply) &&
+        Equal.equals(dmOf(automation.state), actions.dm) &&
+        Equal.equals(commentReplyOf(automation.state), actions.commentReply) &&
         publicReplyPolicyOf(automation.state) === actions.publicReplyPolicy &&
         matchModeOf(automation.state) === (cmd.matchMode ?? "word") &&
-        JSON.stringify(repeatPolicyOf(automation.state)) ===
-          JSON.stringify(cmd.repeatPolicy ?? { _tag: "Once" }) &&
+        Equal.equals(repeatPolicyOf(automation.state), cmd.repeatPolicy ?? { _tag: "Once" }) &&
         audienceOf(automation.state) === actions.audience &&
-        JSON.stringify(actionsOf(automation.state)) === JSON.stringify(actions.actions) &&
+        Equal.equals(actionsOf(automation.state), actions.actions) &&
         alsoMatchInDmsOf(automation.state) === actions.alsoMatchInDms &&
-        JSON.stringify(triggersOf(automation.state)) === JSON.stringify(actions.triggers);
+        Equal.equals(triggersOf(automation.state), actions.triggers);
       if (same) return [];
       return yield* AutomationExists.make({ automationId: cmd.automationId });
     }

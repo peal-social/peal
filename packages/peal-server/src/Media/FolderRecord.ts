@@ -1,11 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { type SQL, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { randomUuid } from "../RandomIds.ts";
 import { sharedDrizzle } from "../SharedDrizzle.ts";
 
 /** This database as the bucket's folder knows it: its id, the epoch its owned sweeps reached, and whether it ever held the folder. */
@@ -51,7 +52,7 @@ export class FolderRecord extends Context.Service<
 
 const Row = Schema.Struct({
   id: Schema.String,
-  epoch: Schema.NumberFromString.pipe(Schema.decodeTo(Schema.Int)),
+  epoch: Schema.FiniteFromString.pipe(Schema.decodeTo(Schema.Int)),
   claimed: Schema.Boolean,
 });
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
@@ -86,7 +87,7 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
       );
       const self = Effect.gen(function* () {
         yield* query(
-          sql`INSERT INTO media.folder (singleton, id, epoch, created_at) VALUES (true, ${randomUUID()}, 0, now()) ON CONFLICT (singleton) DO NOTHING`,
+          sql`INSERT INTO media.folder (singleton, id, epoch, created_at) VALUES (true, ${yield* randomUuid}, 0, now()) ON CONFLICT (singleton) DO NOTHING`,
         );
         const found = (yield* rows)[0];
         return found ?? (yield* Effect.die(new Error("media.folder has no row")));
@@ -128,12 +129,16 @@ export const postgresFolderRecord = <E, R>(url: Effect.Effect<Redacted.Redacted<
 
 /** A record in memory, as a database that lives as long as the process: for the tests, and a server with no database. */
 export const memoryFolderRecord = (
-  cluster: Cluster = { system: `memory-${randomUUID()}`, timeline: 1 },
+  cluster: Cluster = { system: `memory-${SecureRandom.uuidV4Unsafe()}`, timeline: 1 },
 ) => {
   let row: FolderSelf | undefined;
   let cursor = Option.none<string>();
   let current = cluster;
-  const self = Effect.sync(() => (row ??= { id: randomUUID(), epoch: 0, claimed: false }));
+  const self = Effect.suspend(() =>
+    row === undefined
+      ? Effect.map(randomUuid, (id) => (row ??= { id, epoch: 0, claimed: false }))
+      : Effect.succeed(row),
+  );
   const record = FolderRecord.of({
     self,
     peek: Effect.sync(() => Option.fromUndefinedOr(row)),

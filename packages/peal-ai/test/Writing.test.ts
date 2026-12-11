@@ -25,7 +25,7 @@ const Letter = Schema.fromJsonString(
     subject: Schema.optionalKey(Schema.String),
     tone: Schema.optionalKey(Schema.String),
     language: Schema.optionalKey(Schema.String),
-    limits: Schema.Struct({ maximum: Schema.Number, unit: Schema.String }).pipe(
+    limits: Schema.Struct({ maximum: Schema.Finite, unit: Schema.String }).pipe(
       Schema.Array,
       Schema.optionalKey,
     ),

@@ -23,9 +23,12 @@ import { type MetricsAdapter, MetricsAdapters } from "./MetricsAdapters.ts";
 export const RealMetrics: Layer.Layer<MetricsAdapters, never, PlatformHttp> = Layer.effect(
   MetricsAdapters,
   Effect.gen(function* () {
-    const adapters: Partial<Record<Platform, MetricsAdapter>> = yield* Effect.all({
-      // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
-    });
+    const adapters: Partial<Record<Platform, MetricsAdapter>> = yield* Effect.all(
+      {
+        // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
+      },
+      { concurrency: 1 },
+    );
     // TikTok, where its app is set.
     Object.assign(adapters, yield* tiktokMetricsEntry);
     // Bluesky and Mastodon, over their adapters' reads.

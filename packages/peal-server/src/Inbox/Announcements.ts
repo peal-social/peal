@@ -54,7 +54,7 @@ export const AnnouncementsLive = Layer.effect(
                   receivedAt: fact.occurredAt,
                 },
               }),
-            { discard: true },
+            { concurrency: 1, discard: true },
           );
           return yield* notice(fact, "comments", {
             _tag: "CommentsReceived",
@@ -99,7 +99,7 @@ export const AnnouncementsLive = Layer.effect(
                   receivedAt: fact.occurredAt,
                 },
               }),
-            { discard: true },
+            { concurrency: 1, discard: true },
           );
         case "ReviewReplied":
           return yield* publishEvent({

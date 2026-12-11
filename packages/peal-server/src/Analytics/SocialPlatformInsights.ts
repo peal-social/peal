@@ -134,10 +134,10 @@ export const socialPlatformInsightsFromReaders = (readers: {
 
 export const SocialPlatformInsightsLive = Layer.unwrap(
   Effect.gen(function* () {
-    const [liSettings, ttSettings] = yield* Effect.all([
-      linkedinSettings.pipe(Effect.orDie),
-      tiktokSettings.pipe(Effect.orDie),
-    ]);
+    const [liSettings, ttSettings] = yield* Effect.all(
+      [linkedinSettings.pipe(Effect.orDie), tiktokSettings.pipe(Effect.orDie)],
+      { concurrency: 1 },
+    );
     const linkedin = liSettings === null ? null : yield* linkedinDeepInsights(liSettings);
     const tiktok = ttSettings === null ? null : yield* tiktokDeepInsights(ttSettings);
     return socialPlatformInsightsFromReaders({ linkedin, tiktok });

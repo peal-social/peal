@@ -123,8 +123,8 @@ export const Violation = Schema.Union([
   }),
   Schema.TaggedStruct("aspectRatioUnsupported", {
     ...sized,
-    maximum: Schema.Number,
-    minimum: Schema.Number,
+    maximum: Schema.Finite,
+    minimum: Schema.Finite,
   }),
   Schema.TaggedStruct("altTextTooLong", { ...onMedia, length: Schema.Int, maximum: Schema.Int }),
 ]);

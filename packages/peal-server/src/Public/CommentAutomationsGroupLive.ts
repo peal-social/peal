@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -64,7 +63,9 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import * as Hashes from "../Hashes.ts";
 import { attachExternalThread } from "../Inbox/ExternalThreads.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { ShortLinkBase, shortUrlOf } from "../ShortLinks/ShortLinkBase.ts";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
 
@@ -180,27 +181,32 @@ const toLogEntry = (row: MatchRow): PublicLogEntry => {
   };
 };
 
-const automationIdFromKey = (workspaceId: string, key: string | undefined): AutomationId =>
+const automationIdFromKey = (
+  workspaceId: string,
+  key: string | undefined,
+): Effect.Effect<AutomationId> =>
   key === undefined
-    ? AutomationId.make(`auto_${randomUUID().replaceAll("-", "").slice(0, 20)}`)
-    : AutomationId.make(
-        `auto_${createHash("sha256").update(`${workspaceId}\u0000${key}`).digest("hex").slice(0, 20)}`,
+    ? Effect.map(randomUuid, (uuid) =>
+        AutomationId.make(`auto_${uuid.replaceAll("-", "").slice(0, 20)}`),
+      )
+    : Effect.map(Hashes.sha256Hex(`${workspaceId}\u0000${key}`), (hex) =>
+        AutomationId.make(`auto_${hex.slice(0, 20)}`),
       );
 
-const commandOptionsOf = (
+const commandOptionsOf = Effect.fn("commandOptionsOf")(function* (
   workspaceId: string,
   operation: string,
   key: string | undefined,
   requestHeaders: Headers.Headers,
   body: unknown,
-) => {
-  const { commandId } = idempotency(workspaceId, operation, key, body);
+) {
+  const { commandId } = yield* idempotency(workspaceId, operation, key, body);
   return {
     headers: atSurface("api", requestHeaders),
     consistency: "strong" as const,
     ...(commandId === undefined ? {} : { commandId }),
   };
-};
+});
 
 const positionsOf = (receipt: {
   readonly commits: ReadonlyArray<{ readonly stream: string; readonly version: number }>;
@@ -444,8 +450,10 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             });
             const resolvedClicks = yield* resolveLinkClicks(allTexts, request.headers);
             const clicksByCode = new Map(resolvedClicks.map((entry) => [entry.code, entry]));
-            const items = yield* Effect.forEach(filtered, (row) =>
-              fromRow(row, request.headers, clicksByCode),
+            const items = yield* Effect.forEach(
+              filtered,
+              (row) => fromRow(row, request.headers, clicksByCode),
+              { concurrency: 1 },
             );
             return { items };
           }),
@@ -535,7 +543,10 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
               scope = { _tag: "Post", postId: PostId.make(payload.postId!) };
             }
 
-            const automationId = automationIdFromKey(workspaceId, headers["idempotency-key"]);
+            const automationId = yield* automationIdFromKey(
+              workspaceId,
+              headers["idempotency-key"],
+            );
             const repeatPolicy = domainRepeatOf(payload.repeatPolicy);
             const receipt = yield* inbox
               .StartAutomation(
@@ -560,7 +571,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
                   ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
-                commandOptionsOf(
+                yield* commandOptionsOf(
                   workspaceId,
                   "comment-automations.create",
                   headers["idempotency-key"],
@@ -688,7 +699,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
                     : { alsoMatchInDms: payload.alsoMatchInDms }),
                   ...(payload.triggers === undefined ? {} : { triggers: payload.triggers }),
                 },
-                commandOptionsOf(
+                yield* commandOptionsOf(
                   workspaceId,
                   `comment-automations.update:${automationId}`,
                   headers["idempotency-key"],
@@ -716,7 +727,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             yield* inbox
               .StopAutomation(
                 { automationId, workspaceId },
-                commandOptionsOf(
+                yield* commandOptionsOf(
                   workspaceId,
                   `comment-automations.delete:${automationId}`,
                   headers["idempotency-key"],
@@ -735,7 +746,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             const receipt = yield* inbox
               .PauseAutomation(
                 { automationId },
-                commandOptionsOf(
+                yield* commandOptionsOf(
                   workspaceId,
                   `comment-automations.pause:${automationId}`,
                   headers["idempotency-key"],
@@ -768,7 +779,7 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
             const receipt = yield* inbox
               .ResumeAutomation(
                 { automationId },
-                commandOptionsOf(
+                yield* commandOptionsOf(
                   workspaceId,
                   `comment-automations.resume:${automationId}`,
                   headers["idempotency-key"],
@@ -798,32 +809,35 @@ export const CommentAutomationsGroupLive = HttpApiBuilder.group(
           Effect.fn(function* ({ params, query, request }) {
             const automationId = AutomationId.make(params.automationId);
             const apiHeaders = atSurface("api", request.headers);
-            const [matches, misses, details] = yield* Effect.all([
-              inbox
-                .Matches(
-                  {
-                    automationId,
-                    ...(query.status === undefined ? {} : { status: query.status }),
-                    ...(query.limit === undefined ? {} : { limit: query.limit }),
-                  },
-                  { headers: apiHeaders, atLeast: [] },
-                )
-                .pipe(answer({ AutomationNotFound })),
-              query.missesLimit === 0
-                ? Effect.succeed([] as const)
-                : inbox
-                    .Misses(
-                      {
-                        automationId,
-                        ...(query.missesLimit === undefined ? {} : { limit: query.missesLimit }),
-                      },
-                      { headers: apiHeaders, atLeast: [] },
-                    )
-                    .pipe(answer({ AutomationNotFound })),
-              inbox.Details.get(automationId, { headers: apiHeaders, atLeast: [] }).pipe(
-                answer({ AutomationNotFound }),
-              ),
-            ]);
+            const [matches, misses, details] = yield* Effect.all(
+              [
+                inbox
+                  .Matches(
+                    {
+                      automationId,
+                      ...(query.status === undefined ? {} : { status: query.status }),
+                      ...(query.limit === undefined ? {} : { limit: query.limit }),
+                    },
+                    { headers: apiHeaders, atLeast: [] },
+                  )
+                  .pipe(answer({ AutomationNotFound })),
+                query.missesLimit === 0
+                  ? Effect.succeed([] as const)
+                  : inbox
+                      .Misses(
+                        {
+                          automationId,
+                          ...(query.missesLimit === undefined ? {} : { limit: query.missesLimit }),
+                        },
+                        { headers: apiHeaders, atLeast: [] },
+                      )
+                      .pipe(answer({ AutomationNotFound })),
+                inbox.Details.get(automationId, { headers: apiHeaders, atLeast: [] }).pipe(
+                  answer({ AutomationNotFound }),
+                ),
+              ],
+              { concurrency: 1 },
+            );
 
             const linkClicks =
               details !== null && details._tag === "Live"

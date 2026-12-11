@@ -32,6 +32,9 @@ import {
   webhookOfSecret,
 } from "./Webhook.ts";
 
+/** A message's `payload_json`, as JSON. */
+const JsonText = Schema.fromJsonString(Schema.Json);
+
 // Discord: a channel, posted to through its incoming webhook. The member
 // pastes the webhook's address; Peal reads the webhook on Discord's API
 // before keeping anything (an incoming one, of a guild's channel). Each
@@ -237,11 +240,14 @@ export const discordAdapter = (settings: DiscordSettings) =>
       inThread: boolean,
     ) =>
       Effect.gen(function* () {
-        const held = yield* Effect.forEach(call.media, (attached) =>
-          Effect.map(
-            files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId }),
-            (file) => ({ file, altText: attached.altText }),
-          ),
+        const held = yield* Effect.forEach(
+          call.media,
+          (attached) =>
+            Effect.map(
+              files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId }),
+              (file) => ({ file, altText: attached.altText }),
+            ),
+          { concurrency: 1 },
         );
         // One of the process's upload slots for the request when a file is large, taken before the note and the request.
         const largest = held.reduce<(typeof held)[number]["file"] | undefined>(
@@ -257,7 +263,14 @@ export const discordAdapter = (settings: DiscordSettings) =>
         );
         // The files streamed into the form, a chunk in memory at a time.
         const form = streamedForm(
-          [{ name: "payload_json", value: JSON.stringify({ ...payload, attachments }) }],
+          [
+            {
+              name: "payload_json",
+              value: yield* Schema.encodeEffect(JsonText)({ ...payload, attachments }).pipe(
+                Effect.orDie,
+              ),
+            },
+          ],
           held.map(({ file }, index) => ({
             name: `files[${index}]`,
             fileName: file.fileName,
