@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
+import { catalogueLookupKeysOf } from "peal-contract/rate-card";
 import { InternalApi } from "peal-domain-billing/InternalApi.api";
 import { member } from "peal-domain-shared/Actor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -190,6 +191,141 @@ describe("the payment provider's events", () => {
           assert.strictEqual(view?.plan ?? "free", "free");
         }),
       ),
+  );
+
+  it.effect(
+    "a setup checkout completion saves the payment method, creates the metered subscription, and records payAsYouGo",
+    () =>
+      run(
+        Effect.acquireUseRelease(
+          Effect.promise(() =>
+            fakeProvider({ lookupKeys: Object.values(catalogueLookupKeysOf("peal")) }),
+          ),
+          (provider) =>
+            Effect.gen(function* () {
+              yield* enrolled;
+              const payload = JSON.stringify({
+                id: "evt_synthetic_setup_1",
+                object: "event",
+                type: "checkout.session.completed",
+                created: Math.floor(Date.parse("2026-11-20T09:20:00Z") / 1000),
+                data: {
+                  object: {
+                    id: "cs_synthetic_1",
+                    object: "checkout.session",
+                    mode: "setup",
+                    customer: "cus_synthetic_1",
+                    setup_intent: "seti_synthetic_1",
+                    metadata: { peal_customer: ws, orderId: "order-synthetic-setup" },
+                  },
+                },
+              });
+              const answered = yield* deliver(provider.url, payload);
+              assert.deepStrictEqual(answered, { status: 200, outcome: "checkoutSetup" });
+              assert.isTrue(
+                provider.taken.some(
+                  (req) =>
+                    req.method === "POST" &&
+                    req.path === "/v1/customers/cus_synthetic_1" &&
+                    req.form.get("invoice_settings[default_payment_method]") === "pm_synthetic_1",
+                ),
+              );
+              const subReq = provider.taken.find(
+                (req) => req.method === "POST" && req.path === "/v1/subscriptions",
+              );
+              assert.isDefined(subReq);
+              assert.strictEqual(subReq.idempotencyKey, "subscription-order-synthetic-setup");
+              assert.strictEqual(subReq.form.get("default_payment_method"), "pm_synthetic_1");
+              assert.strictEqual(subReq.form.get("automatic_tax[enabled]"), "true");
+              assert.strictEqual(subReq.form.get("proration_behavior"), "none");
+              assert.strictEqual(
+                subReq.form.get("billing_cycle_anchor"),
+                String(Date.parse("2026-12-01T00:00:00Z") / 1000),
+              );
+              const view = yield* eventually(standing, (v) => v?.plan === "payAsYouGo");
+              assert.strictEqual(view?.standing, "payAsYouGo");
+              assert.deepStrictEqual(Object.keys(view?.subscriptions ?? {}), [
+                "sub_synthetic_setup",
+              ]);
+            }),
+          (provider) => Effect.promise(() => provider.close()),
+        ),
+      ),
+  );
+
+  it.effect(
+    "a setup checkout completion does not create a duplicate subscription when one is already active",
+    () =>
+      run(
+        Effect.acquireUseRelease(
+          Effect.promise(() =>
+            fakeProvider({
+              lookupKeys: Object.values(catalogueLookupKeysOf("peal")),
+              existingActiveSubscriptions: [
+                { id: "sub_synthetic_existing", lookupKey: "peal_accounts" },
+              ],
+            }),
+          ),
+          (provider) =>
+            Effect.gen(function* () {
+              yield* enrolled;
+              const payload = JSON.stringify({
+                id: "evt_synthetic_setup_dup",
+                object: "event",
+                type: "checkout.session.completed",
+                created: Math.floor(Date.parse("2026-11-20T09:20:00Z") / 1000),
+                data: {
+                  object: {
+                    id: "cs_synthetic_dup",
+                    object: "checkout.session",
+                    mode: "setup",
+                    customer: "cus_synthetic_1",
+                    setup_intent: "seti_synthetic_1",
+                    metadata: { peal_customer: ws, orderId: "order-synthetic-dup" },
+                  },
+                },
+              });
+              const answered = yield* deliver(provider.url, payload);
+              assert.deepStrictEqual(answered, { status: 200, outcome: "checkoutSetup" });
+              assert.isFalse(
+                provider.taken.some(
+                  (req) => req.method === "POST" && req.path === "/v1/subscriptions",
+                ),
+              );
+              const view = yield* eventually(standing, (v) => v?.plan === "payAsYouGo");
+              assert.deepStrictEqual(Object.keys(view?.subscriptions ?? {}), [
+                "sub_synthetic_existing",
+              ]);
+            }),
+          (provider) => Effect.promise(() => provider.close()),
+        ),
+      ),
+  );
+
+  it.effect("a non-setup checkout completion is ignored", () =>
+    run(
+      Effect.gen(function* () {
+        const payload = JSON.stringify({
+          id: "evt_synthetic_sub_checkout",
+          object: "event",
+          type: "checkout.session.completed",
+          created: 1_795_000_000,
+          data: {
+            object: {
+              id: "cs_synthetic_sub",
+              object: "checkout.session",
+              mode: "subscription",
+              customer: "cus_synthetic_1",
+              metadata: { peal_customer: ws },
+            },
+          },
+        });
+        assert.deepStrictEqual(yield* deliver(unreachable, payload), {
+          status: 200,
+          outcome: "ignored",
+        });
+      }),
+    ),
   );
 
   it.effect("a type the server does not read is answered and left alone", () =>

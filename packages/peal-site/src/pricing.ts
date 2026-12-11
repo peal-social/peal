@@ -26,6 +26,7 @@ import type { Messages } from "./i18n/messages.ts";
 export const pricedMeters: readonly Meter[] = [
   "outboundMessages",
   "managedAds",
+  "automationRuns",
 ];
 
 /**

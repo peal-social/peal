@@ -69,6 +69,21 @@ export const RefundObject = Schema.Struct({
 /** A customer, read back for the metadata that names Peal's customer. */
 export const CustomerObject = Schema.Struct({ metadata: Metadata });
 
+/** A checkout session, as `checkout.session.completed` carries it. */
+export const CheckoutSessionObject = Schema.Struct({
+  id: Schema.NonEmptyString,
+  mode: Schema.String,
+  customer: Ref.pipe(Schema.NullOr, Schema.optionalKey),
+  setup_intent: Ref.pipe(Schema.NullOr, Schema.optionalKey),
+  metadata: Metadata,
+});
+
+/** A setup intent, read back for the saved payment method id. */
+export const SetupIntentObject = Schema.Struct({
+  id: Schema.NonEmptyString,
+  payment_method: Ref.pipe(Schema.NullOr, Schema.optionalKey),
+});
+
 /** A snapshot event: its id, type, time and object. */
 export const SnapshotEvent = Schema.Struct({
   id: Schema.NonEmptyString,

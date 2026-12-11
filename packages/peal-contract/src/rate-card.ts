@@ -232,7 +232,6 @@ const awaitingDecision = {
   assistantImages: { allowance: 10, cents: 5 },
   assistantMargin: 30,
   assistantRequests: { allowance: 100, cents: 1 },
-  automationRuns: { allowance: 10_000, allowanceWithout: 500, cents: 100, per: 10_000 },
   unverifiedCeiling: 100,
   xCeiling: 2500,
 } as const;
@@ -242,11 +241,7 @@ const awaitingDecision = {
  * confirms them (`awaitingDecision`): pages show them as coming, never as
  * a price.
  */
-export const unconfirmedMeters: readonly Meter[] = [
-  "assistantImages",
-  "assistantRequests",
-  "automationRuns",
-];
+export const unconfirmedMeters: readonly Meter[] = ["assistantImages", "assistantRequests"];
 
 /** Peal Cloud's rate card. */
 export const rateCard: RateCard = {
@@ -268,8 +263,8 @@ export const rateCard: RateCard = {
       ceiling: 0,
     },
     automationRuns: {
-      allowance: awaitingDecision.automationRuns.allowance,
-      allowanceWithout: awaitingDecision.automationRuns.allowanceWithout,
+      allowance: 2_000,
+      allowanceWithout: 2_000,
       ceiling: null,
     },
     managedAds: { allowance: 500, allowanceWithout: 500, ceiling: null },
@@ -305,8 +300,8 @@ export const rateCard: RateCard = {
           per: 1,
         },
         automationRuns: {
-          cents: awaitingDecision.automationRuns.cents,
-          per: awaitingDecision.automationRuns.per,
+          cents: 200,
+          per: 1_000,
         },
         managedAds: { cents: 1, per: 1 },
         outboundMessages: { cents: 100, per: 10_000 },

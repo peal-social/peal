@@ -202,6 +202,15 @@ const rateCardVariables = (locale: Locale): [string, string][] => {
       count(locale, meters.managedAds.allowanceWithout),
     ],
     [`ads-price-${locale}`, amount(locale, prices.managedAds.cents)],
+    [
+      `automations-allowance-${locale}`,
+      count(locale, meters.automationRuns.allowanceWithout),
+    ],
+    [
+      `automations-price-${locale}`,
+      amount(locale, prices.automationRuns.cents),
+    ],
+    [`automations-per-${locale}`, count(locale, prices.automationRuns.per)],
     // X's rates, passed on with nothing added: thousandths of a dollar,
     // tenths of a cent.
     [`x-post-${locale}`, amount(locale, rateCard.x.rates.postCreate / 10)],

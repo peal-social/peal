@@ -4,6 +4,7 @@ import {
   type Meter,
   type RateCard,
   catalogueLookupKeysOf,
+  freeAccountsOf,
   rateCard,
   stripeTiersOf,
   stripeUnitAmountOf,
@@ -30,16 +31,20 @@ import { type EnvironmentSettings, hostOf } from "./Settings.ts";
  * resources at the provider, which is the owner's to decide.
  */
 
-/** The lines of the invoice, from the social accounts to each meter, with the names customers read. */
+/** The lines of the invoice, from the social accounts to each meter, with the names and unit labels customers read. */
 export const lines = [
-  { line: "accounts", name: "Connected accounts" },
-  { line: "outboundMessages", name: "Inbox messages sent" },
-  { line: "managedAds", name: "Managed ads" },
-  { line: "automationRuns", name: "Automation runs" },
-  { line: "assistantRequests", name: "Writing assistant requests" },
-  { line: "assistantImages", name: "Writing assistant images" },
-  { line: "xApi", name: "X API usage at X's rates" },
-] as const satisfies ReadonlyArray<{ readonly line: "accounts" | Meter; readonly name: string }>;
+  { line: "accounts", name: "Connected accounts", unitLabel: "account-day" },
+  { line: "outboundMessages", name: "Inbox messages sent", unitLabel: "message" },
+  { line: "managedAds", name: "Managed ads", unitLabel: "active ad" },
+  { line: "automationRuns", name: "Automation runs", unitLabel: "run" },
+  { line: "assistantRequests", name: "Writing assistant requests", unitLabel: "request" },
+  { line: "assistantImages", name: "Writing assistant images", unitLabel: "image" },
+  { line: "xApi", name: "X API usage at X's rates", unitLabel: "mill" },
+] as const satisfies ReadonlyArray<{
+  readonly line: "accounts" | Meter;
+  readonly name: string;
+  readonly unitLabel: string;
+}>;
 
 /** The tax code of every product: software as a service, for business use. */
 export const taxCode = "txcd_10103001";
@@ -53,6 +58,7 @@ export const lookupKeyPrefix = "peal";
  * stack does not import the server).
  */
 export const webhookEvents = [
+  "checkout.session.completed",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -69,6 +75,48 @@ export const meterErrorEvents = [
   "v1.billing.meter.error_report_triggered",
   "v1.billing.meter.no_meter_found",
 ] as const;
+
+const formatUsd = (cents: number): string =>
+  cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+
+const formatCount = (value: number): string => value.toLocaleString("en-US");
+
+/** Customer-facing product description derived from the rate card so invoices and portal match the site. */
+export const descriptionOf = (card: RateCard, line: "accounts" | Meter): string => {
+  if (line === "accounts") {
+    const free = freeAccountsOf(card);
+    const freeDays = free * card.daysPerMonth;
+    const paidBands = card.prices.usd.accounts.bands
+      .map((band, index) => ({
+        band,
+        from: (card.prices.usd.accounts.bands[index - 1]?.upTo ?? 0) + 1,
+      }))
+      .filter(({ band }) => band.monthly > 0)
+      .map(({ band, from }) =>
+        band.upTo === null
+          ? `${formatUsd(band.monthly)}/mo (${formatCount(from)}+)`
+          : `${formatUsd(band.monthly)}/mo (${formatCount(from)}-${formatCount(band.upTo)})`,
+      )
+      .join(", ");
+    return `First ${formatCount(free)} accounts free (${formatCount(freeDays)} account-days/mo), then ${paidBands}. Billed by account-day (${card.daysPerMonth}/mo).`;
+  }
+  const { allowance } = card.meters[line];
+  const { cents, per } = card.prices.usd.meters[line];
+  switch (line) {
+    case "outboundMessages":
+      return `${formatCount(allowance)} messages/mo included, then ${formatUsd(cents)} per ${formatCount(per)} messages.`;
+    case "managedAds":
+      return `${formatCount(allowance)} active ads/mo included, then ${formatUsd(cents)} per active ad.`;
+    case "automationRuns":
+      return `${formatCount(allowance)} runs/mo included, then ${formatUsd(cents)} per ${formatCount(per)} runs.`;
+    case "assistantRequests":
+      return "Server-hosted writing assistant text requests past the monthly allowance (BYO keys are never metered).";
+    case "assistantImages":
+      return "Server-hosted writing assistant images past the monthly allowance (BYO keys are never metered).";
+    case "xApi":
+      return `X API calls passed through at X's published rates ($0.001 per unit), capped at ${formatUsd(card.x.defaultCeiling)}/mo by default.`;
+  }
+};
 
 /** One line's price: the account ladder as graduated tiers on account-days, each meter at its unit price past what is included. */
 const priceOf = (card: RateCard, line: "accounts" | Meter) =>
@@ -90,7 +138,7 @@ export const catalogue = (settings: EnvironmentSettings, card: RateCard = rateCa
     const keys = catalogueLookupKeysOf(lookupKeyPrefix);
     const app = `https://${hostOf(settings, settings.hostnames.app)}`;
 
-    for (const { line, name } of lines) {
+    for (const { line, name, unitLabel } of lines) {
       const key = keys[line];
       const meter = yield* Stripe.BillingMeter(`Meter${logicalOf(line)}`, {
         displayName: name,
@@ -101,6 +149,8 @@ export const catalogue = (settings: EnvironmentSettings, card: RateCard = rateCa
       });
       const product = yield* Stripe.Product(`Product${logicalOf(line)}`, {
         name,
+        description: descriptionOf(card, line),
+        unitLabel,
         taxCode,
         metadata: { peal: key },
       });
