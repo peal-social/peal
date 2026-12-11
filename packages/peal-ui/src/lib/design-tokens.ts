@@ -368,6 +368,8 @@ export const formControlPx = {
     paddingY: 1,
     radius: 8,
   },
+  /** A row's action (size 2xs): a 24px pill, a little less padding before its 12px icon. */
+  rowButton: { gap: 4, height: 24, icon: 12, paddingEnd: 8, paddingStart: 6 },
   /** Toolbar text buttons (sizes sm and xs): 28px, a little less padding before the icon. */
   toolbarButton: { gap: 4, height: 28, icon: 14, paddingEnd: 10, paddingStart: 8 },
 } as const;
@@ -454,6 +456,112 @@ export const homePagePx = {
    */
   top: 70,
   wideAbove: 800,
+} as const;
+
+/**
+ * A catalogue page, such as Connect a channel (DESIGN.md, Catalogue pages):
+ * one column `columnWidth` wide, centred, `top` under the location header,
+ * the title, its description `descriptionGap` under it, the search field
+ * `searchGap` below that, then the sections, the first `firstSectionGap`
+ * under the search and each next one `sectionGap` under the last card of the
+ * one before; a section's label sits `labelGap` above its grid. The grid has
+ * three columns `gridGap` apart; two once the page (a size container) is
+ * `twoColumnsAtMost` wide or narrower, one at `oneColumnAtMost`. `item` is
+ * a catalogue entry's page: its header, its meta row and its form.
+ */
+export const catalogPagePx = {
+  card: {
+    descriptionGap: 12,
+    descriptionLineHeight: 15,
+    descriptionLines: 4,
+    icon: 20,
+    minHeight: 156,
+    nameGap: 8,
+    padding: 16,
+    radius: 10,
+    tile: 36,
+    tileRadius: 8,
+  },
+  columnWidth: 640,
+  descriptionGap: 4,
+  firstSectionGap: 48,
+  gridGap: 16,
+  item: {
+    descriptionLineHeight: 23,
+    formGap: 32,
+    icon: 28,
+    meta: {
+      gap: 41,
+      inset: 17,
+      labelLineHeight: 18,
+      pairGap: 32,
+      valueLineHeight: 19.5,
+    },
+    nameGap: 16,
+    tile: 48,
+    top: 76,
+  },
+  labelGap: 15,
+  oneColumnAtMost: 400,
+  search: { height: 44, icon: 16, iconStart: 12, paddingEnd: 25, paddingStart: 36 },
+  searchGap: 31,
+  sectionGap: 64,
+  top: 64,
+  twoColumnsAtMost: 640,
+} as const;
+
+/**
+ * The Studio editor, `/:ws/editor` (DESIGN.md, Studio editor): the view bar,
+ * then a `toolRow`-tall tool row padded `toolRowPaddingX` at the sides, its
+ * pills `toolGap` apart; under it the canvas column and, once the page (a
+ * size container) is wider than `wideAbove`, the library pane beside it,
+ * as wide as a detail page's properties column. The stage sits
+ * `stagePadding` inside the canvas column, its corners `stageRadius`, at
+ * most `stageMaxHeight` tall whatever the format; its clips follow as
+ * `44px` list rows. The library's files are a grid of `libraryColumns`
+ * square thumbnails `libraryGap` apart with `thumbnailRadius` corners.
+ */
+export const studioEditorPx = {
+  libraryColumns: 2,
+  libraryGap: 8,
+  libraryWidth: 363,
+  stageMaxHeight: 360,
+  stagePadding: 24,
+  stageRadius: 16,
+  thumbnailRadius: 8,
+  toolGap: 8,
+  toolRow: 43,
+  toolRowPaddingX: 16,
+  wideAbove: 800,
+} as const;
+
+/**
+ * An analytics widget (DESIGN.md, Analytics widgets): a card with the settings
+ * card's surface, `cardRadius` corners and `cardPadding`, its header and body
+ * `sectionGap` apart, on a grid `gridGap` apart. From a `wideFrom` card (a size
+ * container) the header is one `headerHeight` line: the title, then `titleGap`
+ * after it the selects (at most `selectMaxWidth` wide) and the `⋯`, `controlGap`
+ * apart; the range line sits `rangeGap` under it. `wideFrom` leaves the title
+ * at least `titleMinWidth` beside two selects at their widest and the `⋯`.
+ * Narrower, the selects take a line `narrowControlsGap` under the range line.
+ * A metric's value sits `metricGap` under its label, its change `deltaGap`
+ * after it on its baseline.
+ */
+export const analyticsWidgetPx = {
+  cardPadding: 16,
+  cardRadius: 10,
+  controlGap: 4,
+  deltaGap: 8,
+  gridGap: 16,
+  headerHeight: 28,
+  metricGap: 4,
+  narrowControlsGap: 8,
+  rangeGap: 2,
+  sectionGap: 12,
+  selectMaxWidth: 160,
+  titleGap: 8,
+  titleMinWidth: 84,
+  wideFrom: 480,
 } as const;
 
 /**
@@ -544,6 +652,30 @@ export const dataListPx = {
    * the date, and at least this.
    */
   dateColumnMin: 60,
+  /**
+   * A two-line entity row (the Channels list): its height, its padding, the
+   * leading slot and the icon centred in it, the status column (in `ch` of
+   * `mini`: "En attente de place" and its dot take `121.4px` of `15ch`,
+   * `123.2px`) with its dot and the dot's gap, the date column (in `ch` of
+   * `mini`: "Sept 30, 2026" is `82.3px`, `11ch` is `90.3px`), the row menu's
+   * button and icon, and the column header's height; at `narrowPanel` and
+   * narrower the header and the date column hide.
+   */
+  entityRow: {
+    columnHeaderHeight: 30,
+    dateColumnCh: 11,
+    height: 50,
+    leadingIcon: 16,
+    leadingSlot: 24,
+    menuButton: 32,
+    menuIcon: 16,
+    narrowPanel: 640,
+    paddingEnd: 12,
+    paddingStart: 16,
+    statusColumnCh: 15,
+    statusDot: 6,
+    statusGap: 6,
+  },
   /** Between a row's columns, and between a group header's parts. */
   gap: 8,
   /** Between two groups: under the last row of one, above the next header. */
@@ -591,6 +723,25 @@ export const sidebarPx = {
   rowGap: 1,
   sectionGapAbove: 8,
   sectionPaddingX: 4,
+} as const;
+
+/**
+ * The settings sidebar (DESIGN.md, Workspace Geometry: Settings sidebar), on
+ * every settings page in place of the workspace's own: a `28px` "Back to
+ * app" pill `16px` from the rail's top and start, padded `0 12px 0 6px` with
+ * a `6px` gap after its `14px` chevron; `12px` under it the raised `28px`
+ * search field across the rail; then the groups, each `14px` below what comes
+ * before it, a `22px` heading (its `small` line at the top, padded `0 10px`)
+ * over rows on the main sidebar's `29px` pitch across the rail's `220px`,
+ * padded `0 9px 0 11px` with an `8px` gap after the `14px` icon.
+ */
+export const settingsSidebarPx = {
+  back: { gap: 6, height: 28, icon: 14, inset: 16, paddingEnd: 12, paddingStart: 6 },
+  groupGapAbove: 14,
+  heading: { height: 22, paddingX: 10 },
+  row: { gap: 8, icon: 14, paddingEnd: 9, paddingStart: 11 },
+  searchGap: 12,
+  searchHeight: 28,
 } as const;
 
 /**
@@ -647,6 +798,8 @@ export const tagPillPx = {
   icon: 14,
   maxWidth: 160,
   paddingX: 8,
+  /** From a pill's label to its value (a breakdown's count). */
+  valueGap: 4,
 } as const;
 
 /** Avatar sizes (`uiAvatar`, DESIGN.md, Tags and avatars): `xs` is the list row's. */
@@ -673,6 +826,37 @@ export const emptyStatePx = {
   narrowPane: 480,
   /** The text wraps, centred, within this width. */
   textMaxWidth: 320,
+  /**
+   * A whole page with nothing yet (DESIGN.md, Empty states: Page): one
+   * left-aligned block, centred in the panel under the header and view bar.
+   */
+  page: {
+    /** Between the last paragraph and the actions. */
+    actionsGap: 24,
+    /** Between two actions. */
+    actionGap: 8,
+    /** Above and below an action's label once it wraps. */
+    actionWrapPaddingY: 6,
+    /** Between the title and the description. */
+    descriptionGap: 8,
+    /** The drop target's dashed outline sits this far inside its area. */
+    dropOutlineInset: 8,
+    /** The illustration's box at most. */
+    illustrationMaxHeight: 80,
+    /** In a panel narrower than this, the block is the panel less `narrowInset` on each side. */
+    narrowPanel: 400,
+    narrowInset: 16,
+    /** At least this much above and below the block. */
+    paddingY: 24,
+    /** Between the description and the second paragraph. */
+    paragraphGap: 17,
+    /** Between the illustration and the title. */
+    titleGap: 24,
+    /** The title's line box. */
+    titleLineHeight: 23,
+    /** The block's width. */
+    width: 340,
+  },
 } as const;
 
 /** Where overlays open relative to their trigger (DESIGN.md, Overlay placement). */
@@ -807,6 +991,8 @@ export const motionMs = {
   highlightOut: 150,
   quick: 100,
   regular: 250,
+  /** A loading placeholder (`bg-shimmer`) stays invisible this long, then fades in over `controlFade`. */
+  skeletonDelay: 300,
   slow: 350,
   /** The switch thumb: each edge moves over `quick`, the trailing one this much later. */
   switchStretch: 50,
@@ -882,9 +1068,11 @@ export const darkShadows = {
 
 export const designTokens = {
   agentPagePx,
+  analyticsWidgetPx,
   avatarPx,
   brand,
   breakpointsPx,
+  catalogPagePx,
   charts,
   codeSyntax,
   commandPalettePx,
@@ -924,10 +1112,12 @@ export const designTokens = {
   selectPx,
   semantic,
   settingsPx,
+  settingsSidebarPx,
   shadows,
   shortcutSheetPx,
   sidebarPx,
   stateDots,
+  studioEditorPx,
   tagPillPx,
   textUtilitiesScale,
   toastPx,
