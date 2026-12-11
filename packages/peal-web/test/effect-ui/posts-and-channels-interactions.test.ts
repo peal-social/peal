@@ -411,6 +411,61 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
   );
 });
 
+describe("PostsPage list in the accessibility tree", () => {
+  it.effect(
+    "owns only options, one of them the list's tab stop, and focus in a row makes it the active row",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const list = HtmlLocator.role("listbox");
+        const rows = HtmlLocator.role("option");
+        const row0 = atIndex(rows, 0);
+        const row2 = atIndex(rows, 2);
+        const tabStops = Locator.and(rows, Locator.attr("tabindex", "0"));
+        // A focusable element with no role and no name between the listbox
+        // and its options (the row menu's target once was one).
+        const unnamedFocusable = Locator.inside(
+          list,
+          Locator.and(
+            Locator.tag("div"),
+            Locator.attr("tabindex"),
+            Locator.not(Locator.attr("role")),
+          ),
+        );
+        // A link reached by Tab: the posts' links but the tab stop row's
+        // are out of the tab order.
+        const tabbableLinks = Locator.inside(
+          list,
+          Locator.and(Locator.tag("a"), Locator.not(Locator.attr("tabindex", "-1"))),
+        );
+
+        // No row is active yet: the first is the tab stop.
+        scene
+          .expect(unnamedFocusable)
+          .toBeAbsent()
+          .expect(tabStops)
+          .toHaveCount(1)
+          .expect(row0)
+          .toHaveAttributes({ "data-active": "false", tabindex: "0" })
+          .expect(tabbableLinks)
+          .toHaveCount(1);
+
+        // Tab or a click puts focus in a row: it becomes the active row and
+        // the tab stop.
+        scene
+          .fire(row2, "focusin")
+          .expect(row2)
+          .toHaveAttributes({ "data-active": "true", tabindex: "0" })
+          .expect(row0)
+          .toHaveAttribute("tabindex", "-1")
+          .expect(tabStops)
+          .toHaveCount(1)
+          .expect(unnamedFocusable)
+          .toBeAbsent();
+      }),
+  );
+});
+
 describe("PostsPage group headers", () => {
   it.effect(
     "collapses a group under its header's chevron, so its rows hide and j skips them, and expands it again",

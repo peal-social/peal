@@ -267,6 +267,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
     keys: Schema.Array(Schema.String),
   },
   FollowedAddress: { outcome: Schema.String, status: Schema.String, tab: Schema.String },
+  FocusedRow: { postId: Schema.String },
   HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
   MovedCursor: {
@@ -1291,6 +1292,12 @@ export const PostsPage = Html.component({
             statusFilter: status,
             tab,
           }),
+    // Tab, or a click, put focus in a row: it becomes the active row, so it
+    // draws the cursor's ring and `x` and `o` act on it.
+    FocusedRow: ($, { postId }) =>
+      $.model.contextMenuPostId !== null || $.model.selection.activeKey === postId
+        ? $.model
+        : $.evolve({ selection: (sel) => ({ ...sel, activeKey: postId }) }),
     HoveredRow: ($, { postId }) =>
       $.model.contextMenuPostId !== null ||
       !shouldAllowPointerHover($.model.modality) ||
@@ -1911,6 +1918,11 @@ export const PostsPage = Html.component({
           const items = filterVisiblePosts(value.items, model, postDisplayTitle);
           const grouped = groupPostsForList(items);
           const visibleKeys = orderedListKeysOf(items, model.groupBy, model.collapsedGroups);
+          const activeKey = model.selection.activeKey;
+          const tabStopKey =
+            activeKey !== null && visibleKeys.includes(activeKey)
+              ? activeKey
+              : (visibleKeys[0] ?? null);
 
           if (model.layout === "calendar") {
             const todayKey = Option.getOrElse(
@@ -2067,6 +2079,10 @@ export const PostsPage = Html.component({
             ];
             const timeLabel = formatPostTime(post.scheduledAt ?? post.createdAt, h.props.locale);
             const bulkStatus = toBulkPostStatus(post.status);
+            const active = model.selection.activeKey === post.postId;
+            // The list's one tab stop: the active row, or the first row
+            // shown while none is.
+            const tabStop = post.postId === tabStopKey;
             // The post's own actions are the ones its page's ⋯ menu offers
             // (pages/posts/post-actions.ts), after the row's Open and Select.
             const rowMenuItems: MenuItemEntry[] = [
@@ -2098,55 +2114,65 @@ export const PostsPage = Html.component({
                   postId: post.postId,
                 }),
               open: model.contextMenuPostId === post.postId,
-              target: uiDataRow(h, {
-                active: model.selection.activeKey === post.postId,
-                current: model.inspectedPostId === post.postId,
-                identifier: shortPostCode(post.postId),
-                leading:
-                  platforms.length > 0
-                    ? h.span
-                        .class("inline-flex shrink-0 items-center gap-1")
-                        .children(
-                          ...platforms
-                            .slice(0, 3)
-                            .map((platform) => platformMark(h, platform, "size-3.5 shrink-0")),
-                        )
-                    : undefined,
-                onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
-                onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
-                onToggleSelect: PostsListMsg.ToggledPostSelected({
-                  keys: visibleKeys,
-                  postId: post.postId,
+              // The option itself is the menu's target: no element sits
+              // between the listbox and it, and it keeps the list's one
+              // roving tab stop (INTERACTIONS.md, Posts List).
+              row: (trigger) =>
+                uiDataRow(h, {
+                  active,
+                  current: model.inspectedPostId === post.postId,
+                  identifier: shortPostCode(post.postId),
+                  leading:
+                    platforms.length > 0
+                      ? h.span
+                          .class("inline-flex shrink-0 items-center gap-1")
+                          .children(
+                            ...platforms
+                              .slice(0, 3)
+                              .map((platform) => platformMark(h, platform, "size-3.5 shrink-0")),
+                          )
+                      : undefined,
+                  onOpen: PostsListMsg.InspectedPost({ postId: post.postId }),
+                  onFocusIn: PostsListMsg.FocusedRow({ postId: post.postId }),
+                  onPointerHover: PostsListMsg.HoveredRow({ postId: post.postId }),
+                  onToggleSelect: PostsListMsg.ToggledPostSelected({
+                    keys: visibleKeys,
+                    postId: post.postId,
+                  }),
+                  ref: PostRow.at(post.postId),
+                  rowKey: post.postId,
+                  selectable: true,
+                  selected: model.selection.selectedKeys.includes(post.postId),
+                  tabStop,
+                  timestamp: timeLabel,
+                  title: postDisplayTitle(post),
+                  tone: postStatusTone(post.status, post.result),
+                  trigger,
+                  trailing: [
+                    post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
+                    post.result !== null &&
+                      post.result !== "published" &&
+                      uiBadge(
+                        h,
+                        localizedPostStatus(tr, post.status, post.result),
+                        post.result === "failed"
+                          ? "destructive"
+                          : post.result === "unconfirmed"
+                            ? "unconfirmed"
+                            : "warning",
+                      ),
+                    h.a
+                      .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
+                      .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
+                      // Only the tab stop row's link is a tab stop, as its
+                      // checkbox: the others are reached through their row.
+                      .attr("tabindex", tabStop ? undefined : "-1")
+                      .class(
+                        "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
+                      )
+                      .children(icon(h, ExternalLink, "size-3")),
+                  ],
                 }),
-                ref: PostRow.at(post.postId),
-                rowKey: post.postId,
-                selectable: true,
-                selected: model.selection.selectedKeys.includes(post.postId),
-                timestamp: timeLabel,
-                title: postDisplayTitle(post),
-                tone: postStatusTone(post.status, post.result),
-                trailing: [
-                  post.tagIds.length > 0 && uiBadge(h, String(post.tagIds.length), "outline"),
-                  post.result !== null &&
-                    post.result !== "published" &&
-                    uiBadge(
-                      h,
-                      localizedPostStatus(tr, post.status, post.result),
-                      post.result === "failed"
-                        ? "destructive"
-                        : post.result === "unconfirmed"
-                          ? "unconfirmed"
-                          : "warning",
-                    ),
-                  h.a
-                    .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
-                    .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
-                    .class(
-                      "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
-                    )
-                    .children(icon(h, ExternalLink, "size-3")),
-                ],
-              }),
             });
           };
 

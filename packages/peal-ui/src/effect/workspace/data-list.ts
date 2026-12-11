@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
 import type { InputModality } from "../keyboard/modality";
+import type { ContextMenuTrigger } from "../overlays";
 import { checkboxCheck } from "../primitives";
 import { uiStatusDot } from "../primitives/display";
 import type { StatusTone } from "../primitives/display";
@@ -148,9 +149,9 @@ export const uiDataGroup = <Msg, R = never>(
  * actions) and the date on one line, right-aligned in a column as wide as
  * it is and at least `60px` (`mini` 450, `--ink-muted`).
  *
- * `active` is the roving tab stop (`tabindex="0"`), and only its checkbox is
- * in the tab order; give `ref` (`Row.at(key)`) to move focus to it from the
- * keyboard. The ring is drawn on the active row only, so the row showing it
+ * `tabStop` (by default `active`) is the roving tab stop (`tabindex="0"`),
+ * and only its checkbox is in the tab order; give `ref` (`Row.at(key)`) to
+ * move focus to it from the keyboard. The ring is drawn on the active row only, so the row showing it
  * is always the one `x` and `o` act on.
  */
 export const uiDataRow = <Msg, R = never>(
@@ -178,6 +179,12 @@ export const uiDataRow = <Msg, R = never>(
      */
     readonly semantics?: "list" | "listbox";
     /**
+     * Makes the row itself the area its context menu opens on
+     * (`uiContextMenu`'s `row`), so no element sits between the list and
+     * its option.
+     */
+    readonly trigger?: ContextMenuTrigger;
+    /**
      * Said before the date for assistive tech only ("Added"), when a column
      * header names the date column for sighted readers.
      */
@@ -193,12 +200,20 @@ export const uiDataRow = <Msg, R = never>(
     readonly onOpen?: Msg;
     readonly onToggleSelect?: Msg;
     readonly onPointerHover?: Msg;
+    /** Focus came into the row (Tab, a click): the list makes it the active row. */
+    readonly onFocusIn?: Msg;
+    /**
+     * The list's one tab stop: the active row, or the first one while none
+     * is. It defaults to `active`.
+     */
+    readonly tabStop?: boolean;
     readonly leading?: View.Input<Msg, R>;
     readonly trailing?: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) => {
   const isActive = options.active === true;
+  const isTabStop = options.tabStop ?? isActive;
   const isSelected = options.selected === true;
   const isInbox = options.density === "inbox";
   const isEntity = options.density === "entity";
@@ -215,7 +230,7 @@ export const uiDataRow = <Msg, R = never>(
       "data-selected": isSelected ? "true" : "false",
       "data-slot": "data-row",
       ...(isListItem ? {} : { role: "option" }),
-      ...(isListItem ? {} : { tabindex: isActive ? "0" : "-1" }),
+      ...(isListItem ? {} : { tabindex: isTabStop ? "0" : "-1" }),
     })
     .class(
       cx(
@@ -228,12 +243,17 @@ export const uiDataRow = <Msg, R = never>(
 
   const row = options.ref === undefined ? base : base.ref(options.ref);
 
-  const interactiveRow =
+  const hoverRow =
     options.onPointerHover !== undefined
       ? row.on("pointerenter", () => options.onPointerHover)
       : row;
+  const interactiveRow =
+    options.onFocusIn !== undefined ? hoverRow.on("focusin", () => options.onFocusIn) : hoverRow;
 
-  return interactiveRow.children(
+  const triggerRow =
+    options.trigger === undefined ? interactiveRow : options.trigger(interactiveRow);
+
+  return triggerRow.children(
     options.selectable === true &&
       h.button
         .attrs({
@@ -242,9 +262,9 @@ export const uiDataRow = <Msg, R = never>(
           "data-checked": isSelected ? "" : undefined,
           "data-slot": "data-row-checkbox",
           role: "checkbox",
-          // Only the active row's checkbox is a tab stop: the others are
+          // Only the tab stop row's checkbox is a tab stop: the others are
           // reached through their row (`x`, or the pointer).
-          tabindex: isActive ? "0" : "-1",
+          tabindex: isTabStop ? "0" : "-1",
           type: "button",
         })
         // DESIGN.md, Switches and checkboxes: the checkbox changes state at
