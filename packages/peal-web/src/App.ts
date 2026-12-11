@@ -2242,28 +2242,44 @@ export const WorkspaceArea = Html.component({
             : ("list" as const);
 
         const initialChannel =
-          route._tag === "WorkspacePosts" ? (route.search.channel ?? null) : null;
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.channel ?? null)
+            : null;
         const initialGroupBy =
           route._tag === "WorkspacePosts" ? (route.search.group ?? null) : null;
         const initialStatus =
           route._tag === "WorkspacePosts" ? (route.search.status ?? null) : null;
         const initialOutcome =
           route._tag === "WorkspacePosts" ? (route.search.outcome ?? null) : null;
-        const initialQuery = route._tag === "WorkspacePosts" ? (route.search.q ?? null) : null;
-        const initialQueue = route._tag === "WorkspacePosts" ? (route.search.queue ?? null) : null;
+        const initialQuery =
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.q ?? null)
+            : null;
+        const initialQueue =
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.queue ?? null)
+            : null;
         const initialSort = route._tag === "WorkspacePosts" ? (route.search.sort ?? null) : null;
-        const initialTag = route._tag === "WorkspacePosts" ? (route.search.tag ?? null) : null;
+        const initialTag =
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.tag ?? null)
+            : null;
 
-        // The view (its tab, status and outcome) is not in the key: the page
-        // follows it in place, so switching views keeps its layout, grouping
-        // and ordering (PostsPage's `posts-view-address` subscription).
+        const defaultLayout =
+          route._tag === "WorkspaceCalendar" ? ("calendar" as const) : ("list" as const);
+
+        // Keep one PostsPage instance per workspace so Router.replace on tab,
+        // filter, sort, grouping, or layout changes updates in place without
+        // remounting open popovers or losing focus (PostsPage's
+        // `posts-view-address` subscription syncs Back/Forward too).
         return wrap(
           PostsPage(h, {
-            key: `posts-${wsId}-${initialLayout}-${initialChannel ?? ""}-${initialTag ?? ""}-${initialQueue ?? ""}-${initialSort ?? ""}-${initialGroupBy ?? ""}-${initialQuery ?? ""}`,
+            key: `posts-${wsId}`,
             onEmit: (event) =>
               event._tag === "RequestedNewPost" ? WorkspaceMsg.OpenedComposer() : undefined,
             props: {
               composerModal: canCreate,
+              defaultLayout,
               initialChannel,
               initialGroupBy,
               initialLayout,

@@ -12,10 +12,22 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { LayoutList, Search } from "lucide";
+import { LayoutList, Search, SlidersHorizontal } from "lucide";
 import { icon } from "../src/effect/icon.ts";
 import { uiDropdownMenu, uiSelect, withTooltips } from "../src/effect/overlays.ts";
+import { IconPopover } from "../src/effect/overlays/icon-popover.ts";
 import { TooltipTrigger } from "../src/effect/overlays/tooltip-trigger.ts";
+import { uiFilterChip } from "../src/effect/primitives/display.ts";
+import {
+  PopoverSelect,
+  uiDirectionToggle,
+  uiDisplayPopover,
+  uiDisplayRow,
+  uiFilterOption,
+  uiFilterPopover,
+  uiFilterPopoverFooter,
+  uiFilterSection,
+} from "../src/effect/workspace/list-popovers.ts";
 import { uiRailItem } from "../src/effect/workspace/rail.ts";
 import { motionMs } from "../src/lib/design-tokens.ts";
 
@@ -261,5 +273,298 @@ describe("overlay primitives", () => {
       yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
       yield* play.expect(trigger).toHaveAttribute("aria-expanded", "false");
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "PopoverSelect inside IconPopover closes only itself on Escape, keeps sibling controls accessible, and exposes marked active state via aria-description",
+    () =>
+      Effect.gen(function* () {
+        const DisplayMsg = UiSchema.TaggedEnum({
+          ClosedPopover: {},
+          OpenedPopover: {},
+          PickedOrder: { value: Schema.String },
+          ToggledDirection: {},
+        });
+
+        const DisplayDemo = Html.component({
+          message: DisplayMsg,
+          model: Schema.Struct({
+            direction: Schema.Literals(["asc", "desc"]),
+            open: Schema.Boolean,
+            order: Schema.String,
+          }),
+          name: "DisplayPopoverDemo",
+        }).make({
+          init: () => ({ direction: "desc" as const, open: false, order: "created" }),
+          update: {
+            ClosedPopover: ($) => $.evolve({ open: false }),
+            OpenedPopover: ($) => $.evolve({ open: true }),
+            PickedOrder: ($, { value }) => $.evolve({ order: value }),
+            ToggledDirection: ($) =>
+              $.evolve({ direction: (dir) => (dir === "desc" ? "asc" : "desc") }),
+          },
+          view: (h, model) => {
+            const custom = model.order !== "created" || model.direction !== "desc";
+
+            return h.div.children(
+              IconPopover(h, {
+                key: "display",
+                onEmit: {
+                  RequestedClose: () => DisplayMsg.ClosedPopover(),
+                  RequestedOpen: () => DisplayMsg.OpenedPopover(),
+                },
+                props: {
+                  label: "Display",
+                  marked: custom,
+                  markedLabel: "Custom display",
+                  open: model.open,
+                },
+                slots: {
+                  content: uiDisplayPopover(h, [
+                    uiDisplayRow(h, {
+                      control: [
+                        PopoverSelect(h, {
+                          key: "order-select",
+                          onEmit: {
+                            Picked: ({ value }) => DisplayMsg.PickedOrder({ value }),
+                          },
+                          props: {
+                            ariaLabel: "Ordering",
+                            items: [
+                              { label: "Created", value: "created" },
+                              { label: "Scheduled time", value: "scheduled" },
+                            ],
+                            value: model.order,
+                          },
+                        }),
+                        uiDirectionToggle(h, {
+                          ariaLabel:
+                            model.direction === "asc" ? "Ascending order" : "Descending order",
+                          direction: model.direction,
+                          onToggle: DisplayMsg.ToggledDirection(),
+                        }),
+                      ],
+                      label: "Ordering",
+                    }),
+                  ]),
+                  icon: icon(h, SlidersHorizontal, "size-3.5"),
+                },
+              }),
+              uiFilterChip(h, {
+                label: "Channel",
+                onRemove: DisplayMsg.ToggledDirection(),
+                removeAriaLabel: "Remove the Channel filter",
+                value: "Long synthetic channel label",
+              }),
+              uiFilterOption(h, {
+                key: "opt-single",
+                label: "Draft",
+                mode: "single",
+                onPress: DisplayMsg.ToggledDirection(),
+                selected: true,
+              }),
+              uiFilterOption(h, {
+                key: "opt-multi",
+                label: "Mastodon",
+                mode: "multiple",
+                onPress: DisplayMsg.ToggledDirection(),
+                selected: true,
+              }),
+            );
+          },
+        });
+
+        const play = yield* HtmlPlay.make(DisplayDemo, {});
+        const trigger = HtmlLocator.role("button", { name: "Display" });
+
+        // At default display state, no marked indicator or aria-description.
+        yield* play.expect(trigger).toHaveAttribute("aria-description", false);
+        yield* play.expect(trigger).toHaveAttribute("data-marked", false);
+
+        // Open Display popover, then open Ordering PopoverSelect.
+        yield* play.click(trigger);
+        yield* play.expect(Locator.attr("data-slot", "display-popover")).toExist();
+
+        const orderSelect = HtmlLocator.role("combobox", { name: "Ordering" });
+        const dirToggle = HtmlLocator.role("button", { name: "Descending order" });
+        yield* play.click(orderSelect);
+        yield* play.expect(HtmlLocator.role("listbox")).toExist();
+        // Sibling direction toggle remains accessible (non-modal select never hides it).
+        yield* play.expect(dirToggle).toExist();
+        yield* play.expect(dirToggle).toHaveAttribute("aria-hidden", false);
+
+        // Escape inside the select closes ONLY the select, keeping the popover open.
+        yield* play.press("Escape");
+        yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+        yield* play.expect(Locator.attr("data-slot", "display-popover")).toExist();
+
+        // Pick an option in the select -> closes select, keeps popover open, marks trigger.
+        yield* play.click(orderSelect);
+        yield* play.click(HtmlLocator.role("option", { name: "Scheduled time" }));
+        yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+        yield* play.expect(Locator.attr("data-slot", "display-popover")).toExist();
+        yield* play.expect(trigger).toHaveAttribute("aria-description", "Custom display");
+        yield* play.expect(trigger).toHaveAttribute("data-marked", "");
+
+        // Sibling direction toggle flips direction while popover stays open.
+        yield* play.click(dirToggle);
+        yield* play.expect(HtmlLocator.role("button", { name: "Ascending order" })).toExist();
+
+        // Toggling the trigger closes the popover (real-browser outside-click & Escape unwinding
+        // run in packages/peal-e2e/tests/overlay-focus.e2e.ts because TestHost runs no onMount).
+        yield* play.click(trigger);
+        yield* play.expect(Locator.attr("data-slot", "display-popover")).toBeAbsent();
+
+        // Filter option modes distinguish checkmark (single) vs checkbox (multiple).
+        yield* play
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("button", { name: "Draft" }),
+              Locator.attr("data-slot", "filter-option-check"),
+            ),
+          )
+          .toExist();
+        yield* play
+          .expect(
+            Locator.inside(
+              HtmlLocator.role("button", { name: "Mastodon" }),
+              Locator.attr("data-slot", "filter-option-checkbox"),
+            ),
+          )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "PopoverSelect omits colliding max-w-full, IconPopover avoids duplicate w-72/p-3, and uiFilterPopover uses a single scrollable body without nested section scrollers",
+    () =>
+      Effect.gen(function* () {
+        const Msg = UiSchema.TaggedEnum({
+          Noop: {},
+        });
+        const Demo = Html.component({
+          message: Msg,
+          model: Schema.Struct({}),
+          name: "PopoverLayoutInvariantsDemo",
+        }).make({
+          init: () => ({}),
+          update: {
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            h.div.children(
+              IconPopover(h, {
+                key: "demo-display",
+                onEmit: {
+                  RequestedClose: () => Msg.Noop(),
+                  RequestedOpen: () => Msg.Noop(),
+                },
+                props: { label: "Display", open: true },
+                slots: {
+                  content: uiDisplayPopover(h, [
+                    uiDisplayRow(h, {
+                      control: PopoverSelect(h, {
+                        key: "compact-order",
+                        onEmit: { Picked: () => Msg.Noop() },
+                        props: {
+                          ariaLabel: "Ordering",
+                          items: [{ label: "Created", value: "created" }],
+                          value: "created",
+                        },
+                      }),
+                      label: "Ordering",
+                    }),
+                  ]),
+                  icon: icon(h, SlidersHorizontal, "size-3.5"),
+                },
+              }),
+              uiSelect(h, {
+                ariaLabel: "Full width select",
+                items: [{ label: "One", value: "one" }],
+                key: "full-select",
+                onChange: () => Msg.Noop(),
+                onClose: () => Msg.Noop(),
+                onOpen: () => Msg.Noop(),
+                open: false,
+                value: "one",
+              }),
+              uiFilterPopover(h, {
+                footer: uiFilterPopoverFooter(h, {
+                  label: "Clear filters",
+                  onClear: Msg.Noop(),
+                }),
+                search: h.input.attr("type", "search"),
+                sections: [
+                  uiFilterSection(h, {
+                    items: [
+                      uiFilterOption(h, {
+                        key: "s1",
+                        label: "Scheduled",
+                        mode: "single",
+                        onPress: Msg.Noop(),
+                        selected: false,
+                      }),
+                    ],
+                    label: "Status",
+                  }),
+                  uiFilterSection(h, {
+                    items: [
+                      uiFilterOption(h, {
+                        key: "c1",
+                        label: "@northwind@mastodon.social",
+                        mode: "multiple",
+                        onPress: Msg.Noop(),
+                        selected: false,
+                      }),
+                    ],
+                    label: "Channel",
+                  }),
+                ],
+              }),
+              uiFilterPopover(h, {
+                empty: h.p.attr("data-slot", "filter-empty").children("Nothing matches."),
+                sections: [],
+              }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Demo, {});
+
+        // PopoverSelect trigger emits max-w-40 and NEVER collides with max-w-full.
+        yield* play
+          .expect(HtmlLocator.role("combobox", { name: "Ordering" }))
+          .toHaveAttribute("class", /^(?!.*\bmax-w-full\b).*\bmax-w-40\b.*$/u);
+
+        // Default uiSelect trigger keeps max-w-full without max-w-40.
+        yield* play
+          .expect(HtmlLocator.role("combobox", { name: "Full width select" }))
+          .toHaveAttribute("class", /^(?!.*\bmax-w-40\b).*\bmax-w-full\b.*$/u);
+
+        // IconPopover popup does not duplicate w-72 or p-3 tokens.
+        yield* play
+          .expect(Locator.attr("data-slot", "popover-popup"))
+          .toHaveAttribute(
+            "class",
+            /^(?!.*\bw-72\b.*\bw-72\b)(?!.*\bp-3\b.*\bp-3\b).*\bw-72\b.*\bp-3\b.*$/u,
+          );
+
+        // uiFilterPopover has a single scrollable body and zero nested scrollers on sections.
+        const firstBody = Locator.make("first filter-popover-body", (root) => {
+          const hit = Locator.all(root, Locator.attr("data-slot", "filter-popover-body"))[0];
+
+          return hit === undefined ? [] : [hit];
+        });
+        yield* play.expect(firstBody).toHaveAttribute("class", /\boverflow-y-auto\b/u);
+
+        const nestedSectionScroller = Locator.make("nested section scroller", (root) =>
+          Locator.all(root, Locator.attr("data-slot", "filter-section-group")).filter((node) =>
+            /(?:overflow-y-auto|max-h-)/u.test(node.attrs?.["class"] ?? ""),
+          ),
+        );
+        yield* play.expect(nestedSectionScroller).toBeAbsent();
+
+        // Empty filter popover renders its empty slot inside the body.
+        yield* play.expect(Locator.attr("data-slot", "filter-empty")).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 });

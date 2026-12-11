@@ -416,7 +416,8 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
         // data-group sections whose role="list" owns role="listitem" directly
         // (never nesting role="group" inside role="list").
         yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
-        yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.groupStatus") }));
+        yield* channelPlay.click(HtmlLocator.role("combobox", { name: tr.t("Lists.grouping") }));
+        yield* channelPlay.click(HtmlLocator.role("option", { name: tr.t("Lists.groupStatus") }));
         const statusGroup = Locator.attr("data-slot", "data-group");
         yield* channelPlay.expect(statusGroup).toHaveCount(1);
         yield* channelPlay.expect(statusGroup).toHaveAttribute("role", false);

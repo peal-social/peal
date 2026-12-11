@@ -2361,6 +2361,7 @@
       "unknownChannel": "A channel no longer connected",
       "unknownTag": "A tag since deleted",
       "queue": "Queue",
+      "anyQueue": "Every queue",
       "unknownQueue": "A queue since deleted",
       "orderCreated": "Created",
       "orderScheduled": "Scheduled time",
@@ -5946,9 +5947,14 @@
     "orderLargest": "Largest first",
     "orderSmallest": "Smallest first",
     "orderTitle": "Title",
+    "orderDate": "Date",
+    "orderSize": "File size",
     "orderUnanswered": "Needs reply first",
     "all": "All",
-    "attention": "Needs attention"
+    "attention": "Needs attention",
+    "activeFilters": "Filters active",
+    "customDisplay": "Custom display",
+    "clearFilters": "Clear filters"
   },
   "InboxList": {
     "views": "Show",
@@ -5965,6 +5971,8 @@
     "retry": "Try again",
     "noComments": "No comments",
     "noMatch": "No comment matches these filters",
+    "noMatchingReviews": "No review matches these filters",
+    "noMatchingMessages": "No conversation matches these filters",
     "noReviews": "No reviews",
     "reviewsKept": "Your locations' Google reviews show here. Peal keeps each one {days, number} days.",
     "noMessages": "No messages",

@@ -1,9 +1,9 @@
-import { Effect, Option, Redacted, Schema } from "effect";
+import { Effect, Option, Redacted, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { ArrowDown, ArrowUp, ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "lucide";
+import { ListFilter, LoaderCircle, Plus, SlidersHorizontal } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Platform as ChannelPlatformSchema } from "peal-domain-social-accounts/Platform";
@@ -27,9 +27,19 @@ import {
   uiSettingsRow,
   uiSkeleton,
   uiStatusDot,
-  uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import { uiCatalogItemColumn, uiCatalogItemPage } from "peal-ui/effect/workspace/catalog-page";
+import {
+  PopoverSelect,
+  uiActiveFiltersBar,
+  uiDirectionToggle,
+  uiDisplayPopover,
+  uiDisplayRow,
+  uiFilterOption,
+  uiFilterPopover,
+  uiFilterPopoverFooter,
+  uiFilterSection,
+} from "peal-ui/effect/workspace/list-popovers";
 import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -116,6 +126,7 @@ const ChannelFailure = Schema.Union([
 
 const ChannelsMsg = UiSchema.TaggedEnum({
   ChangedDirection: { direction: ChannelDirectionSchema },
+  ChangedFilterPopoverQuery: { value: Schema.String },
   ChangedGroupBy: { groupBy: ChannelGroupBySchema },
   ChangedOrder: { order: ChannelOrderSchema },
   ChangedRenameLabel: { value: Schema.String },
@@ -123,6 +134,7 @@ const ChannelsMsg = UiSchema.TaggedEnum({
   ChangedView: { view: ChannelViewFilter },
   ChoseRowAction: { accountId: Schema.String, action: ChannelRowActionSchema },
   ClearedFilters: {},
+  ClearedSearchFilter: {},
   ClickedClearRename: {},
   ClickedConfirmDisconnect: {},
   ClickedRetryCommand: { commandId: Schema.String },
@@ -138,6 +150,15 @@ const ChannelsMsg = UiSchema.TaggedEnum({
   CommandDone: {},
   CommandFailed: { action: ChannelAction, failure: ChannelFailure },
   Disconnected: { focusAfter: Schema.NullOr(Schema.String) },
+  FollowedAddress: {
+    categories: Schema.Array(ChannelCategorySchema),
+    direction: ChannelDirectionSchema,
+    features: Schema.Array(ChannelFeatureSchema),
+    order: ChannelOrderSchema,
+    platforms: Schema.Array(ChannelPlatformSchema),
+    search: Schema.String,
+    view: ChannelViewFilter,
+  },
   OpenedDisplayPopover: {},
   OpenedFilterPopover: {},
   OpenedRowContextMenu: { accountId: Schema.String },
@@ -254,6 +275,85 @@ const shownChannelsOf = (
   });
 };
 
+const sameValues = <A extends string>(a: readonly A[], b: readonly A[]): boolean =>
+  a.length === b.length && a.every((item, index) => item === b[index]);
+
+interface ChannelsAddressProps {
+  readonly initialDirection?: string | null;
+  readonly initialFeature?: string | null;
+  readonly initialOrder?: string | null;
+  readonly initialPlatform?: string | null;
+  readonly initialQuery?: string | null;
+  readonly initialType?: string | null;
+  readonly initialView?: string | null;
+}
+
+const channelsAddressOf = (props: ChannelsAddressProps) => {
+  const params = new URLSearchParams();
+
+  if (props.initialView !== null && props.initialView !== undefined) {
+    params.set("view", props.initialView);
+  }
+
+  if (props.initialPlatform !== null && props.initialPlatform !== undefined) {
+    params.set("platform", props.initialPlatform);
+  }
+
+  if (props.initialType !== null && props.initialType !== undefined) {
+    params.set("type", props.initialType);
+  }
+
+  if (props.initialFeature !== null && props.initialFeature !== undefined) {
+    params.set("feature", props.initialFeature);
+  }
+
+  if (props.initialOrder !== null && props.initialOrder !== undefined) {
+    params.set("order", props.initialOrder);
+  }
+
+  if (props.initialDirection !== null && props.initialDirection !== undefined) {
+    params.set("direction", props.initialDirection);
+  }
+
+  const parsed = channelFilterOf(params);
+
+  return {
+    categories: [...parsed.categories],
+    direction: parsed.direction,
+    features: [...parsed.features],
+    order: parsed.order,
+    platforms: [...parsed.platforms],
+    search: props.initialQuery ?? "",
+    view: parsed.view,
+  };
+};
+
+const replaceChannelsUrl = (
+  props: { readonly locale: "en" | "fr"; readonly workspaceId: string },
+  state: ChannelFilter & { readonly search: string },
+) => {
+  const search = Object.fromEntries(new URLSearchParams(channelQueryOf(state))) as Record<
+    string,
+    string
+  >;
+  const trimmed = state.search.trim();
+
+  if (trimmed !== "") {
+    search["q"] = trimmed;
+  }
+
+  return Router.replace(
+    AppRoute,
+    localizedRouteOf(
+      AppRoute.WorkspaceChannels({
+        params: { workspaceId: props.workspaceId },
+        search,
+      }),
+      props.locale,
+    ),
+  ).pipe(Command.asNoop);
+};
+
 export const ChannelsPage = Html.component({
   message: ChannelsMsg,
   model: Schema.Struct({
@@ -267,6 +367,7 @@ export const ChannelsPage = Html.component({
     failure: Schema.NullOr(ChannelFailure),
     features: Schema.Array(ChannelFeatureSchema),
     filterPopoverOpen: Schema.Boolean,
+    filterPopoverQuery: Schema.String,
     groupBy: ChannelGroupBySchema,
     /**
      * The row whose menu opened the rename dialog or the disconnect confirm,
@@ -311,93 +412,76 @@ export const ChannelsPage = Html.component({
     contextMenuAccountId: null,
     displayPopoverOpen: false,
     filterPopoverOpen: false,
+    filterPopoverQuery: "",
     menuAccountId: null,
     tooltipAccountId: null,
   }),
 }).make({
   init: ($) => {
-    const params = new URLSearchParams();
-
-    if ($.props.initialView !== null && $.props.initialView !== undefined) {
-      params.set("view", $.props.initialView);
-    }
-
-    if ($.props.initialPlatform !== null && $.props.initialPlatform !== undefined) {
-      params.set("platform", $.props.initialPlatform);
-    }
-
-    if ($.props.initialType !== null && $.props.initialType !== undefined) {
-      params.set("type", $.props.initialType);
-    }
-
-    if ($.props.initialFeature !== null && $.props.initialFeature !== undefined) {
-      params.set("feature", $.props.initialFeature);
-    }
-
-    if ($.props.initialOrder !== null && $.props.initialOrder !== undefined) {
-      params.set("order", $.props.initialOrder);
-    }
-
-    if ($.props.initialDirection !== null && $.props.initialDirection !== undefined) {
-      params.set("direction", $.props.initialDirection);
-    }
-
-    const parsed = channelFilterOf(params);
+    const parsed = channelsAddressOf($.props);
 
     return {
-      categories: [...parsed.categories],
+      categories: parsed.categories,
       confirmDisconnectId: null,
       contextMenuAccountId: null,
       direction: parsed.direction,
       displayPopoverOpen: false,
       failedAction: null,
       failure: null,
-      features: [...parsed.features],
+      features: parsed.features,
       filterPopoverOpen: false,
+      filterPopoverQuery: "",
       groupBy: "none" as const,
       lastDialog: null,
       menuAccountId: null,
       order: parsed.order,
-      platforms: [...parsed.platforms],
+      platforms: parsed.platforms,
       renameAccountId: null,
       renameLabel: "",
-      search: $.props.initialQuery ?? "",
+      search: parsed.search,
       tooltipAccountId: null,
       view: parsed.view,
     };
   },
+  subscriptions: ({ props }) => {
+    const address = channelsAddressOf(props);
+
+    return [
+      Subscription.make(
+        "channels-address",
+        `${address.view}|${address.categories.join(",")}|${address.features.join(",")}|${address.platforms.join(",")}|${address.order}|${address.direction}|${address.search}`,
+        () => Stream.make(ChannelsMsg.FollowedAddress(address)),
+      ),
+    ];
+  },
   update: {
-    ChangedDirection: ($, { direction }) => $.evolve({ direction }),
+    ChangedDirection: ($, { direction }) => {
+      const next = { ...$.model, direction };
+
+      return $.evolve({ direction }).run(replaceChannelsUrl($.props, next));
+    },
+    ChangedFilterPopoverQuery: ($, { value }) => $.evolve({ filterPopoverQuery: value }),
     ChangedGroupBy: ($, { groupBy }) => $.evolve({ groupBy }),
-    ChangedOrder: ($, { order }) => $.evolve({ order }),
+    ChangedOrder: ($, { order }) => {
+      const next = { ...$.model, order };
+
+      return $.evolve({ order }).run(replaceChannelsUrl($.props, next));
+    },
     ChangedRenameLabel: ($, { value }) => $.evolve({ renameLabel: value }),
-    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedSearch: ($, { value }) => {
+      const next = { ...$.model, search: value };
+      const clearUrl = value.trim() === "" && ($.props.initialQuery ?? "").trim() !== "";
+      const evolved = $.evolve({ search: value });
+
+      return clearUrl ? evolved.run(replaceChannelsUrl($.props, next)) : evolved;
+    },
     // A view tab filters in place and replaces the address with the list's
     // (no history entry), so a reload or a shared link opens the same view.
-    ChangedView: ($, { view }) =>
-      $.evolve({ view }).run(
-        Router.replace(
-          AppRoute,
-          localizedRouteOf(
-            AppRoute.WorkspaceChannels({
-              params: { workspaceId: $.props.workspaceId },
-              search: Object.fromEntries(
-                new URLSearchParams(
-                  channelQueryOf({
-                    categories: $.model.categories,
-                    direction: $.model.direction,
-                    features: $.model.features,
-                    order: $.model.order,
-                    platforms: $.model.platforms,
-                    view,
-                  }),
-                ),
-              ),
-            }),
-            $.props.locale,
-          ),
-        ).pipe(Command.asNoop),
-      ),
+    ChangedView: ($, { view }) => {
+      const next = { ...$.model, view };
+
+      return $.evolve({ view }).run(replaceChannelsUrl($.props, next));
+    },
     // A row's menu (its ⋯ button or its context menu) closes, then does what
     // its row's buttons did: Reconnect opens the platform's sign-in for the
     // account, Rename its dialog, Disconnect its confirm.
@@ -450,15 +534,31 @@ export const ChannelsPage = Html.component({
           );
       }
     },
-    ClearedFilters: ($) =>
-      $.evolve({
+    ClearedFilters: ($) => {
+      const next = {
+        ...$.model,
+        categories: [] as (typeof ChannelCategorySchema.Type)[],
+        features: [] as (typeof ChannelFeatureSchema.Type)[],
+        platforms: [] as ChannelPlatformSchema[],
+        search: "",
+        view: "all" as const,
+      };
+
+      return $.evolve({
         categories: [],
         features: [],
         filterPopoverOpen: false,
+        filterPopoverQuery: "",
         platforms: [],
         search: "",
         view: "all",
-      }),
+      }).run(replaceChannelsUrl($.props, next));
+    },
+    ClearedSearchFilter: ($) => {
+      const next = { ...$.model, search: "" };
+
+      return $.evolve({ search: "" }).run(replaceChannelsUrl($.props, next));
+    },
     ClickedClearRename: ($) => {
       const accountId = $.model.renameAccountId;
 
@@ -553,7 +653,7 @@ export const ChannelsPage = Html.component({
     },
     ClosedDisconnectDialog: ($) => $.evolve({ confirmDisconnectId: null }),
     ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
-    ClosedFilterPopover: ($) => $.evolve({ filterPopoverOpen: false }),
+    ClosedFilterPopover: ($) => $.evolve({ filterPopoverOpen: false, filterPopoverQuery: "" }),
     ClosedRenameDialog: ($) => $.evolve({ renameAccountId: null, renameLabel: "" }),
     ClosedRowContextMenu: ($) => $.evolve({ contextMenuAccountId: null }),
     ClosedRowMenu: ($) => $.evolve({ menuAccountId: null }),
@@ -568,6 +668,29 @@ export const ChannelsPage = Html.component({
           ? HtmlCommand.focus(NewChannelLink, (found) => found).pipe(Command.asNoop)
           : focusChannelMenu(focusAfter),
       ),
+    FollowedAddress: ($, address) => {
+      const searchSame = $.model.search.trim() === address.search.trim();
+      const unchanged =
+        $.model.view === address.view &&
+        $.model.order === address.order &&
+        $.model.direction === address.direction &&
+        searchSame &&
+        sameValues($.model.categories, address.categories) &&
+        sameValues($.model.features, address.features) &&
+        sameValues($.model.platforms, address.platforms);
+
+      return unchanged
+        ? $.model
+        : $.evolve({
+            categories: [...address.categories],
+            direction: address.direction,
+            features: [...address.features],
+            order: address.order,
+            platforms: [...address.platforms],
+            search: searchSame ? $.model.search : address.search,
+            view: address.view,
+          });
+    },
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true, filterPopoverOpen: false }),
     OpenedFilterPopover: ($) => $.evolve({ displayPopoverOpen: false, filterPopoverOpen: true }),
     OpenedRowContextMenu: ($, { accountId }) =>
@@ -584,12 +707,24 @@ export const ChannelsPage = Html.component({
         runChannelAction({ _tag: "Enable", accountId }),
         focusChannelMenu(accountId),
       ),
-    ToggledCategory: ($, { category }) =>
-      $.evolve({ categories: (prev) => toggleValue(prev, category) }),
-    ToggledFeature: ($, { feature }) =>
-      $.evolve({ features: (prev) => toggleValue(prev, feature) }),
-    ToggledPlatform: ($, { platform }) =>
-      $.evolve({ platforms: (prev) => toggleValue(prev, platform) }),
+    ToggledCategory: ($, { category }) => {
+      const categories = toggleValue($.model.categories, category);
+      const next = { ...$.model, categories };
+
+      return $.evolve({ categories }).run(replaceChannelsUrl($.props, next));
+    },
+    ToggledFeature: ($, { feature }) => {
+      const features = toggleValue($.model.features, feature);
+      const next = { ...$.model, features };
+
+      return $.evolve({ features }).run(replaceChannelsUrl($.props, next));
+    },
+    ToggledPlatform: ($, { platform }) => {
+      const platforms = toggleValue($.model.platforms, platform);
+      const next = { ...$.model, platforms };
+
+      return $.evolve({ platforms }).run(replaceChannelsUrl($.props, next));
+    },
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -689,6 +824,7 @@ export const ChannelsPage = Html.component({
           uiSearchField(h, {
             ariaLabel: tr.t("ChannelsPage.catalogue.search"),
             className: viewBarSearchClass(hasSearch),
+            clearOnEscape: true,
             name: "channels-search",
             onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
             placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
@@ -702,81 +838,95 @@ export const ChannelsPage = Html.component({
             },
             props: {
               align: "start",
-              className: "w-80 p-3",
               label: tr.t("Lists.filters"),
               marked: activePropertyCount > 0,
+              markedLabel: tr.t("Lists.activeFilters"),
               open: model.filterPopoverOpen,
             },
             slots: {
-              content: h.div.class("flex flex-col gap-3").children(
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("ChannelsPage.list.typeFilter")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...channelCategories.map((category) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: ChannelsMsg.ToggledCategory({ category }),
-                        pressed: model.categories.includes(category),
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`cat-${category}`)
-                        .children(tr.t("ChannelsPage.list.category", { category })),
-                    ),
-                  ),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("ChannelsPage.list.featureFilter")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...channelFeatures.map((feature) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: ChannelsMsg.ToggledFeature({ feature }),
-                        pressed: model.features.includes(feature),
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`feat-${feature}`)
-                        .children(tr.t("ChannelsPage.list.feature", { feature })),
-                    ),
-                  ),
-                ),
-                connectedPlatforms.length > 0 &&
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.span
-                      .class("text-ui-xs font-medium text-ink-tertiary")
-                      .children(tr.t("ChannelsPage.list.platformFilter")),
-                    h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
-                      ...connectedPlatforms.map((platform) =>
-                        uiButton(h, {
-                          className: "rounded-full",
-                          onPress: ChannelsMsg.ToggledPlatform({ platform }),
-                          pressed: model.platforms.includes(platform),
-                          size: "xs",
-                          variant: "ghost",
-                        })
-                          .key(`plat-${platform}`)
-                          .children(
-                            platformMark(h, platform, "size-3 shrink-0"),
-                            tr.t("ChannelsPage.platform", { platform }),
-                          ),
-                      ),
-                    ),
-                  ),
-                hasChipFilters &&
-                  h.div.class("hairline-t flex justify-end pt-2").children(
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: ChannelsMsg.ClearedFilters(),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(tr.t("Lists.clear")),
-                  ),
-              ),
+              content: (() => {
+                const q = model.filterPopoverQuery.trim().toLowerCase();
+                const matchesQuery = (label: string) => q === "" || label.toLowerCase().includes(q);
+                const matchingCategories = channelCategories.filter((category) =>
+                  matchesQuery(tr.t("ChannelsPage.list.category", { category })),
+                );
+                const matchingFeatures = channelFeatures.filter((feature) =>
+                  matchesQuery(tr.t("ChannelsPage.list.feature", { feature })),
+                );
+                const matchingPlatforms = connectedPlatforms.filter((platform) =>
+                  matchesQuery(tr.t("ChannelsPage.platform", { platform })),
+                );
+                const hasMatches =
+                  matchingCategories.length > 0 ||
+                  matchingFeatures.length > 0 ||
+                  matchingPlatforms.length > 0;
+
+                return uiFilterPopover(h, {
+                  empty:
+                    q !== "" &&
+                    !hasMatches &&
+                    h.p
+                      .class("px-1.5 py-2 text-ui-xs text-ink-muted")
+                      .children(tr.t("Lists.noMatch", { query: model.filterPopoverQuery.trim() })),
+                  footer:
+                    hasChipFilters &&
+                    uiFilterPopoverFooter(h, {
+                      label: tr.t("Lists.clearFilters"),
+                      onClear: ChannelsMsg.ClearedFilters(),
+                    }),
+                  search: uiSearchField(h, {
+                    ariaLabel: tr.t("Lists.filter"),
+                    className: "w-full",
+                    clearOnEscape: true,
+                    name: "channels-filter-search",
+                    onUpdate: (value) => ChannelsMsg.ChangedFilterPopoverQuery({ value }),
+                    placeholder: tr.t("Lists.filterPlaceholder"),
+                    value: model.filterPopoverQuery,
+                  }),
+                  sections: [
+                    matchingCategories.length > 0 &&
+                      uiFilterSection(h, {
+                        items: matchingCategories.map((category) =>
+                          uiFilterOption(h, {
+                            key: `cat-${category}`,
+                            label: tr.t("ChannelsPage.list.category", { category }),
+                            mode: "multiple",
+                            onPress: ChannelsMsg.ToggledCategory({ category }),
+                            selected: model.categories.includes(category),
+                          }),
+                        ),
+                        label: tr.t("ChannelsPage.list.typeFilter"),
+                      }),
+                    matchingFeatures.length > 0 &&
+                      uiFilterSection(h, {
+                        items: matchingFeatures.map((feature) =>
+                          uiFilterOption(h, {
+                            key: `feat-${feature}`,
+                            label: tr.t("ChannelsPage.list.feature", { feature }),
+                            mode: "multiple",
+                            onPress: ChannelsMsg.ToggledFeature({ feature }),
+                            selected: model.features.includes(feature),
+                          }),
+                        ),
+                        label: tr.t("ChannelsPage.list.featureFilter"),
+                      }),
+                    matchingPlatforms.length > 0 &&
+                      uiFilterSection(h, {
+                        items: matchingPlatforms.map((platform) =>
+                          uiFilterOption(h, {
+                            key: `plat-${platform}`,
+                            label: tr.t("ChannelsPage.platform", { platform }),
+                            leading: platformMark(h, platform, "size-3 shrink-0"),
+                            mode: "multiple",
+                            onPress: ChannelsMsg.ToggledPlatform({ platform }),
+                            selected: model.platforms.includes(platform),
+                          }),
+                        ),
+                        label: tr.t("ChannelsPage.list.platformFilter"),
+                      }),
+                  ],
+                });
+              })(),
               icon: icon(h, ListFilter, "size-3.5"),
             },
           }),
@@ -805,76 +955,64 @@ export const ChannelsPage = Html.component({
             },
             props: {
               align: "end",
-              className: "w-84 p-3",
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
+              markedLabel: tr.t("Lists.customDisplay"),
               open: model.displayPopoverOpen,
             },
             slots: {
-              content: h.div.class("flex flex-col gap-3").children(
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.grouping")),
-                  uiToggleGroup(h, {
-                    ariaLabel: tr.t("Lists.grouping"),
-                    items: [
-                      { label: tr.t("Lists.groupNone"), value: "none" },
-                      { label: tr.t("Lists.groupStatus"), value: "status" },
-                    ],
+              content: uiDisplayPopover(h, [
+                uiDisplayRow(h, {
+                  control: PopoverSelect(h, {
                     key: "channels-display-grouping",
-                    onChange: (values) =>
-                      ChannelsMsg.ChangedGroupBy({
-                        groupBy: values[0] === "status" ? "status" : "none",
-                      }),
-                    value: [model.groupBy],
+                    onEmit: {
+                      Picked: ({ value }) =>
+                        ChannelsMsg.ChangedGroupBy({
+                          groupBy: value === "status" ? "status" : "none",
+                        }),
+                    },
+                    props: {
+                      ariaLabel: tr.t("Lists.grouping"),
+                      items: [
+                        { label: tr.t("Lists.groupNone"), value: "none" },
+                        { label: tr.t("Lists.groupStatus"), value: "status" },
+                      ],
+                      value: model.groupBy,
+                    },
                   }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.ordering")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...channelOrders.map((order) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: ChannelsMsg.ChangedOrder({ order }),
-                        pressed: model.order === order,
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`ord-${order}`)
-                        .children(tr.t("ChannelsPage.list.order", { order })),
-                    ),
-                  ),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.ordering")),
-                  uiToggleGroup(h, {
-                    ariaLabel: tr.t("Lists.ordering"),
-                    items: [
-                      {
-                        icon: ArrowUp,
-                        label: tr.t("Lists.direction", { direction: "asc" }),
-                        value: "asc",
+                  label: tr.t("Lists.grouping"),
+                }),
+                uiDisplayRow(h, {
+                  control: [
+                    PopoverSelect(h, {
+                      key: "channels-display-order",
+                      onEmit: {
+                        Picked: ({ value }) =>
+                          ChannelsMsg.ChangedOrder({
+                            order:
+                              channelOrders.find((each) => each === value) ?? noChannelFilter.order,
+                          }),
                       },
-                      {
-                        icon: ArrowDown,
-                        label: tr.t("Lists.direction", { direction: "desc" }),
-                        value: "desc",
+                      props: {
+                        ariaLabel: tr.t("Lists.ordering"),
+                        items: channelOrders.map((order) => ({
+                          label: tr.t("ChannelsPage.list.order", { order }),
+                          value: order,
+                        })),
+                        value: model.order,
                       },
-                    ],
-                    key: "channels-display-direction",
-                    onChange: (values) =>
-                      ChannelsMsg.ChangedDirection({
-                        direction: values[0] === "desc" ? "desc" : "asc",
+                    }),
+                    uiDirectionToggle(h, {
+                      ariaLabel: tr.t("Lists.direction", { direction: model.direction }),
+                      direction: model.direction,
+                      onToggle: ChannelsMsg.ChangedDirection({
+                        direction: model.direction === "asc" ? "desc" : "asc",
                       }),
-                    value: [model.direction],
-                  }),
-                ),
-              ),
+                    }),
+                  ],
+                  label: tr.t("Lists.ordering"),
+                }),
+              ]),
               icon: icon(h, SlidersHorizontal, "size-3.5"),
             },
           }),
@@ -889,17 +1027,13 @@ export const ChannelsPage = Html.component({
         ],
       }),
       hasChipFilters &&
-        h.div
-          .attr("data-slot", "active-filters-bar")
-          .class(
-            "hairline-b flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2/25 px-3 py-1.5 md:px-3.5",
-          )
-          .children(
+        uiActiveFiltersBar(h, {
+          chips: [
             hasSearch &&
               uiFilterChip(h, {
                 label: tr.t("Lists.filter"),
-                onRemove: ChannelsMsg.ChangedSearch({ value: "" }),
-                removeAriaLabel: tr.t("Lists.clear"),
+                onRemove: ChannelsMsg.ClearedSearchFilter(),
+                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                 tone: "brand",
                 value: model.search.trim(),
               }),
@@ -936,13 +1070,10 @@ export const ChannelsPage = Html.component({
                 value: tr.t("ChannelsPage.platform", { platform }),
               }),
             ),
-            uiButton(h, {
-              className: "ml-auto rounded-full",
-              onPress: ChannelsMsg.ClearedFilters(),
-              size: "xs",
-              variant: "ghost",
-            }).children(tr.t("Lists.clear")),
-          ),
+          ],
+          clearLabel: tr.t("Lists.clear"),
+          onClear: ChannelsMsg.ClearedFilters(),
+        }),
       // Alerts and the empty states keep a readable column; the list itself
       // runs the panel's full width (DESIGN.md, Data lists).
       (model.failure !== null || AsyncResult.isFailure(h.queries.roster)) &&

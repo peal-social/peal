@@ -2273,6 +2273,7 @@ export const PostComposerPage = Html.component({
               showChannelSearch &&
                 uiSearchField(h, {
                   ariaLabel: tr.t("Posts.Composer.searchChannels"),
+                  clearOnEscape: true,
                   name: "composer-channel-search",
                   onUpdate: (value) => ComposerMsg.ChangedChannelSearch({ value }),
                   placeholder: tr.t("Posts.Composer.searchChannels"),

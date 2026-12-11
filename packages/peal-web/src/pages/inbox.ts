@@ -41,6 +41,7 @@ import {
   uiBadge,
   uiButton,
   uiEmptyState,
+  uiFilterChip,
   uiLinkButton,
   uiSearchField,
   uiSkeleton,
@@ -48,6 +49,13 @@ import {
 } from "peal-ui/effect/primitives";
 import { uiDataList } from "peal-ui/effect/workspace/data-list";
 import { uiCommentRow } from "peal-ui/effect/workspace/detail-page";
+import {
+  uiActiveFiltersBar,
+  uiFilterOption,
+  uiFilterPopover,
+  uiFilterPopoverFooter,
+  uiFilterSection,
+} from "peal-ui/effect/workspace/list-popovers";
 import { uiContextList } from "peal-ui/effect/workspace/rail";
 import { uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { InboxUI, SocialAccountsUI } from "#api/domain-ui.ts";
@@ -2165,43 +2173,6 @@ const parseInboxView = (tab: string): InboxView =>
 const inboxListItem = <Msg>(h: Html.H<Msg>, key: string, row: View.Input<Msg>) =>
   h.div.key(key).attr("role", "listitem").children(row);
 
-/** A filter's pills in the Filter popover, under their label. */
-const filterSection = <Msg>(
-  h: Html.H<Msg>,
-  label: string,
-  pills: readonly View.Input<Msg>[],
-  className?: string,
-) =>
-  h.div.class("flex flex-col gap-1.5").children(
-    h.span
-      .attr("aria-hidden", "true")
-      .class("text-ui-xs font-medium text-ink-muted")
-      .children(label),
-    h.div
-      .attrs({ "aria-label": label, role: "group" })
-      .class(Html.classNames("flex flex-wrap gap-1", className))
-      .children(...pills),
-  );
-
-const filterPill = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly key: string;
-    readonly pressed: boolean;
-    readonly onPress: Msg;
-    /** The name, when the pill's text alone could be another's ("Northwind on Mastodon"). */
-    readonly ariaLabel?: string;
-  },
-) =>
-  uiButton(h, {
-    ...(options.ariaLabel === undefined ? {} : { ariaLabel: options.ariaLabel }),
-    className: "max-w-full",
-    onPress: options.onPress,
-    pressed: options.pressed,
-    size: "xs",
-    variant: "ghost",
-  }).key(options.key);
-
 /**
  * The inbox's list in the contextual sidebar (`surface: "sidebar"`) or the
  * drawer (`"drawer"`), DESIGN.md, Inbox: the header's Filter and Display
@@ -2307,12 +2278,22 @@ export const InboxList = Html.component({
       );
     },
     ClearedFilters: ($) => {
+      const asked = inboxAskedOf($.props);
+      const next = $.evolve({ filterOpen: false }).send(
+        InboxListPrefs,
+        InboxListPrefsMsg.Cleared({ view: asked.view }),
+      );
+
+      if (asked.view !== "comments") {
+        return next;
+      }
+
       const nextState: InboxState = {
         filter: { channelId: null, unanswered: false },
-        view: inboxAskedOf($.props).view,
+        view: asked.view,
       };
 
-      return $.send(InboxListPrefs, InboxListPrefsMsg.Cleared()).run(
+      return next.run(
         Router.replace(
           AppRoute,
           localizedRouteOf(inboxRouteOf($.props, nextState), $.props.locale),
@@ -2428,71 +2409,80 @@ export const InboxList = Html.component({
     // In the drawer a followed row closes it; in the sidebar it stays.
     const follow = isSidebar ? {} : { onFollow: InboxListMsg.FollowedRow() };
 
-    // The Filter popover: the text filter first (the sidebar has no room for
-    // a search field beside its buttons), then the view's own filters as
-    // pressed pills (DESIGN.md, Inbox).
-    const filterContent = h.div.class("flex flex-col gap-3").children(
-      uiSearchField(h, {
+    // Structured vertical Filter popover: search field first, then the active
+    // view's checkbox toggle and (for comments) single-select channel options.
+    const filterContent = uiFilterPopover(h, {
+      footer:
+        viewFiltered &&
+        uiFilterPopoverFooter(h, {
+          label: tr.t("Lists.clearFilters"),
+          onClear: InboxListMsg.ClearedFilters(),
+        }),
+      search: uiSearchField(h, {
         ariaLabel: tr.t("Lists.filter"),
         className: "w-full",
+        clearOnEscape: true,
         name: "inbox-search",
         onUpdate: (value) => InboxListMsg.ChangedSearch({ value }),
         placeholder: tr.t("Lists.filterPlaceholder"),
         value: prefs.search,
       }),
-      filterSection(h, tr.t("InboxList.status"), [
-        view === "comments"
-          ? filterPill(h, {
-              key: "waiting",
-              onPress: InboxListMsg.ToggledWaiting({ pressed: !effectiveFilter.unanswered }),
-              pressed: effectiveFilter.unanswered,
-            }).children(tr.t("InboxList.waiting"))
-          : view === "reviews"
-            ? filterPill(h, {
-                key: "waiting-reviews",
-                onPress: InboxListMsg.ToggledWaitingReviews({ pressed: !prefs.waitingReviews }),
-                pressed: prefs.waitingReviews,
-              }).children(tr.t("InboxList.waiting"))
-            : filterPill(h, {
-                key: "unread",
-                onPress: InboxListMsg.ToggledUnreadOnly({ pressed: !prefs.unreadOnly }),
-                pressed: prefs.unreadOnly,
-              }).children(tr.t("InboxMessages.row.unread")),
-      ]),
-      view === "comments" &&
-        channelEntries.length > 0 &&
-        filterSection(
-          h,
-          tr.t("InboxList.channel"),
-          [
-            filterPill(h, {
-              key: "channel-any",
-              onPress: InboxListMsg.ChangedChannel({ channelId: "" }),
-              pressed: effectiveFilter.channelId === null,
-            }).children(tr.t("InboxList.allChannels")),
-            ...channelEntries.map(([id, acc]) =>
-              filterPill(h, {
-                ariaLabel: labelOf(id, acc.platform),
-                key: `channel-${id}`,
-                onPress: InboxListMsg.ChangedChannel({ channelId: id }),
-                pressed: effectiveFilter.channelId === id,
-              }).children(
-                platformMark(h, acc.platform, "size-3 shrink-0"),
-                h.span.class("truncate").children(channelTitle(acc)),
-              ),
-            ),
+      sections: [
+        uiFilterSection(h, {
+          items: [
+            view === "comments"
+              ? uiFilterOption(h, {
+                  key: "waiting",
+                  label: tr.t("InboxList.waiting"),
+                  mode: "multiple",
+                  onPress: InboxListMsg.ToggledWaiting({ pressed: !effectiveFilter.unanswered }),
+                  selected: effectiveFilter.unanswered,
+                })
+              : view === "reviews"
+                ? uiFilterOption(h, {
+                    key: "waiting-reviews",
+                    label: tr.t("InboxList.waiting"),
+                    mode: "multiple",
+                    onPress: InboxListMsg.ToggledWaitingReviews({ pressed: !prefs.waitingReviews }),
+                    selected: prefs.waitingReviews,
+                  })
+                : uiFilterOption(h, {
+                    key: "unread",
+                    label: tr.t("InboxMessages.row.unread"),
+                    mode: "multiple",
+                    onPress: InboxListMsg.ToggledUnreadOnly({ pressed: !prefs.unreadOnly }),
+                    selected: prefs.unreadOnly,
+                  }),
           ],
-          "max-h-36 overflow-y-auto",
-        ),
-      viewFiltered &&
-        h.div.class("hairline-t flex justify-end pt-2").children(
-          uiButton(h, {
-            onPress: InboxListMsg.ClearedFilters(),
-            size: "xs",
-            variant: "ghost",
-          }).children(tr.t("Lists.clear")),
-        ),
-    );
+          label: tr.t("InboxList.status"),
+        }),
+        view === "comments" &&
+          channelEntries.length > 0 &&
+          uiFilterSection(h, {
+            items: [
+              uiFilterOption(h, {
+                key: "channel-any",
+                label: tr.t("InboxList.allChannels"),
+                mode: "single",
+                onPress: InboxListMsg.ChangedChannel({ channelId: "" }),
+                selected: effectiveFilter.channelId === null,
+              }),
+              ...channelEntries.map(([id, acc]) =>
+                uiFilterOption(h, {
+                  ariaLabel: labelOf(id, acc.platform),
+                  key: `channel-${id}`,
+                  label: channelTitle(acc),
+                  leading: platformMark(h, acc.platform, "size-3 shrink-0"),
+                  mode: "single",
+                  onPress: InboxListMsg.ChangedChannel({ channelId: id }),
+                  selected: effectiveFilter.channelId === id,
+                }),
+              ),
+            ],
+            label: tr.t("InboxList.channel"),
+          }),
+      ],
+    });
 
     const displayContent = h.div.class("flex flex-col gap-1.5").children(
       h.span
@@ -2510,6 +2500,7 @@ export const InboxList = Html.component({
           InboxListMsg.ChangedOrder({
             order: values[0] === "unanswered" ? "unanswered" : "recent",
           }),
+        size: "toolbar",
         value: [prefs.order],
       }),
     );
@@ -2527,9 +2518,9 @@ export const InboxList = Html.component({
         },
         props: {
           align: popoverAlign,
-          className: "w-80 p-3",
           label: tr.t("Lists.filters"),
           marked: viewFiltered,
+          markedLabel: tr.t("Lists.activeFilters"),
           open: model.filterOpen && !sidebarHidden,
         },
         slots: {
@@ -2545,9 +2536,9 @@ export const InboxList = Html.component({
         },
         props: {
           align: popoverAlign,
-          className: "w-72 p-3",
           label: tr.t("Lists.display"),
           marked: prefs.order !== "recent",
+          markedLabel: tr.t("Lists.customDisplay"),
           open: model.displayOpen && !sidebarHidden,
         },
         slots: {
@@ -2628,19 +2619,37 @@ export const InboxList = Html.component({
               rev.text.toLowerCase().includes(normalizedSearch)
             );
           });
+          const reviewNeedsReplyOrder: Order.Order<ReviewRow> = Order.combine(
+            Order.mapInput(Order.Number, (rev: ReviewRow) => (rev.waiting ? 0 : 1)),
+            Order.combine(
+              Order.flip(
+                Order.mapInput(Order.Number, (rev: ReviewRow) =>
+                  DateTime.toEpochMillis(rev.updatedAt),
+                ),
+              ),
+              Order.mapInput(Order.String, (rev: ReviewRow) => rev.reviewId),
+            ),
+          );
           const orderedReviews =
             prefs.order === "unanswered"
-              ? Arr.sort(
-                  filteredReviews,
-                  Order.mapInput(Order.Number, (rev: ReviewRow) => (rev.waiting ? 0 : 1)),
-                )
+              ? Arr.sort(filteredReviews, reviewNeedsReplyOrder)
               : filteredReviews;
 
           return orderedReviews.length === 0
             ? uiEmptyState(h, {
-                description: tr.t("InboxList.reviewsKept", { days: 30 }),
+                ...(viewFiltered
+                  ? {
+                      action: uiButton(h, {
+                        onPress: InboxListMsg.ClearedFilters(),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(tr.t("Lists.clearFilters")),
+                    }
+                  : { description: tr.t("InboxList.reviewsKept", { days: 30 }) }),
                 headingLevel: 3,
-                title: tr.t("InboxList.noReviews"),
+                title: viewFiltered
+                  ? tr.t("InboxList.noMatchingReviews")
+                  : tr.t("InboxList.noReviews"),
                 variant: "list",
               })
             : h.div.class("flex flex-col").children(
@@ -2708,21 +2717,39 @@ export const InboxList = Html.component({
 
             return people.includes(normalizedSearch) || channelLabel.includes(normalizedSearch);
           });
+          const conversationNeedsReplyOrder: Order.Order<ConversationRow> = Order.combine(
+            Order.mapInput(Order.Number, (conv: ConversationRow) =>
+              isConversationUnread(conv) ? 0 : 1,
+            ),
+            Order.combine(
+              Order.flip(
+                Order.mapInput(Order.Number, (conv: ConversationRow) =>
+                  DateTime.toEpochMillis(conv.lastMessageAt),
+                ),
+              ),
+              Order.mapInput(Order.String, (conv: ConversationRow) => conv.conversationId),
+            ),
+          );
           const orderedConversations =
             prefs.order === "unanswered"
-              ? Arr.sort(
-                  filteredConversations,
-                  Order.mapInput(Order.Number, (conv: ConversationRow) =>
-                    isConversationUnread(conv) ? 0 : 1,
-                  ),
-                )
+              ? Arr.sort(filteredConversations, conversationNeedsReplyOrder)
               : filteredConversations;
 
           return orderedConversations.length === 0
             ? uiEmptyState(h, {
-                description: tr.t("InboxList.messagesKept", { days: 30 }),
+                ...(viewFiltered
+                  ? {
+                      action: uiButton(h, {
+                        onPress: InboxListMsg.ClearedFilters(),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(tr.t("Lists.clearFilters")),
+                    }
+                  : { description: tr.t("InboxList.messagesKept", { days: 30 }) }),
                 headingLevel: 3,
-                title: tr.t("InboxList.noMessages"),
+                title: viewFiltered
+                  ? tr.t("InboxList.noMatchingMessages")
+                  : tr.t("InboxList.noMessages"),
                 variant: "list",
               })
             : h.div.class("flex flex-col").children(
@@ -2782,21 +2809,35 @@ export const InboxList = Html.component({
                   .includes(normalizedSearch),
               )
             : items;
+          const threadNeedsReplyOrder: Order.Order<(typeof items)[number]> = Order.combine(
+            Order.flip(
+              Order.mapInput(Order.Number, (thread: (typeof items)[number]) => thread.unanswered),
+            ),
+            Order.combine(
+              Order.flip(
+                Order.mapInput(Order.Number, (thread: (typeof items)[number]) =>
+                  thread.lastCommentAt === null ? 0 : DateTime.toEpochMillis(thread.lastCommentAt),
+                ),
+              ),
+              Order.mapInput(Order.String, (thread: (typeof items)[number]) => thread.threadId),
+            ),
+          );
           const orderedThreads =
             prefs.order === "unanswered"
-              ? Arr.sort(
-                  filteredThreads,
-                  Order.flip(
-                    Order.mapInput(
-                      Order.Number,
-                      (thread: (typeof items)[number]) => thread.unanswered,
-                    ),
-                  ),
-                )
+              ? Arr.sort(filteredThreads, threadNeedsReplyOrder)
               : filteredThreads;
 
           return orderedThreads.length === 0
             ? uiEmptyState(h, {
+                ...(hasCommentFilters || hasSearch
+                  ? {
+                      action: uiButton(h, {
+                        onPress: InboxListMsg.ClearedFilters(),
+                        size: "xs",
+                        variant: "ghost",
+                      }).children(tr.t("Lists.clearFilters")),
+                    }
+                  : {}),
                 headingLevel: 3,
                 title:
                   hasCommentFilters || hasSearch
@@ -2840,11 +2881,71 @@ export const InboxList = Html.component({
       }),
     ];
 
+    const activeCommentChannel =
+      effectiveFilter.channelId !== null ? accountsById.get(effectiveFilter.channelId) : undefined;
+    const activeFiltersBar =
+      viewFiltered &&
+      uiActiveFiltersBar(h, {
+        chips: [
+          hasSearch &&
+            uiFilterChip(h, {
+              label: tr.t("Lists.filter"),
+              onRemove: InboxListMsg.ChangedSearch({ value: "" }),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+              tone: "brand",
+              value: prefs.search.trim(),
+            }),
+          view === "comments" &&
+            effectiveFilter.unanswered &&
+            uiFilterChip(h, {
+              label: tr.t("InboxList.status"),
+              onRemove: InboxListMsg.ToggledWaiting({ pressed: false }),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("InboxList.status") }),
+              tone: "brand",
+              value: tr.t("InboxList.waiting"),
+            }),
+          view === "comments" &&
+            effectiveFilter.channelId !== null &&
+            uiFilterChip(h, {
+              label: tr.t("InboxList.channel"),
+              onRemove: InboxListMsg.ChangedChannel({ channelId: "" }),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("InboxList.channel") }),
+              tone: "brand",
+              value:
+                activeCommentChannel !== undefined
+                  ? channelTitle(activeCommentChannel)
+                  : tr.t("Posts.List.unknownChannel"),
+            }),
+          view === "reviews" &&
+            prefs.waitingReviews &&
+            uiFilterChip(h, {
+              label: tr.t("InboxList.status"),
+              onRemove: InboxListMsg.ToggledWaitingReviews({ pressed: false }),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("InboxList.status") }),
+              tone: "brand",
+              value: tr.t("InboxList.waiting"),
+            }),
+          view === "messages" &&
+            prefs.unreadOnly &&
+            uiFilterChip(h, {
+              label: tr.t("InboxList.status"),
+              onRemove: InboxListMsg.ToggledUnreadOnly({ pressed: false }),
+              removeAriaLabel: tr.t("Lists.remove", { property: tr.t("InboxList.status") }),
+              tone: "brand",
+              value: tr.t("InboxMessages.row.unread"),
+            }),
+        ],
+        clearLabel: tr.t("Lists.clear"),
+        compact: true,
+        onClear: InboxListMsg.ClearedFilters(),
+      });
+
     return uiContextList(h, {
       actions,
       body: h.div
         .class("flex flex-col")
         .children(
+          activeFiltersBar,
           ...(view === "reviews"
             ? reviewsBody()
             : view === "messages"

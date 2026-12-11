@@ -1856,6 +1856,7 @@ export const AnalyticsPage = Html.component({
         content: h.div.class("flex flex-col gap-4").children(
           uiSearchField(h, {
             ariaLabel: tr.t("Analytics.widgets.search"),
+            clearOnEscape: true,
             name: "analytics-widget-search",
             onUpdate: (query) => AnalyticsMsg.ChangedWidgetSearch({ query }),
             placeholder: tr.t("Analytics.widgets.search"),

@@ -230,4 +230,89 @@ describe("overlay focus", { serial: true }, () => {
       )
       .toBe(true);
   });
+
+  test("the Display popover's Ordering select closes only itself on Escape, returns focus to the select, lets sibling direction toggle flip in one click, and closes cleanly on outside click; Filter popover search clears on 1st Escape and closes on 2nd Escape", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await app.open(`/${workspaceId}/posts`);
+
+    const displayTrigger = screen.getByRole("button", "Display");
+    const popover = browser.locator('[data-slot="display-popover"]');
+    const orderSelect = screen.getByRole("combobox", "Ordering");
+    const scheduledOption = screen.getByRole("option", "Scheduled time");
+    const dirToggle = browser.locator("[data-sort-direction-toggle]");
+
+    await displayTrigger.tap();
+    await expect(popover).toBeVisible();
+
+    await orderSelect.tap();
+    await expect(scheduledOption).toBeVisible();
+    // Sibling direction toggle stays accessible while the select is open (non-modal).
+    await expect(dirToggle).toBeVisible();
+
+    // 1. First Escape closes only the select, keeps Display popover open, and returns focus to orderSelect.
+    await browser.keyboard.press("Escape");
+    await expect(scheduledOption).toBeHidden();
+    await expect(popover).toBeVisible();
+    await expect(orderSelect).toBeFocused();
+
+    // Picking an option closes the select, keeps Display popover open, and returns focus to orderSelect.
+    await orderSelect.tap();
+    await expect(scheduledOption).toBeVisible();
+    await scheduledOption.tap();
+    await expect(scheduledOption).toBeHidden();
+    await expect(popover).toBeVisible();
+    await expect(orderSelect).toBeFocused();
+
+    // 2. Clicking sibling uiDirectionToggle while PopoverSelect is open closes the select,
+    //    keeps the popover open, and flips sort direction in one click.
+    const initialDir = await dirToggle.getAttribute("data-direction");
+    await orderSelect.tap();
+    await expect(scheduledOption).toBeVisible();
+    await dirToggle.tap();
+    await expect(scheduledOption).toBeHidden();
+    await expect(popover).toBeVisible();
+    await expect(dirToggle).toHaveAttribute(
+      "data-direction",
+      initialDir === "asc" ? "desc" : "asc"
+    );
+
+    // 3. Clicking outside the popover while PopoverSelect is open closes both cleanly.
+    await orderSelect.tap();
+    await expect(scheduledOption).toBeVisible();
+    await screen.getByRole("heading", "Posts").tap();
+    await expect(scheduledOption).toBeHidden();
+    await expect(popover).toBeHidden();
+
+    // Reopen and verify Second Escape closes the Display popover and returns focus to its trigger.
+    await displayTrigger.tap();
+    await expect(popover).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+    await expect(displayTrigger).toBeFocused();
+
+    // 4. Pressing Escape inside a Filter popover's non-empty uiSearchField clears text
+    //    without closing the popover, and a 2nd Escape closes the popover.
+    const filterTrigger = screen.getByRole("button", "Filters");
+    const filterPopover = browser.locator('[data-slot="filter-popover"]');
+
+    const filterSearch = browser.locator(
+      '[data-slot="filter-popover"] input[type="search"]'
+    );
+
+    await filterTrigger.tap();
+    await expect(filterPopover).toBeVisible();
+    await filterSearch.fill("draft");
+    await expect(filterSearch).toHaveValue("draft");
+
+    await filterSearch.press("Escape");
+    await expect(filterSearch).toHaveValue("");
+    await expect(filterPopover).toBeVisible();
+
+    await browser.keyboard.press("Escape");
+    await expect(filterPopover).toBeHidden();
+    await expect(filterTrigger).toBeFocused();
+  });
 });

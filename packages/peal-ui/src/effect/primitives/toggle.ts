@@ -111,6 +111,11 @@ export const uiToggleGroup = <Msg>(
     readonly items: readonly ToggleGroupItemOption[];
     readonly onChange: (value: readonly string[]) => Msg;
     readonly multiple?: boolean;
+    /**
+     * Prevent deselecting the last active item back to `[]`. Defaults to `true`
+     * for single-select groups (`multiple !== true`) and `false` for multi-select.
+     */
+    readonly disallowEmpty?: boolean;
     readonly disabled?: boolean;
     readonly loopFocus?: boolean;
     readonly variant?: "pill" | "segmented";
@@ -122,10 +127,12 @@ export const uiToggleGroup = <Msg>(
   },
 ) => {
   const isPill = options.variant === "pill";
+  const disallowEmpty = options.disallowEmpty ?? options.multiple !== true;
 
   return ToggleGroup(h, {
     key: options.key,
-    onEmit: ({ value }) => options.onChange(value),
+    onEmit: ({ value }) =>
+      disallowEmpty && value.length === 0 ? undefined : options.onChange(value),
     props: {
       ...(options.disabled !== undefined ? { disabled: options.disabled } : {}),
       items: options.items.map((item) => ({

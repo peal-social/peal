@@ -214,6 +214,15 @@ const detailLayers = (
         return String(suffix).padStart(16, "0");
       }),
     ),
+    PublishingUI.Shelf.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+    PublishingUI.TagCard.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+    PublishingUI.Timetable.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
     PublishingUI.List.toLayer(
       Effect.succeed(() =>
         Effect.succeed({
@@ -1019,6 +1028,7 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
           "posts-display-layout",
           ToggleGroupEvents.Toggled({ value: ["calendar"] }),
         )
+        .resolve(Router.Replace, "navigated")
         .expect(Locator.text("December 2026"))
         .toExist();
     }).pipe(Effect.scoped),

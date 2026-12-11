@@ -573,6 +573,8 @@ const uiIconPopover = <Msg>(
     readonly label: string;
     readonly icon: View.Input<Msg>;
     readonly marked?: boolean;
+    /** Accessible description announced to screen readers when `marked` is true. */
+    readonly markedLabel?: string;
     readonly align?: "center" | "end" | "start";
     readonly content: View.Input<Msg>;
     readonly className?: string;
@@ -629,6 +631,12 @@ const uiIconPopover = <Msg>(
                   element: tooltip.trigger(
                     h.button
                       .attrs({
+                        ...(options.marked === true
+                          ? {
+                              "aria-description": options.markedLabel ?? "Active",
+                              "data-marked": "",
+                            }
+                          : {}),
                         "aria-label": options.label,
                         "data-slot": "icon-popover-trigger",
                         type: "button",
@@ -658,8 +666,8 @@ const uiIconPopover = <Msg>(
                             .class(
                               cx(
                                 overlaySurfaceClass,
-                                "w-72 p-3 text-ui leading-copy",
-                                options.className,
+                                "text-ui leading-copy",
+                                options.className ?? "w-72 p-3",
                               ),
                             ),
                         )
@@ -1525,8 +1533,24 @@ const selectCheckClass = "absolute inset-y-0 right-3 inline-flex items-center te
 // over 150ms on plain ease when it closes. Focused, it has the text field's
 // 1px --brand-focus outline laid over its border; invalid, a --destructive
 // border, which the focus outline covers.
-const selectTriggerClasses =
-  "relative inline-flex max-w-full cursor-pointer items-center rounded-lg border border-transparent bg-transparent py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+const selectTriggerBaseClasses =
+  "relative inline-flex cursor-pointer items-center rounded-lg py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+
+const selectTriggerMaxWidthClasses: Readonly<Record<"compact" | "full", string>> = {
+  compact: "max-w-40",
+  full: "max-w-full",
+};
+
+const selectTriggerSurfaceClasses: Readonly<Record<"ghost" | "outline", string>> = {
+  ghost: "border border-transparent bg-transparent",
+  outline: "border border-hairline bg-surface-2/40",
+};
+
+const selectTriggerClasses = cx(
+  selectTriggerBaseClasses,
+  selectTriggerMaxWidthClasses.full,
+  selectTriggerSurfaceClasses.ghost,
+);
 
 const selectChevronClass =
   "pointer-events-none absolute top-1/2 right-2.75 inline-flex -translate-y-1/2 text-muted-foreground";
@@ -1542,13 +1566,25 @@ const uiSelect = <Msg>(
     readonly name?: string;
     readonly disabled?: boolean;
     readonly size?: "default" | "sm" | "xs";
+    /** `ghost` (default) is borderless; `outline` adds a hairline border for compact popover pickers. */
+    readonly surface?: "ghost" | "outline";
     /**
      * `full` (the default) fills its box; `fit` is as wide as its value, up to
      * the box (an analytics widget's header passes its own `max-w-*`).
      */
     readonly width?: "fit" | "full";
+    /**
+     * `full` (default) caps width at `max-w-full`; `compact` caps width at
+     * `max-w-40` without colliding with `max-w-full` under Tailwind v4 `cx()`.
+     */
+    readonly maxWidth?: "compact" | "full";
     /** `mini` sets the value in `mini` at weight `500` (an analytics widget's header). */
     readonly text?: "mini" | "small";
+    /** Set to `false` when nested inside a `Popover` so sibling controls stay visible and interactive. */
+    readonly modal?: boolean;
+    /** Defaults to `true` (selected option over trigger); set `false` to anchor below trigger. */
+    readonly alignItemWithTrigger?: boolean;
+    readonly align?: "center" | "end" | "start";
     readonly ariaLabel?: string;
     readonly invalid?: boolean;
     readonly items: readonly SelectOption[];
@@ -1559,6 +1595,8 @@ const uiSelect = <Msg>(
   },
 ) => {
   const size = options.size ?? "default";
+  const surface = options.surface ?? "ghost";
+  const maxWidth = options.maxWidth ?? "full";
 
   return Select(h, {
     key: options.key,
@@ -1576,9 +1614,9 @@ const uiSelect = <Msg>(
       return result;
     },
     props: {
-      // Item-aligned: the selected option opens over the trigger. When there
-      // isn't room, the list opens below the trigger instead.
-      alignItemWithTrigger: true,
+      ...(options.align === undefined ? {} : { align: options.align }),
+      // Item-aligned by default: the selected option opens over the trigger.
+      alignItemWithTrigger: options.alignItemWithTrigger ?? true,
       collisionPadding: overlayCollisionPadding,
       disabled: options.disabled,
       ...(options.id === undefined ? {} : { id: options.id }),
@@ -1587,6 +1625,7 @@ const uiSelect = <Msg>(
         label: item.label,
         value: item.value,
       })),
+      ...(options.modal === undefined ? {} : { modal: options.modal }),
       name: options.name,
       open: options.open,
       ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
@@ -1601,7 +1640,15 @@ const uiSelect = <Msg>(
           "data-slot": "select-trigger",
           ...(options.text === "mini" ? { "data-text": "mini" } : {}),
         })
-        .class(cx(selectTriggerClasses, fit ? "w-auto" : "w-full", options.className));
+        .class(
+          cx(
+            selectTriggerBaseClasses,
+            selectTriggerMaxWidthClasses[maxWidth],
+            selectTriggerSurfaceClasses[surface],
+            fit ? "w-auto" : "w-full",
+            options.className,
+          ),
+        );
 
       const labelled =
         options.ariaLabel === undefined

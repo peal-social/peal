@@ -35,6 +35,12 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
+  PopoverSelect,
+  uiActiveFiltersBar,
+  uiDisplayPopover,
+  uiDisplayRow,
+} from "peal-ui/effect/workspace/list-popovers";
+import {
   uiViewBar,
   viewBarActionClass,
   viewBarActionLabelClass,
@@ -113,6 +119,7 @@ export const BlogsPage = Html.component({
         left: uiSearchField(h, {
           ariaLabel: tr.t("Lists.filter"),
           className: viewBarSearchClass(model.search !== ""),
+          clearOnEscape: true,
           name: "blogs-search",
           onUpdate: (value) => BlogsMsg.ChangedSearch({ value }),
           placeholder: tr.t("Lists.filterPlaceholder"),
@@ -406,6 +413,7 @@ export const BlogChannelPage = Html.component({
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
             className: viewBarSearchClass(model.search !== ""),
+            clearOnEscape: true,
             name: "blog-posts-search",
             onUpdate: (value) => BlogChannelMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
@@ -423,53 +431,54 @@ export const BlogChannelPage = Html.component({
               align: "end",
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
+              markedLabel: tr.t("Lists.customDisplay"),
               open: model.displayPopoverOpen,
             },
             slots: {
-              content: h.div.class("flex flex-col gap-3").children(
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.grouping")),
-                  uiToggleGroup(h, {
-                    ariaLabel: tr.t("Lists.grouping"),
-                    items: [
-                      { label: tr.t("Lists.groupNone"), value: "none" },
-                      { label: tr.t("Lists.groupStatus"), value: "status" },
-                    ],
+              content: uiDisplayPopover(h, [
+                uiDisplayRow(h, {
+                  control: PopoverSelect(h, {
                     key: `blog-display-group-${h.props.channelId}`,
-                    onChange: (values) =>
-                      BlogChannelMsg.ChangedGroupBy({
-                        groupBy: values[0] === "status" ? "status" : "none",
-                      }),
-                    value: [model.groupBy],
+                    onEmit: {
+                      Picked: ({ value }) =>
+                        BlogChannelMsg.ChangedGroupBy({
+                          groupBy: value === "status" ? "status" : "none",
+                        }),
+                    },
+                    props: {
+                      ariaLabel: tr.t("Lists.grouping"),
+                      items: [
+                        { label: tr.t("Lists.groupNone"), value: "none" },
+                        { label: tr.t("Lists.groupStatus"), value: "status" },
+                      ],
+                      value: model.groupBy,
+                    },
                   }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.ordering")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...(
-                      [
+                  label: tr.t("Lists.grouping"),
+                }),
+                uiDisplayRow(h, {
+                  control: PopoverSelect(h, {
+                    key: `blog-display-order-${h.props.channelId}`,
+                    onEmit: {
+                      Picked: ({ value }) =>
+                        BlogChannelMsg.ChangedOrder({
+                          order:
+                            value === "oldest" || value === "title" ? value : ("newest" as const),
+                        }),
+                    },
+                    props: {
+                      ariaLabel: tr.t("Lists.ordering"),
+                      items: [
                         { label: tr.t("Lists.orderNewest"), value: "newest" },
                         { label: tr.t("Lists.orderOldest"), value: "oldest" },
                         { label: tr.t("Lists.orderTitle"), value: "title" },
-                      ] as const
-                    ).map((opt) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: BlogChannelMsg.ChangedOrder({ order: opt.value }),
-                        pressed: model.order === opt.value,
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`blog-ord-${opt.value}`)
-                        .children(opt.label),
-                    ),
-                  ),
-                ),
-              ),
+                      ],
+                      value: model.order,
+                    },
+                  }),
+                  label: tr.t("Lists.ordering"),
+                }),
+              ]),
               icon: icon(h, SlidersHorizontal, "size-3.5"),
             },
           }),
@@ -485,17 +494,13 @@ export const BlogChannelPage = Html.component({
         ],
       }),
       hasFilter &&
-        h.div
-          .attr("data-slot", "active-filters-bar")
-          .class(
-            "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-card px-3 py-1.5 md:px-3.5",
-          )
-          .children(
+        uiActiveFiltersBar(h, {
+          chips: [
             normalizedSearch !== "" &&
               uiFilterChip(h, {
                 label: tr.t("Lists.filter"),
                 onRemove: BlogChannelMsg.ChangedSearch({ value: "" }),
-                removeAriaLabel: tr.t("Lists.clear"),
+                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                 tone: "brand",
                 value: model.search.trim(),
               }),
@@ -507,13 +512,10 @@ export const BlogChannelPage = Html.component({
                 tone: articleStatusTone(model.statusTab),
                 value: localizedArticleState(tr, model.statusTab),
               }),
-            uiButton(h, {
-              className: "ml-auto rounded-full",
-              onPress: BlogChannelMsg.ClearedFilters(),
-              size: "xs",
-              variant: "ghost",
-            }).children(tr.t("Lists.clear")),
-          ),
+          ],
+          clearLabel: tr.t("Lists.clear"),
+          onClear: BlogChannelMsg.ClearedFilters(),
+        }),
       Option.match(siteInfo, {
         onNone: () => null,
         onSome: (site) =>

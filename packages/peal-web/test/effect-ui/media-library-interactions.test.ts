@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Deferred, Duration, Effect, Layer, Option, Stream } from "effect";
+import { DateTime, Deferred, Duration, Effect, Layer, Option, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { Component, Query } from "effect/ui";
-import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing";
+import { Component, Query, Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay, HtmlScene, TestFiles } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { AssetRow } from "peal-domain-media/Asset/AssetIndex";
 import type { DetailsState } from "peal-domain-media/Asset/Details.view";
@@ -15,6 +16,7 @@ import { pickerAccept } from "#media/content-type.ts";
 import { searchDelayMs } from "#media/library-search.ts";
 import { UploadFailed } from "#media/upload-failed.ts";
 import { MediaPage } from "#pages/media.ts";
+import { AppRoute } from "#routes.ts";
 
 const wsId = WorkspaceId.make("ws_00000000000000000000000000000001");
 const imageAssetId = MediaAssetId.make("med_00000000000000000000000000000001");
@@ -101,6 +103,7 @@ const makeMediaLayer = (options: MockMediaOptions = {}) => {
   const rows = options.rows ?? [imageRow, audioRow];
 
   return Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: `/${wsId}/media` }),
     MediaUI.List.toLayer(
       Effect.succeed(({ input }) =>
         Effect.sync(() => {
@@ -286,7 +289,7 @@ describe("MediaPage wired #media/* behaviors", () => {
         assert.deepStrictEqual(queries.at(-1), { kind: "document", name: "\u00E9t\u00E9" });
 
         // Clearing search resets both kind and text to `everything`.
-        yield* play.click(HtmlLocator.role("button", { name: tr.t("Media.library.clearSearch") }));
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.clear") }));
         yield* TestClock.adjust(Duration.millis(searchDelayMs + 10));
         yield* TestHost.settle;
         yield* play.expect(searchBox).toHaveValue("");
@@ -544,9 +547,11 @@ describe("MediaPage wired #media/* behaviors", () => {
         // Under "largest", 2 MB image comes before 512 KB audio.
         yield* play.expect(firstRow).toHaveText(/Image · JPEG/u);
 
-        // Display popover switches to "smallest" -> 512 KB audio comes first.
+        // Display popover switches direction from descending ("largest") to ascending ("smallest") -> 512 KB audio comes first.
         yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
-        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.orderSmallest") }));
+        yield* play.click(
+          HtmlLocator.role("button", { name: tr.t("Lists.direction", { direction: "desc" }) }),
+        );
         yield* play.expect(firstRow).toHaveText(/Audio file · MPEG/u);
       }).pipe(Effect.provide(TestHost.layer())),
   );
@@ -580,5 +585,129 @@ describe("MediaPage wired #media/* behaviors", () => {
         yield* play.expect(imageCard).toHaveAttributes({ "aria-pressed": "false" });
         yield* play.expect(Locator.text("image/jpeg")).toBeAbsent();
       }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "MediaPage keeps active-filters-bar visible on zero matches, marks Display for non-default list layout, and syncs Back/Forward via FollowedAddress",
+    () =>
+      Effect.gen(function* () {
+        const layer = makeMediaLayer({ rows: [] });
+        const HostMsg = UiSchema.TaggedEnum({
+          SimulateBack: {},
+        });
+        const Host = Html.component({
+          message: HostMsg,
+          model: Schema.Struct({
+            kind: Schema.optionalKey(Schema.Literals(["audio", "image", "video"])),
+            layout: Schema.Literals(["grid", "list"]),
+            order: Schema.Literals(["largest", "newest", "oldest", "smallest"]),
+          }),
+          name: "MediaPageAddressHost",
+        }).make({
+          init: () => ({
+            kind: "video" as const,
+            layout: "list" as const,
+            order: "newest" as const,
+          }),
+          update: {
+            SimulateBack: ($) =>
+              $.set({
+                kind: "audio",
+                layout: "grid",
+                order: "oldest",
+              }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              h.button
+                .attr("type", "button")
+                .on("click", HostMsg.SimulateBack())
+                .children("simulate-back"),
+              MediaPage(h, {
+                key: "media",
+                props: {
+                  ...(model.kind !== undefined ? { initialKind: model.kind } : {}),
+                  initialLayout: model.layout,
+                  initialOrder: model.order,
+                  locale: "en",
+                  workspaceId: wsId,
+                },
+              }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Component.provide(Host, layer), {});
+
+        // Active-filters-bar stays visible even when 0 assets match the filter, with consistent "Clear" label.
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+        yield* play.expect(HtmlLocator.role("button", { name: tr.t("Lists.clear") })).toExist();
+
+        // Display trigger reflects non-default layout ("list") even with default order ("newest").
+        yield* play
+          .expect(HtmlLocator.role("button", { name: tr.t("Lists.display") }))
+          .toHaveAttribute("aria-description", tr.t("Lists.customDisplay"));
+
+        // Clearing filters removes the chip bar.
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.clear") }));
+        yield* TestClock.adjust(Duration.millis(searchDelayMs + 10));
+        yield* TestHost.settle;
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
+
+        // Back/Forward address change while mounted updates MediaPage via FollowedAddress.
+        yield* play.click(HtmlLocator.role("button", { name: "simulate-back" }));
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+        yield* play
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "active-filters-bar"),
+              Locator.text(tr.t("Media.library.kind", { kind: "audio" })),
+            ),
+          )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "MediaPage clears ?q= from URL when removing search chip and ignores trimmed-equal FollowedAddress search",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(MediaPage, {
+          initialQuery: "hero",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene.loaded("assets", [{ cursor: null, entries: [] }] as never);
+
+        // Removing the search chip replaces URL without ?q=.
+        scene
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+            }),
+          )
+          .expectHas(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspaceMedia({ params: { workspaceId: wsId }, search: {} }),
+            ),
+          )
+          .resolve(Router.Replace, "navigated")
+          .loaded("assets", [{ cursor: null, entries: [] }] as never);
+
+        // Trimmed-equal FollowedAddress search update leaves trailing space intact.
+        scene
+          .type(HtmlLocator.role("searchbox", { name: tr.t("Media.library.search") }), "hero ")
+          .loaded("assets", [{ cursor: null, entries: [] }] as never)
+          .subscription(`media-address:${JSON.stringify("|grid|newest|hero")}`, {
+            _tag: "FollowedAddress",
+            kind: null,
+            layout: "grid",
+            order: "newest",
+            search: "hero",
+          } as never)
+          .expect(HtmlLocator.role("searchbox", { name: tr.t("Media.library.search") }))
+          .toHaveValue("hero ");
+      }),
   );
 });

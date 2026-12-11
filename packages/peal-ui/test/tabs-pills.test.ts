@@ -206,4 +206,116 @@ describe("tabs, segmented controls, tag pills, avatars and empty states", () => 
       yield* play.expect(Locator.text("Choose a conversation in the list.")).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
+
+  it.effect(
+    "uiToggleGroup keeps single-select items pressed on re-click by default, while disallowEmpty: false and multiple: true allow empty",
+    () =>
+      Effect.gen(function* () {
+        const GroupMsg = UiSchema.TaggedEnum({
+          ChangedAllowEmpty: { value: Schema.Array(Schema.String) },
+          ChangedMulti: { value: Schema.Array(Schema.String) },
+          ChangedSingle: { value: Schema.Array(Schema.String) },
+        });
+        const GroupDemo = Html.component({
+          message: GroupMsg,
+          model: Schema.Struct({
+            allowEmpty: Schema.Array(Schema.String),
+            allowEmptyEmits: Schema.Finite,
+            multi: Schema.Array(Schema.String),
+            single: Schema.Array(Schema.String),
+            singleEmits: Schema.Finite,
+          }),
+          name: "ToggleGroupDisallowEmptyDemo",
+        }).make({
+          init: () => ({
+            allowEmpty: ["b"],
+            allowEmptyEmits: 0,
+            multi: ["x"],
+            single: ["b"],
+            singleEmits: 0,
+          }),
+          update: {
+            ChangedAllowEmpty: ($, { value }) =>
+              $.evolve({ allowEmpty: value, allowEmptyEmits: (n) => n + 1 }),
+            ChangedMulti: ($, { value }) => $.evolve({ multi: value }),
+            ChangedSingle: ($, { value }) => $.evolve({ single: value, singleEmits: (n) => n + 1 }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              uiToggleGroup(h, {
+                ariaLabel: "Single default",
+                items: [
+                  { label: "Alpha", value: "a" },
+                  { label: "Beta", value: "b" },
+                ],
+                key: "single-default",
+                onChange: (value) => GroupMsg.ChangedSingle({ value: [...value] }),
+                value: model.single,
+              }),
+              uiToggleGroup(h, {
+                ariaLabel: "Single allow empty",
+                disallowEmpty: false,
+                items: [
+                  { label: "One", value: "a" },
+                  { label: "Two", value: "b" },
+                ],
+                key: "single-allow-empty",
+                onChange: (value) => GroupMsg.ChangedAllowEmpty({ value: [...value] }),
+                value: model.allowEmpty,
+              }),
+              uiToggleGroup(h, {
+                ariaLabel: "Multi select",
+                items: [
+                  { label: "Ex", value: "x" },
+                  { label: "Why", value: "y" },
+                ],
+                key: "multi-select",
+                multiple: true,
+                onChange: (value) => GroupMsg.ChangedMulti({ value: [...value] }),
+                value: model.multi,
+              }),
+              h.output.attr("data-testid", "single-emits").children(String(model.singleEmits)),
+              h.output
+                .attr("data-testid", "allow-empty-emits")
+                .children(String(model.allowEmptyEmits)),
+              h.output.attr("data-testid", "multi-value").children(model.multi.join(",")),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(GroupDemo, {});
+        const beta = HtmlLocator.role("button", { name: "Beta" });
+        const two = HtmlLocator.role("button", { name: "Two" });
+        const ex = HtmlLocator.role("button", { name: "Ex" });
+        const why = HtmlLocator.role("button", { name: "Why" });
+
+        // Re-clicking active single-select item stays pressed and emits nothing.
+        yield* play.expect(beta).toHaveAttribute("aria-pressed", "true");
+        yield* play.click(beta);
+        yield* play.expect(beta).toHaveAttribute("aria-pressed", "true");
+        yield* play.expect(Locator.testId("single-emits")).toHaveText("0");
+
+        // Switching to another item still works normally.
+        yield* play.click(HtmlLocator.role("button", { name: "Alpha" }));
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Alpha" }))
+          .toHaveAttribute("aria-pressed", "true");
+        yield* play.expect(beta).toHaveAttribute("aria-pressed", "false");
+        yield* play.expect(Locator.testId("single-emits")).toHaveText("1");
+
+        // Opting into disallowEmpty: false allows deselecting to empty.
+        yield* play.expect(two).toHaveAttribute("aria-pressed", "true");
+        yield* play.click(two);
+        yield* play.expect(two).toHaveAttribute("aria-pressed", "false");
+        yield* play.expect(Locator.testId("allow-empty-emits")).toHaveText("1");
+
+        // Multiple-select allows adding and toggling all items off to empty.
+        yield* play.click(why);
+        yield* play.expect(Locator.testId("multi-value")).toHaveText("x,y");
+        yield* play.click(ex);
+        yield* play.click(why);
+        yield* play.expect(Locator.testId("multi-value")).toHaveText("");
+        yield* play.expect(ex).toHaveAttribute("aria-pressed", "false");
+        yield* play.expect(why).toHaveAttribute("aria-pressed", "false");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 });
