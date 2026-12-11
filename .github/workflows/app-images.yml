@@ -198,7 +198,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      # Sigstore's public transparency log sometimes answers 500: try once more after a pause.
+      - id: attest
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/peal-social/${{ matrix.name }}
+          subject-digest: ${{ matrix.digest }}
+          push-to-registry: true
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 30
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ghcr.io/peal-social/${{ matrix.name }}
           subject-digest: ${{ matrix.digest }}
