@@ -59,6 +59,7 @@ import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage
 import { channelsOf } from "#channels/accounts.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { mediaOfRow } from "#media/media.ts";
 import { localizePath } from "#routes.ts";
 import { relayedAddressOf, relayedSourceOf, upstreamAddressOf } from "#studio/asset-relay.ts";
@@ -86,7 +87,7 @@ import {
   waitsToBeGenerated,
 } from "#studio/edit-document.ts";
 import type { StudioClip, StudioEdit } from "#studio/edit-document.ts";
-import { StudioLibraryPane, studioEditorView } from "#studio/editor-view.ts";
+import { StudioClipsList, StudioLibraryPane, studioEditorView } from "#studio/editor-view.ts";
 import type { StudioLibraryState } from "#studio/editor-view.ts";
 import { figureClipOf } from "#studio/figures.ts";
 
@@ -1441,7 +1442,7 @@ const aspectFromEdit = (edit: StudioEdit): Aspect => {
   return shape === "portrait" ? "9:16" : shape === "square" ? "1:1" : "16:9";
 };
 
-const clipsFromEdit = (edit: StudioEdit): readonly StudioClipItem[] => {
+const clipsFromEdit = (edit: StudioEdit, tr: Translator): readonly StudioClipItem[] => {
   const restored: StudioClipItem[] = [];
   let seq = 1;
 
@@ -1457,7 +1458,7 @@ const clipsFromEdit = (edit: StudioEdit): readonly StudioClipItem[] => {
           captionSource: asset.src ?? null,
           id,
           kind: "caption",
-          label: "Captions",
+          label: tr.t("Studio.captions"),
           lengthSeconds,
           mediaId: null,
           mediaKind: null,
@@ -1491,7 +1492,7 @@ const clipsFromEdit = (edit: StudioEdit): readonly StudioClipItem[] => {
           captionSource: null,
           id,
           kind: isCircle ? "circle" : "rectangle",
-          label: isCircle ? "Circle" : "Rectangle",
+          label: isCircle ? tr.t("Studio.circle") : tr.t("Studio.rectangle"),
           lengthSeconds,
           mediaId: null,
           mediaKind: null,
@@ -1641,6 +1642,14 @@ const StudioMsg = UiSchema.TaggedEnum({
   RenderStarted: { generationId: Schema.String },
   ToggledLibraryMedia: { mediaId: Schema.String },
 });
+
+// The first clips added from the library's sheet: the empty state, and the
+// button that opened the sheet with it, give way to the list of clips, which
+// takes focus (DESIGN.md, Studio editor).
+const focusFirstClipsFromSheet = (sheetOpen: boolean, before: number, after: number) =>
+  sheetOpen && before === 0 && after > 0
+    ? [HtmlCommand.focus(StudioClipsList, (found) => found).pipe(Command.asNoop)]
+    : [];
 
 const retryStudioMediaCmd = Command.make("Studio/RetryMedia", {}, () =>
   MediaUI.List.invalidate({ input: {} }),
@@ -1994,6 +2003,7 @@ export const StudioEditorPage = Html.component({
 
       return $.evolve({ captionNotice: null, clips, libraryOpen: false, nextClipSeq }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
+        ...focusFirstClipsFromSheet($.model.libraryOpen, $.model.clips.length, clips.length),
       );
     },
     ClickedAddSelectedMedia: ($, { files }) => {
@@ -2007,6 +2017,7 @@ export const StudioEditorPage = Html.component({
         selectedMediaIds: [],
       }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
+        ...focusFirstClipsFromSheet($.model.libraryOpen, $.model.clips.length, clips.length),
       );
     },
     ClickedAddTitle: ($) => {
@@ -2129,7 +2140,7 @@ export const StudioEditorPage = Html.component({
             return $.evolve({ restoredDraft: false });
           }
 
-          const clips = clipsFromEdit(edit);
+          const clips = clipsFromEdit(edit, createTranslator($.props.locale));
 
           return $.evolve({
             aspect: aspectFromEdit(edit),

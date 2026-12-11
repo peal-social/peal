@@ -4877,7 +4877,6 @@
     "loadFailed": "The editor could not load. Refresh the page to try again.",
     "engineFailed": "The editor could not start. Refresh the page to try again, or choose Start over for a new video: your last one will be forgotten.",
     "addFiles": "Add files",
-    "addFilesTitle": "Add files from your library",
     "addFilesDescription": "Pictures and videos go on a new track on top, sounds on a new track at the bottom.",
     "addFilesConfirm": "Add these files",
     "addText": "Add text",
@@ -4910,7 +4909,7 @@
     "addFile": "Add “{name}”",
     "addFromLibrary": "Add from library",
     "openMedia": "Go to Media",
-    "noPicture": "No picture yet",
+    "nothingChosen": "Nothing chosen yet",
     "prompt": "Prompt"
   },
   "Tags": {

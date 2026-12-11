@@ -10,6 +10,8 @@ import {
   FormEvents,
   Popover,
   PopoverEvents,
+  RadioGroup,
+  RadioGroupEvents,
   Select,
   SelectEvents,
 } from "effect/ui/kit";
@@ -525,6 +527,12 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
         .resolve(SaveStudioDraftCommand, undefined)
         .expect(HtmlLocator.label("Your text"))
         .toBeAbsent()
+        // A second submit (a double press) finds the field emptied: no
+        // second clip.
+        .childEmit(Popover, "studio-text-popover", opened)
+        .childEmit(Form, "studio-text-form", submitted)
+        .expect(HtmlLocator.role("button", { name: "Remove “Hello harbour”" }))
+        .toHaveCount(1)
         .expect(HtmlLocator.role("heading", { name: "Add files" }))
         .toBeAbsent()
         .expect(HtmlLocator.role("list", { name: "Clips" }))
@@ -567,6 +575,43 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
       scene
         .expect(HtmlLocator.role("button", { name: `Add “PDF document · ${docAssetId}”` }))
         .toBeDisabled();
+    }),
+  );
+
+  it.effect("keeps the chosen kind when it is picked again, and adds one clip per prompt", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(StudioEditorPage, {
+        locale: "en",
+        origin,
+        userId: "ada",
+        workspaceId: wsId,
+      });
+
+      scene
+        .loaded("media", sampleMediaPage as never)
+        .resolve(LoadStudioDraftCommand, null)
+        .childEmit(Popover, "studio-generate-popover", opened)
+        .expect(HtmlLocator.role("dialog", { name: "Generate" }))
+        .toExist()
+        .expect(HtmlLocator.role("radiogroup", { name: "What to generate" }))
+        .toExist()
+        .childEmit(RadioGroup, "studio-ai-kind", RadioGroupEvents.Picked({ value: "aiVoice" }))
+        .expect(HtmlLocator.role("button", { name: "Generate a voice-over" }))
+        .toExist()
+        // Picking the chosen kind again keeps it.
+        .childEmit(RadioGroup, "studio-ai-kind", RadioGroupEvents.Picked({ value: "aiVoice" }))
+        .expect(HtmlLocator.role("button", { name: "Generate a voice-over" }))
+        .toExist()
+        .expect(HtmlLocator.role("button", { name: "Generate an image" }))
+        .toBeAbsent()
+        .type(HtmlLocator.label("Prompt"), "Welcome to the harbour")
+        .childEmit(Form, "studio-generate-form", submitted)
+        .resolve(SaveStudioDraftCommand, undefined)
+        // A second submit sends an empty prompt: no second clip.
+        .childEmit(Popover, "studio-generate-popover", opened)
+        .childEmit(Form, "studio-generate-form", submitted)
+        .expect(HtmlLocator.role("button", { name: "Remove “Welcome to the harbour”" }))
+        .toHaveCount(1);
     }),
   );
 

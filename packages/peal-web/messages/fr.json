@@ -4877,7 +4877,6 @@
     "loadFailed": "Le montage n’a pas pu se charger. Actualisez la page pour réessayer.",
     "engineFailed": "Le montage n’a pas pu démarrer. Actualisez la page pour réessayer, ou choisissez Recommencer pour une nouvelle vidéo : la dernière sera oubliée.",
     "addFiles": "Ajouter des fichiers",
-    "addFilesTitle": "Ajouter des fichiers de votre médiathèque",
     "addFilesDescription": "Les images et les vidéos vont sur une nouvelle piste en haut, les sons sur une nouvelle piste en bas.",
     "addFilesConfirm": "Ajouter ces fichiers",
     "addText": "Ajouter du texte",
@@ -4902,7 +4901,7 @@
     "captions": "Sous-titres",
     "generate": "Générer",
     "add": "Ajouter",
-    "aiKindLabel": "Quoi générer",
+    "aiKindLabel": "Que générer",
     "aiKind": "{kind, select, aiImage {Image} aiVoice {Voix off} other {Vidéo}}",
     "aiTag": "IA",
     "clips": "Éléments",
@@ -4910,7 +4909,7 @@
     "addFile": "Ajouter « {name} »",
     "addFromLibrary": "Ajouter depuis la médiathèque",
     "openMedia": "Aller dans Médias",
-    "noPicture": "Pas encore d’image",
+    "nothingChosen": "Rien de choisi pour l’instant",
     "prompt": "Consigne"
   },
   "Tags": {

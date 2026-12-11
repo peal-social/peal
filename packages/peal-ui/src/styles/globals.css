@@ -1187,3 +1187,31 @@ html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
 [data-slot="studio-stage"][data-format="1:1"] {
   --studio-stage-ratio: 1;
 }
+
+/* The library pane once "Add from library" focuses it (DESIGN.md, Studio
+   editor): the keyboard's focus outline shows as for any focus; after a
+   press of the pointer, which shows no focus outline, the same 1px
+   --brand-focus outline flashes and fades out over 1s, so the pane the button
+   went to is seen. Under reduced motion it stays while the pane has focus. */
+@keyframes studio-library-attention {
+  from {
+    outline-color: var(--brand-focus);
+  }
+
+  to {
+    outline-color: transparent;
+  }
+}
+
+[data-slot="studio-library"]:focus:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  animation: studio-library-attention 1s var(--ease-out-quad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="studio-library"]:focus:not(:focus-visible) {
+    animation: none;
+    outline-color: var(--brand-focus);
+  }
+}

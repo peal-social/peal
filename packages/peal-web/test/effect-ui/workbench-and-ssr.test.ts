@@ -304,6 +304,24 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           .expect(HtmlLocator.role("button", { name: en.t("Studio.exporting") }))
           .toBeDisabled();
 
+        // The Generate popover is a dialog named as its pill; its kinds are
+        // a radio group with arrow keys of its own, not the tool row's.
+        yield* generating
+          .expect(HtmlLocator.role("dialog", { name: en.t("Studio.generate") }))
+          .toExist();
+        const imageKind = HtmlLocator.role("radio", {
+          name: en.t("Studio.aiKind", { kind: "aiImage" }),
+        });
+        const voiceKind = HtmlLocator.role("radio", {
+          name: en.t("Studio.aiKind", { kind: "aiVoice" }),
+        });
+        yield* generating.expect(imageKind).toHaveAttribute("aria-checked", "true");
+        yield* generating.keydown(imageKind, "ArrowRight");
+        yield* generating.expect(voiceKind).toHaveAttribute("aria-checked", "true");
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.generateVoice") }))
+          .toExist();
+
         const failed = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.exportFailed);
         yield* failed
           .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))

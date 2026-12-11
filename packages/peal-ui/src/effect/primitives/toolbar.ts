@@ -32,7 +32,8 @@ export type ToolbarControl<Msg> =
        * A pill that opens a popover (DESIGN.md, Overlay placement): `4px`
        * below it, aligned to its start. Opened by a press, focus goes to the
        * first field of `content`; Escape closes it and gives focus back to
-       * the pill, which keeps its pressed fill while it is open.
+       * the pill, which keeps its pressed fill while it is open. The popup
+       * is a dialog named as the pill (`ariaLabel`, else `label`).
        */
       readonly kind: "popover";
       readonly key: string;
@@ -197,25 +198,29 @@ export const uiToolbar = <Msg>(
                         control.icon !== undefined && icon(h, control.icon, "size-3.5"),
                         h.span.children(control.label),
                       ),
-                    popover
-                      .portal(h.div)
-                      ?.children(
-                        popover
-                          .positioner(
-                            h.div
-                              .attr("data-slot", "popover-positioner")
-                              .class("z-50 m-0 overflow-visible border-0 bg-transparent p-0"),
-                          )
-                          .children(
-                            popover
-                              .popup(
-                                h.div
-                                  .attr("data-slot", "popover-popup")
-                                  .class(cx(popoverPopupClass, control.popupClassName)),
-                              )
-                              .children(control.content),
-                          ),
-                      ) ?? null,
+                    popover.portal(h.div)?.children(
+                      popover
+                        .positioner(
+                          h.div
+                            .attr("data-slot", "popover-positioner")
+                            .class("z-50 m-0 overflow-visible border-0 bg-transparent p-0"),
+                        )
+                        .children(
+                          popover
+                            .popup(
+                              h.div
+                                // The popup is a dialog: it takes the
+                                // pill's name, so it is announced as
+                                // what the pill opens.
+                                .attrs({
+                                  "aria-label": control.ariaLabel ?? control.label,
+                                  "data-slot": "popover-popup",
+                                })
+                                .class(cx(popoverPopupClass, control.popupClassName)),
+                            )
+                            .children(control.content),
+                        ),
+                    ) ?? null,
                   ),
               });
             }

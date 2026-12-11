@@ -93,6 +93,10 @@ describe("the Studio editor", { serial: true }, () => {
       Math.round((wide.library?.left ?? 0) + (wide.library?.width ?? 0))
     ).toBe(Math.round(wide.panel.left + wide.panel.width));
 
+    // Wider than 800px, "Add from library" moves focus to the pane.
+    await screen.getByRole("button", "Add from library").tap();
+    await expect(screen.getByRole("complementary", "Library")).toBeFocused();
+
     await browser.setViewport({ height: 900, width: 800 });
     const narrow = await layoutNow(browser);
 
@@ -110,6 +114,19 @@ describe("the Studio editor", { serial: true }, () => {
     await browser.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(pill).toBeFocused();
+
+    // The empty state's button opens the same sheet; the first clip added
+    // from it takes the button away, so focus moves to the list of clips.
+    const addFromLibrary = screen.getByRole("button", "Add from library");
+
+    await addFromLibrary.tap();
+    await expect(addFromLibrary).toHaveAttribute("aria-expanded", "true");
+    await sheet.getByRole("button", `Add “Image · ${imageId}”`).tap();
+    await expect(sheet).toBeHidden();
+    await expect(screen.getByRole("list", "Clips")).toBeFocused();
+
+    await screen.getByRole("button", `Remove “Image · ${imageId}”`).tap();
+    await expect(screen.getByRole("heading", "Add files")).toBeVisible();
 
     await browser.setViewport({ height: 900, width: 1440 });
   });

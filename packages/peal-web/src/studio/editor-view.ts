@@ -29,7 +29,7 @@ import {
   uiLinkButton,
   uiSkeleton,
   uiTag,
-  uiToggleGroup,
+  uiRadioGroup,
 } from "peal-ui/effect/primitives";
 import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
@@ -149,7 +149,18 @@ export interface StudioEditorViewOptions<Msg, RA = never, RL = never, RM = never
 /** The library pane, which "Add from library" focuses wider than `800px`. */
 export const StudioLibraryPane = Html.ref("StudioLibraryPane", "aside");
 
+/**
+ * The list of clips, which takes focus when the first clip lands from the
+ * library's sheet: the button that opened the sheet goes with the empty state.
+ */
+export const StudioClipsList = Html.ref("StudioClipsList", "ul");
+
 const aspects: readonly StudioAspect[] = ["16:9", "9:16", "1:1"];
+
+const aiKinds: readonly StudioAiKind[] = ["aiImage", "aiVoice", "aiFilm"];
+
+const aiKindOf = (value: string | undefined): StudioAiKind | undefined =>
+  aiKinds.find((kind) => kind === value);
 
 const aspectNameOf = (aspect: StudioAspect): "landscape" | "portrait" | "square" =>
   aspect === "9:16" ? "portrait" : aspect === "1:1" ? "square" : "landscape";
@@ -284,19 +295,16 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
       type: "text",
       value: options.aiPrompt,
     }),
-    uiToggleGroup(h, {
+    // A radio group, not a toggle group: one kind is always chosen (a
+    // pressed toggle could be pressed off), and the kit's toggle group would
+    // join the tool row's toolbar it is drawn under and lose its own keys.
+    uiRadioGroup(h, {
       ariaLabel: tr.t("Studio.aiKindLabel"),
-      fullWidth: true,
-      items: (["aiImage", "aiVoice", "aiFilm"] as const).map((kind) => ({
-        label: tr.t("Studio.aiKind", { kind }),
-        value: kind,
-      })),
+      items: aiKinds.map((kind) => ({ label: tr.t("Studio.aiKind", { kind }), value: kind })),
       key: "studio-ai-kind",
-      onChange: (values) =>
-        on.changedAiKind(
-          values[0] === "aiVoice" ? "aiVoice" : values[0] === "aiFilm" ? "aiFilm" : "aiImage",
-        ),
-      value: [options.aiKind],
+      onChange: (value) => on.changedAiKind(aiKindOf(value) ?? options.aiKind),
+      orientation: "horizontal",
+      value: options.aiKind,
     }),
     h.div.class("flex justify-end").children(
       uiButton(h, {
@@ -421,8 +429,10 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
         h.span
           .class("shrink-0 text-ui-xs text-ink-muted tabular-nums")
           .children(`#${String(index + 1)}`),
+        // On a narrow column the picture's select gives up width first, down
+        // to what the label's 64px leave it.
         h.span
-          .class("min-w-0 flex-1 truncate text-ui font-medium text-foreground")
+          .class("min-w-16 flex-1 truncate text-ui font-medium text-foreground")
           .children(clip.label),
         h.span
           .class("shrink-0 text-ui-xs text-ink-muted tabular-nums")
@@ -433,11 +443,11 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
           uiTag(h, { label: clip.captionSource }),
         ai &&
           pictures.length > 0 &&
-          h.div.class("w-44 shrink-0").children(
+          h.div.class("w-44 min-w-0 shrink").children(
             uiSelect(h, {
               ariaLabel: clip.label,
               items: [
-                { label: tr.t("Studio.noPicture"), value: "" },
+                { label: tr.t("Studio.nothingChosen"), value: "" },
                 ...pictures.map((file) => ({ label: file.label, value: file.id })),
               ],
               key: `studio-picture-${clip.id}`,
@@ -473,8 +483,12 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
                 .class("flex h-7 items-center px-4 text-ui font-medium text-ink-muted")
                 .children(tr.t("Studio.clips")),
               h.ul
-                .attrs({ "aria-labelledby": "studio-clips-heading", role: "list" })
-                .class("flex flex-col px-2")
+                .ref(StudioClipsList)
+                .attrs({ "aria-labelledby": "studio-clips-heading", role: "list", tabindex: "-1" })
+                .attr("data-slot", "studio-clips")
+                .class(
+                  "flex flex-col rounded-lg px-2 outline-none focus-visible:outline-1 focus-visible:outline-brand-focus",
+                )
                 .children(...options.clips.map(clipRow)),
             ),
           )
@@ -489,13 +503,14 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
                     tr.t("Studio.addFromLibrary"),
                   ),
                 ),
-              h.span
-                .class("contents studio-wide:hidden")
-                .children(
-                  uiButton(h, { onPress: on.openedLibrary, size: "sm", variant: "brand" })
-                    .attr("aria-haspopup", "dialog")
-                    .children(tr.t("Studio.addFromLibrary")),
-                ),
+              h.span.class("contents studio-wide:hidden").children(
+                uiButton(h, { onPress: on.openedLibrary, size: "sm", variant: "brand" })
+                  .attrs({
+                    "aria-expanded": options.libraryOpen ? "true" : "false",
+                    "aria-haspopup": "dialog",
+                  })
+                  .children(tr.t("Studio.addFromLibrary")),
+              ),
             ],
             description: tr.t("Studio.addFilesDescription"),
             illustration: emptyMediaIllustration(h),
@@ -504,7 +519,9 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
           }),
     );
 
-  const thumbnail = (file: StudioLibraryFile) => {
+  // The pane and the sheet draw the same files: the sheet's checkboxes take
+  // ids of their own.
+  const thumbnail = (file: StudioLibraryFile, place: "pane" | "sheet") => {
     const picked = options.selectedMediaIds.includes(file.id);
     const isDoc = file.kind === "document";
 
@@ -533,19 +550,26 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
               : options.media(`file-${file.id}`, file.id, file.kind, "tile"),
           ),
         !isDoc &&
-          h.div.class("absolute start-1.5 top-1.5 inline-flex").children(
-            uiCheckbox(h, {
-              ariaLabel: file.label,
-              checked: picked,
-              id: `studio-pick-${file.id}`,
-              onToggle: () => on.toggledMedia(file.id),
-            }),
-          ),
+          // An opaque --popover square with a hairline ring under the
+          // checkbox, so its border keeps 3:1 over any picture.
+          h.div
+            .class(
+              "absolute start-1.5 top-1.5 inline-flex rounded-keycap bg-popover ring-1 ring-hairline",
+            )
+            .children(
+              uiCheckbox(h, {
+                ariaLabel: file.label,
+                checked: picked,
+                id: place === "pane" ? `studio-pick-${file.id}` : `studio-sheet-pick-${file.id}`,
+                onToggle: () => on.toggledMedia(file.id),
+              }),
+            ),
       );
   };
 
   // The pane names itself with its heading; the sheet with its title.
-  const libraryContent = (withHeading: boolean) => {
+  const libraryContent = (place: "pane" | "sheet") => {
+    const withHeading = place === "pane";
     const header =
       (withHeading || selectedFiles.length > 0) &&
       h.div
@@ -594,7 +618,7 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
                 h.ul
                   .attrs({ "aria-label": libraryTitle, role: "list" })
                   .class("grid grid-cols-2 gap-2 px-2")
-                  .children(...options.library.files.map(thumbnail)),
+                  .children(...options.library.files.map((file) => thumbnail(file, place))),
                 options.library.more &&
                   h.div.class("px-2").children(
                     uiButton(h, {
@@ -618,7 +642,7 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
     .class(
       "hairline-l hidden w-(--detail-properties-width) shrink-0 flex-col overflow-y-auto px-2 pb-4 outline-none focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus studio-wide:flex",
     )
-    .children(...libraryContent(true));
+    .children(...libraryContent("pane"));
 
   return h.div
     .attr("data-slot", "studio-editor")
@@ -629,7 +653,7 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
       h.div.class("flex min-h-0 flex-1").children(canvas, pane),
       uiSheet(h, {
         closeLabel: tr.t("Media.library.previewClose"),
-        content: h.div.class("-mx-2 flex flex-col").children(...libraryContent(false)),
+        content: h.div.class("-mx-2 flex flex-col").children(...libraryContent("sheet")),
         key: "studio-library-sheet",
         onClose: on.closedLibrary,
         open: options.libraryOpen,
