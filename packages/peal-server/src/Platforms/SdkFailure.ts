@@ -43,8 +43,8 @@ const statusOfClass: Readonly<Record<string, number>> = {
 
 // `optional`: the SDKs set a field they have no value for to `undefined`.
 const Fields = Schema.Struct({
-  status: Schema.optional(Schema.Number),
-  code: Schema.optional(Schema.Union([Schema.Number, Schema.String])),
+  status: Schema.optional(Schema.Finite),
+  code: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   body: Schema.optional(Schema.Unknown),
 });
 

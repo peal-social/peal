@@ -4,6 +4,7 @@ import {
   CreateCustomer,
   GetPrices,
 } from "@distilled.cloud/stripe/stripe";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
@@ -24,7 +25,7 @@ import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
 
 /** The first of the month after `nowMs`, 00:00 UTC, in seconds: every subscription bills calendar months. */
 export const firstOfNextMonth = (nowMs: number): number => {
-  const now = new Date(nowMs);
+  const now = DateTime.toDateUtc(DateTime.makeUnsafe(nowMs));
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) / 1000;
 };
 

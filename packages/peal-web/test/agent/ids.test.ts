@@ -19,15 +19,15 @@ describe("Effect Clock / DateTime / deterministic IDs", () => {
 
       yield* TestClock.setTime(baseMillis);
 
-      const msg1 = yield* newMessageId();
-      const conv1 = yield* newConversationId();
+      const msg1 = yield* newMessageId;
+      const conv1 = yield* newConversationId;
 
       assert.strictEqual(msg1, uuidV7Of(baseMillis, fixedRandom));
       assert.strictEqual(conv1, msg1);
 
       yield* TestClock.adjust("5 seconds");
 
-      const skill2 = yield* newSkillId();
+      const skill2 = yield* newSkillId;
 
       assert.strictEqual(skill2, uuidV7Of(baseMillis + 5000, fixedRandom));
       assert.isTrue(skill2 > msg1);

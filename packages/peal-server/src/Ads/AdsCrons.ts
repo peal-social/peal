@@ -21,13 +21,12 @@ export class AdsPurge extends Cluster.Cron<AdsPurge>()("AdsPurge") {}
  * the job, which runs at the time it was scheduled for.
  */
 const jobOf = <A, E, R>(run: (now: Date) => Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const context = yield* Effect.context<R>();
-    return Effect.gen(function* () {
+  Effect.map(Effect.context<R>(), (context) =>
+    Effect.gen(function* () {
       const scheduled = yield* ClusterCron.CurrentScheduledTime;
       yield* run(DateTime.toDateUtc(scheduled)).pipe(Effect.provide(context), Effect.asVoid);
-    });
-  });
+    }),
+  );
 
 export const sweepJob = jobOf(sweep);
 export const purgeJob = jobOf(purge);

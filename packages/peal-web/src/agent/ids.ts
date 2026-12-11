@@ -54,13 +54,13 @@ const nextUuidV7: Effect.Effect<string> = Effect.gen(function* generateUuidV7() 
 });
 
 /** A new message's id, using Effect's `Clock` so tests can drive it with `TestClock`. */
-export const newMessageId = (): Effect.Effect<string> => nextUuidV7;
+export const newMessageId: Effect.Effect<string> = nextUuidV7;
 
 /** A new conversation's id, using Effect's `Clock` so tests can drive it with `TestClock`. */
-export const newConversationId = (): Effect.Effect<string> => nextUuidV7;
+export const newConversationId: Effect.Effect<string> = nextUuidV7;
 
 /** A new skill's id: its author's, chosen once, using Effect's `Clock`. */
-export const newSkillId = (): Effect.Effect<string> => nextUuidV7;
+export const newSkillId: Effect.Effect<string> = nextUuidV7;
 
 /** The desk of a person in a workspace, as the model keys their lists. */
 export const deskOf = (workspaceId: string, userId: string): string => `${workspaceId}/${userId}`;

@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { deskId } from "../Desk.id.ts";
 import { Sessions } from "../Sessions.external.ts";
 import { Catalogue } from "../Skill/Catalogue.aggregate.ts";
@@ -39,7 +40,7 @@ export const DeliveryLive = Delivery.toLayer(
         yield* catalogues.get(Catalogue.ref(workspaceId)),
       );
       const picked = new Set(event.skills.map((skill) => skill.skillId));
-      const message = JSON.stringify({
+      const message = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Json))({
         text: event.text,
         skills: usable
           .filter((skill) => picked.has(skill.skillId))
@@ -48,7 +49,7 @@ export const DeliveryLive = Delivery.toLayer(
           .filter((skill) => !picked.has(skill.skillId))
           .map(({ skillId, name }) => ({ skillId, name })),
         files: event.files,
-      });
+      }).pipe(Effect.orDie);
       yield* sessions.tell({
         conversationId: source.id,
         as: { workspaceId, userId },

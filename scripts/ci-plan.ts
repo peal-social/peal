@@ -70,12 +70,8 @@ export interface SelectionPlan {
   readonly e2e: boolean;
   readonly full: boolean;
   readonly installers: boolean;
-  readonly lint_domain: boolean;
-  readonly lint_server: boolean;
-  readonly lint_stacks: boolean;
-  readonly lint_ui: boolean;
+  readonly lint_effect: boolean;
   readonly lint_ultracite: boolean;
-  readonly lint_web: boolean;
   readonly n8n: boolean;
   readonly test_docs: boolean;
   readonly test_prove: boolean;
@@ -160,7 +156,7 @@ const appBuildProjects = new Set([
   "peal-web",
 ]);
 
-const domainLintProjects = new Set([
+const otherAlchemyProjects = new Set([
   "peal-ai",
   "peal-cli",
   "peal-contract",
@@ -180,7 +176,7 @@ const isAlchemyProject = (name: string): boolean =>
   name === "peal-web" ||
   name.startsWith("peal-domain-") ||
   name.startsWith("peal-stacks-") ||
-  domainLintProjects.has(name);
+  otherAlchemyProjects.has(name);
 
 interface CrossPackageRule {
   readonly matches: (file: string) => boolean;
@@ -286,12 +282,8 @@ export const fullSelection: SelectionPlan = {
   e2e: true,
   full: true,
   installers: true,
-  lint_domain: true,
-  lint_server: true,
-  lint_stacks: true,
-  lint_ui: true,
+  lint_effect: true,
   lint_ultracite: true,
-  lint_web: true,
   n8n: true,
   test_docs: true,
   test_prove: true,
@@ -334,14 +326,8 @@ export const selectionFor = (change: Change): SelectionPlan => {
     e2e: longJobs.e2e,
     full: false,
     installers: affected.includes("peal-cli"),
-    lint_domain: has(
-      (name) => name.startsWith("peal-domain-") || domainLintProjects.has(name)
-    ),
-    lint_server: affected.includes("peal-server"),
-    lint_stacks: has((name) => name.startsWith("peal-stacks-")),
-    lint_ui: affected.includes("peal-ui"),
+    lint_effect: has(isAlchemyProject),
     lint_ultracite: has((name) => !isAlchemyProject(name)),
-    lint_web: affected.includes("peal-web"),
     n8n: longJobs.n8n,
     test_docs: affected.includes("peal-docs"),
     test_prove: has((name) => proveProjects.has(name)),
@@ -863,11 +849,7 @@ const main = async (): Promise<void> => {
     `build_docs=${selection.build_docs}`,
     `build_apps=${selection.build_apps}`,
     `lint_ultracite=${selection.lint_ultracite}`,
-    `lint_server=${selection.lint_server}`,
-    `lint_ui=${selection.lint_ui}`,
-    `lint_web=${selection.lint_web}`,
-    `lint_domain=${selection.lint_domain}`,
-    `lint_stacks=${selection.lint_stacks}`,
+    `lint_effect=${selection.lint_effect}`,
     `installers=${selection.installers}`,
   ];
 

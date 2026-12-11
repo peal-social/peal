@@ -24,7 +24,10 @@ import { type ImportedPost, readImport } from "./Rows.ts";
 export const maxBatchPosts = 50;
 
 /** More posts than one batch sends. */
-export class BatchTooLarge extends Schema.TaggedError<BatchTooLarge>()("BatchTooLarge", {
+export class BatchTooLarge extends Schema.TaggedError<
+  BatchTooLarge,
+  { readonly brand: unique symbol }
+>()("BatchTooLarge", {
   maximum: Schema.Int,
 }) {}
 

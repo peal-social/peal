@@ -58,7 +58,7 @@ const pageSize = 30;
 const clockSlackMillis = 60_000;
 
 const PinEnvelope = Schema.Struct({
-  code: Schema.Number,
+  code: Schema.Finite,
 });
 const decodePinEnvelope = bodyAs(PinEnvelope);
 
@@ -70,15 +70,15 @@ const TikTokConversationItem = Schema.Struct({
   participant_id: Schema.optionalKey(Schema.String),
   participant_username: Schema.optionalKey(Schema.String),
   participant_display_name: Schema.optionalKey(Schema.String),
-  updated_time: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+  updated_time: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
 });
 
 const TikTokConversationListEnvelope = Schema.Struct({
-  code: Schema.Number,
+  code: Schema.Finite,
   data: Schema.optionalKey(
     Schema.Struct({
       conversations: TikTokConversationItem.pipe(Schema.Array, Schema.optionalKey),
-      cursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+      cursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
       has_more: Schema.optionalKey(Schema.Boolean),
     }),
   ),
@@ -98,15 +98,15 @@ const TikTokDmItem = Schema.Struct({
       url: Schema.optionalKey(Schema.String),
     }),
   ),
-  create_time: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+  create_time: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
 });
 
 const TikTokDmListEnvelope = Schema.Struct({
-  code: Schema.Number,
+  code: Schema.Finite,
   data: Schema.optionalKey(
     Schema.Struct({
       messages: TikTokDmItem.pipe(Schema.Array, Schema.optionalKey),
-      cursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+      cursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
       has_more: Schema.optionalKey(Schema.Boolean),
     }),
   ),
@@ -114,7 +114,7 @@ const TikTokDmListEnvelope = Schema.Struct({
 const decodeTikTokDmList = bodyAs(TikTokDmListEnvelope);
 
 const TikTokDmSendEnvelope = Schema.Struct({
-  code: Schema.Number,
+  code: Schema.Finite,
   data: Schema.optionalKey(
     Schema.Struct({
       message_id: Schema.optionalKey(Schema.String),
@@ -124,7 +124,7 @@ const TikTokDmSendEnvelope = Schema.Struct({
 const decodeTikTokDmSend = bodyAs(TikTokDmSendEnvelope);
 
 const TikTokDmMediaUploadEnvelope = Schema.Struct({
-  code: Schema.Number,
+  code: Schema.Finite,
   data: Schema.optionalKey(
     Schema.Struct({
       media_id: Schema.optionalKey(Schema.String),

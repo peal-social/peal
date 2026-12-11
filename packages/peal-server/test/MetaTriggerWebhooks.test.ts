@@ -74,7 +74,7 @@ describe("Meta webhook trigger routing (comments, live_comments, story_reply, st
               workspaceId,
               platform: "instagram",
               login: null,
-              claim: claimOf(workspaceId, "instagram", igPlatformId),
+              claim: yield* claimOf(workspaceId, "instagram", igPlatformId),
               platformAccountId: igPlatformId,
               handle: "@ig_triggers",
               displayName: "IG Triggers",

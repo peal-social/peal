@@ -433,7 +433,10 @@ export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/Sign
               },
             );
 
-            await Promise.all(pending);
+            // Each write has already started: wait for all of them.
+            for (const task of pending) {
+              await task;
+            }
 
             if (globalThis.window !== undefined) {
               globalThis.window.location.assign(redirectTo);

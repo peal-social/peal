@@ -22,10 +22,9 @@ export const progressWhenDone = <E, R>(
   within: Duration.Input,
 ): Effect.Effect<Option.Option<Accepted>, E, R> =>
   read.pipe(
-    Effect.flatMap((progress) =>
-      progress?._tag === "Accepted" && progress.done
-        ? Effect.succeed(progress)
-        : Effect.fail(notYet),
+    Effect.filterOrFail(
+      (progress): progress is Accepted => progress?._tag === "Accepted" && progress.done,
+      () => notYet,
     ),
     Effect.retry({
       schedule: Schedule.spaced(every),

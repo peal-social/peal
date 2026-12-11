@@ -133,26 +133,29 @@ export const VisitLive = Visit.toLayer(
             onSome: (view) => view.threads,
           })
         : [];
-      const read = yield* Effect.forEach(ids, (threadId) =>
-        Effect.map(threads.get(Thread.ref(threadId)), (thread) =>
-          thread._tag === "Open"
-            ? [
-                {
-                  threadId,
-                  anchor: thread.anchor,
-                  comments: thread.comments.map((comment) => ({
-                    author:
-                      comment.author._tag === "Member"
-                        ? { _tag: "Member" as const }
-                        : { _tag: "Visitor" as const, name: comment.author.name },
-                    text: comment.text,
-                    at: comment.at,
-                  })),
-                  resolved: thread.resolution !== null,
-                },
-              ]
-            : [],
-        ),
+      const read = yield* Effect.forEach(
+        ids,
+        (threadId) =>
+          Effect.map(threads.get(Thread.ref(threadId)), (thread) =>
+            thread._tag === "Open"
+              ? [
+                  {
+                    threadId,
+                    anchor: thread.anchor,
+                    comments: thread.comments.map((comment) => ({
+                      author:
+                        comment.author._tag === "Member"
+                          ? { _tag: "Member" as const }
+                          : { _tag: "Visitor" as const, name: comment.author.name },
+                      text: comment.text,
+                      at: comment.at,
+                    })),
+                    resolved: thread.resolution !== null,
+                  },
+                ]
+              : [],
+          ),
+        { concurrency: 1 },
       );
       const live = post.targets.filter((target) => !isDropped(target));
       const facts = yield* directory.lookUp({

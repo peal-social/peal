@@ -1,6 +1,7 @@
 import { BetterAuthStorageError, SecondaryStorage } from "@alchemy.run/better-auth";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
@@ -113,7 +114,7 @@ export const MemoryAuthStorage = Layer.effect(
   SecondaryStorage,
   Effect.gen(function* () {
     const entries = yield* Ref.make(new Map<string, Entry>());
-    const now = () => Date.now();
+    const now = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
     const alive = (entry: Entry | undefined) =>
       entry !== undefined && (entry.expiresAt === null || entry.expiresAt > now())
         ? entry

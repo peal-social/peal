@@ -18,10 +18,12 @@ describe("the gate in one process", () => {
           Effect.andThen(Effect.yieldNow),
           Effect.andThen(Ref.update(log, (lines) => [...lines, `${name} out`])),
         );
-      const fibers = yield* Effect.forEach(["first", "second", "third"], (name) =>
-        Effect.forkChild(gate.serial(a1, call(name))),
+      const fibers = yield* Effect.forEach(
+        ["first", "second", "third"],
+        (name) => Effect.forkChild(gate.serial(a1, call(name))),
+        { concurrency: 1 },
       );
-      yield* Effect.forEach(fibers, Fiber.join);
+      yield* Effect.forEach(fibers, Fiber.join, { concurrency: 1 });
       assert.deepStrictEqual(yield* Ref.get(log), [
         "first in",
         "first out",

@@ -101,8 +101,8 @@ export const codes = {
   threadsOnlyInForums: 220_003,
 } as const;
 
-const ErrorBody = Schema.Struct({ code: Schema.Number });
-const RateLimitBody = Schema.Struct({ retry_after: Schema.Number });
+const ErrorBody = Schema.Struct({ code: Schema.Finite });
+const RateLimitBody = Schema.Struct({ retry_after: Schema.Finite });
 
 /** Discord's own error number in a refusal, if the answer is Discord's. */
 export const codeOf = (

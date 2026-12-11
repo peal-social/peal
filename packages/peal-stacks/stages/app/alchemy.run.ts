@@ -78,7 +78,7 @@ export default App.make(
     // Every process's budget is a share of the memory its engine's host has
     // (`peal-server/Docker/Memory`), read here once, before the plan.
     if (kind === "local") {
-      const memory = yield* engineMemory(Effect.succeed(undefined));
+      const memory = yield* engineMemory(Effect.undefined);
       return yield* app(undefined).pipe(Effect.provideService(ServerMemory, memory));
     }
     const server = yield* Servers.stage[kind];
@@ -93,15 +93,18 @@ export default App.make(
     // Typed media bucket credentials and Stripe catalogue outputs from Environment
     // stack outputs, falling back behind any operator override in ConfigProvider.
     const [r2Endpoint, mediaBucket, mediaAccessKeyId, mediaSecretAccessKey, billing] =
-      yield* Effect.all([
-        Output.evaluate(environment.r2Endpoint, {}).pipe(Effect.orDie),
-        Output.evaluate(environment.media.bucket, {}).pipe(Effect.orDie),
-        Output.evaluate(environment.media.key.accessKeyId, {}).pipe(Effect.orDie),
-        Output.evaluate(environment.media.key.secretAccessKey, {}).pipe(Effect.orDie),
-        environment.billing === undefined
-          ? Effect.succeed(undefined)
-          : Output.evaluate(environment.billing, {}).pipe(Effect.orDie),
-      ]);
+      yield* Effect.all(
+        [
+          Output.evaluate(environment.r2Endpoint, {}).pipe(Effect.orDie),
+          Output.evaluate(environment.media.bucket, {}).pipe(Effect.orDie),
+          Output.evaluate(environment.media.key.accessKeyId, {}).pipe(Effect.orDie),
+          Output.evaluate(environment.media.key.secretAccessKey, {}).pipe(Effect.orDie),
+          environment.billing === undefined
+            ? Effect.undefined
+            : Output.evaluate(environment.billing, {}).pipe(Effect.orDie),
+        ],
+        { concurrency: 1 },
+      );
     const mediaDefaults = ConfigProvider.fromEnv({
       env: {
         PEAL_S3_ENDPOINT: r2Endpoint,

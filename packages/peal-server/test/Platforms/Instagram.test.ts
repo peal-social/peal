@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { instagramAdapter } from "../../src/Platforms/Instagram/InstagramAdapter.ts";
 import { fakeHttp } from "./fakeServers.ts";
@@ -44,7 +43,7 @@ const setUp = (
       comments: true,
       messages: true,
       polling: quick,
-    }).pipe(Effect.provide(Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes)));
+    }).pipe(Effect.provide([http.layer, MetaFiles, MemoryCallNotes]));
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Instagram signs in on a page");
     const started = yield* signIn.start({

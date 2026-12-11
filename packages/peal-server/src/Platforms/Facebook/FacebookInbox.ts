@@ -41,7 +41,7 @@ import {
 } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import {
-  appSecretProof,
+  addProof,
   type As,
   decoded,
   exchange,
@@ -103,7 +103,7 @@ const Ratings = Schema.Struct({
       created_time: Schema.String,
       has_rating: Schema.optional(Schema.Boolean),
       has_review: Schema.optional(Schema.Boolean),
-      rating: Schema.optional(Schema.Number),
+      rating: Schema.optional(Schema.Finite),
       recommendation_type: Schema.optional(Schema.String),
       review_text: Schema.optional(Schema.String),
       reviewer: Schema.optional(
@@ -643,8 +643,7 @@ export const facebookInbox = (settings: {
       if (pageId === "") return Effect.fail(InboxRefused.make({ reason: "refused" }));
       return on(secret, createPageCustomLabels({ page_id: pageId, page_label_name: name })).pipe(
         Effect.flatMap(decoded(Made)),
-        Effect.map(({ id }): ReadLabel => ({ id, name })),
-        Effect.mapError(refusedAs),
+        Effect.mapBoth({ onFailure: refusedAs, onSuccess: ({ id }): ReadLabel => ({ id, name }) }),
       );
     };
 
@@ -700,30 +699,29 @@ export const facebookInbox = (settings: {
     ): Effect.Effect<void, InboxRefused> => {
       const reached = as(secret);
       const url = versioned(reached.origin, graphVersion, `/${encodeURIComponent(labelId)}/label`);
-      if (reached.proofOf !== null) {
-        url.searchParams.set(
-          "appsecret_proof",
-          appSecretProof(reached.token, reached.proofOf.appSecret),
-        );
-      }
-      if (method === "DELETE") {
-        url.searchParams.set("user", psid);
-      }
-      return exchange(
-        {
-          url,
-          method,
-          headers: {
-            authorization: `Bearer ${reached.token}`,
-            accept: "application/json",
-            ...(method === "POST" ? { "content-type": "application/json" } : {}),
-          },
-          ...(method === "POST"
-            ? { body: new TextEncoder().encode(JSON.stringify({ user: psid })) }
-            : {}),
-        },
-        LabelSuccess,
-      ).pipe(
+      const body =
+        method === "POST" ? { body: new TextEncoder().encode(JSON.stringify({ user: psid })) } : {};
+      return addProof(url, reached.token, reached.proofOf).pipe(
+        Effect.andThen(
+          Effect.suspend(() => {
+            if (method === "DELETE") {
+              url.searchParams.set("user", psid);
+            }
+            return exchange(
+              {
+                url,
+                method,
+                headers: {
+                  authorization: `Bearer ${reached.token}`,
+                  accept: "application/json",
+                  ...(method === "POST" ? { "content-type": "application/json" } : {}),
+                },
+                ...body,
+              },
+              LabelSuccess,
+            );
+          }),
+        ),
         Effect.asVoid,
         Effect.catch((failed) =>
           method === "DELETE" && failed._tag === "Answered" && refusalOf(failed)._tag === "gone"

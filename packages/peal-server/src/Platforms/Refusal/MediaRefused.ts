@@ -6,6 +6,9 @@ import * as Schema from "effect/Schema";
  * `code` is a name (`tooLarge`, `unsupportedType`, `processingFailed`, the
  * platform's error name), never a message.
  */
-export class MediaRefused extends Schema.TaggedError<MediaRefused>()("MediaRefused", {
+export class MediaRefused extends Schema.TaggedError<
+  MediaRefused,
+  { readonly brand: unique symbol }
+>()("MediaRefused", {
   code: Schema.String,
 }) {}

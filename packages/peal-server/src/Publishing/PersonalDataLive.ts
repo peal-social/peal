@@ -37,9 +37,9 @@ export const PublishingPersonalDataLive = Layer.effect(
     };
     return PersonalData.of({
       of: (subject) =>
-        Effect.forEach(subject.workspaces, ({ workspaceId }) => postsIn(workspaceId)).pipe(
-          Effect.map((found) => sectionOf(subject, found.flat())),
-        ),
+        Effect.forEach(subject.workspaces, ({ workspaceId }) => postsIn(workspaceId), {
+          concurrency: 1,
+        }).pipe(Effect.map((found) => sectionOf(subject, found.flat()))),
     });
   }),
 );

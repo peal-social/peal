@@ -8,7 +8,10 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ConnectionTokens } from "./ConnectionTokens.ts";
 
 /** A boost of the workspace is requested, running, paused or unconfirmed: it may still spend. */
-export class BoostsMayRun extends Schema.TaggedError<BoostsMayRun>()("BoostsMayRun", {}) {}
+export class BoostsMayRun extends Schema.TaggedError<
+  BoostsMayRun,
+  { readonly brand: unique symbol }
+>()("BoostsMayRun", {}) {}
 
 const mayRun = new Set(["Requested", "Active", "Paused", "Unconfirmed"]);
 

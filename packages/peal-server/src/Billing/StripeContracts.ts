@@ -215,11 +215,14 @@ export const stripeContracts = (settings: StripeSettings) => {
           ? []
           : [idOf(payment.payment_intent)],
       );
-      const refunds = yield* Effect.forEach(intents, (intent) =>
-        GetRefunds({ payment_intent: intent, limit: 100 }).pipe(
-          Effect.catch(unavailable(operation)),
-          Effect.map((answer) => itemsOf(answer, decodeRefund)),
-        ),
+      const refunds = yield* Effect.forEach(
+        intents,
+        (intent) =>
+          GetRefunds({ payment_intent: intent, limit: 100 }).pipe(
+            Effect.catch(unavailable(operation)),
+            Effect.map((answer) => itemsOf(answer, decodeRefund)),
+          ),
+        { concurrency: 1 },
       );
       const fromNotes = new Set(
         notes.flatMap(({ refunds: made }) => (made ?? []).map(({ refund }) => idOf(refund))),
@@ -273,6 +276,7 @@ export const stripeContracts = (settings: StripeSettings) => {
             );
             return { ...invoice, left };
           }),
+        { concurrency: 1 },
       );
       const paid: ReadonlyArray<PaidInvoice> = read
         .filter(({ left }) => left > 0)
