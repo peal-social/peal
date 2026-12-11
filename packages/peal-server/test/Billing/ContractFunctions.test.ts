@@ -55,7 +55,7 @@ const run = <A, E, R>(
   const hosted = world(calls, acknowledged);
   return effect.pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(hosted, asMember(manager).pipe(Layer.provide(hosted)))),
+    Effect.provide([hosted, asMember(manager).pipe(Layer.provide(hosted))]),
   );
 };
 
@@ -196,35 +196,41 @@ describe("the contract functions, hosted", () => {
         const internal = yield* InternalApi.Client;
         const recipient = RecipientKey.make("recipient-synthetic-flood");
         // The address manages no contract here: each request waits for staff, and says so once.
-        const sent = yield* Effect.forEach(["a", "b", "c", "d", "e", "f"], (suffix) =>
-          Effect.gen(function* () {
-            const requestId = ContractRequestId.make(`req-synthetic-flood-${suffix}`);
-            yield* internal.ReceiveRequest(
-              {
-                requestId,
-                kind: "cancellation",
-                sender: {
-                  identity: SealedIdentity.plain(senderSubject(requestId), {
-                    name: "Sam Synthetic",
-                    email: "sam@example.com",
-                    contract: null,
-                  }),
-                  locale: "en",
-                  recipient,
+        const sent = yield* Effect.forEach(
+          ["a", "b", "c", "d", "e", "f"],
+          (suffix) =>
+            Effect.gen(function* () {
+              const requestId = ContractRequestId.make(`req-synthetic-flood-${suffix}`);
+              yield* internal.ReceiveRequest(
+                {
+                  requestId,
+                  kind: "cancellation",
+                  sender: {
+                    identity: SealedIdentity.plain(senderSubject(requestId), {
+                      name: "Sam Synthetic",
+                      email: "sam@example.com",
+                      contract: null,
+                    }),
+                    locale: "en",
+                    recipient,
+                  },
+                  desiredAt: null,
                 },
-                desiredAt: null,
-              },
-              { commandId: `form:${requestId}` },
-            );
-            return requestId;
-          }),
+                { commandId: `form:${requestId}` },
+              );
+              return requestId;
+            }),
+          { concurrency: 1 },
         );
-        yield* Effect.forEach(sent, (requestId) =>
-          eventually(
-            internal.RequestDetails({ requestId }),
-            (details) =>
-              details?.phase === "awaitingConfirmation" || details?.phase === "leftToStaff",
-          ),
+        yield* Effect.forEach(
+          sent,
+          (requestId) =>
+            eventually(
+              internal.RequestDetails({ requestId }),
+              (details) =>
+                details?.phase === "awaitingConfirmation" || details?.phase === "leftToStaff",
+            ),
+          { concurrency: 1 },
         );
         yield* eventually(
           Effect.sync(() => acknowledged.length),

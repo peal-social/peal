@@ -1,6 +1,9 @@
 // Formats and lints a set of files (typically git-staged files invoked by
 // `hk.pkl` pre-commit, or changed files invoked by `scripts/local-pre-push.ts`),
 // routing each file to either the Ultracite or Effect lint/format regime.
+// Both lints run their type-aware rules on tsrs (`effect-tsgo --tsrs-lint`),
+// once for every file: hk runs this step unbatched, since each Oxlint
+// process loads the TypeScript program of the files it lints.
 //
 // Usage:
 //   bun scripts/hk-staged.ts [--fix] <file...>
@@ -8,6 +11,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { alchemyPackages, generated, parked } from "../oxfmt.config.ts";
+import { effectLintCommand } from "./lint-effect.ts";
 
 const repoRoot = path.join(import.meta.dirname, "..");
 
@@ -152,7 +156,7 @@ const main = (): void => {
   const buckets = partitionStagedFiles(files);
   const fmtFlag = fix ? [] : ["--check"];
   const lintFlag = fix ? ["--fix"] : [];
-  const oxlintBin = path.join(repoRoot, "node_modules", ".bin", "oxlint");
+  const effectTsgo = path.join(repoRoot, "node_modules", ".bin", "effect-tsgo");
   const failures: string[] = [];
 
   const steps: readonly {
@@ -193,7 +197,9 @@ const main = (): void => {
       ? [
           {
             cmd: [
-              oxlintBin,
+              effectTsgo,
+              "--tsrs-lint",
+              "oxlint",
               "--deny-warnings",
               ...lintFlag,
               ...buckets.ultraciteLint,
@@ -205,15 +211,7 @@ const main = (): void => {
     ...(buckets.effectLint.length > 0
       ? [
           {
-            cmd: [
-              oxlintBin,
-              "--deny-warnings",
-              "--config",
-              "oxlint.effect.config.ts",
-              "--type-aware",
-              ...lintFlag,
-              ...buckets.effectLint,
-            ],
+            cmd: effectLintCommand(buckets.effectLint, { fix }),
             label: "lint (effect)",
           },
         ]

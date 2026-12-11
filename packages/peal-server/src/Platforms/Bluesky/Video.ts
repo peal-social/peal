@@ -27,7 +27,7 @@ export const BlobRef = Schema.Struct({
   $type: Schema.Literal("blob"),
   ref: Schema.Struct({ $link: Schema.String }),
   mimeType: Schema.String,
-  size: Schema.Number,
+  size: Schema.Finite,
 });
 export type BlobRef = typeof BlobRef.Type;
 

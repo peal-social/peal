@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -49,6 +48,7 @@ import { LeadMetadata, type LeadMetadataRow } from "../Ads/LeadMetadata.ts";
 import { ManagedAds } from "../Ads/ManagedAds.ts";
 import type { ManagedLead, ManagedLeadForm } from "../Ads/ManagementTypes.ts";
 import { Reaching } from "../Ads/NetworkLive.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { publishEvent } from "../Webhooks/Publish.ts";
 import {
   canPauseOrDeleteAds,
@@ -261,7 +261,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
         }
         const dryId =
           options.payload.commitmentId === undefined
-            ? BoostId.make(randomUUID())
+            ? BoostId.make(yield* randomUuid)
             : yield* decodeWith(BoostId, ["body", "commitmentId"])(options.payload.commitmentId);
         const ceilingState = yield* answers.Spending.get(networkAccountId, {
           headers: atSurface("api", options.requestHeaders),
@@ -311,7 +311,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
         };
       }
 
-      const keys = idempotency(
+      const keys = yield* idempotency(
         workspaceId,
         options.action,
         options.headers["idempotency-key"],
@@ -320,7 +320,7 @@ export const AdsLeadsGroupLive = HttpApiBuilder.group(PublicApi, "adsLeads", (ha
       const callerId = options.payload.commitmentId !== undefined;
       const commitmentId = callerId
         ? yield* decodeWith(BoostId, ["body", "commitmentId"])(options.payload.commitmentId)
-        : BoostId.make(keys.idOf(options.objective));
+        : BoostId.make(yield* keys.idOf(options.objective));
 
       const { adapter, reach } = yield* reachFor(adAccountId);
       const createCampaignOp = yield* requireManagementOp(adapter, "createCampaign");

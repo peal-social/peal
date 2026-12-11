@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Option from "effect/Option";
@@ -30,10 +29,11 @@ import {
 import { countedText, TargetOptionsSchema } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
-import { loadSharp } from "../Media/FileProbe.ts";
+import { ImageLibraryFailed, loadSharp } from "../Media/FileProbe.ts";
 import { fetchForImport } from "../Media/Import.ts";
 import { agrees } from "../Media/Signature.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { PostAnswers } from "./Answering.ts";
 import { answer, atSurface, callerOf, decodeWith, workspaceOf } from "./Domain.ts";
 import { contentOf, destinationsOf, listedStatus, whenOf } from "./PostsGroupLive.ts";
@@ -108,11 +108,10 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
         "post",
         Effect.fn(function* ({ headers, payload, request }) {
           const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const postId = PostId.make(payload.postId ?? randomUUID());
+          const postId = PostId.make(payload.postId ?? (yield* randomUuid));
           const content = yield* contentOf(payload.content);
-          const targets = yield* destinationsOf(
-            payload.targets,
-            (kind) => `${kind}-${randomUUID()}`,
+          const targets = yield* destinationsOf(payload.targets, (kind) =>
+            Effect.map(randomUuid, (uuid) => `${kind}-${uuid}`),
           );
           const defaultQueueId =
             payload.schedule?.type === "nextSlot" && payload.schedule.queueId === undefined
@@ -192,51 +191,54 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
           const mentions = countMentions(payload.text);
           const links = countLinks(payload.text);
 
-          const measured = yield* Effect.forEach(platforms, (platform) =>
-            Effect.gen(function* () {
-              const rawOptions = payload.options?.[platform];
-              const targetOptions =
-                rawOptions === undefined
-                  ? undefined
-                  : yield* decodeWith(TargetOptionsSchema, ["body", "options", platform])(
-                      rawOptions,
-                    );
-              const rules = rulesFor(platform, targetOptions);
-              const sendsText = rules.sendsText !== false;
-              const effectiveText = sendsText ? payload.text : "";
-              const counted = countedText(effectiveText, targetOptions);
-              const limits = textLimitsOf(rules, showsMedia).map(({ unit, maximum }) => {
-                const length = measureText(counted, unit);
+          const measured = yield* Effect.forEach(
+            platforms,
+            (platform) =>
+              Effect.gen(function* () {
+                const rawOptions = payload.options?.[platform];
+                const targetOptions =
+                  rawOptions === undefined
+                    ? undefined
+                    : yield* decodeWith(TargetOptionsSchema, ["body", "options", platform])(
+                        rawOptions,
+                      );
+                const rules = rulesFor(platform, targetOptions);
+                const sendsText = rules.sendsText !== false;
+                const effectiveText = sendsText ? payload.text : "";
+                const counted = countedText(effectiveText, targetOptions);
+                const limits = textLimitsOf(rules, showsMedia).map(({ unit, maximum }) => {
+                  const length = measureText(counted, unit);
+                  return {
+                    unit,
+                    length,
+                    maximum,
+                    remaining: maximum - length,
+                    exceeds: length > maximum,
+                  };
+                });
+                const forbiddenCharacters = (rules.forbiddenCharacters ?? []).filter((character) =>
+                  effectiveText.includes(character),
+                );
+                const withinCounts =
+                  (rules.maxHashtags === undefined || hashtags <= rules.maxHashtags) &&
+                  (rules.maxMentions === undefined || mentions <= rules.maxMentions) &&
+                  (rules.maxLinks === undefined || links <= rules.maxLinks);
+                const valid =
+                  limits.every((limit) => !limit.exceeds) &&
+                  forbiddenCharacters.length === 0 &&
+                  withinCounts;
                 return {
-                  unit,
-                  length,
-                  maximum,
-                  remaining: maximum - length,
-                  exceeds: length > maximum,
+                  platform,
+                  sendsText,
+                  valid,
+                  limits,
+                  forbiddenCharacters,
+                  maxHashtags: rules.maxHashtags ?? null,
+                  maxMentions: rules.maxMentions ?? null,
+                  maxLinks: rules.maxLinks ?? null,
                 };
-              });
-              const forbiddenCharacters = (rules.forbiddenCharacters ?? []).filter((character) =>
-                effectiveText.includes(character),
-              );
-              const withinCounts =
-                (rules.maxHashtags === undefined || hashtags <= rules.maxHashtags) &&
-                (rules.maxMentions === undefined || mentions <= rules.maxMentions) &&
-                (rules.maxLinks === undefined || links <= rules.maxLinks);
-              const valid =
-                limits.every((limit) => !limit.exceeds) &&
-                forbiddenCharacters.length === 0 &&
-                withinCounts;
-              return {
-                platform,
-                sendsText,
-                valid,
-                limits,
-                forbiddenCharacters,
-                maxHashtags: rules.maxHashtags ?? null,
-                maxMentions: rules.maxMentions ?? null,
-                maxLinks: rules.maxLinks ?? null,
-              };
-            }),
+              }),
+            { concurrency: 1 },
           );
 
           return { hashtags, mentions, links, platforms: measured };
@@ -327,9 +329,10 @@ export const ValidateGroupLive = HttpApiBuilder.group(PublicApi, "validate", (ha
             contentType = decodedType;
             byteSize = fetched.bytes.byteLength;
             if (mediaKindOf(fetched.contentType) === "image" && Option.isSome(sharp)) {
-              const metadata = yield* Effect.tryPromise(() =>
-                sharp.value(fetched.bytes).metadata(),
-              ).pipe(Effect.option);
+              const metadata = yield* Effect.tryPromise({
+                try: () => sharp.value(fetched.bytes).metadata(),
+                catch: (cause) => ImageLibraryFailed.make({ cause }),
+              }).pipe(Effect.option);
               if (Option.isSome(metadata)) {
                 const oriented =
                   metadata.value.orientation !== undefined && metadata.value.orientation >= 5;

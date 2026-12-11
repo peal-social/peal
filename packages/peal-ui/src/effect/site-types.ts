@@ -748,8 +748,8 @@ export const AccountPricerTextSchema = Schema.Struct({
 export type AccountPricerText = typeof AccountPricerTextSchema.Type;
 
 export const PriceBandSchema = Schema.Struct({
-  monthly: Schema.Number,
-  upTo: Schema.NullOr(Schema.Number),
+  monthly: Schema.Finite,
+  upTo: Schema.NullOr(Schema.Finite),
 });
 
 export type { SiteIcon, SiteMark } from "./site-icons";

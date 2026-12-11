@@ -63,7 +63,7 @@ const setUp = Effect.gen(function* () {
   const telegram = fakeTelegram();
   const http = fakeHttp({ [origin]: telegram.handler });
   const adapter = yield* telegramAdapter({ api: origin }).pipe(
-    Effect.provide(Layer.mergeAll(http.layer, Files, MemoryCallNotes)),
+    Effect.provide([http.layer, Files, MemoryCallNotes]),
   );
   const signIn = adapter.signIn;
   if (signIn._tag !== "Secret") return yield* Effect.die("Telegram connects with a bot's token");
@@ -268,7 +268,7 @@ describe("Telegram", () => {
     Effect.gen(function* () {
       const set = yield* connected;
       const adapter = yield* telegramAdapter({ api: "https://nowhere.test" }).pipe(
-        Effect.provide(Layer.mergeAll(set.http.layer, Files, MemoryCallNotes)),
+        Effect.provide([set.http.layer, Files, MemoryCallNotes]),
       );
       const failure = yield* adapter
         .publish(yield* callOf(set.secret, "key-unsent", { media: [] }))

@@ -1,5 +1,6 @@
-import { DateTime, Effect } from "effect";
+import { Config, DateTime, Effect, Fiber, Schedule } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { parseTraceId } from "#errors/trace-context.ts";
 
 const histogramBounds = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const;
@@ -152,10 +153,19 @@ interface HistogramBucket {
   readonly bucketCounts: Array<number>;
 }
 
-const endpointOf = (): string | null => {
-  const raw = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"]?.trim();
+/** A setting read from the environment, trimmed; empty when unset. */
+const settingOf = (name: string): string =>
+  Effect.runSync(
+    Config.String(name).pipe(
+      Config.withDefault(""),
+      Effect.orElseSucceed(() => ""),
+    ),
+  ).trim();
 
-  if (raw === undefined || raw === "") {
+const endpointOf = (): string | null => {
+  const raw = settingOf("OTEL_EXPORTER_OTLP_ENDPOINT");
+
+  if (raw === "") {
     return null;
   }
 
@@ -163,8 +173,8 @@ const endpointOf = (): string | null => {
 };
 
 const resourceAttributes = (): ReadonlyArray<OtlpAttr> => [
-  strAttr("service.name", process.env["OTEL_SERVICE_NAME"]?.trim() || "peal-web"),
-  strAttr("service.version", process.env["OTEL_SERVICE_VERSION"]?.trim() || "dev"),
+  strAttr("service.name", settingOf("OTEL_SERVICE_NAME") || "peal-web"),
+  strAttr("service.version", settingOf("OTEL_SERVICE_VERSION") || "dev"),
 ];
 
 const startedNano = `${String(
@@ -177,18 +187,17 @@ const durationHistograms = new Map<string, HistogramBucket>();
 
 const maxBuffered = 256;
 
-const postJson = async (url: string, body: unknown): Promise<void> => {
-  try {
-    await fetch(url, {
-      body: JSON.stringify(body),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-      signal: AbortSignal.timeout(4000),
-    });
-  } catch {
+const postJson = (url: string, body: unknown): Effect.Effect<void, never, HttpClient.HttpClient> =>
+  Effect.gen(function* post() {
+    const client = yield* HttpClient.HttpClient;
+    const request = yield* HttpClientRequest.bodyJson(HttpClientRequest.post(url), body);
+
+    yield* client.execute(request);
+  }).pipe(
+    Effect.timeout("4 seconds"),
     // Telemetry export never breaks request serving.
-  }
-};
+    Effect.ignore,
+  );
 
 /** Flushes buffered OTLP spans, RED metrics, and error logs to `OTEL_EXPORTER_OTLP_ENDPOINT`. */
 export const flushWebTelemetry = async (): Promise<void> => {
@@ -208,7 +217,7 @@ export const flushWebTelemetry = async (): Promise<void> => {
   const nowNano = `${String(
     DateTime.now.pipe(Effect.map(DateTime.toEpochMillis), Effect.runSync),
   )}000000`;
-  const tasks: Array<Promise<void>> = [];
+  const tasks: Array<Effect.Effect<void, never, HttpClient.HttpClient>> = [];
 
   if (pendingSpans.length > 0) {
     const spans = pendingSpans.splice(0, pendingSpans.length);
@@ -277,10 +286,14 @@ export const flushWebTelemetry = async (): Promise<void> => {
     );
   }
 
-  await Promise.all(tasks);
+  await Effect.runPromise(
+    Effect.all(tasks, { concurrency: "unbounded", discard: true }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+    ),
+  );
 };
 
-let flushTimer: ReturnType<typeof setInterval> | null = null;
+let flushTimer: Fiber.Fiber<unknown> | null = null;
 
 /** Starts the periodic OTLP flush timer when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured. */
 export const startWebTelemetry = (): void => {
@@ -288,16 +301,19 @@ export const startWebTelemetry = (): void => {
     return;
   }
 
-  flushTimer = setInterval(() => {
-    void flushWebTelemetry();
-  }, 10_000);
-  flushTimer.unref();
+  // Every 10 seconds, the first 10 seconds from now.
+  flushTimer = Effect.runFork(
+    Effect.promise(flushWebTelemetry).pipe(
+      Effect.delay("10 seconds"),
+      Effect.repeat(Schedule.fixed("10 seconds")),
+    ),
+  );
 };
 
 /** Stops the periodic flush timer and flushes any remaining telemetry on shutdown. */
 export const stopWebTelemetry = async (): Promise<void> => {
   if (flushTimer !== null) {
-    clearInterval(flushTimer);
+    await Effect.runPromise(Fiber.interrupt(flushTimer));
     flushTimer = null;
   }
 

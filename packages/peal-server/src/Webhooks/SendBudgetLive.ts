@@ -1,7 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -77,12 +76,10 @@ export const SendBudgetLive = Layer.effect(
               );
             if (!taken) return yield* TooManySends.make({ retryAfterSeconds });
             return yield* effect.pipe(
-              Effect.onExit((exit) =>
-                Exit.isSuccess(exit)
-                  ? Effect.void
-                  : counts
-                      .giveBack({ workspaceId: input.workspaceId, kind, hour, count })
-                      .pipe(Effect.ignore),
+              Effect.onError(() =>
+                counts
+                  .giveBack({ workspaceId: input.workspaceId, kind, hour, count })
+                  .pipe(Effect.ignore),
               ),
             );
           }),

@@ -119,7 +119,7 @@ const optionNames = ["option_a", "option_b", "option_c", "option_d"] as const;
 const ShortLived = Schema.Struct({ access_token: TokenText, user_id: Schema.optional(IdText) });
 const LongLived = Schema.Struct({
   access_token: TokenText,
-  expires_in: Schema.optional(Schema.Number),
+  expires_in: Schema.optional(Schema.Finite),
 });
 const Debugged = Schema.Struct({
   data: Schema.Struct({ scopes: Schema.String.pipe(Schema.Array, Schema.optional) }),
@@ -133,8 +133,8 @@ const Profile = Schema.Struct({
 const Quota = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      quota_usage: Schema.optional(Schema.Number),
-      config: Schema.optional(Schema.Struct({ quota_total: Schema.optional(Schema.Number) })),
+      quota_usage: Schema.optional(Schema.Finite),
+      config: Schema.optional(Schema.Struct({ quota_total: Schema.optional(Schema.Finite) })),
     }),
   ),
 });
@@ -400,8 +400,10 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         Duration.minutes(2),
       ).pipe(
         Effect.flatMap(decoded(Made)),
-        Effect.map(({ id }) => idText(id)),
-        Effect.mapError((failed) => callRefusal(failed, "media")),
+        Effect.mapBoth({
+          onFailure: (failed) => callRefusal(failed, "media"),
+          onSuccess: ({ id }) => idText(id),
+        }),
       );
 
     const statusOf = (secret: Secret, containerId: string) =>
@@ -413,9 +415,11 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
     const processed = (secret: Secret, containerIds: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         for (let round = 0; round < polling.times; round += 1) {
-          const statuses = [];
-          for (const id of containerIds)
-            statuses.push(yield* statusOf(secret, id).pipe(Effect.mapError(readRefusal)));
+          const statuses = yield* Effect.forEach(
+            containerIds,
+            (id) => statusOf(secret, id).pipe(Effect.mapError(readRefusal)),
+            { concurrency: 1 },
+          );
           const failed = statuses.find((each) => each.status === "ERROR");
           if (failed !== undefined)
             return yield* MediaRefused.make({ code: errorCodeOf(failed.error_message) });

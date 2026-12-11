@@ -59,9 +59,8 @@ export const runOnHost = (
       )
       .pipe(
         // The error's message spells the command line, the target with it: only its kind.
-        Effect.mapError(
-          (error) =>
-            new HostUnreachable({ reason: `${program} did not start: ${error.reason._tag}` }),
+        Effect.mapError((error) =>
+          HostUnreachable.make({ reason: `${program} did not start: ${error.reason._tag}` }),
         ),
       );
     const { stdout, stderr, status } = yield* Effect.all(
@@ -77,8 +76,8 @@ export const runOnHost = (
       },
       { concurrency: "unbounded" },
     ).pipe(
-      Effect.mapError(
-        (error) => new HostUnreachable({ reason: `${program} did not run: ${error.reason._tag}` }),
+      Effect.mapError((error) =>
+        HostUnreachable.make({ reason: `${program} did not run: ${error.reason._tag}` }),
       ),
     );
     // A signal ended it: no exit code.
@@ -99,7 +98,7 @@ export const runOnHost = (
           : missing.length > 0
             ? `${program} exited ${code ?? "on a signal"} before all steps completed (missing: ${missing.join(", ")})${tail ? `: ${tail}` : ""}`
             : `${program} exited ${code ?? "on a signal"}: ${tail || "no output"}`;
-      return yield* new HostUnreachable({ reason });
+      return yield* HostUnreachable.make({ reason });
     }
     return { statuses, exitCode: code, stderr };
   }).pipe(Effect.scoped);

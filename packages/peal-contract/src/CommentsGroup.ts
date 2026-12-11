@@ -562,7 +562,7 @@ const listQuery = {
     }),
   ),
   minComments: Schema.optionalKey(
-    Schema.NumberFromString.pipe(
+    Schema.FiniteFromString.pipe(
       Schema.decodeTo(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     ).annotate({
       description: "Only return posts with at least this many shown comments from others.",

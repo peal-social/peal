@@ -66,18 +66,21 @@ export const AbilitiesLive = Abilities.toLayer(
         socialAccountIds,
         assetIds: [],
       });
-      const accounts = yield* Effect.forEach(facts.socialAccounts, (account) =>
-        Effect.map(reach.of({ platform: account.platform }), (powers): Ability => {
-          const followUps = followUpsThrough(account.platform, account.login, undefined);
-          return {
-            socialAccountId: account.socialAccountId,
-            platform: account.platform,
-            parts: followUps === undefined || !powers.parts ? 0 : followUps.maximum,
-            comments: followUps?.kind === "comment",
-            edit: powers.edit,
-            remove: powers.remove,
-          };
-        }),
+      const accounts = yield* Effect.forEach(
+        facts.socialAccounts,
+        (account) =>
+          Effect.map(reach.of({ platform: account.platform }), (powers): Ability => {
+            const followUps = followUpsThrough(account.platform, account.login, undefined);
+            return {
+              socialAccountId: account.socialAccountId,
+              platform: account.platform,
+              parts: followUps === undefined || !powers.parts ? 0 : followUps.maximum,
+              comments: followUps?.kind === "comment",
+              edit: powers.edit,
+              remove: powers.remove,
+            };
+          }),
+        { concurrency: 1 },
       );
       return { accounts };
     });

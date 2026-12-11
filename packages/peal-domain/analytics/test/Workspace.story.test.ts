@@ -208,11 +208,14 @@ describe("erasing a workspace", () => {
           publishedAt: time(new Date().toISOString()),
           source: "peal",
         });
-        yield* Effect.repeat(Effect.all([snapshots.postsIn(ws), snapshots.socialAccountsIn(ws)]), {
-          schedule: Schedule.spaced("10 millis"),
-          until: ([p, a]) => p.includes(t1) && a.includes(a1),
-          times: 200,
-        });
+        yield* Effect.repeat(
+          Effect.all([snapshots.postsIn(ws), snapshots.socialAccountsIn(ws)], { concurrency: 1 }),
+          {
+            schedule: Schedule.spaced("10 millis"),
+            until: ([p, a]) => p.includes(t1) && a.includes(a1),
+            times: 200,
+          },
+        );
 
         onErase = Effect.gen(function* () {
           const postState = yield* posts.get(t1);

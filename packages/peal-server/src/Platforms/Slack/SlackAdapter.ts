@@ -371,7 +371,7 @@ export const slackAdapter = (settings: SlackSettings) =>
       Effect.forEach(
         ids,
         (file) => Files.deleteFile({ file }).pipe(onSlack(token), Effect.ignore),
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
 
     /** Uploads one file, shared nowhere: its ticket, then its bytes to Slack's upload host only. */
@@ -422,7 +422,11 @@ export const slackAdapter = (settings: SlackSettings) =>
     const prepare = (call: PublishCall) =>
       Effect.gen(function* () {
         if (call.media.length === 0) return [];
-        const uploaded = yield* Effect.forEach(call.media, (attached) => uploadOne(call, attached));
+        const uploaded = yield* Effect.forEach(
+          call.media,
+          (attached) => uploadOne(call, attached),
+          { concurrency: 1 },
+        );
         yield* Files.completeUploadExternal({ files: uploaded.map(({ id }) => ({ id })) }).pipe(
           onSlack(call.grant.secret.accessToken),
           Effect.mapError((failure) => plainFailure(failure)),
