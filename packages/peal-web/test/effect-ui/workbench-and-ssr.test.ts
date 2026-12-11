@@ -11,6 +11,8 @@ import {
 } from "#api/staff-queries.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
+  AgentWorkbench,
+  AgentWorkbenchCases,
   ChannelsWorkbench,
   ChannelsWorkbenchCases,
   AnalyticsWidgetWorkbench,
@@ -38,6 +40,9 @@ import {
   WorkspaceWorkbench,
   WorkspaceWorkbenchCases,
 } from "#workbench.cases.ts";
+
+/** A translated string read literally inside a regular expression. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQuery", () => {
   it.effect("mounts every PrimitivesWorkbench case cleanly and replays purely", () =>
@@ -519,6 +524,69 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             }),
           )
           .toBeDisabled();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every AgentWorkbench case: the composer is named, a suggestion fills it without sending, a long French suggestion is all in its row",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(AgentWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(AgentWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const newChat = yield* HtmlPlay.fromCase(AgentWorkbenchCases.newChat);
+        const composer = HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") });
+        const send = HtmlLocator.role("button", { name: en.t("Agent.send") });
+        yield* newChat.expect(send).toBeDisabled();
+        yield* newChat.click(
+          HtmlLocator.role("button", {
+            name: new RegExp(`^${literally(en.t("Agent.examples.plan.title"))}`, "u"),
+          }),
+        );
+        yield* newChat.expect(composer).toHaveValue(en.t("Agent.examples.plan.prompt"));
+        // Filling the composer sends nothing: the button only becomes ready.
+        yield* newChat.expect(send).toBeDisabled(false);
+
+        const french = yield* HtmlPlay.fromCase(AgentWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("list", { name: fr.t("Agent.examples.title") }))
+          .toExist();
+        yield* french
+          .expect(HtmlLocator.role("textbox", { name: fr.t("Agent.composerLabel") }))
+          .toExist();
+
+        // The row's name holds its whole description, so nothing is cut.
+        const long = yield* HtmlPlay.fromCase(AgentWorkbenchCases.longSuggestion);
+        yield* long
+          .expect(
+            HtmlLocator.role("button", {
+              name: /du plus ancien au plus récent$/u,
+            }),
+          )
+          .toExist();
+
+        // The ⌘J panel shares the suggestion rows.
+        const panel = yield* HtmlPlay.fromCase(AgentWorkbenchCases.panel);
+        yield* panel
+          .expect(HtmlLocator.role("list", { name: fr.t("Agent.examples.title") }))
+          .toExist();
+        yield* panel
+          .expect(HtmlLocator.role("button", { name: /du plus ancien au plus récent$/u }))
+          .toExist();
+
+        const thread = yield* HtmlPlay.fromCase(AgentWorkbenchCases.thread);
+        yield* thread
+          .expect(HtmlLocator.role("button", { name: en.t("Agent.approval.approve") }))
+          .toExist();
+        yield* thread
+          .expect(HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") }))
+          .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

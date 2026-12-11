@@ -7,8 +7,10 @@ import { emailedLink } from "./support/mailpit.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // A member opens the agent, which the run's server answers with its own
-// text model (the local entry's), and the panel opens, minimizes and
-// closes from the bottom bar. No test sends a message.
+// text model (the local entry's, in memory), and the panel opens, minimizes
+// and closes from the bottom bar. On the agent's page a suggestion fills the
+// composer without sending; the person sends it, "New chat" comes back to
+// an empty composer, and a long French suggestion stays inside its row.
 const run = randomUUID();
 
 const address = () =>
@@ -58,5 +60,87 @@ describe("the agent", { serial: true }, () => {
 
     await panel.getByRole("button", "Close").tap();
     await expect(panel).toBeHidden();
+  });
+
+  test("fills the composer from a suggestion, never sending it", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await app.open(`/${workspaceId}/agent`);
+    const composer = screen.getByRole("textbox", "Message to Peal");
+    const send = screen.getByRole("button", "Send");
+
+    await expect(screen.getByRole("heading", "Welcome to Peal")).toBeVisible();
+    await expect(send).toBeDisabled();
+
+    await screen.getByRole("button", /^Check this week/u).tap();
+    await expect(composer).toHaveValue(
+      "What's scheduled this week, and which days have nothing going out?"
+    );
+    // Filling it sent nothing: the page is still the new chat's.
+    await expect(browser).toHaveURL(`/${workspaceId}/agent`);
+    await expect(send).toBeEnabled();
+  });
+
+  test("sends the message and opens its chat, then starts a new one", async ({
+    browser,
+    screen,
+  }) => {
+    await screen.getByRole("button", "Send").tap();
+    await expect
+      .poll(async () => await browser.url(), { timeout: 15_000 })
+      .toMatch(new RegExp(`/${workspaceId}/agent/[^/]+$`, "u"));
+    await expect(
+      screen
+        .getByRole("main")
+        .getByText(
+          "What's scheduled this week, and which days have nothing going out?"
+        )
+    ).toBeVisible();
+
+    // "New chat" starts over: a draft written in this chat stays behind.
+    const composer = screen.getByRole("textbox", "Message to Peal");
+    await composer.fill("A draft I leave behind.");
+    await screen.getByRole("link", "New chat").tap();
+    await expect(browser).toHaveURL(`/${workspaceId}/agent`);
+    await expect(composer).toHaveValue("");
+  });
+
+  test("keeps a long French suggestion inside its row at 1024 and 390", async ({
+    browser,
+    screen,
+  }) => {
+    // The longest suggestion a translation could give, synthetic French text
+    // in the first row, measured in the browser's layout: what overflows.
+    const overflowingAt = async (viewport: {
+      readonly height: number;
+      readonly width: number;
+    }): Promise<string[]> => {
+      await browser.setViewport(viewport);
+      await expect(
+        screen.getByRole("heading", "Welcome to Peal")
+      ).toBeVisible();
+
+      return await browser.evaluate<string[]>(`(() => {
+        const row = document.querySelector('[data-slot="agent-suggestion"]');
+        const description = row?.querySelector('[data-slot="agent-suggestion-description"]');
+        const title = description?.previousElementSibling;
+        if (!row || !description || !title) return ["no suggestion row"];
+        title.textContent = "Rattraper tous les commentaires en retard de la semaine";
+        description.textContent =
+          "Retrouver les commentaires de la semaine qui attendent encore une réponse sur Instagram, LinkedIn, Mastodon et Bluesky, du plus ancien au plus récent";
+        return [
+          ...document.querySelectorAll(
+            '[data-slot="agent-suggestion"], [data-slot="agent-suggestion-description"]'
+          ),
+        ]
+          .filter((element) => element.scrollWidth > element.clientWidth)
+          .map((element) => element.textContent ?? "");
+      })()`);
+    };
+
+    expect(await overflowingAt({ height: 768, width: 1024 })).toEqual([]);
+    expect(await overflowingAt({ height: 844, width: 390 })).toEqual([]);
   });
 });

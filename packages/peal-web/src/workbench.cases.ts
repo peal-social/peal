@@ -145,6 +145,16 @@ import {
 import { uiToggle, uiToggleGroup } from "peal-ui/effect/primitives/toggle";
 import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { withToasts } from "peal-ui/effect/toast";
+import {
+  uiAgentComposer,
+  uiAgentNewChat,
+  uiAgentPersonMessage,
+  uiAgentReply,
+  uiAgentSuggestion,
+  uiAgentSuggestions,
+  uiAgentThread,
+  uiAgentWidgetCard,
+} from "peal-ui/effect/workspace/agent-page";
 import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
   propertyButtonClass,
@@ -167,6 +177,8 @@ import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pan
 import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import { agentSuggestionsOf } from "#agent/suggestions.ts";
+import type { AgentSuggestion } from "#agent/suggestions.ts";
 import {
   activityView,
   analyticsWidgetCard,
@@ -5023,6 +5035,234 @@ export const StudioEditorWorkbenchCases = Case.make(StudioEditorWorkbench, {
   libraryFiles: { props: { state: "libraryFiles" as const } },
   libraryLoading: { props: { state: "libraryLoading" as const } },
   tracks: { props: { state: "tracks" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 12. Agent (DESIGN.md, Agent)
+// ---------------------------------------------------------------------------
+
+const AgentWbMsg = UiSchema.TaggedEnum({
+  ChangedPrompt: { value: Schema.String },
+  Sent: {},
+});
+
+const AgentStateSchema = Schema.Literals([
+  "newChat",
+  "french",
+  "longSuggestion",
+  "panel",
+  "thread",
+]);
+
+/** A suggestion longer than any the app ships, in French: it wraps, never overflows. */
+const longFrenchSuggestion: AgentSuggestion = {
+  description:
+    "Retrouver les commentaires de la semaine qui attendent encore une réponse sur Instagram, LinkedIn, Mastodon et Bluesky, du plus ancien au plus récent",
+  icon: MessageSquare,
+  key: "comments",
+  prompt: "Quels commentaires attendent encore une réponse ?",
+  title: "Rattraper tous les commentaires en retard de la semaine",
+};
+
+/**
+ * The agent's page in a `1186px` panel (the panel at a `1440px` window): the
+ * chat list (the sidebar's rows) beside a new chat, in English and in
+ * French, a new chat with a long French suggestion, and a chat with the
+ * person's message, the agent's answer and a change waiting for approval;
+ * and the ⌘J panel's suggestions at its `448px` width, the long French one
+ * first. Synthetic data; the workbench sends nothing.
+ */
+export const AgentWorkbench = Html.component({
+  message: AgentWbMsg,
+  model: Schema.Struct({ prompt: Schema.String, sent: Schema.Finite }),
+  name: "AgentWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(AgentStateSchema) }),
+}).make({
+  init: () => ({ prompt: "", sent: 0 }),
+  update: {
+    ChangedPrompt: ($, { value }) => $.evolve({ prompt: value }),
+    Sent: ($) => $.evolve({ prompt: "", sent: $.model.sent + 1 }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "newChat";
+    const locale = state === "newChat" || state === "thread" ? ("en" as const) : ("fr" as const);
+    const tr = createTranslator(locale);
+    const suggestions =
+      state === "longSuggestion" || state === "panel"
+        ? [longFrenchSuggestion, ...agentSuggestionsOf(tr).slice(0, 2)]
+        : agentSuggestionsOf(tr);
+    const composer = uiAgentComposer(h, {
+      canSend: model.prompt.trim() !== "",
+      id: "wb-agent-composer",
+      label: tr.t("Agent.composerLabel"),
+      onSubmit: AgentWbMsg.Sent(),
+      onUpdate: (value) => AgentWbMsg.ChangedPrompt({ value }),
+      placeholder: tr.t("Agent.placeholder"),
+      sendLabel: tr.t("Agent.send"),
+      value: model.prompt,
+    });
+    const chats = [
+      { id: "conv_wb_1", title: "Launch week plan" },
+      { id: "conv_wb_2", title: "Replies to the holiday hours post" },
+      { id: "conv_wb_3", title: "A very long chat title that truncates in the list" },
+    ];
+    const current = state === "thread" ? "conv_wb_1" : null;
+
+    const suggestionList = uiAgentSuggestions(
+      h,
+      { label: tr.t("Agent.examples.title") },
+      ...suggestions.map((suggestion, index) =>
+        uiAgentSuggestion(h, {
+          description: suggestion.description,
+          icon: suggestion.icon,
+          onPress: AgentWbMsg.ChangedPrompt({ value: suggestion.prompt }),
+          title: suggestion.title,
+        }).key(`${suggestion.key}-${String(index)}`),
+      ),
+    );
+
+    // The ⌘J panel: its new chat, as the shell draws it (`max-w-md`, `12px`
+    // of padding), with the page's suggestion rows.
+    if (state === "panel") {
+      return h.div
+        .attr("data-slot", "workbench-agent-panel")
+        .class("flex min-h-dvh items-end justify-end bg-canvas p-4 text-foreground")
+        .children(
+          h.section
+            .attrs({ "aria-label": tr.t("Agent.panel.label"), role: "region" })
+            .class(
+              "hairline-strong rounded-dialog flex h-128 w-full max-w-md flex-col overflow-hidden bg-popover shadow-dialog",
+            )
+            .children(
+              h.div
+                .class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3")
+                .children(
+                  h.h2
+                    .class("text-regular font-medium text-foreground")
+                    .children(tr.t("Agent.welcome")),
+                  h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
+                  suggestionList,
+                ),
+            ),
+        );
+    }
+
+    const detail =
+      state === "thread"
+        ? uiAgentThread(
+            h,
+            { composer },
+            h.h2.class("text-ui font-medium text-foreground").children("Launch week plan"),
+            uiAgentPersonMessage(
+              h,
+              { meta: `${tr.t("Agent.you")} · 09:41` },
+              h.p
+                .class("text-regular leading-[25.5px] whitespace-pre-wrap text-foreground")
+                .children("What's scheduled this week, and which days have nothing going out?"),
+            ),
+            uiAgentReply(
+              h,
+              {
+                meta: [
+                  h.span.class("font-medium").children(tr.t("WorkspaceShell.pages.agent")),
+                  h.span.children("09:41"),
+                ],
+              },
+              h.p
+                .class("text-regular leading-[25.5px] text-foreground")
+                .children(
+                  "Four posts go out this week: Monday, Tuesday and Thursday. Wednesday and Friday are empty. I drafted a post for Wednesday; it waits for your approval.",
+                ),
+            ),
+            uiAgentWidgetCard(
+              h,
+              h.div
+                .class("flex flex-wrap items-center justify-between gap-2")
+                .children(
+                  h.span
+                    .class("text-ui font-medium text-foreground")
+                    .children(tr.t("Agent.approval.title", { kind: "schedule" })),
+                  uiBadge(h, tr.t("Agent.approval.state", { state: "waiting" }), "default"),
+                ),
+              h.p
+                .class("text-ui-xs leading-copy whitespace-pre-wrap text-ink-muted")
+                .children("A draft for Wednesday on LinkedIn and Bluesky."),
+              h.div
+                .class("flex flex-wrap items-center gap-2 pt-1")
+                .children(
+                  uiButton(h, { size: "xs", variant: "brand" }).children(
+                    tr.t("Agent.approval.approve"),
+                  ),
+                  uiButton(h, { size: "xs", variant: "outline" }).children(
+                    tr.t("Agent.approval.decline"),
+                  ),
+                ),
+            ),
+          )
+        : uiAgentNewChat(h, {
+            composer,
+            description: tr.t("Agent.welcomeLine"),
+            suggestions: suggestionList,
+            title: tr.t("Agent.welcome"),
+          });
+
+    return h.div
+      .attr("data-slot", "workbench-agent")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex h-221 w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.agent")),
+              ),
+            uiSplitPane(h, {
+              className: "h-full",
+              detail,
+              list: h.div.class("flex flex-col gap-2 p-2").children(
+                uiSidebarItem(h, {
+                  active: current === null,
+                  icon: Plus,
+                  label: tr.t("Agent.newChat"),
+                  onPress: AgentWbMsg.ChangedPrompt({ value: "" }),
+                }),
+                h.div.class("flex flex-col gap-px").children(
+                  h.div
+                    .class("flex h-7 items-center px-1 text-ui-xs font-medium text-ink-muted")
+                    .children(tr.t("Agent.dateLine", { date: "", day: "today", time: "" }).trim()),
+                  ...chats.map((chat) =>
+                    h.div.key(chat.id).children(
+                      uiSidebarItem(h, {
+                        active: current === chat.id,
+                        badge: "2h",
+                        label: chat.title,
+                        onPress: AgentWbMsg.ChangedPrompt({ value: "" }),
+                      }),
+                    ),
+                  ),
+                ),
+              ),
+              listClassName: "md:w-(--workspace-rail-width)",
+            }),
+          ),
+      );
+  },
+});
+
+export const AgentWorkbenchCases = Case.make(AgentWorkbench, {
+  default: { layer: WorkbenchServicesLayer, props: {} },
+  french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
+  longSuggestion: { layer: WorkbenchServicesLayer, props: { state: "longSuggestion" as const } },
+  newChat: { layer: WorkbenchServicesLayer, props: { state: "newChat" as const } },
+  panel: { layer: WorkbenchServicesLayer, props: { state: "panel" as const } },
+  thread: { layer: WorkbenchServicesLayer, props: { state: "thread" as const } },
 });
 
 export { FIXED_MONTH };

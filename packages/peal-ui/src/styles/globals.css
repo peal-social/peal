@@ -198,6 +198,7 @@
   --radius-highlight: var(--radius-highlight);
   --radius-overlay: var(--radius-overlay);
   --radius-composer: var(--radius-composer);
+  --radius-prompt: var(--radius-prompt);
   --radius-segmented: var(--radius-segmented);
 }
 

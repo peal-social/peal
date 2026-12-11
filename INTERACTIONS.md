@@ -74,6 +74,13 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it, unless an input method is composing, where Escape only cancels the composition; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
 - The rows are links, reached with Tab like the workspace sidebar's; choosing one in the drawer closes the drawer.
 
+### Agent Page (`/:ws/agent`, `/:ws/agent/:chatId`)
+
+- In the composer (`uiAgentComposer`, a textarea), Enter sends the message and Shift+Enter is a new line; Enter that ends an input method's composition only confirms the text. It is an element `keydown` handler, so it never reaches the document's listeners. Enter with nothing to send does nothing (no empty line).
+- Typing `/` at the start opens the skills menu above the composer; its rows are buttons, reached with Tab.
+- A suggestion row (a button) fills the composer with its prompt and sends nothing; Enter or Space on it does the same.
+- The ⌘J panel's composer is a one-line field: Enter sends from it.
+
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)
