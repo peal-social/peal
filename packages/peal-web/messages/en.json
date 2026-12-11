@@ -985,9 +985,11 @@
     },
     "menu": {
       "label": "Chat options",
+      "moreActionsFor": "More actions for {title}",
       "switch": "Switch chat",
       "star": "Favourite",
       "starred": "Favourite",
+      "unstar": "Remove from favourites",
       "rename": "Rename",
       "renameTitle": "Rename the chat",
       "titleLabel": "Title",

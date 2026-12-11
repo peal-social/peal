@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
-import { HtmlServer } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Effect, Layer, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
+import { uiSidebarItem } from "../src/effect/workspace/sidebar";
 import { WorkspaceKitCases, WorkspaceKitShowcase } from "./workspace-kit.cases";
 
 describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR)", () => {
@@ -110,4 +112,37 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
       expect(html).toContain('data-slot="data-row"');
       expect(html).not.toMatch(/\bdark:[a-z]/u);
     }).pipe(Effect.runPromise));
+
+  it.effect("uiSidebarItem link onPress ignores modified and non-primary clicks", () =>
+    Effect.gen(function* () {
+      const HostMsg = UiSchema.TaggedEnum({ Pressed: {} });
+      const HostEvents = UiSchema.TaggedEnum({ Pressed: {} });
+      const Host = Html.component({
+        events: HostEvents,
+        message: HostMsg,
+        model: Schema.Struct({}),
+        name: "TestSidebarLinkHost",
+        props: Schema.Struct({}),
+      }).make({
+        init: () => ({}),
+        update: { Pressed: ($) => $.emit(HostEvents.Pressed()) },
+        view: (h) =>
+          uiSidebarItem(h, {
+            href: "/ws/agent/c1",
+            label: "Launch week drafts",
+            onPress: HostMsg.Pressed(),
+          }),
+      });
+
+      const scene = yield* HtmlScene.make(Host, {});
+      const link = HtmlLocator.role("link", { name: "Launch week drafts" });
+
+      scene.fire(link, "click", { button: 0, meta: true }).expectIgnored();
+      scene.fire(link, "click", { button: 0, ctrl: true }).expectIgnored();
+      scene.fire(link, "click", { button: 0, shift: true }).expectIgnored();
+      scene.fire(link, "click", { button: 0, alt: true }).expectIgnored();
+      scene.fire(link, "click", { button: 1 }).expectIgnored();
+      scene.click(link).emitted(HostEvents.Pressed());
+    }),
+  );
 });

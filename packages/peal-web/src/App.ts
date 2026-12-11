@@ -59,7 +59,7 @@ import {
 } from "#measurement/runtime.ts";
 import { consentNow, tabNewsOf, tabsKey } from "#measurement/tabs.ts";
 import { AdsPage } from "#pages/ads.ts";
-import { AgentPage } from "#pages/agent.ts";
+import { AgentChatList, AgentPage } from "#pages/agent.ts";
 import { AnalyticsPage } from "#pages/analytics.ts";
 import {
   ConfirmEmailPage,
@@ -78,7 +78,7 @@ import { ArticleEditorPage, BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
 import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
 import { AdsConnectCallbackPage, PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
 import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
-import { InboxPage } from "#pages/inbox.ts";
+import { InboxList, InboxPage } from "#pages/inbox.ts";
 import { MediaPage } from "#pages/media.ts";
 import { PostComposerPage, PostDetailPage, PostImportPage, PostsPage } from "#pages/posts.ts";
 import { PostActions, PostDetailMenu, PostDetailTitle } from "#pages/posts/post-actions.ts";
@@ -124,11 +124,13 @@ import {
   SecuritySettingsPage,
 } from "#pages/settings/security.ts";
 import { setupFrame, workspaceFrame } from "#pages/shell.ts";
+import type { ContextListSurface } from "#pages/shell.ts";
 import { notFoundPage, signedOutFrame, signedOutSignIn } from "#pages/signed-out.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { shortPostCode } from "#posts/post-code.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import type { AppRouteValue, Locale } from "#routes.ts";
+import { AgentNewChat, InboxListPrefs } from "#shell/context-lists.ts";
 import {
   personalPageOf,
   SettingsDialog,
@@ -1424,10 +1426,19 @@ export const WorkspaceArea = Html.component({
       slots: { content: settingsPage === null ? null : settingsPageView(settingsPage) },
     });
 
-    // Every route sits under `PostActions`, so the frame keeps one shape
-    // from route to route: a post's ⋯ menu in the location header and its
-    // page in the main both read it (pages/posts/post-actions.ts).
-    const wrap = <R>(
+    // Every route sits under `PostActions`, `InboxListPrefs` and
+    // `AgentNewChat`, so the frame keeps one shape from route to route: a
+    // post's ⋯ menu in the location header and its page in the main both
+    // read the first (pages/posts/post-actions.ts); the inbox's and the
+    // agent's lists in the contextual sidebar and their pages in the main
+    // share the others (shell/context-lists.ts).
+    const inInbox =
+      route._tag === "WorkspaceInbox" ||
+      route._tag === "WorkspaceInboxThread" ||
+      route._tag === "WorkspaceInboxReview" ||
+      route._tag === "WorkspaceInboxMessage";
+
+    const wrap = <R, RL = never>(
       inner: View.Content<typeof WorkspaceMsg.Type, R>,
       header?: {
         readonly actions?: View.Content<typeof WorkspaceMsg.Type, R>;
@@ -1435,189 +1446,230 @@ export const WorkspaceArea = Html.component({
         readonly titleIsIdentifier?: boolean;
         readonly titleDetail?: View.Input<typeof WorkspaceMsg.Type, R>;
         readonly titleAccessory?: View.Input<typeof WorkspaceMsg.Type, R>;
+        /** The inbox's or the agent's list, for the contextual sidebar and the drawer. */
+        readonly contextList?: (
+          surface: ContextListSurface,
+          menu: View.Input<typeof WorkspaceMsg.Type>,
+        ) => View.Input<typeof WorkspaceMsg.Type, RL>;
       },
     ) =>
       PostActions(h, {
         key: `post-actions-${wsId}`,
         props: { locale, workspaceId: wsId },
         view: () =>
-          KeymapProvider(h, {
-            key: `keymap-${wsId}`,
-            onEmit: (event) =>
-              event._tag === "Triggered"
-                ? WorkspaceMsg.TriggeredKeymapBinding({ id: event.id })
-                : undefined,
-            props: {
-              bindings: keymapBindings,
-              timeoutMs: 750,
-            },
-            view: (keymap) =>
-              keymap.root(h.div.class("contents")).children(
-                workspaceFrame(
-                  h,
-                  {
-                    accountMenuOpen: model.accountMenuOpen,
-                    ...(header?.actions !== undefined ? { actions: header.actions } : {}),
-                    ...(header?.title !== undefined ? { pageTitleOverride: header.title } : {}),
-                    ...(header?.titleIsIdentifier === true ? { titleIsIdentifier: true } : {}),
-                    ...(header?.titleDetail !== undefined
-                      ? { titleDetail: header.titleDetail }
-                      : {}),
-                    ...(header?.titleAccessory !== undefined
-                      ? { titleAccessory: header.titleAccessory }
-                      : {}),
-                    headingRef: WorkspaceHeading,
-                    agentPanel: model.agentPanel,
-                    agentPanelOpen: model.agentPanel.shown !== null,
-                    locale,
-                    mobileMenuOpen: model.mobileMenuOpen,
-                    moreOpen: model.moreOpen,
-                    onRailTooltip: (tooltip) => WorkspaceMsg.ChangedRailTooltip({ tooltip }),
-                    railTooltip: model.railTooltip,
-                    notice:
-                      showConsentCard &&
-                      h.aside
-                        .attrs({
-                          "aria-label": tr.t("Measurement.card.title"),
-                          role: "region",
-                        })
-                        .class(
-                          "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-xs",
-                        )
-                        .children(
-                          h.div
-                            .class("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1")
-                            .children(
-                              h.span
-                                .class("font-medium text-foreground")
-                                .children(tr.t("Measurement.card.title")),
-                              h.span
-                                .class("leading-relaxed text-ink-tertiary")
-                                .children(tr.t("Measurement.card.text")),
-                              model.measurementError &&
-                                uiAlert(h, {
-                                  description: tr.t("Measurement.card.failed"),
-                                  variant: "destructive",
+          InboxListPrefs(h, {
+            key: `inbox-list-prefs-${wsId}`,
+            props: { active: inInbox },
+            view: () =>
+              AgentNewChat(h, {
+                key: `agent-new-chat-${wsId}`,
+                props: {},
+                view: () =>
+                  KeymapProvider(h, {
+                    key: `keymap-${wsId}`,
+                    onEmit: (event) =>
+                      event._tag === "Triggered"
+                        ? WorkspaceMsg.TriggeredKeymapBinding({ id: event.id })
+                        : undefined,
+                    props: {
+                      bindings: keymapBindings,
+                      timeoutMs: 750,
+                    },
+                    view: (keymap) =>
+                      keymap.root(h.div.class("contents")).children(
+                        workspaceFrame(
+                          h,
+                          {
+                            accountMenuOpen: model.accountMenuOpen,
+                            ...(header?.actions !== undefined ? { actions: header.actions } : {}),
+                            ...(header?.title !== undefined
+                              ? { pageTitleOverride: header.title }
+                              : {}),
+                            ...(header?.titleIsIdentifier === true
+                              ? { titleIsIdentifier: true }
+                              : {}),
+                            ...(header?.titleDetail !== undefined
+                              ? { titleDetail: header.titleDetail }
+                              : {}),
+                            ...(header?.titleAccessory !== undefined
+                              ? { titleAccessory: header.titleAccessory }
+                              : {}),
+                            ...(header?.contextList !== undefined
+                              ? { contextList: header.contextList }
+                              : {}),
+                            headingRef: WorkspaceHeading,
+                            agentPanel: model.agentPanel,
+                            agentPanelOpen: model.agentPanel.shown !== null,
+                            locale,
+                            mobileMenuOpen: model.mobileMenuOpen,
+                            moreOpen: model.moreOpen,
+                            onRailTooltip: (tooltip) =>
+                              WorkspaceMsg.ChangedRailTooltip({ tooltip }),
+                            railTooltip: model.railTooltip,
+                            notice:
+                              showConsentCard &&
+                              h.aside
+                                .attrs({
+                                  "aria-label": tr.t("Measurement.card.title"),
+                                  role: "region",
+                                })
+                                .class(
+                                  "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-xs",
+                                )
+                                .children(
+                                  h.div
+                                    .class(
+                                      "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1",
+                                    )
+                                    .children(
+                                      h.span
+                                        .class("font-medium text-foreground")
+                                        .children(tr.t("Measurement.card.title")),
+                                      h.span
+                                        .class("leading-relaxed text-ink-tertiary")
+                                        .children(tr.t("Measurement.card.text")),
+                                      model.measurementError &&
+                                        uiAlert(h, {
+                                          description: tr.t("Measurement.card.failed"),
+                                          variant: "destructive",
+                                        }),
+                                    ),
+                                  h.div.class("flex shrink-0 items-center gap-2").children(
+                                    uiButton(h, {
+                                      disabled: model.measurementSaving,
+                                      onPress: WorkspaceMsg.ChosenMeasurement({
+                                        choice: "refused",
+                                      }),
+                                      size: "xs",
+                                      variant: "outline",
+                                    }).children(tr.t("Measurement.card.refuse")),
+                                    uiButton(h, {
+                                      disabled: model.measurementSaving,
+                                      onPress: WorkspaceMsg.ChosenMeasurement({
+                                        choice: "granted",
+                                      }),
+                                      size: "xs",
+                                      variant: "brand",
+                                    }).children(tr.t("Measurement.card.allow")),
+                                  ),
+                                ),
+                            agentPanelPage: (chatId) =>
+                              AgentPage(h, {
+                                key: `agent-drawer-${wsId}-${chatId ?? "new"}`,
+                                onEmit: (event) =>
+                                  event._tag === "StartedChat"
+                                    ? WorkspaceMsg.AdoptedAgentChat({ chatId: event.chatId })
+                                    : undefined,
+                                props: {
+                                  chatId,
+                                  compact: true,
+                                  locale,
+                                  userId: user.id,
+                                  workspaceId: wsId,
+                                },
+                              }),
+                            onChangeTheme: (preference) =>
+                              WorkspaceMsg.ChangedTheme({ preference }),
+                            onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
+                            onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
+                            onCloseAgentTab: (chatId) => WorkspaceMsg.ClosedAgentTab({ chatId }),
+                            onCloseMobileMenu: WorkspaceMsg.ClosedMobileMenu(),
+                            onCloseSwitcher: () => WorkspaceMsg.ClosedSwitcher(),
+                            onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
+                            ...(canCreate
+                              ? {
+                                  onNewPost: WorkspaceMsg.NavigatedToPath({
+                                    path: `/${wsId}/posts/new`,
+                                  }),
+                                }
+                              : {}),
+                            onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
+                            onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
+                            onCloseMore: WorkspaceMsg.ClosedMore(),
+                            onOpenHelp: WorkspaceMsg.OpenedHelp(),
+                            onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
+                            onOpenMore: WorkspaceMsg.OpenedMore(),
+                            onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
+                            onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
+                            onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),
+                            onSelectAccountAction: (action) =>
+                              WorkspaceMsg.RanAccountAction({ action }),
+                            onSelectWorkspace: (nextId) =>
+                              WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
+                            onStopImpersonating: WorkspaceMsg.ClickedStopImpersonating(),
+                            ...(canAskAgent
+                              ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() }
+                              : {}),
+                            onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
+                            overlays: [
+                              uiCommand(h, {
+                                emptyText:
+                                  model.commandQuery.trim() === ""
+                                    ? tr.t("CommandMenu.placeholder")
+                                    : tr.t("CommandMenu.empty", {
+                                        query: model.commandQuery.trim(),
+                                      }),
+                                items: commandItems,
+                                key: `workspace-command-${wsId}`,
+                                onClose: () => WorkspaceMsg.ClosedCommandMenu(),
+                                onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
+                                onQueryChange: (query) =>
+                                  WorkspaceMsg.ChangedCommandQuery({ query }),
+                                onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
+                                onSettled: (open) => WorkspaceMsg.SettledCommandMenu({ open }),
+                                open: model.commandOpen,
+                                placeholder: tr.t("CommandMenu.placeholder"),
+                                query: model.commandQuery,
+                                scopeBackLabel: tr.t("CommandMenu.backToAll"),
+                                subpage: commandSubpageMeta,
+                                title: tr.t("CommandMenu.title"),
+                              }),
+                              uiShortcutSheet(h, {
+                                closeLabel: tr.t("Shortcuts.close"),
+                                emptyText: tr.t("Shortcuts.empty", {
+                                  query: model.shortcutsQuery.trim(),
                                 }),
-                            ),
-                          h.div.class("flex shrink-0 items-center gap-2").children(
-                            uiButton(h, {
-                              disabled: model.measurementSaving,
-                              onPress: WorkspaceMsg.ChosenMeasurement({ choice: "refused" }),
-                              size: "xs",
-                              variant: "outline",
-                            }).children(tr.t("Measurement.card.refuse")),
-                            uiButton(h, {
-                              disabled: model.measurementSaving,
-                              onPress: WorkspaceMsg.ChosenMeasurement({ choice: "granted" }),
-                              size: "xs",
-                              variant: "brand",
-                            }).children(tr.t("Measurement.card.allow")),
-                          ),
+                                groups: shortcutGroups,
+                                key: `workspace-shortcuts-${wsId}`,
+                                onClose: () => WorkspaceMsg.ClosedShortcuts(),
+                                onQueryChange: (query) =>
+                                  WorkspaceMsg.ChangedShortcutsQuery({ query }),
+                                open: model.shortcutsOpen,
+                                query: model.shortcutsQuery,
+                                searchLabel: tr.t("Shortcuts.search"),
+                                thenLabel: tr.t("Shortcuts.then"),
+                                title: tr.t("Shortcuts.title"),
+                              }),
+                            ],
+                            pathname,
+                            permissions,
+                            permissionsPending,
+                            sidebarCollapsed: model.sidebarCollapsed,
+                            stoppingImpersonation: model.stoppingImpersonation,
+                            supportUnread: model.supportUnread,
+                            supportWebsiteId: h.props.supportWebsiteId ?? null,
+                            switcherOpen: model.switcherOpen,
+                            theme: model.theme,
+                            tr,
+                            unreadNotifications,
+                            user,
+                            workspaceId: wsId,
+                            workspaceName,
+                            workspaces: workspacesList.map((w) => ({
+                              active: w.workspaceId === wsId,
+                              id: w.workspaceId,
+                              name: w.name,
+                            })),
+                          },
+                          // The settings dialog draws in the top layer, wherever
+                          // it sits; here its pages' requirements join the page's.
+                          h.div
+                            .class("flex h-full flex-col")
+                            .children(twoStepBanner, inner, settingsDialogView),
                         ),
-                    agentPanelPage: (chatId) =>
-                      AgentPage(h, {
-                        key: `agent-drawer-${wsId}-${chatId ?? "new"}`,
-                        onEmit: (event) =>
-                          event._tag === "StartedChat"
-                            ? WorkspaceMsg.AdoptedAgentChat({ chatId: event.chatId })
-                            : undefined,
-                        props: {
-                          chatId,
-                          compact: true,
-                          locale,
-                          userId: user.id,
-                          workspaceId: wsId,
-                        },
-                      }),
-                    onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
-                    onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
-                    onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
-                    onCloseAgentTab: (chatId) => WorkspaceMsg.ClosedAgentTab({ chatId }),
-                    onCloseMobileMenu: WorkspaceMsg.ClosedMobileMenu(),
-                    onCloseSwitcher: () => WorkspaceMsg.ClosedSwitcher(),
-                    onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
-                    ...(canCreate
-                      ? { onNewPost: WorkspaceMsg.NavigatedToPath({ path: `/${wsId}/posts/new` }) }
-                      : {}),
-                    onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
-                    onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
-                    onCloseMore: WorkspaceMsg.ClosedMore(),
-                    onOpenHelp: WorkspaceMsg.OpenedHelp(),
-                    onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
-                    onOpenMore: WorkspaceMsg.OpenedMore(),
-                    onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
-                    onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
-                    onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),
-                    onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
-                    onSelectWorkspace: (nextId) =>
-                      WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
-                    onStopImpersonating: WorkspaceMsg.ClickedStopImpersonating(),
-                    ...(canAskAgent
-                      ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() }
-                      : {}),
-                    onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
-                    overlays: [
-                      uiCommand(h, {
-                        emptyText:
-                          model.commandQuery.trim() === ""
-                            ? tr.t("CommandMenu.placeholder")
-                            : tr.t("CommandMenu.empty", { query: model.commandQuery.trim() }),
-                        items: commandItems,
-                        key: `workspace-command-${wsId}`,
-                        onClose: () => WorkspaceMsg.ClosedCommandMenu(),
-                        onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
-                        onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
-                        onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
-                        onSettled: (open) => WorkspaceMsg.SettledCommandMenu({ open }),
-                        open: model.commandOpen,
-                        placeholder: tr.t("CommandMenu.placeholder"),
-                        query: model.commandQuery,
-                        scopeBackLabel: tr.t("CommandMenu.backToAll"),
-                        subpage: commandSubpageMeta,
-                        title: tr.t("CommandMenu.title"),
-                      }),
-                      uiShortcutSheet(h, {
-                        closeLabel: tr.t("Shortcuts.close"),
-                        emptyText: tr.t("Shortcuts.empty", { query: model.shortcutsQuery.trim() }),
-                        groups: shortcutGroups,
-                        key: `workspace-shortcuts-${wsId}`,
-                        onClose: () => WorkspaceMsg.ClosedShortcuts(),
-                        onQueryChange: (query) => WorkspaceMsg.ChangedShortcutsQuery({ query }),
-                        open: model.shortcutsOpen,
-                        query: model.shortcutsQuery,
-                        searchLabel: tr.t("Shortcuts.search"),
-                        thenLabel: tr.t("Shortcuts.then"),
-                        title: tr.t("Shortcuts.title"),
-                      }),
-                    ],
-                    pathname,
-                    permissions,
-                    permissionsPending,
-                    sidebarCollapsed: model.sidebarCollapsed,
-                    stoppingImpersonation: model.stoppingImpersonation,
-                    supportUnread: model.supportUnread,
-                    supportWebsiteId: h.props.supportWebsiteId ?? null,
-                    switcherOpen: model.switcherOpen,
-                    theme: model.theme,
-                    tr,
-                    unreadNotifications,
-                    user,
-                    workspaceId: wsId,
-                    workspaceName,
-                    workspaces: workspacesList.map((w) => ({
-                      active: w.workspaceId === wsId,
-                      id: w.workspaceId,
-                      name: w.name,
-                    })),
-                  },
-                  // The settings dialog draws in the top layer, wherever
-                  // it sits; here its pages' requirements join the page's.
-                  h.div
-                    .class("flex h-full flex-col")
-                    .children(twoStepBanner, inner, settingsDialogView),
-                ),
-              ),
+                      ),
+                  }),
+              }),
           }),
       });
 
@@ -1891,24 +1943,30 @@ export const WorkspaceArea = Html.component({
               ? route.params.conversationId
               : null;
 
-        const initialChannel = route.search.channel ?? null;
-        const initialStatus = route.search.status ?? null;
-        const initialView = route.search.view ?? null;
+        const inboxProps = {
+          activeId,
+          activeKind,
+          channel: route.search.channel ?? null,
+          locale,
+          status: route.search.status ?? null,
+          view: route.search.view ?? null,
+          workspaceId: wsId,
+        };
 
-        return wrap(
-          InboxPage(h, {
-            key: `inbox-${wsId}`,
-            props: {
-              activeId,
-              activeKind,
-              initialChannel,
-              initialStatus,
-              initialView,
-              locale,
-              workspaceId: wsId,
-            },
-          }),
-        );
+        return wrap(InboxPage(h, { key: `inbox-${wsId}`, props: inboxProps }), {
+          contextList: (surface, menu) =>
+            InboxList(h, {
+              key: `inbox-list-${surface}-${wsId}`,
+              onEmit: (event) =>
+                event._tag === "Followed" ? WorkspaceMsg.ClosedMobileMenu() : undefined,
+              props: {
+                ...inboxProps,
+                sidebarCollapsed: surface === "sidebar" && model.sidebarCollapsed,
+                surface,
+              },
+              slots: { menu },
+            }),
+        });
       }
 
       case "WorkspaceAnalytics": {
@@ -1931,16 +1989,30 @@ export const WorkspaceArea = Html.component({
 
       case "WorkspaceAgent":
       case "WorkspaceAgentChat": {
+        const chatId = route._tag === "WorkspaceAgentChat" ? route.params.chatId : null;
+
         return wrap(
           AgentPage(h, {
             key: `agent-${wsId}`,
-            props: {
-              chatId: route._tag === "WorkspaceAgentChat" ? route.params.chatId : null,
-              locale,
-              userId: user.id,
-              workspaceId: wsId,
-            },
+            props: { chatId, locale, userId: user.id, workspaceId: wsId },
           }),
+          {
+            contextList: (surface, menu) =>
+              AgentChatList(h, {
+                key: `agent-chats-${surface}-${wsId}`,
+                onEmit: (event) =>
+                  event._tag === "Followed" ? WorkspaceMsg.ClosedMobileMenu() : undefined,
+                props: {
+                  chatId,
+                  locale,
+                  sidebarCollapsed: surface === "sidebar" && model.sidebarCollapsed,
+                  surface,
+                  userId: user.id,
+                  workspaceId: wsId,
+                },
+                slots: { menu },
+              }),
+          },
         );
       }
 

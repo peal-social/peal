@@ -99,12 +99,112 @@ describe("the agent", { serial: true }, () => {
         )
     ).toBeVisible();
 
+    // The chat list lives in the Agent contextual sidebar, with the open chat
+    // marked current and "New chat" as the header's compose button.
+    const sidebar = screen.getByRole("complementary", "Agent");
+    await expect(sidebar.getByText("Agent", { exact: true })).toBeVisible();
+
+    const activeRow = browser.locator(
+      '[data-slot="context-sidebar"] [data-slot="sidebar-item"][aria-current="page"]'
+    );
+
+    await expect(activeRow).toHaveCount(1);
+    await expect(browser.locator("select")).toHaveCount(0);
+
+    // The active chat pill spans the full 220px sidebar body width (no inline
+    // action buttons stealing horizontal space).
+    const activeRowWidth = await browser.evaluate<number>(
+      `Math.round(document.querySelector('[data-slot="context-sidebar"] [data-slot="sidebar-item"][aria-current="page"]').getBoundingClientRect().width)`
+    );
+
+    expect(activeRowWidth).toBeGreaterThanOrEqual(200);
+
+    // The row's ⋯ menu toggles Favourite -> Remove from favourites.
+    const rowMenuBtn = sidebar
+      .getByRole("button", /^More actions for /u)
+      .first();
+
+    await rowMenuBtn.tap();
+    await screen.getByRole("menuitem", "Favourite").tap();
+    await rowMenuBtn.tap();
+    await expect(
+      screen.getByRole("menuitem", "Remove from favourites")
+    ).toBeVisible();
+    await browser.keyboard.press("Escape");
+
     // "New chat" starts over: a draft written in this chat stays behind.
     const composer = screen.getByRole("textbox", "Message to Peal");
     await composer.fill("A draft I leave behind.");
-    await screen.getByRole("link", "New chat").tap();
+    await sidebar.getByRole("button", "New chat").tap();
     await expect(browser).toHaveURL(`/${workspaceId}/agent`);
     await expect(composer).toHaveValue("");
+  });
+
+  test("at 800px the header's menu opens the chat list in the drawer; choosing a chat closes it and opens it in the panel", async ({
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 800 });
+    await screen.getByRole("button", "Open the menu").tap();
+
+    const drawer = screen.getByRole("dialog", "Agent");
+    await expect(drawer.getByRole("button", "New chat")).toBeVisible();
+
+    const chatLink = drawer
+      .getByRole("navigation", "Recent chats")
+      .getByRole("link")
+      .first();
+
+    await expect(chatLink).toBeVisible();
+    await chatLink.tap();
+
+    await expect(drawer).toBeHidden();
+    await expect
+      .poll(async () => await browser.url(), { timeout: 15_000 })
+      .toMatch(new RegExp(`/${workspaceId}/agent/[^/]+$`, "u"));
+
+    await screen.getByRole("button", "Open the menu").tap();
+    await drawer.getByRole("button", "New chat").tap();
+    await expect(drawer).toBeHidden();
+    await expect(browser).toHaveURL(`/${workspaceId}/agent`);
+    await browser.setViewport({ height: 900, width: 1440 });
+  });
+
+  test("deleting a chat closes its confirm if the sidebar collapses, and moves focus to New chat when the last chat goes", async ({
+    browser,
+    screen,
+  }) => {
+    const sidebar = screen.getByRole("complementary", "Agent");
+
+    const rowMenuBtn = sidebar
+      .getByRole("button", /^More actions for /u)
+      .first();
+
+    // Open the delete confirm, narrow to <= 880px -> dialog unmounts and
+    // releases inert so the page is never trapped behind a display:none aside.
+    await rowMenuBtn.tap();
+    await screen.getByRole("menuitem", "Delete").tap();
+    await expect(
+      screen.getByRole("alertdialog", "Delete this chat?")
+    ).toBeVisible();
+    await browser.setViewport({ height: 900, width: 800 });
+    await expect(browser.locator('[role="alertdialog"]')).toHaveCount(0);
+    await expect(screen.getByRole("button", "Open the menu")).toBeVisible();
+    await browser.setViewport({ height: 900, width: 1440 });
+    await expect(
+      screen.getByRole("alertdialog", "Delete this chat?")
+    ).toBeHidden();
+
+    // Confirming deletion of the last chat moves focus to New chat.
+    await rowMenuBtn.tap();
+    await screen.getByRole("menuitem", "Delete").tap();
+    await screen
+      .getByRole("alertdialog", "Delete this chat?")
+      .getByRole("button", "Delete")
+      .tap();
+    await expect(sidebar.getByRole("button", "New chat")).toBeFocused({
+      timeout: 15_000,
+    });
   });
 
   test("keeps a long French suggestion inside its row at 1024 and 390", async ({
