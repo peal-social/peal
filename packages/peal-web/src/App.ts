@@ -8,7 +8,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { KeymapProvider } from "peal-ui/effect/keyboard/keymap-provider";
 import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
 import { uiCommand, withTooltips } from "peal-ui/effect/overlays";
-import { uiAlert, uiButton, uiLinkButton } from "peal-ui/effect/primitives";
+import { uiAlert, uiButton, uiLinkButton, uiSettingsTitle } from "peal-ui/effect/primitives";
 import { withToasts } from "peal-ui/effect/toast";
 import { sidebarWideQuery } from "peal-ui/lib/design-tokens";
 import { listenToSupportUnread, openSupportChat } from "peal-ui/lib/support/events";
@@ -127,6 +127,15 @@ import { shortPostCode } from "#posts/post-code.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import type { AppRouteValue, Locale } from "#routes.ts";
 import {
+  personalPageOf,
+  SettingsDialog,
+  SettingsDialogPropsSchema,
+  SettingsDialogStateSchema,
+  settingsDialogAfter,
+  settingsDialogOf,
+  settingsDialogPropsOf,
+} from "#shell/settings-dialog.ts";
+import {
   helpLinkOf,
   workspaceCommandItems,
   workspaceKeymapBindings,
@@ -158,9 +167,11 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClosedCommandMenu: {},
   ClosedMobileMenu: {},
   ClosedMore: {},
+  ClosedSettingsDialog: {},
   ClosedShortcuts: {},
   ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
+  FollowedSettingsLink: { href: Schema.String },
   HeardSupportUnread: { count: Schema.Finite },
   LoadedAgentPanel: { state: PanelStateSchema },
   MeasurementChoiceSaved: {
@@ -397,6 +408,20 @@ const pushRouteForPath = (path: string, locale: "en" | "fr") => {
   return Router.push(AppRoute, localizedRouteOf(resolved.value.route, locale)).pipe(Command.asNoop);
 };
 
+// A personal page's row in the settings dialog changes its page in place:
+// the dialog stays one history entry, so Back closes it from any page.
+const replaceRouteForPath = (path: string, locale: "en" | "fr") => {
+  const resolved = AppRoute.resolve(path);
+
+  if (Option.isNone(resolved)) {
+    return null;
+  }
+
+  return Router.replace(AppRoute, localizedRouteOf(resolved.value.route, locale)).pipe(
+    Command.asNoop,
+  );
+};
+
 export const WorkspaceArea = Html.component({
   message: WorkspaceMsg,
   model: Schema.Struct({
@@ -435,6 +460,11 @@ export const WorkspaceArea = Html.component({
     measurement: MeasurementSettingsSchema.pipe(Schema.NullOr, Schema.optionalKey),
     origin: Schema.String,
     route: AppRoute,
+    /**
+     * The settings dialog (DESIGN.md, Dialogs: Settings dialog): the page
+     * under it and how it closes, which the app root follows.
+     */
+    settingsDialog: SettingsDialogPropsSchema.pipe(Schema.optionalKey),
     supportWebsiteId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     user: SessionUserSchema,
     workspaceId: Schema.String,
@@ -643,6 +673,24 @@ export const WorkspaceArea = Html.component({
     ClosedCommandMenu: ($) =>
       $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     ClosedMore: ($) => $.evolve({ moreOpen: false }),
+    // Back to the page under the dialog when it opened from it one entry
+    // back, so Forward opens it again; otherwise (an address opened
+    // directly) that page, or the workspace's Home, takes the dialog's entry.
+    ClosedSettingsDialog: ($) => {
+      const dialog = $.props.settingsDialog;
+
+      if (dialog?.closesBack === true) {
+        return $.run(Router.Back.make({}).pipe(Command.asNoop));
+      }
+
+      const under =
+        dialog?.background ??
+        AppRoute.WorkspaceHome({ params: { workspaceId: $.props.workspaceId } });
+
+      return $.run(
+        Router.replace(AppRoute, localizedRouteOf(under, $.props.locale)).pipe(Command.asNoop),
+      );
+    },
     ClosedMobileMenu: ($) =>
       $.evolve({
         accountMenuOpen: false,
@@ -653,6 +701,11 @@ export const WorkspaceArea = Html.component({
     ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false, shortcutsQuery: "" }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
+    FollowedSettingsLink: ($, { href }) => {
+      const cmd = replaceRouteForPath(href, $.props.locale);
+
+      return cmd === null ? $.model : $.run(cmd);
+    },
     HeardSupportUnread: ($, { count }) => $.evolve({ supportUnread: count }),
     LoadedAgentPanel: ($, { state }) => $.evolve({ agentPanel: state }),
     MeasurementChoiceSaved: ($, { choice, decidedAt, ok }) => {
@@ -1077,9 +1130,20 @@ export const WorkspaceArea = Html.component({
         : $.model,
   },
   view: (h, model) => {
-    const { locale, origin, route, user, workspaceId: wsId } = h.props;
+    const { locale, origin, user, workspaceId: wsId } = h.props;
     const tr = createTranslator(locale);
+    // The person's own pages open in the settings dialog over the page they
+    // were on, or over Home when their address was opened directly; the
+    // frame and its page are that page's (DESIGN.md, Dialogs: Settings dialog).
+    const settingsDialog = h.props.settingsDialog;
+    const settingsDialogOpen = personalPageOf(h.props.route) !== null;
+    const route = settingsDialogOpen
+      ? (settingsDialog?.background ?? AppRoute.WorkspaceHome({ params: { workspaceId: wsId } }))
+      : h.props.route;
     const pathname = route._tag === "Home" ? `/${wsId}` : AppRoute.print(route);
+    // The personal page in the dialog: the one asked for, or while the dialog
+    // fades out, the last one shown.
+    const settingsPage = settingsDialogOpen ? h.props.route : (settingsDialog?.page ?? null);
 
     const membersRole = Option.flatMap(AsyncResult.value(h.queries.members), (snapshot) =>
       Option.flatMap(snapshot.state, (s) => Option.fromUndefinedOr(s.members[user.id])),
@@ -1242,6 +1306,91 @@ export const WorkspaceArea = Html.component({
             untracked: privacySignals.doNotTrack || privacySignals.globalPrivacyControl,
           },
     );
+
+    // A personal page, drawn in the settings dialog's page pane, keyed so
+    // another page starts at the top. The Notifications list has no page
+    // title of its own: the dialog's pane gives it the settings page's.
+    const settingsPageView = (page: AppRouteValue) => {
+      const pagePath = AppRoute.print(page);
+
+      switch (page._tag) {
+        case "WorkspaceNotifications": {
+          return h.div
+            .key("settings-dialog-notifications")
+            .class("flex flex-col")
+            .children(
+              h.div
+                .class("mx-auto w-full max-w-160 pt-6 pb-3 sm:pt-10")
+                .children(
+                  uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.notifications") }),
+                ),
+              NotificationsPage(h, {
+                key: `notifications-${wsId}`,
+                props: { locale, userId: user.id, workspaceId: wsId },
+              }),
+            );
+        }
+
+        case "WorkspaceSettingsNotifications": {
+          return NotificationSettingsPage(h, {
+            key: `settings-notif-${wsId}`,
+            props: { locale, userId: user.id, workspaceId: wsId },
+          });
+        }
+
+        case "WorkspaceSettingsAccount": {
+          return h.div
+            .key("settings-dialog-account")
+            .children(renderAccountProfilePage(h, { locale, user, workspaceId: wsId }));
+        }
+
+        case "WorkspaceSettingsAccountPreferences": {
+          return AccountPreferencesPage(h, {
+            key: `settings-prefs-${wsId}`,
+            props: { locale, pathname: pagePath },
+          });
+        }
+
+        case "WorkspaceSettingsAccountSecurity": {
+          return AccountSecurityPage(h, {
+            key: `settings-security-${wsId}`,
+            props: { locale, pathname: pagePath },
+          });
+        }
+
+        case "WorkspaceSettingsAgent":
+        case "WorkspaceSettingsAgentSkillNew":
+        case "WorkspaceSettingsAgentSkill": {
+          return AgentSettingsPage(h, {
+            key: `settings-agent-${wsId}`,
+            props: { locale, userId: user.id, workspaceId: wsId },
+          });
+        }
+
+        default: {
+          return null;
+        }
+      }
+    };
+
+    const settingsDialogView = SettingsDialog(h, {
+      key: `settings-dialog-${wsId}`,
+      onEmit: (event) =>
+        event._tag === "Followed"
+          ? WorkspaceMsg.FollowedSettingsLink({ href: event.href })
+          : WorkspaceMsg.ClosedSettingsDialog(),
+      props: {
+        locale,
+        open: settingsDialogOpen,
+        pathname:
+          settingsPage === null ? `/${wsId}/settings/account` : AppRoute.print(settingsPage),
+        pending: permissionsPending,
+        permissions,
+        unreadNotifications,
+        workspaceId: wsId,
+      },
+      slots: { content: settingsPage === null ? null : settingsPageView(settingsPage) },
+    });
 
     // Every route sits under `PostActions`, so the frame keeps one shape
     // from route to route: a post's ⋯ menu in the location header and its
@@ -1430,7 +1579,11 @@ export const WorkspaceArea = Html.component({
                       name: w.name,
                     })),
                   },
-                  h.div.class("flex h-full flex-col").children(twoStepBanner, inner),
+                  // The settings dialog draws in the top layer, wherever
+                  // it sits; here its pages' requirements join the page's.
+                  h.div
+                    .class("flex h-full flex-col")
+                    .children(twoStepBanner, inner, settingsDialogView),
                 ),
               ),
           }),
@@ -1771,15 +1924,6 @@ export const WorkspaceArea = Html.component({
         );
       }
 
-      case "WorkspaceNotifications": {
-        return wrap(
-          NotificationsPage(h, {
-            key: `notifications-${wsId}`,
-            props: { locale, userId: user.id, workspaceId: wsId },
-          }),
-        );
-      }
-
       case "WorkspaceSettings": {
         return wrap(
           GeneralSettingsPage(h, {
@@ -1837,37 +1981,6 @@ export const WorkspaceArea = Html.component({
           TagsSettingsPage(h, {
             key: `settings-tags-${wsId}`,
             props: { locale, workspaceId: wsId },
-          }),
-        );
-      }
-
-      case "WorkspaceSettingsNotifications": {
-        return wrap(
-          NotificationSettingsPage(h, {
-            key: `settings-notif-${wsId}`,
-            props: { locale, userId: user.id, workspaceId: wsId },
-          }),
-        );
-      }
-
-      case "WorkspaceSettingsAccount": {
-        return wrap(renderAccountProfilePage(h, { locale, user, workspaceId: wsId }));
-      }
-
-      case "WorkspaceSettingsAccountPreferences": {
-        return wrap(
-          AccountPreferencesPage(h, {
-            key: `settings-prefs-${wsId}`,
-            props: { locale, pathname },
-          }),
-        );
-      }
-
-      case "WorkspaceSettingsAccountSecurity": {
-        return wrap(
-          AccountSecurityPage(h, {
-            key: `settings-security-${wsId}`,
-            props: { locale, pathname },
           }),
         );
       }
@@ -1980,17 +2093,6 @@ export const WorkspaceArea = Html.component({
         );
       }
 
-      case "WorkspaceSettingsAgent":
-      case "WorkspaceSettingsAgentSkillNew":
-      case "WorkspaceSettingsAgentSkill": {
-        return wrap(
-          AgentSettingsPage(h, {
-            key: `settings-agent-${wsId}`,
-            props: { locale, userId: user.id, workspaceId: wsId },
-          }),
-        );
-      }
-
       default: {
         return wrap(
           WorkspaceHomePage(h, {
@@ -2030,7 +2132,11 @@ const AppMsg = UiSchema.TaggedEnum({
   CanonicalizedRoute: { route: AppRoute },
   ClickedRetrySession: {},
   ClickedSignOut: {},
-  Navigated: { route: AppRoute },
+  Navigated: {
+    action: Schema.Literals(["initial", "push", "replace", "pop"]),
+    index: Schema.Finite,
+    route: AppRoute,
+  },
 });
 
 const retrySessionCmd = Command.make("App/RetrySession", {}, () =>
@@ -2161,6 +2267,8 @@ export const App = Html.component({
   message: AppMsg,
   model: Schema.Struct({
     route: AppRoute,
+    /** The settings dialog: the page under it, its history entry, the personal page shown. */
+    settingsDialog: SettingsDialogStateSchema,
   }),
   name: "PealApp",
   props: Schema.Struct({
@@ -2192,7 +2300,10 @@ export const App = Html.component({
       }),
     ];
   },
-  init: ($) => ({ route: $.props.route }),
+  init: ($) => ({
+    route: $.props.route,
+    settingsDialog: settingsDialogOf(unwrapLocaleRoute($.props.route).route),
+  }),
   subscriptions: ({ model, queries }) => {
     const sessionOption = AsyncResult.value(queries.session);
     const sessionKnown = Option.isSome(sessionOption);
@@ -2219,7 +2330,9 @@ export const App = Html.component({
           : null);
 
     return [
-      Router.subscription(AppRoute, model.route, (next) => AppMsg.Navigated({ route: next })),
+      Router.subscription(AppRoute, model.route, (next, location) =>
+        AppMsg.Navigated({ action: location.action, index: location.index, route: next }),
+      ),
       Subscription.make("other-tabs-session", "global", () => otherTabsSessionStream),
       Subscription.make(
         "tab-person-sync",
@@ -2259,7 +2372,16 @@ export const App = Html.component({
     ClickedRetrySession: ($) => $.run(retrySessionCmd.make().pipe(Command.asNoop)),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
-    Navigated: ($, { route }) => $.evolve({ route }).viewTransition(["nav"]),
+    Navigated: ($, { action, index, route }) =>
+      $.evolve({
+        route,
+        settingsDialog: settingsDialogAfter(
+          $.model.settingsDialog,
+          unwrapLocaleRoute($.model.route).route,
+          unwrapLocaleRoute(route).route,
+          { action, index },
+        ),
+      }).viewTransition(["nav"]),
   },
   view: (h, model) => {
     const { locale: urlLocale, route } = unwrapLocaleRoute(model.route);
@@ -2651,6 +2773,7 @@ export const App = Html.component({
                 measurement: measurement ?? null,
                 origin,
                 route,
+                settingsDialog: settingsDialogPropsOf(model.settingsDialog),
                 supportWebsiteId: supportWebsiteId ?? null,
                 user,
                 workspaceId: user.activeWorkspaceId,
@@ -2745,6 +2868,7 @@ export const App = Html.component({
               measurement: measurement ?? null,
               origin,
               route,
+              settingsDialog: settingsDialogPropsOf(model.settingsDialog),
               supportWebsiteId: supportWebsiteId ?? null,
               user,
               workspaceId: wsId,

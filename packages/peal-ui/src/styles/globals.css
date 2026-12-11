@@ -1121,11 +1121,13 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-create"]::after,
   [data-slot="filter-chip-remove"]::after,
   [data-slot="command-back"]::after,
-  [data-slot="shortcut-sheet-close"]::after {
+  [data-slot="shortcut-sheet-close"]::after,
+  [data-slot="settings-dialog-close"]::after {
     /* A 44px hit area centred on the control, whatever its size (DESIGN.md,
        Touch targets): a 14px checkbox and a 30px switch both reach 44. The
-       shortcut sheet's close button is placed absolutely, which already
-       holds its ::after, so it keeps its 28px, centred on the title's line. */
+       shortcut sheet's and the settings dialog's close buttons are placed
+       absolutely, which already holds their ::after, so they keep their
+       28px. */
     content: "";
     position: absolute;
     top: 50%;

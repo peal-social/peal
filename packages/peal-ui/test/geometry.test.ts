@@ -31,6 +31,7 @@ import {
   segmentedPx,
   selectPx,
   settingsPx,
+  settingsDialogPx,
   settingsSidebarPx,
   shortcutSheetPx,
   sidebarPx,
@@ -293,6 +294,61 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(
       `padded \`0 ${settingsSidebarPx.row.paddingEnd}px 0 ${settingsSidebarPx.row.paddingStart}px\`, a \`${settingsSidebarPx.row.icon}px\` icon in \`--ink-tertiary\` (\`--foreground\` on the current row), an \`${settingsSidebarPx.row.gap}px\` gap`,
     );
+  });
+
+  it("keeps the settings dialog's values in lockstep with tokens.css, its view and DESIGN.md", () => {
+    const view = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/workspace/settings-dialog.ts"),
+      "utf-8",
+    );
+    // Tailwind's spacing step is 4px.
+    const step = (px: number) => `${px / 4}`;
+    const { close, nav } = settingsDialogPx;
+
+    expect(tokensCss).toContain(`--settings-dialog-width: ${settingsDialogPx.width}px;`);
+    expect(tokensCss).toContain(`--settings-dialog-height: ${settingsDialogPx.height}px;`);
+    expect(tokensCss).toContain(`--settings-dialog-top: ${settingsDialogPx.topVh}vh;`);
+    expect(close.size).toBe(controlHeightsPx.toolbar);
+
+    expect(view).toContain(
+      `px-${step(settingsDialogPx.viewportMargin)} pt-(--settings-dialog-top)`,
+    );
+    expect(tokensCss).toContain(
+      `--settings-dialog-max-height: calc(100dvh - var(--settings-dialog-top) - ${settingsDialogPx.viewportMargin}px);`,
+    );
+    expect(view).toContain("max-h-(--settings-dialog-max-height)");
+    expect(view).toContain(
+      `w-${step(nav.width)} shrink-0 flex-col border-e border-hairline bg-canvas px-${step(nav.paddingX)} pt-${step(nav.paddingTop)}`,
+    );
+    expect(view).toContain(`max-sm:pt-${step(nav.paddingTopSheet)}`);
+    expect(view).toContain(`bg-card pt-${step(settingsDialogPx.contentPaddingTop)}`);
+    // The close button is 13px from the dialog's outer edge: 12px inside its
+    // 1px border, and 13px in the sheet below sm, which has none.
+    expect(view).toContain(
+      `"absolute end-${step(close.inset - 1)} top-${step(close.inset - 1)} z-10 max-sm:end-${step(close.inset)} max-sm:top-${step(close.inset)}"`,
+    );
+    expect(view).toContain(`px-${step(close.inset)} pt-${step(close.inset)} sm:hidden`);
+
+    expect(designDoc).toContain(
+      `It is \`${settingsDialogPx.width}px\` wide and \`${settingsDialogPx.height}px\` tall`,
+    );
+    expect(designDoc).toContain(
+      `its top edge at \`${settingsDialogPx.topVh}vh\` (\`--settings-dialog-top\``,
+    );
+    expect(designDoc).toContain(
+      `at most the viewport less \`${settingsDialogPx.viewportMargin}px\` on each side and below`,
+    );
+    expect(designDoc).toContain(
+      `\`${nav.width}px\` wide on \`--canvas\` with a \`1px\` \`--hairline\` on its end edge, padded \`${nav.paddingX}px\` at the sides and \`${nav.paddingTop}px\` above`,
+    );
+    // A settings page has 40px above its title from sm up (Settings layout).
+    expect(designDoc).toContain(
+      `padded \`${settingsDialogPx.contentPaddingTop}px\` above the page, so a settings page's title (see "Settings layout") starts \`${settingsDialogPx.contentPaddingTop + 40}px\` below the dialog's top`,
+    );
+    expect(designDoc).toContain(
+      `a \`${close.size}px\` round ghost close button (\`icon-sm\`, a \`16px\` ×) \`${close.inset}px\` from the top and the end`,
+    );
+    expect(designDoc).toContain(`its search \`${nav.paddingTopSheet}px\` from the top`);
   });
 
   it("keeps motion timing and easing tokens in lockstep with tokens.css", () => {

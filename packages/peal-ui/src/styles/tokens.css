@@ -183,6 +183,12 @@
   /* Dialogs, the shortcut sheet and toasts (DESIGN.md, Dialogs; Toasts) */
   --dialog-width: 480px;
   --dialog-top: 21vh;
+  /* The settings dialog (DESIGN.md, Dialogs: Settings dialog) */
+  --settings-dialog-width: 1020px;
+  --settings-dialog-height: 632px;
+  --settings-dialog-top: 10vh;
+  /* 16px kept below it in a window shorter than the dialog. */
+  --settings-dialog-max-height: calc(100dvh - var(--settings-dialog-top) - 16px);
   --shortcut-sheet-width: 360px;
   --shortcut-sheet-inset: 12px;
   /* Below sm the shortcut sheet is a bottom drawer, as tall as uiDrawer's at most. */

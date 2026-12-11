@@ -87,8 +87,9 @@ describe("the sessions list", () => {
     await expect(screen.getByRole("button", "Try again")).toBeHidden();
 
     // The other device is signed out without the list; this one stays.
+    // The account's pages open in the settings dialog.
     await screen
-      .getByRole("main")
+      .getByRole("dialog", "Security and access")
       .getByRole("button", "Sign out everywhere else")
       .tap();
 
@@ -105,7 +106,10 @@ describe("the sessions list", () => {
     await otherTab.close();
     await here?.activate();
 
-    await screen.getByRole("main").getByRole("button", "Sign in again").tap();
+    await screen
+      .getByRole("dialog", "Security and access")
+      .getByRole("button", "Sign in again")
+      .tap();
     await expect(browser).toHaveURL(/\/login\?next=/u, { timeout: 30_000 });
     await untilSettled(browser);
 

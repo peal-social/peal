@@ -82,6 +82,16 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it, unless an input method is composing, where Escape only cancels the composition; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
 - The rows are links, reached with Tab like the workspace sidebar's; choosing one in the drawer closes the drawer.
 
+### Settings Dialog (`modal` — `SettingsDialog`, the person's own pages)
+
+- Profile, Preferences, Notifications, Email notifications, Security and access and Agent (Settings' Personal group, `personalPages` in `packages/peal-web/src/shell/navigation.ts`) open in the settings dialog over the page the person was on; each keeps its address. The workspace's settings stay full pages.
+- Opening one from inside the app (the account menu's Profile, Preferences or Notifications, the settings sidebar's rows, a link) pushes its address and draws the dialog over the page that was open, which stays mounted under it as it was. The app root (`PealApp`) follows the Router's locations (`settingsDialogAfter` in `packages/peal-web/src/shell/settings-dialog.ts`): a personal page reached by a push or through history from a page of the same workspace opens over that page; reached any other way, or opened directly (a reload, a new tab), it opens over the workspace's Home.
+- A row of the dialog's pages pane changes its page in place: a plain press replaces the address (`Router.replace`), so the dialog stays one history entry; a press with a modifier key opens the link where the browser would. Links inside a page that push another personal page keep the dialog open over the same page.
+- Back closes it: the history entry under it is the page it opened over. The close button, Escape and a press on the backdrop close it the same way (`Router.Back`) when it opened from the page under it one entry back; otherwise (an address opened directly, or after a link inside pushed another entry) they put the page under it, or Home, in the dialog's entry (`Router.replace`).
+- Focus: opening, focus goes to the search field, the first field of the popup; a page's own dialogs (2FA setup, sign out other sessions, delete the account) open above it. Escape closes the topmost layer first: a non-empty search is cleared (the field cancels the key), then a select or a page's dialog, then the settings dialog. Closing gives focus back to what had it before the dialog opened: the account button after the account menu (whose row is gone), or the link that opened it. Tab stays inside while it is open, and the workspace's keys don't fire (`whileModal: false`).
+- The search filters the pages by their label in the dialog, as the settings sidebar's does; it and the list shown below `640px` start afresh each time the dialog opens.
+- Below `640px` the dialog is a full-screen sheet showing the list or the page: a row shows its page, and the page's back pill ("Account settings") brings the list back.
+
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)
@@ -100,7 +110,7 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 Each press of `Escape` unwinds one layer:
 
-1. Topmost `Dismissal` overlay (`Tooltip` → `Popover`/`Menu`/`ContextMenu` → `Dialog`/`Drawer`/`uiCommand`/`uiShortcutSheet`); in the shortcut sheet a non-empty search is cleared first
+1. Topmost `Dismissal` overlay (`Tooltip` → `Popover`/`Menu`/`ContextMenu` → `Dialog`/`Drawer`/`uiCommand`/`uiShortcutSheet`/`SettingsDialog`); in the shortcut sheet and the settings dialog a non-empty search is cleared first
 2. Open context menu in `PostsPage`
 3. Active multi-selection in `PostsPage` (clears `selectedKeys` and `anchorKey`, keeps `activeKey`)
 4. Open side inspector in `PostsPage` or slide-over Agent drawer

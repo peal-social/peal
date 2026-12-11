@@ -22,6 +22,13 @@ export const uiSidebarItem = <Msg>(
     readonly label: string;
     readonly href?: string;
     readonly onPress?: Msg;
+    /**
+     * A plain press on the link (no modifier key, the main button) sends
+     * this instead of following it, such as the settings dialog's rows,
+     * which change its page in place; a press with a modifier key still
+     * opens the link where the browser would.
+     */
+    readonly onFollow?: Msg;
     readonly icon?: IconNode;
     readonly active?: boolean;
     /**
@@ -87,6 +94,19 @@ export const uiSidebarItem = <Msg>(
         href: options.href,
       })
       .class(rowClass);
+
+    if (options.onFollow !== undefined) {
+      const follow = options.onFollow;
+
+      return link
+        .on(
+          "click",
+          ({ alt, button, ctrl, meta, shift }) =>
+            button === 0 && !alt && !ctrl && !meta && !shift ? follow : undefined,
+          { preventDefault: true },
+        )
+        .children(inner);
+    }
 
     if (options.onPress !== undefined) {
       return link.on("click", () => options.onPress).children(inner);
@@ -206,8 +226,8 @@ export const filterSettingsSidebarGroups = (
 export const uiSettingsSidebar = <Msg>(
   h: Html.H<Msg>,
   options: {
-    readonly backHref: string;
-    readonly backLabel: string;
+    /** "Back to app", above the search; the settings dialog has none. */
+    readonly back?: { readonly href: string; readonly label: string };
     readonly query: string;
     readonly onQueryChange: (query: string) => Msg;
     readonly searchLabel: string;
@@ -224,15 +244,20 @@ export const uiSettingsSidebar = <Msg>(
     readonly pending?: View.Input<Msg>;
     /** Sent with every link, such as the drawer's close. */
     readonly onNavigate?: Msg;
+    /**
+     * A plain press on a page's row sends this with its address instead of
+     * following the link (the settings dialog changes its page in place).
+     */
+    readonly onFollow?: (href: string) => Msg;
   },
 ) => {
   const query = options.query;
   const groups = filterSettingsSidebarGroups(options.groups, query);
   const noMatch = options.pending === undefined && groups.length === 0;
 
-  const back = (() => {
+  const back = (backTo: { readonly href: string; readonly label: string }) => {
     const link = h.a
-      .attrs({ "data-slot": "settings-back", href: options.backHref })
+      .attrs({ "data-slot": "settings-back", href: backTo.href })
       .class(
         "inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-full pr-3 pl-1.5 text-ui font-medium text-ink-muted outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
       );
@@ -241,19 +266,21 @@ export const uiSettingsSidebar = <Msg>(
       options.onNavigate === undefined ? link : link.on("click", () => options.onNavigate)
     ).children(
       icon(h, ChevronLeft, "size-3.5 shrink-0"),
-      h.span.class("truncate").children(options.backLabel),
+      h.span.class("truncate").children(backTo.label),
     );
-  })();
+  };
   const onPress = options.onNavigate === undefined ? {} : { onPress: options.onNavigate };
+  const onFollow = options.onFollow;
 
   return h.div
     .attr("data-slot", "settings-sidebar")
     .class("flex min-h-0 flex-1 flex-col")
     .children(
-      h.div.class("flex flex-col pt-2 pl-1").children(back),
+      options.back !== undefined &&
+        h.div.class("flex flex-col pt-2 pl-1").children(back(options.back)),
       uiSearchField(h, {
         ariaLabel: options.searchLabel,
-        className: "mt-3 w-full shrink-0",
+        className: cx(options.back !== undefined && "mt-3", "w-full shrink-0"),
         clearOnEscape: true,
         onUpdate: options.onQueryChange,
         placeholder: options.searchPlaceholder,
@@ -277,6 +304,7 @@ export const uiSettingsSidebar = <Msg>(
                       label: item.label,
                       variant: "settings",
                       ...onPress,
+                      ...(onFollow === undefined ? {} : { onFollow: onFollow(item.href) }),
                     }),
                   ),
                   collapsed: group.title === null,
