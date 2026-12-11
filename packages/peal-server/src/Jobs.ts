@@ -27,6 +27,7 @@ import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { conversationsBucket } from "./Platforms/Meta/MetaInbox.ts";
 import { runStripeReconciliation } from "./ProductAnalytics/StripeReconciliationRunner.ts";
 import { IdempotencyKeys } from "./Public/Idempotency.ts";
+import { fillPostFirstLines } from "./Publishing/FirstLines.ts";
 import { settleAll as settleWebhookSecrets } from "./Webhooks/Issue.ts";
 
 /**
@@ -148,6 +149,12 @@ export const jobs = {
     cron: "17 * * * *",
     skipIfOlderThan: "1 hour",
     run: purgeIdempotencyKeys,
+  }),
+  /** The posts index's first lines kept before it kept them, filled from each post until none is left (`Publishing/FirstLines.ts`). */
+  postFirstLines: job({
+    cron: "*/10 * * * *",
+    skipIfOlderThan: "10 minutes",
+    run: fillPostFirstLines,
   }),
   /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
   webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhooks }),

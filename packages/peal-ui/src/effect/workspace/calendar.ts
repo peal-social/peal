@@ -236,8 +236,10 @@ export const uiCalendarEventBody = <Msg>(
       .attr("data-slot", "calendar-event-time")
       .class("shrink-0 font-normal tabular-nums text-ink-muted")
       .children(options.time),
+  // Its own direction: a post's first line may be written right to left.
   h.span
     .attr("data-slot", "calendar-event-title")
+    .attr("dir", "auto")
     .class("min-w-0 truncate")
     .children(options.title),
 ];

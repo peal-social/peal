@@ -12,7 +12,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { QueueId } from "../Queue/Slot.id.ts";
 import { TagId } from "../Tag/Tag.id.ts";
-import type { Content } from "./Content.ts";
+import { maxFirstLine } from "./FirstLine.ts";
 
 /** Where a post stands on the list: its status, by the names of `Status`. */
 export const Listed = Schema.Literals([
@@ -43,37 +43,12 @@ export type Result = typeof Result.Type;
 export const Sort = Schema.Literals(["createdDesc", "createdAsc", "scheduledDesc", "scheduledAsc"]);
 export type Sort = typeof Sort.Type;
 
-/** The longest first line the index keeps, in UTF-16 units: a calendar cell's worth. */
-export const maxFirstLine = 120;
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/**
- * What a post's row shows of its text: the first line of its first part
- * that says something, its runs of spaces made one, cut to `maxFirstLine`
- * between two characters as people see them (never inside an emoji).
- * Null for a first part with no text, as one showing only files.
- */
-export const firstLineOf = (content: Content): string | null => {
-  const line = (content.parts[0]?.text ?? "")
-    .split(/\r\n|\r|\n|\u2028|\u2029/)
-    .map((each) => each.replace(/\s+/g, " ").trim())
-    .find((each) => each !== "");
-  if (line === undefined) return null;
-  if (line.length <= maxFirstLine) return line;
-  let cut = "";
-  for (const { segment } of graphemes.segment(line)) {
-    if (cut.length + segment.length > maxFirstLine) break;
-    cut += segment;
-  }
-  return cut.trimEnd() || null;
-};
-
 /**
  * One post on its workspace's list. Of its text it keeps only its first
  * line, bounded (`firstLineOf`), for a calendar to show without reading
  * every post: the rest is in its `Details`. Every erasure of a post takes
- * its row, so its first line goes with it.
+ * its row, so its first line goes with it. A row written before the index
+ * kept first lines has none until `fillFirstLines` fills it.
  */
 export const PostRow = Schema.Struct({
   postId: PostId,
@@ -89,8 +64,11 @@ export const PostRow = Schema.Struct({
   tagIds: Schema.Array(TagId),
   /** The queue whose slot gave it its time, kept once it went out; null for a time given by hand. */
   queueId: Schema.NullOr(QueueId),
-  /** The first line of its first part (`firstLineOf`); null when that part has no text. */
-  firstLine: Schema.NullOr(Schema.String.check(Schema.isMaxLength(maxFirstLine))),
+  /** The first line of its first part (`firstLineOf`); null when that part has no text, or while not yet known. */
+  firstLine: Schema.NullOr(Schema.String.check(Schema.isMaxLength(maxFirstLine))).annotate({
+    description:
+      "The first line of the post's first part that shows something, its spaces made one, at most 120 UTF-16 units, cut between characters; null for a post with only files, or for an older post until its first line is filled.",
+  }),
 });
 export type PostRow = typeof PostRow.Type;
 
@@ -154,16 +132,26 @@ export const parseCursor = Schema.decodeUnknownOption(PageCursor.codec);
 export class PostIndex extends Context.Service<
   PostIndex,
   {
-    /**
-     * Keeps a post just written, with its targets. One the index has keeps
-     * all but its first line, which it takes: a replay of the history
-     * (`PostLedgerLive`'s version) fills the rows written before it.
-     */
+    /** Keeps a post just written, with its targets; one the index has stays as it is. */
     readonly insert: (row: PostRow, targets: ReadonlyArray<IndexedTarget>) => Effect.Effect<void>;
-    /** Moves a post; an unknown post changes nothing. */
+    /** Moves a post; an unknown post changes nothing. A first line given is known from then on. */
     readonly update: (postId: PostId, change: PostChange) => Effect.Effect<void>;
     /** Takes one target off a post: its social account no longer lists it. */
     readonly dropTarget: (postId: PostId, targetId: PostTargetId) => Effect.Effect<void>;
+    /**
+     * Up to `take` posts whose first line is not known yet (rows written
+     * before the index kept first lines), by id, after `after` when given.
+     */
+    readonly unknownFirstLines: (
+      after: Option.Option<PostId>,
+      take: number,
+    ) => Effect.Effect<ReadonlyArray<PostId>>;
+    /**
+     * Fills a post's first line if it is still not known: a row written
+     * since, or gone, is left as it is, so this never brings back a deleted
+     * post nor undoes a later edit. Whether it wrote.
+     */
+    readonly learnFirstLine: (postId: PostId, firstLine: string | null) => Effect.Effect<boolean>;
     /** Forgets a deleted post. */
     readonly remove: (postId: PostId) => Effect.Effect<void>;
     /** One page of a workspace's posts that the filter holds, in its order (newest written first unless it says). */
@@ -244,18 +232,20 @@ export const comesAfter =
     return later;
   };
 
-/** An index in memory, for stories and tests. */
-export const memoryPostIndex = () => {
-  const rows = new Map<string, PostRow>();
+/**
+ * An index in memory, for stories and tests. `written` are rows kept
+ * before the index kept first lines: none is known.
+ */
+export const memoryPostIndex = (written: ReadonlyArray<PostRow> = []) => {
+  const rows = new Map<string, PostRow>(
+    written.map((row) => [row.postId, { ...row, firstLine: null }]),
+  );
   const targets = new Map<string, ReadonlyArray<IndexedTarget>>();
+  const unknown = new Set<string>(written.map((row) => row.postId));
   return Layer.succeed(PostIndex, {
     insert: (row, kept) =>
       Effect.sync(() => {
-        const known = rows.get(row.postId);
-        if (known !== undefined) {
-          rows.set(row.postId, { ...known, firstLine: row.firstLine });
-          return;
-        }
+        if (rows.has(row.postId)) return;
         rows.set(row.postId, {
           ...row,
           socialAccountIds: kept.map((target) => target.socialAccountId),
@@ -274,6 +264,7 @@ export const memoryPostIndex = () => {
             : { socialAccountIds: moved.map((target) => target.socialAccountId) }),
         });
         if (moved !== undefined) targets.set(postId, moved);
+        if (change.firstLine !== undefined) unknown.delete(postId);
       }),
     dropTarget: (postId, targetId) =>
       Effect.sync(() => {
@@ -290,6 +281,23 @@ export const memoryPostIndex = () => {
       Effect.sync(() => {
         rows.delete(postId);
         targets.delete(postId);
+        unknown.delete(postId);
+      }),
+    unknownFirstLines: (after, take) =>
+      Effect.sync(() =>
+        [...unknown]
+          .filter((id) => Option.match(after, { onNone: () => true, onSome: (end) => id > end }))
+          .sort()
+          .slice(0, take)
+          .map((id) => PostId.make(id)),
+      ),
+    learnFirstLine: (postId, firstLine) =>
+      Effect.sync(() => {
+        const row = rows.get(postId);
+        if (row === undefined || !unknown.has(postId)) return false;
+        rows.set(postId, { ...row, firstLine });
+        unknown.delete(postId);
+        return true;
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {
@@ -321,4 +329,4 @@ export const memoryPostIndex = () => {
 };
 
 /** A fresh index in memory each time it is built. */
-export const MemoryPostIndex = Layer.suspend(memoryPostIndex);
+export const MemoryPostIndex = Layer.suspend(() => memoryPostIndex());

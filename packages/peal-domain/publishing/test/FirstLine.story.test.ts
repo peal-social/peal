@@ -7,9 +7,9 @@ import { CopyPost, copiedTargetOf } from "../src/Post/CopyPost.command.ts";
 import { PostCreated } from "../src/Post/CreatePost.command.ts";
 import { DeletePost, PostDeleted } from "../src/Post/DeletePost.command.ts";
 import { PostEdited } from "../src/Post/EditPost.command.ts";
+import { firstLineOf, maxFirstLine } from "../src/Post/FirstLine.ts";
 import { List } from "../src/Post/List.query.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
-import { firstLineOf, maxFirstLine } from "../src/Post/PostIndex.ts";
 import {
   as,
   author,
@@ -47,6 +47,14 @@ describe("a post's first line", () => {
     assert.isNull(firstLineOf(parts("", "Second part")));
   });
 
+  it("ends a line at NEL and the line and paragraph separators, and skips one that shows nothing", () => {
+    assert.strictEqual(firstLineOf(text("One\u0085Two")), "One");
+    assert.strictEqual(firstLineOf(text("One\u2028Two\u2029Three")), "One");
+    // A line of zero-width spaces, joiners, word joiners or BOMs shows nothing.
+    assert.strictEqual(firstLineOf(text("\u200B\u200C\u200D\u2060\uFEFF\nShown")), "Shown");
+    assert.isNull(firstLineOf(text("\u200B \u2060")));
+  });
+
   it("is null for a first part with only files", () => {
     const media = {
       parts: [{ text: " \n ", media: [MediaAssetId.make("asset-1")], delaySeconds: 0 }],
@@ -65,10 +73,13 @@ describe("a post's first line", () => {
     const cut = firstLineOf(text(flags)) ?? "";
     assert.isAtMost(cut.length, maxFirstLine);
     assert.strictEqual(cut, "🇫🇷".repeat(maxFirstLine / 4));
+    // A first character longer than the bound alone is cut between code points.
+    const stacked = `e${"\u0301".repeat(maxFirstLine + 10)} after`;
+    assert.strictEqual(firstLineOf(text(stacked)), `e${"\u0301".repeat(maxFirstLine - 1)}`);
   });
 
   it("never holds more than its bound, nor a broken character, whatever the text", () => {
-    const pieces = ["a", " ", "\n", "é", "🇫🇷", "👩‍👩‍👧‍👦", "é", "\t", "日本"];
+    const pieces = ["a", " ", "\n", "é", "🇫🇷", "👩‍👩‍👧‍👦", "é", "\t", "日本", "\u0085", "\u200B"];
     for (let seed = 1; seed <= 200; seed++) {
       let body = "";
       for (let n = 0; n < (seed * 7) % 160; n++)

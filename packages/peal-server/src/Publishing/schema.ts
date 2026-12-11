@@ -26,6 +26,9 @@ export const posts = publishingSchema.table(
     queueId: text("queue_id"),
     // The first line of its first part, at most 120 UTF-16 units; null when it has no text.
     firstLine: text("first_line"),
+    // Whether `first_line` is known: false for a row written before the index kept first lines,
+    // until the `postFirstLines` job fills it.
+    firstLineKnown: boolean("first_line_known").notNull().default(false),
   },
   (table) => [
     // A workspace's posts, newest first, paged by (created_at, post_id).
@@ -59,6 +62,10 @@ export const posts = publishingSchema.table(
     // The filters on lists of ids.
     index("posts_social_accounts").using("gin", table.socialAccountIds),
     index("posts_tags").using("gin", table.tagIds),
+    // The rows whose first line is still to be filled, by id: empty once the job is done.
+    index("posts_first_line_unknown")
+      .on(table.postId)
+      .where(sql`${table.firstLineKnown} = false`),
   ],
 );
 

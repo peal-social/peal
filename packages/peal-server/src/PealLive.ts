@@ -867,10 +867,12 @@ export const hostPeal = <RP = never, RS = never>(
   /**
    * What the scheduled jobs (`Jobs.ts`) run with: the stores, the inbox's
    * client and the gate its sweeps read through, the ads' sweep's reach,
-   * the webhooks' vault and the client its settling asks the model with.
+   * the webhooks' vault and the client its settling asks the model with,
+   * publishing's internal client the posts index's first lines are read with.
    */
   const jobs = Layer.mergeAll(
     shared,
+    publishingInternal,
     billingClient,
     inboxClient,
     inboxAnnouncements,

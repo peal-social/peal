@@ -5,6 +5,7 @@ import {
   count,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -25,6 +26,7 @@ import {
   PostIndex,
   PostRow,
 } from "peal-domain-publishing/Post/PostIndex";
+import { PostId } from "peal-domain-shared/Post.id";
 import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
 import { claims, posts } from "./schema.ts";
@@ -44,7 +46,7 @@ const rowOf = (row: typeof posts.$inferSelect) =>
     socialAccountIds: row.socialAccountIds,
     tagIds: row.tagIds,
     queueId: row.queueId,
-    firstLine: row.firstLine,
+    firstLine: row.firstLineKnown ? row.firstLine : null,
   }).pipe(Effect.orDie);
 
 /** What a filter asks of the table: each condition it gives. */
@@ -125,9 +127,9 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 tagIds: [...row.tagIds],
                 queueId: row.queueId,
                 firstLine: row.firstLine,
+                firstLineKnown: true,
               })
-              // A post the index has keeps its row but takes its first line: a replay fills it.
-              .onConflictDoUpdate({ target: posts.postId, set: { firstLine: row.firstLine } }),
+              .onConflictDoNothing({ target: posts.postId }),
           ).pipe(Effect.asVoid),
         update: (postId, change) => {
           const set = {
@@ -138,7 +140,9 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               : { scheduledAt: change.scheduledAt === null ? null : toDate(change.scheduledAt) }),
             ...(change.tagIds === undefined ? {} : { tagIds: [...change.tagIds] }),
             ...(change.queueId === undefined ? {} : { queueId: change.queueId }),
-            ...(change.firstLine === undefined ? {} : { firstLine: change.firstLine }),
+            ...(change.firstLine === undefined
+              ? {}
+              : { firstLine: change.firstLine, firstLineKnown: true }),
             ...(change.targets === undefined
               ? {}
               : {
@@ -166,6 +170,32 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           ).pipe(Effect.asVoid),
         remove: (postId) =>
           run(db.delete(posts).where(eq(posts.postId, postId))).pipe(Effect.asVoid),
+        unknownFirstLines: (after, take) =>
+          run(
+            db
+              .select({ postId: posts.postId })
+              .from(posts)
+              .where(
+                and(
+                  eq(posts.firstLineKnown, false),
+                  ...Option.match(after, {
+                    onNone: () => [],
+                    onSome: (end) => [gt(posts.postId, end)],
+                  }),
+                ),
+              )
+              .orderBy(asc(posts.postId))
+              .limit(take),
+          ).pipe(Effect.map((rows) => rows.map((row) => PostId.make(row.postId)))),
+        // Only a row still unknown: never one deleted (no row) nor one a live edit wrote since.
+        learnFirstLine: (postId, firstLine) =>
+          run(
+            db
+              .update(posts)
+              .set({ firstLine, firstLineKnown: true })
+              .where(and(eq(posts.postId, postId), eq(posts.firstLineKnown, false)))
+              .returning({ postId: posts.postId }),
+          ).pipe(Effect.map((rows) => rows.length > 0)),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const sort = filter.sort ?? "createdDesc";

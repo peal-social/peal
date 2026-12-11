@@ -10,9 +10,10 @@ import { PostCreated } from "./CreatePost.command.ts";
 import { PostDeleted } from "./DeletePost.command.ts";
 import { TargetDropped } from "./DropTarget.command.ts";
 import { PostEdited } from "./EditPost.command.ts";
+import { firstLineOf } from "./FirstLine.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostFinished } from "./PostFinished.event.ts";
-import { firstLineOf, PostIndex } from "./PostIndex.ts";
+import { PostIndex } from "./PostIndex.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import { PublishingStarted } from "./StartPublishing.command.ts";
 import type { Destination } from "./Target.ts";
@@ -63,11 +64,9 @@ const targetsOf = (targets: ReadonlyArray<Destination>) =>
  * the list. A post keeps the queue that gave it its time once it went
  * out; a time given by hand takes it off the queue. Its first line is
  * written as it is written and changed (`firstLineOf`): a draft, a copy, an
- * import or a revision alike.
- *
- * Versions: 1 writes each post's first line, so the history runs again and
- * fills the rows written before (`insert` takes the first line of a post
- * the index has). The replay ends where the first run did.
+ * import or a revision alike. The rows written before the index kept first
+ * lines are filled by `fillFirstLines`, never by a replay of the history: a new
+ * version would hold every row until the replay ended.
  */
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
@@ -154,5 +153,5 @@ export const PostLedgerLive = PostLedger.toLayer(
       }),
     };
   }),
-  { batch: { size: 100, wait: "1 second" }, version: 1 },
+  { batch: { size: 100, wait: "1 second" } },
 );

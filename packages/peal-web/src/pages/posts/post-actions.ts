@@ -3,6 +3,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Ellipsis } from "lucide";
+import { firstLineOf } from "peal-domain-publishing/Post/FirstLine";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -508,12 +509,9 @@ const PostDetailProps = Schema.Struct({
   workspaceId: Schema.String,
 });
 
-/** The first line of a post's text, for its heading. */
-export const firstLineOf = (text: string): string =>
-  (text.split("\n").find((line) => line.trim() !== "") ?? "").trim();
-
 /**
- * The post's first line after its code in the location header's `h1`
+ * The post's first line after its code in the location header's `h1`, as
+ * the posts' list keeps it (`firstLineOf`), so the calendar and the page agree
  * (`small` at weight `500`, truncating first). Its own query reads the same
  * `Details` the page does.
  */
@@ -537,8 +535,7 @@ export const PostDetailTitle = Html.component({
       onSome: ({ state }) =>
         Option.match(state, {
           onNone: () => "",
-          onSome: (post) =>
-            post._tag === "Created" ? firstLineOf(post.content.parts[0]?.text ?? "") : "",
+          onSome: (post) => (post._tag === "Created" ? (firstLineOf(post.content) ?? "") : ""),
         }),
     });
 
