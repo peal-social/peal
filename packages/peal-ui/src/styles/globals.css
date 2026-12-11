@@ -638,6 +638,102 @@
   }
 }
 
+/* A data list's row (DESIGN.md, Grouped data lists): its highlight is a
+   ::before inset --workspace-row-inset on each side, so the row keeps its
+   height and nothing shifts. A neutral fill under the pointer, while
+   highlighted or open in the inspector (aria-current), shown at once and
+   fading out over --speed-highlight-out; while the keyboard drives the list
+   the pointer's hover draws nothing. The keyboard cursor (keyboard focus on
+   the row, or the active row of a keyboard-driven list) adds a 1px ring in
+   the focus colour; a selected row takes the brand tint and a lighter brand
+   ring, and the cursor's ring over it. In forced colours the cursor keeps a
+   system-coloured outline, as box-shadows are dropped there. The row's
+   checkbox is revealed here too. */
+@utility list-row {
+  position: relative;
+  isolation: isolate;
+  outline: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--workspace-row-inset);
+    z-index: -1;
+    border-radius: var(--radius-highlight);
+    background-color: transparent;
+    transition: background-color var(--speed-highlight-out) var(--ease-control);
+    pointer-events: none;
+  }
+
+  &:hover::before {
+    background-color: var(--workspace-row-fill);
+    transition-duration: var(--speed-highlight-in);
+  }
+
+  :where([data-modality="keyboard"]) &:hover::before {
+    background-color: transparent;
+  }
+
+  &[data-highlighted="true"]::before,
+  &[aria-current="true"]::before {
+    background-color: var(--workspace-row-fill);
+    transition-duration: var(--speed-highlight-in);
+  }
+
+  &:focus-visible::before,
+  [data-modality="keyboard"] &[data-active="true"]::before {
+    background-color: var(--workspace-row-fill);
+    box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
+    outline: 1px solid transparent;
+    outline-offset: -1px;
+    transition-duration: var(--speed-highlight-in);
+  }
+
+  &[data-selected="true"]::before {
+    background-color: var(--brand-tint);
+    box-shadow: inset 0 0 0 1px var(--workspace-row-selected-ring);
+    transition-duration: var(--speed-highlight-in);
+  }
+
+  &[data-selected="true"]:focus-visible::before,
+  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]::before {
+    background-color: var(--brand-tint);
+    box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
+  }
+
+  /* The row's checkbox (DESIGN.md, Switches and checkboxes): unchecked, it
+     shows under the pointer, with focus in the row, on a highlighted or
+     selected row, on every row while any row of the list is selected, and
+     always on coarse pointers; under a pointer at rest in a keyboard-driven
+     list it stays hidden. Each
+     rule has the same weight, so the last that matches wins. */
+  & [data-slot="data-row-checkbox"] {
+    opacity: 0;
+  }
+
+  &:where(:hover, :focus-within, [data-highlighted="true"], [data-selected="true"])
+    [data-slot="data-row-checkbox"] {
+    opacity: 1;
+  }
+
+  :where([data-modality="keyboard"])
+    &:where(:hover:not(:focus-within, [data-highlighted="true"], [data-selected="true"]))
+    [data-slot="data-row-checkbox"] {
+    opacity: 0;
+  }
+
+  :where([data-slot="data-list"]:has([data-selected="true"])) & [data-slot="data-row-checkbox"] {
+    opacity: 1;
+  }
+
+  /* A touch has no hover to reveal it: on coarse pointers it always shows. */
+  @media (pointer: coarse) {
+    & [data-slot="data-row-checkbox"] {
+      opacity: 1;
+    }
+  }
+}
+
 /* A sidebar row (DESIGN.md, Workspace Geometry): its fill comes at once
    under the pointer (or highlighted) and fades out over --speed-highlight-out,
    as a list or menu highlight does; its text colour fades over
@@ -898,6 +994,7 @@
   [data-slot="checkbox"],
   [data-slot="radio-group-item"],
   [data-slot="data-row-checkbox"],
+  [data-slot="data-group-toggle"],
   [data-slot="filter-chip-remove"],
   [data-slot="command-back"] {
     position: relative;
@@ -907,6 +1004,7 @@
   [data-slot="checkbox"]::after,
   [data-slot="radio-group-item"]::after,
   [data-slot="data-row-checkbox"]::after,
+  [data-slot="data-group-toggle"]::after,
   [data-slot="filter-chip-remove"]::after,
   [data-slot="command-back"]::after,
   [data-slot="shortcut-sheet-close"]::after {
@@ -921,10 +1019,6 @@
     width: max(100%, 2.75rem);
     height: max(100%, 2.75rem);
     translate: -50% -50%;
-  }
-
-  [data-slot="data-row-checkbox"] {
-    opacity: 1;
   }
 
   [data-slot="tabs-list"],

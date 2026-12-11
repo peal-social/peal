@@ -10,6 +10,7 @@ import {
   commandPalettePx,
   commandScopeChipPx,
   controlHeightsPx,
+  dataListPx,
   dialogPx,
   emptyStatePx,
   fontWeights,
@@ -288,6 +289,67 @@ describe("workspace geometry and motion tokens", () => {
     expect(togglePx.checkbox.radius).toBe(radiiPx.keycap);
   });
 
+  it("sizes data list rows and group headers from dataListPx, in lockstep with globals.css and DESIGN.md", () => {
+    const dataList = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/workspace/data-list.ts"),
+      "utf-8",
+    );
+    const step = (px: number) => `${px / 4}`;
+    const { groupHeader } = dataListPx;
+
+    expect(dataList).toContain(`h-${step(workspaceGeometryPx.rowHeight)}`);
+    expect(dataList).toContain(
+      `list-row flex shrink-0 items-center gap-${step(dataListPx.gap)} px-${step(dataListPx.paddingX)}`,
+    );
+    expect(dataList).toContain(`size-${step(dataListPx.stateIcon)} shrink-0 place-items-center`);
+    expect(tokensCss).toContain(`--workspace-row-id-width: ${dataListPx.idColumnCh}ch;`);
+    expect(dataList).toContain("w-(--workspace-row-id-width) shrink-0 truncate text-ui-id");
+    expect(dataList).toContain(`w-${step(dataListPx.dateColumn)} shrink-0`);
+    expect(dataList).toContain(`gap-${step(tagPillPx.groupGap)}").children(options.trailing)`);
+
+    // The group header: as tall as the token, inset like the rows' highlight.
+    expect(groupHeader.height).toBe(workspaceGeometryPx.groupHeaderHeight);
+    expect(groupHeader.paddingStart).toBe(groupHeader.paddingEnd);
+    expect(dataList).toContain(
+      `mx-(--workspace-row-inset) flex h-${step(groupHeader.height)} shrink-0 items-center gap-${step(groupHeader.gap)} rounded-highlight bg-surface-2 px-${step(groupHeader.paddingEnd)}`,
+    );
+    expect(dataList).toContain(`inline-grid size-${step(groupHeader.chevronHit)} shrink-0`);
+    expect(dataList).toContain(
+      `size-${step(groupHeader.chevronIcon)} shrink-0 transition-transform`,
+    );
+    expect(dataList).toContain(`ml-auto size-${step(groupHeader.createButton)}`);
+
+    // The highlight is the row's ::before, inset by the row inset, its
+    // states on the highlight speeds and the ring tokens.
+    const row = nestedUtility("list-row");
+    expect(row).toContain("inset: 0 var(--workspace-row-inset);");
+    expect(row).toContain("var(--radius-highlight)");
+    expect(row).toContain("var(--speed-highlight-out)");
+    expect(row).toContain("var(--speed-highlight-in)");
+    expect(row).toContain(`inset 0 0 0 ${dataListPx.ring}px var(--workspace-row-cursor-ring)`);
+    expect(row).toContain(`inset 0 0 0 ${dataListPx.ring}px var(--workspace-row-selected-ring)`);
+    expect(tokensCss).toContain("--workspace-row-cursor-ring: var(--brand-focus);");
+
+    expect(designDoc).toContain(
+      `\`${workspaceGeometryPx.rowHeight}px\` tall (\`55px\` at the inbox density) and edge to edge, so one starts every \`${workspaceGeometryPx.rowHeight}px\``,
+    );
+    expect(designDoc).toContain(
+      `The columns start \`${dataListPx.paddingX}px\` in and sit \`${dataListPx.gap}px\` apart`,
+    );
+    expect(designDoc).toContain(`in a \`${dataListPx.idColumnCh}ch\` column`);
+    expect(designDoc).toContain(`the date in a \`${dataListPx.dateColumn}px\` column`);
+    expect(designDoc).toContain(
+      `inset \`0 ${workspaceGeometryPx.rowInset}px\` (\`--workspace-row-inset\`)`,
+    );
+    expect(designDoc).toContain(
+      `\`${groupHeader.height}px\` (\`--workspace-group-header-height\`), inset \`${workspaceGeometryPx.rowInset}px\` from the panel's edges`,
+    );
+    expect(designDoc).toContain(
+      `padding \`0 ${groupHeader.paddingEnd}px\`, its parts \`${groupHeader.gap}px\` apart: a collapse chevron (a \`${groupHeader.chevronHit}px\` button with a \`${groupHeader.chevronIcon}px\` icon`,
+    );
+    expect(designDoc).toContain(`a \`${groupHeader.createButton}px\` "+" icon button`);
+  });
+
   it("insets the overlay row highlight by the menu inset and fades it on the highlight speeds", () => {
     expect(tokensCss).toContain(`--overlay-row-inset: 0 ${menuPx.highlightInset}px;`);
 
@@ -378,10 +440,6 @@ describe("workspace geometry and motion tokens", () => {
       path.join(import.meta.dirname, "../src/effect/overlays/command.ts"),
       "utf-8",
     );
-    const dataList = readFileSync(
-      path.join(import.meta.dirname, "../src/effect/workspace/data-list.ts"),
-      "utf-8",
-    );
     const splitPane = readFileSync(
       path.join(import.meta.dirname, "../src/effect/workspace/split-pane.ts"),
       "utf-8",
@@ -395,9 +453,6 @@ describe("workspace geometry and motion tokens", () => {
     expect(command).toContain("(--command-palette-width)");
     expect(command).toContain("(--command-palette-row-height)");
     expect(globalsCss).toContain("@utility ease-ui");
-    expect(dataList).toContain("ease-ui");
-    expect(dataList).toContain("border-0");
-    expect(dataList).toContain("h-13.75");
     expect(splitPane).toContain("md:w-100");
   });
 
@@ -603,7 +658,7 @@ describe("workspace geometry and motion tokens", () => {
       `a \`${workspaceGeometryPx.viewBarHeight}px\` view/filter bar (\`--workspace-view-bar-height\`)`,
     );
     expect(designDoc).toContain(
-      `\`${workspaceGeometryPx.rowHeight}px\` rows whose highlight is inset \`${workspaceGeometryPx.rowInset}px\` on each side (\`--workspace-row-inset\`)`,
+      `\`${workspaceGeometryPx.rowHeight}px\` rows and \`${workspaceGeometryPx.groupHeaderHeight}px\` group headers (see "Data lists")`,
     );
     expect(designDoc).toContain("Overlay placement");
 

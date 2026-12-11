@@ -378,3 +378,33 @@ describe("dialog answers, toggles and toast icons", () => {
     },
   );
 });
+
+// A token's colour in a mode: `var(--other)` follows the reference, read in
+// the same mode first (a dark block overrides the light one's value).
+const resolved = (tokens: ReadonlyMap<string, string>, name: string): string => {
+  const value = tokens.get(name) ?? lightTokens.get(name) ?? "";
+  const reference = /^var\(--(?<other>[a-z0-9-]+)\)$/u.exec(value)?.groups?.["other"];
+
+  return reference === undefined ? value : resolved(tokens, reference);
+};
+
+describe("a data row's keyboard cursor", () => {
+  it.each([
+    ["light", lightTokens],
+    ["dark", darkTokens],
+  ] as const)(
+    "keeps its ring over 3:1 on the row's fill, the panel and a selected neighbour in %s mode",
+    (_mode, tokens) => {
+      // DESIGN.md, Data lists: the cursor's ring is the list's focus
+      // indicator (WCAG 1.4.11, 2.4.7). Inside it the row's fill, or the
+      // brand tint when the row is selected; outside it the panel's --card
+      // or the next row's selected tint.
+      const ring = resolved(tokens, "workspace-row-cursor-ring");
+
+      expect(ring).toBe(resolved(tokens, "brand-focus"));
+      for (const name of ["workspace-row-fill", "card", "brand-tint"]) {
+        expect(contrast(ring, resolved(tokens, name)), name).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+});

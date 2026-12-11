@@ -45,10 +45,11 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 ### Posts List (`PostsPage` — `list` layout)
 
-- `j` / `k`: Move active cursor to next/previous visible row in grouped display order (works with Caps Lock on)
-- `Shift+J` / `Shift+K`: Extend contiguous range selection from the anchor row (works with Caps Lock on)
+- `j` / `k`: Move active cursor to next/previous visible row in grouped display order, and keyboard focus with it (`HtmlCommand.focus` on the row's ref, so the browser scrolls it into view and the row shows the cursor's ring, see DESIGN.md, Data lists); rows of a collapsed group are skipped. After the pointer has rested on a row (pointer modality), `j` and `k` start from that row (works with Caps Lock on)
+- `Shift+J` / `Shift+K`: Extend contiguous range selection from the anchor row, moving focus to the row the range ends on (works with Caps Lock on)
 - `x`: Toggle selection on the active row (works with Caps Lock on)
 - `o`: Open the active post's detail route (works with Caps Lock on)
+- A group header's chevron (a button, `aria-expanded`) collapses or expands its group; its name is the group's
 - `Escape`: Unwind one layer when dismissible state is open (context menu → active multi-selection → open side inspector)
 
 ### Command Palette (`modal` — `uiCommand`)
@@ -94,7 +95,7 @@ Focus when an overlay opens:
 `packages/peal-ui/src/effect/keyboard/modality.ts` prevents stationary pointers from stealing row highlight during keyboard navigation in `KeymapProvider` and `uiDataList` / `PostsPage`:
 
 - Keyboard navigation (`j`, `k`, `Shift+J`, `Shift+K` in `PostsPage`, and matched bindings in `KeymapProvider`) switches modality to `"keyboard"` and clears any prior pointer origin so sub-threshold pointer jitter cannot accumulate across keypresses.
-- While modality is `"keyboard"`, `uiDataList` sets `data-modality="keyboard"` (suppressing CSS row hover highlight and hover-only checkbox reveal), and `PostsPage.HoveredRow` ignores `pointerenter` (it also ignores `pointerenter` while a row context menu is open).
+- While modality is `"keyboard"`, `uiDataList` sets `data-modality="keyboard"` (suppressing CSS row hover highlight and hover-only checkbox reveal, and drawing the cursor's ring on the active row), and `PostsPage.HoveredRow` ignores `pointerenter` (it also ignores `pointerenter` while a row context menu is open).
 - `uiDataList` and `KeymapProvider` attach `pointermove` and `pointerdown` listeners only while modality is `"keyboard"`.
 - Modality returns to `"pointer"` after `pointermove` moves at least `4px` Manhattan distance from the recorded pointer origin, or on an explicit `pointerdown` / row click.
 

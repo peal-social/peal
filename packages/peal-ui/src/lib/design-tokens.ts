@@ -433,6 +433,36 @@ export const workspaceGeometryPx = {
 } as const;
 
 /**
+ * A data list's rows and group headers (`uiDataList`, `uiDataRow`,
+ * `uiDataGroupHeader`; DESIGN.md, Grouped data lists). Rows sit edge to edge,
+ * so one starts every `rowHeight`; their highlight is a `::before` inset
+ * `rowInset` on each side, and its ring is `ring` wide, drawn inside it.
+ */
+export const dataListPx = {
+  /** The right column the date sits in, right-aligned. */
+  dateColumn: 60,
+  /** Between a row's columns, and between a group header's parts. */
+  gap: 8,
+  groupHeader: {
+    chevronHit: 20,
+    chevronIcon: 16,
+    createButton: 24,
+    gap: 8,
+    height: 36,
+    paddingEnd: 8,
+    paddingStart: 8,
+    stateIcon: 14,
+  },
+  /** The identifier's column, in `ch` of `text-ui-id` ("POST-XXXX" fits). */
+  idColumnCh: 9,
+  /** From the row's edge to its first column (the checkbox's start). */
+  paddingX: 16,
+  ring: 1,
+  /** The state icon's box (a status dot centred in it). */
+  stateIcon: 14,
+} as const;
+
+/**
  * The sidebar's rows and section headings (DESIGN.md, Workspace Geometry):
  * `28px` rows `1px` apart, so one row starts `29px` after the last, padded
  * `0 9px 0 6px` with a `6px` gap after the `14px` icon; section headings are
@@ -752,6 +782,7 @@ export const designTokens = {
   darkNeutrals,
   darkSemantic,
   darkShadows,
+  dataListPx,
   destructive,
   dialogPx,
   emailColors,

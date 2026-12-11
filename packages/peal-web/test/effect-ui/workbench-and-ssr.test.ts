@@ -12,6 +12,8 @@ import {
 import {
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
+  ListRowsWorkbench,
+  ListRowsWorkbenchCases,
   OverlaysWorkbench,
   OverlaysWorkbenchCases,
   PrimitivesWorkbench,
@@ -116,6 +118,72 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
               name: /^Publications programmées pour l’équipe marketing/u,
             }),
           )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every ListRowsWorkbench case: hover, cursor, selected rows and the group headers' states",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(ListRowsWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(ListRowsWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const rows = HtmlLocator.role("option");
+
+        // Under the pointer: the middle row drawn highlighted, nothing selected.
+        const hover = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.hover);
+        yield* hover.expect(Locator.attr("data-highlighted", "true")).toHaveCount(1);
+        yield* hover.expect(Locator.attr("aria-selected", "true")).toBeAbsent();
+
+        // The cursor is the active row of a keyboard-driven list, its tab stop.
+        const cursor = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.cursor);
+        yield* cursor
+          .expect(HtmlLocator.role("listbox"))
+          .toHaveAttribute("data-modality", "keyboard");
+        yield* cursor
+          .expect(Locator.and(rows, Locator.attr("data-active", "true")))
+          .toHaveAttribute("tabindex", "0");
+
+        // Selected with the cursor: one row both, its checkbox checked.
+        const both = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.selectedCursor);
+        yield* both
+          .expect(Locator.and(rows, Locator.attr("data-active", "true")))
+          .toHaveAttribute("aria-selected", "true");
+        yield* both
+          .expect(HtmlLocator.role("checkbox", { name: "Holiday opening hours" }))
+          .toHaveAttribute("aria-checked", "true");
+
+        // A long title keeps its whole text for assistive tech.
+        const long = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.longTitle);
+        yield* long.expect(rows).toHaveCount(3);
+        yield* long
+          .expect(HtmlLocator.role("checkbox", { name: /^A very long post title/u }))
+          .toExist();
+
+        // Collapsed, the group's rows go and its chevron says so.
+        const collapsed = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.groupCollapsed);
+        yield* collapsed.expect(rows).toBeAbsent();
+        yield* collapsed
+          .expect(HtmlLocator.role("button", { name: "Scheduled" }))
+          .toHaveAttribute("aria-expanded", "false");
+
+        const expanded = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.groupExpanded);
+        yield* expanded.expect(rows).toHaveCount(3);
+        yield* expanded
+          .expect(HtmlLocator.role("button", { name: "Scheduled" }))
+          .toHaveAttribute("aria-expanded", "true");
+
+        // With a count only, there's no chevron; with "+", the button is named.
+        const counted = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.groupWithCount);
+        yield* counted.expect(HtmlLocator.role("button", { name: "Scheduled" })).toBeAbsent();
+
+        const create = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.groupWithCreate);
+        yield* create
+          .expect(HtmlLocator.role("button", { name: "New post in Scheduled" }))
           .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );

@@ -1,7 +1,7 @@
 import { Array as Arr, DateTime, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlCommand, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
   ArrowDown,
   ArrowUp,
@@ -281,6 +281,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   SelectedAllPosts: { keys: Schema.Array(Schema.String) },
   ShiftedCalendarDays: { delta: Schema.Int },
   ToggledActiveRowSelected: { keys: Schema.Array(Schema.String) },
+  ToggledGroup: { group: Schema.String },
   ToggledPostSelected: { keys: Schema.Array(Schema.String), postId: Schema.String },
 });
 
@@ -581,27 +582,46 @@ const groupPostsForList = <T extends { readonly result: string | null; readonly 
   scheduled: items.filter((p) => p.status === "scheduled" || p.status === "publishing"),
 });
 
+// The list's groups in the order they show, each with the key its header
+// collapses by (`collapsedGroups`).
+const listGroupsOf = <T>(grouped: {
+  readonly [
+    K in "approval" | "attention" | "cancelled" | "draft" | "published" | "scheduled"
+  ]: readonly T[];
+}) =>
+  [
+    { key: "pendingApproval", rows: grouped.approval },
+    { key: "scheduled", rows: grouped.scheduled },
+    { key: "draft", rows: grouped.draft },
+    { key: "attention", rows: grouped.attention },
+    { key: "published", rows: grouped.published },
+    { key: "cancelled", rows: grouped.cancelled },
+  ] as const;
+
+// The rows j and k move through, in the order they show: a collapsed group's
+// rows are hidden, so they are skipped.
 const orderedListKeysOf = <
   T extends { readonly postId: string; readonly result: string | null; readonly status: string },
 >(
   items: readonly T[],
   groupBy: typeof PostsGroupBySchema.Type,
+  collapsedGroups: readonly string[] = [],
 ): readonly string[] => {
   if (groupBy === "none") {
     return items.map((p) => p.postId);
   }
 
-  const grouped = groupPostsForList(items);
-
-  return [
-    ...grouped.approval,
-    ...grouped.scheduled,
-    ...grouped.draft,
-    ...grouped.attention,
-    ...grouped.published,
-    ...grouped.cancelled,
-  ].map((p) => p.postId);
+  return listGroupsOf(groupPostsForList(items))
+    .filter((group) => !collapsedGroups.includes(group.key))
+    .flatMap((group) => group.rows.map((p) => p.postId));
 };
+
+// A post's row, so j and k can move keyboard focus to it (INTERACTIONS.md,
+// Posts List).
+const PostRow = Html.ref("PostRow", "div");
+
+const focusPostRow = (key: string | null) =>
+  key === null ? [] : [HtmlCommand.focus(PostRow.at(key), (found) => found).pipe(Command.asNoop)];
 
 export const PostsPage = Html.component({
   message: PostsListMsg,
@@ -617,6 +637,8 @@ export const PostsPage = Html.component({
     calendarView: CalendarViewSchema,
     calendarYear: Schema.NullOr(Schema.Int),
     channelFilter: Schema.String,
+    // The list's groups folded under their header (`listGroupsOf` keys).
+    collapsedGroups: Schema.Array(Schema.String),
     // The post whose row menu opened the confirm. Kept after it closes, since
     // the dialog gives focus back to the marked row once the close has
     // rendered; the selection bar's confirm clears it.
@@ -762,6 +784,7 @@ export const PostsPage = Html.component({
       calendarView: "month" as const,
       calendarYear: null,
       channelFilter: initialChannel,
+      collapsedGroups: [],
       confirmFromRow: null,
       contextMenuPostId: null,
       displayPopoverOpen: false,
@@ -842,7 +865,11 @@ export const PostsPage = Html.component({
     const keys = Option.match(AsyncResult.value(queries.posts), {
       onNone: () => [],
       onSome: (value) =>
-        orderedListKeysOf(filterVisiblePosts(value.items, model, postDisplayTitle), model.groupBy),
+        orderedListKeysOf(
+          filterVisiblePosts(value.items, model, postDisplayTitle),
+          model.groupBy,
+          model.collapsedGroups,
+        ),
     });
 
     if (keys.length === 0) {
@@ -1216,11 +1243,13 @@ export const PostsPage = Html.component({
 
       return $.evolve({ contextMenuPostId: null });
     },
-    ExtendedSelection: ($, { direction, keys }) =>
-      $.evolve({
-        modality: onKeyboardNav,
-        selection: (sel) => extendSelection(sel, keys, direction),
-      }),
+    ExtendedSelection: ($, { direction, keys }) => {
+      const selection = extendSelection($.model.selection, keys, direction);
+
+      return $.evolve({ modality: onKeyboardNav, selection }).run(
+        ...focusPostRow(selection.activeKey),
+      );
+    },
     FollowedAddress: ($, { outcome, status, tab }) =>
       $.model.tab === tab && $.model.statusFilter === status && $.model.outcomeFilter === outcome
         ? $.model
@@ -1245,11 +1274,13 @@ export const PostsPage = Html.component({
         modality: () => onPointerPress(),
         selection: (sel) => ({ ...sel, activeKey: postId }),
       }),
-    MovedCursor: ($, { direction, keys }) =>
-      $.evolve({
-        modality: onKeyboardNav,
-        selection: (sel) => moveCursor(sel, keys, direction),
-      }),
+    MovedCursor: ($, { direction, keys }) => {
+      const selection = moveCursor($.model.selection, keys, direction);
+
+      return $.evolve({ modality: onKeyboardNav, selection }).run(
+        ...focusPostRow(selection.activeKey),
+      );
+    },
     MovedPointer: ($, { x, y }) =>
       $.evolve({
         modality: (current) => onPointerMove(current, x, y),
@@ -1329,6 +1360,11 @@ export const PostsPage = Html.component({
         ? $.model
         : $.evolve({ selection: (sel) => toggleSelected(sel, keys, targetId) });
     },
+    ToggledGroup: ($, { group }) =>
+      $.evolve({
+        collapsedGroups: (groups) =>
+          groups.includes(group) ? groups.filter((key) => key !== group) : [...groups, group],
+      }),
     ToggledPostSelected: ($, { keys, postId }) =>
       $.evolve({
         modality: () => onPointerPress(),
@@ -1814,7 +1850,7 @@ export const PostsPage = Html.component({
         onSome: (value) => {
           const items = filterVisiblePosts(value.items, model, postDisplayTitle);
           const grouped = groupPostsForList(items);
-          const visibleKeys = orderedListKeysOf(items, model.groupBy);
+          const visibleKeys = orderedListKeysOf(items, model.groupBy, model.collapsedGroups);
 
           if (model.layout === "calendar") {
             const todayKey = Option.getOrElse(
@@ -2043,6 +2079,7 @@ export const PostsPage = Html.component({
               open: model.contextMenuPostId === post.postId,
               target: uiDataRow(h, {
                 active: model.selection.activeKey === post.postId,
+                current: model.inspectedPostId === post.postId,
                 identifier: shortPostCode(post.postId),
                 leading:
                   platforms.length > 0
@@ -2060,6 +2097,7 @@ export const PostsPage = Html.component({
                   keys: visibleKeys,
                   postId: post.postId,
                 }),
+                ref: PostRow.at(post.postId),
                 rowKey: post.postId,
                 selectable: true,
                 selected: model.selection.selectedKeys.includes(post.postId),
@@ -2104,14 +2142,20 @@ export const PostsPage = Html.component({
                   children:
                     model.groupBy === "none"
                       ? items.map(renderPostRow)
-                      : groups.flatMap((group) => [
-                          uiDataGroupHeader(h, {
-                            count: group.rows.length,
-                            title: group.title,
-                            tone: group.tone,
-                          }),
-                          ...group.rows.map(renderPostRow),
-                        ]),
+                      : groups.flatMap((group) => {
+                          const collapsed = model.collapsedGroups.includes(group.key);
+
+                          return [
+                            uiDataGroupHeader(h, {
+                              collapsed,
+                              count: group.rows.length,
+                              onToggle: PostsListMsg.ToggledGroup({ group: group.key }),
+                              title: group.title,
+                              tone: group.tone,
+                            }),
+                            ...(collapsed ? [] : group.rows.map(renderPostRow)),
+                          ];
+                        }),
                   multiselectable: true,
                 }),
                 value.more._tag === "Available" &&

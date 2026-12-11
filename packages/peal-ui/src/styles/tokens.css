@@ -99,6 +99,15 @@
   --workspace-group-header-height: 36px;
   --workspace-row-height: 44px;
   --workspace-row-inset: 8px;
+  /* The identifier's column in a data row: "POST-XXXX" in text-ui-id. */
+  --workspace-row-id-width: 9ch;
+  /* A data row's highlight (DESIGN.md, Grouped data lists): the keyboard
+     cursor's ring is the focus indicator, so it is the focus colour, over 3:1
+     against every fill around it; a selected row's ring is decoration, as
+     its checked checkbox says it is selected. */
+  --workspace-row-fill: var(--surface-2);
+  --workspace-row-cursor-ring: var(--brand-focus);
+  --workspace-row-selected-ring: color-mix(in oklab, var(--brand) 45%, transparent);
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

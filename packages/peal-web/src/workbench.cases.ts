@@ -3157,4 +3157,195 @@ export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
   rest: { props: { state: "rest" as const } },
 });
 
+// ---------------------------------------------------------------------------
+// 6. Data list rows and group headers (DESIGN.md, Data lists)
+// ---------------------------------------------------------------------------
+
+const ListRowsMsg = UiSchema.TaggedEnum({
+  Created: {},
+  Opened: {},
+  ToggledGroup: {},
+  ToggledRow: {},
+});
+
+const ListRowsStateSchema = Schema.Literals([
+  "all",
+  "rest",
+  "hover",
+  "cursor",
+  "selected",
+  "selectedCursor",
+  "longTitle",
+  "french",
+  "groupExpanded",
+  "groupCollapsed",
+  "groupWithCount",
+  "groupWithCreate",
+]);
+
+type ListRowsState = typeof ListRowsStateSchema.Type;
+
+/**
+ * A data list's rows and group headers, one panel per state, each list
+ * `720px` wide on a `--card` panel as in the workspace: three rows, the middle
+ * one at rest, under the pointer (drawn `highlighted`), under the keyboard
+ * cursor (the active row of a keyboard-driven list; keyboard focus draws the
+ * same), selected, selected with the cursor, with a long title that
+ * truncates, and in French. The group headers: expanded, collapsed (its rows
+ * hidden), with a count only (no chevron) and with a "+" button.
+ */
+export const ListRowsWorkbench = Html.component({
+  message: ListRowsMsg,
+  model: Schema.Struct({}),
+  name: "ListRowsWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ListRowsStateSchema) }),
+}).make({
+  init: () => ({}),
+  update: {
+    Created: ($) => $.model,
+    Opened: ($) => $.model,
+    ToggledGroup: ($) => $.model,
+    ToggledRow: ($) => $.model,
+  },
+  view: (h) => {
+    const shown = h.props.state ?? "all";
+    const rows = [
+      {
+        date: "Dec 22",
+        id: "POST-1A2B",
+        title: "Spring collection teaser",
+        tone: "brand" as const,
+      },
+      { date: "Dec 24", id: "POST-3C4D", title: "Holiday opening hours", tone: "warning" as const },
+      { date: "Dec 26", id: "POST-5E6F", title: "Year in review thread", tone: "neutral" as const },
+    ];
+
+    const rowList = (state: ListRowsState, title: string) => {
+      const french = state === "french";
+      const keyboard = state === "cursor" || state === "selectedCursor";
+
+      return uiDataList(h, {
+        ariaLabel: title,
+        modality: keyboard ? "keyboard" : "pointer",
+        multiselectable: true,
+        children: rows.map((row, index) => {
+          const middle = index === 1;
+
+          return uiDataRow(h, {
+            active: middle && keyboard,
+            highlighted: middle && state === "hover",
+            identifier: row.id,
+            onOpen: ListRowsMsg.Opened(),
+            onToggleSelect: ListRowsMsg.ToggledRow(),
+            rowKey: `wb-rows-${state}-${String(index)}`,
+            selectable: true,
+            selected: middle && (state === "selected" || state === "selectedCursor"),
+            timestamp: french ? "24 déc." : row.date,
+            title:
+              middle && state === "longTitle"
+                ? "A very long post title that runs past the row's width and truncates before the labels, the avatar and the date"
+                : middle && french
+                  ? "Horaires d’ouverture pendant les fêtes de fin d’année pour toutes les boutiques"
+                  : row.title,
+            tone: row.tone,
+            trailing: middle
+              ? [
+                  uiTagGroup(h, [
+                    uiTag(h, { colour: "blue", label: french ? "Lancement" : "Product launch" }),
+                  ]),
+                  uiAvatar(h, {
+                    alt: "Alex Mercer",
+                    fallback: "AM",
+                    key: `wb-rows-av-${state}`,
+                    size: "xs",
+                  }),
+                ]
+              : undefined,
+          });
+        }),
+      });
+    };
+
+    const groupList = (state: ListRowsState, title: string) => {
+      const collapsed = state === "groupCollapsed";
+
+      return uiDataList(h, {
+        ariaLabel: title,
+        children: [
+          uiDataGroupHeader(h, {
+            count: 3,
+            title: "Scheduled",
+            tone: "brand",
+            ...(state === "groupWithCount"
+              ? {}
+              : { collapsed, onToggle: ListRowsMsg.ToggledGroup() }),
+            ...(state === "groupWithCreate"
+              ? { createLabel: "New post in Scheduled", onCreate: ListRowsMsg.Created() }
+              : {}),
+          }),
+          ...(collapsed
+            ? []
+            : rows.map((row, index) =>
+                uiDataRow(h, {
+                  identifier: row.id,
+                  onOpen: ListRowsMsg.Opened(),
+                  rowKey: `wb-group-${state}-${String(index)}`,
+                  timestamp: row.date,
+                  title: row.title,
+                  tone: "brand",
+                }),
+              )),
+          uiDataGroupHeader(h, { count: 1, title: "Drafts", tone: "neutral" }),
+        ],
+      });
+    };
+
+    const panels: readonly (readonly [Exclude<ListRowsState, "all">, string])[] = [
+      ["rest", "Rest"],
+      ["hover", "Hover"],
+      ["cursor", "Keyboard cursor"],
+      ["selected", "Selected"],
+      ["selectedCursor", "Selected with the cursor"],
+      ["longTitle", "Long title"],
+      ["french", "French"],
+      ["groupExpanded", "Group header, expanded"],
+      ["groupCollapsed", "Group header, collapsed"],
+      ["groupWithCount", "Group header with a count"],
+      ["groupWithCreate", "Group header with a create button"],
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-list-rows")
+      .class("flex min-h-dvh flex-col gap-4 bg-canvas p-6 text-foreground")
+      .children(
+        ...panels
+          .filter(([state]) => shown === "all" || shown === state)
+          .map(([state, title]) =>
+            h.section
+              .key(state)
+              .class("hairline flex w-180 max-w-full flex-col gap-1 rounded-card bg-card py-2")
+              .children(
+                h.h2.class("px-4 text-ui-xs text-ink-tertiary").children(title),
+                state.startsWith("group") ? groupList(state, title) : rowList(state, title),
+              ),
+          ),
+      );
+  },
+});
+
+export const ListRowsWorkbenchCases = Case.make(ListRowsWorkbench, {
+  cursor: { props: { state: "cursor" as const } },
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  groupCollapsed: { props: { state: "groupCollapsed" as const } },
+  groupExpanded: { props: { state: "groupExpanded" as const } },
+  groupWithCount: { props: { state: "groupWithCount" as const } },
+  groupWithCreate: { props: { state: "groupWithCreate" as const } },
+  hover: { props: { state: "hover" as const } },
+  longTitle: { props: { state: "longTitle" as const } },
+  rest: { props: { state: "rest" as const } },
+  selected: { props: { state: "selected" as const } },
+  selectedCursor: { props: { state: "selectedCursor" as const } },
+});
+
 export { FIXED_MONTH };
