@@ -210,6 +210,9 @@ const BulkConfirmSchema = Schema.Struct({
   kind: Schema.Literals(["cancel", "delete"]),
 });
 
+/** The confirm a row menu or the selection bar opens: its popup's `id`. */
+const bulkConfirmId = "posts-bulk-confirm";
+
 const CalendarFilterSchema = Schema.Struct({
   channelIds: Schema.Array(Schema.String),
   queueIds: Schema.Array(Schema.String),
@@ -544,6 +547,10 @@ export const PostsPage = Html.component({
     calendarView: CalendarViewSchema,
     calendarYear: Schema.NullOr(Schema.Int),
     channelFilter: Schema.String,
+    // The post whose row menu opened the confirm. Kept after it closes, since
+    // the dialog gives focus back to the marked row once the close has
+    // rendered; the selection bar's confirm clears it.
+    confirmFromRow: Schema.NullOr(Schema.String),
     contextMenuPostId: Schema.NullOr(Schema.String),
     displayPopoverOpen: Schema.Boolean,
     filterPopoverOpen: Schema.Boolean,
@@ -656,6 +663,7 @@ export const PostsPage = Html.component({
     bulkDone: 0,
     bulkFailed: 0,
     bulkPending: 0,
+    confirmFromRow: null,
     contextMenuPostId: null,
     displayPopoverOpen: false,
     filterPopoverOpen: false,
@@ -695,6 +703,7 @@ export const PostsPage = Html.component({
       calendarView: "month" as const,
       calendarYear: null,
       channelFilter: initialChannel,
+      confirmFromRow: null,
       contextMenuPostId: null,
       displayPopoverOpen: false,
       filterPopoverOpen: false,
@@ -1114,6 +1123,7 @@ export const PostsPage = Html.component({
       if (action === "cancel") {
         return $.evolve({
           bulkConfirm: { ids: [postId], kind: "cancel" as const },
+          confirmFromRow: postId,
           contextMenuPostId: null,
         });
       }
@@ -1121,6 +1131,7 @@ export const PostsPage = Html.component({
       if (action === "delete") {
         return $.evolve({
           bulkConfirm: { ids: [postId], kind: "delete" as const },
+          confirmFromRow: postId,
           contextMenuPostId: null,
         });
       }
@@ -1196,7 +1207,7 @@ export const PostsPage = Html.component({
     OpenedFilterPopover: ($) => $.evolve({ displayPopoverOpen: false, filterPopoverOpen: true }),
     PressedPointer: ($) => $.evolve({ modality: () => onPointerPress() }),
     RequestedBulkConfirm: ($, { ids, kind }) =>
-      ids.length === 0 ? $.model : $.evolve({ bulkConfirm: { ids, kind } }),
+      ids.length === 0 ? $.model : $.evolve({ bulkConfirm: { ids, kind }, confirmFromRow: null }),
     SelectedAllPosts: ($, { keys }) => {
       const bulkAll = allOf(keys);
 
@@ -1961,6 +1972,7 @@ export const PostsPage = Html.component({
             ];
 
             return uiContextMenu(h, {
+              ...(model.confirmFromRow === post.postId ? { finalFocusFor: bulkConfirmId } : {}),
               items: rowMenuItems,
               key: `post-ctx-${post.postId}`,
               onClose: () => PostsListMsg.ClosedContextMenu(),
@@ -2199,6 +2211,7 @@ export const PostsPage = Html.component({
         },
       }),
       uiAlertDialog(h, {
+        id: bulkConfirmId,
         cancelLabel:
           model.bulkConfirm?.kind === "delete"
             ? tr.t("Posts.Composer.keepDraft")

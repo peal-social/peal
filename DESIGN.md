@@ -46,7 +46,7 @@ This document is the canonical visual and interaction specification for Peal. It
 | ----------------- | ------------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------- |
 | Tertiary hairline | `--hairline-tertiary`          | `#efeeec`              | Subtle internal table/list cell dividers                                                        |
 | Hairline          | `--border`, `--hairline`       | `#e7e5e4`              | Structural borders for cards, panels, rails, tables                                             |
-| Strong hairline   | `--input`, `--hairline-strong` | `#d6d3d1`              | Form input borders, prominent menu/dialog rims                                                  |
+| Strong hairline   | `--input`, `--hairline-strong` | `#d6d3d1`              | Form input borders, the selection bar's rim                                                     |
 | Field hover       | `--input-hover`                | `#b8b4b1`              | A text field's border under the pointer and focused                                             |
 | Control hover     | `--control-hover`              | `--foreground` at `5%` | Secondary, outline and ghost buttons and the select trigger under the pointer, over any surface |
 | Control pressed   | `--control-pressed`            | `--foreground` at `8%` | The same buttons pressed (`aria-pressed`)                                                       |
@@ -94,7 +94,7 @@ The dark palette is derived directly from Peal's deep indigo (`#0f1650`) and war
 | ----------------- | ------------------------------ | ----------------------- | ------------------------------------------------------------------ |
 | Tertiary hairline | `--hairline-tertiary`          | `#1a1d28`               | Subtle row/cell partitions                                         |
 | Hairline          | `--border`, `--hairline`       | `#252836`               | Primary structural borders                                         |
-| Strong hairline   | `--input`, `--hairline-strong` | `#35394b`               | Form control borders, floating overlay rims                        |
+| Strong hairline   | `--input`, `--hairline-strong` | `#35394b`               | Form control borders, the selection bar's rim                      |
 | Field hover       | `--input-hover`                | `#515669`               | A text field's border, hovered and focused                         |
 | Control hover     | `--control-hover`              | `--foreground` at `6%`  | Buttons and the select trigger under the pointer, over any surface |
 | Control pressed   | `--control-pressed`            | `--foreground` at `10%` | The same buttons pressed (`aria-pressed`)                          |
@@ -130,6 +130,7 @@ The dark palette is derived directly from Peal's deep indigo (`#0f1650`) and war
 | Destructive / Failed | `#d92d20` / `#b42318` / `#fef2f2` | `#d92d20` / `#fca5a5` / `#3a1518` |
 | Unconfirmed / Draft  | `#a8a29e` / `#57534e` / `#f5f5f4` | `#7d8398` / `#a3a8bc` / `#1d202d` |
 
+- **Destructive fill under the pointer** (`--destructive-hover`): `#b42318` in both themes, the filled destructive button's hover (white text `6.6:1`; on `--destructive` itself white text is `4.8:1`).
 - **Charts**: `--chart-1..5` map Peal blue, lavender, sun, deep/lifted blue, and neutral slate (`#415eee`, `#b9a6ff`, `#ffca00`, `#22339a`, `#716b66` in light; `#6b84ff`, `#b9a6ff`, `#ffca00`, `#8da4ff`, `#9298ae` in dark).
 - **Code syntax**: Shiki and code blocks consume `--code-background` (= `--muted`), `--code-foreground`, `--code-comment`, `--code-punctuation`, `--code-keyword`, `--code-string`, `--code-constant`, `--code-type`, and `--code-deleted`. Every token passes `>= 4.5:1` on `--code-background` in both light and dark modes.
 
@@ -196,15 +197,15 @@ The app's text sizes come from one named scale, exposed as Tailwind font-size to
 
 Semantic radii (`radiiPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts)):
 
-- `3px` (`rounded-keycap`, `--radius-keycap`): `<kbd>` keycaps
+- `3px` (`rounded-keycap`, `--radius-keycap`): `<kbd>` keycaps, checkboxes
 - `4px` (`rounded-sm`): status chips, compact badges
 - `6px` (`rounded-md`): tags, filter chips, tab triggers
 - `8px` (`rounded-lg`, `--radius`; `rounded-highlight`, `--radius-highlight`): controls, inputs, tooltips, menu and palette row highlights, list row highlights and group headers (`rounded-highlight`)
 - `10px` (`rounded-card`): cards, the sidebar's workspace switcher
-- `12px` (`rounded-xl`, `rounded-dialog`; `rounded-overlay`, `--radius-overlay`): the workspace panel, popovers, menus, context menus, select and combobox lists, the command palette, toasts, tables, dialogs (the post composer included today), drawers
+- `12px` (`rounded-xl`, `rounded-dialog`; `rounded-overlay`, `--radius-overlay`): the workspace panel, popovers, menus, context menus, select and combobox lists, the command palette, toasts, tables, confirm and form dialogs, the top corners of a bottom drawer
 - `16px` (`rounded-frame`): product showcase frames and media stages
 - `rounded-full` (pill): buttons (every size but `inline`), toolbar and header icon buttons, the search field, view tabs, filter pills
-- `--radius-composer` (`21px`) is defined for the post composer, a target below; nothing renders it yet.
+- `21px` (`rounded-composer`, `--radius-composer`): composer-size dialogs (`uiDialog` with `size: "composer"`, the `750px` fast-create modal).
 
 ### Control Heights & Touch Targets
 
@@ -226,7 +227,8 @@ Semantic radii (`radiiPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-
   - **Ghost** (header and toolbar text and icon buttons): transparent with `--ink-tertiary` text until the pointer is on it, then the `--control-hover` tint and `--foreground` text; it keeps them while its menu is open (`aria-expanded`).
   - **Pressed** (a toggle button: `uiButton` with `pressed`, which sets `aria-pressed`; or `data-pressed`), for secondary, outline and ghost: the `--control-pressed` tint, the pressed ring (`--shadow-control-ring-pressed`) and `--foreground` text, under the pointer too. A toggle keeps one variant and one label in both states; the pressed look shows the state, never a switch between variants. A single choice among a few (an ordering, a filter value) is a row of such toggles, each with `aria-pressed`.
   - **Control tints** (`controlFillPercent`): `--control-hover` is `--foreground` at `5%` in light and `6%` in dark, `--control-pressed` at `8%` and `10%`, mixed with transparent (`color-mix(in oklab, …)`), so they darken or lighten whatever surface is under them: `--canvas`, `--card` and `--popover` alike. Over each of those, the hover tint is at least `1.1:1` against the bare surface and the pressed tint at least `1.18:1`, and `--foreground` and `--ink-muted` text keep at least `4.5:1` (`tokens.test.ts`).
-  - **Default** (ink fill) and **destructive** keep their colours; they take the sizes above.
+  - **Default** (ink fill) and **destructive** (the `--destructive-tint` fill with `--destructive-text`) keep their colours; they take the sizes above.
+  - **Destructive solid** (`destructive-solid`), the answer of a destructive confirmation: `--destructive` fill, white text (`4.8:1`), `--shadow-panel`, `--destructive-hover` under the pointer.
   - **Inline link** (size `inline`, with the `link` variant: "Read more"): `16.5px` tall, the `mini` line plus padding `1px 4px`, `8px` radius (`rounded-lg`), `mini` text at weight `450`.
 - **Text inputs and textareas:** an input is `32px` tall; both have padding `6px 12px`, `8px` radius, a `1px` `--input` border on a transparent fill (the field takes the surface it sits on, as buttons do), `small` text at weight `400` and a `--muted-foreground` placeholder. Under the pointer the border turns `--input-hover`; focused, it keeps `--input-hover` and adds a `1px` `--brand-focus` outline laid over the border (`outline-offset: -1px`), with no glow. An invalid field (`aria-invalid`, or its field's `data-invalid`) has a `1px` `--destructive` border, kept under the pointer; focused, the `--brand-focus` outline covers it, since the invalid rule sets only the border and the focus rule the outline (`field-states.test.ts` compiles the classes and checks it). The border fades over `150ms` on plain `ease`. A disabled field is at `50%` opacity. A read-only field (`readOnly` on `uiInput` and `uiTextarea`) looks like one at rest and keeps its `--input` border under the pointer; focused, it still takes the focus outline. A native select is a form field and takes the text input's box.
 - **Field text** (`uiField`): the description and the error are `mini` on the copy line (`leading-copy`), the description in `--muted-foreground`, the error at weight `500` in `--destructive-text`.
@@ -270,24 +272,55 @@ The workspace shell uses dense, keyboard-first proportions backed by `workspaceG
 - **Context menus** open at the pointer, offset `4px` along x (`overlayPlacementPx.contextMenuOffsetX`) and level with it.
 - **Surfaces:** popovers, menus, context menus, select and combobox lists use `rounded-overlay` (`12px`), a `1px` `--hairline` border, opaque `--popover` and `--shadow-overlay`. Icon buttons that name themselves with a tooltip use `uiTooltip` (or `TooltipTrigger`, which keeps its own open state), never a native `title`.
 
+### Dialogs
+
+`dialogPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) (`uiDialog`, `uiAlertDialog`, `uiDrawer`, `uiSheet`):
+
+- **Surface:** `rounded-overlay` (`12px`), a `1px` `--hairline` border, opaque `--popover`, `--shadow-dialog`. Drawers take the same surface, the `1px` `--hairline` on the edge that faces the page.
+- **Confirm and form dialogs:** `480px` wide (`--dialog-width`), at most the viewport less `16px` on each side; from `sm` up the top edge sits at `21vh` (`--dialog-top`, `dialogPx.topVh`, about `190px` at a `900px` window), centred horizontally, not vertically; below `sm` the dialog is centred with `16px` around it. The title is `regular` at weight `600` on a `23px` line, padding `24px 24px 0`; the body has padding `4px 24px`, its copy `regular` at weight `450` on a `25.5px` line in `--muted-foreground`, paragraphs `12px` apart; the footer has padding `16px 24px 24px`, its `32px` pill buttons `8px` apart at the end. A form dialog keeps a `32px` ghost close button `20px` from the top and the end, its title padded `56px` at the end to clear it. The dialog's own content sits in the body, `small` on the copy line.
+- **Answers:** Cancel (outline) then the confirm; a destructive confirm is **destructive solid** (see "Form controls"). An optional tertiary answer (`tertiary`, outline) sits at the start of the footer.
+- **Composer-size dialogs** (`size: "composer"`): `750px` wide, `21px` radius (`rounded-composer`), the same surface; their inner layout belongs to the pages that draw them.
+- **Keyboard shortcuts sheet** (`uiShortcutSheet`, `size: "wide"`): `576px` wide (`max-w-xl`), wider than a confirm, for its two columns of shortcuts; otherwise a form dialog.
+- **Backdrop:** see "Elevation & Shadows". No close (×) button on a confirm dialog.
+- **Focus:** opening, focus goes to the first field of the dialog when it has one (a type-to-confirm input in `body`, the first field of a form or composer-size dialog, whose close button comes last in the popup); otherwise to the safe answer (Cancel), never to the destructive one. Escape closes the topmost dialog and focus goes back to the element that opened it, or, for a dialog a menu item opened, to where the menu gave focus back (see [INTERACTIONS.md](INTERACTIONS.md)). When the answer removes that element (a revoked API key's Revoke button), focus goes to the list it was in.
+- **Destructive actions ask first:** revoking an API key, cancelling or discarding a post, disconnecting a channel, deleting media, an article or a chat, and withdrawing a review open a confirm dialog before they run.
+
+### Toasts
+
+`toastPx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) (`withToasts`):
+
+- **Place:** from `sm` up, a `384px` column (`--toast-width`) `24px` from the viewport's end and bottom (`--toast-inset`); below `sm`, full width less `12px` on each side (the stack undoes the browser's `fit-content` width for popovers), `72px` from the bottom (`--toast-raised-bottom`), which also applies at every width while the posts selection bar shows, so a toast never covers it. Toasts stack `8px` apart.
+- **Toast:** at least `42px` tall, `rounded-overlay` (`12px`), a `1px` `--hairline` border, opaque `--popover`, `--shadow-overlay`, padding `12px`, a `16px` leading icon `8px` before the text. The title is `small` at weight `400` on a `16px` line (as tall as the icon); a description follows `2px` below in `mini` on the copy line in `--muted-foreground`. The icon tells the type: a check in `--success-text`, a triangle alert in `--warning-text` for a warning, a circle alert in `--destructive-text` for an error, an info mark in `--ink-tertiary` otherwise (each over `3:1` on `--popover`).
+- **Closing:** a transient informational toast has no close button and leaves after `5s`; an error or a warning keeps a `20px` close button, named in the reader's language ("Close the notification"), since its reader may need more time (WCAG 2.2.1). Every timer pauses while the pointer or keyboard focus is on the stack, the window is in the background or the page is hidden, so a toast never leaves while it is being read. Toasts carry no action today: a toast that offers one (an undo) keeps its close button and its action.
+- **Region:** `role="region"` named "Notifications (F6)": F6 moves focus into the stack and back.
+- **Announcement:** every toast, an error included, is announced politely, the kit's default priority. Peal gives no toast a high priority, so an announcement never cuts into what a screen reader is reading.
+
+### Switches and checkboxes
+
+`togglePx` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) (`uiSwitch`, `uiCheckbox`, the `uiDataRow` checkbox):
+
+- **Switch:** a `30×20` pill (`22×14` at `sm`), `--input` off and `--brand` on, its white thumb `14px` (`10px` at `sm`) and `3px` in (`2px` at `sm`), travelling `10px` (`8px`). The track fades its colour over `150ms` on `ease-out` (`--ease-toggle`); each edge of the thumb moves over `100ms` (`--speed-quick`) on `ease-out`, the trailing edge `50ms` (`--speed-switch-stretch`) after the leading one, so the thumb stretches as it goes. Under reduced motion the thumb moves at once. Disabled, it is at `50%` opacity.
+- **Checkbox:** `14×14`, `3px` radius (`rounded-keycap`), a `1px` `--ink-tertiary` border and no fill. Checked, a `--brand` fill and border with a white `10×9` check; indeterminate, the same fill with a white dash (`aria-checked="mixed"`). The state changes at once, with no transition. The border is `--ink-tertiary`, not a lighter grey, because a checkbox's border must reach `3:1` against what it sits on (WCAG 1.4.11): `5.3:1` on `--card` and `--popover`, `4.5:1` on a selected row's `--brand-tint` in light; `6.5:1`, `5.2:1` and `5.5:1` in dark.
+- **List rows:** the row checkbox of `uiDataRow` is the same box; unchecked, it shows only while the pointer is on the row or focus is in it, and always on a selected row.
+- **Focus:** a `1px` `--brand-focus` ring (the checkbox's offset by `1px`). On coarse pointers both keep their size and take a `44px` hit area around them: a transparent `::after` centred on the control, `max(100%, 44px)` each way, so a `14px` checkbox and a `30px` switch both reach `44px`. The radio, the list row's checkbox and a filter chip's remove button take the same hit area.
+
 ### Motion
 
 `motionMs` and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts):
 
 - Highlight fade-in `0ms`, highlight fade-out `150ms`, quick transitions `100ms`, regular transitions `250ms`, slow `350ms`, easing `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (`--ease-out-quad`).
 - Text fields (`uiInput`, `uiTextarea`, `uiNativeSelect`, `uiSearchField`) fade their border over the same `150ms` on plain `ease`.
-- Buttons (`buttonClasses`, so `uiButton` and every trigger drawn with it), the `uiSelect` trigger, the sidebar's workspace switcher, account menu, search and create triggers, and `TooltipTrigger` icon buttons fade their background, colour and fill over `150ms` on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`), through `--speed-control-fade` and `ease-control`. A trigger keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over the same `150ms` when it closes. Other controls still fade on `transition-colors duration-150` (see "Targets").
-- Popovers, menus, context menus, selects, comboboxes, tooltips and the command palette appear and disappear with no animation, with or without reduced motion. Dialogs and drawers scale from `0.97` and fade over `100ms` through `overlay-motion` (`[data-starting-style]` / `[data-ending-style]`); their backdrop fades over `100ms`.
-- Under `prefers-reduced-motion`, `overlay-motion` drops its transition and scale, and the animated utilities (the hero shimmers, the empty-state illustrations) stop. Colour fades are transitions, not animations, and keep running.
+- Buttons (`buttonClasses`, so `uiButton` and every trigger drawn with it, the dialog and drawer close buttons included), the toast's close button, the `uiSelect` trigger, the sidebar's workspace switcher, account menu, search and create triggers, and `TooltipTrigger` icon buttons fade their background, colour and fill over `150ms` on plain `ease` (`motionMs.controlFade`, `motionEasing.ease`), through `--speed-control-fade` and `ease-control`. A trigger keeps its pressed fill while its popover, menu or select is open (`aria-expanded`) and fades it over the same `150ms` when it closes. Other controls still fade on `transition-colors duration-150` (see "Targets").
+- Popovers, menus, context menus, selects, comboboxes, tooltips and the command palette appear and disappear with no animation, with or without reduced motion.
+- **Dialogs** move on a spring (`--ease-spring`, `motionEasing.spring`): a `linear()` curve sampled at `32` stops from a critically damped spring, x(t) = 1 − (1 + ωt)·e^(−ωt) with ω·T = `6.4` over the duration T (`springEasingParams`, `springLinear`), which passes half its travel at `26%` of the duration. Confirm and form dialogs and drawers fade their surface and their backdrop in and out over `200ms` (`--speed-dialog-confirm`, `motionMs.dialogConfirm`); a composer-size dialog fades its surface over `300ms` (`--speed-dialog`) and its backdrop over `400ms` in (`--speed-backdrop-in`) and `280ms` out (`--speed-backdrop-out`). The surface fades from opacity `0` to `1` and the backdrop to `0.95`, with no scale (`overlay-motion`, `modal-backdrop`, on `[data-starting-style]` / `[data-ending-style]`).
+- **Switches:** see "Switches and checkboxes". **Toasts** appear and leave with no animation.
+- Under `prefers-reduced-motion`, `overlay-motion` and `modal-backdrop` drop their fade, the switch thumb moves at once, and the animated utilities (the hero shimmers, the empty-state illustrations) stop. Colour fades are transitions, not animations, and keep running.
 
-### Targets — wired by the dialogs pull request
+### Targets — wired by later pull requests
 
-These values are defined in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and tokens.css and checked against this list, but no dialog renders them yet. They belong to dialogs and drawers, which the overlays pull request left as they were; the dialogs pull request moves them onto these values. The last entry belongs to later pull requests. Until then the sections above describe what renders.
+These values are defined in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and tokens.css, but not every control renders them yet. Until then the sections above describe what renders.
 
-- **Post composer radius:** `21px` (`rounded-composer`, `--radius-composer`).
-- **Dialog timings:** dialogs fade the surface over `300ms` (`--speed-dialog`), the backdrop over `400ms` in (`--speed-backdrop-in`) and `280ms` out (`--speed-backdrop-out`); the dialogs pull request defines the curve.
-- **Modal backdrop:** `--backdrop-modal`, `rgb(0 0 0 / 25%)` in light and `rgb(0 0 0 / 40%)` in dark, on a layer at opacity `0.95` (`--backdrop-modal-opacity`), with no blur, for dialogs and drawers, which still use black at `30%` with a `1px` blur. The command palette paints no backdrop.
-- **Control fade everywhere** (later pull requests): the remaining `transition-colors duration-150` sites (39 in peal-ui and peal-web: dialog and sheet close buttons, tabs, island-header icon buttons, calendar days, accordion triggers and others) move to `--speed-control-fade` and `ease-control`.
+- **Control fade everywhere:** the remaining `transition-colors duration-150` sites (tabs, island-header icon buttons, calendar days, accordion triggers and others in peal-ui and peal-web) move to `--speed-control-fade` and `ease-control`. They belong to the controls the later pull requests restyle; the dialogs pull request moved only the dialog, drawer and toast close buttons.
 
 See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, focus zones, and modality arbitration contract.
 
@@ -305,10 +338,10 @@ See [INTERACTIONS.md](INTERACTIONS.md) for the keyboard grammar, scope stack, fo
 | `--shadow-control-ring-pressed` | The same buttons pressed or open, an open select trigger                  | `0 0 0 1px rgb(12 10 9 / 10%)`, then `--shadow-panel`                                            | `0 0 0 1px rgb(255 255 255 / 10%)`, then `--shadow-panel`                                                                                                         |
 | `--shadow-settings-card`        | Settings cards                                                            | Same as `--shadow-panel`                                                                         | `0 0 0 1px var(--hairline)`, then `--shadow-panel`                                                                                                                |
 | `--shadow-overlay`              | Popovers, menus, context menus, selects, comboboxes, date pickers, toasts | `0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%), 0 1px 1px 0 rgb(12 10 9 / 4%)`   | `0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)`                                                                  |
-| `--shadow-dialog`               | Dialogs, the command palette                                              | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
+| `--shadow-dialog`               | Dialogs, drawers, the command palette                                     | `0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%), 0 1px 1px 0 rgb(12 10 9 / 4%)` | `0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%), 0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%), 0 1px 1px 0 rgb(0 0 0 / 12.5%)` |
 
-- Popovers, menus, selects, comboboxes, tooltips and the command palette pair their shadow with a `1px` `--hairline` border; dialogs, drawers and toasts keep a `0.5px` `--hairline-strong` edge.
-- **Modal backdrop:** dialogs and drawers use black at `30%` with a `1px` blur until they move to `--backdrop-modal` (see "Targets"); the command palette paints none.
+- Popovers, menus, selects, comboboxes, tooltips, the command palette, dialogs, drawers and toasts pair their shadow with a `1px` `--hairline` border on an opaque surface.
+- **Modal backdrop** (`modal-backdrop`): dialogs, alert dialogs, drawers and sheets lay `--backdrop-modal` over the page, `rgb(0 0 0 / 25%)` in light and `rgb(0 0 0 / 40%)` in dark, on a layer at opacity `0.95` (`--backdrop-modal-opacity`), with no blur. The command palette paints none.
 
 ---
 

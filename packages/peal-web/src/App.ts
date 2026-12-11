@@ -2373,6 +2373,11 @@ export const App = Html.component({
       }
     };
 
-    return withTooltips(h, withToasts(h, h.div.class("contents").children(renderRoute())));
+    return withTooltips(
+      h,
+      withToasts(h, h.div.class("contents").children(renderRoute()), {
+        closeLabel: tr.t("Toasts.close"),
+      }),
+    );
   },
 });

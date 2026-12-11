@@ -140,6 +140,92 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const ConfirmMsg = UiSchema.TaggedEnum({
+    Archive: {},
+    Cancel: {},
+    Confirm: {},
+    TypedName: { value: Schema.String },
+  });
+
+  const ConfirmDemo = Html.component({
+    message: ConfirmMsg,
+    model: Schema.Struct({ archived: Schema.Boolean, name: Schema.String }),
+    name: "ConfirmDemo",
+    props: Schema.Struct({ withField: Schema.Boolean }),
+  }).make({
+    init: () => ({ archived: false, name: "" }),
+    update: {
+      Archive: ($) => $.evolve({ archived: true }),
+      Cancel: ($) => $.model,
+      Confirm: ($) => $.model,
+      TypedName: ($, { value }) => $.evolve({ name: value }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        model.archived && h.p.children("Archived"),
+        uiAlertDialog(h, {
+          cancelLabel: "Keep it",
+          confirmLabel: "Delete label",
+          description: "Posts keep their other labels.",
+          destructive: true,
+          key: "confirm-demo",
+          onCancel: () => ConfirmMsg.Cancel(),
+          onConfirm: () => ConfirmMsg.Confirm(),
+          open: true,
+          tertiary: { label: "Archive", onPress: ConfirmMsg.Archive() },
+          title: "Delete the label?",
+          ...(h.props.withField
+            ? {
+                body: uiInput(h, {
+                  ariaLabel: "Type the label's name",
+                  onUpdate: (value) => ConfirmMsg.TypedName({ value }),
+                  value: model.name,
+                }),
+              }
+            : {}),
+        }),
+      ),
+  });
+
+  it.effect("uiAlertDialog opens on the safe answer, never the destructive one", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ConfirmDemo, { withField: false });
+
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Keep it" }))
+        .toHaveAttribute("autofocus", "");
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Delete label" }))
+        .toHaveAttribute("autofocus", false);
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Archive" }))
+        .toHaveAttribute("autofocus", false);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  // With a field in its body, the safe answer gives up its autofocus, so
+  // the kit opens the dialog on the field. Where focus lands is checked in a
+  // browser (peal-e2e overlay-focus): this host runs no focus.
+  it.effect("uiAlertDialog with a field in its body puts no autofocus on its safe answer", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ConfirmDemo, { withField: true });
+
+      yield* play.expect(HtmlLocator.role("textbox", { name: "Type the label's name" })).toExist();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Keep it" }))
+        .toHaveAttribute("autofocus", false);
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect("uiAlertDialog's tertiary answer sends its own message", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ConfirmDemo, { withField: false });
+
+      yield* play.click(HtmlLocator.role("button", { name: "Archive" }));
+      yield* play.expect(Locator.text("Archived")).toExist();
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const DrawerMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
 
   const DrawerDemo = Html.component({
@@ -813,10 +899,10 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
-  const ToastMsg = UiSchema.TaggedEnum({ Trigger: {} });
+  const ToastMsg = UiSchema.TaggedEnum({ Fail: {}, Trigger: {} });
 
   class PushToastCmd extends Command.Service<PushToastCmd>()("DemoPushToast", {
-    args: Schema.Struct({}),
+    args: Schema.Struct({ type: Schema.Literals(["success", "error"]) }),
     success: Schema.Void,
   }) {}
 
@@ -824,13 +910,17 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     Effect.gen(function* () {
       const toaster = yield* Toaster;
 
-      return () =>
-        toaster.add({
-          description: "Scheduled for 09:00 UTC",
-          id: "toast-1",
-          title: "Post saved",
-          type: "success",
-        });
+      return ({ type }) =>
+        toaster.add(
+          type === "success"
+            ? {
+                description: "Scheduled for 09:00 UTC",
+                id: "toast-1",
+                title: "Post saved",
+                type: "success",
+              }
+            : { id: "toast-2", title: "The post could not be saved.", type: "error" },
+        );
     }),
   );
 
@@ -841,30 +931,50 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
   }).make({
     init: () => ({}),
     update: {
-      Trigger: ($) => $.run(PushToastCmd.make({}).pipe(Command.asNoop)),
+      Fail: ($) => $.run(PushToastCmd.make({ type: "error" }).pipe(Command.asNoop)),
+      Trigger: ($) => $.run(PushToastCmd.make({ type: "success" }).pipe(Command.asNoop)),
     },
-    view: (h) => withToasts(h, uiButton(h, { onPress: ToastMsg.Trigger() }).children("Notify")),
+    view: (h) =>
+      withToasts(
+        h,
+        h.div.children(
+          uiButton(h, { onPress: ToastMsg.Trigger() }).children("Notify"),
+          uiButton(h, { onPress: ToastMsg.Fail() }).children("Fail"),
+        ),
+      ),
   });
 
   it.effect(
-    "withToasts relays Toaster notifications into Notifications region and closes them",
+    "withToasts relays a transient toast into the Notifications region without a close button",
     () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(ToastDemo, {});
 
-        yield* play.expect(HtmlLocator.role("region", { name: "Notifications" })).toExist();
+        yield* play.expect(HtmlLocator.role("region", { name: "Notifications (F6)" })).toExist();
         yield* play.click(HtmlLocator.role("button", { name: "Notify" }));
         yield* play.expect(Locator.text("Post saved")).toExist();
         yield* play.expect(Locator.text("Scheduled for 09:00 UTC")).toExist();
-
-        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
-        yield* play
-          .expect(Locator.attr("data-slot", "toast"))
-          .toHaveAttribute("data-ending-style", "");
+        yield* play.expect(HtmlLocator.role("button", { name: "Close" })).toBeAbsent();
       }).pipe(
         Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
         Effect.scoped,
       ),
+  );
+
+  it.effect("withToasts keeps a close button on an error toast, which closes it", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ToastDemo, {});
+
+      yield* play.click(HtmlLocator.role("button", { name: "Fail" }));
+      yield* play.expect(Locator.text("The post could not be saved.")).toExist();
+      yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+      yield* play
+        .expect(Locator.attr("data-slot", "toast"))
+        .toHaveAttribute("data-ending-style", "");
+    }).pipe(
+      Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
+      Effect.scoped,
+    ),
   );
 
   const SheetMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
@@ -910,6 +1020,38 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const MixedMsg = UiSchema.TaggedEnum({ Toggle: { checked: Schema.Boolean } });
+
+  const MixedDemo = Html.component({
+    message: MixedMsg,
+    model: Schema.Struct({ all: Schema.Boolean, mixed: Schema.Boolean }),
+    name: "MixedDemo",
+  }).make({
+    init: () => ({ all: false, mixed: true }),
+    update: {
+      Toggle: ($, { checked }) => $.evolve({ all: checked, mixed: false }),
+    },
+    view: (h, model) =>
+      uiCheckbox(h, {
+        ariaLabel: "Select every post",
+        checked: model.all,
+        id: "mixed-demo",
+        indeterminate: model.mixed,
+        onToggle: (checked) => MixedMsg.Toggle({ checked }),
+      }),
+  });
+
+  it.effect("uiCheckbox reports an indeterminate state as mixed and leaves it when pressed", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(MixedDemo, {});
+      const checkbox = HtmlLocator.role("checkbox", { name: "Select every post" });
+
+      yield* play.expect(checkbox).toHaveAttribute("aria-checked", "mixed");
+      yield* play.click(checkbox);
+      yield* play.expect(checkbox).toHaveAttribute("aria-checked", "true");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const ContextCheckMsg = UiSchema.TaggedEnum({
     Close: {},
     Open: {},
@@ -950,6 +1092,19 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
 
       yield* play.expect(pinItem).toExist();
       yield* play.expect(pinItem).toHaveAttribute("aria-checked", "true");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  // The menu stays drawn while the kit shows it (`mounted`), through its
+  // close, so the kit can give focus back; this host ends the close at once.
+  it.effect("uiContextMenu keeps no rows in the page once its close has ended", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ContextCheckDemo, {});
+
+      yield* play.expect(Locator.text("Delete")).toExist();
+      yield* play.click(HtmlLocator.role("menuitemcheckbox", { name: "Pin to top" }));
+      yield* play.expect(Locator.text("Delete")).toBeAbsent();
+      yield* play.expect(Locator.text("Pin to top")).toBeAbsent();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

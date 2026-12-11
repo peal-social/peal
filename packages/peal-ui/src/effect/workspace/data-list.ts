@@ -2,6 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../cx";
 import type { InputModality } from "../keyboard/modality";
+import { checkboxCheck } from "../primitives";
 import { uiStatusDot } from "../primitives/display";
 import type { StatusTone } from "../primitives/display";
 
@@ -113,31 +114,19 @@ export const uiDataRow = <Msg, R = never>(
           role: "checkbox",
           type: "button",
         })
+        // DESIGN.md, Switches and checkboxes: the checkbox changes state at
+        // once; unchecked, it shows only while the pointer is on the row or
+        // focus is in it.
         .class(
           cx(
-            "inline-grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-sm outline-none transition-opacity focus-visible:ring-1 focus-visible:ring-brand-focus",
+            "inline-grid size-3.5 shrink-0 cursor-pointer place-items-center rounded-keycap border outline-none transition-opacity focus-visible:ring-1 focus-visible:ring-brand-focus",
             isSelected
-              ? "border border-brand bg-brand text-white opacity-100"
-              : "hairline-strong bg-surface-1 text-transparent opacity-0 group-hover/row:border-ink-tertiary group-hover/row:opacity-100 group-data-[modality=keyboard]/list:group-hover/row:opacity-0 group-focus-within/row:opacity-100",
+              ? "border-brand bg-brand text-white opacity-100"
+              : "border-ink-tertiary bg-transparent opacity-0 group-hover/row:opacity-100 group-data-[modality=keyboard]/list:group-hover/row:opacity-0 group-focus-within/row:opacity-100",
           ),
         )
         .on("click", () => options.onToggleSelect)
-        .children(
-          isSelected
-            ? h.svg
-                .class("size-2.5")
-                .attrs({
-                  "aria-hidden": "true",
-                  fill: "none",
-                  stroke: "currentColor",
-                  "stroke-linecap": "round",
-                  "stroke-linejoin": "round",
-                  "stroke-width": "3",
-                  viewBox: "0 0 24 24",
-                })
-                .children(h.path.attr("d", "M20 6 9 17l-5-5"))
-            : false,
-        ),
+        .children(isSelected && checkboxCheck(h)),
     h.div
       .class("flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-1")
       .on("click", () => options.onOpen ?? options.onActivate)

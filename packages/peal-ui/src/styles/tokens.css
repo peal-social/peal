@@ -68,6 +68,7 @@
   --warning-text: #854d0e;
   --warning-tint: #fef9c3;
   --destructive: #d92d20;
+  --destructive-hover: #b42318;
   --destructive-text: #b42318;
   --destructive-tint: #fef2f2;
   --unconfirmed: #a8a29e;
@@ -106,6 +107,12 @@
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --ease-control: ease;
   --speed-control-fade: 150ms;
+  /* A critically damped spring, omega * T = 6.4, sampled at 32 stops
+     (design-tokens.ts, springLinear): dialogs and their backdrop. */
+  --ease-spring: linear(0, 0.0188, 0.0659, 0.1299, 0.203, 0.2795, 0.3557, 0.4289, 0.4977, 0.5611, 0.6188, 0.6706, 0.7169, 0.7577, 0.7936, 0.825, 0.8523, 0.8759, 0.8963, 0.9138, 0.9289, 0.9417, 0.9527, 0.962, 0.9699, 0.9767, 0.9824, 0.9872, 0.9913, 0.9947, 0.9976, 1);
+  /* The switch's track and thumb. */
+  --ease-toggle: ease-out;
+  --speed-switch-stretch: 50ms;
   /* Menus, select lists and the command palette (DESIGN.md, Workspace Geometry) */
   --menu-section-gap: 12px;
   --select-extra-width: 24px;
@@ -120,10 +127,17 @@
   --speed-quick: 100ms;
   --speed-regular: 250ms;
   --speed-slow: 350ms;
+  --speed-dialog-confirm: 200ms;
   --speed-dialog: 300ms;
   --speed-backdrop-in: 400ms;
   --speed-backdrop-out: 280ms;
   --tooltip-delay: 500ms;
+  /* Dialogs and toasts (DESIGN.md, Dialogs; Toasts) */
+  --dialog-width: 480px;
+  --dialog-top: 21vh;
+  --toast-width: 384px;
+  --toast-inset: 24px;
+  --toast-raised-bottom: 72px;
   /* Modal backdrop: a flat scrim, no blur (DESIGN.md, Elevation & Shadows) */
   --backdrop-modal: rgb(0 0 0 / 25%);
   --backdrop-modal-opacity: 0.95;
@@ -308,6 +322,7 @@
   --warning-text: #fbbf24;
   --warning-tint: #30240c;
   --destructive: #d92d20;
+  --destructive-hover: #b42318;
   --destructive-text: #fca5a5;
   --destructive-tint: #3a1518;
   --unconfirmed: #7d8398;

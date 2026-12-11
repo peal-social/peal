@@ -69,12 +69,14 @@ export const darkBrand = {
 
 export const destructive = {
   destructive: "#d92d20",
+  "destructive-hover": "#b42318",
   "destructive-text": "#b42318",
   "destructive-tint": "#fef2f2",
 } as const;
 
 export const darkDestructive = {
   destructive: "#d92d20",
+  "destructive-hover": "#b42318",
   "destructive-text": "#fca5a5",
   "destructive-tint": "#3a1518",
 } as const;
@@ -468,6 +470,44 @@ export const selectPx = {
   paddingRight: 35,
 } as const;
 
+/** Confirm and form dialogs (DESIGN.md, Dialogs). */
+export const dialogPx = {
+  bodyLineHeight: 25.5,
+  bodyPaddingX: 24,
+  bodyPaddingY: 4,
+  /** The close button of a form dialog: 32px, 20px from the top and the end. */
+  closeInset: 20,
+  footer: { bottom: 24, gap: 8, paddingX: 24, top: 16 },
+  paragraphGap: 12,
+  title: { lineHeight: 23, paddingTop: 24, paddingX: 24 },
+  /** The top edge, from `sm` up: this share of the viewport's height. */
+  topVh: 21,
+  /** Kept from the viewport's sides and bottom on narrow screens. */
+  viewportMargin: 16,
+  width: 480,
+} as const;
+
+/** Toasts (DESIGN.md, Toasts). */
+export const toastPx = {
+  gap: 8,
+  icon: 16,
+  /** From the viewport's end and bottom, from `sm` up. */
+  inset: 24,
+  minHeight: 42,
+  padding: 12,
+  radius: 12,
+  /** Below `sm`, and while a selection bar shows: above the bar. */
+  raisedBottom: 72,
+  width: 384,
+} as const;
+
+/** Switches and checkboxes (DESIGN.md, Switches and checkboxes). */
+export const togglePx = {
+  checkbox: { border: 1, check: { height: 9, width: 10 }, radius: 3, size: 14 },
+  switch: { height: 20, inset: 3, thumb: 14, travel: 10, width: 30 },
+  switchSmall: { height: 14, inset: 2, thumb: 10, travel: 8, width: 22 },
+} as const;
+
 /** Tooltips (DESIGN.md, Workspace Geometry: Tooltips). */
 export const tooltipPx = {
   gap: 8,
@@ -483,18 +523,51 @@ export const motionMs = {
   backdropIn: 400,
   backdropOut: 280,
   controlFade: 150,
+  /** Confirm and alert dialogs, form dialogs and drawers: surface and backdrop. */
+  dialogConfirm: 200,
+  /** Composer-size dialogs: the surface (the backdrop takes `backdropIn` / `backdropOut`). */
   dialogSurface: 300,
   highlightIn: 0,
   highlightOut: 150,
   quick: 100,
   regular: 250,
   slow: 350,
+  /** The switch thumb: each edge moves over `quick`, the trailing one this much later. */
+  switchStretch: 50,
   tooltipDelay: 500,
 } as const;
 
+/**
+ * The spring dialogs move on (DESIGN.md, Motion): a critically damped spring,
+ * x(t) = 1 − (1 + ωt)·e^(−ωt), with ω·T = `omegaT` over the transition's
+ * duration T, sampled at `stops` even steps and scaled so it ends at 1. With
+ * ω·T = 6.4 it passes half its travel at 26% of the duration.
+ */
+export const springEasingParams = { omegaT: 6.4, stops: 32 } as const;
+
+/** Samples a critically damped spring into a CSS `linear()` easing. */
+export const springLinear = ({
+  omegaT,
+  stops,
+}: {
+  readonly omegaT: number;
+  readonly stops: number;
+}): string => {
+  const at = (t: number) => 1 - (1 + omegaT * t) * Math.exp(-omegaT * t);
+  const end = at(1);
+  const values = Array.from({ length: stops }, (_, index) =>
+    index === stops - 1 ? 1 : at(index / (stops - 1)) / end,
+  );
+
+  return `linear(${values.map((value) => String(Number(value.toFixed(4)))).join(", ")})`;
+};
+
 export const motionEasing = {
   ease: "ease",
+  /** The CSS `ease-out` keyword: the switch's track and thumb. */
+  easeOut: "ease-out",
   outQuad: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+  spring: springLinear(springEasingParams),
 } as const;
 
 /**
@@ -545,6 +618,7 @@ export const designTokens = {
   darkSemantic,
   darkShadows,
   destructive,
+  dialogPx,
   emailColors,
   fieldBase,
   fieldGlows,
@@ -568,6 +642,8 @@ export const designTokens = {
   shadows,
   stateDots,
   textUtilitiesScale,
+  toastPx,
+  togglePx,
   tooltipPx,
   typeScalePx,
   workspaceGeometryPx,

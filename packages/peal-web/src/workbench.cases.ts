@@ -301,6 +301,21 @@ const workbenchInputStates: readonly {
   },
 ];
 
+/** Switch and checkbox states for the workbench (DESIGN.md, Switches and checkboxes). */
+const workbenchToggleStates: readonly {
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly focus: boolean;
+  readonly indeterminate: boolean;
+  readonly label: string;
+}[] = [
+  { checked: false, disabled: false, focus: false, indeterminate: false, label: "Off" },
+  { checked: true, disabled: false, focus: false, indeterminate: false, label: "On" },
+  { checked: false, disabled: false, focus: false, indeterminate: true, label: "Mixed" },
+  { checked: true, disabled: true, focus: false, indeterminate: false, label: "Disabled" },
+  { checked: false, disabled: false, focus: true, indeterminate: false, label: "Focus" },
+];
+
 export const PrimitivesWorkbench = Html.component({
   message: PrimitivesMsg,
   model: PrimitivesModel,
@@ -806,6 +821,42 @@ export const PrimitivesWorkbench = Html.component({
                     open: model.collapsibleOpen,
                     title: "Advanced options",
                   }),
+                ),
+              ),
+              // Switch and checkbox states (DESIGN.md, Switches and
+              // checkboxes). Focus is drawn with the ring keyboard focus adds,
+              // so the case shows it still.
+              h.div.class("grid grid-cols-2 gap-3 sm:grid-cols-5").children(
+                ...workbenchToggleStates.map((state) =>
+                  h.div
+                    .key(state.label)
+                    .class("flex flex-col gap-2")
+                    .children(
+                      h.span
+                        .class("text-ui-xs font-medium text-ink-tertiary")
+                        .children(state.label),
+                      uiSwitch(h, {
+                        ariaLabel: `Switch (${state.label})`,
+                        checked: state.checked,
+                        ...(state.focus ? { className: "ring-1 ring-brand-focus" } : {}),
+                        disabled: state.disabled,
+                        id: `wb-switch-${state.label.toLowerCase()}`,
+                        onToggle: (checked) => PrimitivesMsg.ToggledSwitchDefault({ checked }),
+                      }),
+                      uiCheckbox(h, {
+                        ariaLabel: `Checkbox (${state.label})`,
+                        checked: state.checked,
+                        ...(state.focus
+                          ? {
+                              className: "ring-1 ring-brand-focus ring-offset-1 ring-offset-canvas",
+                            }
+                          : {}),
+                        disabled: state.disabled,
+                        id: `wb-checkbox-${state.label.toLowerCase()}`,
+                        indeterminate: state.indeterminate,
+                        onToggle: (checked) => PrimitivesMsg.ToggledCheckbox({ checked }),
+                      }),
+                    ),
                 ),
               ),
               h.div.class("flex flex-col gap-2").children(
@@ -1389,6 +1440,7 @@ const OverlaysMsg = UiSchema.TaggedEnum({
   ClosedAll: {},
   ClosedDropdownSubmenu: {},
   OpenedAlertDialog: {},
+  OpenedAlertDialogTertiary: {},
   OpenedCombobox: {},
   OpenedCommand: {},
   OpenedComposerDialog: {},
@@ -1410,12 +1462,14 @@ const OverlaysMsg = UiSchema.TaggedEnum({
   SelectedCommand: { id: Schema.String },
   SelectedMenuItem: { value: Schema.String },
   ToggledCreateMore: { checked: Schema.Boolean },
-  TriggeredToast: {},
+  TriggeredToast: { kind: Schema.Literals(["success", "info", "warning", "error"]) },
+  TypedDialogName: { value: Schema.String },
 });
 
 const OverlaysModel = Schema.Struct({
   accordion: Schema.Array(Schema.String),
   alertOpen: Schema.Boolean,
+  alertTertiaryOpen: Schema.Boolean,
   comboboxInput: Schema.String,
   comboboxOpen: Schema.Boolean,
   comboboxValue: Schema.NullOr(Schema.String),
@@ -1427,6 +1481,7 @@ const OverlaysModel = Schema.Struct({
   createMore: Schema.Boolean,
   dateIso: Schema.NullOr(Schema.String),
   datePickerOpen: Schema.Boolean,
+  dialogName: Schema.String,
   dialogOpen: Schema.Boolean,
   displaySort: Schema.String,
   displaySortOpen: Schema.Boolean,
@@ -1470,6 +1525,7 @@ export const OverlaysWorkbench = Html.component({
   init: () => ({
     accordion: ["shipping"],
     alertOpen: false,
+    alertTertiaryOpen: false,
     comboboxInput: "",
     comboboxOpen: false,
     comboboxValue: "linkedin",
@@ -1481,6 +1537,7 @@ export const OverlaysWorkbench = Html.component({
     createMore: false,
     dateIso: "2026-12-08T00:00:00Z",
     datePickerOpen: false,
+    dialogName: "Northwind Studio",
     dialogOpen: false,
     displaySort: "manual",
     displaySortOpen: false,
@@ -1509,6 +1566,7 @@ export const OverlaysWorkbench = Html.component({
     ClosedAll: ($) =>
       $.evolve({
         alertOpen: false,
+        alertTertiaryOpen: false,
         comboboxOpen: false,
         commandOpen: false,
         composerOpen: false,
@@ -1528,6 +1586,7 @@ export const OverlaysWorkbench = Html.component({
       }),
     ClosedDropdownSubmenu: ($) => $.evolve({ dropdownSubmenu: null }),
     OpenedAlertDialog: ($) => $.evolve({ alertOpen: true }),
+    OpenedAlertDialogTertiary: ($) => $.evolve({ alertTertiaryOpen: true }),
     OpenedCombobox: ($) => $.evolve({ comboboxOpen: true }),
     OpenedCommand: ($) => $.evolve({ commandOpen: true, commandQuery: "", commandSubpage: null }),
     OpenedComposerDialog: ($) => $.evolve({ composerOpen: true }),
@@ -1558,15 +1617,34 @@ export const OverlaysWorkbench = Html.component({
         dropdownSubmenu: null,
       }),
     ToggledCreateMore: ($, { checked }) => $.evolve({ createMore: checked }),
-    TriggeredToast: ($) =>
+    TriggeredToast: ($, { kind }) =>
       $.run(
-        ShowToastCommand.make({
-          description: "Scheduled for Dec 8 at 09:00 UTC across 3 channels.",
-          id: "wb-toast-1",
-          title: "Post scheduled",
-          type: "success",
-        }).pipe(Command.asNoop),
+        ShowToastCommand.make(
+          kind === "success"
+            ? {
+                description: "Scheduled for Dec 8 at 09:00 UTC across 3 channels.",
+                id: "wb-toast-success",
+                title: "Post scheduled",
+                type: "success",
+              }
+            : kind === "error"
+              ? {
+                  description: "The channel refused the post. Try again in a few minutes.",
+                  id: "wb-toast-error",
+                  title: "The post could not be scheduled.",
+                  type: "error",
+                }
+              : kind === "warning"
+                ? {
+                    description: "One channel is reconnecting; the others publish on time.",
+                    id: "wb-toast-warning",
+                    title: "The post went out to 2 of 3 channels.",
+                    type: "warning",
+                  }
+                : { id: "wb-toast-info", title: "Link copied." },
+        ).pipe(Command.asNoop),
       ),
+    TypedDialogName: ($, { value }) => $.evolve({ dialogName: value }),
   },
   view: (h, model) => {
     const selectedDate = model.dateIso === null ? null : DateTime.makeUnsafe(model.dateIso);
@@ -1615,10 +1693,30 @@ export const OverlaysWorkbench = Html.component({
                   variant: "outline",
                 }).children("Shortcuts (?)"),
                 uiButton(h, {
-                  onPress: OverlaysMsg.TriggeredToast(),
+                  onPress: OverlaysMsg.OpenedAlertDialogTertiary(),
+                  size: "xs",
+                  variant: "outline",
+                }).children("Confirm with tertiary"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.TriggeredToast({ kind: "success" }),
                   size: "xs",
                   variant: "secondary",
                 }).children("Show toast"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.TriggeredToast({ kind: "info" }),
+                  size: "xs",
+                  variant: "secondary",
+                }).children("Info toast"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.TriggeredToast({ kind: "warning" }),
+                  size: "xs",
+                  variant: "secondary",
+                }).children("Warning toast"),
+                uiButton(h, {
+                  onPress: OverlaysMsg.TriggeredToast({ kind: "error" }),
+                  size: "xs",
+                  variant: "secondary",
+                }).children("Error toast"),
                 uiPopover(h, {
                   content: h.div.class("flex flex-col gap-3").children(
                     h.div.class("flex items-center justify-between gap-2").children(
@@ -1847,9 +1945,18 @@ export const OverlaysWorkbench = Html.component({
               ),
             ),
             uiDialog(h, {
-              content: h.p
-                .class("text-ui text-ink-muted")
-                .children("Configure workspace defaults and approval policies."),
+              content: h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "wb-dialog-name")
+                  .class("text-ui font-medium text-foreground")
+                  .children("Workspace name"),
+                uiInput(h, {
+                  id: "wb-dialog-name",
+                  name: "wb-dialog-name",
+                  onUpdate: (value) => OverlaysMsg.TypedDialogName({ value }),
+                  value: model.dialogName,
+                }),
+              ),
               description: "Changes apply immediately to all members.",
               footer: [
                 uiButton(h, { onPress: OverlaysMsg.ClosedAll(), variant: "outline" }).children(
@@ -1923,6 +2030,19 @@ export const OverlaysWorkbench = Html.component({
               open: model.alertOpen,
               title: "Delete scheduled post?",
             }),
+            uiAlertDialog(h, {
+              cancelLabel: "Keep it",
+              confirmLabel: "Delete label",
+              description:
+                "Posts keep their other labels. Archive it instead to hide it from pickers and keep it on past posts.",
+              destructive: true,
+              key: "wb-alert-dialog-tertiary",
+              onCancel: () => OverlaysMsg.ClosedAll(),
+              onConfirm: () => OverlaysMsg.ClosedAll(),
+              open: model.alertTertiaryOpen,
+              tertiary: { label: "Archive", onPress: OverlaysMsg.ClosedAll() },
+              title: "Delete the label Launch?",
+            }),
             uiDrawer(h, {
               content: h.p
                 .class("text-ui text-ink-muted")
@@ -1986,6 +2106,11 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
   alertDialogOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedAlertDialog()],
+    props: {},
+  },
+  alertDialogTertiary: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedAlertDialogTertiary()],
     props: {},
   },
   comboboxOpen: {
@@ -2076,9 +2201,24 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
     messages: [OverlaysMsg.OpenedShortcutSheet()],
     props: {},
   },
+  toastError: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.TriggeredToast({ kind: "error" })],
+    props: {},
+  },
+  toastInfo: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.TriggeredToast({ kind: "info" })],
+    props: {},
+  },
   toastOpen: {
     layer: WorkbenchServicesLayer,
-    messages: [OverlaysMsg.TriggeredToast()],
+    messages: [OverlaysMsg.TriggeredToast({ kind: "success" })],
+    props: {},
+  },
+  toastWarning: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.TriggeredToast({ kind: "warning" })],
     props: {},
   },
   tooltipOpen: {

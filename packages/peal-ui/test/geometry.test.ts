@@ -7,6 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   commandPalettePx,
   controlHeightsPx,
+  dialogPx,
   fontWeights,
   formControlPx,
   keycapPx,
@@ -18,7 +19,11 @@ import {
   radiiPx,
   selectPx,
   settingsPx,
+  springEasingParams,
+  springLinear,
   textUtilitiesScale,
+  toastPx,
+  togglePx,
   tooltipPx,
   typeScalePx,
   workspaceGeometryPx,
@@ -44,6 +49,15 @@ const utilityBlock = (name: string): string => {
     throw new Error(`globals.css has no @utility ${name}`);
   }
   return match[1];
+};
+
+/** A whole `@utility <name> { … }` block in globals.css, nested rules included. */
+const nestedUtility = (name: string): string => {
+  const start = globalsCss.indexOf(`@utility ${name} {`);
+  if (start === -1) {
+    throw new Error(`globals.css has no @utility ${name}`);
+  }
+  return globalsCss.slice(start, globalsCss.indexOf("\n}\n", start));
 };
 
 /** A `--name: value;` theme variable's value in globals.css. */
@@ -80,6 +94,10 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain(`--speed-regular: ${motionMs.regular}ms;`);
     expect(tokensCss).toContain(`--speed-slow: ${motionMs.slow}ms;`);
     expect(tokensCss).toContain(`--speed-dialog: ${motionMs.dialogSurface}ms;`);
+    expect(tokensCss).toContain(`--speed-dialog-confirm: ${motionMs.dialogConfirm}ms;`);
+    expect(tokensCss).toContain(`--speed-switch-stretch: ${motionMs.switchStretch}ms;`);
+    expect(tokensCss).toContain(`--ease-spring: ${motionEasing.spring};`);
+    expect(tokensCss).toContain(`--ease-toggle: ${motionEasing.easeOut};`);
     expect(tokensCss).toContain(`--speed-backdrop-in: ${motionMs.backdropIn}ms;`);
     expect(tokensCss).toContain(`--speed-backdrop-out: ${motionMs.backdropOut}ms;`);
     expect(tokensCss).toContain(`--tooltip-delay: ${motionMs.tooltipDelay}ms;`);
@@ -96,6 +114,75 @@ describe("workspace geometry and motion tokens", () => {
     expect(globalsCss).toContain("var(--select-extra-width)");
     expect(globalsCss).toContain("var(--command-palette-top)");
     expect(globalsCss).toContain("var(--command-palette-max-height)");
+  });
+
+  it("builds the spring easing from a critically damped spring that passes half its travel near 26% of the duration", () => {
+    const stops = /^linear\((.*)\)$/.exec(motionEasing.spring)?.[1]?.split(", ").map(Number) ?? [];
+
+    expect(motionEasing.spring).toBe(springLinear(springEasingParams));
+    expect(stops).toHaveLength(springEasingParams.stops);
+    expect(stops[0]).toBe(0);
+    expect(stops.at(-1)).toBe(1);
+    for (const [index, value] of stops.entries()) {
+      expect(value).toBeGreaterThanOrEqual(stops[index - 1] ?? 0);
+    }
+
+    const after = stops.findIndex((value) => value >= 0.5);
+    const before = stops[after - 1] ?? 0;
+    const at = stops[after] ?? 1;
+    const half = (after - 1 + (0.5 - before) / (at - before)) / (stops.length - 1);
+
+    expect(half).toBeGreaterThan(0.24);
+    expect(half).toBeLessThan(0.28);
+  });
+
+  it("fades dialogs and their backdrop on the spring with no scale, and not at all under reduced motion", () => {
+    const motion = nestedUtility("overlay-motion");
+    const backdrop = nestedUtility("modal-backdrop");
+
+    expect(motion).toContain("transition-property: opacity;");
+    expect(motion).toContain("transition-duration: var(--speed-dialog-confirm);");
+    expect(motion).toContain("transition-timing-function: var(--ease-spring);");
+    expect(motion).toContain("transition-duration: var(--speed-dialog);");
+    expect(motion).not.toContain("scale");
+    expect(backdrop).toContain("background-color: var(--backdrop-modal);");
+    expect(backdrop).toContain("opacity: var(--backdrop-modal-opacity);");
+    expect(backdrop).toContain("transition-timing-function: var(--ease-spring);");
+    expect(backdrop).toContain("transition-duration: var(--speed-backdrop-in);");
+    expect(backdrop).toContain("transition-duration: var(--speed-backdrop-out);");
+    expect(backdrop).not.toContain("blur");
+    for (const block of [motion, backdrop]) {
+      expect(block).toMatch(/prefers-reduced-motion: reduce\) \{\s+transition-property: none;/);
+    }
+    expect(nestedUtility("switch-thumb")).toMatch(
+      /prefers-reduced-motion: reduce\) \{\s+&,\s+&\[data-checked\] \{\s+transition: none;/,
+    );
+  });
+
+  it("keeps dialog and toast geometry in lockstep with tokens.css", () => {
+    expect(tokensCss).toContain(`--dialog-width: ${dialogPx.width}px;`);
+    expect(tokensCss).toContain(`--dialog-top: ${dialogPx.topVh}vh;`);
+    expect(tokensCss).toContain(`--toast-width: ${toastPx.width}px;`);
+    expect(tokensCss).toContain(`--toast-inset: ${toastPx.inset}px;`);
+    expect(tokensCss).toContain(`--toast-raised-bottom: ${toastPx.raisedBottom}px;`);
+    // A one-line toast: its padding and a line as tall as its 16px icon, and the border.
+    expect(toastPx.padding * 2 + toastPx.icon + 2).toBe(toastPx.minHeight);
+    expect(toastPx.radius).toBe(radiiPx.overlay);
+  });
+
+  it("fits the switch thumb and its travel inside the track", () => {
+    for (const geometry of [togglePx.switch, togglePx.switchSmall]) {
+      expect(geometry.height - geometry.inset * 2).toBe(geometry.thumb);
+      expect(geometry.width - geometry.inset * 2 - geometry.thumb).toBe(geometry.travel);
+    }
+
+    const track = nestedUtility("switch-track");
+
+    expect(track).toContain(`--switch-inset: ${togglePx.switch.inset}px;`);
+    expect(track).toContain(`--switch-travel: ${togglePx.switch.travel}px;`);
+    expect(track).toContain(`--switch-inset: ${togglePx.switchSmall.inset}px;`);
+    expect(track).toContain(`--switch-travel: ${togglePx.switchSmall.travel}px;`);
+    expect(togglePx.checkbox.radius).toBe(radiiPx.keycap);
   });
 
   it("insets the overlay row highlight by the menu inset and fades it on the highlight speeds", () => {
@@ -405,7 +492,33 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(
       `over \`${motionMs.controlFade}ms\` on plain \`${motionEasing.ease}\` (\`motionMs.controlFade\`, \`motionEasing.ease\`)`,
     );
-    expect(designDoc).toContain("### Targets — wired by the dialogs pull request");
+    expect(designDoc).toContain("### Targets — wired by later pull requests");
+    expect(designDoc).toContain(`\`${dialogPx.width}px\` wide (\`--dialog-width\`)`);
+    expect(designDoc).toContain(`the top edge sits at \`${dialogPx.topVh}vh\` (\`--dialog-top\``);
+    expect(designDoc).toContain(
+      `fade their surface and their backdrop in and out over \`${motionMs.dialogConfirm}ms\` (\`--speed-dialog-confirm\``,
+    );
+    expect(designDoc).toContain(
+      `fades its surface over \`${motionMs.dialogSurface}ms\` (\`--speed-dialog\`) and its backdrop over \`${motionMs.backdropIn}ms\` in (\`--speed-backdrop-in\`) and \`${motionMs.backdropOut}ms\` out (\`--speed-backdrop-out\`)`,
+    );
+    expect(designDoc).toContain(`ω·T = \`${springEasingParams.omegaT}\` over the duration T`);
+    expect(designDoc).toContain(`sampled at \`${springEasingParams.stops}\` stops`);
+    expect(designDoc).toContain(
+      `a \`${toastPx.width}px\` column (\`--toast-width\`) \`${toastPx.inset}px\` from the viewport's end and bottom`,
+    );
+    expect(designDoc).toContain(`at least \`${toastPx.minHeight}px\` tall`);
+    expect(designDoc).toContain(
+      `a \`${togglePx.switch.width}×${togglePx.switch.height}\` pill (\`${togglePx.switchSmall.width}×${togglePx.switchSmall.height}\` at \`sm\`)`,
+    );
+    expect(designDoc).toContain(
+      `the trailing edge \`${motionMs.switchStretch}ms\` (\`--speed-switch-stretch\`) after the leading one`,
+    );
+    expect(designDoc).toContain(
+      `\`${togglePx.checkbox.size}×${togglePx.checkbox.size}\`, \`${togglePx.checkbox.radius}px\` radius`,
+    );
+    expect(designDoc).toContain(
+      `a white \`${togglePx.checkbox.check.width}×${togglePx.checkbox.check.height}\` check`,
+    );
     expect(existsSync(interactionsDocPath)).toBe(true);
     const interactionsDoc = readFileSync(interactionsDocPath, "utf-8");
 

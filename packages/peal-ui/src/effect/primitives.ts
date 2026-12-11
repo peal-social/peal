@@ -31,6 +31,7 @@ type ButtonVariant =
   | "brand"
   | "default"
   | "destructive"
+  | "destructive-solid"
   | "ghost"
   | "link"
   | "outline"
@@ -76,6 +77,9 @@ const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
     "bg-primary text-primary-foreground shadow-button hover:bg-primary/88 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
   destructive:
     "hairline border-destructive/35 bg-destructive-tint text-destructive-text hover:bg-destructive/15 focus-visible:border-destructive/50 focus-visible:ring-destructive",
+  // The answer of a destructive confirmation: a --destructive fill, white text.
+  "destructive-solid":
+    "bg-destructive text-white shadow-panel hover:bg-destructive-hover focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
   ghost: cx(
     "text-ink-tertiary hover:bg-control-hover hover:text-foreground aria-expanded:bg-control-hover aria-expanded:text-foreground",
     buttonPressedClass,
@@ -970,6 +974,42 @@ const uiKbdSequence = <Msg>(
 // Switch, Checkbox, RadioGroup, Slider, Progress, Avatar, ScrollArea, FileDrop
 // ---------------------------------------------------------------------------
 
+/** The white `10×9` check of a checked checkbox (DESIGN.md, Switches and checkboxes). */
+const checkboxCheck = <Msg>(h: Html.H<Msg>) =>
+  h.svg
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      height: "9",
+      stroke: "currentColor",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "stroke-width": "1.5",
+      viewBox: "0 0 10 9",
+      width: "10",
+    })
+    .children(h.path.attr("d", "M1.25 4.75 3.75 7.25 8.75 1.75"));
+
+/** The white dash of an indeterminate checkbox. */
+const checkboxDash = <Msg>(h: Html.H<Msg>) =>
+  h.svg
+    .attrs({
+      "aria-hidden": "true",
+      fill: "none",
+      height: "9",
+      stroke: "currentColor",
+      "stroke-linecap": "round",
+      "stroke-width": "1.5",
+      viewBox: "0 0 10 9",
+      width: "10",
+    })
+    .children(h.path.attr("d", "M2 4.5h6"));
+
+/**
+ * A switch (DESIGN.md, Switches and checkboxes): a `30×20` pill (`22×14` at
+ * `sm`), `--input` off and `--brand` on, its white `14px` thumb `3px` in.
+ * `className` adds classes to the track (the workbench draws focus with it).
+ */
 const uiSwitch = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -978,6 +1018,7 @@ const uiSwitch = <Msg>(
     readonly id?: string;
     readonly name?: string;
     readonly ariaLabel?: string;
+    readonly className?: string;
     readonly size?: "default" | "sm";
     readonly onToggle: (checked: boolean) => Msg;
   },
@@ -998,8 +1039,9 @@ const uiSwitch = <Msg>(
             .attrs({ "data-size": size, "data-slot": "switch" })
             .class(
               cx(
-                "group/switch data-[checked]:bg-brand data-[unchecked]:bg-input focus-visible:ring-brand-focus inline-flex shrink-0 cursor-pointer items-center rounded-full border-0 p-0.5 transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                "group/switch switch-track data-[checked]:bg-brand data-[unchecked]:bg-input focus-visible:ring-brand-focus inline-flex shrink-0 cursor-pointer rounded-full border-0 p-0 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
                 size === "sm" ? "h-3.5 w-5.5" : "h-5 w-7.5",
+                options.className,
               ),
             ),
         )
@@ -1007,14 +1049,7 @@ const uiSwitch = <Msg>(
           parts.thumb(
             h.span
               .attr("data-slot", "switch-thumb")
-              .class(
-                cx(
-                  "bg-white pointer-events-none block rounded-full shadow-xs ring-0 transition-transform duration-150 data-[unchecked]:translate-x-0",
-                  size === "sm"
-                    ? "size-2.5 data-[checked]:translate-x-2"
-                    : "size-4 data-[checked]:translate-x-2.5",
-                ),
-              ),
+              .class("switch-thumb pointer-events-none block"),
           ),
         );
 
@@ -1027,14 +1062,22 @@ const uiSwitch = <Msg>(
   });
 };
 
+/**
+ * A checkbox (DESIGN.md, Switches and checkboxes): `14×14`, radius 3, a 1px
+ * `--ink-tertiary` border and no fill; checked or indeterminate, a `--brand`
+ * fill and border with a white `10×9` check or a dash. It changes state at
+ * once. `className` adds classes to the box (the workbench draws focus with it).
+ */
 const uiCheckbox = <Msg>(
   h: Html.H<Msg>,
   options: {
     readonly checked: boolean;
+    readonly indeterminate?: boolean;
     readonly disabled?: boolean;
     readonly id?: string;
     readonly name?: string;
     readonly ariaLabel?: string;
+    readonly className?: string;
     readonly onToggle: (checked: boolean) => Msg;
   },
 ) =>
@@ -1046,6 +1089,7 @@ const uiCheckbox = <Msg>(
     props: {
       checked: options.checked,
       disabled: options.disabled,
+      indeterminate: options.indeterminate,
       name: options.name,
     },
     view: (parts) => {
@@ -1054,30 +1098,18 @@ const uiCheckbox = <Msg>(
           h.button
             .attr("data-slot", "checkbox")
             .class(
-              "hairline-strong bg-card data-[checked]:bg-brand data-[checked]:border-brand data-[checked]:text-white focus-visible:border-brand-focus focus-visible:ring-brand-focus inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors duration-150 outline-none focus-visible:ring-1 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+              cx(
+                "inline-flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-keycap border border-ink-tertiary bg-transparent text-white outline-none focus-visible:ring-1 focus-visible:ring-brand-focus focus-visible:ring-offset-1 focus-visible:ring-offset-canvas data-[checked]:border-brand data-[checked]:bg-brand data-[indeterminate]:border-brand data-[indeterminate]:bg-brand data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                options.className,
+              ),
             ),
         )
         .children(
           parts.indicator(
             h.span
               .attr("data-slot", "checkbox-indicator")
-              .class(
-                "grid place-content-center text-current transition-opacity data-[unchecked]:opacity-0",
-              )
-              .children(
-                h.svg
-                  .class("size-3")
-                  .attrs({
-                    "aria-hidden": "true",
-                    fill: "none",
-                    stroke: "currentColor",
-                    "stroke-linecap": "round",
-                    "stroke-linejoin": "round",
-                    "stroke-width": "3",
-                    viewBox: "0 0 24 24",
-                  })
-                  .children(h.path.attr("d", "M20 6 9 17l-5-5")),
-              ),
+              .class("grid place-content-center data-[unchecked]:hidden")
+              .children(options.indeterminate === true ? checkboxDash(h) : checkboxCheck(h)),
           ),
         );
 
@@ -1862,6 +1894,7 @@ const uiEmptyState = <Msg, R = never>(
 export {
   ariaKeyShortcutsOf,
   buttonClasses,
+  checkboxCheck,
   inputClasses,
   labelClasses,
   searchFieldClasses,

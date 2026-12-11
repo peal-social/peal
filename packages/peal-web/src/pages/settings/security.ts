@@ -2,12 +2,13 @@ import { Effect, Exit, Option, Redacted, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Copy } from "lucide";
 import { KeyId } from "peal-domain-access/Key/Key.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { emptySecurityIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -229,10 +230,15 @@ const ApiKeyCreateEvents = UiSchema.TaggedEnum({
   Created: {},
 });
 
+/** The list of keys: focus goes there after a confirmed revoke. */
+const ApiKeysList = Html.ref("ApiKeysList", "div");
+
 const ApiKeysMsg = UiSchema.TaggedEnum({
+  ClickedConfirmRevoke: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
-  ClickedRevoke: { keyId: KeyId },
+  ClickedRevoke: { keyId: KeyId, name: Schema.String },
+  ClosedRevokeConfirm: {},
   KeyCreated: {},
   RevokeFailed: { error: AccessUI.RevokeKey.error },
   Revoked: {},
@@ -472,6 +478,11 @@ const ApiKeyCreateForm = Html.component({
 export const ApiKeysSettingsPage = Html.component({
   message: ApiKeysMsg,
   model: Schema.Struct({
+    // The key a Revoke press asks about, until the member answers.
+    confirmRevokeId: Schema.NullOr(KeyId),
+    // Its name, kept after the answer so the title reads whole while the
+    // dialog fades out.
+    confirmRevokeName: Schema.String,
     lastRevokeId: Schema.NullOr(KeyId),
     revokeFailure: Schema.NullOr(AccessUI.RevokeKey.error),
     submitting: Schema.Boolean,
@@ -486,11 +497,37 @@ export const ApiKeysSettingsPage = Html.component({
   },
 }).make({
   init: () => ({
+    confirmRevokeId: null,
+    confirmRevokeName: "",
     lastRevokeId: null,
     revokeFailure: null,
     submitting: false,
   }),
   update: {
+    // Revoking is final: Revoke asks first (DESIGN.md, Dialogs), and only
+    // the confirm runs the command.
+    ClickedConfirmRevoke: ($) => {
+      const keyId = $.model.confirmRevokeId;
+
+      return keyId === null || $.model.submitting
+        ? $.evolve({ confirmRevokeId: null })
+        : $.evolve({
+            confirmRevokeId: null,
+            lastRevokeId: keyId,
+            revokeFailure: null,
+            submitting: true,
+          }).run(
+            AccessUI.RevokeKey.make({ input: { keyId } }).pipe(
+              Command.match({
+                onFailure: (error) => ApiKeysMsg.RevokeFailed({ error }),
+                onSuccess: () => ApiKeysMsg.Revoked(),
+              }),
+            ),
+            // The Revoke button that opened the confirm goes once the key is
+            // revoked: focus waits on the list of keys instead.
+            HtmlCommand.focus(ApiKeysList, (found) => found).pipe(Command.asNoop),
+          );
+    },
     ClickedRetryCommand: ($, { commandId }) =>
       $.model.lastRevokeId === null
         ? $.model
@@ -507,17 +544,9 @@ export const ApiKeysSettingsPage = Html.component({
           ),
     ClickedRetryRead: ($) =>
       $.run(retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    ClickedRevoke: ($, { keyId }) =>
-      $.model.submitting
-        ? $.model
-        : $.evolve({ lastRevokeId: keyId, revokeFailure: null, submitting: true }).run(
-            AccessUI.RevokeKey.make({ input: { keyId } }).pipe(
-              Command.match({
-                onFailure: (error) => ApiKeysMsg.RevokeFailed({ error }),
-                onSuccess: () => ApiKeysMsg.Revoked(),
-              }),
-            ),
-          ),
+    ClickedRevoke: ($, { keyId, name }) =>
+      $.model.submitting ? $.model : $.evolve({ confirmRevokeId: keyId, confirmRevokeName: name }),
+    ClosedRevokeConfirm: ($) => $.evolve({ confirmRevokeId: null }),
     KeyCreated: ($) =>
       $.run(retryKeysCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
     Revoked: ($) =>
@@ -535,6 +564,17 @@ export const ApiKeysSettingsPage = Html.component({
 
     return uiSettingsPage(
       h,
+      uiAlertDialog(h, {
+        cancelLabel: tr.t("WorkspaceSettings.apiKeys.keep"),
+        confirmLabel: tr.t("WorkspaceSettings.apiKeys.revoke"),
+        description: tr.t("WorkspaceSettings.apiKeys.revokeDescription"),
+        destructive: true,
+        key: "api-key-revoke-confirm",
+        onCancel: () => ApiKeysMsg.ClosedRevokeConfirm(),
+        onConfirm: () => ApiKeysMsg.ClickedConfirmRevoke(),
+        open: model.confirmRevokeId !== null,
+        title: tr.t("WorkspaceSettings.apiKeys.revokeTitle", { name: model.confirmRevokeName }),
+      }),
       model.revokeFailure !== null &&
         commandFailureAlert(h, model.revokeFailure, {
           locale: h.props.locale,
@@ -554,71 +594,85 @@ export const ApiKeysSettingsPage = Html.component({
           onEmit: (event) => (event._tag === "Created" ? ApiKeysMsg.KeyCreated() : undefined),
           props: { locale: h.props.locale, workspaceId: h.props.workspaceId },
         }),
-        Option.match(AsyncResult.value(h.queries.keys), {
-          onNone: () =>
-            AsyncResult.isFailure(h.queries.keys)
-              ? readFailureAlert(h, readFailureOf(h.queries.keys), {
-                  fallbackKey: "Refusals.unknown",
-                  locale: h.props.locale,
-                  onRetry: ApiKeysMsg.ClickedRetryRead(),
-                  tr,
-                  workspaceId: h.props.workspaceId,
-                })
-              : uiSkeleton(h, "h-16 w-full"),
-          onSome: (snap) => {
-            const entries = Option.match(snap.state, {
-              onNone: () => [],
-              onSome: (s) => Object.entries(s.keys),
-            });
+        // Where focus waits once a revoked key's Revoke button is gone.
+        h.div
+          .ref(ApiKeysList)
+          .attrs({
+            "aria-label": tr.t("WorkspaceShell.pages.apiKeys"),
+            role: "group",
+            tabindex: "-1",
+          })
+          .class("rounded-card outline-none focus-visible:ring-1 focus-visible:ring-brand-focus")
+          .children(
+            Option.match(AsyncResult.value(h.queries.keys), {
+              onNone: () =>
+                AsyncResult.isFailure(h.queries.keys)
+                  ? readFailureAlert(h, readFailureOf(h.queries.keys), {
+                      fallbackKey: "Refusals.unknown",
+                      locale: h.props.locale,
+                      onRetry: ApiKeysMsg.ClickedRetryRead(),
+                      tr,
+                      workspaceId: h.props.workspaceId,
+                    })
+                  : uiSkeleton(h, "h-16 w-full"),
+              onSome: (snap) => {
+                const entries = Option.match(snap.state, {
+                  onNone: () => [],
+                  onSome: (s) => Object.entries(s.keys),
+                });
 
-            return entries.length === 0
-              ? uiEmptyState(h, {
-                  illustration: emptySecurityIllustration(h),
-                  title: tr.t("WorkspaceSettings.apiKeys.empty"),
-                })
-              : uiListFrame(
-                  h,
-                  ...entries.map(([keyId, item]) => {
-                    const keyCanPublish = mayPublish(item.permissions);
+                return entries.length === 0
+                  ? uiEmptyState(h, {
+                      illustration: emptySecurityIllustration(h),
+                      title: tr.t("WorkspaceSettings.apiKeys.empty"),
+                    })
+                  : uiListFrame(
+                      h,
+                      ...entries.map(([keyId, item]) => {
+                        const keyCanPublish = mayPublish(item.permissions);
 
-                    return h.div
-                      .key(keyId)
-                      .class(
-                        "flex min-h-15 flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui-xs",
-                      )
-                      .children(
-                        h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
-                          h.div.class("flex flex-wrap items-center gap-2").children(
-                            h.span.class("font-medium text-foreground").children(item.name),
-                            uiBadge(
-                              h,
-                              tr.t("WorkspaceSettings.apiKeys.publishing", {
-                                allowed: keyCanPublish ? "yes" : "no",
-                              }),
-                              keyCanPublish ? "default" : "outline",
+                        return h.div
+                          .key(keyId)
+                          .class(
+                            "flex min-h-15 flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui-xs",
+                          )
+                          .children(
+                            h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                              h.div.class("flex flex-wrap items-center gap-2").children(
+                                h.span.class("font-medium text-foreground").children(item.name),
+                                uiBadge(
+                                  h,
+                                  tr.t("WorkspaceSettings.apiKeys.publishing", {
+                                    allowed: keyCanPublish ? "yes" : "no",
+                                  }),
+                                  keyCanPublish ? "default" : "outline",
+                                ),
+                              ),
+                              h.span
+                                .class("font-mono text-muted-foreground")
+                                .children(
+                                  `${tr.t("WorkspaceSettings.apiKeys.startsWith", { start: item.start })} · ${item.revokedAt === null ? "Active" : "Revoked"}`,
+                                ),
                             ),
-                          ),
-                          h.span
-                            .class("font-mono text-muted-foreground")
-                            .children(
-                              `${tr.t("WorkspaceSettings.apiKeys.startsWith", { start: item.start })} · ${item.revokedAt === null ? "Active" : "Revoked"}`,
-                            ),
-                        ),
-                        item.revokedAt === null &&
-                          uiButton(h, {
-                            ariaLabel: tr.t("WorkspaceSettings.apiKeys.revokeKey", {
-                              name: item.name,
-                            }),
-                            disabled: model.submitting,
-                            onPress: ApiKeysMsg.ClickedRevoke({ keyId: KeyId.make(keyId) }),
-                            size: "xs",
-                            variant: "destructive",
-                          }).children(tr.t("WorkspaceSettings.apiKeys.revoke")),
-                      );
-                  }),
-                );
-          },
-        }),
+                            item.revokedAt === null &&
+                              uiButton(h, {
+                                ariaLabel: tr.t("WorkspaceSettings.apiKeys.revokeKey", {
+                                  name: item.name,
+                                }),
+                                disabled: model.submitting,
+                                onPress: ApiKeysMsg.ClickedRevoke({
+                                  keyId: KeyId.make(keyId),
+                                  name: item.name,
+                                }),
+                                size: "xs",
+                                variant: "destructive",
+                              }).children(tr.t("WorkspaceSettings.apiKeys.revoke")),
+                          );
+                      }),
+                    );
+              },
+            }),
+          ),
       ),
     );
   },
