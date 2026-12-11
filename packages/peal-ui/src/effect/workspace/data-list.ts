@@ -198,8 +198,9 @@ export const uiDataRow = <Msg, R = never>(
     readonly timestampDateTime?: string;
     /**
      * An entity row's date column: `"fixed"` (the default) is `11ch` wide and
-     * hides in a narrow panel; `"fit"` is as wide as the date, at least
-     * `60px`, and always shows (an entity list in a split pane's `400px` list).
+     * hides in a narrow panel; `"fit"` sizes to its content with tighter
+     * horizontal gaps and always shows (an entity list in the `244px`
+     * contextual sidebar).
      */
     readonly dateColumn?: "fit" | "fixed";
     /**
@@ -229,6 +230,12 @@ export const uiDataRow = <Msg, R = never>(
     readonly ref?: Renderer.Ref<HTMLDivElement>;
     readonly onActivate?: Msg;
     readonly onOpen?: Msg;
+    /**
+     * A link row was followed with a plain click (no modifier, the main
+     * button): the link still goes where it leads, so a caller can close
+     * the drawer it sits in.
+     */
+    readonly onFollow?: Msg;
     readonly onToggleSelect?: Msg;
     readonly onPointerHover?: Msg;
     /** Focus came into the row (Tab, a click): the list makes it the active row. */
@@ -256,6 +263,7 @@ export const uiDataRow = <Msg, R = never>(
   const isListItem = options.semantics === "list" || isLink;
   const onOpen = isLink ? undefined : (options.onOpen ?? options.onActivate);
   const fixedDate = isEntity && options.dateColumn !== "fit";
+  const fitDate = isEntity && options.dateColumn === "fit";
   const count = options.count ?? 0;
 
   const rowAttrs = {
@@ -275,7 +283,8 @@ export const uiDataRow = <Msg, R = never>(
     ...(isLink && options.tabStop !== undefined ? { tabindex: isTabStop ? "0" : "-1" } : {}),
   };
   const rowClass = cx(
-    "group/row list-row flex shrink-0 items-center gap-2 text-ui text-foreground select-none",
+    "group/row list-row flex shrink-0 items-center text-ui text-foreground select-none",
+    fitDate ? "gap-1.5" : "gap-2",
     // A row that opens an item keeps a 16px dot column after the
     // highlight's inset, so its leading slot starts 24px in.
     isEntity ? (isLink ? "h-12.5 pr-3 pl-6" : "h-12.5 pr-3 pl-4") : "h-11 px-4",
@@ -314,48 +323,50 @@ export const uiDataRow = <Msg, R = never>(
         )
         .on("click", () => options.onToggleSelect)
         .children(isSelected && checkboxCheck(h)),
-    h.div
-      .class(
-        cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2",
-          onOpen !== undefined && "cursor-pointer",
-        ),
-      )
-      .on("click", () => onOpen)
-      .children(
-        options.tone !== undefined && stateSlot(h, options.tone),
-        options.identifier !== undefined &&
-          h.span
-            .attr("data-slot", "data-row-id")
-            .class(
-              cx(
-                "w-(--workspace-row-id-width) shrink-0 truncate text-ui-id",
-                isSelected ? "text-ink-subtle" : "text-ink-tertiary",
-              ),
-            )
-            .children(options.identifier),
-        options.leading !== undefined &&
-          (isEntity
-            ? h.span
-                .attr("data-slot", "data-row-leading")
-                .class("inline-grid size-6 shrink-0 place-items-center")
-                .children(options.leading)
-            : options.leading),
-        options.subtitle === undefined
-          ? h.span.class("min-w-0 truncate font-medium").children(options.title)
-          : h.span.class("flex min-w-0 flex-col").children(
-              h.span.class("truncate font-medium").children(options.title),
-              h.span
-                .attr("data-slot", "data-row-subtitle")
-                .class(
-                  cx(
-                    "truncate text-ui-xs text-ink-muted",
-                    options.subtitleNumeric === true ? "font-normal tabular-nums" : "font-medium",
-                  ),
-                )
-                .children(options.subtitle),
+    (onOpen === undefined
+      ? h.div.class(cx("flex h-full min-w-0 flex-1 items-center", fitDate ? "gap-1.5" : "gap-2"))
+      : h.div
+          .class(
+            cx(
+              "flex h-full min-w-0 flex-1 cursor-pointer items-center",
+              fitDate ? "gap-1.5" : "gap-2",
             ),
-      ),
+          )
+          .on("click", () => onOpen)
+    ).children(
+      options.tone !== undefined && stateSlot(h, options.tone),
+      options.identifier !== undefined &&
+        h.span
+          .attr("data-slot", "data-row-id")
+          .class(
+            cx(
+              "w-(--workspace-row-id-width) shrink-0 truncate text-ui-id",
+              isSelected ? "text-ink-subtle" : "text-ink-tertiary",
+            ),
+          )
+          .children(options.identifier),
+      options.leading !== undefined &&
+        (isEntity
+          ? h.span
+              .attr("data-slot", "data-row-leading")
+              .class(cx("inline-grid shrink-0 place-items-center", fitDate ? "size-5" : "size-6"))
+              .children(options.leading)
+          : options.leading),
+      options.subtitle === undefined
+        ? h.span.class("min-w-0 truncate font-medium").children(options.title)
+        : h.span.class("flex min-w-0 flex-col").children(
+            h.span.class("truncate font-medium").children(options.title),
+            h.span
+              .attr("data-slot", "data-row-subtitle")
+              .class(
+                cx(
+                  "truncate text-ui-xs text-ink-muted",
+                  options.subtitleNumeric === true ? "font-normal tabular-nums" : "font-medium",
+                ),
+              )
+              .children(options.subtitle),
+          ),
+    ),
     options.trailing !== undefined &&
       h.div.class("flex shrink-0 items-center gap-1.5").children(options.trailing),
     options.status !== undefined &&
@@ -376,27 +387,37 @@ export const uiDataRow = <Msg, R = never>(
         )
         .children(String(count)),
     options.timestamp !== undefined &&
-      (options.timestampDateTime === undefined
-        ? h.span
-        : h.time.attr("datetime", options.timestampDateTime)
-      )
-        .attr("data-slot", "data-row-date")
-        .class(
-          cx(
-            "h-full shrink-0 items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
-            // An entity row's dates sit in a fixed column, so the status
-            // column before it lines up from row to row; it hides in a
-            // narrow panel (`columns-wide`, DESIGN.md, Data lists).
-            fixedDate ? "hidden w-(--workspace-row-date-width) columns-wide:flex" : "flex min-w-15",
-            onOpen !== undefined && "cursor-pointer",
-          ),
+      (() => {
+        const baseDate = (
+          options.timestampDateTime === undefined
+            ? h.span
+            : h.time.attr("datetime", options.timestampDateTime)
         )
-        .on("click", () => onOpen)
-        .children(
+          .attr("data-slot", "data-row-date")
+          .class(
+            cx(
+              "h-full shrink-0 items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
+              // An entity row's dates sit in a fixed column, so the status
+              // column before it lines up from row to row; it hides in a
+              // narrow panel (`columns-wide`, DESIGN.md, Data lists). In the
+              // `244px` contextual sidebar (`dateColumn: "fit"`), the date
+              // sizes to its content with no 60px floor so title and subtitle
+              // keep room.
+              fixedDate
+                ? "hidden w-(--workspace-row-date-width) columns-wide:flex"
+                : fitDate
+                  ? "flex"
+                  : "flex min-w-15",
+              onOpen !== undefined && "cursor-pointer",
+            ),
+          );
+
+        return (onOpen === undefined ? baseDate : baseDate.on("click", () => onOpen)).children(
           options.timestampLabel !== undefined &&
             h.span.class("sr-only").children(`${options.timestampLabel} `),
           options.timestamp,
-        ),
+        );
+      })(),
     options.menu !== undefined &&
       h.span
         .attr("data-slot", "data-row-menu")
@@ -405,10 +426,17 @@ export const uiDataRow = <Msg, R = never>(
   ];
 
   if (isLink) {
-    const link = h.a
+    const plainLink = h.a
       .key(options.rowKey)
       .attrs({ ...rowAttrs, href: options.href ?? "" })
       .class(rowClass);
+    const onFollow = options.onFollow;
+    const link =
+      onFollow === undefined
+        ? plainLink
+        : plainLink.on("click", ({ alt, button, ctrl, meta, shift }) =>
+            button !== 0 || alt || ctrl || meta || shift ? undefined : onFollow,
+          );
     const hoverLink =
       options.onPointerHover === undefined
         ? link

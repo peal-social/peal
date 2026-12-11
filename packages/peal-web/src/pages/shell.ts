@@ -146,7 +146,10 @@ const pageIconMap: Partial<Record<Page, IconNode>> = {
 /** The rail's menus whose tooltip the caller holds open. */
 export type RailTooltip = "account" | "switcher" | null;
 
-export interface WorkspaceFrameOptions<Msg, R = never, RA = never> {
+/** Where a context's list is drawn: the contextual sidebar, or the drawer at `880px` and narrower. */
+export type ContextListSurface = "drawer" | "sidebar";
+
+export interface WorkspaceFrameOptions<Msg, R = never, RA = never, RC = never> {
   readonly locale: Locale;
   readonly tr: Translator;
   readonly user: SessionUser;
@@ -174,6 +177,16 @@ export interface WorkspaceFrameOptions<Msg, R = never, RA = never> {
    */
   readonly agentPanelPage?: (chatId: string | null) => View.Input<Msg, RA>;
   readonly onCloseAgentTab?: (chatId: string) => Msg;
+  /**
+   * The inbox's or the agent's own list, in its context (DESIGN.md,
+   * Contextual sidebar): the caller draws it, as it holds the list's state,
+   * once for the sidebar (with `menu`, the context's ⋯ menu, for its header)
+   * and once for the drawer. Without it those contexts show Home's rows.
+   */
+  readonly contextList?: (
+    surface: ContextListSurface,
+    menu: View.Input<Msg>,
+  ) => View.Input<Msg, RC>;
   readonly onPressAgentTab?: (chatId: string) => Msg;
   readonly onToggleSidebar: Msg;
   readonly onOpenSwitcher: () => Msg;
@@ -342,9 +355,9 @@ export const accountMenuItemsOf = (options: {
  *   than `880px`, full-bleed beside the rail at `880px` and narrower
  * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumbs + `<h1>` + right actions
  */
-export const workspaceFrame = <Msg, R = never, RA = never>(
+export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
   h: Html.H<Msg>,
-  options: WorkspaceFrameOptions<Msg, R, RA>,
+  options: WorkspaceFrameOptions<Msg, R, RA, RC>,
   content: View.Content<Msg, R>,
 ) => {
   const nav: Navigation = navigationOf({
@@ -417,9 +430,13 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
               });
         });
 
-  // Until the inbox and the agent have their own lists here (a later
-  // change), their contexts show Home's.
   const homeTitle = nav.mode === "api" ? tr.t("WorkspaceShell.modes.api") : pageLabelOf(tr, "home");
+  // The inbox and the agent draw their own lists in their contexts.
+  const listContext =
+    options.contextList !== undefined && (nav.context === "inbox" || nav.context === "agent")
+      ? nav.context
+      : null;
+  const contextTitle = listContext === null ? homeTitle : pageLabelOf(tr, listContext);
 
   const contextMenuItems = [
     {
@@ -462,61 +479,67 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
         }),
       );
 
+  const contextMenu = IconMenu(h, {
+    key: `context-menu-${options.workspaceId}`,
+    onEmit: (event) => options.onSelectAccountAction(event.value),
+    props: {
+      align: "start",
+      items: contextMenuItems,
+      label: tr.t("WorkspaceShell.moreOptions", { name: contextTitle }),
+    },
+    slots: { icon: icon(h, Ellipsis, "size-3.5") },
+  });
+
   // Wider than 880px: the context's header row, then its rows.
   const sidebar =
     nav.context === "settings"
       ? settingsSidebar("desktop")
-      : h.div.class("flex min-h-0 flex-1 flex-col pt-4").children(
-          uiContextHeader(h, {
-            ...(options.onNewPost !== undefined
-              ? {
-                  actions: uiContextCompose(h, {
-                    icon: SquarePen,
-                    key: "context-compose",
-                    label: tr.t("WorkspaceShell.pages.newPost"),
-                    onPress: options.onNewPost,
-                    shortcut: shortcutKeysOf(newPostKey),
-                  }),
-                }
-              : {}),
-            menu: IconMenu(h, {
-              key: `context-menu-${options.workspaceId}`,
-              onEmit: (event) => options.onSelectAccountAction(event.value),
-              props: {
-                align: "start",
-                items: contextMenuItems,
-                label: tr.t("WorkspaceShell.moreOptions", { name: homeTitle }),
-              },
-              slots: { icon: icon(h, Ellipsis, "size-3.5") },
+      : listContext !== null && options.contextList !== undefined
+        ? options.contextList("sidebar", contextMenu)
+        : h.div.class("flex min-h-0 flex-1 flex-col pt-4").children(
+            uiContextHeader(h, {
+              ...(options.onNewPost !== undefined
+                ? {
+                    actions: uiContextCompose(h, {
+                      icon: SquarePen,
+                      key: "context-compose",
+                      label: tr.t("WorkspaceShell.pages.newPost"),
+                      onPress: options.onNewPost,
+                      shortcut: shortcutKeysOf(newPostKey),
+                    }),
+                  }
+                : {}),
+              menu: contextMenu,
+              title: homeTitle,
             }),
-            title: homeTitle,
-          }),
-          h.nav
-            .attr("aria-label", tr.t("WorkspaceShell.label"))
-            .class("flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-6.5")
-            .children(homeRows({})),
-        );
+            h.nav
+              .attr("aria-label", tr.t("WorkspaceShell.label"))
+              .class("flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-6.5")
+              .children(homeRows({})),
+          );
 
   // At 880px and narrower, the drawer's: the rows only, each closing it.
   const mobileSidebar =
     nav.context === "settings"
       ? settingsSidebar("mobile")
-      : h.nav
-          .attr("aria-label", tr.t("WorkspaceShell.label"))
-          .class("flex min-h-0 flex-1 flex-col")
-          .children(
-            // The context header's New post, which the drawer has no room
-            // for, as its first row (below 640px the compose button has it too).
-            options.onNewPost !== undefined &&
-              h.div.class("mb-2 flex flex-col").children(
-                uiSidebarItem(h, {
-                  icon: SquarePen,
-                  label: tr.t("WorkspaceShell.pages.newPost"),
-                  onPress: options.onNewPost,
-                }),
-              ),
-            homeRows({ onPress: options.onCloseMobileMenu }),
-          );
+      : listContext !== null && options.contextList !== undefined
+        ? options.contextList("drawer", contextMenu)
+        : h.nav
+            .attr("aria-label", tr.t("WorkspaceShell.label"))
+            .class("flex min-h-0 flex-1 flex-col")
+            .children(
+              // The context header's New post, which the drawer has no room
+              // for, as its first row (below 640px the compose button has it too).
+              options.onNewPost !== undefined &&
+                h.div.class("mb-2 flex flex-col").children(
+                  uiSidebarItem(h, {
+                    icon: SquarePen,
+                    label: tr.t("WorkspaceShell.pages.newPost"),
+                    onPress: options.onNewPost,
+                  }),
+                ),
+              homeRows({ onPress: options.onCloseMobileMenu }),
+            );
 
   const railLabel = tr.t("WorkspaceShell.rail.label");
   const searchLabel = tr.t("CommandMenu.trigger");
@@ -940,7 +963,9 @@ export const workspaceFrame = <Msg, R = never, RA = never>(
     mobileNavLabel:
       nav.context === "settings"
         ? tr.t("WorkspaceShell.sections.settings")
-        : tr.t("WorkspaceShell.label"),
+        : listContext !== null
+          ? contextTitle
+          : tr.t("WorkspaceShell.label"),
     mobileOpen: options.mobileMenuOpen,
     mobileSidebar,
     onCloseMobile: options.onCloseMobileMenu,

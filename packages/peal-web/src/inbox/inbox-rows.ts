@@ -18,14 +18,16 @@ export const inboxRowDate = (at: DateTime.Utc, locale: Locale): string =>
   }).format(DateTime.toDateUtc(at));
 
 /** What every inbox row shares: where it leads and whether its item is open. */
-interface InboxRowBase {
+interface InboxRowBase<Msg> {
   readonly rowKey: string;
   readonly href: string;
-  /** Its item is the one the detail shows (`aria-current="page"`, the selected look). */
+  /** Its item is the one the detail shows (`aria-current="true"`, the selected look). */
   readonly current: boolean;
   /** Drawn as under the pointer, for the workbench. */
   readonly highlighted?: boolean;
   readonly locale: Locale;
+  /** Sent on a plain click as the link opens the item, such as to close the drawer. */
+  readonly onFollow?: Msg;
 }
 
 const rowDate = (at: DateTime.Utc | null, locale: Locale) =>
@@ -40,13 +42,12 @@ const rowDate = (at: DateTime.Utc | null, locale: Locale) =>
 /**
  * A post's comments in the inbox's list (DESIGN.md, Inbox): a link to the
  * thread, as a two-line entity row: the brand dot while comments wait, the
- * platform's mark, "Comments under the post on …" over "2 of 3 waiting"
- * (Geist Sans, tabular), the waiting count as a pill and the day of the
- * latest comment.
+ * platform's mark, the channel label over "2 of 3 waiting" (Geist Sans,
+ * tabular), the waiting count as a pill and the day of the latest comment.
  */
 export const inboxThreadRow = <Msg>(
   h: Html.H<Msg>,
-  options: InboxRowBase & {
+  options: InboxRowBase<Msg> & {
     readonly channelLabel: string;
     readonly platform: string;
     readonly comments: number;
@@ -62,6 +63,7 @@ export const inboxThreadRow = <Msg>(
     density: "entity",
     href: options.href,
     ...(options.highlighted === true ? { highlighted: true } : {}),
+    ...(options.onFollow !== undefined ? { onFollow: options.onFollow } : {}),
     leading: platformMark(h, options.platform, "size-4 shrink-0"),
     // The sub-line says how many wait: the dot needs no words of its own.
     ...(options.unanswered > 0 ? { marker: {} } : {}),
@@ -72,7 +74,7 @@ export const inboxThreadRow = <Msg>(
       unanswered: options.unanswered,
     }),
     subtitleNumeric: true,
-    title: tr.t("Inbox.row.thread", { channel: options.channelLabel }),
+    title: options.channelLabel,
     ...rowDate(options.lastCommentAt, options.locale),
   });
 };
@@ -84,7 +86,7 @@ export const inboxThreadRow = <Msg>(
  */
 export const inboxReviewRow = <Msg>(
   h: Html.H<Msg>,
-  options: InboxRowBase & {
+  options: InboxRowBase<Msg> & {
     readonly reviewer: string | null;
     readonly platform: string;
     readonly stars: number | null;
@@ -102,6 +104,7 @@ export const inboxReviewRow = <Msg>(
     density: "entity",
     href: options.href,
     ...(options.highlighted === true ? { highlighted: true } : {}),
+    ...(options.onFollow !== undefined ? { onFollow: options.onFollow } : {}),
     leading: platformMark(h, options.platform, "size-4 shrink-0"),
     ...(options.waiting
       ? { marker: { label: tr.t("InboxReviews.review.state", { state: "new" }) } }
@@ -124,7 +127,7 @@ export const inboxReviewRow = <Msg>(
  */
 export const inboxConversationRow = <Msg>(
   h: Html.H<Msg>,
-  options: InboxRowBase & {
+  options: InboxRowBase<Msg> & {
     readonly people: string;
     readonly channelLabel: string;
     readonly platform: string;
@@ -139,6 +142,7 @@ export const inboxConversationRow = <Msg>(
     density: "entity",
     href: options.href,
     ...(options.highlighted === true ? { highlighted: true } : {}),
+    ...(options.onFollow !== undefined ? { onFollow: options.onFollow } : {}),
     leading: platformMark(h, options.platform, "size-4 shrink-0"),
     ...(options.unread ? { marker: { label: tr.t("InboxMessages.row.unread") } } : {}),
     rowKey: options.rowKey,

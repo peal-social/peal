@@ -839,6 +839,53 @@
   }
 }
 
+/* An agent chat row in the contextual sidebar (DESIGN.md, Agent): the link
+   spans the full width of the sidebar so its title and active highlight pill
+   never lose space to inline buttons; its ⋯ trigger reveals at the end on
+   hover, focus-within or while its menu is open (taking the age badge's spot
+   on fine pointers), and stays visible on coarse pointers with a 28px layout
+   box and a centred 44px touch hit area. */
+[data-slot="agent-chat-row"] [data-slot="agent-chat-row-menu"] {
+  opacity: 0;
+  transition: opacity var(--speed-control-fade) var(--ease-control);
+}
+
+[data-slot="agent-chat-row"]:where(:hover, :focus-within) [data-slot="agent-chat-row-menu"],
+[data-slot="agent-chat-row"] [data-slot="agent-chat-row-menu"]:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+
+[data-slot="agent-chat-row"]:where(:hover, :focus-within) [data-slot="sidebar-item"],
+[data-slot="agent-chat-row"]:has([aria-expanded="true"]) [data-slot="sidebar-item"] {
+  padding-right: 2rem;
+}
+
+[data-slot="agent-chat-row"]:where(:hover, :focus-within) [data-slot="sidebar-item-badge"],
+[data-slot="agent-chat-row"]:has([aria-expanded="true"]) [data-slot="sidebar-item-badge"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="agent-chat-row"] [data-slot="agent-chat-row-menu"] {
+    transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-slot="agent-chat-row"] [data-slot="agent-chat-row-menu"] {
+    opacity: 1;
+  }
+
+  [data-slot="agent-chat-row"] [data-slot="sidebar-item"] {
+    padding-right: 2.25rem;
+  }
+
+  [data-slot="agent-chat-row"]:where(:hover, :focus-within) [data-slot="sidebar-item-badge"],
+  [data-slot="agent-chat-row"]:has([aria-expanded="true"]) [data-slot="sidebar-item-badge"] {
+    opacity: 1;
+  }
+}
+
 /* A data list's groups sit --workspace-group-gap apart, so a group header
    keeps its distance from the last row of the group above (DESIGN.md, Data
    lists). */
@@ -1111,7 +1158,6 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="drawer-close"],
   [data-slot="toast-close"],
   [data-slot="rail-item"],
-  [data-slot="context-compose"],
   [data-slot="tooltip-trigger"],
   [data-slot="icon-popover-trigger"],
   [data-slot="icon-menu-trigger"],
@@ -1134,6 +1180,27 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     position: relative;
   }
 
+  [data-slot="context-header"] :is(
+    [data-slot="icon-menu-trigger"],
+    [data-slot="icon-popover-trigger"],
+    [data-slot="context-compose"]
+  ),
+  [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"] {
+    /* Context-header and chat-row icon triggers keep their compact 28px/24px
+       layout box on coarse pointers so long French titles ("Boîte de
+       réception") and sidebar chat rows are never crushed, while taking the
+       centred 44x44 touch hit area via ::after below. */
+    position: relative;
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+
+  [data-slot="context-header"] :is(
+    [data-slot="icon-menu-trigger"],
+    [data-slot="icon-popover-trigger"],
+    [data-slot="context-compose"]
+  )::after,
+  [data-slot="agent-chat-row-menu"] [data-slot="icon-menu-trigger"]::after,
   [data-slot="switch"]::after,
   [data-slot="checkbox"]::after,
   [data-slot="radio-group-item"]::after,
@@ -1193,6 +1260,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
 
   [data-slot="tabs-list"],
   [data-slot="context-header"],
+  [data-slot="context-actions"],
   [data-slot="workspace-bottom-tray"] {
     height: auto;
     min-height: 2.75rem;

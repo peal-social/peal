@@ -985,9 +985,11 @@
     },
     "menu": {
       "label": "Options de la conversation",
+      "moreActionsFor": "Plus d’actions pour {title}",
       "switch": "Changer de conversation",
       "star": "Favori",
       "starred": "Favori",
+      "unstar": "Retirer des favoris",
       "rename": "Renommer",
       "renameTitle": "Renommer la conversation",
       "titleLabel": "Titre",

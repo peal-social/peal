@@ -1404,6 +1404,8 @@ const uiTooltip = <Msg, R = never>(
     readonly trigger: View.Input<Msg>;
     readonly triggerAriaLabel?: string;
     readonly triggerClassName?: string;
+    /** The trigger button, so a caller can move focus to it. */
+    readonly triggerRef?: Renderer.Ref<HTMLButtonElement>;
     /** The trigger's `data-slot`, `tooltip-trigger` when left out. */
     readonly triggerSlot?: string;
     /** More attributes for the trigger, such as `aria-current` or `data-active`. */
@@ -1448,14 +1450,16 @@ const uiTooltip = <Msg, R = never>(
       const triggerClass = options.triggerClassName ?? "inline-flex items-center justify-center";
       const onPress = options.onPress;
 
+      const baseButton = h.button
+        .attrs({ ...attrs, type: "button" })
+        .class(triggerClass)
+        .on("click", () => onPress?.());
+      const triggerButton =
+        options.triggerRef === undefined ? baseButton : baseButton.ref(options.triggerRef);
+
       const trigger =
         options.href === undefined
-          ? tooltip.trigger(
-              h.button
-                .attrs({ ...attrs, type: "button" })
-                .class(triggerClass)
-                .on("click", () => onPress?.()),
-            )
+          ? tooltip.trigger(triggerButton)
           : tooltip.trigger(
               h.a
                 .attrs({ ...attrs, href: options.href })

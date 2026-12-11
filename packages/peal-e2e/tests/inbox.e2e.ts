@@ -63,7 +63,7 @@ const serverJson = async <A>(
 };
 
 const LayoutSchema = Schema.Struct({
-  barHeight: Schema.Number,
+  headerHeight: Schema.Number,
   edges: Schema.Number,
   rowHeight: Schema.Number,
   rowSelectedFill: Schema.String,
@@ -74,11 +74,11 @@ const LayoutSchema = Schema.Struct({
 const layoutNow = async (browser: Browser) =>
   Schema.decodeUnknownSync(LayoutSchema)(
     await browser.evaluate(`(() => {
-      const bar = document.querySelector('[data-slot="split-pane-list"] [data-slot="view-bar"]');
+      const header = document.querySelector('[data-slot="context-sidebar"] [data-slot="context-header"]');
       const rows = [...document.querySelectorAll('[data-slot="data-row"]')];
       const row = rows[0];
       return {
-        barHeight: bar.getBoundingClientRect().height,
+        headerHeight: header.getBoundingClientRect().height,
         edges: rows.filter((each) => {
           const before = getComputedStyle(each, "::before");
           return before.width !== "auto" && parseFloat(before.width) < 8;
@@ -178,7 +178,7 @@ describe("the inbox", { serial: true }, () => {
     expect(ran.ok).toBe(true);
   });
 
-  test("lists the threads in one 43px view bar, filters them in the Filter popover and orders them in Display", async ({
+  test("lists the threads in the contextual sidebar under the Inbox header, filters them in the Filter popover and orders them in Display", async ({
     app,
     browser,
     screen,
@@ -208,31 +208,61 @@ describe("the inbox", { serial: true }, () => {
     await expect(browser.locator("select")).toHaveCount(0);
     await expect(screen.getByRole("button", "Newest first")).toBeHidden();
 
+    // The list is the Inbox context's: its header row (28px) with the
+    // title, the panel showing the empty detail beside it at 292px.
+    const sidebar = screen.getByRole("complementary", "Inbox");
+    await expect(sidebar.getByText("Inbox", { exact: true })).toBeVisible();
+    await expect(
+      screen.getByRole("main").getByText("Nothing open")
+    ).toBeVisible();
+
     const layout = await layoutNow(browser);
-    expect(layout.barHeight).toBeLessThanOrEqual(44);
+    expect(layout.headerHeight).toBe(28);
     expect(layout.rowHeight).toBe(50);
 
-    // A short window: the list scrolls under its view bar, which stays.
-    await browser.setViewport({ height: 160, width: 1440 });
-    await browser.evaluate(
-      `document.querySelector('[data-slot="inbox-list-scroll"]').scrollTop = 200`
-    );
-
-    const scrolled = Schema.decodeUnknownSync(
-      Schema.Struct({ barTop: Schema.Number, scrollTop: Schema.Number })
+    // Inbox rows in the 244px sidebar own their horizontal inset and let the
+    // date fit its text, giving the title and waiting count generous room.
+    const rowReadability = Schema.decodeUnknownSync(
+      Schema.Struct({
+        subtitleOverflows: Schema.Boolean,
+        titleWidth: Schema.Number,
+      })
     )(
       await browser.evaluate(`(() => {
-        const pane = document.querySelector('[data-slot="split-pane-list"]');
-        const bar = pane.querySelector('[data-slot="view-bar"]');
+        const row = document.querySelector('[data-slot="context-sidebar"] [data-slot="data-row"]');
+        const subtitle = row.querySelector('[data-slot="data-row-subtitle"]');
+        const title = subtitle.previousElementSibling;
         return {
-          barTop: bar.getBoundingClientRect().top - pane.getBoundingClientRect().top,
-          scrollTop: document.querySelector('[data-slot="inbox-list-scroll"]').scrollTop,
+          subtitleOverflows: subtitle.scrollWidth > subtitle.clientWidth + 1,
+          titleWidth: Math.round(title.getBoundingClientRect().width),
+        };
+      })()`)
+    );
+
+    expect(rowReadability.titleWidth).toBeGreaterThanOrEqual(100);
+    expect(rowReadability.subtitleOverflows).toBe(false);
+
+    // A short window: the rows scroll under the views, which stay 70px
+    // down the sidebar (16 + 28 + 26).
+    await browser.setViewport({ height: 160, width: 1440 });
+    const scrollRows = `document.querySelector('[data-slot="context-sidebar"] [data-slot="context-list-scroll"]')`;
+    await browser.evaluate(`${scrollRows}.scrollTop = 200`);
+
+    const scrolled = Schema.decodeUnknownSync(
+      Schema.Struct({ tabsTop: Schema.Number, scrollTop: Schema.Number })
+    )(
+      await browser.evaluate(`(() => {
+        const aside = document.querySelector('[data-slot="context-sidebar"]');
+        const tabs = aside.querySelector('[data-slot="view-tabs"]');
+        return {
+          tabsTop: tabs.getBoundingClientRect().top - aside.getBoundingClientRect().top,
+          scrollTop: ${scrollRows}.scrollTop,
         };
       })()`)
     );
 
     expect(scrolled.scrollTop).toBeGreaterThan(0);
-    expect(scrolled.barTop).toBe(0);
+    expect(scrolled.tabsTop).toBe(70);
     await browser.setViewport({ height: 900, width: 1440 });
 
     // Filter: the channel's pill, named with its platform, narrows the list
@@ -253,6 +283,25 @@ describe("the inbox", { serial: true }, () => {
     await screen.getByRole("button", "Display").tap();
     await screen.getByRole("button", "Needs reply first").tap();
     await browser.keyboard.press("Escape");
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+
+    // Narrowing the viewport to <= 880px closes (unmounts) an open sidebar
+    // Filter popover so it never stays active inside a display:none aside.
+    await screen.getByRole("button", "Filters").tap();
+    const searchInput = screen.getByRole("searchbox", "Filter");
+    await expect(searchInput).toBeVisible();
+    await searchInput.fill("no-such-channel-xyz");
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(0);
+    await browser.setViewport({ height: 900, width: 800 });
+    await expect(browser.locator('input[type="search"]')).toHaveCount(0);
+    await browser.setViewport({ height: 900, width: 1440 });
+    await expect(searchInput).toBeHidden();
+
+    // Leaving Inbox and coming back via the rail resets non-URL Filter prefs.
+    const rail = screen.getByRole("navigation", "Main navigation");
+    await rail.getByRole("link", "Home").tap();
+    await expect(browser).toHaveURL(`/${workspaceId}`);
+    await rail.getByRole("link", "Inbox").tap();
     await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
   });
 
@@ -282,6 +331,25 @@ describe("the inbox", { serial: true }, () => {
     const tabbed = await ringed(browser);
 
     expect(tabbed.join(",")).toBe("1");
+  });
+
+  test("at 800px the header's menu opens the inbox's list in the drawer; following a row closes it and opens the thread in the panel", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 800 });
+    await app.open(`/${workspaceId}/inbox`);
+    await screen.getByRole("button", "Open the menu").tap();
+
+    const drawer = screen.getByRole("dialog", "Inbox");
+    await expect(drawer.getByRole("button", "Filters")).toBeVisible();
+    await expect(drawer.getByRole("navigation", "Inbox lists")).toBeVisible();
+
+    await drawer.getByRole("link", /1 of 1 waiting/u).tap();
+    await expect(drawer).toBeHidden();
+    await expect(browser.locator('[data-slot="comment-row"]')).toHaveCount(1);
+    await browser.setViewport({ height: 900, width: 1440 });
   });
 
   test("opens the thread with the selected look, replies with ⌘Enter and marks the other comment answered", async ({
