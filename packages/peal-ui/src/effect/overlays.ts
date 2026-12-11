@@ -666,8 +666,8 @@ const uiIconPopover = <Msg>(
                             .class(
                               cx(
                                 overlaySurfaceClass,
-                                "w-72 p-3 text-ui leading-copy",
-                                options.className,
+                                "text-ui leading-copy",
+                                options.className ?? "w-72 p-3",
                               ),
                             ),
                         )
@@ -1534,14 +1534,23 @@ const selectCheckClass = "absolute inset-y-0 right-3 inline-flex items-center te
 // 1px --brand-focus outline laid over its border; invalid, a --destructive
 // border, which the focus outline covers.
 const selectTriggerBaseClasses =
-  "relative inline-flex max-w-full cursor-pointer items-center rounded-lg py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+  "relative inline-flex cursor-pointer items-center rounded-lg py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+
+const selectTriggerMaxWidthClasses: Readonly<Record<"compact" | "full", string>> = {
+  compact: "max-w-40",
+  full: "max-w-full",
+};
 
 const selectTriggerSurfaceClasses: Readonly<Record<"ghost" | "outline", string>> = {
   ghost: "border border-transparent bg-transparent",
   outline: "border border-hairline bg-surface-2/40",
 };
 
-const selectTriggerClasses = cx(selectTriggerBaseClasses, selectTriggerSurfaceClasses.ghost);
+const selectTriggerClasses = cx(
+  selectTriggerBaseClasses,
+  selectTriggerMaxWidthClasses.full,
+  selectTriggerSurfaceClasses.ghost,
+);
 
 const selectChevronClass =
   "pointer-events-none absolute top-1/2 right-2.75 inline-flex -translate-y-1/2 text-muted-foreground";
@@ -1564,6 +1573,11 @@ const uiSelect = <Msg>(
      * the box (an analytics widget's header passes its own `max-w-*`).
      */
     readonly width?: "fit" | "full";
+    /**
+     * `full` (default) caps width at `max-w-full`; `compact` caps width at
+     * `max-w-40` without colliding with `max-w-full` under Tailwind v4 `cx()`.
+     */
+    readonly maxWidth?: "compact" | "full";
     /** `mini` sets the value in `mini` at weight `500` (an analytics widget's header). */
     readonly text?: "mini" | "small";
     /** Set to `false` when nested inside a `Popover` so sibling controls stay visible and interactive. */
@@ -1582,6 +1596,7 @@ const uiSelect = <Msg>(
 ) => {
   const size = options.size ?? "default";
   const surface = options.surface ?? "ghost";
+  const maxWidth = options.maxWidth ?? "full";
 
   return Select(h, {
     key: options.key,
@@ -1628,6 +1643,7 @@ const uiSelect = <Msg>(
         .class(
           cx(
             selectTriggerBaseClasses,
+            selectTriggerMaxWidthClasses[maxWidth],
             selectTriggerSurfaceClasses[surface],
             fit ? "w-auto" : "w-full",
             options.className,

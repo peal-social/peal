@@ -1167,11 +1167,21 @@ describe("InboxConversationDetail outgoingShown deduplication, unreadNow, and un
         yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
         yield* play.expect(Locator.text(tr.t("InboxList.noMatchingReviews"))).toExist();
         yield* play
-          .expect(HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }))
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "filter-popover-footer"),
+              HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }),
+            ),
+          )
           .toExist();
 
-        // Clicking "Clear filters" clears the search, closes the filter popover, and restores reviews!
-        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }));
+        // Clicking "Clear filters" in the Filter popover footer clears the search, closes the popover, and restores reviews!
+        yield* play.click(
+          Locator.inside(
+            Locator.attr("data-slot", "filter-popover-footer"),
+            HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }),
+          ),
+        );
         yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
         yield* play.expect(Locator.attr("data-slot", "filter-popover")).toBeAbsent();
         yield* play.expect(rows).toHaveCount(2);

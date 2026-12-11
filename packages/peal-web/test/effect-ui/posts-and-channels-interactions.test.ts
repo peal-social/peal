@@ -1494,13 +1494,25 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
   );
 
   it.effect(
-    "PostsPage sends status='scheduled' to server query, syncs tab aria-current from Filter popover, builds tab URLs from live model, resolves Tag/Queue names, and prevents Calendar->List filter resurrection",
+    "PostsPage sends statuses=['scheduled','publishing'] on Scheduled tab, syncs tab aria-current from Filter popover, builds tab URLs from live model, resolves Tag/Queue names, hides orphan headings with Lists.noMatch, and prevents Calendar->List filter resurrection",
     () =>
       Effect.gen(function* () {
         const tr = createTranslator("en");
         const listInputs: unknown[] = [];
         const tagId = "tag_00000000000000000000000000000001";
         const queueId = "que_00000000000000000000000000000001";
+        const publishingPost = {
+          createdAt: DateTime.makeUnsafe("2026-12-06T09:00:00Z"),
+          firstLine: "In-flight publishing post",
+          postId: PostId.make("post_publishing_inflight_01"),
+          queueId: null,
+          result: null,
+          scheduledAt: DateTime.makeUnsafe("2026-12-07T09:00:00Z"),
+          socialAccountIds: [activeId],
+          status: "publishing" as const,
+          tagIds: [],
+          workspaceId: wsId,
+        };
 
         const layers = Layer.mergeAll(
           TestHost.layer(),
@@ -1510,14 +1522,29 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             Effect.succeed(({ input }) =>
               Effect.sync(() => {
                 listInputs.push(input);
-
-                return {
-                  cursor: null,
-                  entries: samplePosts.map((post) => ({
+                const allRows = [
+                  ...samplePosts.map((post) => ({
                     ...post,
                     queueId: null,
                     workspaceId: wsId,
                   })),
+                  publishingPost,
+                ];
+                const entries = allRows.filter((row) => {
+                  if (input.status !== undefined && row.status !== input.status) {
+                    return false;
+                  }
+
+                  if (input.statuses !== undefined && !input.statuses.includes(row.status)) {
+                    return false;
+                  }
+
+                  return true;
+                });
+
+                return {
+                  cursor: null,
+                  entries,
                 };
               }),
             ),
@@ -1592,14 +1619,19 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             workspaceId: wsId,
           });
 
-          // 1. Clicking Scheduled tab sends server-side status: "scheduled" to PublishingUI.List.
+          // 1. Clicking Scheduled tab sends server-side statuses: ["scheduled", "publishing"] (never single status: "scheduled").
           yield* play.click(
             HtmlLocator.role("link", { name: tr.t("Posts.List.view", { view: "scheduled" }) }),
           );
-          assert.strictEqual(
-            (listInputs.at(-1) as { readonly status?: string } | undefined)?.status,
-            "scheduled",
-          );
+          const scheduledInput = listInputs.at(-1) as
+            | { readonly status?: string; readonly statuses?: readonly string[] }
+            | undefined;
+          assert.strictEqual(scheduledInput?.status, undefined);
+          assert.deepStrictEqual(scheduledInput?.statuses, ["scheduled", "publishing"]);
+          yield* play.expect(Locator.attr("data-slot", "data-row")).toHaveCount(2);
+          yield* play
+            .expect(Locator.attr("href", `/${wsId}/posts/${publishingPost.postId}`))
+            .toExist();
           yield* play
             .expect(
               HtmlLocator.role("link", { name: tr.t("Posts.List.view", { view: "scheduled" }) }),
@@ -1615,11 +1647,44 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             .expect(HtmlLocator.role("link", { name: tr.t("Posts.List.title") }))
             .toHaveAttribute("aria-current", false);
 
-          // 3. Filtering by Tag & Queue resolves human names (never raw .slice(-6) IDs).
+          // 3. Filtering by Tag & Queue resolves human names (never raw .slice(-6) IDs),
+          //    and Filter popover footer uses unified "Clear filters" label.
           yield* play.click(HtmlLocator.role("button", { name: "Launch Campaign" }));
           yield* play.click(HtmlLocator.role("button", { name: "Morning Queue" }));
           yield* play.expect(Locator.text("Launch Campaign")).toExist();
           yield* play.expect(Locator.text("Morning Queue")).toExist();
+          yield* play
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "filter-popover-footer"),
+                HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }),
+              ),
+            )
+            .toExist();
+
+          // 3b. Filter popover search with no matches hides orphan Tag/Queue headings and renders Lists.noMatch.
+          const popoverSearch = Locator.inside(
+            Locator.attr("data-slot", "filter-popover"),
+            HtmlLocator.role("searchbox", { name: tr.t("Lists.filter") }),
+          );
+          yield* play.type(popoverSearch, "zzz-no-filter-match");
+          yield* play
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "filter-popover"),
+                Locator.attr("data-slot", "filter-section"),
+              ),
+            )
+            .toHaveCount(0);
+          yield* play
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "filter-popover"),
+                Locator.text(tr.t("Lists.noMatch", { query: "zzz-no-filter-match" })),
+              ),
+            )
+            .toExist();
+          yield* play.type(popoverSearch, "");
 
           // 4. Switching to Drafts tab preserves live tag/queue filters.
           yield* play.click(
@@ -1702,6 +1767,364 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             HtmlLocator.role("link", { name: tr.t("ChannelsPage.list.view", { view: "off" }) }),
           )
           .toHaveAttribute("aria-current", "page");
+      }),
+  );
+
+  it.effect(
+    "PostsPage Calendar keeps unknown channel/tag/queue IDs removable, preserves WorkspaceCalendar and unmarked Display on /:ws/calendar, preserves List state across List->Calendar->List, and clears ?q= when removing the search chip",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const calendarScene = yield* HtmlScene.make(PostsPage, {
+          defaultLayout: "calendar",
+          initialChannel: "acc_deleted_99",
+          initialLayout: "calendar",
+          initialQuery: "spring",
+          initialQueue: "queue_deleted_99",
+          initialTab: "all",
+          initialTag: "tag_deleted_99",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        calendarScene
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("shelf", {
+            cursor: 1,
+            state: Option.some({
+              defaultQueue: null,
+              defaultSignatures: [],
+              endedFollowUpRule: [],
+              endedRecyclingRule: [],
+              feed: [],
+              followUpRule: [],
+              queue: [],
+              recyclingRule: [],
+              set: [],
+              signature: [],
+              tag: [],
+            }),
+          } as never)
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .loaded("today", CalendarDay.make("2026-12-07"));
+
+        // Unknown deep-linked channel/tag/queue IDs remain visible as removable chips + marked Filter + Clear filters.
+        calendarScene
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toExist()
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "active-filters-bar"),
+              Locator.text(tr.t("Posts.List.unknownChannel")),
+            ),
+          )
+          .toExist()
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "active-filters-bar"),
+              Locator.text(tr.t("Posts.List.unknownTag")),
+            ),
+          )
+          .toExist()
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "active-filters-bar"),
+              Locator.text(tr.t("Posts.List.unknownQueue")),
+            ),
+          )
+          .toExist();
+
+        // Removing the search chip replaces URL on /:ws/calendar WITHOUT ?q= and keeps Display unmarked.
+        calendarScene
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+            }),
+          )
+          .expectHas(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspaceCalendar({
+                params: { workspaceId: wsId },
+                search: {
+                  channel: "acc_deleted_99",
+                  queue: "queue_deleted_99",
+                  tag: "tag_deleted_99",
+                },
+              }),
+            ),
+          )
+          .resolve(Router.Replace, "navigated");
+
+        // Clearing all Calendar filters stays on /:ws/calendar (no query params).
+        calendarScene
+          .click(HtmlLocator.role("button", { name: tr.t("Lists.clear") }))
+          .expectHas(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspaceCalendar({ params: { workspaceId: wsId }, search: {} }),
+            ),
+          )
+          .resolve(Router.Replace, "navigated")
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toBeAbsent();
+
+        // Verify live DOM marked state on /:ws/calendar: Filter is marked for unknown IDs,
+        // Display stays unmarked both while filtering and after clearing filters.
+        const calendarLayers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          Router.memory({ routes: AppRoute, url: `/${wsId}/calendar?channel=acc_deleted_99` }),
+          PublishingUI.List.toLayer(
+            Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] })),
+          ),
+          PublishingUI.Shelf.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  defaultQueue: null,
+                  defaultSignatures: [],
+                  endedFollowUpRule: [],
+                  endedRecyclingRule: [],
+                  feed: [],
+                  followUpRule: [],
+                  queue: [],
+                  recyclingRule: [],
+                  set: [],
+                  signature: [],
+                  tag: [],
+                }),
+              } as never),
+            ),
+          ),
+          PublishingUI.TagCard.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() } as never)),
+          ),
+          PublishingUI.Timetable.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() } as never)),
+          ),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          CurrentCalendarDayQuery.toLayer(
+            Effect.succeed(() => Effect.succeed(CalendarDay.make("2026-12-07"))),
+          ),
+          PublishingUI.CancelPost.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          PublishingUI.DeletePost.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          PublishingUI.UnschedulePost.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
+        );
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(PostsPage, {
+            defaultLayout: "calendar",
+            initialChannel: "acc_deleted_99",
+            initialLayout: "calendar",
+            initialTab: "all",
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Posts.List.filters") }))
+            .toHaveAttribute("data-marked", "");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Lists.display") }))
+            .toHaveAttribute("data-marked", false);
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.clear") }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Posts.List.filters") }))
+            .toHaveAttribute("data-marked", false);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Lists.display") }))
+            .toHaveAttribute("data-marked", false);
+        }).pipe(Effect.provide(calendarLayers), Effect.scoped);
+
+        // List -> Calendar -> List preserves List tab, status/outcome, sort, and groupBy across FollowedAddress.
+        const listScene = yield* HtmlScene.make(PostsPage, {
+          defaultLayout: "list",
+          initialGroupBy: "none",
+          initialLayout: "list",
+          initialOutcome: "failed",
+          initialQuery: "launch",
+          initialSort: "scheduledAsc",
+          initialStatus: "finished",
+          initialTab: "all",
+          locale: "en",
+          workspaceId: wsId,
+        });
+        listScene
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .loaded("today", CalendarDay.make("2026-12-07"));
+
+        // Switch List -> Calendar; FollowedAddress receives Calendar URL with default list-only fields.
+        listScene
+          .childEmit(IconPopover, "posts-display-popover", IconPopoverEvents.RequestedOpen())
+          .childEmit(
+            ToggleGroup,
+            "posts-display-layout",
+            ToggleGroupEvents.Toggled({ value: ["calendar"] }),
+          )
+          .resolve(Router.Replace, "navigated")
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .props((props: Parameters<typeof PostsPage>[1]["props"]) => ({
+            ...props,
+            initialGroupBy: null,
+            initialLayout: "calendar" as const,
+            initialOutcome: null,
+            initialSort: null,
+            initialStatus: null,
+            initialTab: "all",
+          }))
+          .subscription(
+            `posts-view-address:${JSON.stringify("calendar|all||||||createdDesc|status|launch")}`,
+            {
+              _tag: "FollowedAddress",
+              channelIds: [],
+              groupBy: "status",
+              layout: "calendar",
+              outcome: "",
+              queueIds: [],
+              search: "launch",
+              sort: "createdDesc",
+              status: "",
+              tab: "all",
+              tagIds: [],
+            } as never,
+          );
+
+        // Switch Calendar -> List: URL and UI restore status=finished, outcome=failed, sort=scheduledAsc, group=none!
+        listScene
+          .childEmit(IconPopover, "posts-display-popover", IconPopoverEvents.RequestedOpen())
+          .childEmit(
+            ToggleGroup,
+            "posts-display-layout",
+            ToggleGroupEvents.Toggled({ value: ["list"] }),
+          )
+          .expectHas(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspacePosts({
+                params: { workspaceId: wsId },
+                search: {
+                  group: "none",
+                  outcome: "failed",
+                  q: "launch",
+                  sort: "scheduledAsc",
+                  status: "finished",
+                },
+              }),
+            ),
+          )
+          .resolve(Router.Replace, "navigated")
+          .loaded("posts", [{ cursor: null, entries: [] }] as never);
+
+        // Trimmed-equal FollowedAddress search update leaves trailing space intact.
+        listScene
+          .props((props: Parameters<typeof PostsPage>[1]["props"]) => ({
+            ...props,
+            initialGroupBy: "none",
+            initialLayout: "list" as const,
+            initialOutcome: "failed",
+            initialSort: "scheduledAsc",
+            initialStatus: "finished",
+            initialTab: "all",
+          }))
+          .type(Locator.attr("name", "posts-search"), "launch ")
+          .subscription(
+            `posts-view-address:${JSON.stringify("list|all|finished|failed||||scheduledAsc|none|launch")}`,
+            {
+              _tag: "FollowedAddress",
+              channelIds: [],
+              groupBy: "none",
+              layout: "list",
+              outcome: "failed",
+              queueIds: [],
+              search: "launch",
+              sort: "scheduledAsc",
+              status: "finished",
+              tab: "all",
+              tagIds: [],
+            } as never,
+          )
+          .expect(Locator.attr("name", "posts-search"))
+          .toHaveValue("launch ");
+      }),
+  );
+
+  it.effect(
+    "ChannelsPage Filter popover renders Lists.noMatch, uses Clear filters footer, clears ?q= on search chip removal, and ignores trimmed-equal FollowedAddress search",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(ChannelsPage, {
+          initialQuery: "northwind",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
+
+        // Open Filter popover -> footer says "Clear filters"; searching unmatched query shows Lists.noMatch.
+        scene
+          .childEmit(IconPopover, "channels-filter-popover", IconPopoverEvents.RequestedOpen())
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "filter-popover-footer"),
+              HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }),
+            ),
+          )
+          .toExist()
+          .type(
+            Locator.inside(
+              Locator.attr("data-slot", "filter-popover"),
+              HtmlLocator.role("searchbox", { name: tr.t("Lists.filter") }),
+            ),
+            "zzz-no-channel",
+          )
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "filter-popover"),
+              Locator.text(tr.t("Lists.noMatch", { query: "zzz-no-channel" })),
+            ),
+          )
+          .toExist();
+
+        // Removing the search chip replaces URL without ?q=.
+        scene
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+            }),
+          )
+          .expectHas(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspaceChannels({ params: { workspaceId: wsId }, search: {} }),
+            ),
+          )
+          .resolve(Router.Replace, "navigated");
+
+        // Trimmed-equal FollowedAddress search update leaves typed trailing space untouched.
+        scene
+          .type(
+            HtmlLocator.role("searchbox", { name: tr.t("ChannelsPage.catalogue.search") }),
+            "northwind ",
+          )
+          .subscription(`channels-address:${JSON.stringify("all||||added|asc|northwind")}`, {
+            _tag: "FollowedAddress",
+            categories: [],
+            direction: "asc",
+            features: [],
+            order: "added",
+            platforms: [],
+            search: "northwind",
+            view: "all",
+          } as never)
+          .expect(HtmlLocator.role("searchbox", { name: tr.t("ChannelsPage.catalogue.search") }))
+          .toHaveValue("northwind ");
       }),
   );
 });

@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import { uiComposerDialog } from "peal-ui/effect/workspace/composer-dialog";
@@ -476,6 +477,65 @@ describe("composer dialog & uiSelect migrations", () => {
           .toExist();
         play.root.send({ _tag: "ClosedSelect", id: "assistant-tone" });
         yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "composer-channel-search clears on Escape (clearOnEscape: true) instead of leaving search stuck",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const makeChannel = (idx: number) => ({
+          avatarUrl: null,
+          connectedAt: null,
+          displayName: `Channel ${String(idx)}`,
+          handle: `@channel${String(idx)}@example.invalid`,
+          label: null,
+          login: null,
+          platform: "mastodon" as const,
+          reconnectNeeded: false,
+          status: "active" as const,
+          tokenExpiresAt: null,
+          tokenRenews: false,
+        });
+        const accounts: Record<SocialAccountId, ReturnType<typeof makeChannel>> = {};
+        for (let idx = 0; idx < 10; idx += 1) {
+          accounts[SocialAccountId.make(`acc_ch_${String(idx)}`)] = makeChannel(idx);
+        }
+        const largeRoster = { accounts };
+        const layer = Layer.mergeAll(
+          Query.layer(),
+          Router.static({ routes: AppRoute, url: `/${wsId}/posts/new` }),
+          Layer.succeed(NewEntitySuffix, Effect.succeed("esc_01")),
+          ShowToastCommand.toLayer(Effect.succeed(() => Effect.succeed(Component.noop))),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.succeed({ cursor: 1, state: Option.some(largeRoster) })),
+          ),
+          PublishingUI.CreatePost.toLayer(
+            Effect.succeed(() => Effect.die(new Error("unexpected create"))),
+          ),
+          PublishingUI.SendPost.toLayer(
+            Effect.succeed(() => Effect.die(new Error("unexpected send"))),
+          ),
+          UploadMediaFileCommand.toLayer(
+            Effect.succeed(() => Effect.die(new Error("unexpected upload"))),
+          ),
+        );
+
+        const play = yield* HtmlPlay.make(Component.provide(PostComposerPage, layer), {
+          locale: "en",
+          presentation: "modal",
+          workspaceId: wsId,
+        });
+
+        const searchInput = HtmlLocator.role("searchbox", {
+          name: tr.t("Posts.Composer.searchChannels"),
+        });
+        yield* play.expect(searchInput).toExist();
+        yield* play.type(searchInput, "Channel 7");
+        yield* play.expect(searchInput).toHaveValue("Channel 7");
+        yield* play.fire(searchInput, "keydown", { composing: false, key: "Escape" });
+        yield* play.expect(searchInput).toHaveValue("");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

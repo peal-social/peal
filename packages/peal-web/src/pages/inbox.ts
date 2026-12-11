@@ -50,8 +50,6 @@ import {
 import { uiDataList } from "peal-ui/effect/workspace/data-list";
 import { uiCommentRow } from "peal-ui/effect/workspace/detail-page";
 import {
-  displayPopoverClass,
-  filterPopoverClass,
   uiActiveFiltersBar,
   uiFilterOption,
   uiFilterPopover,
@@ -2417,7 +2415,7 @@ export const InboxList = Html.component({
       footer:
         viewFiltered &&
         uiFilterPopoverFooter(h, {
-          label: tr.t("Lists.clear"),
+          label: tr.t("Lists.clearFilters"),
           onClear: InboxListMsg.ClearedFilters(),
         }),
       search: uiSearchField(h, {
@@ -2482,7 +2480,6 @@ export const InboxList = Html.component({
               ),
             ],
             label: tr.t("InboxList.channel"),
-            scrollable: true,
           }),
       ],
     });
@@ -2521,7 +2518,6 @@ export const InboxList = Html.component({
         },
         props: {
           align: popoverAlign,
-          className: filterPopoverClass,
           label: tr.t("Lists.filters"),
           marked: viewFiltered,
           markedLabel: tr.t("Lists.activeFilters"),
@@ -2540,7 +2536,6 @@ export const InboxList = Html.component({
         },
         props: {
           align: popoverAlign,
-          className: displayPopoverClass,
           label: tr.t("Lists.display"),
           marked: prefs.order !== "recent",
           markedLabel: tr.t("Lists.customDisplay"),

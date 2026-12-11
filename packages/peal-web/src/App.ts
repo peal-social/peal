@@ -2242,17 +2242,28 @@ export const WorkspaceArea = Html.component({
             : ("list" as const);
 
         const initialChannel =
-          route._tag === "WorkspacePosts" ? (route.search.channel ?? null) : null;
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.channel ?? null)
+            : null;
         const initialGroupBy =
           route._tag === "WorkspacePosts" ? (route.search.group ?? null) : null;
         const initialStatus =
           route._tag === "WorkspacePosts" ? (route.search.status ?? null) : null;
         const initialOutcome =
           route._tag === "WorkspacePosts" ? (route.search.outcome ?? null) : null;
-        const initialQuery = route._tag === "WorkspacePosts" ? (route.search.q ?? null) : null;
-        const initialQueue = route._tag === "WorkspacePosts" ? (route.search.queue ?? null) : null;
+        const initialQuery =
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.q ?? null)
+            : null;
+        const initialQueue =
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.queue ?? null)
+            : null;
         const initialSort = route._tag === "WorkspacePosts" ? (route.search.sort ?? null) : null;
-        const initialTag = route._tag === "WorkspacePosts" ? (route.search.tag ?? null) : null;
+        const initialTag =
+          route._tag === "WorkspacePosts" || route._tag === "WorkspaceCalendar"
+            ? (route.search.tag ?? null)
+            : null;
 
         const defaultLayout =
           route._tag === "WorkspaceCalendar" ? ("calendar" as const) : ("list" as const);

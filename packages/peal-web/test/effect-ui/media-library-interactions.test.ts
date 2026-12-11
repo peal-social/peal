@@ -3,7 +3,7 @@ import { DateTime, Deferred, Duration, Effect, Layer, Option, Schema, Stream } f
 import { TestClock } from "effect/testing";
 import { Component, Query, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene, TestFiles } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import type { AssetRow } from "peal-domain-media/Asset/AssetIndex";
 import type { DetailsState } from "peal-domain-media/Asset/Details.view";
@@ -665,5 +665,49 @@ describe("MediaPage wired #media/* behaviors", () => {
           )
           .toExist();
       }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "MediaPage clears ?q= from URL when removing search chip and ignores trimmed-equal FollowedAddress search",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(MediaPage, {
+          initialQuery: "hero",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene.loaded("assets", [{ cursor: null, entries: [] }] as never);
+
+        // Removing the search chip replaces URL without ?q=.
+        scene
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+            }),
+          )
+          .expectHas(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspaceMedia({ params: { workspaceId: wsId }, search: {} }),
+            ),
+          )
+          .resolve(Router.Replace, "navigated")
+          .loaded("assets", [{ cursor: null, entries: [] }] as never);
+
+        // Trimmed-equal FollowedAddress search update leaves trailing space intact.
+        scene
+          .type(HtmlLocator.role("searchbox", { name: tr.t("Media.library.search") }), "hero ")
+          .loaded("assets", [{ cursor: null, entries: [] }] as never)
+          .subscription(`media-address:${JSON.stringify("|grid|newest|hero")}`, {
+            _tag: "FollowedAddress",
+            kind: null,
+            layout: "grid",
+            order: "newest",
+            search: "hero",
+          } as never)
+          .expect(HtmlLocator.role("searchbox", { name: tr.t("Media.library.search") }))
+          .toHaveValue("hero ");
+      }),
   );
 });

@@ -97,8 +97,6 @@ import {
   uiPropertyValue,
 } from "peal-ui/effect/workspace/detail-page";
 import {
-  displayPopoverClass,
-  filterPopoverClass,
   PopoverSelect,
   uiActiveFiltersBar,
   uiDirectionToggle,
@@ -252,15 +250,39 @@ const FilterItemMsg = UiSchema.TaggedEnum({
   Pressed: {},
 });
 
-const TagFilterOption = Html.component({
-  events: FilterItemEvents,
-  message: FilterItemMsg,
+const TagColourSchema = Schema.Literals([
+  "amber",
+  "blue",
+  "gray",
+  "green",
+  "orange",
+  "pink",
+  "purple",
+  "red",
+  "teal",
+]);
+
+const TagMetaSchema = Schema.Struct({
+  colour: TagColourSchema,
+  name: Schema.String,
+});
+
+const TagCardLoaderEvents = UiSchema.TaggedEnum({
+  Loaded: { colour: TagColourSchema, name: Schema.String },
+  Removed: {},
+});
+
+const TagCardLoaderMsg = UiSchema.TaggedEnum({
+  Loaded: { colour: TagColourSchema, name: Schema.String },
+  Removed: {},
+});
+
+const TagCardLoader = Html.component({
+  events: TagCardLoaderEvents,
+  message: TagCardLoaderMsg,
   model: Schema.Struct({}),
-  name: "PostsTagFilterOption",
+  name: "PostsTagCardLoader",
   props: Schema.Struct({
-    mode: Schema.Literals(["multiple", "single"]),
-    query: Schema.String,
-    selected: Schema.Boolean,
     tagId: Schema.String,
   }),
   queries: {
@@ -269,47 +291,52 @@ const TagFilterOption = Html.component({
       query: PublishingUI.TagCard,
     },
   },
+  restore: false,
 }).make({
   init: () => ({}),
-  update: {
-    Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
-  },
-  view: (h) => {
-    const kept = Option.flatMap(AsyncResult.value(h.queries.card), ({ state }) =>
-      Option.flatMap(state, (s) => (s._tag === "Kept" ? Option.some(s) : Option.none())),
+  subscriptions: ({ props, queries }) => {
+    const snapshot = AsyncResult.value(queries.card);
+
+    if (Option.isNone(snapshot)) {
+      return [];
+    }
+
+    const kept = Option.flatMap(snapshot.value.state, (s) =>
+      s._tag === "Kept" ? Option.some(s) : Option.none(),
     );
+    const key = Option.isSome(kept)
+      ? `${props.tagId}|${kept.value.name}|${kept.value.colour}`
+      : `${props.tagId}|removed`;
+    const msg: typeof TagCardLoaderMsg.Type = Option.isSome(kept)
+      ? TagCardLoaderMsg.Loaded({ colour: kept.value.colour, name: kept.value.name })
+      : TagCardLoaderMsg.Removed();
 
-    if (Option.isNone(kept)) {
-      return h.text("");
-    }
-
-    const q = h.props.query.trim().toLowerCase();
-
-    if (q !== "" && !kept.value.name.toLowerCase().includes(q)) {
-      return h.text("");
-    }
-
-    return uiFilterOption(h, {
-      key: `tag-opt-${h.props.tagId}`,
-      label: kept.value.name,
-      leading: uiTagDot(h, kept.value.colour),
-      mode: h.props.mode,
-      onPress: FilterItemMsg.Pressed(),
-      selected: h.props.selected,
-    });
+    return [Subscription.make("tag-card-meta", key, () => Stream.make(msg))];
   },
+  update: {
+    Loaded: ($, { colour, name }) => $.emit(TagCardLoaderEvents.Loaded({ colour, name })),
+    Removed: ($) => $.emit(TagCardLoaderEvents.Removed()),
+  },
+  view: (h) => h.text(""),
 });
 
-const QueueFilterOption = Html.component({
-  events: FilterItemEvents,
-  message: FilterItemMsg,
+const QueueCardLoaderEvents = UiSchema.TaggedEnum({
+  Loaded: { name: Schema.String },
+  Removed: {},
+});
+
+const QueueCardLoaderMsg = UiSchema.TaggedEnum({
+  Loaded: { name: Schema.String },
+  Removed: {},
+});
+
+const QueueCardLoader = Html.component({
+  events: QueueCardLoaderEvents,
+  message: QueueCardLoaderMsg,
   model: Schema.Struct({}),
-  name: "PostsQueueFilterOption",
+  name: "PostsQueueCardLoader",
   props: Schema.Struct({
-    mode: Schema.Literals(["multiple", "single"]),
-    query: Schema.String,
     queueId: Schema.String,
-    selected: Schema.Boolean,
   }),
   queries: {
     card: {
@@ -317,34 +344,33 @@ const QueueFilterOption = Html.component({
       query: PublishingUI.Timetable,
     },
   },
+  restore: false,
 }).make({
   init: () => ({}),
-  update: {
-    Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
-  },
-  view: (h) => {
-    const kept = Option.flatMap(AsyncResult.value(h.queries.card), ({ state }) =>
-      Option.flatMap(state, (s) => (s._tag === "Kept" ? Option.some(s) : Option.none())),
+  subscriptions: ({ props, queries }) => {
+    const snapshot = AsyncResult.value(queries.card);
+
+    if (Option.isNone(snapshot)) {
+      return [];
+    }
+
+    const kept = Option.flatMap(snapshot.value.state, (s) =>
+      s._tag === "Kept" ? Option.some(s) : Option.none(),
     );
+    const key = Option.isSome(kept)
+      ? `${props.queueId}|${kept.value.name}`
+      : `${props.queueId}|removed`;
+    const msg: typeof QueueCardLoaderMsg.Type = Option.isSome(kept)
+      ? QueueCardLoaderMsg.Loaded({ name: kept.value.name })
+      : QueueCardLoaderMsg.Removed();
 
-    if (Option.isNone(kept)) {
-      return h.text("");
-    }
-
-    const q = h.props.query.trim().toLowerCase();
-
-    if (q !== "" && !kept.value.name.toLowerCase().includes(q)) {
-      return h.text("");
-    }
-
-    return uiFilterOption(h, {
-      key: `queue-opt-${h.props.queueId}`,
-      label: kept.value.name,
-      mode: h.props.mode,
-      onPress: FilterItemMsg.Pressed(),
-      selected: h.props.selected,
-    });
+    return [Subscription.make("queue-card-meta", key, () => Stream.make(msg))];
   },
+  update: {
+    Loaded: ($, { name }) => $.emit(QueueCardLoaderEvents.Loaded({ name })),
+    Removed: ($) => $.emit(QueueCardLoaderEvents.Removed()),
+  },
+  view: (h) => h.text(""),
 });
 
 const TagFilterChip = Html.component({
@@ -451,6 +477,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   ChangedTagFilter: { tagId: Schema.String },
   ClearedFilters: {},
   ClearedOutcomeFilter: {},
+  ClearedSearchFilter: {},
   ClearedSelection: {},
   ClearedStatusFilter: {},
   ClickedBulkUnschedule: { ids: Schema.Array(Schema.String) },
@@ -489,6 +516,8 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   FocusedRow: { postId: Schema.String },
   HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
+  LoadedQueueMeta: { name: Schema.String, queueId: Schema.String },
+  LoadedTagMeta: { colour: TagColourSchema, name: Schema.String, tagId: Schema.String },
   MovedCursor: {
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
@@ -500,6 +529,8 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   OpenedDisplayPopover: {},
   OpenedFilterPopover: {},
   PressedPointer: {},
+  RemovedQueueMeta: { queueId: Schema.String },
+  RemovedTagMeta: { tagId: Schema.String },
   RequestedBulkConfirm: {
     ids: Schema.Array(Schema.String),
     kind: Schema.Literals(["cancel", "delete"]),
@@ -750,19 +781,32 @@ const postsSearchFromModel = (
 };
 
 const replacePostsUrl = (
-  props: { readonly locale: "en" | "fr"; readonly workspaceId: string },
+  props: {
+    readonly defaultLayout?: "calendar" | "list";
+    readonly locale: "en" | "fr";
+    readonly workspaceId: string;
+  },
   state: PostsUrlModel,
-) =>
-  Router.replace(
-    AppRoute,
-    localizedRouteOf(
-      AppRoute.WorkspacePosts({
-        params: { workspaceId: props.workspaceId },
-        search: postsSearchFromModel(state),
-      }),
-      props.locale,
-    ),
-  ).pipe(Command.asNoop);
+) => {
+  const search = postsSearchFromModel(state);
+  const route =
+    props.defaultLayout === "calendar" && state.layout === "calendar"
+      ? AppRoute.WorkspaceCalendar({
+          params: { workspaceId: props.workspaceId },
+          search: {
+            ...(search.channel !== undefined ? { channel: search.channel } : {}),
+            ...(search.q !== undefined ? { q: search.q } : {}),
+            ...(search.queue !== undefined ? { queue: search.queue } : {}),
+            ...(search.tag !== undefined ? { tag: search.tag } : {}),
+          },
+        })
+      : AppRoute.WorkspacePosts({
+          params: { workspaceId: props.workspaceId },
+          search,
+        });
+
+  return Router.replace(AppRoute, localizedRouteOf(route, props.locale)).pipe(Command.asNoop);
+};
 
 const statusTabOf = (status: string): { readonly statusFilter: string; readonly tab: string } => {
   if (status === "draft") {
@@ -1026,12 +1070,14 @@ export const PostsPage = Html.component({
     modality: ModalityState,
     outcomeFilter: Schema.String,
     queueFilter: Schema.String,
+    queueMeta: Schema.Record(Schema.String, Schema.String),
     search: Schema.String,
     selection: ListSelectionState,
     sort: PostSortSchema,
     statusFilter: Schema.String,
     tab: Schema.String,
     tagFilter: Schema.String,
+    tagMeta: Schema.Record(Schema.String, TagMetaSchema),
   }),
   name: "PostsPage",
   props: Schema.Struct({
@@ -1057,6 +1103,7 @@ export const PostsPage = Html.component({
           return { input: listFilterOf(model.calendarFilter) };
         }
 
+        const scheduledTab = model.statusFilter === "" && model.tab === "scheduled";
         const rawStatus =
           model.statusFilter !== ""
             ? model.statusFilter === "pendingApproval"
@@ -1064,11 +1111,9 @@ export const PostsPage = Html.component({
               : model.statusFilter
             : model.tab === "drafts"
               ? "draft"
-              : model.tab === "scheduled"
-                ? "scheduled"
-                : model.tab === "approvals"
-                  ? "awaitingApproval"
-                  : "";
+              : model.tab === "approvals"
+                ? "awaitingApproval"
+                : "";
         const params = new URLSearchParams();
 
         if (rawStatus !== "") {
@@ -1101,18 +1146,20 @@ export const PostsPage = Html.component({
             ? decodeListedStatus(model.statusFilter)
             : model.tab === "drafts"
               ? Option.some("draft" as const)
-              : model.tab === "scheduled"
-                ? Option.some("scheduled" as const)
-                : model.tab === "approvals"
-                  ? Option.some("pendingApproval" as const)
-                  : Option.none();
+              : model.tab === "approvals"
+                ? Option.some("pendingApproval" as const)
+                : Option.none();
         const parsedOutcome =
           model.outcomeFilter !== "" ? decodeOutcomeResult(model.outcomeFilter) : Option.none();
 
         return {
           input: {
             ...postListInputOf(parsedFilters),
-            ...(Option.isSome(parsedStatus) ? { status: parsedStatus.value } : {}),
+            ...(scheduledTab
+              ? { statuses: ["scheduled", "publishing"] as const }
+              : Option.isSome(parsedStatus)
+                ? { status: parsedStatus.value }
+                : {}),
             ...(Option.isSome(parsedOutcome) ? { result: parsedOutcome.value } : {}),
           },
         };
@@ -1164,6 +1211,8 @@ export const PostsPage = Html.component({
     focusedPostId: null,
     lastBulkConfirm: null,
     modality: initialModality,
+    queueMeta: {},
+    tagMeta: {},
   }),
 }).make({
   init: ($) => {
@@ -1200,12 +1249,14 @@ export const PostsPage = Html.component({
       modality: initialModality,
       outcomeFilter: initial.outcome,
       queueFilter: initial.queueIds[0] ?? "",
+      queueMeta: {},
       search: initial.search,
       selection: initialListSelection,
       sort: initial.sort,
       statusFilter: initial.status,
       tab: initial.tab,
       tagFilter: initial.tagIds[0] ?? "",
+      tagMeta: {},
     };
   },
   subscriptions: ({ model, props, queries }) => {
@@ -1545,7 +1596,13 @@ export const PostsPage = Html.component({
         selection: initialListSelection,
       }).run(replacePostsUrl($.props, next));
     },
-    ChangedSearch: ($, { value }) => $.evolve({ search: value, selection: initialListSelection }),
+    ChangedSearch: ($, { value }) => {
+      const next = { ...$.model, search: value };
+      const clearUrl = value.trim() === "" && ($.props.initialQuery ?? "").trim() !== "";
+      const evolved = $.evolve({ search: value, selection: initialListSelection });
+
+      return clearUrl ? evolved.run(replacePostsUrl($.props, next)) : evolved;
+    },
     ChangedSort: ($, { sort }) => {
       const next = { ...$.model, sort };
 
@@ -1635,6 +1692,13 @@ export const PostsPage = Html.component({
       const next = { ...$.model, outcomeFilter: "" };
 
       return $.evolve({ outcomeFilter: "", selection: initialListSelection }).run(
+        replacePostsUrl($.props, next),
+      );
+    },
+    ClearedSearchFilter: ($) => {
+      const next = { ...$.model, search: "" };
+
+      return $.evolve({ search: "", selection: initialListSelection }).run(
         replacePostsUrl($.props, next),
       );
     },
@@ -1776,20 +1840,23 @@ export const PostsPage = Html.component({
       const nextChannel = address.channelIds[0] ?? "";
       const nextQueue = address.queueIds[0] ?? "";
       const nextTag = address.tagIds[0] ?? "";
+      const isCalendar = address.layout === "calendar";
+      const searchSame = $.model.search.trim() === address.search.trim();
       const unchanged =
         $.model.layout === address.layout &&
-        $.model.tab === address.tab &&
-        $.model.statusFilter === address.status &&
-        $.model.outcomeFilter === address.outcome &&
+        (isCalendar ||
+          ($.model.tab === address.tab &&
+            $.model.statusFilter === address.status &&
+            $.model.outcomeFilter === address.outcome &&
+            $.model.sort === address.sort &&
+            $.model.groupBy === address.groupBy)) &&
         $.model.channelFilter === nextChannel &&
         $.model.queueFilter === nextQueue &&
         $.model.tagFilter === nextTag &&
         sameIds($.model.calendarFilter.channelIds, address.channelIds) &&
         sameIds($.model.calendarFilter.queueIds, address.queueIds) &&
         sameIds($.model.calendarFilter.tagIds, address.tagIds) &&
-        $.model.sort === address.sort &&
-        $.model.groupBy === address.groupBy &&
-        $.model.search === address.search;
+        searchSame;
 
       return unchanged
         ? $.model
@@ -1800,16 +1867,16 @@ export const PostsPage = Html.component({
               tagIds: [...address.tagIds],
             },
             channelFilter: nextChannel,
-            groupBy: address.groupBy,
+            groupBy: isCalendar ? $.model.groupBy : address.groupBy,
             inspectedPostId: null,
             layout: address.layout,
-            outcomeFilter: address.outcome,
+            outcomeFilter: isCalendar ? $.model.outcomeFilter : address.outcome,
             queueFilter: nextQueue,
-            search: address.search,
+            search: searchSame ? $.model.search : address.search,
             selection: initialListSelection,
-            sort: address.sort,
-            statusFilter: address.status,
-            tab: address.tab,
+            sort: isCalendar ? $.model.sort : address.sort,
+            statusFilter: isCalendar ? $.model.statusFilter : address.status,
+            tab: isCalendar ? $.model.tab : address.tab,
             tagFilter: nextTag,
           });
     },
@@ -1836,6 +1903,21 @@ export const PostsPage = Html.component({
         modality: () => onPointerPress(),
         selection: (sel) => ({ ...sel, activeKey: postId }),
       }),
+    LoadedQueueMeta: ($, { name, queueId }) =>
+      $.model.queueMeta[queueId] === name
+        ? $.model
+        : $.evolve({
+            queueMeta: (prev) => ({ ...prev, [queueId]: name }),
+          }),
+    LoadedTagMeta: ($, { colour, name, tagId }) => {
+      const existing = $.model.tagMeta[tagId];
+
+      return existing !== undefined && existing.name === name && existing.colour === colour
+        ? $.model
+        : $.evolve({
+            tagMeta: (prev) => ({ ...prev, [tagId]: { colour, name } }),
+          });
+    },
     MovedCursor: ($, { direction, keys }) => {
       const selection = moveCursor($.model.selection, keys, direction);
 
@@ -1887,6 +1969,26 @@ export const PostsPage = Html.component({
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true, filterPopoverOpen: false }),
     OpenedFilterPopover: ($) => $.evolve({ displayPopoverOpen: false, filterPopoverOpen: true }),
     PressedPointer: ($) => $.evolve({ modality: () => onPointerPress() }),
+    RemovedQueueMeta: ($, { queueId }) =>
+      queueId in $.model.queueMeta
+        ? $.evolve({
+            queueMeta: (prev) => {
+              const { [queueId]: _removed, ...rest } = prev;
+
+              return rest;
+            },
+          })
+        : $.model,
+    RemovedTagMeta: ($, { tagId }) =>
+      tagId in $.model.tagMeta
+        ? $.evolve({
+            tagMeta: (prev) => {
+              const { [tagId]: _removed, ...rest } = prev;
+
+              return rest;
+            },
+          })
+        : $.model,
     RequestedBulkConfirm: ($, { ids, kind }) => {
       if (ids.length === 0) {
         return $.model;
@@ -2025,7 +2127,6 @@ export const PostsPage = Html.component({
       onNone: () => [] as readonly string[],
       onSome: (s) => s.queue,
     });
-    const rosterLoaded = Option.isSome(AsyncResult.value(h.queries.roster));
     const hasSearch = model.search.trim() !== "";
     const effectiveStatus = effectiveStatusOf(model.tab, model.statusFilter);
     const activeFilterCount =
@@ -2047,17 +2148,7 @@ export const PostsPage = Html.component({
         model.sort !== "createdDesc" ||
         model.groupBy !== "status";
     const channelEntries = [...accountsById.entries()];
-    const calendarFilter = {
-      channelIds: rosterLoaded
-        ? model.calendarFilter.channelIds.filter((id) => accountsById.has(id))
-        : model.calendarFilter.channelIds,
-      queueIds: shelfLoaded
-        ? model.calendarFilter.queueIds.filter((id) => shelfQueueIds.includes(id))
-        : model.calendarFilter.queueIds,
-      tagIds: shelfLoaded
-        ? model.calendarFilter.tagIds.filter((id) => shelfTagIds.includes(id))
-        : model.calendarFilter.tagIds,
-    };
+    const calendarFilter = model.calendarFilter;
     const hasCalendarChipFilters = hasSearch || isFiltering(calendarFilter);
     const normalizedFilterQuery = model.filterPopoverQuery.trim().toLowerCase();
     const matchesFilterQuery = (label: string): boolean =>
@@ -2095,6 +2186,23 @@ export const PostsPage = Html.component({
     const matchingChannels = channelEntries.filter(([, acc]) =>
       matchesFilterQuery(channelTitle(acc)),
     );
+    const loadedTags = shelfTagIds.flatMap((id) => {
+      const meta = model.tagMeta[id];
+
+      return meta === undefined ? [] : [{ colour: meta.colour, id, name: meta.name }];
+    });
+    const loadedQueues = shelfQueueIds.flatMap((id) => {
+      const name = model.queueMeta[id];
+
+      return name === undefined ? [] : [{ id, name }];
+    });
+    const matchingTags = loadedTags.filter((tag) => matchesFilterQuery(tag.name));
+    const matchingQueues = loadedQueues.filter((queue) => matchesFilterQuery(queue.name));
+    const filterNoMatch =
+      normalizedFilterQuery !== "" &&
+      h.p
+        .class("px-1.5 py-2 text-ui-xs text-ink-muted")
+        .children(tr.t("Lists.noMatch", { query: model.filterPopoverQuery.trim() }));
 
     const filterPopoverSearch = uiSearchField(h, {
       ariaLabel: tr.t("Lists.filter"),
@@ -2106,11 +2214,14 @@ export const PostsPage = Html.component({
       value: model.filterPopoverQuery,
     });
 
+    const calendarHasMatches =
+      matchingChannels.length > 0 || matchingTags.length > 0 || matchingQueues.length > 0;
     const calendarFilterContent = uiFilterPopover(h, {
+      empty: !calendarHasMatches && filterNoMatch,
       footer:
         hasCalendarChipFilters &&
         uiFilterPopoverFooter(h, {
-          label: tr.t("Posts.Calendar.clearFilters"),
+          label: tr.t("Lists.clearFilters"),
           onClear: PostsListMsg.ClearedFilters(),
         }),
       search:
@@ -2141,72 +2252,75 @@ export const PostsPage = Html.component({
             label: tr.t("Posts.Calendar.filterChannels", {
               count: calendarFilter.channelIds.length,
             }),
-            scrollable: true,
           }),
-        shelfTagIds.length > 0 &&
+        matchingTags.length > 0 &&
           uiFilterSection(h, {
             groupAriaLabel: tr.t("Posts.Calendar.filterTagsLabel"),
-            items: shelfTagIds.map((tagId) => {
-              const chosen = calendarFilter.tagIds.includes(tagId);
+            items: matchingTags.map((tag) => {
+              const chosen = calendarFilter.tagIds.includes(tag.id);
 
-              return TagFilterOption(h, {
-                key: `cal-tag-${tagId}`,
-                onEmit: {
-                  Pressed: () =>
-                    PostsListMsg.ChangedCalendarFilter({
-                      filter: {
-                        ...calendarFilter,
-                        tagIds: withChoice(calendarFilter.tagIds, tagId, !chosen),
-                      },
-                    }),
-                },
-                props: {
-                  mode: "multiple",
-                  query: model.filterPopoverQuery,
-                  selected: chosen,
-                  tagId,
-                },
+              return uiFilterOption(h, {
+                key: `cal-tag-${tag.id}`,
+                label: tag.name,
+                leading: uiTagDot(h, tag.colour),
+                mode: "multiple",
+                onPress: PostsListMsg.ChangedCalendarFilter({
+                  filter: {
+                    ...calendarFilter,
+                    tagIds: withChoice(calendarFilter.tagIds, tag.id, !chosen),
+                  },
+                }),
+                selected: chosen,
               });
             }),
             label: tr.t("Posts.Calendar.filterTags", { count: calendarFilter.tagIds.length }),
-            scrollable: true,
           }),
-        shelfQueueIds.length > 0 &&
+        matchingQueues.length > 0 &&
           uiFilterSection(h, {
             groupAriaLabel: tr.t("Posts.Calendar.filterQueuesLabel"),
-            items: shelfQueueIds.map((queueId) => {
-              const chosen = calendarFilter.queueIds.includes(queueId);
+            items: matchingQueues.map((queue) => {
+              const chosen = calendarFilter.queueIds.includes(queue.id);
 
-              return QueueFilterOption(h, {
-                key: `cal-queue-${queueId}`,
-                onEmit: {
-                  Pressed: () =>
-                    PostsListMsg.ChangedCalendarFilter({
-                      filter: {
-                        ...calendarFilter,
-                        queueIds: withChoice(calendarFilter.queueIds, queueId, !chosen),
-                      },
-                    }),
-                },
-                props: {
-                  mode: "multiple",
-                  query: model.filterPopoverQuery,
-                  queueId,
-                  selected: chosen,
-                },
+              return uiFilterOption(h, {
+                key: `cal-queue-${queue.id}`,
+                label: queue.name,
+                mode: "multiple",
+                onPress: PostsListMsg.ChangedCalendarFilter({
+                  filter: {
+                    ...calendarFilter,
+                    queueIds: withChoice(calendarFilter.queueIds, queue.id, !chosen),
+                  },
+                }),
+                selected: chosen,
               });
             }),
             label: tr.t("Posts.Calendar.filterQueues", { count: calendarFilter.queueIds.length }),
-            scrollable: true,
           }),
       ],
     });
 
+    const showListChannelSection =
+      channelEntries.length > 0 &&
+      (matchesFilterQuery(tr.t("Posts.List.anyChannel")) || matchingChannels.length > 0);
+    const showListTagSection =
+      loadedTags.length > 0 &&
+      (matchesFilterQuery(tr.t("Posts.List.anyTag")) || matchingTags.length > 0);
+    const showListQueueSection =
+      loadedQueues.length > 0 &&
+      (matchesFilterQuery(tr.t("Posts.List.anyQueue")) || matchingQueues.length > 0);
+    const listHasMatches =
+      statusOptions.length > 0 ||
+      outcomeOptions.length > 0 ||
+      showListChannelSection ||
+      showListTagSection ||
+      showListQueueSection;
+
     const listFilterContent = uiFilterPopover(h, {
+      empty: !listHasMatches && filterNoMatch,
       footer:
         hasExtraFilter &&
         uiFilterPopoverFooter(h, {
-          label: tr.t("Lists.clear"),
+          label: tr.t("Lists.clearFilters"),
           onClear: PostsListMsg.ClearedFilters(),
         }),
       search: filterPopoverSearch,
@@ -2223,7 +2337,6 @@ export const PostsPage = Html.component({
               }),
             ),
             label: tr.t("Posts.List.status"),
-            scrollable: true,
           }),
         outcomeOptions.length > 0 &&
           uiFilterSection(h, {
@@ -2237,10 +2350,8 @@ export const PostsPage = Html.component({
               }),
             ),
             label: tr.t("Posts.List.outcome"),
-            scrollable: true,
           }),
-        channelEntries.length > 0 &&
-          (matchesFilterQuery(tr.t("Posts.List.anyChannel")) || matchingChannels.length > 0) &&
+        showListChannelSection &&
           uiFilterSection(h, {
             items: [
               matchesFilterQuery(tr.t("Posts.List.anyChannel")) &&
@@ -2263,9 +2374,8 @@ export const PostsPage = Html.component({
               ),
             ],
             label: tr.t("Posts.List.channel"),
-            scrollable: true,
           }),
-        shelfTagIds.length > 0 &&
+        showListTagSection &&
           uiFilterSection(h, {
             items: [
               matchesFilterQuery(tr.t("Posts.List.anyTag")) &&
@@ -2276,25 +2386,20 @@ export const PostsPage = Html.component({
                   onPress: PostsListMsg.ChangedTagFilter({ tagId: "" }),
                   selected: model.tagFilter === "",
                 }),
-              ...shelfTagIds.map((tagId) =>
-                TagFilterOption(h, {
-                  key: `list-tag-${tagId}`,
-                  onEmit: {
-                    Pressed: () => PostsListMsg.ChangedTagFilter({ tagId }),
-                  },
-                  props: {
-                    mode: "single",
-                    query: model.filterPopoverQuery,
-                    selected: model.tagFilter === tagId,
-                    tagId,
-                  },
+              ...matchingTags.map((tag) =>
+                uiFilterOption(h, {
+                  key: `list-tag-${tag.id}`,
+                  label: tag.name,
+                  leading: uiTagDot(h, tag.colour),
+                  mode: "single",
+                  onPress: PostsListMsg.ChangedTagFilter({ tagId: tag.id }),
+                  selected: model.tagFilter === tag.id,
                 }),
               ),
             ],
             label: tr.t("Posts.List.tag"),
-            scrollable: true,
           }),
-        shelfQueueIds.length > 0 &&
+        showListQueueSection &&
           uiFilterSection(h, {
             items: [
               matchesFilterQuery(tr.t("Posts.List.anyQueue")) &&
@@ -2305,23 +2410,17 @@ export const PostsPage = Html.component({
                   onPress: PostsListMsg.ChangedQueueFilter({ queueId: "" }),
                   selected: model.queueFilter === "",
                 }),
-              ...shelfQueueIds.map((queueId) =>
-                QueueFilterOption(h, {
-                  key: `list-queue-${queueId}`,
-                  onEmit: {
-                    Pressed: () => PostsListMsg.ChangedQueueFilter({ queueId }),
-                  },
-                  props: {
-                    mode: "single",
-                    query: model.filterPopoverQuery,
-                    queueId,
-                    selected: model.queueFilter === queueId,
-                  },
+              ...matchingQueues.map((queue) =>
+                uiFilterOption(h, {
+                  key: `list-queue-${queue.id}`,
+                  label: queue.name,
+                  mode: "single",
+                  onPress: PostsListMsg.ChangedQueueFilter({ queueId: queue.id }),
+                  selected: model.queueFilter === queue.id,
                 }),
               ),
             ],
             label: tr.t("Posts.List.queue"),
-            scrollable: true,
           }),
       ],
     });
@@ -2416,14 +2515,44 @@ export const PostsPage = Html.component({
             },
             props: {
               align: "start",
-              className: filterPopoverClass,
               label: tr.t("Posts.List.filters"),
               marked: inCalendar ? isFiltering(calendarFilter) : activeFilterCount > 0,
               markedLabel: tr.t("Lists.activeFilters"),
               open: model.filterPopoverOpen,
             },
             slots: {
-              content: inCalendar ? calendarFilterContent : listFilterContent,
+              content: h.div.class("contents").children(
+                model.filterPopoverOpen &&
+                  shelfTagIds.length > 0 &&
+                  h.div.class("contents").children(
+                    ...shelfTagIds.map((tagId) =>
+                      TagCardLoader(h, {
+                        key: `load-tag-${tagId}`,
+                        onEmit: {
+                          Loaded: ({ colour, name }) =>
+                            PostsListMsg.LoadedTagMeta({ colour, name, tagId }),
+                          Removed: () => PostsListMsg.RemovedTagMeta({ tagId }),
+                        },
+                        props: { tagId },
+                      }),
+                    ),
+                  ),
+                model.filterPopoverOpen &&
+                  shelfQueueIds.length > 0 &&
+                  h.div.class("contents").children(
+                    ...shelfQueueIds.map((queueId) =>
+                      QueueCardLoader(h, {
+                        key: `load-queue-${queueId}`,
+                        onEmit: {
+                          Loaded: ({ name }) => PostsListMsg.LoadedQueueMeta({ name, queueId }),
+                          Removed: () => PostsListMsg.RemovedQueueMeta({ queueId }),
+                        },
+                        props: { queueId },
+                      }),
+                    ),
+                  ),
+                inCalendar ? calendarFilterContent : listFilterContent,
+              ),
               icon: icon(h, ListFilter, "size-3.5"),
             },
           }),
@@ -2437,7 +2566,6 @@ export const PostsPage = Html.component({
             },
             props: {
               align: "end",
-              className: displayPopoverClass,
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
               markedLabel: tr.t("Lists.customDisplay"),
@@ -2586,7 +2714,7 @@ export const PostsPage = Html.component({
                 hasSearch &&
                   uiFilterChip(h, {
                     label: tr.t("Lists.filter"),
-                    onRemove: PostsListMsg.ChangedSearch({ value: "" }),
+                    onRemove: PostsListMsg.ClearedSearchFilter(),
                     removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                     tone: "brand",
                     value: model.search.trim(),
@@ -2635,7 +2763,7 @@ export const PostsPage = Html.component({
                 hasSearch &&
                   uiFilterChip(h, {
                     label: tr.t("Lists.filter"),
-                    onRemove: PostsListMsg.ChangedSearch({ value: "" }),
+                    onRemove: PostsListMsg.ClearedSearchFilter(),
                     removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                     tone: "brand",
                     value: model.search.trim(),

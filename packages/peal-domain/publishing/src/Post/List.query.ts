@@ -37,6 +37,8 @@ export class List extends Domain.Query(
     input: {
       /** Only the posts of one status. */
       status: Schema.optionalKey(Listed),
+      /** Only the posts whose status is one of these (empty matches none). */
+      statuses: Schema.optionalKey(Schema.Array(Listed).check(Schema.isMaxLength(maxFilterIds))),
       /** Only the finished posts that ended so. */
       result: Schema.optionalKey(Result),
       /** Only the posts that go or went to one of these social accounts (one taken off a post no longer counts). */

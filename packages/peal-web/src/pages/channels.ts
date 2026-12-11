@@ -30,8 +30,6 @@ import {
 } from "peal-ui/effect/primitives";
 import { uiCatalogItemColumn, uiCatalogItemPage } from "peal-ui/effect/workspace/catalog-page";
 import {
-  displayPopoverClass,
-  filterPopoverClass,
   PopoverSelect,
   uiActiveFiltersBar,
   uiDirectionToggle,
@@ -136,6 +134,7 @@ const ChannelsMsg = UiSchema.TaggedEnum({
   ChangedView: { view: ChannelViewFilter },
   ChoseRowAction: { accountId: Schema.String, action: ChannelRowActionSchema },
   ClearedFilters: {},
+  ClearedSearchFilter: {},
   ClickedClearRename: {},
   ClickedConfirmDisconnect: {},
   ClickedRetryCommand: { commandId: Schema.String },
@@ -469,7 +468,13 @@ export const ChannelsPage = Html.component({
       return $.evolve({ order }).run(replaceChannelsUrl($.props, next));
     },
     ChangedRenameLabel: ($, { value }) => $.evolve({ renameLabel: value }),
-    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedSearch: ($, { value }) => {
+      const next = { ...$.model, search: value };
+      const clearUrl = value.trim() === "" && ($.props.initialQuery ?? "").trim() !== "";
+      const evolved = $.evolve({ search: value });
+
+      return clearUrl ? evolved.run(replaceChannelsUrl($.props, next)) : evolved;
+    },
     // A view tab filters in place and replaces the address with the list's
     // (no history entry), so a reload or a shared link opens the same view.
     ChangedView: ($, { view }) => {
@@ -548,6 +553,11 @@ export const ChannelsPage = Html.component({
         search: "",
         view: "all",
       }).run(replaceChannelsUrl($.props, next));
+    },
+    ClearedSearchFilter: ($) => {
+      const next = { ...$.model, search: "" };
+
+      return $.evolve({ search: "" }).run(replaceChannelsUrl($.props, next));
     },
     ClickedClearRename: ($) => {
       const accountId = $.model.renameAccountId;
@@ -659,11 +669,12 @@ export const ChannelsPage = Html.component({
           : focusChannelMenu(focusAfter),
       ),
     FollowedAddress: ($, address) => {
+      const searchSame = $.model.search.trim() === address.search.trim();
       const unchanged =
         $.model.view === address.view &&
         $.model.order === address.order &&
         $.model.direction === address.direction &&
-        $.model.search === address.search &&
+        searchSame &&
         sameValues($.model.categories, address.categories) &&
         sameValues($.model.features, address.features) &&
         sameValues($.model.platforms, address.platforms);
@@ -676,7 +687,7 @@ export const ChannelsPage = Html.component({
             features: [...address.features],
             order: address.order,
             platforms: [...address.platforms],
-            search: address.search,
+            search: searchSame ? $.model.search : address.search,
             view: address.view,
           });
     },
@@ -827,7 +838,6 @@ export const ChannelsPage = Html.component({
             },
             props: {
               align: "start",
-              className: filterPopoverClass,
               label: tr.t("Lists.filters"),
               marked: activePropertyCount > 0,
               markedLabel: tr.t("Lists.activeFilters"),
@@ -846,12 +856,22 @@ export const ChannelsPage = Html.component({
                 const matchingPlatforms = connectedPlatforms.filter((platform) =>
                   matchesQuery(tr.t("ChannelsPage.platform", { platform })),
                 );
+                const hasMatches =
+                  matchingCategories.length > 0 ||
+                  matchingFeatures.length > 0 ||
+                  matchingPlatforms.length > 0;
 
                 return uiFilterPopover(h, {
+                  empty:
+                    q !== "" &&
+                    !hasMatches &&
+                    h.p
+                      .class("px-1.5 py-2 text-ui-xs text-ink-muted")
+                      .children(tr.t("Lists.noMatch", { query: model.filterPopoverQuery.trim() })),
                   footer:
                     hasChipFilters &&
                     uiFilterPopoverFooter(h, {
-                      label: tr.t("Lists.clear"),
+                      label: tr.t("Lists.clearFilters"),
                       onClear: ChannelsMsg.ClearedFilters(),
                     }),
                   search: uiSearchField(h, {
@@ -889,7 +909,6 @@ export const ChannelsPage = Html.component({
                           }),
                         ),
                         label: tr.t("ChannelsPage.list.featureFilter"),
-                        scrollable: true,
                       }),
                     matchingPlatforms.length > 0 &&
                       uiFilterSection(h, {
@@ -904,7 +923,6 @@ export const ChannelsPage = Html.component({
                           }),
                         ),
                         label: tr.t("ChannelsPage.list.platformFilter"),
-                        scrollable: true,
                       }),
                   ],
                 });
@@ -937,7 +955,6 @@ export const ChannelsPage = Html.component({
             },
             props: {
               align: "end",
-              className: displayPopoverClass,
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
               markedLabel: tr.t("Lists.customDisplay"),
@@ -1015,7 +1032,7 @@ export const ChannelsPage = Html.component({
             hasSearch &&
               uiFilterChip(h, {
                 label: tr.t("Lists.filter"),
-                onRemove: ChannelsMsg.ChangedSearch({ value: "" }),
+                onRemove: ChannelsMsg.ClearedSearchFilter(),
                 removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                 tone: "brand",
                 value: model.search.trim(),

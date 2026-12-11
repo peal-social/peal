@@ -61,6 +61,11 @@ const conditionsOf = (filter: PostFilter): ReadonlyArray<SQL> => {
     ids === undefined ? [] : ids.length === 0 ? [sql`false`] : [arrayOverlaps(column, [...ids])];
   return [
     ...(filter.status === undefined ? [] : [eq(posts.status, filter.status)]),
+    ...(filter.statuses === undefined
+      ? []
+      : filter.statuses.length === 0
+        ? [sql`false`]
+        : [inArray(posts.status, [...filter.statuses])]),
     ...(filter.result === undefined ? [] : [eq(posts.result, filter.result)]),
     ...list(filter.socialAccountIds, posts.socialAccountIds),
     ...list(filter.tagIds, posts.tagIds),

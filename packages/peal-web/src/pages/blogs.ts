@@ -35,7 +35,6 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
-  displayPopoverClass,
   PopoverSelect,
   uiActiveFiltersBar,
   uiDisplayPopover,
@@ -430,7 +429,6 @@ export const BlogChannelPage = Html.component({
             },
             props: {
               align: "end",
-              className: displayPopoverClass,
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
               markedLabel: tr.t("Lists.customDisplay"),

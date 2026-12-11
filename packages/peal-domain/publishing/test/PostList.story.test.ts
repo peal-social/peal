@@ -138,7 +138,40 @@ describe("a workspace's posts are listed", () => {
       Story.query(List, { status: "scheduled", tagIds: [launch] }, (page) =>
         assert.deepStrictEqual(ids(page), [idOf(3)]),
       ),
+      Story.query(List, { statuses: ["scheduled", "draft"] }, (page) =>
+        assert.deepStrictEqual(ids(page), [idOf(3), idOf(1)]),
+      ),
+      Story.query(List, { statuses: [] }, []),
     ),
+  );
+
+  it.effect(
+    "by multiple statuses (e.g. scheduled + publishing together) without changing single-status filtering",
+    () =>
+      story(
+        as(reader),
+        Story.clock("2026-11-30T09:00:00Z"),
+        Story.given(ref(1), created(hello, oneTarget)),
+        Story.clock("2026-11-30T09:01:00Z"),
+        Story.given(ref(2), created(hello, oneTarget), scheduled("2026-12-02T10:00:00Z")),
+        Story.clock("2026-11-30T09:02:00Z"),
+        Story.given(
+          ref(3),
+          created(hello, oneTarget),
+          scheduled("2026-12-02T11:00:00Z"),
+          PublishingStarted.make({ revision: 1 }),
+        ),
+        Story.query(List, { status: "scheduled" }, (page) =>
+          assert.deepStrictEqual(ids(page), [idOf(2)]),
+        ),
+        Story.query(List, { statuses: ["scheduled", "publishing"] }, (page) =>
+          assert.deepStrictEqual(ids(page), [idOf(3), idOf(2)]),
+        ),
+        Story.query(List, { statuses: ["publishing"] }, (page) =>
+          assert.deepStrictEqual(ids(page), [idOf(3)]),
+        ),
+        Story.query(List, { statuses: [] }, []),
+      ),
   );
 
   it.effect("by the post's time, leaving out those with none, and within a range", () =>

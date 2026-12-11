@@ -214,6 +214,8 @@
   --settings-dialog-max-height: calc(100dvh - var(--settings-dialog-top) - 16px);
   --shortcut-sheet-width: 360px;
   --shortcut-sheet-inset: 12px;
+  /* Filter popover single scrollable body (between pinned search and Clear filters footer). */
+  --filter-popover-body-max-height: min(58dvh, 24rem);
   /* Below sm the shortcut sheet is a bottom drawer, as tall as uiDrawer's at most. */
   --shortcut-sheet-drawer-max-height: 85dvh;
   --toast-width: 384px;

@@ -332,6 +332,12 @@ export const AppRoute = Route.union({
   }),
   WorkspaceCalendar: Route.make("/:workspaceId/calendar", {
     params: { workspaceId: Schema.String },
+    search: {
+      channel: optionalString,
+      q: optionalString,
+      queue: optionalString,
+      tag: optionalString,
+    },
   }),
   WorkspaceMedia: Route.make("/:workspaceId/media", {
     params: { workspaceId: Schema.String },

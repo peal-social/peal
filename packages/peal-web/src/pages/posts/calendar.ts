@@ -17,7 +17,7 @@ import {
 import { calendarPx } from "peal-ui/lib/design-tokens";
 import type { Translator } from "#i18n/translator.ts";
 import { CalendarEvent } from "#pages/posts/calendar-event.ts";
-import { isFiltering as isCalendarFiltering, knownFilter } from "#posts/calendar-filter.ts";
+import { isFiltering as isCalendarFiltering } from "#posts/calendar-filter.ts";
 import type { CalendarFilter } from "#posts/calendar-filter.ts";
 import { calendarQueryOf } from "#posts/calendar-query.ts";
 import type { CalendarView } from "#posts/calendar-query.ts";
@@ -129,7 +129,7 @@ export const renderPostsCalendar = <Msg>(
   const {
     anchorDate,
     calendarView,
-    channels,
+    filter: activeFilter,
     locale,
     postDisplayTitle,
     postStatusTone,
@@ -141,11 +141,6 @@ export const renderPostsCalendar = <Msg>(
     workspaceId: ws,
   } = options;
 
-  const activeFilter = knownFilter(options.filter, {
-    channelIds: channels.map((c) => c.id),
-    queueIds: options.filter.queueIds,
-    tagIds: options.filter.tagIds,
-  });
   const filtering = isCalendarFiltering(activeFilter);
   const normalizedSearch = (search ?? "").trim().toLowerCase();
   const hasSearch = normalizedSearch !== "";

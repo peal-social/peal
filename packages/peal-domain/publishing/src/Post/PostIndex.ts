@@ -93,6 +93,7 @@ export type PostChange = Partial<
  */
 export interface PostFilter {
   readonly status?: Listed;
+  readonly statuses?: ReadonlyArray<Listed>;
   readonly result?: Result;
   readonly socialAccountIds?: ReadonlyArray<SocialAccountId>;
   readonly tagIds?: ReadonlyArray<TagId>;
@@ -201,6 +202,7 @@ export const holds =
     const ranged = filter.from !== undefined || filter.before !== undefined || isByTime(sort);
     return (
       (filter.status === undefined || row.status === filter.status) &&
+      (filter.statuses === undefined || filter.statuses.includes(row.status)) &&
       (filter.result === undefined || row.result === filter.result) &&
       anyOf(filter.socialAccountIds, row.socialAccountIds) &&
       anyOf(filter.tagIds, row.tagIds) &&

@@ -64,13 +64,14 @@ export const PopoverSelect = Html.component({
       align: "end",
       alignItemWithTrigger: false,
       ariaLabel: h.props.ariaLabel,
-      className: cx("max-w-40", h.props.className),
+      ...(h.props.className === undefined ? {} : { className: h.props.className }),
       items: h.props.items.map(({ disabled, label, value }) => ({
         ...(disabled !== undefined ? { disabled } : {}),
         label,
         value,
       })),
       key: "select",
+      maxWidth: "compact",
       modal: false,
       onChange: (value) => PopoverSelectMessage.Picked({ value }),
       onClose: () => PopoverSelectMessage.Closed(),
@@ -158,19 +159,23 @@ export const uiDirectionToggle = <Msg>(
     .children(icon(h, options.direction === "asc" ? ArrowUp : ArrowDown, "size-3.5"));
 
 /**
- * Structured vertical Filter popover container: optional search field at the
- * top, filter groups separated by `1px` hairlines, and an optional footer.
+ * Structured vertical Filter popover container: pinned optional search field
+ * at the top, a single scrollable body (`max-h-[min(58dvh,24rem)]`) holding
+ * filter groups separated by `1px` hairlines (or an optional zero-match empty
+ * message), and a pinned optional footer at the bottom.
  */
 export const uiFilterPopover = <
   Msg,
   const Sections extends readonly (View.Input<Msg, any> | false | null | undefined)[],
   const Search extends View.Input<Msg, any> = never,
   const Footer extends View.Input<Msg, any> | false | null | undefined = never,
+  const Empty extends View.Input<Msg, any> | false | null | undefined = never,
 >(
   h: Html.H<Msg>,
   options: {
     readonly search?: Search;
     readonly sections: Sections;
+    readonly empty?: Empty;
     readonly footer?: Footer;
   },
 ) => {
@@ -178,15 +183,25 @@ export const uiFilterPopover = <
     (section): section is Exclude<Sections[number], false | null | undefined> =>
       section !== false && section !== null && section !== undefined,
   );
+  const hasEmpty = options.empty !== false && options.empty !== null && options.empty !== undefined;
 
   return h.div
     .attr("data-slot", "filter-popover")
     .class("flex flex-col gap-2.5")
     .children(
       options.search,
-      ...present.map((section, index) =>
-        h.div.class(cx("flex flex-col", index > 0 && "hairline-t pt-2.5")).children(section),
-      ),
+      (present.length > 0 || hasEmpty) &&
+        h.div
+          .attr("data-slot", "filter-popover-body")
+          .class("flex max-h-(--filter-popover-body-max-height) flex-col gap-2.5 overflow-y-auto")
+          .children(
+            ...present.map((section, index) =>
+              h.div
+                .class(cx("flex shrink-0 flex-col", index > 0 && "hairline-t pt-2.5"))
+                .children(section),
+            ),
+            present.length === 0 && hasEmpty ? options.empty : null,
+          ),
       options.footer !== false && options.footer !== null && options.footer !== undefined
         ? options.footer
         : null,
@@ -195,7 +210,8 @@ export const uiFilterPopover = <
 
 /**
  * One labelled `role="group"` section inside a Filter popover, with vertical
- * menu options and optional scrolling for long lists.
+ * menu options. Scrolling lives on `uiFilterPopover`'s single body container
+ * so coarse-pointer `44px` rows are never sliced inside nested mini-scrollers.
  */
 export const uiFilterSection = <
   Msg,
@@ -205,7 +221,6 @@ export const uiFilterSection = <
   options: {
     readonly label: string;
     readonly groupAriaLabel?: string;
-    readonly scrollable?: boolean;
     readonly items: Items;
   },
 ) =>
@@ -223,9 +238,7 @@ export const uiFilterSection = <
           "data-slot": "filter-section-group",
           role: "group",
         })
-        .class(
-          cx("flex flex-col gap-0.5", options.scrollable === true && "max-h-40 overflow-y-auto"),
-        )
+        .class("flex flex-col gap-0.5")
         .children(...options.items),
     );
 

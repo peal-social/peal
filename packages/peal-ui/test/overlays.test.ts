@@ -24,6 +24,9 @@ import {
   uiDisplayPopover,
   uiDisplayRow,
   uiFilterOption,
+  uiFilterPopover,
+  uiFilterPopoverFooter,
+  uiFilterSection,
 } from "../src/effect/workspace/list-popovers.ts";
 import { uiRailItem } from "../src/effect/workspace/rail.ts";
 import { motionMs } from "../src/lib/design-tokens.ts";
@@ -429,6 +432,139 @@ describe("overlay primitives", () => {
             ),
           )
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "PopoverSelect omits colliding max-w-full, IconPopover avoids duplicate w-72/p-3, and uiFilterPopover uses a single scrollable body without nested section scrollers",
+    () =>
+      Effect.gen(function* () {
+        const Msg = UiSchema.TaggedEnum({
+          Noop: {},
+        });
+        const Demo = Html.component({
+          message: Msg,
+          model: Schema.Struct({}),
+          name: "PopoverLayoutInvariantsDemo",
+        }).make({
+          init: () => ({}),
+          update: {
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            h.div.children(
+              IconPopover(h, {
+                key: "demo-display",
+                onEmit: {
+                  RequestedClose: () => Msg.Noop(),
+                  RequestedOpen: () => Msg.Noop(),
+                },
+                props: { label: "Display", open: true },
+                slots: {
+                  content: uiDisplayPopover(h, [
+                    uiDisplayRow(h, {
+                      control: PopoverSelect(h, {
+                        key: "compact-order",
+                        onEmit: { Picked: () => Msg.Noop() },
+                        props: {
+                          ariaLabel: "Ordering",
+                          items: [{ label: "Created", value: "created" }],
+                          value: "created",
+                        },
+                      }),
+                      label: "Ordering",
+                    }),
+                  ]),
+                  icon: icon(h, SlidersHorizontal, "size-3.5"),
+                },
+              }),
+              uiSelect(h, {
+                ariaLabel: "Full width select",
+                items: [{ label: "One", value: "one" }],
+                key: "full-select",
+                onChange: () => Msg.Noop(),
+                onClose: () => Msg.Noop(),
+                onOpen: () => Msg.Noop(),
+                open: false,
+                value: "one",
+              }),
+              uiFilterPopover(h, {
+                footer: uiFilterPopoverFooter(h, {
+                  label: "Clear filters",
+                  onClear: Msg.Noop(),
+                }),
+                search: h.input.attr("type", "search"),
+                sections: [
+                  uiFilterSection(h, {
+                    items: [
+                      uiFilterOption(h, {
+                        key: "s1",
+                        label: "Scheduled",
+                        mode: "single",
+                        onPress: Msg.Noop(),
+                        selected: false,
+                      }),
+                    ],
+                    label: "Status",
+                  }),
+                  uiFilterSection(h, {
+                    items: [
+                      uiFilterOption(h, {
+                        key: "c1",
+                        label: "@northwind@mastodon.social",
+                        mode: "multiple",
+                        onPress: Msg.Noop(),
+                        selected: false,
+                      }),
+                    ],
+                    label: "Channel",
+                  }),
+                ],
+              }),
+              uiFilterPopover(h, {
+                empty: h.p.attr("data-slot", "filter-empty").children("Nothing matches."),
+                sections: [],
+              }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(Demo, {});
+
+        // PopoverSelect trigger emits max-w-40 and NEVER collides with max-w-full.
+        yield* play
+          .expect(HtmlLocator.role("combobox", { name: "Ordering" }))
+          .toHaveAttribute("class", /^(?!.*\bmax-w-full\b).*\bmax-w-40\b.*$/u);
+
+        // Default uiSelect trigger keeps max-w-full without max-w-40.
+        yield* play
+          .expect(HtmlLocator.role("combobox", { name: "Full width select" }))
+          .toHaveAttribute("class", /^(?!.*\bmax-w-40\b).*\bmax-w-full\b.*$/u);
+
+        // IconPopover popup does not duplicate w-72 or p-3 tokens.
+        yield* play
+          .expect(Locator.attr("data-slot", "popover-popup"))
+          .toHaveAttribute(
+            "class",
+            /^(?!.*\bw-72\b.*\bw-72\b)(?!.*\bp-3\b.*\bp-3\b).*\bw-72\b.*\bp-3\b.*$/u,
+          );
+
+        // uiFilterPopover has a single scrollable body and zero nested scrollers on sections.
+        const firstBody = Locator.make("first filter-popover-body", (root) => {
+          const hit = Locator.all(root, Locator.attr("data-slot", "filter-popover-body"))[0];
+
+          return hit === undefined ? [] : [hit];
+        });
+        yield* play.expect(firstBody).toHaveAttribute("class", /\boverflow-y-auto\b/u);
+
+        const nestedSectionScroller = Locator.make("nested section scroller", (root) =>
+          Locator.all(root, Locator.attr("data-slot", "filter-section-group")).filter((node) =>
+            /(?:overflow-y-auto|max-h-)/u.test(node.attrs?.["class"] ?? ""),
+          ),
+        );
+        yield* play.expect(nestedSectionScroller).toBeAbsent();
+
+        // Empty filter popover renders its empty slot inside the body.
+        yield* play.expect(Locator.attr("data-slot", "filter-empty")).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 });

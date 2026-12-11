@@ -50,7 +50,6 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
-  displayPopoverClass,
   PopoverSelect,
   uiActiveFiltersBar,
   uiDirectionToggle,
@@ -755,6 +754,7 @@ const MediaMsg = UiSchema.TaggedEnum({
   ChangedSearch: { value: Schema.String },
   ChoseFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   ClearedSearch: {},
+  ClearedSearchFilter: {},
   ClickedConfirmDelete: {},
   ClickedMore: {},
   ClickedRetryCommand: { commandId: Schema.String },
@@ -971,7 +971,13 @@ export const MediaPage = Html.component({
 
       return $.evolve({ order }).run(replaceMediaUrl($.props, next));
     },
-    ChangedSearch: ($, { value }) => $.evolve({ search: value }),
+    ChangedSearch: ($, { value }) => {
+      const next = { ...$.model, search: value };
+      const clearUrl = value.trim() === "" && ($.props.initialQuery ?? "").trim() !== "";
+      const evolved = $.evolve({ search: value });
+
+      return clearUrl ? evolved.run(replaceMediaUrl($.props, next)) : evolved;
+    },
     ChoseFiles: ($, { files }) => {
       if (files.length === 0) {
         return $.model;
@@ -1061,6 +1067,11 @@ export const MediaPage = Html.component({
         replaceMediaUrl($.props, next),
       );
     },
+    ClearedSearchFilter: ($) => {
+      const next = { ...$.model, search: everything.text };
+
+      return $.evolve({ search: everything.text }).run(replaceMediaUrl($.props, next));
+    },
     ClickedConfirmDelete: ($) => {
       const targetId = $.model.confirmDeleteAssetId;
 
@@ -1124,18 +1135,21 @@ export const MediaPage = Html.component({
       failure._tag === "TimedOut"
         ? $.evolve({ failedAssetId: null, failure: null })
         : $.evolve({ failedAssetId: assetId, failure }),
-    FollowedAddress: ($, address) =>
-      $.model.kind === address.kind &&
-      $.model.layout === address.layout &&
-      $.model.order === address.order &&
-      $.model.search === address.search
+    FollowedAddress: ($, address) => {
+      const searchSame = $.model.search.trim() === address.search.trim();
+
+      return $.model.kind === address.kind &&
+        $.model.layout === address.layout &&
+        $.model.order === address.order &&
+        searchSame
         ? $.model
         : $.evolve({
             kind: address.kind,
             layout: address.layout,
             order: address.order,
-            search: address.search,
-          }),
+            search: searchSame ? $.model.search : address.search,
+          });
+    },
     InspectedAsset: ($, { assetId }) =>
       $.evolve({ inspectedAssetId: $.model.inspectedAssetId === assetId ? null : assetId }),
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true }),
@@ -1269,7 +1283,6 @@ export const MediaPage = Html.component({
             },
             props: {
               align: "end",
-              className: displayPopoverClass,
               label: tr.t("Lists.display"),
               marked: model.order !== "newest" || model.layout !== "grid",
               markedLabel: tr.t("Lists.customDisplay"),
@@ -1358,7 +1371,7 @@ export const MediaPage = Html.component({
             model.search.trim() !== "" &&
               uiFilterChip(h, {
                 label: tr.t("Lists.filter"),
-                onRemove: MediaMsg.ChangedSearch({ value: "" }),
+                onRemove: MediaMsg.ClearedSearchFilter(),
                 removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                 tone: "brand",
                 value: model.search.trim(),

@@ -1075,7 +1075,6 @@ export const NotificationsPage = Html.component({
             },
             props: {
               align: "end",
-              className: "w-72 p-3",
               label: tr.t("Lists.display"),
               marked: model.order !== "newest",
               markedLabel: tr.t("Lists.customDisplay"),

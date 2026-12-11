@@ -168,6 +168,24 @@ for (const [name, store, available] of implementations) {
                 scheduled.entries.map((row) => row.postId),
                 [recent.postId, old.postId],
               );
+              const publishing = rowOf(ws, "2026-11-22T10:00:00Z", { status: "publishing" });
+              yield* index.insert(publishing, []);
+              const scheduledOnly = yield* index.page(ws, { status: "scheduled" }, first(10));
+              assert.deepStrictEqual(
+                scheduledOnly.entries.map((row) => row.postId),
+                [recent.postId, old.postId],
+              );
+              const scheduledAndPublishing = yield* index.page(
+                ws,
+                { statuses: ["scheduled", "publishing"] },
+                first(10),
+              );
+              assert.deepStrictEqual(
+                scheduledAndPublishing.entries.map((row) => row.postId),
+                [publishing.postId, recent.postId, old.postId],
+              );
+              const noStatuses = yield* index.page(ws, { statuses: [] }, first(10));
+              assert.deepStrictEqual(noStatuses.entries, []);
             }),
         );
 
