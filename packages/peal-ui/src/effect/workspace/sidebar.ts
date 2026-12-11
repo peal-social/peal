@@ -7,7 +7,7 @@ import { icon } from "../icon";
 import { uiDropdownMenu } from "../overlays";
 import type { MenuItemEntry } from "../overlays";
 import { TooltipTrigger } from "../overlays/tooltip-trigger";
-import { uiAvatar, uiEmptyState, uiKbdSequence, uiSearchField } from "../primitives";
+import { uiAvatar, uiKbdSequence, uiSearchField } from "../primitives";
 
 /**
  * Dense `28px` sidebar navigation row (`sidebarPx`): padding `0 9px 0 6px`, a
@@ -17,7 +17,7 @@ import { uiAvatar, uiEmptyState, uiKbdSequence, uiSearchField } from "../primiti
  * over `150ms`; the current row's fill comes and goes at once
  * (`sidebar-row-fade`). Callers set rows `1px` apart, a `29px` pitch. The
  * settings sidebar's rows (`variant: "settings"`, `settingsSidebarPx.row`)
- * are padded `0 9px 0 10px` with an `8px` gap, at weight `450`.
+ * are padded `0 9px 0 11px` with an `8px` gap, at weight `450`.
  */
 export const uiSidebarItem = <Msg>(
   h: Html.H<Msg>,
@@ -50,7 +50,7 @@ export const uiSidebarItem = <Msg>(
     isSettings ? "font-normal" : "font-medium",
     isCollapsed
       ? "justify-center px-0"
-      : cx("justify-between gap-1.5 pr-2.25", isSettings ? "pl-2.5" : "pl-1.5"),
+      : cx("justify-between gap-1.5 pr-2.25", isSettings ? "pl-2.75" : "pl-1.5"),
     isActive
       ? "bg-surface-3/90 text-foreground"
       : "text-ink-muted hover:bg-surface-2/70 hover:text-foreground data-[highlighted=true]:bg-surface-2/70 data-[highlighted=true]:text-foreground",
@@ -202,7 +202,7 @@ export interface SettingsSidebarGroup {
 
 // Lower case, without accents, so "reponses" finds "Réponses".
 const foldedOf = (text: string): string =>
-  text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
+  text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
 
 /**
  * The groups with only the items whose label holds the query (case and
@@ -233,8 +233,8 @@ export const filterSettingsSidebarGroups = (
  * "Back to app" pill, `16px` from the rail's top and start; `12px` under it
  * the raised search field, across the rail, which filters the pages by their
  * label as one types (Escape clears it); then the groups of pages, each row
- * with its icon. A query that matches nothing leaves a text-only line, in a
- * polite live region, so a screen reader hears it. Collapsed to the icon
+ * with its icon. A query that matches nothing leaves a text-only line with
+ * the query, and a polite live region says a fixed line, without it, once. Collapsed to the icon
  * rail, the pill is a chevron with a tooltip, the search hides, and each page
  * is its icon. Takes pre-localized, permission-filtered groups, so no English
  * string lives here.
@@ -248,8 +248,13 @@ export const uiSettingsSidebar = <Msg>(
     readonly onQueryChange: (query: string) => Msg;
     readonly searchLabel: string;
     readonly searchPlaceholder: string;
-    /** What the sidebar says when no page matches the query. */
+    /** What the sidebar shows when no page matches the query, with the query. */
     readonly emptyText: string;
+    /**
+     * What the live region says then, without the query, so it speaks once
+     * when the last page goes rather than at every key.
+     */
+    readonly emptyAnnouncement: string;
     readonly groups: readonly SettingsSidebarGroup[];
     readonly collapsed?: boolean;
     /** Drawn in the groups' place while the member's permissions load. */
@@ -261,6 +266,7 @@ export const uiSettingsSidebar = <Msg>(
   const isCollapsed = options.collapsed === true;
   const query = isCollapsed ? "" : options.query;
   const groups = filterSettingsSidebarGroups(options.groups, query);
+  const noMatch = options.pending === undefined && groups.length === 0;
   const onPress = options.onNavigate === undefined ? {} : { onPress: options.onNavigate };
 
   const back = isCollapsed
@@ -303,7 +309,7 @@ export const uiSettingsSidebar = <Msg>(
         }),
       h.div
         .attr("data-slot", "settings-sidebar-list")
-        .class("flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5")
+        .class("flex min-h-0 flex-1 flex-col overflow-y-auto")
         .children(
           options.pending !== undefined
             ? options.pending
@@ -327,15 +333,21 @@ export const uiSettingsSidebar = <Msg>(
                   variant: "settings",
                 }),
               ),
-          // Always in the page, so a screen reader hears the line when it
-          // comes (WCAG 4.1.3).
-          h.div
+          // The list empty state's line (DESIGN.md, Empty states) as a
+          // paragraph, since it comes before the page's h1; the live region,
+          // always in the page, says a fixed line once when the last page
+          // goes (WCAG 4.1.3), so typing on doesn't repeat it.
+          noMatch &&
+            h.p
+              .attrs({ "aria-hidden": "true", "data-slot": "settings-sidebar-empty" })
+              .class(
+                "px-6 py-8 text-center text-ui leading-copy font-normal text-balance text-muted-foreground",
+              )
+              .children(options.emptyText),
+          h.p
             .attrs({ "aria-live": "polite", "data-slot": "settings-sidebar-status" })
-            .children(
-              options.pending === undefined &&
-                groups.length === 0 &&
-                uiEmptyState(h, { title: options.emptyText, variant: "list" }),
-            ),
+            .class("sr-only")
+            .children(noMatch ? options.emptyAnnouncement : ""),
         ),
     );
 };

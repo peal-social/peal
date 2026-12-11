@@ -63,7 +63,7 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 ### Settings Sidebar (`SettingsSidebar`, every settings page)
 
 - Its search field is a plain field in the Tab order, after "Back to app"; no key focuses it (the workspace sidebar binds none either). Typing filters the settings pages by their label, in the page.
-- `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
+- `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it, unless an input method is composing, where Escape only cancels the composition; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
 - The rows are links, reached with Tab like the workspace sidebar's; choosing one in the drawer closes the drawer.
 
 ### Command Palette (`modal` — `uiCommand`)

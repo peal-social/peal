@@ -153,6 +153,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           .expect(HtmlLocator.role("link", { name: en.t("WorkspaceShell.back") }))
           .toExist();
         yield* full.expect(search).toExist();
+        yield* full.expect(status).toHaveText("");
         yield* full.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
         yield* full.expect(HtmlLocator.role("link", { name: "Billing" })).toExist();
         yield* full
@@ -173,14 +174,19 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* filtered.expect(HtmlLocator.role("link", { name: "Comment replies" })).toExist();
         yield* filtered.expect(HtmlLocator.role("link", { name: "Members" })).toBeAbsent();
 
-        // Nothing matches: the line says so, in the polite live region.
+        // Nothing matches: the line shows the query; the polite live region
+        // says a fixed line, without the query, so typing on doesn't repeat
+        // it; the line is a paragraph, not a heading.
         const none = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.noMatch);
         yield* none.expect(status).toHaveAttribute("aria-live", "polite");
+        yield* none.expect(status).toHaveText(en.t("WorkspaceShell.settingsSearch.none"));
         yield* none
-          .expect(
-            Locator.text(en.t("WorkspaceShell.settingsSearch.empty", { query: "invoices 2019" })),
-          )
-          .toExist();
+          .expect(Locator.attr("data-slot", "settings-sidebar-empty"))
+          .toHaveText(en.t("WorkspaceShell.settingsSearch.empty", { query: "invoices 2019" }));
+        yield* none
+          .expect(Locator.attr("data-slot", "settings-sidebar-empty"))
+          .toHaveAttribute("aria-hidden", "true");
+        yield* none.expect(HtmlLocator.role("heading")).toBeAbsent();
         yield* none.expect(Locator.attr("data-slot", "sidebar-item")).toBeAbsent();
 
         // French: the same pages, their French labels, accents folded.

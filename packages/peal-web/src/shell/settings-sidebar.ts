@@ -64,7 +64,8 @@ export const SettingsSidebarEvent = UiSchema.TaggedEnum({
  * search that filters the pages by their label in the page, and the pages
  * the member may open, in their groups, each with its icon. It holds the
  * search itself, so the query lasts from one settings page to the next and
- * is gone once the member leaves settings.
+ * is gone once the member leaves settings (in the drawer, once the drawer
+ * closes), and history doesn't bring it back.
  */
 export const SettingsSidebar = Html.component({
   events: SettingsSidebarEvent,
@@ -83,6 +84,9 @@ export const SettingsSidebar = Html.component({
     /** The workspace's slug. */
     workspaceId: Schema.String,
   }),
+  // History saves no query: back to a settings page, the search starts
+  // empty, as it does each time the member comes into settings.
+  restore: false,
 }).make({
   init: () => "",
   update: {
@@ -105,6 +109,7 @@ export const SettingsSidebar = Html.component({
       backHref: linkHref(`/${props.workspaceId}`),
       backLabel: tr.t("WorkspaceShell.back"),
       collapsed: props.collapsed,
+      emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
       emptyText: tr.t("WorkspaceShell.settingsSearch.empty", { query: query.trim() }),
       groups,
       onNavigate: SettingsSidebarMsg.PressedLink(),

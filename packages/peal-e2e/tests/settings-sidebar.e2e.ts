@@ -27,10 +27,13 @@ const BoxSchema = Schema.Struct({
   backHeight: Schema.Number,
   backLeft: Schema.Number,
   backTop: Schema.Number,
+  iconLeft: Schema.Number,
   rowHeight: Schema.Number,
+  rowLeft: Schema.Number,
   rowPitch: Schema.Number,
   searchHeight: Schema.Number,
   searchTop: Schema.Number,
+  rowWidth: Schema.Number,
 });
 
 describe("the settings sidebar", { serial: true }, () => {
@@ -51,7 +54,7 @@ describe("the settings sidebar", { serial: true }, () => {
     expect(workspaceId).not.toBe("");
   });
 
-  test("Back to app sits 16px in, the search 12px under it, rows on a 29px pitch; the search filters the pages, Escape clears it, and Back to app goes home", async ({
+  test("Back to app sits 16px in, the search 12px under it, 220px rows on a 29px pitch with the icon 11px in; the search filters the pages, Escape clears it, and Back to app goes home", async ({
     app,
     browser,
     screen,
@@ -76,14 +79,18 @@ describe("the settings sidebar", { serial: true }, () => {
         const frame = rail.parentElement.getBoundingClientRect();
         const back = rail.querySelector('[data-slot="settings-back"]').getBoundingClientRect();
         const search = rail.querySelector('input[type="search"]').getBoundingClientRect();
-        const rows = [...rail.querySelectorAll('[data-slot="settings-sidebar-list"] [data-slot="sidebar-item"]')]
-          .map((row) => row.getBoundingClientRect());
+        const items = [...rail.querySelectorAll('[data-slot="settings-sidebar-list"] [data-slot="sidebar-item"]')];
+        const rows = items.map((row) => row.getBoundingClientRect());
+        const icon = items[0].querySelector("svg").getBoundingClientRect();
         return {
           backHeight: back.height,
           backLeft: back.left - frame.left,
           backTop: back.top - frame.top,
+          iconLeft: icon.left - rows[0].left,
           rowHeight: rows[0].height,
+          rowLeft: rows[0].left - frame.left,
           rowPitch: rows[1].top - rows[0].top,
+          rowWidth: rows[0].width,
           searchHeight: search.height,
           searchTop: search.top - back.bottom,
         };
@@ -94,8 +101,11 @@ describe("the settings sidebar", { serial: true }, () => {
       backHeight: 28,
       backLeft: 16,
       backTop: 16,
+      iconLeft: 11,
       rowHeight: 28,
+      rowLeft: 12,
       rowPitch: 29,
+      rowWidth: 220,
       searchHeight: 28,
       searchTop: 12,
     });
@@ -111,6 +121,12 @@ describe("the settings sidebar", { serial: true }, () => {
     await expect(
       sidebar.getByText("No settings match “invoices 2019”.")
     ).toBeVisible();
+    // The live region says a fixed line, without the query.
+    await expect(
+      browser.locator(
+        '[data-slot="workspace-rail"] [data-slot="settings-sidebar-status"]'
+      )
+    ).toHaveText("No settings match.");
 
     // Escape clears the query: every page is back.
     await search.focus();

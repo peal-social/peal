@@ -3674,7 +3674,8 @@
     "settingsSearch": {
       "label": "Rechercher dans les paramètres",
       "placeholder": "Rechercher…",
-      "empty": "Aucun paramètre ne correspond à « {query} »."
+      "empty": "Aucun paramètre ne correspond à « {query} ».",
+      "none": "Aucun paramètre ne correspond."
     },
     "modes": {
       "label": "Mode",

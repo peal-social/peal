@@ -561,14 +561,14 @@ export const sidebarPx = {
  * a `6px` gap after its `14px` chevron; `12px` under it the raised `28px`
  * search field across the rail; then the groups, each `14px` below what comes
  * before it, a `22px` heading (its `small` line at the top, padded `0 10px`)
- * over rows on the main sidebar's `29px` pitch, padded `0 9px 0 10px` with an
- * `8px` gap after the `14px` icon.
+ * over rows on the main sidebar's `29px` pitch across the rail's `220px`,
+ * padded `0 9px 0 11px` with an `8px` gap after the `14px` icon.
  */
 export const settingsSidebarPx = {
   back: { gap: 6, height: 28, icon: 14, inset: 16, paddingEnd: 12, paddingStart: 6 },
   groupGapAbove: 14,
   heading: { height: 22, paddingX: 10 },
-  row: { gap: 8, icon: 14, paddingEnd: 9, paddingStart: 10 },
+  row: { gap: 8, icon: 14, paddingEnd: 9, paddingStart: 11 },
   searchGap: 12,
   searchHeight: 28,
 } as const;

@@ -395,6 +395,7 @@ const uiInput = <Msg>(
  * sheet's 44px field, `size: "raised"` the settings sidebar's, on
  * `--surface-1` with the panel shadow. `className` sizes the field (its
  * wrapper). With `clearOnEscape`, Escape in a field with text empties it
+ * (not while an input method composes, where Escape cancels the composition)
  * and cancels the key, which the workspace's key listeners honour
  * (`defaultPrevented`); in an empty field Escape does what it does elsewhere.
  */
@@ -435,7 +436,8 @@ const uiSearchField = <Msg>(
   if (options.clearOnEscape === true) {
     input = input.on(
       "keydown",
-      ({ key }) => (key === "Escape" && options.value !== "" ? options.onUpdate("") : undefined),
+      ({ composing, key }) =>
+        key === "Escape" && !composing && options.value !== "" ? options.onUpdate("") : undefined,
       { preventDefault: true },
     );
   }

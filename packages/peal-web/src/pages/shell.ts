@@ -795,7 +795,12 @@ export const workspaceFrame = <Msg, R = never>(
     ...(options.headingRef !== undefined ? { headingRef: options.headingRef } : {}),
     main: content,
     mobileMenuLabel: options.tr.t("WorkspaceShell.openMenu"),
-    mobileNavLabel: options.tr.t("WorkspaceShell.label"),
+    // On a settings page the sidebar is the settings sidebar, and the
+    // drawer and the rail say so.
+    mobileNavLabel:
+      nav.section === "settings"
+        ? options.tr.t("WorkspaceShell.sections.settings")
+        : options.tr.t("WorkspaceShell.label"),
     mobileOpen: options.mobileMenuOpen,
     mobileSidebar,
     ...(mobileSidebarBottom !== undefined ? { mobileSidebarBottom } : {}),

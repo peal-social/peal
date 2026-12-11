@@ -3674,7 +3674,8 @@
     "settingsSearch": {
       "label": "Search settings",
       "placeholder": "Search…",
-      "empty": "No settings match “{query}”."
+      "empty": "No settings match “{query}”.",
+      "none": "No settings match."
     },
     "modes": {
       "label": "Mode",

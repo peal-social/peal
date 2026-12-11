@@ -3240,6 +3240,7 @@ export const SettingsSidebarWorkbench = Html.component({
             uiSettingsSidebar(h, {
               backHref: `#${workspaceId}`,
               backLabel: tr.t("WorkspaceShell.back"),
+              emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
               emptyText: tr.t("WorkspaceShell.settingsSearch.empty", {
                 query: model.query.trim(),
               }),
