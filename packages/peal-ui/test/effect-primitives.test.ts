@@ -865,6 +865,72 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
+  const ToolbarPopoverMsg = UiSchema.TaggedEnum({
+    Bold: {},
+    Closed: {},
+    Opened: {},
+    TypedAddress: { value: Schema.String },
+  });
+
+  const ToolbarPopoverDemo = Html.component({
+    message: ToolbarPopoverMsg,
+    model: Schema.Struct({ address: Schema.String, open: Schema.Boolean }),
+    name: "ToolbarPopoverDemo",
+  }).make({
+    init: () => ({ address: "", open: false }),
+    update: {
+      Bold: ($) => $.model,
+      Closed: ($) => $.evolve({ open: false }),
+      Opened: ($) => $.evolve({ open: true }),
+      TypedAddress: ($, { value }) => $.evolve({ address: value }),
+    },
+    view: (h, model) =>
+      uiToolbar(h, {
+        ariaLabel: "Tools",
+        controls: [
+          { kind: "button", label: "Bold", onPress: ToolbarPopoverMsg.Bold(), value: "bold" },
+          { kind: "separator" },
+          {
+            ariaLabel: "Insert a link",
+            content: uiInput(h, {
+              ariaLabel: "Address",
+              onUpdate: (value) => ToolbarPopoverMsg.TypedAddress({ value }),
+              value: model.address,
+            }),
+            key: "demo-link-popover",
+            kind: "popover",
+            label: "Link",
+            onClose: () => ToolbarPopoverMsg.Closed(),
+            onOpen: () => ToolbarPopoverMsg.Opened(),
+            open: model.open,
+            value: "link",
+          },
+        ],
+        gap: "wide",
+        key: "demo-popover-toolbar",
+      }),
+  });
+
+  it.effect(
+    "puts a popover's pill in the toolbar's arrow-key order and opens its field on a press",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ToolbarPopoverDemo, {});
+        const bold = HtmlLocator.role("button", { name: "Bold" });
+        const link = HtmlLocator.role("button", { name: "Insert a link" });
+
+        yield* play.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist();
+        yield* play.expect(link).toHaveAttribute("tabindex", "-1");
+        yield* play.keydown(bold, "ArrowRight");
+        yield* play.expect(link).toHaveAttribute("tabindex", "0");
+
+        yield* play.expect(HtmlLocator.role("textbox", { name: "Address" })).toBeAbsent();
+        yield* play.click(link);
+        yield* play.expect(link).toHaveAttribute("aria-expanded", "true");
+        yield* play.expect(HtmlLocator.role("textbox", { name: "Address" })).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
   const ChartDemo = Html.component({
     message: Schema.Never,
     model: Schema.Struct({}),

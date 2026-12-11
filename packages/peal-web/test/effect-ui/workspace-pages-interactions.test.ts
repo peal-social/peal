@@ -395,10 +395,73 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
             workspaceId: wsId,
           });
 
-          const search = HtmlLocator.placeholder(tr.t("ChannelsPage.catalogue.searchPlaceholder"));
+          // Each card is one link named "Connect <platform>", in a section
+          // headed by its kind of channel.
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("heading", { name: tr.t("ChannelsPage.catalogue.title") }))
+            .toExist();
+          yield* cataloguePlay
+            .expect(
+              HtmlLocator.role("heading", {
+                name: tr.t("ChannelsPage.catalogue.section", { category: "chat" }),
+              }),
+            )
+            .toExist();
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("link", { name: "Connect Bluesky" }))
+            .toHaveAttribute("href", `/${wsId}/channels/new/bluesky`);
+
+          const search = HtmlLocator.role("searchbox", {
+            name: tr.t("ChannelsPage.catalogue.search"),
+          });
           yield* cataloguePlay.type(search, "mastodon");
-          yield* cataloguePlay.expect(Locator.text("Mastodon")).toExist();
-          yield* cataloguePlay.expect(Locator.text("Bluesky")).toBeAbsent();
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toExist();
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("link", { name: "Connect Bluesky" }))
+            .toBeAbsent();
+          // A kind with no match hides.
+          yield* cataloguePlay
+            .expect(
+              HtmlLocator.role("heading", {
+                name: tr.t("ChannelsPage.catalogue.section", { category: "chat" }),
+              }),
+            )
+            .toBeAbsent();
+
+          // A search that matches nothing shows the list empty state.
+          const emptyPlay = yield* HtmlPlay.make(NewChannelPage, {
+            locale: "en",
+            platform: null,
+            reconnectAccountId: null,
+            workspaceId: wsId,
+          });
+          yield* emptyPlay.type(search, "zzz-nothing");
+          yield* emptyPlay
+            .expect(
+              HtmlLocator.role("heading", { name: tr.t("ChannelsPage.catalogue.noMatchTitle") }),
+            )
+            .toExist();
+          yield* emptyPlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toBeAbsent();
+          // The miss is said in the page's polite live region.
+          yield* emptyPlay
+            .expect(HtmlLocator.role("status"))
+            .toHaveText(new RegExp(tr.t("ChannelsPage.catalogue.noMatchTitle"), "u"));
+          // Clear search brings every card back.
+          yield* emptyPlay.click(
+            HtmlLocator.role("button", { name: tr.t("ChannelsPage.catalogue.clearSearch") }),
+          );
+          yield* emptyPlay.expect(HtmlLocator.role("link", { name: "Connect Mastodon" })).toExist();
+          yield* emptyPlay.expect(HtmlLocator.role("status")).toHaveText("");
+          // Accents and case aside, a kind of channel finds its platforms.
+          yield* emptyPlay.type(search, "CHÂTS");
+          yield* emptyPlay.expect(HtmlLocator.role("link", { name: "Connect Slack" })).toExist();
+          yield* emptyPlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toBeAbsent();
 
           // Unknown platform shows refusal alert instead of crashing.
           const unknownPlay = yield* HtmlPlay.make(NewChannelPage, {

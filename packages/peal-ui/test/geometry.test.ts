@@ -9,6 +9,7 @@ import {
   avatarPx,
   bottomBarPx,
   breakpointsPx,
+  catalogPagePx,
   commandPalettePx,
   commandScopeChipPx,
   contextSidebarPx,
@@ -36,6 +37,7 @@ import {
   shortcutSheetPx,
   sidebarPx,
   springEasingParams,
+  studioEditorPx,
   springLinear,
   tagPillPx,
   textUtilitiesScale,
@@ -157,6 +159,117 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(`\`${homePagePx.sectionGap}px\` apart (as in settings)`);
     expect(homePagePx.sectionGap).toBe(settingsPx.groupGap);
     expect(homePagePx.titleHeight).toBe(settingsPx.titleHeight);
+  });
+
+  it("keeps catalogue pages' column, grid and cards in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Catalogue pages"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    for (const [name, value] of [
+      ["--catalog-column-width", catalogPagePx.columnWidth],
+      ["--catalog-top", catalogPagePx.top],
+      ["--catalog-item-top", catalogPagePx.item.top],
+    ] as const) {
+      expect(tokensCss).toContain(`${name}: ${value}px;`);
+      expect(section).toMatch(new RegExp(`\`${value}px\`[^(]*\\(\`${escapeRegExp(name)}\``, "u"));
+    }
+
+    expect(globalsCss).toContain(
+      `@custom-variant catalog-two (@container catalog-page (width > ${catalogPagePx.oneColumnAtMost}px));`,
+    );
+    expect(globalsCss).toContain(
+      `@custom-variant catalog-three (@container catalog-page (width > ${catalogPagePx.twoColumnsAtMost}px));`,
+    );
+
+    // Three cards and their two gaps fill the column, as measured (203px).
+    const cardWidth = (catalogPagePx.columnWidth - 2 * catalogPagePx.gridGap) / 3;
+    expect(Math.round(cardWidth)).toBe(203);
+    expect(section).toContain(`\`${Math.round(cardWidth)}px\` cards`);
+
+    // The catalogue search field is the large field's size and padding.
+    expect(catalogPagePx.search.height).toBe(shortcutSheetPx.search.height);
+    expect(catalogPagePx.search.paddingStart).toBe(shortcutSheetPx.search.paddingStart);
+    expect(catalogPagePx.search.paddingEnd).toBe(shortcutSheetPx.search.paddingEnd);
+
+    for (const value of [
+      catalogPagePx.descriptionGap,
+      catalogPagePx.searchGap,
+      catalogPagePx.firstSectionGap,
+      catalogPagePx.sectionGap,
+      catalogPagePx.labelGap,
+      catalogPagePx.gridGap,
+      catalogPagePx.card.minHeight,
+      catalogPagePx.card.padding,
+      catalogPagePx.card.tile,
+      catalogPagePx.card.icon,
+      catalogPagePx.card.descriptionGap,
+      catalogPagePx.card.descriptionLineHeight,
+      catalogPagePx.item.tile,
+      catalogPagePx.item.icon,
+      catalogPagePx.item.nameGap,
+      catalogPagePx.item.descriptionLineHeight,
+      catalogPagePx.item.formGap,
+      catalogPagePx.item.meta.gap,
+      catalogPagePx.item.meta.inset,
+      catalogPagePx.item.meta.pairGap,
+      catalogPagePx.item.meta.labelLineHeight,
+      catalogPagePx.item.meta.valueLineHeight,
+    ]) {
+      expect(section).toContain(`\`${value}px\``);
+    }
+
+    // Cards and the settings card share their corners.
+    expect(catalogPagePx.card.radius).toBe(settingsPx.card.radius);
+    expect(catalogPagePx.columnWidth).toBe(settingsPx.card.width);
+  });
+
+  it("keeps the Studio editor's columns, stage and library in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Studio editor"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // The library pane is a detail page's properties column, beside the
+    // canvas from the same panel width up.
+    expect(studioEditorPx.libraryWidth).toBe(detailPagePx.propertiesWidth);
+    expect(studioEditorPx.wideAbove).toBe(detailPagePx.twoColumnsAbove);
+    expect(section).toContain(
+      `\`${studioEditorPx.libraryWidth}px\` wide (\`--detail-properties-width\``,
+    );
+    expect(globalsCss).toContain(
+      `@custom-variant studio-wide (@container studio-editor (width > ${studioEditorPx.wideAbove}px));`,
+    );
+    expect(section).toContain(`(width > ${studioEditorPx.wideAbove}px)`);
+
+    // The tool row is as tall as the header and the view bar.
+    expect(studioEditorPx.toolRow).toBe(workspaceGeometryPx.viewBarHeight);
+    expect(section).toContain(
+      `one \`${studioEditorPx.toolRow}px\` line (\`studioEditorPx.toolRow\`)`,
+    );
+
+    // The stage: at most this tall, so its widest per format follows.
+    expect(tokensCss).toContain(`--studio-stage-max-height: ${studioEditorPx.stageMaxHeight}px;`);
+    expect(section).toContain(
+      `at most \`${studioEditorPx.stageMaxHeight}px\` tall (\`studioEditorPx.stageMaxHeight\``,
+    );
+    expect(section).toContain(
+      `at most \`${(studioEditorPx.stageMaxHeight * 16) / 9}px\` wide in 16:9, \`${studioEditorPx.stageMaxHeight}px\` in 1:1 and \`${(studioEditorPx.stageMaxHeight * 9) / 16}px\` in 9:16`,
+    );
+    expect(studioEditorPx.stageRadius).toBe(radiiPx.frame);
+
+    for (const [value, name] of [
+      [studioEditorPx.toolRowPaddingX, "toolRowPaddingX"],
+      [studioEditorPx.toolGap, "toolGap"],
+      [studioEditorPx.stagePadding, "stagePadding"],
+      [studioEditorPx.libraryGap, "libraryGap"],
+      [studioEditorPx.thumbnailRadius, "thumbnailRadius"],
+    ] as const) {
+      expect(section).toMatch(
+        new RegExp(`${value}px\`[^(]*\\([^)]*\`studioEditorPx\\.${name}\``, "u"),
+      );
+    }
   });
 
   it("keeps an analytics widget's card, header and breakpoint in lockstep with globals.css and DESIGN.md", () => {
@@ -992,6 +1105,24 @@ describe("workspace geometry and motion tokens", () => {
     expect(emptyStatePx.textMaxWidth).toBeLessThan(emptyStatePx.narrowPane);
     expect(emptyStatePx.listActionGap).toBeLessThan(emptyStatePx.actionGap);
     expect(emptyStatePx.actionGap).toBeLessThan(emptyStatePx.lineGap);
+    // A page empty state: a smaller illustration than a panel's, the block
+    // fits a narrow panel less its insets, the paragraphs sit closer to each
+    // other than the actions to them, and its buttons are the toolbar's.
+    expect(emptyStatePx.page.illustrationMaxHeight).toBeLessThan(
+      emptyStatePx.illustrationMaxHeight,
+    );
+    expect(emptyStatePx.page.width).toBeLessThanOrEqual(
+      emptyStatePx.page.narrowPanel - emptyStatePx.page.narrowInset * 2,
+    );
+    expect(emptyStatePx.page.width).toBeGreaterThan(emptyStatePx.textMaxWidth);
+    expect(emptyStatePx.page.descriptionGap).toBeLessThan(emptyStatePx.page.paragraphGap);
+    expect(emptyStatePx.page.paragraphGap).toBeLessThan(emptyStatePx.page.actionsGap);
+    expect(emptyStatePx.page.titleLineHeight).toBeGreaterThan(typeScalePx.regular.lineHeight);
+    // An action that may wrap keeps the toolbar's 28px while its label fits
+    // on one line.
+    expect(emptyStatePx.page.actionWrapPaddingY * 2 + typeScalePx.mini.lineHeight).toBeLessThan(
+      controlHeightsPx.toolbar,
+    );
   });
 
   it("documents tabs, segmented controls, tag pills, avatars and empty states in DESIGN.md", () => {
@@ -1029,6 +1160,30 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(`a list pane narrower than \`${emptyStatePx.narrowPane}px\``);
     expect(designDoc).toContain(`\`${emptyStatePx.listActionGap}px\` below`);
     expect(designDoc).toContain(`wraps within \`${emptyStatePx.textMaxWidth}px\``);
+    const page = emptyStatePx.page;
+    expect(designDoc).toContain(
+      `one block \`${page.width}px\` wide, its text left-aligned, centred in the panel's area under the header and the view bar both across and down, with at least \`${page.paddingY}px\` above and below it; in a panel narrower than \`${page.narrowPanel}px\` the block is the panel's width less \`${page.narrowInset * 2}px\``,
+    );
+    expect(designDoc).toContain(
+      `at its start and at most \`${page.illustrationMaxHeight}px\` tall`,
+    );
+    expect(designDoc).toContain(
+      `The title follows \`${page.titleGap}px\` below it, \`regular\` at weight \`${fontWeights.semibold}\` on a \`${page.titleLineHeight}px\` line in \`--ink-muted\``,
+    );
+    expect(designDoc).toContain(
+      `The description is \`${page.descriptionGap}px\` under the title, \`small\` at weight \`${fontWeights.normal}\` on an \`${typeScalePx.regular.lineHeight}px\` line`,
+    );
+    expect(designDoc).toContain(`sits \`${page.paragraphGap}px\` under the first`);
+    expect(designDoc).toContain(
+      `The actions are \`${page.actionsGap}px\` below the last paragraph: \`${controlHeightsPx.toolbar}px\` pill buttons`,
+    );
+    expect(designDoc).toContain(`\`${page.actionGap}px\` apart, a \`brand\` primary`);
+    expect(designDoc).toContain(
+      `grows by \`${page.actionWrapPaddingY}px\` of padding above and below its lines`,
+    );
+    expect(designDoc).toContain(
+      `a \`1px\` dashed \`--hairline-strong\` outline inset \`${page.dropOutlineInset}px\``,
+    );
   });
 
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {

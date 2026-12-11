@@ -14,7 +14,12 @@ import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { ChannelsPage, loadConnectablesCmd, NewChannelPage } from "#pages/channels.ts";
+import {
+  ChannelsPage,
+  loadConnectablesCmd,
+  NewChannelPage,
+  NewChannelSecretForm,
+} from "#pages/channels.ts";
 import { PostsListMsg, PostsPage, retryPostsListCmd } from "#pages/posts.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 
@@ -873,6 +878,142 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
   );
 
   it.effect(
+    "NewChannelPage heads a platform's page with its name and features, puts Connect in the meta row, and starts the sign-in",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "bluesky",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .expect(HtmlLocator.role("heading", { name: "Bluesky" }))
+          .toExist()
+          .expect(Locator.text(tr.t("ChannelsPage.catalogue.features"), { exact: true }))
+          .toExist();
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [{ logins: [], platform: "bluesky", server: false, signIn: "page" }],
+        } as never);
+
+        const connect = HtmlLocator.role("button", { name: "Connect Bluesky" });
+
+        scene
+          .expect(connect)
+          .toExist()
+          .expect(HtmlLocator.role("textbox"))
+          .toBeAbsent()
+          .click(connect)
+          .expectHas(StartChannelConnectCommand)
+          .expect(HtmlLocator.role("button", { name: tr.t("PlatformConnect.connecting") }))
+          .toBeDisabled()
+          .resolve(StartChannelConnectCommand, {
+            _tag: "ConnectFailed",
+            message: "Too many attempts. Try again in a minute.",
+          } as never)
+          .expect(Locator.text("Too many attempts. Try again in a minute."))
+          .toExist()
+          .expect(connect)
+          .toExist();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage puts a server's field and Connect in a form, and says when the server doesn't connect the platform",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "mastodon",
+          reconnectAccountId: reconnectId,
+          workspaceId: wsId,
+        });
+
+        scene.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [{ logins: [], platform: "mastodon", server: true, signIn: "page" }],
+        } as never);
+
+        const connect = HtmlLocator.role("button", { name: "Connect Mastodon" });
+
+        scene
+          .expect(HtmlLocator.role("textbox", { name: tr.t("ChannelsPage.instance") }))
+          .toExist()
+          .expect(connect)
+          .toHaveCount(1)
+          .expect(connect)
+          .toHaveAttribute("type", "submit")
+          .type(
+            HtmlLocator.role("textbox", { name: tr.t("ChannelsPage.instance") }),
+            "social.example",
+          )
+          .click(connect)
+          // Reconnect mode: the sign-in carries the account to reconnect and the server.
+          .expectHas(
+            StartChannelConnectCommand.make({
+              locale: "en",
+              login: null,
+              platform: "mastodon",
+              reconnectAccountId: reconnectId,
+              server: "social.example",
+              workspaceId: wsId,
+            }),
+          )
+          .resolve(StartChannelConnectCommand, { _tag: "ConnectFailed", message: "" } as never);
+
+        const missing = yield* HtmlScene.make(NewChannelPage, {
+          locale: "en",
+          platform: "pinterest",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        missing.expectHas(loadConnectablesCmd).resolve(loadConnectablesCmd, {
+          _tag: "ConnectablesLoaded",
+          connectables: [],
+        } as never);
+
+        missing
+          .expect(HtmlLocator.role("heading", { name: "Pinterest" }))
+          .toExist()
+          .expect(Locator.text(tr.t("ChannelsPage.errors.notConfigured")))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Connect Pinterest" }))
+          .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "NewChannelPage shows a secret platform's labelled fields in a form whose submit waits for the secret",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(NewChannelSecretForm, {
+          locale: "en",
+          needsServer: false,
+          platform: "devto",
+          platformDisplayName: "DEV",
+          rawPlatform: "devto",
+          reconnectAccountId: null,
+          workspaceId: wsId,
+        });
+
+        scene
+          .expect(HtmlLocator.label(tr.t("ChannelsPage.handle")))
+          .toExist()
+          .expect(HtmlLocator.label(tr.t("ChannelsPage.secret.secret", { platform: "devto" })))
+          .toExist()
+          .expect(HtmlLocator.role("button", { name: "Connect DEV" }))
+          .toBeDisabled();
+      }),
+  );
+
+  it.effect(
     "NewChannelPage renders LinkedIn profile/page labels and scopes connecting state to the clicked login only",
     () =>
       Effect.gen(function* () {
@@ -1058,6 +1199,73 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .loaded("posts", [{ cursor: null, entries: allEntries }] as never)
           .expect(rows)
           .toHaveCount(3);
+      }),
+  );
+
+  it.effect(
+    "PostsPage keeps the page empty state for a workspace with no post, not for drafts an order by time leaves out",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(PostsPage, {
+          initialChannel: null,
+          initialGroupBy: null,
+          initialLayout: "list",
+          initialOutcome: null,
+          initialQuery: null,
+          initialQueue: null,
+          initialSort: "scheduledDesc",
+          initialStatus: null,
+          initialTab: "all",
+          initialTag: null,
+          locale: "en",
+          workspaceId: wsId,
+        });
+        const draft = {
+          createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+          postId: PostId.make("pst_00000000000000000000000000000007"),
+          result: null,
+          scheduledAt: null,
+          socialAccountIds: [activeId],
+          status: "draft" as const,
+          tagIds: [],
+        };
+        const noPosts = HtmlLocator.role("heading", { name: tr.t("Posts.List.emptyTitle") });
+        const noScheduled = HtmlLocator.role("heading", {
+          name: tr.t("Posts.List.emptyView", { view: "scheduled" }),
+        });
+
+        // Only drafts, ordered by time: they have no time, so the list shows
+        // none, and says why instead of claiming there are no posts.
+        scene
+          .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("today", CalendarDay.make("2026-12-08"))
+          .expect(noPosts)
+          .toBeAbsent()
+          .expect(Locator.attr("data-variant", "page"))
+          .toBeAbsent()
+          .expect(noScheduled)
+          .toExist()
+          .expect(Locator.text(tr.t("Posts.List.unscheduledEmpty")))
+          .toExist();
+
+        // Ordering by creation brings the draft back.
+        scene
+          .click(HtmlLocator.role("button", { name: tr.t("Posts.List.orderByCreation") }))
+          .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
+          .expect(noScheduled)
+          .toBeAbsent()
+          .expect(HtmlLocator.role("option"))
+          .toHaveCount(1);
+
+        // A workspace with no post at all: the page empty state.
+        scene
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .expect(noPosts)
+          .toExist()
+          .expect(Locator.attr("data-variant", "page"))
+          .toExist();
       }),
   );
 
