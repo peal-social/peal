@@ -1,6 +1,6 @@
-import { Array as Arr, DateTime, Effect, Option, Order, Schema } from "effect";
+import { Array as Arr, DateTime, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
   ArrowDown,
@@ -33,10 +33,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import {
-  emptyPostsIllustration,
-  emptySearchIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyPostsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import {
   clearSelection,
@@ -84,7 +81,7 @@ import {
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
@@ -124,7 +121,10 @@ import { isWebAddress } from "#posts/permalink.ts";
 import {
   filtersOf as postListFiltersOf,
   listInputOf as postListInputOf,
+  postViewPath,
+  postViews,
 } from "#posts/post-list-filter.ts";
+import type { PostView } from "#posts/post-list-filter.ts";
 import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
@@ -135,12 +135,8 @@ import { browserTimeZone } from "#posts/zoned-time.ts";
 import { listPageKey } from "#publishing/listing.ts";
 import { statusOf as standingStatusOf } from "#publishing/standing.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
-import {
-  postFilterCommands,
-  postFilterHref,
-  postFilterKey,
-  postFilterView,
-} from "#shell/post-filter-commands.ts";
+import { postFilterCommands, postFilterKey, postFilterView } from "#shell/post-filter-commands.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
 
 const isDetailPlatform = Schema.is(PlatformName);
 
@@ -221,7 +217,7 @@ const CalendarFilterSchema = Schema.Struct({
 
 const PostsGroupBySchema = Schema.Literals(["status", "none"]);
 
-const PostsListMsg = UiSchema.TaggedEnum({
+export const PostsListMsg = UiSchema.TaggedEnum({
   BulkItemSettled: {
     kind: BulkActionKind,
     ok: Schema.Boolean,
@@ -262,6 +258,7 @@ const PostsListMsg = UiSchema.TaggedEnum({
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
+  FollowedAddress: { outcome: Schema.String, status: Schema.String, tab: Schema.String },
   HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
   MovedCursor: {
@@ -391,6 +388,77 @@ const normalizeInitialOutcome = (raw: string | null | undefined): string => {
   const trimmed = raw.trim();
 
   return Option.isSome(decodeOutcomeResult(trimmed)) ? trimmed : "";
+};
+
+interface PostsAddress {
+  readonly initialChannel?: string | null;
+  readonly initialGroupBy?: string | null;
+  readonly initialLayout: "calendar" | "list";
+  readonly initialOutcome?: string | null;
+  readonly initialQuery?: string | null;
+  readonly initialQueue?: string | null;
+  readonly initialSort?: string | null;
+  readonly initialStatus?: string | null;
+  readonly initialTab: string;
+  readonly initialTag?: string | null;
+}
+
+/** The tab and the status and outcome filters an address opens the list on. */
+const viewOfAddress = (
+  address: PostsAddress,
+): { readonly outcome: string; readonly status: string; readonly tab: string } => {
+  const initialStatus = normalizeInitialStatus(address.initialStatus);
+  const outcome = normalizeInitialOutcome(address.initialOutcome);
+  const tab =
+    address.initialTab !== "all"
+      ? address.initialTab
+      : initialStatus === "draft"
+        ? "drafts"
+        : initialStatus === "scheduled"
+          ? "scheduled"
+          : initialStatus === "pendingApproval"
+            ? "approvals"
+            : "all";
+  const status =
+    tab === "all" && initialStatus !== ""
+      ? initialStatus
+      : outcome !== "" && initialStatus === ""
+        ? "finished"
+        : "";
+
+  return { outcome, status, tab };
+};
+
+/** A tab of the list as `postViews` names it (`approvals` is the `approval` view). */
+const postViewOfTab = (tab: string): PostView =>
+  tab === "approvals" ? "approval" : (postViews.find(({ view }) => view === tab)?.view ?? "all");
+
+/**
+ * The address of a view of the list: the view's status, and the rest of the
+ * address the page opened on (its layout, grouping, ordering and filters),
+ * so the page keeps its instance (`App.ts` keys it without the view).
+ */
+const postsAddressOf = (
+  address: PostsAddress,
+  view: PostView,
+): NonNullable<Parameters<typeof AppRoute.WorkspacePosts>[0]["search"]> => {
+  const status = postViews.find((listed) => listed.view === view)?.status;
+  const present = (value: string | null | undefined) =>
+    value === null || value === undefined || value === "" ? undefined : value;
+  const entries = {
+    channel: present(address.initialChannel),
+    group: present(address.initialGroupBy),
+    layout: address.initialLayout === "calendar" ? "calendar" : undefined,
+    q: present(address.initialQuery),
+    queue: present(address.initialQueue),
+    sort: present(address.initialSort),
+    status,
+    tag: present(address.initialTag),
+  };
+
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, value]) => value !== undefined),
+  ) as NonNullable<Parameters<typeof AppRoute.WorkspacePosts>[0]["search"]>;
 };
 
 const normalizeInitialSort = (raw: string | null | undefined): PostSortSchema =>
@@ -671,21 +739,10 @@ export const PostsPage = Html.component({
   }),
 }).make({
   init: ($) => {
-    const initialStatus = normalizeInitialStatus($.props.initialStatus);
-    const initialOutcome = normalizeInitialOutcome($.props.initialOutcome);
+    const view = viewOfAddress($.props);
     const initialChannel = $.props.initialChannel?.trim() ?? "";
     const initialTag = $.props.initialTag?.trim() ?? "";
     const initialQueue = $.props.initialQueue?.trim() ?? "";
-    const initialTab =
-      $.props.initialTab !== "all"
-        ? $.props.initialTab
-        : initialStatus === "draft"
-          ? "drafts"
-          : initialStatus === "scheduled"
-            ? "scheduled"
-            : initialStatus === "pendingApproval"
-              ? "approvals"
-              : "all";
 
     return {
       bulkBusy: false,
@@ -711,24 +768,29 @@ export const PostsPage = Html.component({
       inspectedPostId: null,
       layout: $.props.initialLayout,
       modality: initialModality,
-      outcomeFilter: initialOutcome,
+      outcomeFilter: view.outcome,
       queueFilter: initialQueue,
       search: $.props.initialQuery ?? "",
       selection: initialListSelection,
       sort: normalizeInitialSort($.props.initialSort),
-      statusFilter:
-        initialTab === "all" && initialStatus !== ""
-          ? initialStatus
-          : initialOutcome !== "" && initialStatus === ""
-            ? "finished"
-            : "",
-      tab: initialTab,
+      statusFilter: view.status,
+      tab: view.tab,
       tagFilter: initialTag,
     };
   },
   subscriptions: ({ model, props, queries }) => {
+    // The address's view, followed while the page stays mounted: a tab
+    // replaces the address in place, and G then D or the command menu push
+    // a view's address without remounting the page (DESIGN.md, Tabs and segmented controls).
+    const view = viewOfAddress(props);
+    const followAddress = Subscription.make(
+      "posts-view-address",
+      `${view.tab}|${view.status}|${view.outcome}`,
+      () => Stream.make(PostsListMsg.FollowedAddress(view)),
+    );
+
     if (model.layout !== "list" || model.bulkConfirm !== null) {
-      return [];
+      return [followAddress];
     }
 
     const accountsById = Option.match(AsyncResult.value(queries.roster), {
@@ -782,7 +844,7 @@ export const PostsPage = Html.component({
     });
 
     if (keys.length === 0) {
-      return [];
+      return [followAddress];
     }
 
     const hasDismissibleState =
@@ -793,6 +855,7 @@ export const PostsPage = Html.component({
       model.inspectedPostId !== null;
 
     return [
+      followAddress,
       HtmlSubscription.keySequences(
         [
           {
@@ -998,6 +1061,8 @@ export const PostsPage = Html.component({
         statusFilter: status,
         tab: status === "" ? $.model.tab : "all",
       }),
+    // A view tab filters in place and replaces the address with the view's
+    // (no history entry), so a reload or a shared link opens the same view.
     ChangedTab: ($, { tab }) =>
       $.evolve({
         inspectedPostId: null,
@@ -1005,7 +1070,18 @@ export const PostsPage = Html.component({
         selection: initialListSelection,
         statusFilter: "",
         tab,
-      }),
+      }).run(
+        Router.replace(
+          AppRoute,
+          localizedRouteOf(
+            AppRoute.WorkspacePosts({
+              params: { workspaceId: $.props.workspaceId },
+              search: postsAddressOf($.props, postViewOfTab(tab)),
+            }),
+            $.props.locale,
+          ),
+        ).pipe(Command.asNoop),
+      ),
     ChangedTagFilter: ($, { tagId }) =>
       $.evolve({
         calendarFilter: (prev) => ({
@@ -1143,6 +1219,16 @@ export const PostsPage = Html.component({
         modality: onKeyboardNav,
         selection: (sel) => extendSelection(sel, keys, direction),
       }),
+    FollowedAddress: ($, { outcome, status, tab }) =>
+      $.model.tab === tab && $.model.statusFilter === status && $.model.outcomeFilter === outcome
+        ? $.model
+        : $.evolve({
+            inspectedPostId: null,
+            outcomeFilter: outcome,
+            selection: initialListSelection,
+            statusFilter: status,
+            tab,
+          }),
     HoveredRow: ($, { postId }) =>
       $.model.contextMenuPostId !== null ||
       !shouldAllowPointerHover($.model.modality) ||
@@ -1347,49 +1433,40 @@ export const PostsPage = Html.component({
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          h.div
-            .attrs({
-              "aria-label": tr.t("Posts.List.views"),
-              "data-slot": "posts-view-tabs",
-              role: "tablist",
-            })
-            .class("inline-flex items-center gap-0.5 rounded-full bg-surface-2/70 p-0.5")
-            .children(
-              ...(
-                [
-                  { label: tr.t("Posts.List.title"), value: "all" },
-                  { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
-                  { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
-                  { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
-                ] as const
-              ).map((item) => {
-                const selected = model.tab === item.value && model.statusFilter === "";
-                const matchingCmd = postFilterCommands.find(
-                  (cmd) =>
-                    postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
-                );
-                const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
-                const filterUrl =
-                  matchingCmd === undefined ? undefined : postFilterHref(ws, matchingCmd);
+          uiViewTabs(h, {
+            ariaLabel: tr.t("Posts.List.views"),
+            className: "shrink-0",
+            tabs: (
+              [
+                { label: tr.t("Posts.List.title"), value: "all" },
+                { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
+                { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
+                { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
+              ] as const
+            ).map((item) => {
+              const matchingCmd = postFilterCommands.find(
+                (cmd) =>
+                  postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
+              );
+              const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
 
-                return uiButton(h, {
-                  className: selected
-                    ? "bg-surface-3 text-foreground shadow-control"
-                    : "text-ink-tertiary hover:text-foreground",
-                  onPress: PostsListMsg.ChangedTab({ tab: item.value }),
-                  size: "xs",
-                  ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
-                  variant: "ghost",
-                })
-                  .key(item.value)
-                  .attrs({
-                    ...(filterUrl !== undefined ? { "data-filter-href": filterUrl } : {}),
-                    "aria-selected": selected ? "true" : "false",
-                    role: "tab",
-                  })
-                  .children(item.label);
-              }),
-            ),
+              // A link to the view's own address (opened in a new tab with a
+              // modifier); a plain click filters the list in place, keeping
+              // its layout, grouping and ordering.
+              return {
+                attrs: { "data-view": item.value },
+                current: model.tab === item.value && model.statusFilter === "",
+                href: localizePath(
+                  workspacePath(ws, postViewPath(postViewOfTab(item.value))),
+                  h.props.locale,
+                ),
+                key: item.value,
+                label: item.label,
+                onSelect: PostsListMsg.ChangedTab({ tab: item.value }),
+                ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
+              };
+            }),
+          }),
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
             className: "w-40 shrink-0",
@@ -1527,9 +1604,9 @@ export const PostsPage = Html.component({
         right: [
           uiPopover(h, {
             align: "end",
-            className: "w-76 p-3",
+            className: "w-84 p-3",
             content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.layout")),
@@ -1545,11 +1622,10 @@ export const PostsPage = Html.component({
                       layout: values[0] === "calendar" ? "calendar" : "list",
                     }),
                   value: [model.layout],
-                  variant: "pill",
                 }),
               ),
               model.layout === "list" &&
-                h.div.class("flex items-center justify-between gap-2").children(
+                h.div.class("flex flex-col gap-1.5").children(
                   h.span
                     .class("text-ui-xs font-medium text-ink-tertiary")
                     .children(tr.t("Lists.grouping")),
@@ -1565,12 +1641,11 @@ export const PostsPage = Html.component({
                         groupBy: values[0] === "none" ? "none" : "status",
                       }),
                     value: [model.groupBy],
-                    variant: "pill",
                   }),
                 ),
               model.layout === "list" &&
                 h.div.class("flex flex-col gap-2").children(
-                  h.div.class("flex items-center justify-between gap-2").children(
+                  h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-ui-xs font-medium text-ink-tertiary")
                       .children(tr.t("Lists.ordering")),
@@ -1594,10 +1669,9 @@ export const PostsPage = Html.component({
                         return PostsListMsg.ChangedSort({ sort: nextSort });
                       },
                       value: [sortByTime ? "scheduled" : "created"],
-                      variant: "pill",
                     }),
                   ),
-                  h.div.class("flex items-center justify-between gap-2").children(
+                  h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-ui-xs font-medium text-ink-tertiary")
                       .children(tr.t("Posts.List.sort")),
@@ -1629,7 +1703,6 @@ export const PostsPage = Html.component({
                         return PostsListMsg.ChangedSort({ sort: nextSort });
                       },
                       value: [sortDirection],
-                      variant: "pill",
                     }),
                   ),
                   sortByTime &&
@@ -1809,14 +1882,12 @@ export const PostsPage = Html.component({
               hasExtraFilter
                 ? uiEmptyState(h, {
                     action: uiButton(h, {
-                      className: "rounded-full",
                       onPress: PostsListMsg.ClearedFilters(),
-                      size: "sm",
-                      variant: "outline",
+                      variant: "ghost",
                     }).children(tr.t("Posts.List.clearFilters")),
                     description: tr.t("Posts.List.filteredEmpty"),
-                    illustration: emptySearchIllustration(h),
                     title: tr.t("Posts.List.filteredEmptyTitle"),
+                    variant: "list",
                   })
                 : uiEmptyState(h, {
                     action: uiLinkButton(h, {

@@ -5871,6 +5871,7 @@
   },
   "InboxList": {
     "views": "Afficher",
+    "lists": "Listes de la boîte de réception",
     "comments": "Commentaires",
     "reviews": "Avis",
     "messages": "Messages",

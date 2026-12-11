@@ -14,7 +14,6 @@ import {
   emptyAnalyticsIllustration,
   emptyChannelsIllustration,
   emptyPostsIllustration,
-  emptySearchIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiDialog, uiDrawer, uiDropdownMenu, uiPopover } from "peal-ui/effect/overlays";
@@ -1704,7 +1703,7 @@ export const AnalyticsPage = Html.component({
                   h.span
                     .class("text-xs font-medium text-foreground")
                     .children(`${tr.t("Analytics.export.title")} · ${range.from} – ${range.to}`),
-                  h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                  h.div.class("flex flex-col gap-1.5").children(
                     h.span
                       .class("text-xs font-medium text-ink-tertiary")
                       .children(tr.t("Analytics.export.format")),
@@ -1720,7 +1719,6 @@ export const AnalyticsPage = Html.component({
                           format: values[0] === "ndjson" ? "ndjson" : "csv",
                         }),
                       value: [model.quickExportFormat],
-                      variant: "pill",
                     }),
                   ),
                   h.div.class("flex flex-wrap gap-2").children(
@@ -2008,8 +2006,9 @@ export const AnalyticsPage = Html.component({
 
             if (matchingKinds.length === 0) {
               return uiEmptyState(h, {
-                illustration: emptySearchIllustration(h, { className: "h-20 w-22.5" }),
+                headingLevel: 3,
                 title: tr.t("Analytics.widgets.noMatch", { query: model.widgetSearch.trim() }),
+                variant: "list",
               });
             }
 

@@ -5,9 +5,11 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  avatarPx,
   commandPalettePx,
   controlHeightsPx,
   dialogPx,
+  emptyStatePx,
   fontWeights,
   formControlPx,
   keycapPx,
@@ -17,15 +19,18 @@ import {
   motionMs,
   overlayPlacementPx,
   radiiPx,
+  segmentedPx,
   selectPx,
   settingsPx,
   springEasingParams,
   springLinear,
+  tagPillPx,
   textUtilitiesScale,
   toastPx,
   togglePx,
   tooltipPx,
   typeScalePx,
+  viewTabPx,
   workspaceGeometryPx,
 } from "../src/lib/design-tokens.ts";
 
@@ -415,6 +420,77 @@ describe("workspace geometry and motion tokens", () => {
       `once it is \`${settingsPx.rowBreakpoint}px\` wide (\`@lg\`, \`settingsPx.rowBreakpoint\`)`,
     );
     expect(designDoc).toContain(`on a \`${settingsPx.titleHeight}px\` row`);
+  });
+
+  it("sizes tabs, segmented controls, tag pills, avatars and empty states from the shared scale", () => {
+    // View tabs are the view bar's 28px filter pills, on the toolbar height.
+    expect(viewTabPx.height).toBe(workspaceGeometryPx.filterPillHeight);
+    expect(viewTabPx.height).toBe(controlHeightsPx.toolbar);
+    // The view bar is padded 0 8px, so its first tab lines up with the rows'
+    // 8px highlight inset (measured: the first tab sits 8px from the panel).
+    expect(viewTabPx.barPaddingX).toBe(8);
+    expect(viewTabPx.barPaddingX).toBe(workspaceGeometryPx.rowInset);
+    // A segmented control is a default-height control; its compact form the toolbar's.
+    expect(segmentedPx.height).toBe(controlHeightsPx.control);
+    expect(segmentedPx.compact).toBe(controlHeightsPx.toolbar);
+    expect(segmentedPx.radius).toBe(radiiPx.segmented);
+    expect(segmentedPx.icon).toBe(formControlPx.iconButton.icon);
+    expect(tokensCss).toContain(`--radius-segmented: ${radiiPx.segmented}px;`);
+    expect(globalsCss).toContain("--radius-segmented: var(--radius-segmented);");
+    // A tag pill is the list row's label pill; its dot fits its box, and a
+    // mini line, the padding and the border fit its height.
+    expect(tagPillPx.height).toBe(workspaceGeometryPx.labelPillHeight);
+    expect(tagPillPx.dot).toBeLessThan(tagPillPx.dotBox);
+    expect(tagPillPx.icon).toBe(tagPillPx.dotBox);
+    expect(typeScalePx.mini.lineHeight + tagPillPx.border * 2).toBeLessThan(tagPillPx.height);
+    // The row avatar fits the row's 24px label line; the sizes grow.
+    expect(avatarPx.xs).toBeLessThan(tagPillPx.height);
+    expect([avatarPx.xs, avatarPx.sm, avatarPx.md, avatarPx.lg]).toEqual(
+      [avatarPx.xs, avatarPx.sm, avatarPx.md, avatarPx.lg].toSorted((a, b) => a - b),
+    );
+    // Empty states: a narrow pane is narrower than a split list is wide plus the
+    // text measure, and a list's button sits closer than a panel's.
+    expect(emptyStatePx.narrowPane).toBeGreaterThan(workspaceGeometryPx.splitListWidth);
+    expect(emptyStatePx.textMaxWidth).toBeLessThan(emptyStatePx.narrowPane);
+    expect(emptyStatePx.listActionGap).toBeLessThan(emptyStatePx.actionGap);
+    expect(emptyStatePx.actionGap).toBeLessThan(emptyStatePx.lineGap);
+  });
+
+  it("documents tabs, segmented controls, tag pills, avatars and empty states in DESIGN.md", () => {
+    expect(designDoc).toContain(
+      `padded \`0 ${viewTabPx.barPaddingX}px\` so its first tab sits \`${viewTabPx.barPaddingX}px\` from the panel's edge`,
+    );
+    expect(designDoc).toContain(
+      `separate pills with no track, \`${viewTabPx.height}px\` tall with padding \`0 ${viewTabPx.paddingX}px\`, \`mini\` text at weight \`${fontWeights.medium}\`, \`${viewTabPx.gap}px\` apart`,
+    );
+    expect(designDoc).toContain(
+      `equal items \`${segmentedPx.gap}px\` apart, full width in a popover`,
+    );
+    expect(designDoc).toContain(
+      `Items are \`${segmentedPx.height}px\` tall with a \`${segmentedPx.radius}px\` radius (\`rounded-segmented\`), \`mini\` text at weight \`${fontWeights.medium}\`, a \`${segmentedPx.icon}px\` icon`,
+    );
+    expect(designDoc).toContain(`keeps the toolbar's \`${segmentedPx.compact}px\` square items`);
+    expect(designDoc).toContain(
+      `\`${tagPillPx.height}px\` tall, padding \`0 ${tagPillPx.paddingX}px\`, a \`${tagPillPx.border}px\` \`--input\` border on a transparent fill, \`mini\` text at weight \`${fontWeights.normal}\``,
+    );
+    expect(designDoc).toContain(
+      `an \`${tagPillPx.dot}px\` colour dot centred in a \`${tagPillPx.dotBox}px\` box, or a \`${tagPillPx.icon}px\` icon in \`--ink-tertiary\`, sits \`${tagPillPx.gap}px\` before the text`,
+    );
+    expect(designDoc).toContain(`at most \`${tagPillPx.maxWidth}px\` wide`);
+    expect(designDoc).toContain(`pills \`${tagPillPx.groupGap}px\` apart, right-aligned`);
+    expect(designDoc).toContain(
+      `\`${avatarPx.xs}px\` in a list row (\`xs\`), \`${avatarPx.sm}px\` (\`sm\`), \`${avatarPx.md}px\` (\`md\`) or \`${avatarPx.lg}px\` (\`lg\`)`,
+    );
+    expect(designDoc).toContain(
+      `at most \`${emptyStatePx.illustrationMaxHeight}px\` tall (the illustrations are \`96px\`), then one line \`${emptyStatePx.lineGap}px\` below it`,
+    );
+    expect(designDoc).toContain(`an optional button \`${emptyStatePx.actionGap}px\` below that`);
+    expect(designDoc).toContain(
+      `an optional description as a \`mini\` line \`${emptyStatePx.descriptionGap}px\` under it`,
+    );
+    expect(designDoc).toContain(`a list pane narrower than \`${emptyStatePx.narrowPane}px\``);
+    expect(designDoc).toContain(`\`${emptyStatePx.listActionGap}px\` below`);
+    expect(designDoc).toContain(`wraps within \`${emptyStatePx.textMaxWidth}px\``);
   });
 
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {

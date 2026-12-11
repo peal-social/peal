@@ -14,10 +14,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SitePlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
-import {
-  emptyBlogsIllustration,
-  emptySearchIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyBlogsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiPopover } from "peal-ui/effect/overlays";
 import {
@@ -183,17 +180,16 @@ export const BlogsPage = Html.component({
                             variant: "brand",
                           }).children(tr.t("Articles.blogs.connect"))
                         : uiButton(h, {
-                            className: "rounded-full",
                             onPress: BlogsMsg.ChangedSearch({ value: "" }),
-                            size: "sm",
-                            variant: "outline",
+                            variant: "ghost",
                           }).children(tr.t("Lists.clear")),
                     description:
                       sites.length === 0
                         ? tr.t("Articles.blogs.empty")
                         : tr.t("Lists.noMatch", { query: model.search.trim() }),
-                    illustration:
-                      sites.length === 0 ? emptyBlogsIllustration(h) : emptySearchIllustration(h),
+                    ...(sites.length === 0
+                      ? { illustration: emptyBlogsIllustration(h) }
+                      : { variant: "list" as const }),
                     title:
                       sites.length === 0
                         ? tr.t("Articles.blogs.emptyTitle")
@@ -410,7 +406,7 @@ export const BlogChannelPage = Html.component({
             align: "end",
             className: "w-72 p-3",
             content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.grouping")),
@@ -426,7 +422,6 @@ export const BlogChannelPage = Html.component({
                       groupBy: values[0] === "status" ? "status" : "none",
                     }),
                   value: [model.groupBy],
-                  variant: "pill",
                 }),
               ),
               h.div.class("flex flex-col gap-1.5").children(
@@ -661,10 +656,8 @@ export const BlogChannelPage = Html.component({
                 ? uiEmptyState(h, {
                     action: hasFilter
                       ? uiButton(h, {
-                          className: "rounded-full",
                           onPress: BlogChannelMsg.ClearedFilters(),
-                          size: "sm",
-                          variant: "outline",
+                          variant: "ghost",
                         }).children(tr.t("Lists.clear"))
                       : uiLinkButton(h, {
                           className: "rounded-full",
@@ -672,9 +665,9 @@ export const BlogChannelPage = Html.component({
                           size: "sm",
                           variant: "brand",
                         }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
-                    illustration: hasFilter
-                      ? emptySearchIllustration(h)
-                      : emptyBlogsIllustration(h),
+                    ...(hasFilter
+                      ? { variant: "list" as const }
+                      : { illustration: emptyBlogsIllustration(h) }),
                     title: hasFilter
                       ? tr.t("Lists.noMatch", { query: model.search.trim() || model.statusTab })
                       : tr.t("Articles.list.emptyTitle"),

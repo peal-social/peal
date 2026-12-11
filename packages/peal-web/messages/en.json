@@ -5871,6 +5871,7 @@
   },
   "InboxList": {
     "views": "Show",
+    "lists": "Inbox lists",
     "comments": "Comments",
     "reviews": "Reviews",
     "messages": "Messages",

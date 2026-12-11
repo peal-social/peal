@@ -19,7 +19,7 @@ import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ChannelsPage, loadConnectablesCmd, NewChannelPage } from "#pages/channels.ts";
-import { PostsPage } from "#pages/posts.ts";
+import { PostsListMsg, PostsPage } from "#pages/posts.ts";
 import { AppRoute, localizedRouteOf } from "#routes.ts";
 
 const atIndex = (locator: Locator.Locator, index: number): Locator.Locator =>
@@ -161,6 +161,34 @@ const loadPostsScene = () =>
 
 describe("PostsPage keyboard selection and pointer modality arbitration", () => {
   it.effect(
+    "follows a view's address pushed while it stays mounted (G then S, the command menu)",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const scheduled = HtmlLocator.role("link", { name: "Scheduled" });
+
+        scene
+          .expect(HtmlLocator.role("link", { name: "All posts" }))
+          .toHaveAttribute("aria-current", "page");
+
+        // The address now names the scheduled view: App.ts keeps the instance
+        // (its key has no view) and hands the page the address's view.
+        scene
+          .props((props: Parameters<typeof PostsPage>[1]["props"]) => ({
+            ...props,
+            initialStatus: "scheduled",
+          }))
+          // The subscription restarts on the address's view and sends it.
+          .subscription(
+            `posts-view-address:${JSON.stringify("scheduled||")}`,
+            PostsListMsg.FollowedAddress({ outcome: "", status: "", tab: "scheduled" }),
+          )
+          .expect(scheduled)
+          .toHaveAttribute("aria-current", "page");
+      }),
+  );
+
+  it.effect(
     "handles browser Shift+J and Shift+K range selection, Escape anchor reset, Caps Lock, and tab switches",
     () =>
       Effect.gen(function* () {
@@ -249,9 +277,23 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
           .expect(row2)
           .toHaveAttributes({ "data-selected": "true" });
 
-        // Switching tabs resets stale selection/activeKey so x, Shift+J, and o act on the visible draft row.
+        // Switching tabs resets stale selection/activeKey so x, Shift+J, and o act on the visible draft row,
+        // and replaces the address with the view's (no history entry, the page stays mounted).
         scene
-          .click(HtmlLocator.role("tab", { name: "Drafts" }))
+          .click(HtmlLocator.role("link", { name: "Drafts" }))
+          .expectExact(
+            Router.replace(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspacePosts({
+                  params: { workspaceId: wsId },
+                  search: { status: "draft" },
+                }),
+                "en",
+              ),
+            ).pipe(Command.asNoop),
+          )
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: [samplePosts[0]] }] as never)
           .expect(rows)
           .toHaveCount(1)
@@ -426,11 +468,24 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
         // "Needs attention" view matches canonical viewOfChannel: reconnectNeeded + pending, NOT disabled+reconnectNeeded.
         scene
-          .childEmit(
-            ToggleGroup,
-            "channels-view-tabs",
-            ToggleGroupEvents.Toggled({ value: ["attention"] }),
+          .click(
+            HtmlLocator.role("link", {
+              name: "Needs reconnecting",
+            }),
           )
+          .expectExact(
+            Router.replace(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspaceChannels({
+                  params: { workspaceId: wsId },
+                  search: { view: "attention" },
+                }),
+                "en",
+              ),
+            ).pipe(Command.asNoop),
+          )
+          .resolve(Router.Replace, "navigated")
           .expect(Locator.text("Reconnect Channel", { exact: true }))
           .toExist()
           .expect(Locator.text("Pending Channel", { exact: true }))
@@ -444,11 +499,24 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
 
         // "Turned off" view matches canonical viewOfChannel: disabled channels only.
         scene
-          .childEmit(
-            ToggleGroup,
-            "channels-view-tabs",
-            ToggleGroupEvents.Toggled({ value: ["off"] }),
+          .click(
+            HtmlLocator.role("link", {
+              name: "Turned off",
+            }),
           )
+          .expectExact(
+            Router.replace(
+              AppRoute,
+              localizedRouteOf(
+                AppRoute.WorkspaceChannels({
+                  params: { workspaceId: wsId },
+                  search: { view: "off" },
+                }),
+                "en",
+              ),
+            ).pipe(Command.asNoop),
+          )
+          .resolve(Router.Replace, "navigated")
           .expect(Locator.text("Disabled Channel", { exact: true }))
           .toExist()
           .expect(Locator.text("Disabled Reconnect Channel", { exact: true }))

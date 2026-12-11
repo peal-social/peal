@@ -302,6 +302,35 @@ describe("control tints over every surface", () => {
   );
 });
 
+describe("a tab's count", () => {
+  it.each([
+    ["light", lightTokens, ["#ffffff", "canvas", "surface-1", "card", "popover"]],
+    ["dark", darkTokens, ["canvas", "surface-1", "card", "popover"]],
+  ] as const)(
+    "keeps --ink-muted over 4.5:1 at rest, under the pointer and on the pressed fill in %s mode",
+    (_mode, tokens, surfaces) => {
+      // `uiTabs` sets a tab's count in --ink-muted (DESIGN.md, Tabs and
+      // segmented controls), the same in a current tab as at rest.
+      const ink = tokens.get("foreground") ?? "";
+      const count = tokens.get("ink-muted") ?? "";
+      const hover = tintPercent(tokens.get("control-hover") ?? "");
+      const pressed = tintPercent(tokens.get("control-pressed") ?? "");
+
+      for (const name of surfaces) {
+        const surface = name.startsWith("#") ? name : (tokens.get(name) ?? "");
+
+        for (const [state, fill] of [
+          ["rest", surface],
+          ["hover", overlay(ink, hover, surface)],
+          ["pressed", overlay(ink, pressed, surface)],
+        ] as const) {
+          expect(contrast(count, fill), `${state} on ${name}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    },
+  );
+});
+
 describe("dialog answers, toggles and toast icons", () => {
   it.each([
     ["light", lightTokens, designTokens.destructive],

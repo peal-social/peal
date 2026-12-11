@@ -30,9 +30,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import {
   emptyInboxIllustration,
-  emptyMessagesIllustration,
   emptyReviewsIllustration,
-  emptySearchIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiTabs } from "peal-ui/effect/overlays";
@@ -2523,11 +2521,12 @@ export const InboxPage = Html.component({
                   : uiEmptyState(h, {
                       description: tr.t("InboxList.nothingOpenHint"),
                       illustration: emptyReviewsIllustration(h),
-                      title: tr.t("InboxReviews.thread.title"),
+                      title: tr.t("InboxList.nothingOpen"),
                     }),
         ),
       list: h.div.class("p-2 pb-2").children(
         uiTabs(h, {
+          ariaLabel: tr.t("InboxList.lists"),
           key: "inbox-tabs",
           onChange: (tab) => InboxMsg.ChangedTab({ tab }),
           panel: (active) => {
@@ -2538,7 +2537,6 @@ export const InboxPage = Html.component({
                   uiToggle(h, {
                     ariaLabel: tr.t("InboxList.waiting"),
                     children: [tr.t("InboxList.waiting")],
-                    className: "hairline",
                     onToggle: (pressed) => InboxMsg.ToggledWaitingReviews({ pressed }),
                     pressed: model.waitingReviews,
                   }),
@@ -2579,13 +2577,9 @@ export const InboxPage = Html.component({
                     return orderedReviews.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.reviewsKept", { days: 30 }),
-                          illustration:
-                            model.waitingReviews || normalizedSearch !== ""
-                              ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
-                              : emptyReviewsIllustration(h, {
-                                  className: "h-20 w-22.5",
-                                }),
+                          headingLevel: 3,
                           title: tr.t("InboxList.noReviews"),
+                          variant: "list",
                         })
                       : h.div.class("flex flex-col gap-0.5").children(
                           ...orderedReviews.map((rev) => {
@@ -2654,7 +2648,6 @@ export const InboxPage = Html.component({
                   uiToggle(h, {
                     ariaLabel: tr.t("InboxMessages.row.unread"),
                     children: [tr.t("InboxMessages.row.unread")],
-                    className: "hairline",
                     onToggle: (pressed) => InboxMsg.ToggledUnreadOnly({ pressed }),
                     pressed: model.unreadOnly,
                   }),
@@ -2704,13 +2697,9 @@ export const InboxPage = Html.component({
                     return orderedConversations.length === 0
                       ? uiEmptyState(h, {
                           description: tr.t("InboxList.messagesKept", { days: 30 }),
-                          illustration:
-                            model.unreadOnly || normalizedSearch !== ""
-                              ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
-                              : emptyMessagesIllustration(h, {
-                                  className: "h-20 w-22.5",
-                                }),
+                          headingLevel: 3,
                           title: tr.t("InboxList.noMessages"),
+                          variant: "list",
                         })
                       : h.div.class("flex flex-col gap-0.5").children(
                           ...orderedConversations.map((conv) => {
@@ -2784,7 +2773,6 @@ export const InboxPage = Html.component({
                 uiToggle(h, {
                   ariaLabel: tr.t("InboxList.waiting"),
                   children: [tr.t("InboxList.waiting")],
-                  className: "hairline",
                   onToggle: (pressed) => InboxMsg.ToggledWaiting({ pressed }),
                   pressed: effectiveFilter.unanswered,
                 }),
@@ -2833,10 +2821,8 @@ export const InboxPage = Html.component({
 
                   return orderedThreads.length === 0
                     ? uiEmptyState(h, {
-                        illustration:
-                          hasCommentFilters || normalizedSearch !== ""
-                            ? emptySearchIllustration(h, { className: "h-20 w-22.5" })
-                            : emptyInboxIllustration(h, { className: "h-20 w-22.5" }),
+                        headingLevel: 3,
+                        variant: "list",
                         title:
                           hasCommentFilters || normalizedSearch !== ""
                             ? tr.t("InboxList.noMatch")

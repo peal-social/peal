@@ -403,9 +403,9 @@ export const MessagesSettingsPage = Html.component({
 
             return list.length === 0
               ? uiEmptyState(h, {
-                  description: tr.t("InboxMessages.settings.none"),
+                  headingLevel: 4,
                   illustration: emptyMessagesIllustration(h),
-                  title: tr.t("InboxMessages.settings.title"),
+                  title: tr.t("InboxMessages.settings.none"),
                 })
               : uiListFrame(
                   h,
@@ -1306,9 +1306,9 @@ export const AssistantSettingsPage = Html.component({
           onSome: () =>
             savedConnections.length === 0
               ? uiEmptyState(h, {
-                  description: tr.t("Assistant.connections.none"),
+                  headingLevel: 4,
                   illustration: emptyAssistantIllustration(h),
-                  title: tr.t("Assistant.connections.title"),
+                  title: tr.t("Assistant.connections.none"),
                 })
               : uiListFrame(
                   h,

@@ -25,10 +25,7 @@ import {
 import type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import {
-  emptyMediaIllustration,
-  emptySearchIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { emptyMediaIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog, uiPopover } from "peal-ui/effect/overlays";
 import {
@@ -1150,7 +1147,7 @@ export const MediaPage = Html.component({
             align: "end",
             className: "w-72 p-3",
             content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex items-center justify-between gap-2").children(
+              h.div.class("flex flex-col gap-1.5").children(
                 h.span
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Lists.layout")),
@@ -1164,7 +1161,6 @@ export const MediaPage = Html.component({
                   onChange: (values) =>
                     MediaMsg.ChangedLayout({ layout: values[0] === "list" ? "list" : "grid" }),
                   value: [model.layout],
-                  variant: "pill",
                 }),
               ),
               h.div.class("flex flex-col gap-1.5").children(
@@ -1379,14 +1375,12 @@ export const MediaPage = Html.component({
               hasFilter
                 ? uiEmptyState(h, {
                     action: uiButton(h, {
-                      className: "rounded-full",
                       onPress: MediaMsg.ClearedSearch(),
-                      size: "sm",
-                      variant: "outline",
+                      variant: "ghost",
                     }).children(tr.t("Media.library.clearSearch")),
                     description: tr.t("Media.library.noMatchHint"),
-                    illustration: emptySearchIllustration(h),
                     title: tr.t("Media.library.noMatchTitle"),
+                    variant: "list",
                   })
                 : uiEmptyState(h, {
                     description: tr.t("Media.library.empty"),
