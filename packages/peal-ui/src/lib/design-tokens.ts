@@ -533,6 +533,35 @@ export const studioEditorPx = {
   wideAbove: 800,
 } as const;
 
+/**
+ * An analytics widget (DESIGN.md, Analytics widgets): a card with the settings
+ * card's surface, `cardRadius` corners and `cardPadding`, its header and body
+ * `sectionGap` apart, on a grid `gridGap` apart. From a `wideFrom` card (a size
+ * container) the header is one `headerHeight` line: the title, then `titleGap`
+ * after it the selects (at most `selectMaxWidth` wide) and the `⋯`, `controlGap`
+ * apart; the range line sits `rangeGap` under it. `wideFrom` leaves the title
+ * at least `titleMinWidth` beside two selects at their widest and the `⋯`.
+ * Narrower, the selects take a line `narrowControlsGap` under the range line.
+ * A metric's value sits `metricGap` under its label, its change `deltaGap`
+ * after it on its baseline.
+ */
+export const analyticsWidgetPx = {
+  cardPadding: 16,
+  cardRadius: 10,
+  controlGap: 4,
+  deltaGap: 8,
+  gridGap: 16,
+  headerHeight: 28,
+  metricGap: 4,
+  narrowControlsGap: 8,
+  rangeGap: 2,
+  sectionGap: 12,
+  selectMaxWidth: 160,
+  titleGap: 8,
+  titleMinWidth: 84,
+  wideFrom: 480,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -711,6 +740,8 @@ export const tagPillPx = {
   icon: 14,
   maxWidth: 160,
   paddingX: 8,
+  /** From a pill's label to its value (a breakdown's count). */
+  valueGap: 4,
 } as const;
 
 /** Avatar sizes (`uiAvatar`, DESIGN.md, Tags and avatars): `xs` is the list row's. */
@@ -902,6 +933,8 @@ export const motionMs = {
   highlightOut: 150,
   quick: 100,
   regular: 250,
+  /** A loading placeholder (`bg-shimmer`) stays invisible this long, then fades in over `controlFade`. */
+  skeletonDelay: 300,
   slow: 350,
   /** The switch thumb: each edge moves over `quick`, the trailing one this much later. */
   switchStretch: 50,
@@ -976,6 +1009,7 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  analyticsWidgetPx,
   avatarPx,
   brand,
   breakpointsPx,

@@ -13,6 +13,8 @@ import { createTranslator } from "#i18n/translator.ts";
 import {
   ChannelsWorkbench,
   ChannelsWorkbenchCases,
+  AnalyticsWidgetWorkbench,
+  AnalyticsWidgetWorkbenchCases,
   ConnectWorkbench,
   ConnectWorkbenchCases,
   DataDisplayWorkbench,
@@ -196,6 +198,83 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             }),
           )
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every AnalyticsWidgetWorkbench case: named selects and ⋯, a text-only empty widget, the chart's table, French names",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(AnalyticsWidgetWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(
+            Story.fromLog(AnalyticsWidgetWorkbench, play.root.log()).divergence,
+          ).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+        const named = (tr: typeof en, kind: string) => {
+          const title = tr.t("Analytics.widgets.name", { kind });
+
+          return {
+            channel: HtmlLocator.role("combobox", {
+              name: `${title} — ${tr.t("Analytics.widgets.channelLabel")}`,
+            }),
+            more: HtmlLocator.role("button", {
+              name: tr.t("Analytics.widgets.more", { name: title }),
+            }),
+            period: HtmlLocator.role("combobox", {
+              name: `${title} — ${tr.t("Analytics.widgets.periodLabel")}`,
+            }),
+            title: HtmlLocator.role("heading", { level: 2, name: title }),
+          };
+        };
+
+        const metric = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.metric);
+        const engagement = named(en, "engagement");
+        yield* metric.expect(engagement.title).toExist();
+        yield* metric.expect(engagement.period).toExist();
+        yield* metric.expect(engagement.channel).toExist();
+        yield* metric.expect(engagement.more).toExist();
+        yield* metric.click(engagement.period);
+        yield* metric.click(
+          HtmlLocator.role("option", { name: en.t("Analytics.widgets.period", { period: "7" }) }),
+        );
+        yield* metric
+          .expect(engagement.period)
+          .toHaveText(en.t("Analytics.widgets.period", { period: "7" }));
+
+        // The narrow card keeps every control, on a line of its own.
+        const narrow = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.narrow);
+        yield* narrow.expect(engagement.period).toExist();
+        yield* narrow.expect(engagement.more).toExist();
+        // A breakdown's count is the pill's value, kept apart from its (truncating) name.
+        yield* narrow
+          .expect(
+            Locator.and(Locator.attr("data-slot", "tag-value"), Locator.text(en.number(1222))),
+          )
+          .toExist();
+
+        // An empty widget is a text-only list empty state under the widget's heading.
+        const empty = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.empty);
+        yield* empty
+          .expect(HtmlLocator.role("heading", { level: 3, name: en.t("Analytics.top.empty") }))
+          .toExist();
+        yield* empty.expect(Locator.attr("data-variant", "list")).toExist();
+        yield* empty.expect(Locator.attr("data-slot", "empty-state-illustration")).toHaveCount(0);
+
+        // The table gives the chart's figures; the switch brings the chart back.
+        const table = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.table);
+        const day = HtmlLocator.role("columnheader", { name: en.t("Analytics.chart.day") });
+        yield* table.expect(day).toExist();
+        yield* table.click(HtmlLocator.role("button", { name: en.t("Analytics.chart.chart") }));
+        yield* table.expect(day).toBeAbsent();
+
+        const french = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.french);
+        yield* french.expect(named(fr, "engagement").period).toExist();
+        yield* french.expect(named(fr, "activity").more).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

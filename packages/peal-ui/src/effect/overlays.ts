@@ -1239,27 +1239,50 @@ const uiIconMenu = <Msg>(
       ),
   });
 
+/**
+ * Makes an element the area a `uiContextMenu` opens on (`row`): a right
+ * click, a long press, the Menu key or Shift+F10 on it opens the menu. The
+ * element keeps its own attributes: the kit adds `tabindex="0"` only when
+ * it has none.
+ */
+type ContextMenuTrigger = <B extends View.PartTarget<"div">>(element: B) => ReturnType<B["attr"]>;
+
 const uiContextMenu = <Msg>(
   h: Html.H<Msg>,
   options: MenuRows<Msg> & {
     readonly key: string;
     readonly open: boolean;
-    readonly target: View.Input<Msg>;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
     readonly onSelect: (value: string) => Msg | undefined;
     readonly className?: string;
     /** The `id` of a dialog this menu opened: closing, it gives focus back to the target. */
     readonly finalFocusFor?: string;
-    /**
-     * Attributes of the element the menu opens on, which wraps `target`: in
-     * a list of rows it is the list item (`role: "listitem"`), and
-     * `tabindex: "-1"` keeps it out of the tab order (the kit makes it a
-     * tab stop otherwise), so the Menu key and Shift+F10 open the menu from
-     * a control inside it.
-     */
-    readonly triggerAttributes?: Readonly<Record<string, string>>;
-  },
+  } & (
+      | {
+          readonly target: View.Input<Msg>;
+          /**
+           * Attributes of the element the menu opens on, which wraps
+           * `target`: in a list of rows it is the list item (`role:
+           * "listitem"`), and `tabindex: "-1"` keeps it out of the tab order
+           * (the kit makes it a tab stop otherwise), so the Menu key and
+           * Shift+F10 open the menu from a control inside it.
+           */
+          readonly triggerAttributes?: Readonly<Record<string, string>>;
+          readonly row?: never;
+        }
+      | {
+          readonly target?: never;
+          readonly triggerAttributes?: never;
+          /**
+           * Draws the element the menu opens on itself, through `trigger`,
+           * with no element around it: an option of a listbox (`uiDataRow`'s
+           * `trigger`) keeps its own role and roving `tabindex`, so the
+           * listbox owns only options and the list stays one tab stop.
+           */
+          readonly row: (trigger: ContextMenuTrigger) => View.Input<Msg>;
+        }
+    ),
 ) =>
   ContextMenu(h, {
     key: options.key,
@@ -1291,15 +1314,19 @@ const uiContextMenu = <Msg>(
     // row). A dialog an item opened needs `finalFocusFor` to do the same.
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
-        menu
-          .trigger(
-            h.div.attrs({
-              ...options.triggerAttributes,
-              "data-final-focus": options.finalFocusFor,
-              "data-slot": "context-menu-trigger",
-            }),
-          )
-          .children(options.target),
+        options.row !== undefined
+          ? options.row((element) =>
+              menu.trigger(element.attr("data-final-focus", options.finalFocusFor)),
+            )
+          : menu
+              .trigger(
+                h.div.attrs({
+                  ...options.triggerAttributes,
+                  "data-final-focus": options.finalFocusFor,
+                  "data-slot": "context-menu-trigger",
+                }),
+              )
+              .children(options.target),
         menu.mounted
           ? (menu
               .positioner(
@@ -1469,7 +1496,7 @@ const selectCheckClass = "absolute inset-y-0 right-3 inline-flex items-center te
 // 1px --brand-focus outline laid over its border; invalid, a --destructive
 // border, which the focus outline covers.
 const selectTriggerClasses =
-  "relative inline-flex w-full max-w-full cursor-pointer items-center rounded-lg border border-transparent bg-transparent py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+  "relative inline-flex max-w-full cursor-pointer items-center rounded-lg border border-transparent bg-transparent py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
 
 const selectChevronClass =
   "pointer-events-none absolute top-1/2 right-2.75 inline-flex -translate-y-1/2 text-muted-foreground";
@@ -1484,6 +1511,13 @@ const uiSelect = <Msg>(
     readonly name?: string;
     readonly disabled?: boolean;
     readonly size?: "default" | "sm" | "xs";
+    /**
+     * `full` (the default) fills its box; `fit` is as wide as its value, up to
+     * the box (an analytics widget's header passes its own `max-w-*`).
+     */
+    readonly width?: "fit" | "full";
+    /** `mini` sets the value in `mini` at weight `500` (an analytics widget's header). */
+    readonly text?: "mini" | "small";
     readonly ariaLabel?: string;
     readonly invalid?: boolean;
     readonly items: readonly SelectOption[];
@@ -1527,9 +1561,14 @@ const uiSelect = <Msg>(
       value: options.value,
     },
     view: (select) => {
+      const fit = options.width === "fit";
       const triggerBase = h.button
-        .attrs({ "data-size": size, "data-slot": "select-trigger" })
-        .class(cx(selectTriggerClasses, options.className));
+        .attrs({
+          "data-size": size,
+          "data-slot": "select-trigger",
+          ...(options.text === "mini" ? { "data-text": "mini" } : {}),
+        })
+        .class(cx(selectTriggerClasses, fit ? "w-auto" : "w-full", options.className));
 
       const labelled =
         options.ariaLabel === undefined
@@ -1538,48 +1577,50 @@ const uiSelect = <Msg>(
 
       const trigger = options.invalid === true ? labelled.attr("aria-invalid", "true") : labelled;
 
-      return h.div.class("relative w-full").children(
-        select
-          .trigger(trigger)
-          .children(
-            select.value(h.span.class("truncate")).children(options.placeholder ?? ""),
-            select
-              .icon(h.span.class(selectChevronClass))
-              .children(icon(h, ChevronDown, "size-2.5")),
-          ),
-        select
-          .positioner(
-            // The aligned list keeps 8px from the viewport's top and bottom.
-            h.div
-              .attr("data-slot", "select-positioner")
-              .class("z-50 my-2 overflow-visible border-0 bg-transparent p-0"),
-          )
-          ?.children(
-            select
-              .popup(h.div.attr("data-slot", "select-content").class(selectPopupClass))
-              .children(
-                ...options.items.map((item) =>
-                  select
-                    .item({
-                      element: h.div
-                        .key(item.value)
-                        .attr("data-slot", "select-item")
-                        .class(selectItemClass),
-                      value: item.value,
-                    })
-                    .children(
-                      select.itemText(h.div.class("truncate")).children(item.label),
-                      select
-                        .itemIndicator({
-                          element: h.span.class(selectCheckClass),
-                          value: item.value,
-                        })
-                        ?.children(icon(h, Check, "size-4")) ?? null,
-                    ),
+      return h.div
+        .class(fit ? "relative inline-flex max-w-full min-w-0" : "relative w-full")
+        .children(
+          select
+            .trigger(trigger)
+            .children(
+              select.value(h.span.class("truncate")).children(options.placeholder ?? ""),
+              select
+                .icon(h.span.class(selectChevronClass))
+                .children(icon(h, ChevronDown, "size-2.5")),
+            ),
+          select
+            .positioner(
+              // The aligned list keeps 8px from the viewport's top and bottom.
+              h.div
+                .attr("data-slot", "select-positioner")
+                .class("z-50 my-2 overflow-visible border-0 bg-transparent p-0"),
+            )
+            ?.children(
+              select
+                .popup(h.div.attr("data-slot", "select-content").class(selectPopupClass))
+                .children(
+                  ...options.items.map((item) =>
+                    select
+                      .item({
+                        element: h.div
+                          .key(item.value)
+                          .attr("data-slot", "select-item")
+                          .class(selectItemClass),
+                        value: item.value,
+                      })
+                      .children(
+                        select.itemText(h.div.class("truncate")).children(item.label),
+                        select
+                          .itemIndicator({
+                            element: h.span.class(selectCheckClass),
+                            value: item.value,
+                          })
+                          ?.children(icon(h, Check, "size-4")) ?? null,
+                      ),
+                  ),
                 ),
-              ),
-          ) ?? null,
-      );
+            ) ?? null,
+        );
     },
   });
 };
@@ -2201,6 +2242,7 @@ export {
 export type {
   CommandItem,
   CommandSubpage,
+  ContextMenuTrigger,
   DrawerSide,
   MenuEntry,
   MenuItemEntry,
