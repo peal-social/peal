@@ -969,6 +969,12 @@ export const WorkspaceArea = Html.component({
     });
 
     const workspaceName = workspacesList.find((w) => w.workspaceId === wsId)?.name ?? wsId;
+    // Home titles the page with the name: `null` (a skeleton) until the list
+    // has this workspace, never the id in its place.
+    const homeWorkspaceName = Option.match(AsyncResult.value(h.queries.workspaces), {
+      onNone: () => null,
+      onSome: (list) => list.workspaces.find((w) => w.workspaceId === wsId)?.name ?? null,
+    });
 
     const unreadNotifications = Option.match(AsyncResult.value(h.queries.unread), {
       onNone: () => 0,
@@ -1271,7 +1277,14 @@ export const WorkspaceArea = Html.component({
         return wrap(
           WorkspaceHomePage(h, {
             key: `home-${wsId}`,
-            props: { locale, origin, workspaceId: wsId, workspaceName },
+            props: {
+              canAskAgent,
+              canCreate,
+              locale,
+              origin,
+              workspaceId: wsId,
+              workspaceName: homeWorkspaceName,
+            },
           }),
         );
       }
@@ -1817,7 +1830,14 @@ export const WorkspaceArea = Html.component({
         return wrap(
           WorkspaceHomePage(h, {
             key: `home-fallback-${wsId}`,
-            props: { locale, origin, workspaceId: wsId, workspaceName },
+            props: {
+              canAskAgent,
+              canCreate,
+              locale,
+              origin,
+              workspaceId: wsId,
+              workspaceName: homeWorkspaceName,
+            },
           }),
         );
       }

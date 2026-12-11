@@ -148,7 +148,10 @@ export const uiFilterChip = <Msg>(
 /**
  * Compact copy-to-clipboard trigger button (caller owns `copied` state &
  * clipboard Command): a `28px` pill with its label, or `28×28` with no label
- * (name it with `ariaLabel`), its icon a check in `--success` once copied.
+ * (name it with `ariaLabel`; `copiedLabel` only applies to a labelled one),
+ * its icon a check in `--success` once copied. The caller announces the
+ * outcome as a toast ("Copied", or the failure), as the label alone isn't
+ * announced.
  */
 export const uiCopyButton = <Msg>(
   h: Html.H<Msg>,
@@ -161,7 +164,9 @@ export const uiCopyButton = <Msg>(
     readonly className?: string;
   },
 ) => {
-  const iconOnly = options.label === undefined && options.copiedLabel === undefined;
+  // Icon-only exactly when there is no label: a `copiedLabel` alone would
+  // leave the button with no name until it is pressed.
+  const iconOnly = options.label === undefined;
 
   return Button(h, {
     element: h.button
@@ -185,9 +190,7 @@ export const uiCopyButton = <Msg>(
     props: {},
   }).children(
     icon(h, options.copied ? Check : Copy, options.copied ? "size-3.5 text-success" : "size-3.5"),
-    (options.label !== undefined || options.copiedLabel !== undefined) &&
-      h.span.children(
-        options.copied ? (options.copiedLabel ?? options.label ?? "") : (options.label ?? ""),
-      ),
+    options.label !== undefined &&
+      h.span.children(options.copied ? (options.copiedLabel ?? options.label) : options.label),
   );
 };

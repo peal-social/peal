@@ -133,6 +133,7 @@ describe("workspace geometry and motion tokens", () => {
     for (const [name, value] of [
       ["--home-content-width", homePagePx.contentWidth],
       ["--home-padding-x", homePagePx.paddingX],
+      ["--home-top", homePagePx.top],
     ] as const) {
       expect(tokensCss).toContain(`${name}: ${value}px;`);
       expect(section).toMatch(
@@ -140,7 +141,8 @@ describe("workspace geometry and motion tokens", () => {
       );
     }
 
-    expect(homePagePx.top).toBe(detailPagePx.top);
+    // The mark sits lower than a detail page's title, as measured.
+    expect(homePagePx.top).toBeGreaterThan(detailPagePx.top);
     expect(globalsCss).toContain(
       `@custom-variant home-wide (@container home-page (width > ${homePagePx.wideAbove}px));`,
     );

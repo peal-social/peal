@@ -1,26 +1,31 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
+import { cx } from "../cx";
 import { icon } from "../icon";
+import { uiSkeleton } from "../primitives";
 
 /**
  * The workspace's Home (DESIGN.md, Home; `homePagePx`): the page is a size
  * container named `home-page`, which the `home-wide:` variant reads. Wider
  * than `800px` its one column, at most `1080px` (`--home-content-width`),
- * sits `56px` from the panel's edges (`--home-padding-x`), centred, `60px`
- * under the location header (`--detail-top`); at `800px` and narrower it
+ * sits `56px` from the panel's edges (`--home-padding-x`), centred, `70px`
+ * under the location header (`--home-top`); at `800px` and narrower it
  * takes a detail page's one-column padding: `24px` under the header, `16px`
  * at the sides (`24px` from `sm` up). Under the column, `64px`.
  *
  * The header: the workspace's `22px` mark, then `24px` below it the page
  * title, an `h2` in `title2` at weight `600` on a `32px` line, and its
  * description (`regular` at weight `450` in `--muted-foreground`) `6px`
- * under it. The sections follow `32px` below, `44px` apart.
+ * under it. The sections follow `32px` below, `44px` apart. While the
+ * workspace's name isn't known (`title` is `null`) the mark and the title
+ * are skeletons of their size, so no id shows in their place.
  */
 export const uiHomePage = <Msg, RA = never, RS = never>(
   h: Html.H<Msg>,
   options: {
-    readonly title: string;
+    /** The workspace's name; `null` until it is known. */
+    readonly title: string | null;
     readonly description: string;
     /** Above everything, such as a read failure's alert. */
     readonly alert?: View.Input<Msg, RA>;
@@ -33,7 +38,7 @@ export const uiHomePage = <Msg, RA = never, RS = never>(
     .children(
       h.div
         .class(
-          "flex w-full justify-center px-4 pt-6 pb-16 sm:px-6 home-wide:px-(--home-padding-x) home-wide:pt-(--detail-top)",
+          "flex w-full justify-center px-4 pt-6 pb-16 sm:px-6 home-wide:px-(--home-padding-x) home-wide:pt-(--home-top)",
         )
         .children(
           h.div
@@ -45,12 +50,19 @@ export const uiHomePage = <Msg, RA = never, RS = never>(
                 .attr("data-slot", "home-page-header")
                 .class("flex min-w-0 flex-col")
                 .children(
-                  uiWorkspaceMark(h, options.title),
-                  h.h2
-                    .class(
-                      "mt-6 text-title2 leading-8 font-semibold wrap-break-word text-foreground",
-                    )
-                    .children(options.title),
+                  options.title === null
+                    ? uiSkeleton(h, "size-5.5 rounded-sm")
+                    : uiWorkspaceMark(h, options.title),
+                  options.title === null
+                    ? h.div
+                        .attrs({ "aria-hidden": "true", "data-slot": "home-page-title-skeleton" })
+                        .class("mt-6 flex h-8 items-center")
+                        .children(uiSkeleton(h, "h-6 w-48"))
+                    : h.h2
+                        .class(
+                          "mt-6 text-title2 leading-8 font-semibold wrap-break-word text-foreground",
+                        )
+                        .children(options.title),
                   h.p
                     .class("mt-1.5 text-ui-lg font-normal text-muted-foreground")
                     .children(options.description),
@@ -71,7 +83,7 @@ export const uiWorkspaceMark = <Msg>(h: Html.H<Msg>, name: string) =>
     .class(
       "inline-grid size-5.5 shrink-0 place-items-center rounded-sm bg-brand text-ui-xs font-semibold text-white",
     )
-    .children(name.trim().slice(0, 1).toUpperCase() || "P");
+    .children((Array.from(name.trim())[0] ?? "P").toUpperCase());
 
 /**
  * The "Get started" block, shown while the workspace isn't set up: a `1px`
@@ -81,6 +93,10 @@ export const uiWorkspaceMark = <Msg>(h: Html.H<Msg>, name: string) =>
  * weight `450` in `--muted-foreground`, wrapping within `480px`) `4px` under
  * it, and its buttons (`28px` pills, the first `brand`) `12px` below, `8px`
  * apart.
+ *
+ * While it isn't known yet whether the block shows (`pending`), it keeps its
+ * place as a skeleton of its own height: the same block, hidden from
+ * assistive tech, its content invisible, on the shimmer fill.
  */
 export const uiSetupBlock = <Msg, RI = never, RA = never>(
   h: Html.H<Msg>,
@@ -90,12 +106,22 @@ export const uiSetupBlock = <Msg, RI = never, RA = never>(
     readonly description: string;
     readonly illustration?: View.Input<Msg, RI>;
     readonly actions: readonly View.Input<Msg, RA>[];
+    readonly pending?: boolean;
   },
 ) =>
   h.section
-    .attrs({ "aria-labelledby": options.id, "data-slot": "setup-block" })
+    .attrs(
+      options.pending === true
+        ? { "aria-hidden": "true", "data-slot": "setup-block-skeleton" }
+        : { "aria-labelledby": options.id, "data-slot": "setup-block" },
+    )
     .class(
-      "flex min-w-0 flex-col items-center rounded-xl border border-dashed border-hairline-strong px-6 py-12 text-center",
+      cx(
+        "flex min-w-0 flex-col items-center rounded-xl border border-dashed px-6 py-12 text-center",
+        options.pending === true
+          ? "border-transparent bg-shimmer *:invisible"
+          : "border-hairline-strong",
+      ),
     )
     .children(
       options.illustration !== undefined &&
@@ -104,7 +130,7 @@ export const uiSetupBlock = <Msg, RI = never, RA = never>(
           .class("mb-4 flex max-h-25 items-center justify-center")
           .children(options.illustration),
       h.h2
-        .attr("id", options.id)
+        .attrs({ id: options.pending === true ? undefined : options.id })
         .class("max-w-120 text-ui font-medium text-balance text-foreground")
         .children(options.title),
       h.p

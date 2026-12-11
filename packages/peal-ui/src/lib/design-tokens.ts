@@ -446,7 +446,11 @@ export const homePagePx = {
   sectionGap: 44,
   /** The "Get started" block: a dashed `--hairline-strong` border. */
   setup: { actionGap: 8, paddingY: 48, radius: 12, textMaxWidth: 480 },
-  top: 60,
+  /**
+   * From the location header to the mark (`--home-top`), wider than
+   * `wideAbove`: `10px` lower than a detail page's title (`detailPagePx.top`).
+   */
+  top: 70,
   wideAbove: 800,
 } as const;
 

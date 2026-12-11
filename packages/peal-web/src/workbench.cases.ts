@@ -3761,6 +3761,7 @@ export const PostDetailWorkbenchCases = Case.make(PostDetailWorkbench, {
 
 const HomeWbMsg = UiSchema.TaggedEnum({
   Copied: { key: Schema.String },
+  FocusedField: {},
   SelectedAgent: { agent: Schema.String },
   ToggledOtherConfig: {},
 });
@@ -3771,8 +3772,9 @@ const HomeStateSchema = Schema.Literals(["newWorkspace", "setUp", "french"]);
  * The workspace's Home in a `1186px` panel (the panel at a `1440px` window)
  * under its location header, drawn by the page's own `homeView` with
  * synthetic data: a new workspace (no channel yet, so the "Get started"
- * block shows), a set-up workspace with three channels, and the new
- * workspace in French.
+ * block shows, with "Platforms" beside "Connect a channel", and the quick
+ * actions leave out connecting), a set-up workspace with three channels,
+ * and the new workspace in French.
  */
 export const HomeWorkbench = Html.component({
   message: HomeWbMsg,
@@ -3786,7 +3788,19 @@ export const HomeWorkbench = Html.component({
 }).make({
   init: () => ({ copiedKey: null, selectedAgent: "claude", showOtherConfig: false }),
   update: {
-    Copied: ($, { key }) => $.evolve({ copiedKey: key }),
+    // The workbench copies nothing: it shows what a copy that went through
+    // shows, the button's "Copied." and the toast.
+    Copied: ($, { key }) =>
+      $.evolve({ copiedKey: key }).run(
+        ShowToastCommand.make({
+          id: "wb-home-copy",
+          title: createTranslator($.props.state === "french" ? "fr" : "en").t(
+            "WorkspaceHome.copied",
+          ),
+          type: "success",
+        }).pipe(Command.asNoop),
+      ),
+    FocusedField: ($) => $.model,
     SelectedAgent: ($, { agent }) => $.evolve({ copiedKey: null, selectedAgent: agent }),
     ToggledOtherConfig: ($) => $.evolve({ showOtherConfig: !$.model.showOtherConfig }),
   },
@@ -3814,10 +3828,13 @@ export const HomeWorkbench = Html.component({
                   .children(tr.t("WorkspaceShell.pages.home")),
               ),
             homeView(h, {
+              canAskAgent: true,
+              canCreate: true,
               connected: state === "setUp" ? 3 : 0,
               copiedKey: model.copiedKey,
               locale,
               onCopy: (key) => HomeWbMsg.Copied({ key }),
+              onFocusField: () => HomeWbMsg.FocusedField(),
               onSelectAgent: (agent) => HomeWbMsg.SelectedAgent({ agent }),
               onToggleOtherConfig: HomeWbMsg.ToggledOtherConfig(),
               origin: "https://app.example.invalid",
@@ -3832,10 +3849,10 @@ export const HomeWorkbench = Html.component({
 });
 
 export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
-  default: { props: {} },
-  french: { props: { state: "french" as const } },
-  newWorkspace: { props: { state: "newWorkspace" as const } },
-  setUp: { props: { state: "setUp" as const } },
+  default: { layer: WorkbenchServicesLayer, props: {} },
+  french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
+  newWorkspace: { layer: WorkbenchServicesLayer, props: { state: "newWorkspace" as const } },
+  setUp: { layer: WorkbenchServicesLayer, props: { state: "setUp" as const } },
 });
 
 export { FIXED_MONTH };

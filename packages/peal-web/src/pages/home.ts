@@ -19,6 +19,8 @@ import {
 } from "peal-ui/effect/primitives";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import { ShowToastCommand } from "#app-context.ts";
+import { selectTextOf, writeClipboard } from "#browser/clipboard-commands.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { platformRowsOf, rowMatches } from "#platforms/rows.ts";
@@ -39,21 +41,31 @@ const AgentSchema = Schema.Literals([
 ]);
 
 const HomeMsg = UiSchema.TaggedEnum({
-  ClickedCopy: { key: Schema.String, text: Schema.String },
+  ClickedCopy: { key: Schema.String, target: Schema.String, text: Schema.String },
   ClickedRetry: {},
   Copied: { key: Schema.String },
+  CopyFailed: { target: Schema.String },
+  FocusedField: { target: Schema.String },
   SelectedAgent: { agent: AgentSchema },
   ToggledOtherConfig: {},
 });
 
 const copyTextCmd = Command.make(
   "Home/CopyText",
-  { args: Schema.Struct({ key: Schema.String, text: Schema.String }) },
-  ({ key, text }) =>
-    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
-      Effect.as(HomeMsg.Copied({ key })),
-      Effect.orElseSucceed(() => HomeMsg.Copied({ key })),
+  {
+    args: Schema.Struct({ key: Schema.String, target: Schema.String, text: Schema.String }),
+  },
+  ({ key, target, text }) =>
+    writeClipboard(text).pipe(
+      Effect.map((copied) => (copied ? HomeMsg.Copied({ key }) : HomeMsg.CopyFailed({ target }))),
     ),
+);
+
+/** Selects the text of the element `target` names, to copy it by hand. */
+const selectTextCmd = Command.make(
+  "Home/SelectText",
+  { args: Schema.Struct({ target: Schema.String }) },
+  ({ target }) => selectTextOf(target),
 );
 
 const retryHomeRosterCmd = Command.make(
@@ -71,10 +83,13 @@ export const WorkspaceHomePage = Html.component({
   }),
   name: "WorkspaceHomePage",
   props: Schema.Struct({
+    canAskAgent: Schema.Boolean,
+    canCreate: Schema.Boolean,
     locale: Schema.Literals(["en", "fr"]),
     origin: Schema.optionalKey(Schema.String),
     workspaceId: Schema.String,
-    workspaceName: Schema.String,
+    /** `null` until the workspaces list has this workspace (drawn as a skeleton). */
+    workspaceName: Schema.NullOr(Schema.String),
   }),
   queries: {
     roster: {
@@ -85,10 +100,29 @@ export const WorkspaceHomePage = Html.component({
 }).make({
   init: () => ({ copiedKey: null, selectedAgent: "claude" as const, showOtherConfig: false }),
   update: {
-    ClickedCopy: ($, { key, text }) => $.run(copyTextCmd.make({ key, text })),
+    ClickedCopy: ($, { key, target, text }) => $.run(copyTextCmd.make({ key, target, text })),
     ClickedRetry: ($) =>
       $.run(retryHomeRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
-    Copied: ($, { key }) => $.evolve({ copiedKey: key }),
+    Copied: ($, { key }) =>
+      $.evolve({ copiedKey: key }).run(
+        ShowToastCommand.make({
+          id: "home-copy",
+          title: createTranslator($.props.locale).t("WorkspaceHome.copied"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      ),
+    // Never "Copied" when it wasn't: say so, and select the text so the person
+    // can copy it by hand.
+    CopyFailed: ($, { target }) =>
+      $.evolve({ copiedKey: null }).run(
+        ShowToastCommand.make({
+          id: "home-copy",
+          title: createTranslator($.props.locale).t("WorkspaceHome.copyFailed"),
+          type: "error",
+        }).pipe(Command.asNoop),
+        selectTextCmd.make({ target }).pipe(Command.asNoop),
+      ),
+    FocusedField: ($, { target }) => $.run(selectTextCmd.make({ target }).pipe(Command.asNoop)),
     SelectedAgent: ($, { agent }) => $.evolve({ copiedKey: null, selectedAgent: agent }),
     ToggledOtherConfig: ($) => $.evolve({ showOtherConfig: !$.model.showOtherConfig }),
   },
@@ -117,10 +151,13 @@ export const WorkspaceHomePage = Html.component({
             }),
           }
         : {}),
+      canAskAgent: h.props.canAskAgent,
+      canCreate: h.props.canCreate,
       connected,
       copiedKey: model.copiedKey,
       locale: h.props.locale,
-      onCopy: (key, text) => HomeMsg.ClickedCopy({ key, text }),
+      onCopy: (key, text, target) => HomeMsg.ClickedCopy({ key, target, text }),
+      onFocusField: (target) => HomeMsg.FocusedField({ target }),
       onSelectAgent: (agent) => HomeMsg.SelectedAgent({ agent }),
       onToggleOtherConfig: HomeMsg.ToggledOtherConfig(),
       origin: h.props.origin ?? "https://app.peal.social",

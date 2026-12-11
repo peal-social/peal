@@ -32,6 +32,49 @@ const noopToast = ShowToastCommand.toLayer(Effect.succeed(() => Effect.void));
 const fixedSuffix = Layer.succeed(NewEntitySuffix, Effect.succeed("0000000000000001"));
 const unexpected = () => Effect.die(new Error("unexpected command call in test"));
 
+/** Runs `effect` with a clipboard whose `writeText` is this one. */
+const withClipboard = <A, E, R>(
+  writeText: (text: string) => Promise<void>,
+  effect: Effect.Effect<A, E, R>,
+) =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: { clipboard: { writeText } },
+      });
+
+      return previous;
+    }),
+    () => effect,
+    (previous) =>
+      Effect.sync(() => {
+        if (previous === undefined) {
+          Reflect.deleteProperty(globalThis, "navigator");
+        } else {
+          Object.defineProperty(globalThis, "navigator", previous);
+        }
+      }),
+  );
+
+/** A toast layer that keeps every toast it is asked to show. */
+const recordedToasts = () => {
+  const toasts: { readonly title: string; readonly type?: string | undefined }[] = [];
+
+  return {
+    layer: ShowToastCommand.toLayer(
+      Effect.succeed((args: { readonly title: string; readonly type?: string | undefined }) =>
+        Effect.sync(() => {
+          toasts.push({ title: args.title, type: args.type });
+        }),
+      ),
+    ),
+    toasts,
+  };
+};
+
 const sampleRoster = {
   accounts: {
     [wpAccountId]: {
@@ -71,6 +114,7 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
         const layers = Layer.mergeAll(
           TestHost.layer(),
           Query.layer(),
+          noopToast,
           SocialAccountsUI.Roster.toLayer(
             Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
           ),
@@ -78,6 +122,8 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(WorkspaceHomePage, {
+            canAskAgent: true,
+            canCreate: true,
             locale: "en",
             origin: "https://app.example.invalid",
             workspaceId: wsId,
@@ -101,40 +147,153 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
   );
 
   it.effect(
-    "WorkspaceHomePage shows the Get started block while no channel is connected and copies a prompt",
+    "WorkspaceHomePage shows the Get started block while no channel is connected, without a second Connect, and copies a prompt",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const toasts = recordedToasts();
+        let copiedText = "";
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          toasts.layer,
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+        );
+
+        yield* withClipboard(
+          async (text) => {
+            copiedText = text;
+          },
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(WorkspaceHomePage, {
+              canAskAgent: true,
+              canCreate: true,
+              locale: "en",
+              origin: "https://app.example.invalid",
+              workspaceId: wsId,
+              workspaceName: "Maple Bakery",
+            });
+
+            yield* play
+              .expect(HtmlLocator.role("heading", { name: tr.t("WorkspaceHome.channels.title") }))
+              .toExist();
+            // The block offers to connect a channel; the quick actions don't again.
+            yield* play
+              .expect(HtmlLocator.role("link", { name: tr.t("WorkspaceHome.channels.connect") }))
+              .toHaveCount(1);
+            yield* play
+              .expect(HtmlLocator.role("link", { name: tr.t("WorkspaceShell.pages.platforms") }))
+              .toExist();
+            yield* play
+              .expect(
+                HtmlLocator.role("link", {
+                  name: new RegExp(`^${tr.t("WorkspaceShell.pages.newPost")}`, "u"),
+                }),
+              )
+              .toHaveCount(1);
+
+            const label = tr.t("WorkspaceHome.quickstart.agent.prompts.schedule.label");
+            yield* play.click(
+              HtmlLocator.role("button", {
+                name: tr.t("WorkspaceHome.quickstart.agent.copyPrompt", { prompt: label }),
+              }),
+            );
+            yield* play
+              .expect(
+                HtmlLocator.role("button", {
+                  name: tr.t("WorkspaceHome.quickstart.agent.copiedPrompt", { prompt: label }),
+                }),
+              )
+              .toExist();
+          }).pipe(Effect.provide(layers)),
+        );
+
+        expect(copiedText).toBe(tr.t("WorkspaceHome.quickstart.agent.prompts.schedule.text"));
+        expect(toasts.toasts).toStrictEqual([
+          { title: tr.t("WorkspaceHome.copied"), type: "success" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("WorkspaceHomePage says so when the clipboard refuses, never Copied", () =>
+    Effect.gen(function* () {
+      const tr = createTranslator("en");
+      const toasts = recordedToasts();
+      const layers = Layer.mergeAll(
+        TestHost.layer(),
+        Query.layer(),
+        toasts.layer,
+        SocialAccountsUI.Roster.toLayer(
+          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+        ),
+      );
+
+      yield* withClipboard(
+        () => Promise.reject(new Error("NotAllowedError")),
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(WorkspaceHomePage, {
+            canAskAgent: true,
+            canCreate: true,
+            locale: "en",
+            origin: "https://app.example.invalid",
+            workspaceId: wsId,
+            workspaceName: "Maple Bakery",
+          });
+          const copySetup = HtmlLocator.role("button", {
+            name: tr.t("WorkspaceHome.agents.copy", {
+              agent: tr.t("WorkspaceHome.agents.list.claude.name"),
+            }),
+          });
+
+          yield* play.click(copySetup);
+          yield* play.expect(copySetup).toExist();
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("WorkspaceHome.copied") }))
+            .toBeAbsent();
+        }).pipe(Effect.provide(layers)),
+      );
+
+      expect(toasts.toasts).toStrictEqual([
+        { title: tr.t("WorkspaceHome.copyFailed"), type: "error" },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "WorkspaceHomePage leaves out New post and New chat for a member without them, and never shows the id for the name",
     () =>
       Effect.gen(function* () {
         const tr = createTranslator("en");
         const layers = Layer.mergeAll(
           TestHost.layer(),
           Query.layer(),
+          noopToast,
           SocialAccountsUI.Roster.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
           ),
         );
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(WorkspaceHomePage, {
+            canAskAgent: false,
+            canCreate: false,
             locale: "en",
             origin: "https://app.example.invalid",
             workspaceId: wsId,
-            workspaceName: "Maple Bakery",
+            workspaceName: null,
           });
 
-          yield* play
-            .expect(HtmlLocator.role("heading", { name: tr.t("WorkspaceHome.channels.title") }))
-            .toExist();
-          yield* play.expect(Locator.text("0 connected")).toExist();
+          // A quick action is named by its label and the line after it.
+          const startingWith = (key: string) =>
+            HtmlLocator.role("link", { name: new RegExp(`^${tr.t(key)}`, "u") });
 
-          const label = tr.t("WorkspaceHome.quickstart.agent.prompts.schedule.label");
-          yield* play.click(
-            HtmlLocator.role("button", {
-              name: tr.t("WorkspaceHome.quickstart.agent.copyPrompt", { prompt: label }),
-            }),
-          );
-          yield* play
-            .expect(HtmlLocator.role("button", { name: tr.t("WorkspaceHome.copied") }))
-            .toExist();
+          yield* play.expect(startingWith("WorkspaceHome.channels.connect")).toExist();
+          yield* play.expect(startingWith("WorkspaceShell.pages.newPost")).toBeAbsent();
+          yield* play.expect(startingWith("Agent.newChat")).toBeAbsent();
+          // The name isn't known yet: a skeleton, not the workspace's id.
+          yield* play.expect(Locator.text(wsId)).toBeAbsent();
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

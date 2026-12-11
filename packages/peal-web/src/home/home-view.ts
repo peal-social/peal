@@ -27,18 +27,25 @@ const agentOf = (value: string): Agent => agents.find((agent) => agent === value
 /**
  * The workspace's Home (DESIGN.md, Home), drawn from plain data so the page
  * and the workbench draw the same thing: the workspace's name and the line
- * under it; the "Get started" block while no channel is connected; the quick
- * actions (connect a channel, a new post, a new chat with the agent); then
- * "Connect your assistant", with a tab per assistant, its setup to copy,
- * the configuration most other assistants take, and prompts to try.
+ * under it; the "Get started" block while no channel is connected (its
+ * place kept while the channels load); the quick actions (connect a channel,
+ * except while the block offers it; a new post and a new chat with the
+ * agent, for those allowed to); then "Connect your assistant", with a tab
+ * per assistant, its setup to copy, the configuration most other assistants
+ * take, and prompts to try.
  */
 export const homeView = <Msg, RA = never>(
   h: Html.H<Msg>,
   options: {
     readonly locale: "en" | "fr";
     readonly workspaceId: string;
-    readonly workspaceName: string;
+    /** The workspace's name; `null` until it is known (drawn as a skeleton). */
+    readonly workspaceName: string | null;
     readonly origin: string;
+    /** May write posts (`post:write` or `post:schedule`): the "New post" row. */
+    readonly canCreate: boolean;
+    /** May use the assistant (`assistant:use`): the "New chat" row. */
+    readonly canAskAgent: boolean;
     /** How many channels the workspace has connected; `null` until known. */
     readonly connected: number | null;
     readonly selectedAgent: Agent;
@@ -46,7 +53,13 @@ export const homeView = <Msg, RA = never>(
     readonly showOtherConfig: boolean;
     readonly alert?: View.Input<Msg, RA>;
     readonly onSelectAgent: (agent: Agent) => Msg;
-    readonly onCopy: (key: string, text: string) => Msg;
+    /**
+     * Copies `text`; `target` is the id of the element holding it, selected
+     * when the clipboard refuses so the person can copy it by hand.
+     */
+    readonly onCopy: (key: string, text: string, target: string) => Msg;
+    /** The read-only setup field took focus: select its text (`target`). */
+    readonly onFocusField: (target: string) => Msg;
     readonly onToggleOtherConfig: Msg;
   },
 ) => {
@@ -63,6 +76,8 @@ export const homeView = <Msg, RA = never>(
   const genericConfig = genericSetupOf(mcpUrl);
   const setupFieldId = `home-setup-${ws}`;
   const otherConfigId = `home-other-config-${ws}`;
+  const genericConfigId = `home-generic-config-${ws}`;
+  const promptTextId = (promptKey: string) => `home-prompt-${promptKey}-${ws}`;
 
   const setupPanel = h.div.class("flex min-w-0 flex-col gap-2").children(
     h.label
@@ -80,12 +95,13 @@ export const homeView = <Msg, RA = never>(
           type: "text",
           value: setup.text,
         })
-        .class(cx(inputClasses, "flex-1 basis-60 font-mono text-code-foreground")),
+        .class(cx(inputClasses, "flex-1 basis-60 font-mono text-code-foreground"))
+        .on("focus", () => options.onFocusField(setupFieldId)),
       uiCopyButton(h, {
         copied: copied(agentCopyKey),
         copiedLabel: tr.t("WorkspaceHome.copied"),
         label: tr.t("WorkspaceHome.agents.copy", { agent: agentName }),
-        onCopy: options.onCopy(agentCopyKey, setup.text),
+        onCopy: options.onCopy(agentCopyKey, setup.text, setupFieldId),
       }),
     ),
     h.p
@@ -118,7 +134,7 @@ export const homeView = <Msg, RA = never>(
         options.showOtherConfig &&
           h.div.class("flex min-w-0 flex-wrap items-start gap-2").children(
             h.pre
-              .attr("tabindex", "0")
+              .attrs({ id: genericConfigId, tabindex: "0" })
               .class(
                 "min-w-0 flex-1 basis-60 overflow-x-auto rounded-lg border border-input px-3 py-1.5 font-mono text-ui-xs leading-copy text-code-foreground",
               )
@@ -127,7 +143,7 @@ export const homeView = <Msg, RA = never>(
               copied: copied("generic"),
               copiedLabel: tr.t("WorkspaceHome.copied"),
               label: tr.t("WorkspaceHome.copy"),
-              onCopy: options.onCopy("generic", genericConfig),
+              onCopy: options.onCopy("generic", genericConfig, genericConfigId),
             }),
           ),
       ),
@@ -152,47 +168,26 @@ export const homeView = <Msg, RA = never>(
               .class("flex min-w-0 flex-1 flex-col gap-0.5")
               .children(
                 h.span.class("text-ui font-medium text-foreground").children(label),
-                h.p.class("text-ui-xs leading-copy text-ink-muted").children(text),
+                h.p
+                  .attr("id", promptTextId(promptKey))
+                  .class("text-ui-xs leading-copy text-ink-muted")
+                  .children(text),
               ),
             uiCopyButton(h, {
               ariaLabel: copied(copyKey)
-                ? tr.t("WorkspaceHome.copied")
+                ? tr.t("WorkspaceHome.quickstart.agent.copiedPrompt", { prompt: label })
                 : tr.t("WorkspaceHome.quickstart.agent.copyPrompt", { prompt: label }),
               copied: copied(copyKey),
-              onCopy: options.onCopy(copyKey, text),
+              onCopy: options.onCopy(copyKey, text, promptTextId(promptKey)),
             }),
           );
       }),
     ),
   );
 
-  return uiHomePage(
-    h,
-    {
-      ...(options.alert !== undefined ? { alert: options.alert } : {}),
-      description: tr.t("WorkspaceHome.description"),
-      title: options.workspaceName,
-    },
-    options.connected === 0 &&
-      uiSetupBlock(h, {
-        actions: [
-          uiLinkButton(h, { href: href("/channels/new"), size: "sm", variant: "brand" }).children(
-            tr.t("WorkspaceHome.channels.connect"),
-          ),
-          uiLinkButton(h, { href: href("/posts/new"), size: "sm", variant: "outline" }).children(
-            tr.t("WorkspaceShell.pages.newPost"),
-          ),
-        ],
-        description: tr.t("WorkspaceHome.channels.description", {
-          count: SocialPlatform.literals.length,
-        }),
-        id: `home-get-started-${ws}`,
-        illustration: emptyChannelsIllustration(h),
-        title: tr.t("WorkspaceHome.channels.title"),
-      }),
-    uiQuickActions(
-      h,
-      { label: tr.t("WorkspaceHome.quickActions") },
+  const quickActions = [
+    // "Get started" offers to connect a channel while there is none.
+    options.connected !== 0 &&
       uiQuickAction(h, {
         ...(options.connected === null
           ? {}
@@ -203,19 +198,51 @@ export const homeView = <Msg, RA = never>(
         icon: Radio,
         label: tr.t("WorkspaceHome.channels.connect"),
       }),
+    options.canCreate &&
       uiQuickAction(h, {
-        detail: tr.t("WorkspaceHome.subtitle"),
+        detail: tr.t("WorkspaceHome.newPostDetail"),
         href: href("/posts/new"),
         icon: PenSquare,
         label: tr.t("WorkspaceShell.pages.newPost"),
       }),
+    options.canAskAgent &&
       uiQuickAction(h, {
         detail: tr.t("Agent.welcomeLine"),
         href: href("/agent"),
         icon: Bot,
         label: tr.t("Agent.newChat"),
       }),
-    ),
+  ].filter((action) => action !== false);
+
+  return uiHomePage(
+    h,
+    {
+      ...(options.alert !== undefined ? { alert: options.alert } : {}),
+      description: tr.t("WorkspaceHome.description"),
+      title: options.workspaceName,
+    },
+    // The block shows once the channels are known and none is connected; while
+    // they load its place is kept (no shift), unless reading them failed.
+    (options.connected === 0 || (options.connected === null && options.alert === undefined)) &&
+      uiSetupBlock(h, {
+        actions: [
+          uiLinkButton(h, { href: href("/channels/new"), size: "sm", variant: "brand" }).children(
+            tr.t("WorkspaceHome.channels.connect"),
+          ),
+          uiLinkButton(h, { href: href("/platforms"), size: "sm", variant: "outline" }).children(
+            tr.t("WorkspaceShell.pages.platforms"),
+          ),
+        ],
+        description: tr.t("WorkspaceHome.channels.description", {
+          count: SocialPlatform.literals.length,
+        }),
+        id: `home-get-started-${ws}`,
+        illustration: emptyChannelsIllustration(h),
+        pending: options.connected === null,
+        title: tr.t("WorkspaceHome.channels.title"),
+      }),
+    quickActions.length > 0 &&
+      uiQuickActions(h, { label: tr.t("WorkspaceHome.quickActions") }, ...quickActions),
     uiDetailSection(
       h,
       {

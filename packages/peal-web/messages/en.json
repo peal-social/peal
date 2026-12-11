@@ -995,6 +995,7 @@
       "cancel": "Cancel",
       "copyMarkdown": "Copy as markdown",
       "copiedMarkdown": "Chat copied as markdown",
+      "copyMarkdownFailed": "The chat could not be copied. It is selected, so you can copy it yourself.",
       "delete": "Delete",
       "deleteTitle": "Delete this chat?",
       "deleteLine": "Its messages are deleted for good. Anything Peal did in the workspace stays as it is.",
@@ -3840,10 +3841,9 @@
     "pending": "Working on it…"
   },
   "WorkspaceHome": {
-    "title": "Write once.",
-    "subtitle": "Peal posts it everywhere.",
     "description": "Write once. Peal posts it everywhere.",
     "quickActions": "Quick actions",
+    "newPostDetail": "Draft it, schedule it or post it now.",
     "copy": "Copy",
     "copied": "Copied.",
     "copyFailed": "Copying failed. Select the text and copy it yourself.",
@@ -3917,7 +3917,8 @@
             "text": "Show me the comments that still wait for an answer."
           }
         },
-        "copyPrompt": "Copy “{prompt}”"
+        "copyPrompt": "Copy “{prompt}”",
+        "copiedPrompt": "Copied “{prompt}”"
       },
       "app": {
         "tab": "Build into my app",

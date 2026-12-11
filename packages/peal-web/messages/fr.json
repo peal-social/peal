@@ -995,6 +995,7 @@
       "cancel": "Annuler",
       "copyMarkdown": "Copier en Markdown",
       "copiedMarkdown": "Conversation copiée en Markdown",
+      "copyMarkdownFailed": "La conversation n’a pas pu être copiée. Elle est sélectionnée : vous pouvez la copier vous-même.",
       "delete": "Supprimer",
       "deleteTitle": "Supprimer cette conversation ?",
       "deleteLine": "Ses messages sont supprimés pour de bon. Ce que Peal a fait dans l’espace de travail reste tel quel.",
@@ -3840,10 +3841,9 @@
     "pending": "En cours…"
   },
   "WorkspaceHome": {
-    "title": "Écrivez une fois.",
-    "subtitle": "Peal publie partout.",
     "description": "Écrivez une fois. Peal publie partout.",
     "quickActions": "Actions rapides",
+    "newPostDetail": "Rédigez, programmez ou publiez tout de suite.",
     "copy": "Copier",
     "copied": "Copié.",
     "copyFailed": "La copie a échoué. Sélectionnez le texte et copiez-le vous-même.",
@@ -3917,7 +3917,8 @@
             "text": "Montre-moi les commentaires qui attendent encore une réponse."
           }
         },
-        "copyPrompt": "Copier « {prompt} »"
+        "copyPrompt": "Copier « {prompt} »",
+        "copiedPrompt": "« {prompt} » copié"
       },
       "app": {
         "tab": "Intégrer à mon application",

@@ -128,7 +128,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
   );
 
   it.effect(
-    "mounts every HomeWorkbench case: Get started shows only without channels, the assistant tabs switch the setup, a prompt copies",
+    "mounts every HomeWorkbench case: Get started shows only without channels and owns Connect, the assistant tabs switch the setup, a prompt copies",
     () =>
       Effect.gen(function* () {
         for (const item of Object.values(HomeWorkbenchCases)) {
@@ -147,6 +147,13 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* fresh.expect(getStarted(en)).toExist();
         yield* fresh
           .expect(HtmlLocator.role("list", { name: en.t("WorkspaceHome.quickActions") }))
+          .toExist();
+        // "Get started" owns connecting a channel; its second button is Platforms.
+        yield* fresh
+          .expect(HtmlLocator.role("link", { name: en.t("WorkspaceHome.channels.connect") }))
+          .toHaveCount(1);
+        yield* fresh
+          .expect(HtmlLocator.role("link", { name: en.t("WorkspaceShell.pages.platforms") }))
           .toExist();
 
         const setUp = yield* HtmlPlay.fromCase(HomeWorkbenchCases.setUp);
@@ -177,7 +184,11 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           }),
         );
         yield* french
-          .expect(HtmlLocator.role("button", { name: fr.t("WorkspaceHome.copied") }))
+          .expect(
+            HtmlLocator.role("button", {
+              name: fr.t("WorkspaceHome.quickstart.agent.copiedPrompt", { prompt: label }),
+            }),
+          )
           .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
