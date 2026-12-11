@@ -17,7 +17,7 @@ export interface ShellBreadcrumb {
  * - Collapsible `244px` / `52px` left sidebar rail on desktop
  * - `uiDrawer` mobile navigation overlay
  * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`, zero shadow)
- * - Sticky `44px` location header (`h-11`) with breadcrumb trail + right actions
+ * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumb trail + right actions
  */
 export const uiWorkspaceShell = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -113,7 +113,7 @@ export const uiWorkspaceShell = <Msg, R = never>(
                 h.header
                   .attr("data-slot", "workspace-header")
                   .class(
-                    "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-2 px-3 md:h-11 md:min-h-11 md:gap-3 md:px-3.5",
+                    "hairline-b flex min-h-12 shrink-0 items-center justify-between gap-2 px-3 md:h-(--workspace-header-height) md:min-h-(--workspace-header-height) md:gap-3 md:px-3.5",
                   )
                   .children(
                     h.div.class("flex min-w-0 items-center gap-1.5").children(

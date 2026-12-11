@@ -271,7 +271,7 @@ export interface WorkspaceFrameOptions<Msg, R = never> {
  * - Collapsible `244px` / `52px` left sidebar rail with workspace switcher,
  *   dense `28px` nav items, section drill-down, and consolidated account menu
  * - Inset `rounded-xl` `--surface-1` workspace frame (`border-border` + `surface-highlight`)
- * - Sticky `44px` location header (`h-11`) with breadcrumbs + `<h1>` + right actions
+ * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumbs + `<h1>` + right actions
  * - Zero bottom bar; mobile navigation uses `uiDrawer`
  */
 export const workspaceFrame = <Msg, R = never>(
@@ -659,41 +659,45 @@ export const workspaceFrame = <Msg, R = never>(
             "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
           )
           .children(
-            h.div.class("hairline-b flex h-11 shrink-0 items-center justify-between px-3").children(
-              h.span
-                .class("inline-flex items-center gap-2 text-ui font-medium text-foreground")
-                .children(icon(h, Bot, "size-4 text-brand"), options.tr.t("Agent.panel.label")),
-              h.div.class("flex items-center gap-1").children(
-                uiLinkButton(h, {
-                  ariaLabel: options.tr.t("Agent.panel.fullPage"),
-                  href: linkHref(
-                    activePanelChat === newChat
-                      ? `/${options.workspaceId}/agent`
-                      : `/${options.workspaceId}/agent/${activePanelChat}`,
-                  ),
-                  size: "icon-xs",
-                  variant: "ghost",
-                })
-                  .attr("title", options.tr.t("Agent.panel.fullPage"))
-                  .children(icon(h, Maximize2, "size-3.5")),
-                options.onToggleAgentPanel !== undefined &&
-                  uiButton(h, {
-                    ariaLabel: options.tr.t("Agent.panel.minimize"),
-                    onPress: options.onToggleAgentPanel,
+            h.div
+              .class(
+                "hairline-b flex h-(--workspace-header-height) shrink-0 items-center justify-between px-3",
+              )
+              .children(
+                h.span
+                  .class("inline-flex items-center gap-2 text-ui font-medium text-foreground")
+                  .children(icon(h, Bot, "size-4 text-brand"), options.tr.t("Agent.panel.label")),
+                h.div.class("flex items-center gap-1").children(
+                  uiLinkButton(h, {
+                    ariaLabel: options.tr.t("Agent.panel.fullPage"),
+                    href: linkHref(
+                      activePanelChat === newChat
+                        ? `/${options.workspaceId}/agent`
+                        : `/${options.workspaceId}/agent/${activePanelChat}`,
+                    ),
                     size: "icon-xs",
-                    title: options.tr.t("Agent.panel.minimize"),
                     variant: "ghost",
-                  }).children(icon(h, Minus, "size-3.5")),
-                options.onCloseAgentPanel !== undefined &&
-                  uiButton(h, {
-                    ariaLabel: options.tr.t("Agent.panel.close"),
-                    onPress: options.onCloseAgentPanel,
-                    size: "icon-xs",
-                    title: options.tr.t("Agent.panel.close"),
-                    variant: "ghost",
-                  }).children(icon(h, X, "size-3.5")),
+                  })
+                    .attr("title", options.tr.t("Agent.panel.fullPage"))
+                    .children(icon(h, Maximize2, "size-3.5")),
+                  options.onToggleAgentPanel !== undefined &&
+                    uiButton(h, {
+                      ariaLabel: options.tr.t("Agent.panel.minimize"),
+                      onPress: options.onToggleAgentPanel,
+                      size: "icon-xs",
+                      title: options.tr.t("Agent.panel.minimize"),
+                      variant: "ghost",
+                    }).children(icon(h, Minus, "size-3.5")),
+                  options.onCloseAgentPanel !== undefined &&
+                    uiButton(h, {
+                      ariaLabel: options.tr.t("Agent.panel.close"),
+                      onPress: options.onCloseAgentPanel,
+                      size: "icon-xs",
+                      title: options.tr.t("Agent.panel.close"),
+                      variant: "ghost",
+                    }).children(icon(h, X, "size-3.5")),
+                ),
               ),
-            ),
             h.div.class("flex min-h-0 flex-1 flex-col overflow-hidden").children(
               AgentPage(h, {
                 key: `agent-drawer-${options.workspaceId}-${activePanelChat}`,

@@ -3,8 +3,8 @@ import type { Html } from "effect/ui/html";
 import { cx } from "../cx";
 
 /**
- * Dense single-line `44px` secondary view/filter bar directly under the `44px`
- * location header: left pill tabs / inline filters, right layout switcher / CTAs.
+ * Dense single-line `43px` (`--workspace-view-bar-height`) secondary view/filter bar
+ * directly under the `43px` location header: left pill tabs / inline filters, right layout switcher / CTAs.
  */
 export const uiViewBar = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -19,7 +19,7 @@ export const uiViewBar = <Msg, R = never>(
     .attrs({ "data-hide-scrollbar": "", "data-slot": "view-bar" })
     .class(
       cx(
-        "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-1.5 md:h-11 md:flex-nowrap md:overflow-x-auto md:px-3.5 md:py-0",
+        "flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-1.5 md:h-(--workspace-view-bar-height) md:min-h-(--workspace-view-bar-height) md:flex-nowrap md:overflow-x-auto md:px-3.5 md:py-0",
         options.bordered !== false && "hairline-b",
         options.className,
       ),

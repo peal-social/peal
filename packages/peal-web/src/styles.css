@@ -27,3 +27,12 @@
 
 @source "./";
 @source "../../peal-ui/src/effect";
+
+/* The app's body weight, 450 (DESIGN.md, Typography); the site, blog and
+   docs keep 400. */
+@layer base {
+  html,
+  body {
+    @apply font-normal;
+  }
+}

@@ -77,7 +77,7 @@ const uiDialog = <Msg>(
                   .attr("data-slot", "dialog-popup")
                   .class(
                     cx(
-                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative max-h-full w-full overflow-y-auto p-4 text-ui backdrop-blur-xl outline-none sm:p-5",
+                      "overlay-motion hairline-strong rounded-dialog bg-popover/98 text-popover-foreground shadow-dialog relative max-h-full w-full overflow-y-auto p-4 text-ui leading-copy backdrop-blur-xl outline-none sm:p-5",
                       isComposer ? "max-w-187.5" : "max-w-md",
                       options.className,
                     ),
@@ -394,7 +394,7 @@ const uiPopover = <Msg>(
                         .attr("data-slot", "popover-popup")
                         .class(
                           cx(
-                            "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay w-72 rounded-xl p-3 text-ui backdrop-blur-xl outline-none",
+                            "overlay-motion hairline-strong bg-popover/96 text-popover-foreground shadow-overlay w-72 rounded-xl p-3 text-ui leading-copy backdrop-blur-xl outline-none",
                             options.className,
                           ),
                         ),

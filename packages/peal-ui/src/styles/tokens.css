@@ -78,19 +78,34 @@
   --workspace-gutter: 8px;
   --workspace-rail-width: 244px;
   --workspace-rail-collapsed-width: 52px;
-  --workspace-header-height: 44px;
-  --workspace-view-bar-height: 44px;
+  --radius-keycap: 3px;
+  --radius-highlight: 8px;
+  --radius-overlay: 12px;
+  --radius-composer: 21px;
+  --workspace-header-height: 43px;
+  --workspace-view-bar-height: 43px;
   --workspace-nav-item-height: 28px;
   --workspace-group-header-height: 36px;
   --workspace-row-height: 44px;
+  --workspace-row-inset: 8px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
+  --keycap-height: 23px;
+  --overlay-popover-offset: 4px;
+  --overlay-tooltip-offset: 8px;
   --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --speed-highlight-in: 0ms;
   --speed-highlight-out: 150ms;
   --speed-quick: 100ms;
   --speed-regular: 250ms;
   --speed-slow: 350ms;
+  --speed-dialog: 300ms;
+  --speed-backdrop-in: 400ms;
+  --speed-backdrop-out: 280ms;
+  --tooltip-delay: 500ms;
+  /* Modal backdrop: a flat scrim, no blur (DESIGN.md, Elevation & Shadows) */
+  --backdrop-modal: rgb(0 0 0 / 25%);
+  --backdrop-modal-opacity: 0.95;
   --hairline-width: 0.5px;
   --hairline-panel: color-mix(in oklab, var(--border) 95%, transparent);
   --hairline-overlay: color-mix(in oklab, var(--hairline-strong) 90%, transparent);
@@ -101,13 +116,15 @@
   --shadow-panel:
     0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%);
   --shadow-card: 0 1px 2px 0 rgb(12 10 9 / 4%);
+  /* Tooltips are a light bordered surface: the panel's shadow in each theme. */
+  --shadow-tooltip:
+    0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%);
   --shadow-overlay:
-    0 3px 8px 0 rgb(12 10 9 / 8%), 0 2px 5px 0 rgb(12 10 9 / 6%),
-    0 1px 1px 0 rgb(12 10 9 / 6%);
+    0 6px 18px 0 rgb(12 10 9 / 2%), 0 3px 9px 0 rgb(12 10 9 / 4%),
+    0 1px 1px 0 rgb(12 10 9 / 4%);
   --shadow-dialog:
-    0 4px 40px 0 rgb(12 10 9 / 12%), 0 3px 20px 0 rgb(12 10 9 / 8%),
-    0 3px 12px 0 rgb(12 10 9 / 7%), 0 2px 8px 0 rgb(12 10 9 / 6%),
-    0 1px 1px 0 rgb(12 10 9 / 6%);
+    0 9px 48px 0 rgb(12 10 9 / 8%), 0 6px 24px 0 rgb(12 10 9 / 10%),
+    0 1px 1px 0 rgb(12 10 9 / 4%);
 
   /* Sidebar */
   --sidebar: #fafaf9;
@@ -278,15 +295,17 @@
     0 4px 4px -1px rgb(0 0 0 / 4%), 0 1px 1px 0 rgb(0 0 0 / 8%),
     inset 0 1px 0 0 rgb(255 255 255 / 5%);
   --shadow-panel: 0 0.5px 1px 1px rgb(0 0 0 / 30%);
+  --shadow-tooltip: 0 0.5px 1px 1px rgb(0 0 0 / 30%);
   --shadow-card:
     0 0.5px 1px 0 rgb(0 0 0 / 24%), inset 0 1px 0 0 var(--surface-highlight);
   --shadow-overlay:
-    0 3px 8px 0 rgb(0 0 0 / 28%), 0 2px 5px 0 rgb(0 0 0 / 22%),
-    0 1px 1px 0 rgb(0 0 0 / 20%);
+    0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%),
+    0 1px 1px 0 rgb(0 0 0 / 12.5%);
   --shadow-dialog:
-    0 4px 40px 0 rgb(0 0 0 / 32%), 0 3px 20px 0 rgb(0 0 0 / 28%),
-    0 3px 12px 0 rgb(0 0 0 / 24%), 0 2px 8px 0 rgb(0 0 0 / 20%),
-    0 1px 1px 0 rgb(0 0 0 / 18%);
+    0 4px 40px 0 rgb(0 0 0 / 10%), 0 3px 20px 0 rgb(0 0 0 / 12.5%),
+    0 3px 12px 0 rgb(0 0 0 / 12.5%), 0 2px 8px 0 rgb(0 0 0 / 12.5%),
+    0 1px 1px 0 rgb(0 0 0 / 12.5%);
+  --backdrop-modal: rgb(0 0 0 / 40%);
 
   /* Sidebar (dark) */
   --sidebar: #101219;

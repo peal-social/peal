@@ -116,6 +116,13 @@ describe("design-tokens.ts and tokens.css (light mode)", () => {
     ).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(Object.entries(designTokens.shadows))(
+    "gives light --%s the measured value %s",
+    (name, value) => {
+      expect(lightTokens.get(name)).toBe(value);
+    },
+  );
+
   it.each(designTokens.codeSyntax)(
     "gives light --$token the value $hex and passes WCAG 4.5:1 on muted",
     ({ hex, minContrastOnMuted, token }) => {
@@ -187,6 +194,13 @@ describe("design-tokens.ts and tokens.css (dark mode)", () => {
       contrast(darkTokens.get("unconfirmed-text") ?? "", darkTokens.get("unconfirmed-tint") ?? ""),
     ).toBeGreaterThanOrEqual(4.5);
   });
+
+  it.each(Object.entries(designTokens.darkShadows))(
+    "gives dark --%s the measured value %s",
+    (name, value) => {
+      expect(darkTokens.get(name)).toBe(value);
+    },
+  );
 
   it.each(designTokens.darkCodeSyntax)(
     "gives dark --$token the value $hex and passes WCAG 4.5:1 on dark muted",

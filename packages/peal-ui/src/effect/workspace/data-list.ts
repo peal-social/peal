@@ -23,7 +23,7 @@ export const uiDataGroupHeader = <Msg, R = never>(
     .attr("data-slot", "data-group-header")
     .class(
       cx(
-        "mx-1.5 mt-1 flex h-9 items-center justify-between gap-2 rounded-lg bg-surface-2/45 px-3 text-ui font-medium text-ink-muted first:mt-0",
+        "mx-(--workspace-row-inset) mt-1 flex h-9 items-center justify-between gap-2 rounded-highlight bg-surface-2/45 px-3 text-ui font-medium text-ink-muted first:mt-0",
         options.className,
       ),
     )
@@ -86,7 +86,7 @@ export const uiDataRow = <Msg, R = never>(
     })
     .class(
       cx(
-        "group/row relative mx-1.5 flex items-center justify-between gap-2 rounded-lg border-0 px-3 text-ui outline-none select-none transition-[color] duration-150 ease-ui focus-visible:ring-1 focus-visible:ring-brand-focus",
+        "group/row relative mx-(--workspace-row-inset) flex items-center justify-between gap-2 rounded-highlight border-0 px-3 text-ui outline-none select-none transition-[color] duration-150 ease-ui focus-visible:ring-1 focus-visible:ring-brand-focus",
         isInbox ? "h-13.75" : "h-11",
         isSelected
           ? "bg-brand-tint text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
