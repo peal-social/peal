@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Stream } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { Query } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -777,7 +778,7 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           yield* play.expect(HtmlLocator.role("alert")).toExist();
           expect(closeCalls).toEqual([]);
 
-          yield* play.type(HtmlLocator.placeholder("Staff reason"), "Duplicate submission");
+          yield* play.type(HtmlLocator.label("Staff reason"), "Duplicate submission");
           yield* play.click(HtmlLocator.role("button", { name: "Close" }));
           yield* play.expect(HtmlLocator.role("alert")).toExist();
           yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.retry") }));
@@ -931,6 +932,193 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           expect(revokeCalls).toEqual([
             { commandId: undefined, reason: "Override ended" },
             { commandId: "cmd-revoke-ovr-77", reason: "Override ended" },
+          ]);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "asks for a staff reason before banning, then bans the row's account with the reason typed in its labelled field",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const originalFetch = globalThis.fetch;
+        const originalLocation = globalThis.location;
+        const sent: Array<{
+          readonly body: unknown;
+          readonly method: string;
+          readonly url: string;
+        }> = [];
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            Object.defineProperty(globalThis, "location", {
+              configurable: true,
+              value: { origin: "http://app.test" },
+            });
+            globalThis.fetch = (async (input, init) => {
+              const url =
+                typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+              const text = await new Response(init?.body ?? null).text();
+
+              sent.push({
+                body: text === "" ? null : JSON.parse(text),
+                method: init?.method ?? "GET",
+                url,
+              });
+
+              return Response.json({});
+            }) as typeof fetch;
+          }),
+          () =>
+            Effect.sync(() => {
+              globalThis.fetch = originalFetch;
+              Object.defineProperty(globalThis, "location", {
+                configurable: true,
+                value: originalLocation,
+              });
+            }),
+        );
+
+        const mockUsers = StaffUsersQuery.toLayer(
+          Effect.succeed(() =>
+            Effect.succeed({
+              items: [
+                {
+                  banned: false,
+                  createdAt: "2026-12-03T00:00:00Z",
+                  email: "first@example.invalid",
+                  emailVerified: true,
+                  name: "First Synthetic",
+                  role: null,
+                  userId: "usr_first",
+                },
+              ],
+              nextOffset: null,
+            }),
+          ),
+        );
+        const mockDetail = StaffUserDetailQuery.toLayer(
+          Effect.succeed(() => Effect.die("no account is opened in this case")),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(StaffUsersPage, { initialQuery: "", locale: "en" });
+          const ban = HtmlLocator.role("button", { name: tr.t("Staff.accountActions.ban.open") });
+
+          yield* play.expect(Locator.text("first@example.invalid")).toExist();
+
+          // No reason: nothing is sent, and the page says why.
+          yield* play.click(ban);
+          yield* play
+            .expect(Locator.text("Provide a staff reason before acting on an account."))
+            .toExist();
+          expect(sent).toEqual([]);
+
+          yield* play.type(
+            HtmlLocator.label("Staff reason (required for actions)"),
+            "Abuse report 42",
+          );
+          yield* play.click(ban);
+          yield* play
+            .expect(Locator.text("Provide a staff reason before acting on an account."))
+            .toBeAbsent();
+
+          expect(sent).toEqual([
+            {
+              body: { expiresAt: null, reason: "Abuse report 42" },
+              method: "POST",
+              url: "http://app.test/api/staff/users/usr_first/ban",
+            },
+          ]);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            FetchHttpClient.layer,
+            mockUsers,
+            mockDetail,
+            noopToast,
+          ]),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "settles a credit problem with the reason and refund ID typed in their labelled fields",
+    () =>
+      Effect.gen(function* () {
+        const settled: Array<{
+          readonly key: string;
+          readonly reason: string;
+          readonly refundId: string | null;
+        }> = [];
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          noopToast,
+          BillingStaffUI.CreditProblems.toLayer(
+            Effect.succeed(() =>
+              Stream.succeed({
+                cursor: 1,
+                state: Option.some({
+                  problems: {
+                    cp_synthetic_01: {
+                      amount: 1200,
+                      code: null,
+                      currency: "eur",
+                      kind: "refundFailed" as const,
+                      recordedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      reference: "re_synthetic_01",
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+          BillingStaffUI.LimitOverrides.toLayer(
+            Effect.succeed(() =>
+              Stream.succeed({ cursor: 1, state: Option.some({ overrides: {} }) }),
+            ),
+          ),
+          // No account is opened and no customer action is taken in this case.
+          BillingStaffUI.Oversight.toLayer(Effect.succeed(() => Stream.die("not opened"))),
+          BillingStaffUI.RequirePaymentMethod.toLayer(Effect.succeed(() => Effect.die("not sent"))),
+          BillingStaffUI.RestoreFreeTier.toLayer(Effect.succeed(() => Effect.die("not sent"))),
+          BillingStaffUI.GrantLimitOverride.toLayer(Effect.succeed(() => Effect.die("not sent"))),
+          BillingStaffUI.RevokeLimitOverride.toLayer(Effect.succeed(() => Effect.die("not sent"))),
+          BillingStaffUI.SettleCreditProblem.toLayer(
+            Effect.succeed((args) => {
+              settled.push({
+                key: args.input.key,
+                reason: args.input.reason,
+                refundId: args.input.refundId,
+              });
+
+              return Effect.succeed({
+                commandId: "cmd-settle-01",
+                commits: [],
+                receipt: { stream: "billing", version: 1 },
+                reply: { settled: true },
+              });
+            }),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(StaffBillingAccountsPage, { locale: "en" });
+
+          yield* play.expect(Locator.text("cp_synthetic_01")).toExist();
+          yield* play.type(HtmlLocator.label("Settlement reason"), "Paid back by bank transfer");
+          yield* play.type(HtmlLocator.label("Refund ID (optional)"), "  re_manual_77  ");
+          yield* play.click(HtmlLocator.role("button", { name: "Settle" }));
+
+          expect(settled).toEqual([
+            {
+              key: "cp_synthetic_01",
+              reason: "Paid back by bank transfer",
+              refundId: "re_manual_77",
+            },
           ]);
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),

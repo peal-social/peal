@@ -261,7 +261,7 @@ Le tarif par compte est facturé par mois civil (UTC) : le premier de chaque moi
 ### Résiliation
 
 - Un contrat peut être résilié en ligne à tout moment, gratuitement, avec « Résilier votre contrat », sur la page de facturation de l’espace de travail dans Peal.
-- Il vous est demandé votre nom, l’adresse e-mail à laquelle envoyer l’accusé de réception, le contrat (son numéro, qui figure dans l’e-mail de confirmation de l’abonnement, ou le nom de l’espace de travail) et, si vous le souhaitez, la date de résiliation souhaitée ; un récapitulatif vous est présenté, puis « Notification de la résiliation ».
+- Il vous est demandé votre nom, l’adresse e-mail à laquelle envoyer l’accusé de réception, le contrat (son numéro, qui figure dans l’e-mail de confirmation de l’abonnement, ou le nom de l’espace de travail) et, si vous le souhaitez, la date de résiliation souhaitée ; un récapitulatif vous est présenté, puis « Notifier la résiliation ».
 - Il n’y a ni préavis ni frais.
 - Le tarif par compte prend fin avec le mois en cours, dont l’usage est facturé ; un abonnement au nombre de canaux prend fin avec la période déjà payée, qui n’est pas remboursée, sauf dans le cas ci-dessous ; à la date ultérieure que vous avez indiquée, la dernière période n’est facturée que jusqu’à cette date ; un essai prend fin immédiatement.
 - Nous confirmons la réception de la notification par e-mail, avec la date et l’heure de sa réception, et vous informons de la date à laquelle le contrat prend fin et des effets de la résiliation : jusque-là, l’organisation conserve son abonnement, puis son compte de facturation passe à l’offre gratuite, avec son contenu, et plus rien n’est facturé.

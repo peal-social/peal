@@ -3,7 +3,8 @@ import { boolean, index, integer, jsonb, pgSchema, text, timestamp } from "drizz
 
 // The publishing model's stores, in a Postgres schema of their own: the
 // index its `PostLedger` projection writes and its `List` query reads, and
-// the claims posts hold on their months. Never a post's text.
+// the claims posts hold on their months. Of a post's text, only its first
+// line, bounded (`firstLineOf`): every erasure of a post deletes its row.
 export const publishingSchema = pgSchema("publishing");
 
 /** Each post of a workspace and where it stands. */
@@ -23,6 +24,11 @@ export const posts = publishingSchema.table(
     tagIds: text("tag_ids").array().notNull().default([]),
     // The queue whose slot gave it its time; null for a time given by hand.
     queueId: text("queue_id"),
+    // The first line of its first part, at most 120 UTF-16 units; null when it has no text.
+    firstLine: text("first_line"),
+    // Whether `first_line` is known: false for a row written before the index kept first lines,
+    // until the `postFirstLines` job fills it.
+    firstLineKnown: boolean("first_line_known").notNull().default(false),
   },
   (table) => [
     // A workspace's posts, newest first, paged by (created_at, post_id).
@@ -56,6 +62,10 @@ export const posts = publishingSchema.table(
     // The filters on lists of ids.
     index("posts_social_accounts").using("gin", table.socialAccountIds),
     index("posts_tags").using("gin", table.tagIds),
+    // The rows whose first line is still to be filled, by id: empty once the job is done.
+    index("posts_first_line_unknown")
+      .on(table.postId)
+      .where(sql`${table.firstLineKnown} = false`),
   ],
 );
 

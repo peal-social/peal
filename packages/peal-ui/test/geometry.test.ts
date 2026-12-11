@@ -5,10 +5,12 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  agentPagePx,
   analyticsWidgetPx,
   avatarPx,
   bottomBarPx,
   breakpointsPx,
+  calendarPx,
   catalogPagePx,
   commandPalettePx,
   commandScopeChipPx,
@@ -35,7 +37,9 @@ import {
   settingsDialogPx,
   settingsSidebarPx,
   shortcutSheetPx,
+  signedOutPx,
   sidebarPx,
+  staffConsolePx,
   springEasingParams,
   studioEditorPx,
   springLinear,
@@ -314,6 +318,135 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(
       `\`${analyticsWidgetPx.narrowControlsGap}px\` under the range line (\`analyticsWidgetPx.narrowControlsGap\`)`,
     );
+  });
+
+  it("keeps the agent's column, composer card and rows in lockstep with tokens.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Agent"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+    const { composer, suggestion } = agentPagePx;
+
+    expect(tokensCss).toContain(`--agent-column-width: ${agentPagePx.columnWidth}px;`);
+    // The gaps are drawn through these variables, named in DESIGN.md.
+    for (const [name, value] of [
+      ["--agent-header-gap", agentPagePx.headerGap],
+      ["--agent-suggestions-gap", agentPagePx.suggestionsGap],
+      ["--agent-bottom", agentPagePx.bottom],
+    ] as const) {
+      expect(tokensCss).toContain(`${name}: ${value}px;`);
+      expect(section).toMatch(
+        new RegExp(`\`${value}px\`[^(]*\\(\`${escapeRegExp(name)}\`\\)`, "u"),
+      );
+    }
+    expect(section).toContain(
+      `at most \`${agentPagePx.columnWidth}px\` wide (\`--agent-column-width\`)`,
+    );
+    expect(composer.textInsetX).toBeGreaterThan(composer.padding);
+    expect(section).toContain(
+      `\`${radiiPx.prompt}px\` corners (\`rounded-prompt\`), a \`1px\` \`--hairline\` border, \`--card\` fill and \`--shadow-panel\`, at least \`${composer.minHeight}px\` tall, padded \`${composer.padding}px\``,
+    );
+    expect(section).toContain(
+      `starts \`${composer.textInsetX}px\` from the card's side (\`${composer.textInsetX - composer.padding}px\` inside the padding)`,
+    );
+    expect(section).toContain(`on a \`${composer.lineHeight}px\` line`);
+    expect(section).toContain(`the \`${composer.sendButton}px\` round send button`);
+    expect(composer.sendButton).toBe(detailPagePx.sendButton);
+    expect(section).toContain(
+      `a \`${composer.pill}px\` pill padded \`0 ${composer.pillPaddingX}px\``,
+    );
+    expect(section).toContain(`its \`${composer.pillIcon}px\` icon`);
+    expect(section).toContain(`sit \`${agentPagePx.headerGap}px\` above the card`);
+    expect(section).toContain(`start \`${agentPagePx.suggestionsGap}px\` under it`);
+    expect(suggestion.row).toBe(workspaceGeometryPx.rowHeight);
+    expect(section).toContain(
+      `a \`${suggestion.row}px\` ghost row (padding \`6px ${suggestion.paddingX}px\`, \`${suggestion.radius}px\` radius): a \`${suggestion.icon}px\` icon`,
+    );
+    // The chat list takes the sidebar's width and rows.
+    expect(agentPagePx.listWidth).toBe(workspaceGeometryPx.railWidth);
+    expect(section).toContain(`\`${agentPagePx.listWidth}px\` wide (the sidebar's`);
+    expect(section).toContain(
+      `\`${workspaceGeometryPx.navItemHeight}px\` rows \`${sidebarPx.rowGap}px\` apart, a \`${sidebarPx.pitch}px\` pitch`,
+    );
+    expect(agentPagePx.replyLineHeight).toBe(detailPagePx.bodyLineHeight);
+    expect(section).toContain(
+      `on a \`${agentPagePx.replyLineHeight}px\` line (a detail page's body)`,
+    );
+    expect(section).toContain(`\`${agentPagePx.bottom}px\` from the panel's bottom`);
+    expect(section).toContain(`padded \`${agentPagePx.widgetPadding}px\`, its parts`);
+  });
+
+  it("keeps the calendar's geometry in lockstep with DESIGN.md and the shared tokens", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Calendar"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // The toolbar is a view-bar line; its segmented items take the toolbar's height.
+    expect(calendarPx.toolbarHeight).toBe(workspaceGeometryPx.viewBarHeight);
+    expect(segmentedPx.compact).toBe(controlHeightsPx.toolbar);
+    expect(calendarPx.event.radius).toBe(segmentedPx.radius);
+
+    for (const phrase of [
+      `as tall as it (\`${calendarPx.toolbarHeight}px\``,
+      `padded \`0 ${calendarPx.toolbarPaddingX}px\``,
+      `At the end, \`${calendarPx.controlGap}px\` apart`,
+      `\`${calendarPx.shiftGap}px\` apart, \`28×28\``,
+      `\`${calendarPx.weekdayHeight}px\` tall, padded \`0 8px\``,
+      `at least \`${calendarPx.gridMinWidth}px\` wide`,
+      `at least \`${calendarPx.monthCellMinHeight}px\` tall in a month and \`${calendarPx.weekCellMinHeight}px\` in a week`,
+      `at \`${calendarPx.dayInset}px\` from the cell's top and start, in a \`${calendarPx.dayNumber}px\` box`,
+      `a list \`${calendarPx.eventsGap}px\` under the number, \`${calendarPx.event.gap}px\` apart, inset \`${calendarPx.eventInset}px\``,
+      `a month shows \`${calendarPx.eventsShown.month}\` per day and a week \`${calendarPx.eventsShown.week}\``,
+      `a row \`${calendarPx.event.height}px\` tall, \`${calendarPx.event.radius}px\` radius`,
+      `padding \`0 ${calendarPx.event.paddingX}px\`, its parts \`${calendarPx.event.innerGap}px\` apart`,
+      `\`${calendarPx.event.dot}px\` status dot`,
+      `wrapping within \`${calendarPx.tooltipMaxWidth}px\``,
+      `\`${calendarPx.more.width}px\` wide, padded \`${calendarPx.more.padding}px\``,
+      `scrolling past \`${calendarPx.more.maxHeight}px\``,
+      `padded \`${calendarPx.toolbarPaddingY}px\` above and below`,
+      `\`${calendarPx.toolbarPaddingY}px\` under the title's`,
+      `in a \`${calendarPx.dayNumber}px\` box padded \`0 ${calendarPx.dayNumberPaddingX}px\``,
+      `padded \`0 ${calendarPx.more.headingPaddingX}px\`, so it lines up`,
+      `\`${calendarPx.more.headingGap}px\` under it every post`,
+    ]) {
+      expect(section).toContain(phrase);
+    }
+  });
+
+  it("lays the staff console out on the settings column, with rows on the data list's pitch, as DESIGN.md says", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Staff console"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // The console's column is the settings card's, its cards analytics widgets.
+    expect(staffConsolePx.column).toBe(settingsPx.card.width);
+    expect(section).toContain(`\`${staffConsolePx.column}px\` wide (\`max-w-160\`)`);
+    expect(section).toContain(`blocks \`${staffConsolePx.blockGap}px\` apart`);
+    expect(section).toContain(`padding \`${analyticsWidgetPx.cardPadding}px\``);
+    expect(section).toContain(`one \`${analyticsWidgetPx.headerHeight}px\` line`);
+    // A result row is a data list row; with a sub-line, an entity row.
+    expect(staffConsolePx.row.height).toBe(workspaceGeometryPx.rowHeight);
+    expect(section).toContain(`at least \`${staffConsolePx.row.height}px\` tall`);
+    expect(section).toContain(`\`${staffConsolePx.row.twoLineHeight}px\` with a sub-line`);
+    expect(section).toContain(
+      `padding \`0 ${staffConsolePx.row.paddingEnd}px 0 ${staffConsolePx.row.paddingStart}px\``,
+    );
+    // Its search row is a toolbar line: the field and the pill are both 28px.
+    expect(section).toContain(`\`${staffConsolePx.labelGap}px\` above the row`);
+    expect(section).toContain(`\`${staffConsolePx.searchButtonGap}px\` after it`);
+    expect(section).toContain(`\`${staffConsolePx.fieldGap}px\` apart`);
+    expect(section).toContain(`\`${controlHeightsPx.toolbar}px\` secondary "Search" pill`);
+    expect(staffConsolePx.row.twoLineHeight).toBeGreaterThan(staffConsolePx.row.height);
+    // A wrapped row keeps its padding; Ban stands further from its neighbours
+    // than the row's actions from each other.
+    expect(section).toContain(`\`${staffConsolePx.row.paddingY}px\` above and below`);
+    expect(section).toContain(`less than \`${staffConsolePx.row.titleMinWidth}px\``);
+    expect(section).toContain(`\`${staffConsolePx.row.wrapGap}px\` below`);
+    expect(section).toContain(`\`${staffConsolePx.row.dangerGap}px\` after the others`);
+    expect(staffConsolePx.row.dangerGap).toBeGreaterThan(staffConsolePx.row.actionGap);
+    expect(section).toContain(`\`${staffConsolePx.row.pairGap}px\` apart`);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {
@@ -708,7 +841,7 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain("--workspace-row-cursor-ring: var(--brand-focus);");
 
     expect(designDoc).toContain(
-      `\`${workspaceGeometryPx.rowHeight}px\` tall (\`55px\` at the inbox density) and edge to edge, so one starts every \`${workspaceGeometryPx.rowHeight}px\``,
+      `\`${workspaceGeometryPx.rowHeight}px\` tall and edge to edge, so one starts every \`${workspaceGeometryPx.rowHeight}px\``,
     );
     expect(designDoc).toContain(
       `The columns start \`${dataListPx.paddingX}px\` in and sit \`${dataListPx.gap}px\` apart`,
@@ -733,6 +866,57 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(
       `\`${dataListPx.selectionBarClearance.fine}px\` of scroll padding at the bottom (\`--selection-bar-clearance\`; \`${dataListPx.selectionBarClearance.coarse}px\` on coarse pointers`,
     );
+  });
+
+  it("sizes the rows that open an item and the comment rows from the tokens, in lockstep with DESIGN.md", () => {
+    const read = (file: string) =>
+      readFileSync(path.join(import.meta.dirname, `../src/effect/${file}`), "utf-8");
+    const dataList = read("workspace/data-list.ts");
+    const detailPage = read("workspace/detail-page.ts");
+    const step = (px: number) => `${px / 4}`;
+    const { entityRow } = dataListPx;
+    const { commentRow } = detailPagePx;
+
+    // The dot is centred in its column after the highlight's inset, and a
+    // link row's leading slot starts after the column.
+    expect(dataList).toContain(
+      `left-${step(workspaceGeometryPx.rowInset + entityRow.markerColumn / 2)} size-${step(entityRow.marker)}`,
+    );
+    expect(entityRow.linkPaddingStart).toBe(workspaceGeometryPx.rowInset + entityRow.markerColumn);
+    expect(dataList).toContain(
+      `"h-${step(entityRow.height)} pr-${step(entityRow.paddingEnd)} pl-${step(entityRow.linkPaddingStart)}"`,
+    );
+    // The keyboard's modality alone never rings a link row: only its focus does.
+    const row = nestedUtility("list-row");
+    expect(row).toContain('[data-modality="keyboard"] &[data-active="true"]:not(a)::before');
+    expect(row).not.toMatch(/\[data-modality="keyboard"\] &\[data-active="true"\]::before/u);
+    expect(dataList).toContain(
+      `h-${step(entityRow.countPill.height)} min-w-${step(entityRow.countPill.height)}`,
+    );
+    expect(dataList).toContain(`px-${step(entityRow.countPill.paddingX)} text-micro`);
+
+    // A comment row's padding reaches past the column by as much, so its text keeps the edge.
+    expect(detailPage).toContain(
+      `-mx-${step(commentRow.paddingX)} flex min-w-0 flex-col gap-${step(commentRow.gap)} rounded-highlight px-${step(commentRow.paddingX)} py-${step(commentRow.paddingY)}`,
+    );
+
+    expect(designDoc).toContain(
+      `A \`${entityRow.marker}px\` \`--brand\` dot sits centred in a \`${entityRow.markerColumn}px\` dot column after the highlight's \`${workspaceGeometryPx.rowInset}px\` inset, so the row's start padding is \`${entityRow.linkPaddingStart}px\``,
+    );
+    expect(designDoc).toContain(
+      `\`${entityRow.countPill.height}px\` tall, at least \`${entityRow.countPill.height}px\` wide, padding \`0 ${entityRow.countPill.paddingX}px\``,
+    );
+    expect(designDoc).toContain(
+      `the row padded \`${commentRow.paddingY}px ${commentRow.paddingX}px\` with \`8px\` corners (\`rounded-highlight\`), reaching \`${commentRow.paddingX}px\` past the column`,
+    );
+    expect(designDoc).toContain(`rows sit \`${commentRow.gap}px\` apart`);
+    expect(designDoc).toContain(
+      `padded \`${detailPagePx.sentReplyPadding}px\` after it: "Reply sent from Peal`,
+    );
+    expect(designDoc).toContain(
+      `a \`1px\` \`--hairline\` at the avatar's centre (\`${detailPagePx.answersRule}px\` in), padded \`${detailPagePx.answersPadding}px\` after it`,
+    );
+    expect(detailPagePx.answersRule * 2).toBe(detailPagePx.commentAvatar);
   });
 
   it("sizes entity rows, their column header and row menu, and the row action pill from the tokens, in lockstep with the CSS and DESIGN.md", () => {
@@ -865,6 +1049,7 @@ describe("workspace geometry and motion tokens", () => {
       ["--radius-highlight", `${radiiPx.highlight}px`],
       ["--radius-overlay", `${radiiPx.overlay}px`],
       ["--radius-composer", `${radiiPx.composer}px`],
+      ["--radius-prompt", `${radiiPx.prompt}px`],
       ["--overlay-popover-offset", `${overlayPlacementPx.popoverOffset}px`],
       ["--overlay-tooltip-offset", `${overlayPlacementPx.tooltipOffset}px`],
       ["--keycap-height", `${keycapPx.height}px`],
@@ -880,7 +1065,7 @@ describe("workspace geometry and motion tokens", () => {
     expect(keycapPx.fontSize).toBe(typeScalePx.mini.size);
     expect(keycapPx.fontWeight).toBe(fontWeights.normal);
 
-    for (const name of ["keycap", "highlight", "overlay", "composer"]) {
+    for (const name of ["keycap", "highlight", "overlay", "composer", "prompt"]) {
       expect(globalsCss).toContain(`--radius-${name}: var(--radius-${name});`);
     }
   });
@@ -981,6 +1166,53 @@ describe("workspace geometry and motion tokens", () => {
     // The search icon and the chevron sit inside the padding they reserve.
     expect(searchField.iconStart + searchField.icon).toBeLessThan(searchField.paddingStart);
     expect(selectTrigger.chevronEnd + selectTrigger.chevron).toBeLessThan(selectTrigger.paddingEnd);
+  });
+
+  it("sizes the signed-out pages' column and controls as DESIGN.md says", () => {
+    const { largeButton, largeInput } = formControlPx;
+    const section = designDoc.slice(
+      designDoc.indexOf("### Signed-out pages"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // Every control is one touch target tall, and one starts every pitch.
+    expect(largeButton.height).toBe(controlHeightsPx.touchMin);
+    expect(largeInput.height).toBe(controlHeightsPx.touchMin);
+    expect(signedOutPx.controlPitch).toBe(largeInput.height + signedOutPx.controlGap);
+    // A field's text line fits its box with no vertical padding.
+    expect(typeScalePx.small.lineHeight + largeInput.border * 2).toBeLessThan(largeInput.height);
+    // The field's radius is the card's (`rounded-card`), between a control's and an overlay's.
+    expect(largeInput.radius).toBeGreaterThan(radiiPx.md);
+    expect(largeInput.radius).toBeLessThan(radiiPx.overlay);
+
+    expect(section).toContain(`one column \`${signedOutPx.column}px\` wide`);
+    expect(section).toContain(`\`${signedOutPx.inset}px\` on each side`);
+    expect(section).toContain(`Peal's mark, \`${signedOutPx.mark}px\` square`);
+    expect(section).toContain(`\`${signedOutPx.markGap}px\` under it`);
+    expect(section).toContain(`\`${signedOutPx.contentGap}px\` under the title`);
+    expect(section).toContain(
+      `\`${largeInput.height}px\` tall and full width, \`${signedOutPx.controlGap}px\` apart, so one starts every \`${signedOutPx.controlPitch}px\``,
+    );
+    expect(section).toContain(`\`${signedOutPx.labelGap}px\` above the input`);
+    expect(section).toContain(
+      `\`${largeInput.height}px\` tall with a \`${largeInput.radius}px\` radius (\`rounded-card\`), padding \`0 ${largeInput.paddingX}px\``,
+    );
+    expect(section).toContain(
+      `padding \`0 ${largeButton.paddingX}px\`, a \`${largeButton.gap}px\` gap`,
+    );
+    expect(section).toContain(`\`${signedOutPx.footerGap}px\` under the last control`);
+
+    // A list or a document takes the settings card's width, and a partner's
+    // logo stands in the mark's height.
+    expect(signedOutPx.documentColumn).toBe(settingsPx.card.width);
+    expect(section).toContain(`\`${signedOutPx.documentColumn}px\` column`);
+    expect(section).toContain(
+      `\`${signedOutPx.mark}px\` tall and at most \`${signedOutPx.brandLogoMaxWidth}px\` wide`,
+    );
+    const { brandAccent } = signedOutPx;
+    expect(section).toContain(
+      `\`${brandAccent.height}px\` × \`${brandAccent.width}px\` pill \`${brandAccent.gap}px\` above it`,
+    );
   });
 
   it("sizes the settings layout from its rows", () => {

@@ -13,22 +13,20 @@ import {
   emptyWebhooksIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import {
-  labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
-  uiCard,
   uiEmptyState,
-  uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
+import { uiWidgetCard } from "peal-ui/effect/workspace/widget-card";
 import { AccessStaffUI, ShortLinksStaffUI, WebhooksStaffUI } from "#api/domain-ui.ts";
 import { StaffUserDetailQuery, StaffUsersQuery } from "#api/staff-queries.ts";
 import { browserStaff, staffPost } from "#api/staff.ts";
 import { loadAnew, ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { StaffLocaleSchema as LocaleSchema, staffInfiniteFooter } from "#pages/staff/shell.ts";
 import { localizePath } from "#routes.ts";
 import {
@@ -39,6 +37,17 @@ import {
   staffHttpErrorAlert,
   staffReadFailureAlert,
 } from "#staff/errors.ts";
+import {
+  staffCardStatus,
+  staffFigure,
+  staffHint,
+  staffPage,
+  staffRow,
+  staffRowTitleId,
+  staffRows,
+  staffSearchForm,
+  staffTextField,
+} from "#staff/layout.ts";
 import { nextPageHref, offsetOfCursor, queryOf } from "#staff/paging.ts";
 import { shortLinkCodeOf } from "#staff/short-link-code.ts";
 
@@ -101,8 +110,9 @@ const StaffWorkspaceWebhooksPanel = Html.component({
     const tr = createTranslator(h.props.locale);
 
     return h.div.class("flex flex-col gap-4").children(
-      uiCard(h).children(
-        h.h2.class("mb-2 text-sm font-medium text-foreground").children("Webhook endpoints"),
+      uiWidgetCard(
+        h,
+        { title: "Webhook endpoints" },
         Option.match(AsyncResult.value(h.queries.endpoints), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.endpoints)
@@ -125,23 +135,24 @@ const StaffWorkspaceWebhooksPanel = Html.component({
                   illustration: emptyWebhooksIllustration(h),
                   title: tr.t("Staff.workspace.noWebhook"),
                 })
-              : uiListFrame(
+              : staffRows(
                   h,
+                  { ariaLabel: "Webhook endpoints", inCard: true },
                   ...list.map((ep) =>
-                    h.div
-                      .key(ep.endpointId)
-                      .class("flex items-center justify-between px-4 py-2 text-xs")
-                      .children(
-                        h.span.class("font-mono text-foreground").children(ep.host),
-                        uiBadge(h, ep.status._tag, "secondary"),
-                      ),
+                    staffRow(h, {
+                      key: ep.endpointId,
+                      title: ep.host,
+                      titleIsId: true,
+                      trailing: uiBadge(h, ep.status._tag, "secondary"),
+                    }),
                   ),
                 );
           },
         }),
       ),
-      uiCard(h).children(
-        h.h2.class("mb-2 text-sm font-medium text-foreground").children("Webhook deliveries"),
+      uiWidgetCard(
+        h,
+        { title: "Webhook deliveries" },
         AsyncResult.isFailure(h.queries.deliveries) &&
           staffReadFailureAlert(h, h.queries.deliveries, {
             locale: h.props.locale,
@@ -158,17 +169,18 @@ const StaffWorkspaceWebhooksPanel = Html.component({
                   title: tr.t("Staff.workspace.noDelivery"),
                 })
               : h.div.class("flex flex-col gap-3").children(
-                  uiListFrame(
+                  staffRows(
                     h,
+                    { ariaLabel: "Webhook deliveries", inCard: true },
                     ...page.items.map((row) =>
-                      h.div
-                        .key(row.deliveryId)
-                        .class("flex items-center justify-between px-4 py-2 text-xs")
-                        .children(
-                          h.span.class("font-mono text-foreground").children(row.deliveryId),
-                          h.span.class("font-mono text-muted-foreground").children(row.type),
-                          uiBadge(h, row.status, "secondary"),
-                        ),
+                      staffRow(h, {
+                        key: row.deliveryId,
+                        sub: row.type,
+                        subIsId: true,
+                        title: row.deliveryId,
+                        titleIsId: true,
+                        trailing: uiBadge(h, row.status, "secondary"),
+                      }),
                     ),
                   ),
                   staffInfiniteFooter(h, {
@@ -309,37 +321,32 @@ const StaffWorkspaceDetail = Html.component({
           ws._tag === "Deleted"
             ? uiAlert(h, { description: `Workspace ${ws.workspaceId} was deleted.` })
             : h.div.class("flex flex-col gap-4").children(
-                uiCard(h).children(
-                  h.div
-                    .class("flex flex-wrap items-center justify-between gap-2")
-                    .children(
-                      h.span.class("font-medium text-foreground").children(ws.name),
-                      uiBadge(h, ws.slug, "secondary"),
-                    ),
+                uiWidgetCard(
+                  h,
+                  {
+                    controls: [staffCardStatus(h, uiBadge(h, ws.slug, "secondary"))],
+                    title: ws.name,
+                  },
                   h.p
-                    .class("mt-1 font-mono text-xs text-muted-foreground")
+                    .class("text-ui-xs text-ink-muted tabular-nums")
                     .children(
-                      `${ws.workspaceId} · ${String(Object.keys(ws.members).length)} members · 2FA ${ws.twoStepRequired ? "required" : "optional"}`,
+                      h.span.class("font-mono").children(ws.workspaceId),
+                      ` · ${String(Object.keys(ws.members).length)} members · 2FA ${ws.twoStepRequired ? "required" : "optional"}`,
                     ),
                   h.form
                     .on("submit", () => StaffWorkspacesMsg.SubmittedGrant(), {
                       preventDefault: true,
                     })
-                    .class("mt-4 flex flex-wrap items-end gap-2")
+                    .class("flex flex-wrap items-end gap-2")
                     .children(
-                      h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
-                        h.label
-                          .attr("for", "staff-partner-name")
-                          .class(labelClasses)
-                          .children("Grant partner account"),
-                        uiInput(h, {
-                          id: "staff-partner-name",
-                          onUpdate: (value) => StaffWorkspacesMsg.ChangedPartnerName({ value }),
-                          placeholder: "Partner display name",
-                          type: "text",
-                          value: model.partnerName,
-                        }),
-                      ),
+                      staffTextField(h, {
+                        className: "min-w-48 flex-1",
+                        id: "staff-partner-name",
+                        label: "Grant partner account",
+                        onUpdate: (value) => StaffWorkspacesMsg.ChangedPartnerName({ value }),
+                        placeholder: "Partner display name",
+                        value: model.partnerName,
+                      }),
                       uiButton(h, {
                         disabled: model.granting,
                         size: "sm",
@@ -389,28 +396,18 @@ export const StaffWorkspacesPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
-      uiCard(h).children(
-        h.form
-          .on("submit", () => StaffWorkspacesMsg.SubmittedLookup(), { preventDefault: true })
-          .class("flex flex-wrap items-end gap-2")
-          .children(
-            h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
-              h.label
-                .attr("for", "staff-ws-lookup")
-                .class(labelClasses)
-                .children("Workspace ID or slug"),
-              uiInput(h, {
-                id: "staff-ws-lookup",
-                onUpdate: (value) => StaffWorkspacesMsg.ChangedLookup({ value }),
-                placeholder: "ws_... or northstar-studio",
-                type: "text",
-                value: model.draftLookup,
-              }),
-            ),
-            uiButton(h, { type: "submit" }).children(tr.t("Staff.search.submit")),
-          ),
-      ),
+    return staffPage(
+      h,
+      {},
+      staffSearchForm(h, {
+        id: "staff-ws-lookup",
+        label: "Workspace ID or slug",
+        onSubmit: StaffWorkspacesMsg.SubmittedLookup(),
+        onUpdate: (value) => StaffWorkspacesMsg.ChangedLookup({ value }),
+        placeholder: "ws_... or northstar-studio",
+        submitLabel: tr.t("Staff.search.submit"),
+        value: model.draftLookup,
+      }),
       model.activeLookup !== null &&
         StaffWorkspaceDetail(h, {
           key: `staff-ws-detail-${model.activeLookup}`,
@@ -591,37 +588,39 @@ const StaffShortLinkDetail = Html.component({
                     illustration: emptyLinksIllustration(h),
                     title: tr.t("Staff.errors.linkGone"),
                   })
-                : uiCard(h).children(
-                    h.div
-                      .class("flex items-center justify-between gap-2")
-                      .children(
-                        h.span.class("font-mono text-sm text-foreground").children(h.props.code),
-                        uiBadge(
+                : uiWidgetCard(
+                    h,
+                    {
+                      controls: [
+                        staffCardStatus(
                           h,
-                          state.disabledAt === null ? "Active" : "Disabled",
-                          state.disabledAt === null ? "default" : "destructive",
+                          uiBadge(
+                            h,
+                            state.disabledAt === null ? "Active" : "Disabled",
+                            state.disabledAt === null ? "default" : "destructive",
+                          ),
                         ),
+                      ],
+                      title: h.props.code,
+                      titleMono: true,
+                    },
+                    h.div
+                      .class("flex flex-col gap-1")
+                      .children(
+                        h.p.class("text-ui break-all text-foreground").children(state.destination),
+                        h.p
+                          .class("font-mono text-ui-xs text-ink-muted")
+                          .children(`Workspace ${state.workspaceId} · Post ${state.postId}`),
                       ),
-                    h.p
-                      .class("mt-1 break-all text-xs text-muted-foreground")
-                      .children(state.destination),
-                    h.p
-                      .class("mt-1 font-mono text-xs text-muted-foreground")
-                      .children(`Workspace ${state.workspaceId} · Post ${state.postId}`),
-                    h.div.class("mt-4 flex flex-wrap items-end gap-2").children(
-                      h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
-                        h.label
-                          .attr("for", "staff-link-reason")
-                          .class(labelClasses)
-                          .children("Reason"),
-                        uiInput(h, {
-                          id: "staff-link-reason",
-                          onUpdate: (value) => StaffShortLinkMsg.ChangedReason({ value }),
-                          placeholder: "Abuse report / verification reference",
-                          type: "text",
-                          value: model.reason,
-                        }),
-                      ),
+                    h.div.class("flex flex-wrap items-end gap-2").children(
+                      staffTextField(h, {
+                        className: "min-w-52 flex-1",
+                        id: "staff-link-reason",
+                        label: "Reason",
+                        onUpdate: (value) => StaffShortLinkMsg.ChangedReason({ value }),
+                        placeholder: "Abuse report / verification reference",
+                        value: model.reason,
+                      }),
                       state.disabledAt === null
                         ? uiButton(h, {
                             disabled: model.submitting,
@@ -635,9 +634,7 @@ const StaffShortLinkDetail = Html.component({
                             size: "sm",
                           }).children("Re-enable link"),
                     ),
-                    h.p
-                      .class("mt-2 text-xs text-muted-foreground")
-                      .children(tr.t("Staff.actionReason.hint")),
+                    staffHint(h, tr.t("Staff.actionReason.hint")),
                   ),
           }),
       }),
@@ -691,30 +688,20 @@ export const StaffShortLinksPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
+    return staffPage(
+      h,
+      {},
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
-      uiCard(h).children(
-        h.form
-          .on("submit", () => StaffShortLinkMsg.SubmittedLookup(), { preventDefault: true })
-          .class("flex flex-wrap items-end gap-2")
-          .children(
-            h.div.class("flex min-w-52 flex-1 flex-col gap-1").children(
-              h.label
-                .attr("for", "staff-link-code")
-                .class(labelClasses)
-                .children("Short code or URL"),
-              uiInput(h, {
-                id: "staff-link-code",
-                onUpdate: (value) => StaffShortLinkMsg.ChangedCode({ value }),
-                placeholder: "abc123",
-                type: "text",
-                value: model.draftCode,
-              }),
-            ),
-            uiButton(h, { type: "submit" }).children(tr.t("Staff.search.submit")),
-          ),
-      ),
+      staffSearchForm(h, {
+        id: "staff-link-code",
+        label: "Short code or URL",
+        onSubmit: StaffShortLinkMsg.SubmittedLookup(),
+        onUpdate: (value) => StaffShortLinkMsg.ChangedCode({ value }),
+        placeholder: "abc123",
+        submitLabel: tr.t("Staff.search.submit"),
+        value: model.draftCode,
+      }),
       model.activeCode !== null &&
         StaffShortLinkDetail(h, {
           key: `staff-link-${model.activeCode}`,
@@ -780,52 +767,39 @@ const StaffUserDetailPanel = Html.component({
             })
           : uiSkeleton(h, "h-24 w-full"),
       onSome: (account) =>
-        uiCard(h).children(
-          h.div
-            .class("flex flex-wrap items-center justify-between gap-2")
-            .children(
-              h.span
-                .class("text-sm font-medium text-foreground")
-                .children(account.email ?? account.userId),
-              h.div
-                .class("flex items-center gap-1.5")
-                .children(
-                  account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
-                  uiBadge(
-                    h,
-                    `${tr.t("Staff.users.twoStep")}: ${tr.t("Staff.users.yesNo", { value: String(account.twoStepEnabled) })}`,
-                    "secondary",
-                  ),
+        uiWidgetCard(
+          h,
+          {
+            controls: [
+              staffCardStatus(
+                h,
+                account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+                uiBadge(
+                  h,
+                  `${tr.t("Staff.users.twoStep")}: ${tr.t("Staff.users.yesNo", { value: String(account.twoStepEnabled) })}`,
+                  "secondary",
                 ),
-            ),
-          h.dl
-            .class("mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3")
-            .children(
-              h.div.children(
-                h.dt.class("text-muted-foreground").children(tr.t("Staff.users.id")),
-                h.dd.class("font-mono text-foreground").children(account.userId),
               ),
-              h.div.children(
-                h.dt.class("text-muted-foreground").children(tr.t("Staff.users.sessions")),
-                h.dd.class("font-mono text-foreground").children(String(account.openSessions)),
-              ),
-              h.div.children(
-                h.dt.class("text-muted-foreground").children(tr.t("Staff.users.signInMethods")),
-                h.dd
-                  .class("font-mono text-foreground")
-                  .children(
-                    account.signInMethods.length === 0 ? "—" : account.signInMethods.join(", "),
-                  ),
-              ),
-            ),
+            ],
+            title: account.email ?? account.userId,
+          },
+          h.div.class("grid grid-cols-1 gap-4 widget-wide:grid-cols-3").children(
+            staffFigure(h, { id: true, label: tr.t("Staff.users.id"), value: account.userId }),
+            staffFigure(h, {
+              label: tr.t("Staff.users.sessions"),
+              value: String(account.openSessions),
+            }),
+            staffFigure(h, {
+              label: tr.t("Staff.users.signInMethods"),
+              value: account.signInMethods.length === 0 ? "—" : account.signInMethods.join(", "),
+            }),
+          ),
           account.banReason !== null &&
-            h.p
-              .class("mt-2 text-xs text-muted-foreground")
-              .children(`${tr.t("Staff.users.banned")}: ${account.banReason}`),
+            staffHint(h, `${tr.t("Staff.users.banned")}: ${account.banReason}`),
           account.workspaces.length > 0 &&
-            h.div.class("mt-3 flex flex-col gap-1").children(
+            h.div.class("flex flex-col gap-1.5").children(
               h.span
-                .class("text-xs font-medium text-muted-foreground")
+                .class("text-ui-xs font-medium text-ink-muted")
                 .children(tr.t("Staff.users.workspacesTitle")),
               h.div.class("flex flex-wrap gap-1.5").children(
                 ...account.workspaces.map((ws) =>
@@ -925,6 +899,70 @@ const staffAccountActionCmd = Command.make(
       }),
     ),
 );
+
+/**
+ * An account's row (DESIGN.md, Staff console): its email over its ID and name,
+ * then its actions, each described by the row's title (`aria-describedby`), so
+ * "Ban" on one row is told from "Ban" on the next; Ban (or Unban) comes last,
+ * set `16px` apart from the others.
+ */
+export const staffAccountRow = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly account: {
+      readonly banned: boolean;
+      readonly email: string | null;
+      readonly emailVerified: boolean;
+      readonly name: string | null;
+      readonly userId: string;
+    };
+    readonly onAction: (action: typeof AccountActionSchema.Type) => Msg;
+    readonly onInspect: Msg;
+    readonly submitting: boolean;
+    readonly tr: Translator;
+  },
+) => {
+  const { account, onAction, submitting, tr } = options;
+  const titleId = staffRowTitleId("staff-account", account.userId);
+  const action = (
+    kind: typeof AccountActionSchema.Type,
+    label: string,
+    variant: "destructive" | "outline",
+    className?: string,
+  ) =>
+    uiButton(h, {
+      ...(className === undefined ? {} : { className }),
+      disabled: submitting,
+      onPress: onAction(kind),
+      size: "xs",
+      variant,
+    })
+      .attr("aria-describedby", titleId)
+      .children(label);
+
+  return staffRow(h, {
+    key: account.userId,
+    sub: h.span.children(
+      h.span.class("font-mono").children(account.userId),
+      ` · ${account.name ?? "—"}`,
+    ),
+    title: account.email ?? account.userId,
+    titleId,
+    trailing: [
+      account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+      uiButton(h, { onPress: options.onInspect, size: "xs", variant: "ghost" })
+        .attr("aria-describedby", titleId)
+        .children(tr.t("Staff.workspaces.open")),
+      action("impersonate", tr.t("Staff.accountActions.impersonate.open"), "outline"),
+      !account.emailVerified && action("resend-confirmation", "Resend confirmation", "outline"),
+      action("sign-out", "Sign out", "outline"),
+      action("reset-two-step", "Reset 2FA", "outline"),
+      account.banned
+        ? action("unban", tr.t("Staff.accountActions.unban.open"), "outline", "ms-2.5")
+        : action("ban", tr.t("Staff.accountActions.ban.open"), "destructive", "ms-2.5"),
+    ],
+  });
+};
 
 export const StaffUsersPage = Html.component({
   message: StaffUsersMsg,
@@ -1033,7 +1071,9 @@ export const StaffUsersPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col gap-4").children(
+    return staffPage(
+      h,
+      {},
       model.validationError !== null &&
         uiAlert(h, { description: model.validationError, variant: "destructive" }),
       model.errorKey !== null &&
@@ -1047,28 +1087,22 @@ export const StaffUsersPage = Html.component({
         description: `${tr.t("Staff.accountActions.reasonHint")} ${tr.t("Staff.accountActions.impersonate.description")}`,
         title: tr.t("Staff.accountActions.title"),
       }),
-      uiCard(h).children(
-        h.form
-          .on("submit", () => StaffUsersMsg.SubmittedSearch(), { preventDefault: true })
-          .class("grid grid-cols-1 gap-3 sm:grid-cols-3")
-          .children(
-            uiInput(h, {
-              onUpdate: (value) => StaffUsersMsg.ChangedQuery({ value }),
-              placeholder: tr.t("Staff.users.searchLabel"),
-              type: "text",
-              value: model.draftQuery,
-            }),
-            uiInput(h, {
-              onUpdate: (value) => StaffUsersMsg.ChangedReason({ value }),
-              placeholder: "Staff reason (required for actions)",
-              type: "text",
-              value: model.reason,
-            }),
-            uiButton(h, { type: "submit" }).children(tr.t("Staff.search.submit")),
-          ),
-        h.p
-          .class("mt-2 text-xs text-muted-foreground")
-          .children(tr.t("Staff.accountActions.ban.description")),
+      staffSearchForm(h, {
+        id: "staff-users-query",
+        label: tr.t("Staff.users.searchLabel"),
+        onSubmit: StaffUsersMsg.SubmittedSearch(),
+        onUpdate: (value) => StaffUsersMsg.ChangedQuery({ value }),
+        submitLabel: tr.t("Staff.search.submit"),
+        value: model.draftQuery,
+      }),
+      h.div.class("flex flex-col gap-1.5").children(
+        staffTextField(h, {
+          id: "staff-users-reason",
+          label: "Staff reason (required for actions)",
+          onUpdate: (value) => StaffUsersMsg.ChangedReason({ value }),
+          value: model.reason,
+        }),
+        staffHint(h, tr.t("Staff.accountActions.ban.description")),
       ),
       model.selectedUserId !== null &&
         h.div.class("flex flex-col gap-2").children(
@@ -1100,82 +1134,18 @@ export const StaffUsersPage = Html.component({
                 title: tr.t("Staff.users.none"),
               })
             : h.div.class("flex flex-col gap-3").children(
-                uiListFrame(
+                staffRows(
                   h,
+                  { ariaLabel: tr.t("Staff.nav.users") },
                   ...page.items.map((account) =>
-                    h.div
-                      .key(account.userId)
-                      .class("flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs")
-                      .children(
-                        h.div
-                          .class("flex flex-col gap-0.5")
-                          .children(
-                            h.span
-                              .class("font-medium text-foreground")
-                              .children(account.email ?? account.userId),
-                            h.span
-                              .class("font-mono text-muted-foreground")
-                              .children(`${account.userId} · ${account.name ?? "—"}`),
-                          ),
-                        h.div.class("flex flex-wrap items-center gap-1.5").children(
-                          account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
-                          uiButton(h, {
-                            onPress: StaffUsersMsg.ClickedInspectUser({ userId: account.userId }),
-                            size: "xs",
-                            variant: "ghost",
-                          }).children(tr.t("Staff.workspaces.open")),
-                          uiButton(h, {
-                            disabled: model.submitting,
-                            onPress: StaffUsersMsg.ClickedAccountAction({
-                              action: account.banned ? "unban" : "ban",
-                              userId: account.userId,
-                            }),
-                            size: "xs",
-                            variant: account.banned ? "outline" : "destructive",
-                          }).children(
-                            account.banned
-                              ? tr.t("Staff.accountActions.unban.open")
-                              : tr.t("Staff.accountActions.ban.open"),
-                          ),
-                          uiButton(h, {
-                            disabled: model.submitting,
-                            onPress: StaffUsersMsg.ClickedAccountAction({
-                              action: "impersonate",
-                              userId: account.userId,
-                            }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children(tr.t("Staff.accountActions.impersonate.open")),
-                          !account.emailVerified &&
-                            uiButton(h, {
-                              disabled: model.submitting,
-                              onPress: StaffUsersMsg.ClickedAccountAction({
-                                action: "resend-confirmation",
-                                userId: account.userId,
-                              }),
-                              size: "xs",
-                              variant: "outline",
-                            }).children("Resend confirmation"),
-                          uiButton(h, {
-                            disabled: model.submitting,
-                            onPress: StaffUsersMsg.ClickedAccountAction({
-                              action: "sign-out",
-                              userId: account.userId,
-                            }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children("Sign out"),
-                          uiButton(h, {
-                            disabled: model.submitting,
-                            onPress: StaffUsersMsg.ClickedAccountAction({
-                              action: "reset-two-step",
-                              userId: account.userId,
-                            }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children("Reset 2FA"),
-                        ),
-                      ),
+                    staffAccountRow(h, {
+                      account,
+                      onAction: (action) =>
+                        StaffUsersMsg.ClickedAccountAction({ action, userId: account.userId }),
+                      onInspect: StaffUsersMsg.ClickedInspectUser({ userId: account.userId }),
+                      submitting: model.submitting,
+                      tr,
+                    }),
                   ),
                 ),
                 (model.offset > 0 || page.nextOffset !== null) &&

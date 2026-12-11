@@ -1,0 +1,2 @@
+ALTER TABLE "publishing"."posts" ADD COLUMN "first_line_known" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "posts_first_line_unknown" ON "publishing"."posts" ("post_id") WHERE "first_line_known" = false;

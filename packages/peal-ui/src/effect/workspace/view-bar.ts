@@ -78,6 +78,8 @@ export interface ViewTab<Msg> {
   /** Sent on a plain click instead of following the link; modified clicks open the link. */
   readonly onSelect?: Msg;
   readonly title?: string;
+  /** A count after the label (`micro`, `--ink-muted`): what waits in the view. */
+  readonly count?: number;
   readonly attrs?: Readonly<Record<string, string>>;
 }
 
@@ -121,6 +123,16 @@ export const uiViewTabs = <Msg>(
                   button !== 0 || alt || ctrl || meta || shift ? undefined : onSelect,
                 { preventDefault: true },
               )
-        ).children(tab.label);
+        ).children(
+          tab.label,
+          // A space, so the name reads "Comments 6", not "Comments6"; the
+          // flex row draws none.
+          tab.count !== undefined && " ",
+          tab.count !== undefined &&
+            h.span
+              .attr("data-slot", "view-tab-count")
+              .class("text-micro font-normal text-ink-muted tabular-nums")
+              .children(String(tab.count)),
+        );
       }),
     );

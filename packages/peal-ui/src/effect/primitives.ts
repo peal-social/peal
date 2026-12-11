@@ -53,6 +53,7 @@ type ButtonSize =
   | "inline"
   | "lg"
   | "sm"
+  | "xl"
   | "xs";
 
 type ButtonCorners = "default" | "round";
@@ -114,6 +115,8 @@ const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
   inline: "gap-1 rounded-lg px-1 py-0.25 text-ui-xs font-normal",
   lg: "h-9.5 gap-1.5 rounded-full px-4 text-sm font-medium",
   sm: buttonToolbarSizeClass,
+  // The signed-out pages' 44px pill (DESIGN.md, Signed-out pages).
+  xl: "h-11 gap-1.5 rounded-full px-4.5 text-ui font-medium",
   xs: buttonToolbarSizeClass,
 };
 
@@ -231,10 +234,18 @@ const fieldStateClasses = cx("bg-transparent", fieldStateCoreClasses);
 
 const fieldSurfaceClasses = cx("border-input", fieldStateClasses);
 
-const inputBaseClasses = cx(
+// The box's radius and vertical padding come with its size, since cx()
+// concatenates.
+const inputShellClasses = cx(
   fieldSurfaceClasses,
-  "w-full min-w-0 rounded-lg px-3 py-1.5 text-ui font-[400] file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium",
+  "w-full min-w-0 px-3 text-ui font-[400] file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium",
 );
+
+const inputBaseClasses = cx(inputShellClasses, "rounded-lg py-1.5");
+
+// The signed-out pages' field (DESIGN.md, Signed-out pages): 44px tall, a
+// 10px radius, padding 0 12px.
+const inputLargeClasses = cx(inputShellClasses, "h-11 rounded-card py-0");
 
 const inputPlainClasses =
   "w-full min-w-0 border-0 bg-transparent text-foreground placeholder:text-ink-tertiary outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50";
@@ -290,6 +301,11 @@ const searchFieldCatalogClasses = cx(
 const labelClasses =
   "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
+// The signed-out pages' label (DESIGN.md, Signed-out pages): mini at weight
+// 500 in --ink-muted, above a 44px field.
+const labelLargeClasses =
+  "flex items-center gap-2 text-ui-xs font-medium text-ink-muted select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
+
 const inputSizeClasses: Readonly<Record<"default" | "sm" | "xs", string>> = {
   default: "h-8",
   sm: "h-7.5",
@@ -319,12 +335,15 @@ const uiInput = <Msg>(
     readonly minLength?: number;
     readonly maxLength?: number;
     readonly className?: string;
-    readonly size?: "default" | "sm" | "xs";
+    /** `large`: the signed-out pages' 44px field. */
+    readonly size?: "default" | "large" | "sm" | "xs";
     readonly variant?: "default" | "plain";
   },
 ) => {
   const isPlain = options.variant === "plain";
-  const heightClass = isPlain ? undefined : inputSizeClasses[options.size ?? "default"];
+  const isLarge = !isPlain && options.size === "large";
+  const heightClass =
+    isPlain || options.size === "large" ? undefined : inputSizeClasses[options.size ?? "default"];
 
   let el = Input(h, {
     onUpdate: ({ value }) => options.onUpdate(value),
@@ -334,7 +353,13 @@ const uiInput = <Msg>(
     },
   })
     .attr("data-slot", "input")
-    .class(cx(isPlain ? inputPlainClasses : inputBaseClasses, heightClass, options.className));
+    .class(
+      cx(
+        isPlain ? inputPlainClasses : isLarge ? inputLargeClasses : inputBaseClasses,
+        heightClass,
+        options.className,
+      ),
+    );
 
   if (options.autoFocus === true) {
     el = el.attr("autofocus", "");
@@ -412,17 +437,19 @@ const uiInput = <Msg>(
  * Escape in a field with text empties it (not while an input method
  * composes, where Escape cancels the composition) and cancels the key, which
  * the workspace's key listeners honour (`defaultPrevented`); in an empty
- * field Escape does what it does elsewhere.
+ * field Escape does what it does elsewhere. It is named by `ariaLabel`, or,
+ * with none, by a visible `<label for>` its `id` names.
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
-  options: {
+  options: (
+    | { readonly ariaLabel: string; readonly id?: string }
+    | { readonly ariaLabel?: undefined; readonly id: string }
+  ) & {
     readonly value: string;
     readonly onUpdate: (value: string) => Msg;
-    readonly ariaLabel: string;
     readonly placeholder?: string;
     readonly name?: string;
-    readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
     readonly size?: "default" | "large" | "catalog" | "raised";
@@ -441,7 +468,11 @@ const uiSearchField = <Msg>(
       value: options.value,
     },
   })
-    .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
+    .attrs({
+      ...(options.ariaLabel === undefined ? {} : { "aria-label": options.ariaLabel }),
+      "data-slot": "input",
+      type: "search",
+    })
     .class(
       options.size === "catalog"
         ? searchFieldCatalogClasses
@@ -673,12 +704,27 @@ const uiField = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
+    /** The control's `id` and the label's `for`; generated when left out. */
+    readonly id?: string;
     readonly label: string;
     readonly description?: string;
     readonly error?: string | null;
     readonly disabled?: boolean;
     readonly required?: boolean;
     readonly className?: string;
+    /**
+     * `large`: the signed-out pages' field, its label `mini` at weight 500 in
+     * `--ink-muted` above a 44px input (pass the input `size: "large"`).
+     */
+    readonly size?: "default" | "large";
+    /** Shown at the end of the label's line, such as "Forgot your password?". */
+    readonly labelEnd?: View.Input<Msg, R>;
+    /**
+     * `false` drops the error's `role="alert"`, for a form that moves focus to
+     * the field when it shows an error: the field's `aria-describedby` reads
+     * it then, and an alert would read it a second time.
+     */
+    readonly announceError?: boolean;
     readonly control: (
       bind: (
         el: Html.VoidElement<Msg, R, Html.EventsOf<"input">, HTMLInputElement, "input">,
@@ -687,27 +733,38 @@ const uiField = <Msg, R = never>(
   },
 ) => {
   const hasError = options.error !== undefined && options.error !== null && options.error !== "";
+  const large = options.size === "large";
 
   return Field(h, {
     key: options.key,
     props: {
       described: options.description !== undefined,
       disabled: options.disabled,
+      ...(options.id === undefined ? {} : { id: options.id }),
       invalid: hasError,
     },
-    view: (field) =>
-      field
+    view: (field) => {
+      const label = field
+        .label(
+          h.label.attr("data-slot", "field-label").class(large ? labelLargeClasses : labelClasses),
+        )
+        .children(
+          options.label,
+          options.required === true &&
+            h.span.attr("aria-hidden", "true").class("text-destructive-text").children("*"),
+        );
+
+      return field
         .root(
           h.div.attr("data-slot", "field").class(cx("flex flex-col gap-1.5", options.className)),
         )
         .children(
-          field
-            .label(h.label.attr("data-slot", "field-label").class(labelClasses))
-            .children(
-              options.label,
-              options.required === true &&
-                h.span.attr("aria-hidden", "true").class("text-destructive-text").children("*"),
-            ),
+          options.labelEnd === undefined
+            ? label
+            : h.div
+                .attr("data-slot", "field-label-row")
+                .class("flex items-center justify-between gap-2")
+                .children(label, options.labelEnd),
           options.control((el) => field.control(el)),
           options.description !== undefined &&
             field
@@ -718,14 +775,24 @@ const uiField = <Msg, R = never>(
               )
               .children(options.description),
           hasError &&
-            field
-              .error(
-                h.p
-                  .attr("data-slot", "field-error")
-                  .class("text-ui-xs leading-copy font-medium text-destructive-text"),
-              )
-              ?.children(options.error),
-        ),
+            (options.announceError === false
+              ? field
+                  .error(
+                    h.p
+                      .attr("data-slot", "field-error")
+                      .class("text-ui-xs leading-copy font-medium text-destructive-text"),
+                  )
+                  ?.attr("role", undefined)
+                  .children(options.error)
+              : field
+                  .error(
+                    h.p
+                      .attr("data-slot", "field-error")
+                      .class("text-ui-xs leading-copy font-medium text-destructive-text"),
+                  )
+                  ?.children(options.error)),
+        );
+    },
   });
 };
 
@@ -2208,6 +2275,7 @@ export {
   buttonClasses,
   checkboxCheck,
   inputClasses,
+  inputLargeClasses,
   labelClasses,
   searchFieldClasses,
   selectClasses,

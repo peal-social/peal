@@ -61,6 +61,14 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - Rename opens the rename dialog on its field and Disconnect its confirm on the safe answer ("Cancel"). When either closes, focus goes back to the row's `⋯` button (the dialog's `id` is its `finalFocusFor`). Once a channel is disconnected its row goes and focus moves to the next row's `⋯` (the one before, when it was the last row drawn, in the groups' order when grouped), or to "New channel" when no row is left.
 - "Turn on" on a row goes once the channel is on, so pressing it moves focus to the row's `⋯` with the command.
 
+### Inbox (`/:ws/inbox`)
+
+- The views (Comments, Reviews, Messages) are links in the list's view bar: a plain click switches the view in place and replaces the address (`?view=`), keeping the open item; a click with a modifier opens the link.
+- The Filter and Display buttons open their popovers (see "Escape Layer Unwinding" for focus): the Filter popover's first field is the text filter, then the view's filter pills and, for comments, the channel pills; each pill is a toggle (`aria-pressed`). Choosing a filter keeps the popover open; Escape closes it and gives focus back to its button.
+- Each row is a link, its own tab stop, inside its list item: Tab goes from row to row, Enter opens the item in the detail and the address follows it. The list has no cursor of its own (no `j`/`k`). Keyboard focus on a row draws the cursor's ring; the open item's row has `aria-current="true"`. The keyboard's modality (after a shortcut such as `g i`) draws no ring on the rows: only the focused one shows it.
+- In the detail, each comment's (or review's) actions are buttons in a group named for it, always shown and in the tab order. Reply moves the reply box to that comment (its label says whom it answers) without moving focus.
+- `mod+Enter` in a reply box (`aria-keyshortcuts`) sends the reply (`uiCommentComposer`, an element `keydown` handler); Enter alone is a new line, and Enter that ends an IME composition only confirms the text. Nothing is sent while the text is empty, over the platform's limit or while a reply is on its way.
+
 ### Post Page (`/:ws/posts/:postId`)
 
 - The location header's `⋯` button ("More actions") opens the post's actions as a dropdown menu: from the keyboard (Enter, Space, ArrowDown or ArrowUp) it highlights its first row, as every dropdown menu does. Cancel the post and Discard the draft open their confirm on the safe answer ("Keep it"); Escape closes it and focus goes back to the `⋯` button. The actions run in `PostActions` (`packages/peal-web/src/pages/posts/post-actions.ts`), a headless owner around the workspace frame, so the header's menu and the page (which shows a failure and retries it with its command id) share one state. One action runs at a time: while one is in flight, or while the page runs a command of its own on the post (Approve, Schedule, Post again…), the menu's rows and a confirm's confirm button are disabled, and the confirm stays open until it can run. An action that ends after its page closed moves nobody: Duplicate opens the copy, and Discard the draft goes back to the list, only while the page (or, for Duplicate, the Posts list) is still open.
@@ -93,6 +101,13 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - The search filters the pages by their label in the dialog, as the settings sidebar's does; it and the list shown below `640px` start afresh each time the dialog opens.
 - Below `640px` the dialog is a full-screen sheet showing the list or the page: a row shows its page and moves focus to its heading once it is drawn, and the page's back pill ("Account settings") brings the list back with focus on the current row.
 - Another page starts at the top: the page's pane is drawn anew for each page, rather than keeping the last one's scroll.
+
+### Agent Page (`/:ws/agent`, `/:ws/agent/:chatId`)
+
+- In the composer (`uiAgentComposer`, a textarea), Enter sends the message and Shift+Enter is a new line; Enter that ends an input method's composition only confirms the text. It is an element `keydown` handler, so it never reaches the document's listeners. Enter with nothing to send does nothing (no empty line).
+- Typing `/` at the start opens the skills menu above the composer; its rows are buttons, reached with Tab.
+- A suggestion row (a button) fills the composer with its prompt and sends nothing; Enter or Space on it does the same.
+- The ⌘J panel's composer is a one-line field: Enter sends from it.
 
 ### Command Palette (`modal` — `uiCommand`)
 
@@ -144,4 +159,14 @@ Focus when an overlay opens:
 ## 6. State Preservation & Hydration Safety
 
 - Components holding secrets (`Schema.Redacted`) isolate secret input state in leaf components so parent route models stay serializable and hydrate cleanly during SSR. `KeymapProvider` opts out of state restoration with `restore: false`.
-- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
+- Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`, `InboxPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
+
+## 7. Signed-out pages' focus
+
+The signed-out pages (`/login` and its second step, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email`, `/confirm-email`, `/invitations/:id`, `/device`) and the workspace creation form (DESIGN.md, Signed-out pages):
+
+- On submit the browser checks what it can (a required field, an email's shape, a new password's `12` characters) and focuses the first invalid field; nothing is sent until they pass.
+- When the server refuses what one field holds (an invalid email, a password too short or too long, an address already in use, a wrong code, the device code), its error shows under the field and focus moves to that field (`HtmlCommand.focus` on the field's ref), whose `aria-describedby` reads the error; the error itself is no alert, so it is read once. A refusal about no one field ("The email or the password is incorrect.", a rate limit) is the form's alert above the main action, and focus stays where it was.
+- On `/device`, when a session that ended (`401`) swaps Allow for "Sign in", focus moves to that link (`HtmlCommand.focus` on `DeviceSignInLink`), which took the place of the button just pressed (WCAG 2.4.3); the form's alert above it says why.
+- When a form gives way to the next form on the same page (the password to the second step's code), focus moves to the new form's first field.
+- When a form gives way to its status on the same page (Check your inbox after signing up or asking for a reset link, Email confirmed, a reset or confirmation link that no longer works, the command line connected), focus moves to the page's `h1` (`tabindex="-1"`, `SignedOutHeading`), so a screen reader reads the new state.

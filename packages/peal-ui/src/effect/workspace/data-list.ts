@@ -132,8 +132,8 @@ export const uiDataGroup = <Msg, R = never>(
 };
 
 /**
- * A `44px` row of a data list (or `55px` at `"inbox"` density), edge to edge
- * with the next (DESIGN.md, Data lists). Its state is drawn on its
+ * A `44px` row of a data list (or the `50px` two-line entity row), edge to
+ * edge with the next (DESIGN.md, Data lists). Its state is drawn on its
  * `::before` (`list-row` in globals.css), inset `8px` on each side, so it
  * never shifts the layout: a neutral fill under the pointer, while
  * `highlighted` (the workbench's hover) or `current` (open in the
@@ -169,8 +169,39 @@ export const uiDataRow = <Msg, R = never>(
     readonly highlighted?: boolean;
     readonly selected?: boolean;
     readonly selectable?: boolean;
-    /** `"entity"`: the 50px two-line row of an entity list (the Channels list). */
-    readonly density?: "default" | "entity" | "inbox";
+    /** `"entity"`: the 50px two-line row of an entity list (Channels, the inbox). */
+    readonly density?: "default" | "entity";
+    /**
+     * The row is a link to what it opens (the inbox's threads): its own tab
+     * stop, or with `tabStop` the list's one roving tab stop when it is the
+     * tab stop row (`tabindex="-1"` otherwise), drawing the cursor's ring
+     * while it has keyboard focus (never from the keyboard's modality
+     * alone). With `current`, it is `aria-current="true"`. Its leading slot
+     * starts `24px` in, after the dot column. `ref` and `trigger` are for
+     * rows that are not links.
+     */
+    readonly href?: string;
+    /**
+     * A `6px` `--brand` dot centred in the row's `16px` dot column, after
+     * the highlight's `8px` inset (an unread or waiting item), its `label`
+     * said to assistive tech only.
+     */
+    readonly marker?: { readonly label?: string };
+    /** The sub-line holds figures ("2 of 3 waiting"): weight `450`, `tabular-nums`. */
+    readonly subtitleNumeric?: boolean;
+    /**
+     * A count pill before the date (`18px`, `micro` 500, the brand tint),
+     * drawn only above `0` and hidden from assistive tech: the sub-line says it.
+     */
+    readonly count?: number;
+    /** The date's ISO form, so the date is a `time` element. */
+    readonly timestampDateTime?: string;
+    /**
+     * An entity row's date column: `"fixed"` (the default) is `11ch` wide and
+     * hides in a narrow panel; `"fit"` is as wide as the date, at least
+     * `60px`, and always shows (an entity list in a split pane's `400px` list).
+     */
+    readonly dateColumn?: "fit" | "fixed";
     /**
      * `"list"`: a row of a `uiDataList` with `semantics: "list"`, for rows
      * that hold links and buttons. It has no role and no tab stop of its
@@ -220,49 +251,44 @@ export const uiDataRow = <Msg, R = never>(
   const isActive = options.active === true;
   const isTabStop = options.tabStop ?? isActive;
   const isSelected = options.selected === true;
-  const isInbox = options.density === "inbox";
   const isEntity = options.density === "entity";
-  const isListItem = options.semantics === "list";
-  const onOpen = options.onOpen ?? options.onActivate;
+  const isLink = options.href !== undefined;
+  const isListItem = options.semantics === "list" || isLink;
+  const onOpen = isLink ? undefined : (options.onOpen ?? options.onActivate);
+  const fixedDate = isEntity && options.dateColumn !== "fit";
+  const count = options.count ?? 0;
 
-  const base = h.div
-    .key(options.rowKey)
-    .attrs({
-      ...(options.current === true ? { "aria-current": "true" } : {}),
-      ...(isListItem ? {} : { "aria-selected": isSelected ? "true" : "false" }),
-      "data-active": isActive ? "true" : "false",
-      ...(options.highlighted === true ? { "data-highlighted": "true" } : {}),
-      "data-selected": isSelected ? "true" : "false",
-      "data-slot": "data-row",
-      ...(isListItem ? {} : { role: "option" }),
-      ...(isListItem ? {} : { tabindex: isTabStop ? "0" : "-1" }),
-    })
-    .class(
-      cx(
-        "group/row list-row flex shrink-0 items-center gap-2 text-ui text-foreground select-none",
-        isEntity ? "h-12.5 pr-3 pl-4" : "px-4",
-        isInbox ? "h-13.75" : isEntity ? undefined : "h-11",
-        options.className,
-      ),
-    );
+  const rowAttrs = {
+    ...(options.current === true ? { "aria-current": "true" as const } : {}),
+    ...(isListItem ? {} : { "aria-selected": isSelected ? ("true" as const) : ("false" as const) }),
+    // A link row is its own tab stop, so keyboard focus on it is the
+    // cursor: it is always active.
+    "data-active": isActive || isLink ? "true" : "false",
+    ...(options.highlighted === true ? { "data-highlighted": "true" } : {}),
+    "data-selected": isSelected ? "true" : "false",
+    "data-slot": "data-row",
+    ...(isListItem ? {} : { role: "option" as const }),
+    ...(isListItem ? {} : { tabindex: isTabStop ? "0" : "-1" }),
+    // A link row in a list with one roving tab stop (`tabStop` given): its
+    // link is that stop, the others' links are reached through the list.
+    // Without `tabStop` each link row is its own tab stop (the inbox).
+    ...(isLink && options.tabStop !== undefined ? { tabindex: isTabStop ? "0" : "-1" } : {}),
+  };
+  const rowClass = cx(
+    "group/row list-row flex shrink-0 items-center gap-2 text-ui text-foreground select-none",
+    // A row that opens an item keeps a 16px dot column after the
+    // highlight's inset, so its leading slot starts 24px in.
+    isEntity ? (isLink ? "h-12.5 pr-3 pl-6" : "h-12.5 pr-3 pl-4") : "h-11 px-4",
+    options.className,
+  );
 
-  const row = options.ref === undefined ? base : base.ref(options.ref);
-
-  const hoverRow =
-    options.onPointerHover !== undefined
-      ? row.on("pointerenter", () => options.onPointerHover)
-      : row;
-  const focusInRow =
-    options.onFocusIn !== undefined ? hoverRow.on("focusin", () => options.onFocusIn) : hoverRow;
-  const interactiveRow =
-    options.onFocusOut !== undefined
-      ? focusInRow.on("focusout", ({ within }) => (within ? undefined : options.onFocusOut))
-      : focusInRow;
-
-  const triggerRow =
-    options.trigger === undefined ? interactiveRow : options.trigger(interactiveRow);
-
-  return triggerRow.children(
+  const content = [
+    options.marker !== undefined &&
+      h.span
+        .attrs({ "aria-hidden": "true", "data-slot": "data-row-marker" })
+        .class("absolute top-1/2 left-4 size-1.5 -translate-1/2 rounded-full bg-brand"),
+    options.marker?.label !== undefined &&
+      h.span.class("sr-only").children(`${options.marker.label} `),
     options.selectable === true &&
       h.button
         .attrs({
@@ -317,15 +343,18 @@ export const uiDataRow = <Msg, R = never>(
             : options.leading),
         options.subtitle === undefined
           ? h.span.class("min-w-0 truncate font-medium").children(options.title)
-          : h.span
-              .class("flex min-w-0 flex-col")
-              .children(
-                h.span.class("truncate font-medium").children(options.title),
-                h.span
-                  .attr("data-slot", "data-row-subtitle")
-                  .class("truncate text-ui-xs font-medium text-ink-muted")
-                  .children(options.subtitle),
-              ),
+          : h.span.class("flex min-w-0 flex-col").children(
+              h.span.class("truncate font-medium").children(options.title),
+              h.span
+                .attr("data-slot", "data-row-subtitle")
+                .class(
+                  cx(
+                    "truncate text-ui-xs text-ink-muted",
+                    options.subtitleNumeric === true ? "font-normal tabular-nums" : "font-medium",
+                  ),
+                )
+                .children(options.subtitle),
+            ),
       ),
     options.trailing !== undefined &&
       h.div.class("flex shrink-0 items-center gap-1.5").children(options.trailing),
@@ -339,8 +368,18 @@ export const uiDataRow = <Msg, R = never>(
           uiStatusDot(h, options.status.tone, { className: "size-1.5" }),
           h.span.class("truncate").children(options.status.label),
         ),
-    options.timestamp !== undefined &&
+    count > 0 &&
       h.span
+        .attrs({ "aria-hidden": "true", "data-slot": "data-row-count" })
+        .class(
+          "inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-brand-tint px-1.5 text-micro font-medium tabular-nums text-brand-text",
+        )
+        .children(String(count)),
+    options.timestamp !== undefined &&
+      (options.timestampDateTime === undefined
+        ? h.span
+        : h.time.attr("datetime", options.timestampDateTime)
+      )
         .attr("data-slot", "data-row-date")
         .class(
           cx(
@@ -348,7 +387,7 @@ export const uiDataRow = <Msg, R = never>(
             // An entity row's dates sit in a fixed column, so the status
             // column before it lines up from row to row; it hides in a
             // narrow panel (`columns-wide`, DESIGN.md, Data lists).
-            isEntity ? "hidden w-(--workspace-row-date-width) columns-wide:flex" : "flex min-w-15",
+            fixedDate ? "hidden w-(--workspace-row-date-width) columns-wide:flex" : "flex min-w-15",
             onOpen !== undefined && "cursor-pointer",
           ),
         )
@@ -363,7 +402,46 @@ export const uiDataRow = <Msg, R = never>(
         .attr("data-slot", "data-row-menu")
         .class("inline-flex shrink-0")
         .children(options.menu),
-  );
+  ];
+
+  if (isLink) {
+    const link = h.a
+      .key(options.rowKey)
+      .attrs({ ...rowAttrs, href: options.href ?? "" })
+      .class(rowClass);
+    const hoverLink =
+      options.onPointerHover === undefined
+        ? link
+        : link.on("pointerenter", () => options.onPointerHover);
+    const focusInLink =
+      options.onFocusIn === undefined
+        ? hoverLink
+        : hoverLink.on("focusin", () => options.onFocusIn);
+
+    return (
+      options.onFocusOut === undefined
+        ? focusInLink
+        : focusInLink.on("focusout", ({ within }) => (within ? undefined : options.onFocusOut))
+    ).children(...content);
+  }
+
+  const base = h.div.key(options.rowKey).attrs(rowAttrs).class(rowClass);
+  const row = options.ref === undefined ? base : base.ref(options.ref);
+
+  const hoverRow =
+    options.onPointerHover !== undefined
+      ? row.on("pointerenter", () => options.onPointerHover)
+      : row;
+  const focusInRow =
+    options.onFocusIn !== undefined ? hoverRow.on("focusin", () => options.onFocusIn) : hoverRow;
+  const interactiveRow =
+    options.onFocusOut !== undefined
+      ? focusInRow.on("focusout", ({ within }) => (within ? undefined : options.onFocusOut))
+      : focusInRow;
+
+  return (
+    options.trigger === undefined ? interactiveRow : options.trigger(interactiveRow)
+  ).children(...content);
 };
 
 /**

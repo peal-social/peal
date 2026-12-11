@@ -267,6 +267,8 @@ export const radiiPx = {
   lg: 12,
   md: 8,
   overlay: 12,
+  /** The agent's composer card and the person's messages (DESIGN.md, Agent). */
+  prompt: 15,
   /** The segmented control and its items (DESIGN.md, Tabs and segmented controls). */
   segmented: 5,
   sm: 6,
@@ -347,6 +349,10 @@ export const formControlPx = {
   inlineLink: { paddingX: 4, paddingY: 1, radius: 8 },
   /** Text inputs and textareas. */
   input: { border: 1, height: 32, paddingX: 12, paddingY: 6, radius: 8 },
+  /** The 44px pill (`uiButton` size `xl`): the signed-out pages' actions. */
+  largeButton: { gap: 6, height: 44, paddingX: 18 },
+  /** The 44px text input (`uiInput` size `large`): the signed-out pages' fields. */
+  largeInput: { border: 1, height: 44, paddingX: 12, radius: 10 },
   /** The search field: a 28px pill with its icon inside, at the start. */
   searchField: {
     height: 28,
@@ -407,9 +413,14 @@ export const settingsPx = {
  * is a card with `composerRadius` corners and a `sendButton` icon button.
  */
 export const detailPagePx = {
+  /** Under a comment, its answers: the hairline's distance from the column (the avatar's centre) and the padding after it. */
+  answersPadding: 16,
+  answersRule: 9,
   bodyLineHeight: 25.5,
   columnGap: 43,
   commentAvatar: 18,
+  /** A comment row (`uiCommentRow`): its padding, reaching past the column, and the gap between its parts and between rows. */
+  commentRow: { gap: 4, paddingX: 8, paddingY: 6 },
   composerRadius: 12,
   contentWidth: 620,
   paddingX: 24,
@@ -418,6 +429,8 @@ export const detailPagePx = {
   propertyIcon: 14,
   propertyRow: 28,
   sectionHeadingLineHeight: 23,
+  /** What was sent back under a comment: the padding after its hairline. */
+  sentReplyPadding: 12,
   sendButton: 28,
   top: 60,
   twoColumnsAbove: 800,
@@ -562,6 +575,146 @@ export const analyticsWidgetPx = {
   wideFrom: 480,
 } as const;
 
+/**
+ * The agent's page (DESIGN.md, Agent): one column at most `columnWidth`
+ * wide, the composer card's `prompt` radius and insets, the suggestion rows
+ * under it and the chat list's width, the sidebar's.
+ */
+export const agentPagePx = {
+  /** The composer, the suggestions and a chat's messages, at most. */
+  columnWidth: 700,
+  composer: {
+    minHeight: 110,
+    /** The field's text and placeholder: `regular` on this line. */
+    lineHeight: 24,
+    /** The card's padding, around the field and the toolbar. */
+    padding: 15,
+    /** The field's text from the card's side, `4px` inside the padding. */
+    textInsetX: 19,
+    /** A picked skill: a pill this tall, padded `0 6px`, its `14px` icon. */
+    pill: 24,
+    pillPaddingX: 6,
+    pillIcon: 14,
+    sendButton: 28,
+  },
+  /** From a chat's composer to the panel's bottom. */
+  bottom: 16,
+  /** From the title and its description to the composer card. */
+  headerGap: 24,
+  /** The chat list beside the chat: the sidebar's width. */
+  listWidth: 244,
+  /** The agent's text in a chat, a detail page's body line. */
+  replyLineHeight: 25.5,
+  suggestion: { icon: 16, paddingX: 8, radius: 8, row: 44 },
+  /** From the composer card to the suggestion rows. */
+  suggestionsGap: 18,
+  /** An approval in a chat: a card padded this much. */
+  widgetPadding: 16,
+} as const;
+
+/**
+ * The signed-out pages (`/login`, `/signup`, password reset, email
+ * confirmation, invitations, `/device`) and the workspace creation form: one
+ * centred column, no card (DESIGN.md, Signed-out pages).
+ */
+export const signedOutPx = {
+  column: 288,
+  /** Peal's mark at the top of the column. */
+  mark: 48,
+  /** From the mark to the title's line box. */
+  markGap: 32,
+  /** From the title (or the line under it) to the first control. */
+  contentGap: 24,
+  /** Between controls: 44px tall, so one starts every 60px. */
+  controlGap: 16,
+  controlPitch: 60,
+  /** From a field's label to its input. */
+  labelGap: 6,
+  /** From the last control to the footer line, and from it to the language switch. */
+  footerGap: 32,
+  /** The column keeps this much of the viewport free on each side. */
+  inset: 16,
+  /** A list or a document (consent scopes, a contract request, a review link): the settings card's width. */
+  documentColumn: 640,
+  /** A partner's logo, in the mark's place on its hosted pages: 48px tall, at most this wide. */
+  brandLogoMaxWidth: 176,
+  /** A partner's accent, a line above its logo: width, height, gap to the logo. */
+  brandAccent: { gap: 16, height: 4, width: 64 },
+} as const;
+
+/**
+ * The Posts calendar (DESIGN.md, Calendar; `uiCalendarToolbar`,
+ * `uiCalendarGrid`, `uiCalendarDay`, `calendarEventClass`, `CalendarMore`
+ * in `peal-ui/effect/workspace/calendar`).
+ */
+export const calendarPx = {
+  /** The toolbar line under the view bar, as tall as the view bar. */
+  toolbarHeight: 43,
+  toolbarPaddingX: 16,
+  /** Above and below the toolbar's line, and between its lines when it wraps. */
+  toolbarPaddingY: 6,
+  /** Between the toolbar's controls. */
+  controlGap: 8,
+  /** Between the previous and next buttons. */
+  shiftGap: 2,
+  weekdayHeight: 28,
+  /** A day's number sits this far from its cell's top and start. */
+  dayInset: 8,
+  /** The day number's box, and today's `--brand` circle. */
+  dayNumber: 20,
+  /** Inside the day number's box: a wider number widens it. */
+  dayNumberPaddingX: 4,
+  monthCellMinHeight: 112,
+  weekCellMinHeight: 288,
+  /** From the number's line to the first event. */
+  eventsGap: 4,
+  /** The events' inset from the cell's sides and bottom. */
+  eventInset: 4,
+  event: { dot: 6, gap: 2, height: 20, innerGap: 6, paddingX: 6, radius: 5 },
+  /** How many events a day shows before its "+N" button. */
+  eventsShown: { month: 3, week: 6 },
+  /** The grid's least width: a narrower panel scrolls it sideways. */
+  gridMinWidth: 640,
+  /** The "+N" popover: `4px` below its button, like every popover. */
+  more: { headingGap: 6, headingPaddingX: 6, maxHeight: 320, padding: 8, width: 288 },
+  /** A tooltip that may be long (an event's) wraps within this width. */
+  tooltipMaxWidth: 320,
+} as const;
+
+/**
+ * The staff console (DESIGN.md, Staff console): the settings column
+ * (`column`, the settings card's width), its blocks `blockGap` apart. A
+ * search row's label sits `labelGap` above the `28px` search field, the
+ * "Search" pill `searchButtonGap` after it; fields side by side are
+ * `fieldGap` apart. A result row is at least `row.height` tall
+ * (`row.twoLineHeight` with a sub-line), padded `row.paddingStart` and
+ * `row.paddingEnd` across and `row.paddingY` above and below, its title and
+ * its actions `row.gap` apart, the actions `row.actionGap` apart (Apply and
+ * Close `row.pairGap`, Ban `row.dangerGap` after the others). The actions
+ * wrap `row.wrapGap` under the title once it would be narrower than
+ * `row.titleMinWidth`.
+ */
+export const staffConsolePx = {
+  blockGap: 16,
+  column: 640,
+  fieldGap: 12,
+  labelGap: 6,
+  row: {
+    actionGap: 6,
+    dangerGap: 16,
+    gap: 8,
+    height: 44,
+    pairGap: 8,
+    paddingEnd: 12,
+    paddingStart: 16,
+    paddingY: 6,
+    titleMinWidth: 192,
+    twoLineHeight: 50,
+    wrapGap: 6,
+  },
+  searchButtonGap: 8,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -623,10 +776,20 @@ export const dataListPx = {
    */
   entityRow: {
     columnHeaderHeight: 30,
+    /** A row that opens an item: its count pill, its height and side padding. */
+    countPill: { height: 18, paddingX: 6 },
     dateColumnCh: 11,
     height: 50,
     leadingIcon: 16,
     leadingSlot: 24,
+    /**
+     * A row that opens an item: the brand dot of a waiting or unread item,
+     * centred in a dot column after the highlight's inset, so the row's
+     * start padding is the inset and the column.
+     */
+    linkPaddingStart: 24,
+    marker: 6,
+    markerColumn: 16,
     menuButton: 32,
     menuIcon: 16,
     narrowPanel: 640,
@@ -1108,11 +1271,13 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  agentPagePx,
   analyticsWidgetPx,
   avatarPx,
   brand,
   bottomBarPx,
   breakpointsPx,
+  calendarPx,
   catalogPagePx,
   charts,
   codeSyntax,
@@ -1158,8 +1323,10 @@ export const designTokens = {
   settingsPx,
   settingsSidebarPx,
   shadows,
+  signedOutPx,
   shortcutSheetPx,
   sidebarPx,
+  staffConsolePx,
   stateDots,
   studioEditorPx,
   tagPillPx,

@@ -44,6 +44,16 @@ export const segmentedItemClass = cx(
   currentStateClass,
 );
 
+/**
+ * A segmented control's item in a toolbar (the calendar's Month, Week and
+ * Day): the toolbar's `28px`, otherwise as `segmentedItemClass`.
+ */
+export const segmentedToolbarItemClass = cx(
+  "inline-flex h-7 min-w-0 rounded-segmented px-2.5",
+  tabStateClass,
+  currentStateClass,
+);
+
 /** The sidebar's compact segmented control (the theme switch): `28px` icon items. */
 export const segmentedCompactItemClass = cx(
   "inline-flex size-7 rounded-segmented",
@@ -90,7 +100,8 @@ export const uiToggle = <Msg, C extends View.Children<Msg> = []>(
  * A single choice among a few, backed by `effect/ui/kit` `ToggleGroup`
  * (roving single Tab stop, arrow keys, `aria-pressed`). `segmented` (the
  * default) is the segmented control, full width unless `fullWidth: false`;
- * `pill` draws the items as view tabs, for the filters of a view bar.
+ * `pill` draws the items as view tabs, for the filters of a view bar; `size:
+ * "toolbar"` gives the segmented items the toolbar's `28px`.
  */
 export const uiToggleGroup = <Msg>(
   h: Html.H<Msg>,
@@ -104,6 +115,8 @@ export const uiToggleGroup = <Msg>(
     readonly loopFocus?: boolean;
     readonly variant?: "pill" | "segmented";
     readonly fullWidth?: boolean;
+    /** `toolbar`: `28px` segmented items, for a toolbar line. */
+    readonly size?: "default" | "toolbar";
     readonly ariaLabel?: string;
     readonly className?: string;
   },
@@ -148,7 +161,13 @@ export const uiToggleGroup = <Msg>(
                     ...(item.ariaLabel !== undefined ? { "aria-label": item.ariaLabel } : {}),
                     "data-slot": "toggle-group-item",
                   })
-                  .class(isPill ? viewTabClass : segmentedItemClass),
+                  .class(
+                    isPill
+                      ? viewTabClass
+                      : options.size === "toolbar"
+                        ? segmentedToolbarItemClass
+                        : segmentedItemClass,
+                  ),
                 value: item.value,
               })
               .children(

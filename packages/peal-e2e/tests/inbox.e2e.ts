@@ -1,0 +1,355 @@
+import { randomUUID } from "node:crypto";
+
+import { describe, test } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
+import { credentials, expect } from "e2e";
+import { Schema } from "effect";
+
+import { confirmedAccount } from "./support/accounts.ts";
+import { seedChannel } from "./support/channels.ts";
+import { serverUrl, testRoute } from "./support/session.ts";
+import { openedWorkspace } from "./support/workspaces.ts";
+
+// The inbox (DESIGN.md, Inbox; INTERACTIONS.md, Inbox): two posts published
+// on the run's fake Mastodon get comments from the fake platform (two
+// under the first, one under the second), then the list's one-line view
+// bar, which stays while the list scrolls, its Filter and Display popovers,
+// the rows' focus ring after a shortcut (only the focused row), a thread's
+// 50px row opened in the detail with the selected look (no coloured edge),
+// a reply sent with ⌘Enter, Mark as answered and the counts that follow
+// it. The test routes plant no direct message, so "never a Resend on an
+// unconfirmed message" is the unit tests' (inbox-page-wiring.test.ts).
+const run = randomUUID();
+const name = "Sam Example";
+const handle = "@inbox@social.example";
+
+const address = () =>
+  credentials.user("member").username.replace("@", `+${run}-inbox@`);
+
+// Synthetic, like the address.
+const password = "synthetic inbox journey password";
+
+const firstText = `A synthetic post for the inbox journey ${run}, first.`;
+const secondText = `A synthetic post for the inbox journey ${run}, second.`;
+
+let workspaceId = "";
+let channelId = "";
+
+const PlatformSchema = Schema.Struct({
+  posts: Schema.Array(
+    Schema.Struct({
+      kind: Schema.String,
+      platformPostId: Schema.String,
+      text: Schema.String,
+    })
+  ),
+});
+
+const SentSchema = Schema.Struct({
+  sent: Schema.Array(
+    Schema.Struct({ kind: Schema.String, text: Schema.String })
+  ),
+});
+
+// A test route of the run's server that answers JSON, read as `schema` says.
+const serverJson = async <A>(
+  path: string,
+  schema: Schema.Decoder<A>
+): Promise<A> => {
+  const answer = await fetch(`${serverUrl()}${path}`);
+  const body: unknown = await answer.json();
+
+  return Schema.decodeUnknownSync(schema)(body);
+};
+
+const LayoutSchema = Schema.Struct({
+  barHeight: Schema.Number,
+  edges: Schema.Number,
+  rowHeight: Schema.Number,
+  rowSelectedFill: Schema.String,
+});
+
+// The list's view bar, the first row's height and highlight, and how many
+// rows draw a coloured edge (a ::before narrower than the row).
+const layoutNow = async (browser: Browser) =>
+  Schema.decodeUnknownSync(LayoutSchema)(
+    await browser.evaluate(`(() => {
+      const bar = document.querySelector('[data-slot="split-pane-list"] [data-slot="view-bar"]');
+      const rows = [...document.querySelectorAll('[data-slot="data-row"]')];
+      const row = rows[0];
+      return {
+        barHeight: bar.getBoundingClientRect().height,
+        edges: rows.filter((each) => {
+          const before = getComputedStyle(each, "::before");
+          return before.width !== "auto" && parseFloat(before.width) < 8;
+        }).length,
+        rowHeight: row.getBoundingClientRect().height,
+        rowSelectedFill: getComputedStyle(
+          document.querySelector('[data-slot="data-row"][aria-current="true"]') ?? row,
+          "::before"
+        ).backgroundColor,
+      };
+    })()`)
+  );
+
+// Which rows draw a ring (a box-shadow on their highlight), by position.
+const ringed = async (browser: Browser) =>
+  Schema.decodeUnknownSync(Schema.Array(Schema.Number))(
+    await browser.evaluate(`(() =>
+      [...document.querySelectorAll('[data-slot="data-row"]')]
+        .map((row, index) => [index, getComputedStyle(row, "::before").boxShadow])
+        .filter(([, shadow]) => shadow !== "none")
+        .map(([index]) => index)
+    )()`)
+  );
+
+describe("the inbox", { serial: true }, () => {
+  test("a member's published posts get comments", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await confirmedAccount(app.baseUrl, { email: address(), name, password });
+
+    await browser.clearCookies();
+    await app.open("/login");
+    await screen.getByLabel("Email").fill(address());
+    await screen.getByLabel("Password").fill(password);
+    await screen.getByRole("main").getByRole("button", "Sign in").tap();
+
+    ({ id: workspaceId } = await openedWorkspace(browser));
+    expect(workspaceId).not.toBe("");
+
+    channelId = await seedChannel(browser, app.baseUrl, workspaceId, handle);
+
+    // Publishes a post now and answers its id on the fake platform, once
+    // the post went out.
+    const published = async (said: string): Promise<string> => {
+      let platformPostId = "";
+
+      await app.open(`/${workspaceId}/posts/new`);
+      await expect(screen.getByRole("heading", "New post")).toBeVisible();
+      await screen.getByLabel(handle).tap();
+      await screen.getByRole("textbox", "Text for all channels").fill(said);
+      await screen.getByRole("button", "Publish now").tap();
+      await expect
+        .poll(
+          async () => {
+            const { posts } = await serverJson(
+              "/test/platform",
+              PlatformSchema
+            );
+
+            platformPostId =
+              posts.find((post) => post.kind === "post" && post.text === said)
+                ?.platformPostId ?? "";
+
+            return platformPostId;
+          },
+          { timeout: 60_000 }
+        )
+        .not.toBe("");
+
+      return platformPostId;
+    };
+
+    const first = await published(firstText);
+    const second = await published(secondText);
+
+    const planted = await Promise.all(
+      [
+        { on: first, said: "Do you deliver on Sundays?" },
+        { on: first, said: "Is the shop open on holidays?" },
+        { on: second, said: "Which flour do you use?" },
+      ].map(
+        async ({ on, said }, index) =>
+          await testRoute("/test/inbox/comments", {
+            platformCommentId: `comment-${run}-${String(index)}`,
+            platformPostId: on,
+            text: said,
+          })
+      )
+    );
+
+    expect(planted.every((answer) => answer.ok)).toBe(true);
+
+    const ran = await testRoute("/test/jobs/inboxComments", {});
+
+    expect(ran.ok).toBe(true);
+  });
+
+  test("lists the threads in one 43px view bar, filters them in the Filter popover and orders them in Display", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 1440 });
+
+    // The inbox reads the comments a moment after the job ran.
+    await expect
+      .poll(
+        async () => {
+          await app.open(`/${workspaceId}/inbox`);
+
+          return await browser.locator('[data-slot="data-row"]').count();
+        },
+        { timeout: 60_000 }
+      )
+      .toBe(2);
+
+    const views = screen.getByRole("navigation", "Inbox lists");
+    await expect(views.getByRole("link", "Comments 2")).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    await expect(screen.getByText("2 of 2 waiting")).toBeVisible();
+    await expect(screen.getByText("1 of 1 waiting")).toBeVisible();
+    // No native select, no sort chips in the bar.
+    await expect(browser.locator("select")).toHaveCount(0);
+    await expect(screen.getByRole("button", "Newest first")).toBeHidden();
+
+    const layout = await layoutNow(browser);
+    expect(layout.barHeight).toBeLessThanOrEqual(44);
+    expect(layout.rowHeight).toBe(50);
+
+    // A short window: the list scrolls under its view bar, which stays.
+    await browser.setViewport({ height: 160, width: 1440 });
+    await browser.evaluate(
+      `document.querySelector('[data-slot="inbox-list-scroll"]').scrollTop = 200`
+    );
+
+    const scrolled = Schema.decodeUnknownSync(
+      Schema.Struct({ barTop: Schema.Number, scrollTop: Schema.Number })
+    )(
+      await browser.evaluate(`(() => {
+        const pane = document.querySelector('[data-slot="split-pane-list"]');
+        const bar = pane.querySelector('[data-slot="view-bar"]');
+        return {
+          barTop: bar.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+          scrollTop: document.querySelector('[data-slot="inbox-list-scroll"]').scrollTop,
+        };
+      })()`)
+    );
+
+    expect(scrolled.scrollTop).toBeGreaterThan(0);
+    expect(scrolled.barTop).toBe(0);
+    await browser.setViewport({ height: 900, width: 1440 });
+
+    // Filter: the channel's pill, named with its platform, narrows the list
+    // and goes in the address.
+    await screen.getByRole("button", "Filters").tap();
+    await screen
+      .getByRole("group", "Channel")
+      .getByRole("button", /on Mastodon$/u)
+      .tap();
+    await expect(browser).toHaveURL(new RegExp(`channel=${channelId}`, "u"));
+    await screen.getByRole("button", "Waiting for an answer").tap();
+    await expect(browser).toHaveURL(/status=waiting/u);
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+    await browser.keyboard.press("Escape");
+    await expect(screen.getByRole("button", "Filters")).toBeFocused();
+
+    // Display: the ordering is a segmented control.
+    await screen.getByRole("button", "Display").tap();
+    await screen.getByRole("button", "Needs reply first").tap();
+    await browser.keyboard.press("Escape");
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+  });
+
+  test("after a shortcut no row rings; the focused row alone does, and the ring follows Tab", async ({
+    app,
+    browser,
+  }) => {
+    await app.open(`/${workspaceId}/inbox`);
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+
+    // `g i` puts the shell in the keyboard's modality.
+    await browser.keyboard.press("g");
+    await browser.keyboard.press("i");
+    await expect(browser.locator('[data-modality="keyboard"]')).toHaveCount(1);
+    const atRest = await ringed(browser);
+
+    expect(atRest.join(",")).toBe("");
+
+    await browser.evaluate(
+      `document.querySelector('[data-slot="data-row"]').focus()`
+    );
+    const focused = await ringed(browser);
+
+    expect(focused.join(",")).toBe("0");
+
+    await browser.keyboard.press("Tab");
+    const tabbed = await ringed(browser);
+
+    expect(tabbed.join(",")).toBe("1");
+  });
+
+  test("opens the thread with the selected look, replies with ⌘Enter and marks the other comment answered", async ({
+    browser,
+    screen,
+  }) => {
+    const row = browser
+      .locator('[data-slot="data-row"]')
+      .filter({ hasText: "2 of 2 waiting" });
+
+    await row.tap();
+    await expect(row).toHaveAttribute("aria-current", "true");
+    const layout = await layoutNow(browser);
+    expect(layout.edges).toBe(0);
+    expect(layout.rowSelectedFill).not.toBe("rgba(0, 0, 0, 0)");
+
+    // The comments are rows, the oldest waiting one being answered.
+    await expect(browser.locator('[data-slot="comment-row"]')).toHaveCount(2);
+    await expect(browser.locator('[data-slot="card"]')).toHaveCount(0);
+    await expect(
+      screen.getByText(
+        "On Mastodon a reply reaches the person only when it mentions them",
+        {
+          exact: false,
+        }
+      )
+    ).toBeVisible();
+
+    const reply = `A synthetic answer ${run}`;
+    const box = screen.getByRole("textbox", /^Reply to /u);
+    await box.fill(reply);
+    await box.press("Control+Enter");
+
+    await expect
+      .poll(
+        async () => {
+          const { sent } = await serverJson("/test/inbox", SentSchema);
+
+          return sent.filter(
+            (each) => each.kind === "reply" && each.text.includes(reply)
+          ).length;
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(1);
+
+    // The other comment: its actions are always there.
+    const other = browser
+      .locator('[data-slot="comment-row"]')
+      .filter({ hasText: "Is the shop open on holidays?" });
+
+    await other.getByRole("button", "Mark as answered").tap();
+    await expect(other.getByText("No answer needed")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Nothing waits under this post any more: the tab counts the other.
+    await expect
+      .poll(
+        async () => {
+          await browser.reload();
+
+          return await browser.evaluate(
+            `document.querySelector('[data-slot="view-tab"][data-view="comments"]')?.textContent ?? ""`
+          );
+        },
+        { timeout: 30_000 }
+      )
+      .toBe("Comments 1");
+  });
+});

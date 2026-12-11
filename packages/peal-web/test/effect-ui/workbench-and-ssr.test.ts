@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
+import { Case, Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
 import {
   StaffHealthQuery,
   StaffRateLimitsQuery,
@@ -11,12 +11,17 @@ import {
 } from "#api/staff-queries.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
+  AgentWorkbench,
+  AgentWorkbenchCases,
   BottomBarWorkbench,
   BottomBarWorkbenchCases,
-  ChannelsWorkbench,
-  ChannelsWorkbenchCases,
   AnalyticsWidgetWorkbench,
   AnalyticsWidgetWorkbenchCases,
+  CalendarWorkbench,
+  CalendarWorkbenchCases,
+  calendarWorkbenchDetails,
+  ChannelsWorkbench,
+  ChannelsWorkbenchCases,
   ConnectWorkbench,
   ConnectWorkbenchCases,
   DataDisplayWorkbench,
@@ -25,6 +30,8 @@ import {
   ListRowsWorkbenchCases,
   HomeWorkbench,
   HomeWorkbenchCases,
+  InboxWorkbench,
+  InboxWorkbenchCases,
   PostDetailWorkbench,
   PostDetailWorkbenchCases,
   OverlaysWorkbench,
@@ -39,11 +46,16 @@ import {
   SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
+  StaffConsoleWorkbench,
+  StaffConsoleWorkbenchCases,
   StudioEditorWorkbench,
   StudioEditorWorkbenchCases,
   WorkspaceWorkbench,
   WorkspaceWorkbenchCases,
 } from "#workbench.cases.ts";
+
+/** A translated string read literally inside a regular expression. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQuery", () => {
   it.effect("mounts every PrimitivesWorkbench case cleanly and replays purely", () =>
@@ -788,6 +800,201 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
   );
 
   it.effect(
+    "mounts every AgentWorkbench case: the composer is named, a suggestion fills it without sending, a long French suggestion is all in its row",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(AgentWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(AgentWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const newChat = yield* HtmlPlay.fromCase(AgentWorkbenchCases.newChat);
+        const composer = HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") });
+        const send = HtmlLocator.role("button", { name: en.t("Agent.send") });
+        yield* newChat.expect(send).toBeDisabled();
+        yield* newChat.click(
+          HtmlLocator.role("button", {
+            name: new RegExp(`^${literally(en.t("Agent.examples.plan.title"))}`, "u"),
+          }),
+        );
+        yield* newChat.expect(composer).toHaveValue(en.t("Agent.examples.plan.prompt"));
+        // Filling the composer sends nothing: the button only becomes ready.
+        yield* newChat.expect(send).toBeDisabled(false);
+
+        const french = yield* HtmlPlay.fromCase(AgentWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("list", { name: fr.t("Agent.examples.title") }))
+          .toExist();
+        yield* french
+          .expect(HtmlLocator.role("textbox", { name: fr.t("Agent.composerLabel") }))
+          .toExist();
+
+        // The row's name holds its whole description, so nothing is cut.
+        const long = yield* HtmlPlay.fromCase(AgentWorkbenchCases.longSuggestion);
+        yield* long
+          .expect(
+            HtmlLocator.role("button", {
+              name: /du plus ancien au plus récent$/u,
+            }),
+          )
+          .toExist();
+
+        // The ⌘J panel shares the suggestion rows.
+        const panel = yield* HtmlPlay.fromCase(AgentWorkbenchCases.panel);
+        yield* panel
+          .expect(HtmlLocator.role("list", { name: fr.t("Agent.examples.title") }))
+          .toExist();
+        yield* panel
+          .expect(HtmlLocator.role("button", { name: /du plus ancien au plus récent$/u }))
+          .toExist();
+
+        const thread = yield* HtmlPlay.fromCase(AgentWorkbenchCases.thread);
+        yield* thread
+          .expect(HtmlLocator.role("button", { name: en.t("Agent.approval.approve") }))
+          .toExist();
+        yield* thread
+          .expect(HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") }))
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every CalendarWorkbench case: a table with seven column headers, today marked, the +N popover lists the day's posts, each event its first line, and no post read, tooltips open or not",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(CalendarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(CalendarWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const events = Locator.attr("data-slot", "calendar-event");
+
+        for (const item of [CalendarWorkbenchCases.month, CalendarWorkbenchCases.french]) {
+          const month = yield* HtmlPlay.fromCase(item);
+
+          yield* month.expect(HtmlLocator.role("table")).toHaveCount(1);
+          yield* month.expect(HtmlLocator.role("columnheader")).toHaveCount(7);
+          yield* month.expect(Locator.attr("data-slot", "calendar-day-cell")).toHaveCount(42);
+          // Today only is the current date, and its number is the brand circle.
+          yield* month.expect(Locator.attr("aria-current", "date")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-today", "true")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-outside", "true")).toHaveCount(11);
+          // A month shows three events a day: 1 + 2 + 3 + 3 (today) + 1 outside.
+          yield* month.expect(events).toHaveCount(10);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(0);
+
+          const more = Locator.attr("data-slot", "popover-trigger");
+
+          yield* month.expect(more).toHaveCount(1);
+          yield* month.expect(more).toHaveText("+9");
+          yield* month.click(more);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-list")).toExist();
+          // The popover lists all twelve of the day's posts, with their times.
+          yield* month.expect(events).toHaveCount(10 + 12);
+        }
+
+        // Each event shows its post's first line, or its channels for a post
+        // with only files.
+        const english = yield* HtmlPlay.fromCase(CalendarWorkbenchCases.month);
+
+        yield* english
+          .expect(Locator.attr("href", "#wb-failed"))
+          .toHaveText("Our end-of-year opening hours");
+        yield* english.expect(Locator.attr("href", "#wb-files")).toHaveText("Northwind Instagram");
+
+        // A month of events, the "+9" popover's twelve included, reads no
+        // post, and neither do their tooltips once open: each says the first
+        // line the list keeps.
+        const reads: string[] = [];
+        const counted = Case.make(CalendarWorkbench, {
+          month: {
+            layer: calendarWorkbenchDetails((postId) => reads.push(postId)),
+            props: { state: "month" as const },
+          },
+        });
+        const month = yield* HtmlPlay.fromCase(counted.month);
+
+        yield* month.click(Locator.attr("data-slot", "popover-trigger"));
+        yield* month.expect(events).toHaveCount(10 + 12);
+        yield* month.fire(Locator.attr("href", "#wb-failed"), "focus", { focusVisible: true });
+        yield* month
+          .expect(Locator.attr("data-slot", "calendar-event-text"))
+          .toHaveText("Our end-of-year opening hours");
+        yield* month.fire(Locator.attr("href", "#wb-files"), "focus", { focusVisible: true });
+        expect(reads).toStrictEqual([]);
+
+        const rows = yield* HtmlPlay.fromCase(CalendarWorkbenchCases.events);
+
+        yield* rows.expect(events).toHaveCount(18);
+        yield* rows.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(6);
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StaffConsoleWorkbench case: Try again in the view bar, the search named by its label, results as a list",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StaffConsoleWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StaffConsoleWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const system = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.system);
+
+        yield* system
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Server status" })).toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Publishing queue" })).toExist();
+        yield* system.expect(HtmlLocator.role("list", { name: "Overdue: 2" })).toExist();
+
+        const search = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.searchNarrow);
+        const field = HtmlLocator.label(en.t("Staff.users.searchLabel"));
+
+        yield* search.expect(HtmlLocator.role("search")).toExist();
+        yield* search.expect(HtmlLocator.role("list", { name: en.t("Staff.nav.users") })).toExist();
+        yield* search.type(field, "alex");
+        yield* search.click(HtmlLocator.role("button", { name: en.t("Staff.search.submit") }));
+        expect(search.root.model()?.submitted).toBe("alex");
+
+        // Every row action is described by its row's title; Ban acts on its own row.
+        const firstRow = "staff-account-usr_0001";
+
+        yield* search
+          .expect(
+            Locator.and(Locator.attr("id", firstRow), Locator.text("alex.martin@example.invalid")),
+          )
+          .toExist();
+        yield* search
+          .expect(
+            Locator.and(
+              HtmlLocator.role("button", { name: en.t("Staff.accountActions.ban.open") }),
+              Locator.attr("aria-describedby", firstRow),
+            ),
+          )
+          .toExist();
+        yield* search.click(
+          Locator.and(
+            HtmlLocator.role("button", { name: "Reset 2FA" }),
+            Locator.attr("aria-describedby", firstRow),
+          ),
+        );
+        expect(search.root.model()?.pressed).toBe("reset-two-step:usr_0001");
+        yield* search.click(
+          HtmlLocator.role("button", { name: en.t("Staff.accountActions.ban.open") }),
+        );
+        expect(search.root.model()?.pressed).toBe("ban:usr_0001");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
     "mounts every PostDetailWorkbench case: the ⋯ menu is named, properties sit in their own landmark, ⌘Enter sends a comment",
     () =>
       Effect.gen(function* () {
@@ -931,6 +1138,91 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* create
           .expect(HtmlLocator.role("button", { name: "New post in Scheduled" }))
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every InboxWorkbench case: link rows as list items with one current, figures in words, comment rows and the reply box",
+    () =>
+      Effect.gen(function* () {
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        for (const item of Object.values(InboxWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(InboxWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        // Rows: list items holding links; only the open thread is current;
+        // its sub-line reads "2 of 2 waiting"; the waiting count is a pill
+        // (above 0 only); a waiting review and an unread
+        // conversation say so through their dot.
+        const rows = yield* HtmlPlay.fromCase(InboxWorkbenchCases.default);
+        yield* rows.expect(HtmlLocator.role("list")).toHaveCount(1);
+        yield* rows.expect(HtmlLocator.role("listitem")).toHaveCount(6);
+        yield* rows.expect(HtmlLocator.role("option")).toBeAbsent();
+        yield* rows.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
+        yield* rows
+          .expect(HtmlLocator.role("link", { name: /^Comments under the post on @northwind/u }))
+          .toHaveCount(2);
+        yield* rows
+          .expect(Locator.text(en.t("Inbox.row.counts", { comments: 2, unanswered: 2 })))
+          .toExist();
+        yield* rows.expect(Locator.attr("data-slot", "data-row-count")).toHaveCount(3);
+        yield* rows.expect(Locator.attr("data-slot", "data-row-marker")).toHaveCount(5);
+        yield* rows
+          .expect(HtmlLocator.role("link", { name: /^Unread With Ada Lovelace/u }))
+          .toExist();
+
+        // In the keyboard's modality the link rows are the list's rows as
+        // ever: each its own tab stop (its ring is its focus's, globals.css).
+        const keyboard = yield* HtmlPlay.fromCase(InboxWorkbenchCases.rowsKeyboard);
+        yield* keyboard.expect(Locator.attr("data-modality", "keyboard")).toHaveCount(1);
+        yield* keyboard.expect(HtmlLocator.role("link")).toHaveCount(6);
+        yield* keyboard.expect(Locator.attr("tabindex", "-1")).toBeAbsent();
+
+        const french = yield* HtmlPlay.fromCase(InboxWorkbenchCases.rowsFrench);
+        yield* french
+          .expect(Locator.text(fr.t("Inbox.row.counts", { comments: 2, unanswered: 2 })))
+          .toExist();
+
+        // Comment rows: no cards; the one being answered is marked; a reply
+        // still to check offers its two answers only, never a resend.
+        const comments = yield* HtmlPlay.fromCase(InboxWorkbenchCases.comments);
+        yield* comments.expect(Locator.attr("data-slot", "comment-row")).toHaveCount(3);
+        yield* comments.expect(Locator.attr("data-targeted", "true")).toHaveCount(1);
+        yield* comments.expect(Locator.attr("data-slot", "card")).toBeAbsent();
+        yield* comments
+          .expect(HtmlLocator.role("button", { name: en.t("Inbox.retry") }))
+          .toBeAbsent();
+        yield* comments
+          .expect(
+            HtmlLocator.role("group", {
+              name: en.t("Inbox.comment.actions", { author: "Ada Lovelace" }),
+            }),
+          )
+          .toExist();
+
+        // The reply box: its label names the field; empty, it can't send.
+        const label = en.t("Inbox.box.label", { author: "@reader@fake.invalid" });
+        const send = HtmlLocator.role("button", { name: en.t("Inbox.box.send") });
+        const empty = yield* HtmlPlay.fromCase(InboxWorkbenchCases.composerEmpty);
+        yield* empty.expect(HtmlLocator.label(label)).toExist();
+        yield* empty.expect(send).toBeDisabled();
+        yield* empty.expect(Locator.text(en.t("Inbox.box.public"))).toExist();
+
+        // Over the 500-character limit: invalid, too many said, no sending.
+        const over = yield* HtmlPlay.fromCase(InboxWorkbenchCases.composerOverLimit);
+        yield* over.expect(HtmlLocator.label(label)).toHaveAttribute("aria-invalid", "true");
+        yield* over.expect(send).toBeDisabled();
+
+        // On Mastodon the box says the reply starts with the mention.
+        const mastodon = yield* HtmlPlay.fromCase(InboxWorkbenchCases.composerMastodon);
+        yield* mastodon
+          .expect(Locator.text(en.t("Inbox.box.mention", { mention: "@reader@fake.invalid" })))
+          .toExist();
+        yield* mastodon.expect(send).toBeDisabled(false);
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
