@@ -1078,12 +1078,13 @@ export const NotificationsPage = Html.component({
               className: "w-72 p-3",
               label: tr.t("Lists.display"),
               marked: model.order !== "newest",
+              markedLabel: tr.t("Lists.customDisplay"),
               open: model.displayPopoverOpen,
             },
             slots: {
               content: h.div.class("flex flex-col gap-1.5").children(
                 h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
+                  .class("text-ui-xs font-medium text-ink-muted")
                   .children(tr.t("Lists.ordering")),
                 uiToggleGroup(h, {
                   ariaLabel: tr.t("Lists.ordering"),
@@ -1096,6 +1097,7 @@ export const NotificationsPage = Html.component({
                     NotificationsMsg.ChangedOrder({
                       order: values[0] === "oldest" ? "oldest" : "newest",
                     }),
+                  size: "toolbar",
                   value: [model.order],
                 }),
               ),

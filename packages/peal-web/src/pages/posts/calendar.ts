@@ -119,6 +119,7 @@ export const renderPostsCalendar = <Msg>(
     readonly postDisplayTitle: (post: PostRow) => string;
     readonly postStatusTone: (status: string, result: string | null) => StatusTone;
     readonly posts: readonly PostRow[];
+    readonly search?: string;
     readonly timeZone: string;
     readonly today: CalendarDate;
     readonly tr: Translator;
@@ -133,6 +134,7 @@ export const renderPostsCalendar = <Msg>(
     postDisplayTitle,
     postStatusTone,
     posts,
+    search,
     timeZone,
     today,
     tr,
@@ -145,33 +147,50 @@ export const renderPostsCalendar = <Msg>(
     tagIds: options.filter.tagIds,
   });
   const filtering = isCalendarFiltering(activeFilter);
+  const normalizedSearch = (search ?? "").trim().toLowerCase();
+  const hasSearch = normalizedSearch !== "";
 
-  const visiblePosts = filtering
-    ? posts.filter((post) => {
-        if (
-          activeFilter.channelIds.length > 0 &&
-          !post.socialAccountIds.some((id) => activeFilter.channelIds.includes(id))
-        ) {
-          return false;
-        }
+  const visiblePosts =
+    filtering || hasSearch
+      ? posts.filter((post) => {
+          if (
+            activeFilter.channelIds.length > 0 &&
+            !post.socialAccountIds.some((id) => activeFilter.channelIds.includes(id))
+          ) {
+            return false;
+          }
 
-        if (
-          activeFilter.tagIds.length > 0 &&
-          !post.tagIds.some((id) => activeFilter.tagIds.includes(id))
-        ) {
-          return false;
-        }
+          if (
+            activeFilter.tagIds.length > 0 &&
+            !post.tagIds.some((id) => activeFilter.tagIds.includes(id))
+          ) {
+            return false;
+          }
 
-        if (
-          activeFilter.queueIds.length > 0 &&
-          (post.queueId === null || !activeFilter.queueIds.includes(post.queueId))
-        ) {
-          return false;
-        }
+          if (
+            activeFilter.queueIds.length > 0 &&
+            (post.queueId === null || !activeFilter.queueIds.includes(post.queueId))
+          ) {
+            return false;
+          }
 
-        return true;
-      })
-    : posts;
+          if (hasSearch) {
+            const firstLine = (post.firstLine ?? "").toLowerCase();
+            const title = postDisplayTitle(post).toLowerCase();
+
+            if (
+              !firstLine.includes(normalizedSearch) &&
+              !title.includes(normalizedSearch) &&
+              !post.postId.toLowerCase().includes(normalizedSearch) &&
+              !post.status.toLowerCase().includes(normalizedSearch)
+            ) {
+              return false;
+            }
+          }
+
+          return true;
+        })
+      : posts;
 
   const hiddenCount = posts.length - visiblePosts.length;
   const todayKeyStr = dateKey(today);

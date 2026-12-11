@@ -4,8 +4,6 @@ import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html, HtmlCommand, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
-  ArrowDown,
-  ArrowUp,
   Calendar,
   Check,
   Download,
@@ -29,9 +27,11 @@ import {
   Result as PostResultSchema,
   Sort as PostSortSchema,
 } from "peal-domain-publishing/Post/PostIndex";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -81,6 +81,7 @@ import {
   uiTableHead,
   uiTableHeader,
   uiTableRow,
+  uiTagDot,
   uiTextarea,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
@@ -95,6 +96,19 @@ import {
   uiPropertySection,
   uiPropertyValue,
 } from "peal-ui/effect/workspace/detail-page";
+import {
+  displayPopoverClass,
+  filterPopoverClass,
+  PopoverSelect,
+  uiActiveFiltersBar,
+  uiDirectionToggle,
+  uiDisplayPopover,
+  uiDisplayRow,
+  uiFilterOption,
+  uiFilterPopover,
+  uiFilterPopoverFooter,
+  uiFilterSection,
+} from "peal-ui/effect/workspace/list-popovers";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import {
   uiViewBar,
@@ -148,7 +162,6 @@ import {
 } from "#posts/post-list-filter.ts";
 import type { PostView } from "#posts/post-list-filter.ts";
 import { formatPostTime } from "#posts/post-time.ts";
-import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
 import { scheduleBoundsOf, scheduledWhenOf } from "#posts/scheduled-at.ts";
@@ -231,6 +244,191 @@ const CalendarFilterSchema = Schema.Struct({
 
 const PostsGroupBySchema = Schema.Literals(["status", "none"]);
 
+const FilterItemEvents = UiSchema.TaggedEnum({
+  Pressed: {},
+});
+
+const FilterItemMsg = UiSchema.TaggedEnum({
+  Pressed: {},
+});
+
+const TagFilterOption = Html.component({
+  events: FilterItemEvents,
+  message: FilterItemMsg,
+  model: Schema.Struct({}),
+  name: "PostsTagFilterOption",
+  props: Schema.Struct({
+    mode: Schema.Literals(["multiple", "single"]),
+    query: Schema.String,
+    selected: Schema.Boolean,
+    tagId: Schema.String,
+  }),
+  queries: {
+    card: {
+      args: ({ props }) => ({ key: TagId.make(props.tagId) }),
+      query: PublishingUI.TagCard,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
+  },
+  view: (h) => {
+    const kept = Option.flatMap(AsyncResult.value(h.queries.card), ({ state }) =>
+      Option.flatMap(state, (s) => (s._tag === "Kept" ? Option.some(s) : Option.none())),
+    );
+
+    if (Option.isNone(kept)) {
+      return h.text("");
+    }
+
+    const q = h.props.query.trim().toLowerCase();
+
+    if (q !== "" && !kept.value.name.toLowerCase().includes(q)) {
+      return h.text("");
+    }
+
+    return uiFilterOption(h, {
+      key: `tag-opt-${h.props.tagId}`,
+      label: kept.value.name,
+      leading: uiTagDot(h, kept.value.colour),
+      mode: h.props.mode,
+      onPress: FilterItemMsg.Pressed(),
+      selected: h.props.selected,
+    });
+  },
+});
+
+const QueueFilterOption = Html.component({
+  events: FilterItemEvents,
+  message: FilterItemMsg,
+  model: Schema.Struct({}),
+  name: "PostsQueueFilterOption",
+  props: Schema.Struct({
+    mode: Schema.Literals(["multiple", "single"]),
+    query: Schema.String,
+    queueId: Schema.String,
+    selected: Schema.Boolean,
+  }),
+  queries: {
+    card: {
+      args: ({ props }) => ({ key: QueueId.make(props.queueId) }),
+      query: PublishingUI.Timetable,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
+  },
+  view: (h) => {
+    const kept = Option.flatMap(AsyncResult.value(h.queries.card), ({ state }) =>
+      Option.flatMap(state, (s) => (s._tag === "Kept" ? Option.some(s) : Option.none())),
+    );
+
+    if (Option.isNone(kept)) {
+      return h.text("");
+    }
+
+    const q = h.props.query.trim().toLowerCase();
+
+    if (q !== "" && !kept.value.name.toLowerCase().includes(q)) {
+      return h.text("");
+    }
+
+    return uiFilterOption(h, {
+      key: `queue-opt-${h.props.queueId}`,
+      label: kept.value.name,
+      mode: h.props.mode,
+      onPress: FilterItemMsg.Pressed(),
+      selected: h.props.selected,
+    });
+  },
+});
+
+const TagFilterChip = Html.component({
+  events: FilterItemEvents,
+  message: FilterItemMsg,
+  model: Schema.Struct({}),
+  name: "PostsTagFilterChip",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    tagId: Schema.String,
+  }),
+  queries: {
+    card: {
+      args: ({ props }) => ({ key: TagId.make(props.tagId) }),
+      query: PublishingUI.TagCard,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
+  },
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+    const label = Option.match(AsyncResult.value(h.queries.card), {
+      onNone: () => (AsyncResult.isFailure(h.queries.card) ? tr.t("Posts.List.unknownTag") : "…"),
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () => tr.t("Posts.List.unknownTag"),
+          onSome: (s) => (s._tag === "Kept" ? s.name : tr.t("Posts.List.unknownTag")),
+        }),
+    });
+
+    return uiFilterChip(h, {
+      label: tr.t("Posts.List.tag"),
+      onRemove: FilterItemMsg.Pressed(),
+      removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.tag") }),
+      tone: "neutral",
+      value: label,
+    });
+  },
+});
+
+const QueueFilterChip = Html.component({
+  events: FilterItemEvents,
+  message: FilterItemMsg,
+  model: Schema.Struct({}),
+  name: "PostsQueueFilterChip",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    queueId: Schema.String,
+  }),
+  queries: {
+    card: {
+      args: ({ props }) => ({ key: QueueId.make(props.queueId) }),
+      query: PublishingUI.Timetable,
+    },
+  },
+}).make({
+  init: () => ({}),
+  update: {
+    Pressed: ($) => $.emit(FilterItemEvents.Pressed()),
+  },
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+    const label = Option.match(AsyncResult.value(h.queries.card), {
+      onNone: () => (AsyncResult.isFailure(h.queries.card) ? tr.t("Posts.List.unknownQueue") : "…"),
+      onSome: ({ state }) =>
+        Option.match(state, {
+          onNone: () => tr.t("Posts.List.unknownQueue"),
+          onSome: (s) => (s._tag === "Kept" ? s.name : tr.t("Posts.List.unknownQueue")),
+        }),
+    });
+
+    return uiFilterChip(h, {
+      label: tr.t("Posts.List.queue"),
+      onRemove: FilterItemMsg.Pressed(),
+      removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.queue") }),
+      tone: "neutral",
+      value: label,
+    });
+  },
+});
+
 export const PostsListMsg = UiSchema.TaggedEnum({
   BlurredRow: { postId: Schema.String },
   BulkItemSettled: {
@@ -241,6 +439,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   ChangedCalendarMonth: { delta: Schema.Int },
   ChangedCalendarView: { view: CalendarViewSchema },
   ChangedChannelFilter: { channelId: Schema.String },
+  ChangedFilterPopoverQuery: { value: Schema.String },
   ChangedGroupBy: { groupBy: PostsGroupBySchema },
   ChangedLayout: { layout: Schema.Literals(["calendar", "list"]) },
   ChangedOutcomeFilter: { outcome: Schema.String },
@@ -275,7 +474,18 @@ export const PostsListMsg = UiSchema.TaggedEnum({
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
-  FollowedAddress: { outcome: Schema.String, status: Schema.String, tab: Schema.String },
+  FollowedAddress: {
+    channelIds: Schema.Array(Schema.String),
+    groupBy: PostsGroupBySchema,
+    layout: Schema.Literals(["calendar", "list"]),
+    outcome: Schema.String,
+    queueIds: Schema.Array(Schema.String),
+    search: Schema.String,
+    sort: PostSortSchema,
+    status: Schema.String,
+    tab: Schema.String,
+    tagIds: Schema.Array(Schema.String),
+  },
   FocusedRow: { postId: Schema.String },
   HoveredRow: { postId: Schema.String },
   InspectedPost: { postId: Schema.String },
@@ -450,32 +660,144 @@ const viewOfAddress = (
 const postViewOfTab = (tab: string): PostView =>
   tab === "approvals" ? "approval" : (postViews.find(({ view }) => view === tab)?.view ?? "all");
 
-/**
- * The address of a view of the list: the view's status, and the rest of the
- * address the page opened on (its layout, grouping, ordering and filters),
- * so the page keeps its instance (`App.ts` keys it without the view).
- */
-const postsAddressOf = (
-  address: PostsAddress,
-  view: PostView,
+const splitParamIds = (raw: string | null | undefined): readonly string[] =>
+  raw === null || raw === undefined
+    ? []
+    : [
+        ...new Set(
+          raw
+            .split(",")
+            .map((part) => part.trim())
+            .filter((part) => part !== ""),
+        ),
+      ];
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+
+const addressStateOf = (address: PostsAddress) => {
+  const view = viewOfAddress(address);
+
+  return {
+    channelIds: [...splitParamIds(address.initialChannel)],
+    groupBy: normalizeInitialGroupBy(address.initialGroupBy),
+    layout: address.initialLayout,
+    outcome: view.outcome,
+    queueIds: [...splitParamIds(address.initialQueue)],
+    search: address.initialQuery ?? "",
+    sort: normalizeInitialSort(address.initialSort),
+    status: view.status,
+    tab: view.tab,
+    tagIds: [...splitParamIds(address.initialTag)],
+  };
+};
+
+interface PostsUrlModel {
+  readonly calendarFilter: {
+    readonly channelIds: readonly string[];
+    readonly queueIds: readonly string[];
+    readonly tagIds: readonly string[];
+  };
+  readonly channelFilter: string;
+  readonly groupBy: typeof PostsGroupBySchema.Type;
+  readonly layout: "calendar" | "list";
+  readonly outcomeFilter: string;
+  readonly queueFilter: string;
+  readonly search: string;
+  readonly sort: PostSortSchema;
+  readonly statusFilter: string;
+  readonly tab: string;
+  readonly tagFilter: string;
+}
+
+/** Builds the canonical WorkspacePosts search params from live model state. */
+const postsSearchFromModel = (
+  state: PostsUrlModel,
 ): NonNullable<Parameters<typeof AppRoute.WorkspacePosts>[0]["search"]> => {
-  const status = postViews.find((listed) => listed.view === view)?.status;
-  const present = (value: string | null | undefined) =>
-    value === null || value === undefined || value === "" ? undefined : value;
+  const isCalendar = state.layout === "calendar";
+  const channel = isCalendar ? state.calendarFilter.channelIds.join(",") : state.channelFilter;
+  const tag = isCalendar ? state.calendarFilter.tagIds.join(",") : state.tagFilter;
+  const queue = isCalendar ? state.calendarFilter.queueIds.join(",") : state.queueFilter;
+  const status = isCalendar
+    ? undefined
+    : state.statusFilter !== ""
+      ? state.statusFilter === "pendingApproval"
+        ? "awaitingApproval"
+        : state.statusFilter
+      : postViews.find((listed) => listed.view === postViewOfTab(state.tab))?.status;
+  const outcome =
+    !isCalendar && status === "finished" && state.outcomeFilter !== ""
+      ? state.outcomeFilter
+      : undefined;
+  const present = (value: string | undefined) =>
+    value === undefined || value.trim() === "" ? undefined : value.trim();
+
   const entries = {
-    channel: present(address.initialChannel),
-    group: present(address.initialGroupBy),
-    layout: address.initialLayout === "calendar" ? "calendar" : undefined,
-    q: present(address.initialQuery),
-    queue: present(address.initialQueue),
-    sort: present(address.initialSort),
-    status,
-    tag: present(address.initialTag),
+    channel: present(channel),
+    group: !isCalendar && state.groupBy !== "status" ? state.groupBy : undefined,
+    layout: isCalendar ? "calendar" : undefined,
+    outcome: present(outcome),
+    q: present(state.search),
+    queue: present(queue),
+    sort: !isCalendar && state.sort !== "createdDesc" ? state.sort : undefined,
+    status: present(status),
+    tag: present(tag),
   };
 
   return Object.fromEntries(
     Object.entries(entries).filter(([, value]) => value !== undefined),
   ) as NonNullable<Parameters<typeof AppRoute.WorkspacePosts>[0]["search"]>;
+};
+
+const replacePostsUrl = (
+  props: { readonly locale: "en" | "fr"; readonly workspaceId: string },
+  state: PostsUrlModel,
+) =>
+  Router.replace(
+    AppRoute,
+    localizedRouteOf(
+      AppRoute.WorkspacePosts({
+        params: { workspaceId: props.workspaceId },
+        search: postsSearchFromModel(state),
+      }),
+      props.locale,
+    ),
+  ).pipe(Command.asNoop);
+
+const statusTabOf = (status: string): { readonly statusFilter: string; readonly tab: string } => {
+  if (status === "draft") {
+    return { statusFilter: "", tab: "drafts" };
+  }
+
+  if (status === "scheduled") {
+    return { statusFilter: "", tab: "scheduled" };
+  }
+
+  if (status === "pendingApproval" || status === "awaitingApproval") {
+    return { statusFilter: "", tab: "approvals" };
+  }
+
+  return { statusFilter: status, tab: "all" };
+};
+
+const effectiveStatusOf = (tab: string, statusFilter: string): string => {
+  if (statusFilter !== "") {
+    return statusFilter;
+  }
+
+  if (tab === "drafts") {
+    return "draft";
+  }
+
+  if (tab === "scheduled") {
+    return "scheduled";
+  }
+
+  if (tab === "approvals") {
+    return "pendingApproval";
+  }
+
+  return "";
 };
 
 const normalizeInitialSort = (raw: string | null | undefined): PostSortSchema =>
@@ -510,6 +832,7 @@ const sortPostsForList = <
 const filterVisiblePosts = <
   T extends {
     readonly createdAt: DateTime.Utc;
+    readonly firstLine?: string | null;
     readonly postId: string;
     readonly queueId?: string | null;
     readonly result: string | null;
@@ -562,8 +885,10 @@ const filterVisiblePosts = <
       ? byQueue
       : byQueue.filter((post) => {
           const label = displayTitleOf(post).toLowerCase();
+          const firstLine = (post.firstLine ?? "").toLowerCase();
 
           return (
+            firstLine.includes(normalizedSearch) ||
             label.includes(normalizedSearch) ||
             post.postId.toLowerCase().includes(normalizedSearch) ||
             post.status.toLowerCase().includes(normalizedSearch)
@@ -685,6 +1010,7 @@ export const PostsPage = Html.component({
     contextMenuPostId: Schema.NullOr(Schema.String),
     displayPopoverOpen: Schema.Boolean,
     filterPopoverOpen: Schema.Boolean,
+    filterPopoverQuery: Schema.String,
     // The row a discard from its row menu gives focus to once the post is
     // gone: the next row shown, or the one before.
     focusAfterDiscard: Schema.NullOr(Schema.String),
@@ -710,6 +1036,7 @@ export const PostsPage = Html.component({
   name: "PostsPage",
   props: Schema.Struct({
     composerModal: Schema.Boolean.pipe(Schema.optionalKey),
+    defaultLayout: Schema.Literals(["calendar", "list"]).pipe(Schema.optionalKey),
     initialChannel: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     initialGroupBy: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
     initialLayout: Schema.Literals(["calendar", "list"]),
@@ -737,9 +1064,11 @@ export const PostsPage = Html.component({
               : model.statusFilter
             : model.tab === "drafts"
               ? "draft"
-              : model.tab === "approvals"
-                ? "awaitingApproval"
-                : "";
+              : model.tab === "scheduled"
+                ? "scheduled"
+                : model.tab === "approvals"
+                  ? "awaitingApproval"
+                  : "";
         const params = new URLSearchParams();
 
         if (rawStatus !== "") {
@@ -772,9 +1101,11 @@ export const PostsPage = Html.component({
             ? decodeListedStatus(model.statusFilter)
             : model.tab === "drafts"
               ? Option.some("draft" as const)
-              : model.tab === "approvals"
-                ? Option.some("pendingApproval" as const)
-                : Option.none();
+              : model.tab === "scheduled"
+                ? Option.some("scheduled" as const)
+                : model.tab === "approvals"
+                  ? Option.some("pendingApproval" as const)
+                  : Option.none();
         const parsedOutcome =
           model.outcomeFilter !== "" ? decodeOutcomeResult(model.outcomeFilter) : Option.none();
 
@@ -791,6 +1122,17 @@ export const PostsPage = Html.component({
     roster: {
       args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
       query: SocialAccountsUI.Roster,
+    },
+    shelf: {
+      args: ({ model, props }) =>
+        model.filterPopoverOpen ||
+        model.tagFilter !== "" ||
+        model.queueFilter !== "" ||
+        model.calendarFilter.tagIds.length > 0 ||
+        model.calendarFilter.queueIds.length > 0
+          ? { key: WorkspaceId.make(props.workspaceId) }
+          : undefined,
+      query: PublishingUI.Shelf,
     },
     today: {
       args: () => ({}),
@@ -817,6 +1159,7 @@ export const PostsPage = Html.component({
     contextMenuPostId: null,
     displayPopoverOpen: false,
     filterPopoverOpen: false,
+    filterPopoverQuery: "",
     focusAfterDiscard: null,
     focusedPostId: null,
     lastBulkConfirm: null,
@@ -824,10 +1167,7 @@ export const PostsPage = Html.component({
   }),
 }).make({
   init: ($) => {
-    const view = viewOfAddress($.props);
-    const initialChannel = $.props.initialChannel?.trim() ?? "";
-    const initialTag = $.props.initialTag?.trim() ?? "";
-    const initialQueue = $.props.initialQueue?.trim() ?? "";
+    const initial = addressStateOf($.props);
 
     return {
       bulkBusy: false,
@@ -837,45 +1177,46 @@ export const PostsPage = Html.component({
       bulkPending: 0,
       calendarDateKey: null,
       calendarFilter: {
-        channelIds: initialChannel === "" ? [] : [initialChannel],
-        queueIds: initialQueue === "" ? [] : [initialQueue],
-        tagIds: initialTag === "" ? [] : [initialTag],
+        channelIds: [...initial.channelIds],
+        queueIds: [...initial.queueIds],
+        tagIds: [...initial.tagIds],
       },
       calendarMonth: null,
       calendarView: "month" as const,
       calendarYear: null,
-      channelFilter: initialChannel,
+      channelFilter: initial.channelIds[0] ?? "",
       collapsedGroups: [],
       confirmFromRow: null,
       contextMenuPostId: null,
       displayPopoverOpen: false,
       filterPopoverOpen: false,
+      filterPopoverQuery: "",
       focusAfterDiscard: null,
       focusedPostId: null,
-      groupBy: normalizeInitialGroupBy($.props.initialGroupBy),
+      groupBy: initial.groupBy,
       inspectedPostId: null,
       lastBulkConfirm: null,
-      layout: $.props.initialLayout,
+      layout: initial.layout,
       modality: initialModality,
-      outcomeFilter: view.outcome,
-      queueFilter: initialQueue,
-      search: $.props.initialQuery ?? "",
+      outcomeFilter: initial.outcome,
+      queueFilter: initial.queueIds[0] ?? "",
+      search: initial.search,
       selection: initialListSelection,
-      sort: normalizeInitialSort($.props.initialSort),
-      statusFilter: view.status,
-      tab: view.tab,
-      tagFilter: initialTag,
+      sort: initial.sort,
+      statusFilter: initial.status,
+      tab: initial.tab,
+      tagFilter: initial.tagIds[0] ?? "",
     };
   },
   subscriptions: ({ model, props, queries }) => {
-    // The address's view, followed while the page stays mounted: a tab
-    // replaces the address in place, and G then D or the command menu push
-    // a view's address without remounting the page (DESIGN.md, Tabs and segmented controls).
-    const view = viewOfAddress(props);
+    // Follow the address while the page stays mounted: tabs, filters, layout,
+    // sort, and grouping replace in place, and G+D / G+C / Back / Forward
+    // update state cleanly without remounting the page.
+    const address = addressStateOf(props);
     const followAddress = Subscription.make(
       "posts-view-address",
-      `${view.tab}|${view.status}|${view.outcome}`,
-      () => Stream.make(PostsListMsg.FollowedAddress(view)),
+      `${address.layout}|${address.tab}|${address.status}|${address.outcome}|${address.channelIds.join(",")}|${address.tagIds.join(",")}|${address.queueIds.join(",")}|${address.sort}|${address.groupBy}|${address.search}`,
+      () => Stream.make(PostsListMsg.FollowedAddress(address)),
     );
 
     if (model.layout !== "list" || model.bulkConfirm !== null) {
@@ -937,8 +1278,6 @@ export const PostsPage = Html.component({
     });
 
     const hasDismissibleState =
-      model.filterPopoverOpen ||
-      model.displayPopoverOpen ||
       model.contextMenuPostId !== null ||
       model.selection.selectedKeys.length > 0 ||
       model.inspectedPostId !== null;
@@ -1076,7 +1415,22 @@ export const PostsPage = Html.component({
         }).pipe(Command.asNoop),
       );
     },
-    ChangedCalendarFilter: ($, { filter }) => $.evolve({ calendarFilter: filter }),
+    ChangedCalendarFilter: ($, { filter }) => {
+      const next = {
+        ...$.model,
+        calendarFilter: filter,
+        channelFilter: filter.channelIds[0] ?? "",
+        queueFilter: filter.queueIds[0] ?? "",
+        tagFilter: filter.tagIds[0] ?? "",
+      };
+
+      return $.evolve({
+        calendarFilter: next.calendarFilter,
+        channelFilter: next.channelFilter,
+        queueFilter: next.queueFilter,
+        tagFilter: next.tagFilter,
+      }).run(replacePostsUrl($.props, next));
+    },
     ChangedCalendarMonth: ($, { delta }) => {
       const fallback = $.queries.today.pipe(
         AsyncResult.value,
@@ -1099,107 +1453,174 @@ export const PostsPage = Html.component({
       });
     },
     ChangedCalendarView: ($, { view }) => $.evolve({ calendarView: view }),
-    ChangedChannelFilter: ($, { channelId }) =>
-      $.evolve({
-        calendarFilter: (prev) => ({
-          ...prev,
+    ChangedChannelFilter: ($, { channelId }) => {
+      const next = {
+        ...$.model,
+        calendarFilter: {
+          ...$.model.calendarFilter,
           channelIds: channelId === "" ? [] : [channelId],
-        }),
+        },
         channelFilter: channelId,
-        selection: initialListSelection,
-      }),
-    ChangedGroupBy: ($, { groupBy }) => $.evolve({ groupBy }),
-    ChangedLayout: ($, { layout }) => {
-      if (layout === "calendar") {
-        const nextQuery = layoutQuery(
-          new URLSearchParams([
-            ...($.model.channelFilter === "" ? [] : [["channel", $.model.channelFilter]]),
-            ...($.model.tagFilter === "" ? [] : [["tag", $.model.tagFilter]]),
-            ...($.model.queueFilter === "" ? [] : [["queue", $.model.queueFilter]]),
-          ]),
-          layout,
-        );
-
-        return $.evolve({
-          calendarFilter: {
-            channelIds: $.model.channelFilter === "" ? [] : [$.model.channelFilter],
-            queueIds: $.model.queueFilter === "" ? [] : [$.model.queueFilter],
-            tagIds: $.model.tagFilter === "" ? [] : [$.model.tagFilter],
-          },
-          calendarDateKey: nextQuery === "" ? $.model.calendarDateKey : $.model.calendarDateKey,
-          displayPopoverOpen: false,
-          layout,
-        });
-      }
+      };
 
       return $.evolve({
-        channelFilter: $.model.calendarFilter.channelIds[0] ?? $.model.channelFilter,
+        calendarFilter: next.calendarFilter,
+        channelFilter: next.channelFilter,
+        selection: initialListSelection,
+      }).run(replacePostsUrl($.props, next));
+    },
+    ChangedFilterPopoverQuery: ($, { value }) => $.evolve({ filterPopoverQuery: value }),
+    ChangedGroupBy: ($, { groupBy }) => {
+      const next = { ...$.model, groupBy };
+
+      return $.evolve({ groupBy }).run(replacePostsUrl($.props, next));
+    },
+    ChangedLayout: ($, { layout }) => {
+      if (layout === "calendar") {
+        const nextCalendarFilter = {
+          channelIds: $.model.channelFilter === "" ? [] : [$.model.channelFilter],
+          queueIds: $.model.queueFilter === "" ? [] : [$.model.queueFilter],
+          tagIds: $.model.tagFilter === "" ? [] : [$.model.tagFilter],
+        };
+        const next = {
+          ...$.model,
+          calendarFilter: nextCalendarFilter,
+          layout,
+        };
+
+        return $.evolve({
+          calendarFilter: nextCalendarFilter,
+          displayPopoverOpen: false,
+          layout,
+        }).run(replacePostsUrl($.props, next));
+      }
+
+      const nextChannelFilter = $.model.calendarFilter.channelIds[0] ?? "";
+      const nextQueueFilter = $.model.calendarFilter.queueIds[0] ?? "";
+      const nextTagFilter = $.model.calendarFilter.tagIds[0] ?? "";
+      const next = {
+        ...$.model,
+        channelFilter: nextChannelFilter,
+        layout,
+        queueFilter: nextQueueFilter,
+        tagFilter: nextTagFilter,
+      };
+
+      return $.evolve({
+        channelFilter: nextChannelFilter,
         displayPopoverOpen: false,
         layout,
-        queueFilter: $.model.calendarFilter.queueIds[0] ?? $.model.queueFilter,
-        tagFilter: $.model.calendarFilter.tagIds[0] ?? $.model.tagFilter,
-      });
+        queueFilter: nextQueueFilter,
+        tagFilter: nextTagFilter,
+      }).run(replacePostsUrl($.props, next));
     },
-    ChangedOutcomeFilter: ($, { outcome }) =>
-      $.evolve({
+    ChangedOutcomeFilter: ($, { outcome }) => {
+      const next = {
+        ...$.model,
         outcomeFilter: outcome,
-        selection: initialListSelection,
         statusFilter: outcome === "" ? $.model.statusFilter : "finished",
         tab: outcome === "" ? $.model.tab : "all",
-      }),
-    ChangedQueueFilter: ($, { queueId }) =>
-      $.evolve({
-        calendarFilter: (prev) => ({
-          ...prev,
+      };
+
+      return $.evolve({
+        outcomeFilter: next.outcomeFilter,
+        selection: initialListSelection,
+        statusFilter: next.statusFilter,
+        tab: next.tab,
+      }).run(replacePostsUrl($.props, next));
+    },
+    ChangedQueueFilter: ($, { queueId }) => {
+      const next = {
+        ...$.model,
+        calendarFilter: {
+          ...$.model.calendarFilter,
           queueIds: queueId === "" ? [] : [queueId],
-        }),
+        },
         queueFilter: queueId,
+      };
+
+      return $.evolve({
+        calendarFilter: next.calendarFilter,
+        queueFilter: next.queueFilter,
         selection: initialListSelection,
-      }),
+      }).run(replacePostsUrl($.props, next));
+    },
     ChangedSearch: ($, { value }) => $.evolve({ search: value, selection: initialListSelection }),
-    ChangedSort: ($, { sort }) => $.evolve({ selection: initialListSelection, sort }),
-    ChangedStatusFilter: ($, { status }) =>
-      $.evolve({
-        outcomeFilter: status === "finished" ? $.model.outcomeFilter : "",
+    ChangedSort: ($, { sort }) => {
+      const next = { ...$.model, sort };
+
+      return $.evolve({ selection: initialListSelection, sort }).run(
+        replacePostsUrl($.props, next),
+      );
+    },
+    ChangedStatusFilter: ($, { status }) => {
+      const mapped = statusTabOf(status);
+      const next = {
+        ...$.model,
+        outcomeFilter: mapped.statusFilter === "finished" ? $.model.outcomeFilter : "",
+        statusFilter: mapped.statusFilter,
+        tab: mapped.tab,
+      };
+
+      return $.evolve({
+        outcomeFilter: next.outcomeFilter,
         selection: initialListSelection,
-        statusFilter: status,
-        tab: status === "" ? $.model.tab : "all",
-      }),
-    // A view tab filters in place and replaces the address with the view's
-    // (no history entry), so a reload or a shared link opens the same view.
-    ChangedTab: ($, { tab }) =>
-      $.evolve({
+        statusFilter: next.statusFilter,
+        tab: next.tab,
+      }).run(replacePostsUrl($.props, next));
+    },
+    // A view tab filters in place and replaces the address from live model
+    // state (no history entry), so a reload or a shared link opens the same view.
+    ChangedTab: ($, { tab }) => {
+      const next = {
+        ...$.model,
+        outcomeFilter: "",
+        statusFilter: "",
+        tab,
+      };
+
+      return $.evolve({
         inspectedPostId: null,
         outcomeFilter: "",
         selection: initialListSelection,
         statusFilter: "",
         tab,
-      }).run(
-        Router.replace(
-          AppRoute,
-          localizedRouteOf(
-            AppRoute.WorkspacePosts({
-              params: { workspaceId: $.props.workspaceId },
-              search: postsAddressOf($.props, postViewOfTab(tab)),
-            }),
-            $.props.locale,
-          ),
-        ).pipe(Command.asNoop),
-      ),
-    ChangedTagFilter: ($, { tagId }) =>
-      $.evolve({
-        calendarFilter: (prev) => ({
-          ...prev,
+      }).run(replacePostsUrl($.props, next));
+    },
+    ChangedTagFilter: ($, { tagId }) => {
+      const next = {
+        ...$.model,
+        calendarFilter: {
+          ...$.model.calendarFilter,
           tagIds: tagId === "" ? [] : [tagId],
-        }),
-        selection: initialListSelection,
+        },
         tagFilter: tagId,
-      }),
-    ClearedFilters: ($) =>
-      $.evolve({
+      };
+
+      return $.evolve({
+        calendarFilter: next.calendarFilter,
+        selection: initialListSelection,
+        tagFilter: next.tagFilter,
+      }).run(replacePostsUrl($.props, next));
+    },
+    ClearedFilters: ($) => {
+      const next = {
+        ...$.model,
+        calendarFilter: noFilter,
+        channelFilter: "",
+        outcomeFilter: "",
+        queueFilter: "",
+        search: "",
+        statusFilter: "",
+        tab: "all",
+        tagFilter: "",
+      };
+
+      return $.evolve({
         calendarFilter: noFilter,
         channelFilter: "",
         filterPopoverOpen: false,
+        filterPopoverQuery: "",
         inspectedPostId: null,
         outcomeFilter: "",
         queueFilter: "",
@@ -1208,20 +1629,30 @@ export const PostsPage = Html.component({
         statusFilter: "",
         tab: "all",
         tagFilter: "",
-      }),
-    ClearedOutcomeFilter: ($) => $.evolve({ outcomeFilter: "", selection: initialListSelection }),
+      }).run(replacePostsUrl($.props, next));
+    },
+    ClearedOutcomeFilter: ($) => {
+      const next = { ...$.model, outcomeFilter: "" };
+
+      return $.evolve({ outcomeFilter: "", selection: initialListSelection }).run(
+        replacePostsUrl($.props, next),
+      );
+    },
     ClearedSelection: ($) =>
-      $.model.filterPopoverOpen
-        ? $.evolve({ filterPopoverOpen: false })
-        : $.model.displayPopoverOpen
-          ? $.evolve({ displayPopoverOpen: false })
-          : $.model.contextMenuPostId !== null
-            ? $.evolve({ contextMenuPostId: null })
-            : $.model.selection.selectedKeys.length > 0
-              ? $.evolve({ selection: clearSelection($.model.selection) })
-              : $.evolve({ inspectedPostId: null }),
-    ClearedStatusFilter: ($) =>
-      $.evolve({ outcomeFilter: "", selection: initialListSelection, statusFilter: "" }),
+      $.model.contextMenuPostId !== null
+        ? $.evolve({ contextMenuPostId: null })
+        : $.model.selection.selectedKeys.length > 0
+          ? $.evolve({ selection: clearSelection($.model.selection) })
+          : $.evolve({ inspectedPostId: null }),
+    ClearedStatusFilter: ($) => {
+      const next = { ...$.model, outcomeFilter: "", statusFilter: "" };
+
+      return $.evolve({
+        outcomeFilter: "",
+        selection: initialListSelection,
+        statusFilter: "",
+      }).run(replacePostsUrl($.props, next));
+    },
     ClickedBulkUnschedule: ($, { ids }) =>
       $.model.bulkBusy || ids.length === 0
         ? $.model
@@ -1267,7 +1698,7 @@ export const PostsPage = Html.component({
     ClosedBulkConfirm: ($) => $.evolve({ bulkConfirm: null }),
     ClosedContextMenu: ($) => $.evolve({ contextMenuPostId: null }),
     ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
-    ClosedFilterPopover: ($) => $.evolve({ filterPopoverOpen: false }),
+    ClosedFilterPopover: ($) => $.evolve({ filterPopoverOpen: false, filterPopoverQuery: "" }),
     ClosedInspector: ($) => $.evolve({ inspectedPostId: null }),
     ContextAction: ($, { action, keys, postId }) => {
       if (action === "open") {
@@ -1341,16 +1772,47 @@ export const PostsPage = Html.component({
         ...focusPostRow(selection.activeKey),
       );
     },
-    FollowedAddress: ($, { outcome, status, tab }) =>
-      $.model.tab === tab && $.model.statusFilter === status && $.model.outcomeFilter === outcome
+    FollowedAddress: ($, address) => {
+      const nextChannel = address.channelIds[0] ?? "";
+      const nextQueue = address.queueIds[0] ?? "";
+      const nextTag = address.tagIds[0] ?? "";
+      const unchanged =
+        $.model.layout === address.layout &&
+        $.model.tab === address.tab &&
+        $.model.statusFilter === address.status &&
+        $.model.outcomeFilter === address.outcome &&
+        $.model.channelFilter === nextChannel &&
+        $.model.queueFilter === nextQueue &&
+        $.model.tagFilter === nextTag &&
+        sameIds($.model.calendarFilter.channelIds, address.channelIds) &&
+        sameIds($.model.calendarFilter.queueIds, address.queueIds) &&
+        sameIds($.model.calendarFilter.tagIds, address.tagIds) &&
+        $.model.sort === address.sort &&
+        $.model.groupBy === address.groupBy &&
+        $.model.search === address.search;
+
+      return unchanged
         ? $.model
         : $.evolve({
+            calendarFilter: {
+              channelIds: [...address.channelIds],
+              queueIds: [...address.queueIds],
+              tagIds: [...address.tagIds],
+            },
+            channelFilter: nextChannel,
+            groupBy: address.groupBy,
             inspectedPostId: null,
-            outcomeFilter: outcome,
+            layout: address.layout,
+            outcomeFilter: address.outcome,
+            queueFilter: nextQueue,
+            search: address.search,
             selection: initialListSelection,
-            statusFilter: status,
-            tab,
-          }),
+            sort: address.sort,
+            statusFilter: address.status,
+            tab: address.tab,
+            tagFilter: nextTag,
+          });
+    },
     // Tab, or a click, put focus in a row: it becomes the active row, so it
     // draws the cursor's ring and `x` and `o` act on it.
     FocusedRow: ($, { postId }) =>
@@ -1552,7 +2014,20 @@ export const PostsPage = Html.component({
       actions.failure?._tag === "Unknown"
         ? { failure: actions.failure, postId: actions.postId }
         : null;
+    const shelfSnapshot = AsyncResult.value(h.queries.shelf);
+    const shelfLoaded = Option.isSome(shelfSnapshot);
+    const shelfState = Option.flatMap(shelfSnapshot, ({ state }) => state);
+    const shelfTagIds = Option.match(shelfState, {
+      onNone: () => [] as readonly string[],
+      onSome: (s) => s.tag,
+    });
+    const shelfQueueIds = Option.match(shelfState, {
+      onNone: () => [] as readonly string[],
+      onSome: (s) => s.queue,
+    });
+    const rosterLoaded = Option.isSome(AsyncResult.value(h.queries.roster));
     const hasSearch = model.search.trim() !== "";
+    const effectiveStatus = effectiveStatusOf(model.tab, model.statusFilter);
     const activeFilterCount =
       (model.statusFilter !== "" ? 1 : 0) +
       (model.outcomeFilter !== "" ? 1 : 0) +
@@ -1564,106 +2039,370 @@ export const PostsPage = Html.component({
     const sortByTime = model.sort === "scheduledDesc" || model.sort === "scheduledAsc";
     const sortDirection =
       model.sort === "createdAsc" || model.sort === "scheduledAsc" ? "asc" : "desc";
-    const isCustomDisplay = model.sort !== "createdDesc" || model.groupBy !== "status";
-    const channelEntries = [...accountsById.entries()];
-    // The calendar reads its own filter: several channels at once, chosen
-    // in the Filter popover (the channels it no longer has left out).
+    const defaultLayout = h.props.defaultLayout ?? "list";
     const inCalendar = model.layout === "calendar";
+    const isCustomDisplay = inCalendar
+      ? model.calendarView !== "month" || model.layout !== defaultLayout
+      : model.layout !== defaultLayout ||
+        model.sort !== "createdDesc" ||
+        model.groupBy !== "status";
+    const channelEntries = [...accountsById.entries()];
     const calendarFilter = {
-      ...model.calendarFilter,
-      channelIds: model.calendarFilter.channelIds.filter((id) => accountsById.has(id)),
+      channelIds: rosterLoaded
+        ? model.calendarFilter.channelIds.filter((id) => accountsById.has(id))
+        : model.calendarFilter.channelIds,
+      queueIds: shelfLoaded
+        ? model.calendarFilter.queueIds.filter((id) => shelfQueueIds.includes(id))
+        : model.calendarFilter.queueIds,
+      tagIds: shelfLoaded
+        ? model.calendarFilter.tagIds.filter((id) => shelfTagIds.includes(id))
+        : model.calendarFilter.tagIds,
     };
-    const calendarFilterContent = h.div.class("flex flex-col gap-3").children(
-      h.div.class("flex flex-col gap-1.5").children(
-        h.span
-          .class("text-ui-xs font-medium text-ink-tertiary")
-          .children(
-            tr.t("Posts.Calendar.filterChannels", { count: calendarFilter.channelIds.length }),
-          ),
-        channelEntries.length > 0 &&
-          h.div
-            .attrs({
-              "aria-label": tr.t("Posts.Calendar.filterChannelsLabel"),
-              "data-slot": "calendar-channel-filter",
-              role: "group",
-            })
-            .class("flex max-h-36 flex-wrap gap-1 overflow-y-auto")
-            .children(
-              ...channelEntries.map(([id, acc]) => {
-                const chosen = calendarFilter.channelIds.includes(id);
+    const hasCalendarChipFilters = hasSearch || isFiltering(calendarFilter);
+    const normalizedFilterQuery = model.filterPopoverQuery.trim().toLowerCase();
+    const matchesFilterQuery = (label: string): boolean =>
+      normalizedFilterQuery === "" || label.toLowerCase().includes(normalizedFilterQuery);
 
-                return uiButton(h, {
-                  className: "rounded-full",
-                  onPress: PostsListMsg.ChangedCalendarFilter({
-                    filter: {
-                      ...calendarFilter,
-                      channelIds: withChoice(calendarFilter.channelIds, id, !chosen),
-                    },
-                  }),
-                  pressed: chosen,
-                  size: "xs",
-                  variant: "ghost",
-                })
-                  .key(`cal-ch-${id}`)
-                  .children(platformMark(h, acc.platform, "size-3 shrink-0"), channelTitle(acc));
+    const statusOptions = (
+      [
+        { label: tr.t("Posts.List.anyStatus"), value: "" },
+        { label: tr.t("Posts.status", { status: "draft" }), value: "draft" },
+        {
+          label: tr.t("Posts.status", { status: "awaitingApproval" }),
+          value: "pendingApproval",
+        },
+        { label: tr.t("Posts.status", { status: "scheduled" }), value: "scheduled" },
+        { label: tr.t("Posts.status", { status: "publishing" }), value: "publishing" },
+        { label: tr.t("Posts.status", { status: "finished" }), value: "finished" },
+        { label: tr.t("Posts.status", { status: "cancelled" }), value: "cancelled" },
+      ] as const
+    ).filter((opt) => matchesFilterQuery(opt.label));
+
+    const outcomeOptions = (
+      [
+        { label: tr.t("Posts.List.anyOutcome"), value: "" },
+        { label: tr.t("Posts.outcome", { outcome: "published" }), value: "published" },
+        {
+          label: tr.t("Posts.outcome", { outcome: "partiallyPublished" }),
+          value: "partiallyPublished",
+        },
+        { label: tr.t("Posts.outcome", { outcome: "unconfirmed" }), value: "unconfirmed" },
+        { label: tr.t("Posts.outcome", { outcome: "failed" }), value: "failed" },
+        { label: tr.t("Posts.outcome", { outcome: "cancelled" }), value: "cancelled" },
+      ] as const
+    ).filter((opt) => matchesFilterQuery(opt.label));
+
+    const matchingChannels = channelEntries.filter(([, acc]) =>
+      matchesFilterQuery(channelTitle(acc)),
+    );
+
+    const filterPopoverSearch = uiSearchField(h, {
+      ariaLabel: tr.t("Lists.filter"),
+      className: "w-full",
+      clearOnEscape: true,
+      name: "posts-filter-search",
+      onUpdate: (value) => PostsListMsg.ChangedFilterPopoverQuery({ value }),
+      placeholder: tr.t("Lists.filterPlaceholder"),
+      value: model.filterPopoverQuery,
+    });
+
+    const calendarFilterContent = uiFilterPopover(h, {
+      footer:
+        hasCalendarChipFilters &&
+        uiFilterPopoverFooter(h, {
+          label: tr.t("Posts.Calendar.clearFilters"),
+          onClear: PostsListMsg.ClearedFilters(),
+        }),
+      search:
+        channelEntries.length + shelfTagIds.length + shelfQueueIds.length > 0
+          ? filterPopoverSearch
+          : undefined,
+      sections: [
+        matchingChannels.length > 0 &&
+          uiFilterSection(h, {
+            groupAriaLabel: tr.t("Posts.Calendar.filterChannelsLabel"),
+            items: matchingChannels.map(([id, acc]) => {
+              const chosen = calendarFilter.channelIds.includes(id);
+
+              return uiFilterOption(h, {
+                key: `cal-ch-${id}`,
+                label: channelTitle(acc),
+                leading: platformMark(h, acc.platform, "size-3 shrink-0"),
+                mode: "multiple",
+                onPress: PostsListMsg.ChangedCalendarFilter({
+                  filter: {
+                    ...calendarFilter,
+                    channelIds: withChoice(calendarFilter.channelIds, id, !chosen),
+                  },
+                }),
+                selected: chosen,
+              });
+            }),
+            label: tr.t("Posts.Calendar.filterChannels", {
+              count: calendarFilter.channelIds.length,
+            }),
+            scrollable: true,
+          }),
+        shelfTagIds.length > 0 &&
+          uiFilterSection(h, {
+            groupAriaLabel: tr.t("Posts.Calendar.filterTagsLabel"),
+            items: shelfTagIds.map((tagId) => {
+              const chosen = calendarFilter.tagIds.includes(tagId);
+
+              return TagFilterOption(h, {
+                key: `cal-tag-${tagId}`,
+                onEmit: {
+                  Pressed: () =>
+                    PostsListMsg.ChangedCalendarFilter({
+                      filter: {
+                        ...calendarFilter,
+                        tagIds: withChoice(calendarFilter.tagIds, tagId, !chosen),
+                      },
+                    }),
+                },
+                props: {
+                  mode: "multiple",
+                  query: model.filterPopoverQuery,
+                  selected: chosen,
+                  tagId,
+                },
+              });
+            }),
+            label: tr.t("Posts.Calendar.filterTags", { count: calendarFilter.tagIds.length }),
+            scrollable: true,
+          }),
+        shelfQueueIds.length > 0 &&
+          uiFilterSection(h, {
+            groupAriaLabel: tr.t("Posts.Calendar.filterQueuesLabel"),
+            items: shelfQueueIds.map((queueId) => {
+              const chosen = calendarFilter.queueIds.includes(queueId);
+
+              return QueueFilterOption(h, {
+                key: `cal-queue-${queueId}`,
+                onEmit: {
+                  Pressed: () =>
+                    PostsListMsg.ChangedCalendarFilter({
+                      filter: {
+                        ...calendarFilter,
+                        queueIds: withChoice(calendarFilter.queueIds, queueId, !chosen),
+                      },
+                    }),
+                },
+                props: {
+                  mode: "multiple",
+                  query: model.filterPopoverQuery,
+                  queueId,
+                  selected: chosen,
+                },
+              });
+            }),
+            label: tr.t("Posts.Calendar.filterQueues", { count: calendarFilter.queueIds.length }),
+            scrollable: true,
+          }),
+      ],
+    });
+
+    const listFilterContent = uiFilterPopover(h, {
+      footer:
+        hasExtraFilter &&
+        uiFilterPopoverFooter(h, {
+          label: tr.t("Lists.clear"),
+          onClear: PostsListMsg.ClearedFilters(),
+        }),
+      search: filterPopoverSearch,
+      sections: [
+        statusOptions.length > 0 &&
+          uiFilterSection(h, {
+            items: statusOptions.map((opt) =>
+              uiFilterOption(h, {
+                key: `st-${opt.value || "any"}`,
+                label: opt.label,
+                mode: "single",
+                onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
+                selected: effectiveStatus === opt.value,
               }),
             ),
-      ),
-      isFiltering(calendarFilter) &&
-        h.div.class("hairline-t flex justify-end pt-2").children(
-          uiButton(h, {
-            className: "rounded-full",
-            onPress: PostsListMsg.ChangedCalendarFilter({ filter: noFilter }),
-            size: "xs",
-            variant: "ghost",
-          }).children(tr.t("Posts.Calendar.clearFilters")),
-        ),
-    );
+            label: tr.t("Posts.List.status"),
+            scrollable: true,
+          }),
+        outcomeOptions.length > 0 &&
+          uiFilterSection(h, {
+            items: outcomeOptions.map((opt) =>
+              uiFilterOption(h, {
+                key: `out-${opt.value || "any"}`,
+                label: opt.label,
+                mode: "single",
+                onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
+                selected: model.outcomeFilter === opt.value,
+              }),
+            ),
+            label: tr.t("Posts.List.outcome"),
+            scrollable: true,
+          }),
+        channelEntries.length > 0 &&
+          (matchesFilterQuery(tr.t("Posts.List.anyChannel")) || matchingChannels.length > 0) &&
+          uiFilterSection(h, {
+            items: [
+              matchesFilterQuery(tr.t("Posts.List.anyChannel")) &&
+                uiFilterOption(h, {
+                  key: "ch-any",
+                  label: tr.t("Posts.List.anyChannel"),
+                  mode: "single",
+                  onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
+                  selected: model.channelFilter === "",
+                }),
+              ...matchingChannels.map(([id, acc]) =>
+                uiFilterOption(h, {
+                  key: `ch-${id}`,
+                  label: channelTitle(acc),
+                  leading: platformMark(h, acc.platform, "size-3 shrink-0"),
+                  mode: "single",
+                  onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
+                  selected: model.channelFilter === id,
+                }),
+              ),
+            ],
+            label: tr.t("Posts.List.channel"),
+            scrollable: true,
+          }),
+        shelfTagIds.length > 0 &&
+          uiFilterSection(h, {
+            items: [
+              matchesFilterQuery(tr.t("Posts.List.anyTag")) &&
+                uiFilterOption(h, {
+                  key: "tag-any",
+                  label: tr.t("Posts.List.anyTag"),
+                  mode: "single",
+                  onPress: PostsListMsg.ChangedTagFilter({ tagId: "" }),
+                  selected: model.tagFilter === "",
+                }),
+              ...shelfTagIds.map((tagId) =>
+                TagFilterOption(h, {
+                  key: `list-tag-${tagId}`,
+                  onEmit: {
+                    Pressed: () => PostsListMsg.ChangedTagFilter({ tagId }),
+                  },
+                  props: {
+                    mode: "single",
+                    query: model.filterPopoverQuery,
+                    selected: model.tagFilter === tagId,
+                    tagId,
+                  },
+                }),
+              ),
+            ],
+            label: tr.t("Posts.List.tag"),
+            scrollable: true,
+          }),
+        shelfQueueIds.length > 0 &&
+          uiFilterSection(h, {
+            items: [
+              matchesFilterQuery(tr.t("Posts.List.anyQueue")) &&
+                uiFilterOption(h, {
+                  key: "queue-any",
+                  label: tr.t("Posts.List.anyQueue"),
+                  mode: "single",
+                  onPress: PostsListMsg.ChangedQueueFilter({ queueId: "" }),
+                  selected: model.queueFilter === "",
+                }),
+              ...shelfQueueIds.map((queueId) =>
+                QueueFilterOption(h, {
+                  key: `list-queue-${queueId}`,
+                  onEmit: {
+                    Pressed: () => PostsListMsg.ChangedQueueFilter({ queueId }),
+                  },
+                  props: {
+                    mode: "single",
+                    query: model.filterPopoverQuery,
+                    queueId,
+                    selected: model.queueFilter === queueId,
+                  },
+                }),
+              ),
+            ],
+            label: tr.t("Posts.List.queue"),
+            scrollable: true,
+          }),
+      ],
+    });
+
     const activeChannel =
       model.channelFilter !== "" ? accountsById.get(model.channelFilter) : undefined;
     const activeChannelLabel =
       activeChannel !== undefined ? channelTitle(activeChannel) : tr.t("Posts.List.unknownChannel");
 
+    const renderTagChip = (tagId: string, onRemove: typeof PostsListMsg.Type) =>
+      shelfLoaded && !shelfTagIds.includes(tagId)
+        ? uiFilterChip(h, {
+            label: tr.t("Posts.List.tag"),
+            onRemove,
+            removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.tag") }),
+            tone: "neutral",
+            value: tr.t("Posts.List.unknownTag"),
+          })
+        : TagFilterChip(h, {
+            key: `chip-tag-${tagId}`,
+            onEmit: { Pressed: () => onRemove },
+            props: { locale: h.props.locale, tagId },
+          });
+
+    const renderQueueChip = (queueId: string, onRemove: typeof PostsListMsg.Type) =>
+      shelfLoaded && !shelfQueueIds.includes(queueId)
+        ? uiFilterChip(h, {
+            label: tr.t("Posts.List.queue"),
+            onRemove,
+            removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.queue") }),
+            tone: "neutral",
+            value: tr.t("Posts.List.unknownQueue"),
+          })
+        : QueueFilterChip(h, {
+            key: `chip-queue-${queueId}`,
+            onEmit: { Pressed: () => onRemove },
+            props: { locale: h.props.locale, queueId },
+          });
+
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
         left: [
-          uiViewTabs(h, {
-            ariaLabel: tr.t("Posts.List.views"),
-            className: "shrink-0",
-            tabs: (
-              [
-                { label: tr.t("Posts.List.title"), value: "all" },
-                { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
-                { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
-                { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
-              ] as const
-            ).map((item) => {
-              const matchingCmd = postFilterCommands.find(
-                (cmd) =>
-                  postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
-              );
-              const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
+          !inCalendar &&
+            uiViewTabs(h, {
+              ariaLabel: tr.t("Posts.List.views"),
+              className: "shrink-0",
+              tabs: (
+                [
+                  { label: tr.t("Posts.List.title"), value: "all" },
+                  { label: tr.t("Posts.List.view", { view: "drafts" }), value: "drafts" },
+                  { label: tr.t("Posts.List.view", { view: "scheduled" }), value: "scheduled" },
+                  { label: tr.t("Posts.List.view", { view: "approval" }), value: "approvals" },
+                ] as const
+              ).map((item) => {
+                const matchingCmd = postFilterCommands.find(
+                  (cmd) =>
+                    postFilterView(cmd) === (item.value === "approvals" ? "approval" : item.value),
+                );
+                const shortcut = matchingCmd === undefined ? null : postFilterKey(matchingCmd);
 
-              // A link to the view's own address (opened in a new tab with a
-              // modifier); a plain click filters the list in place, keeping
-              // its layout, grouping and ordering.
-              return {
-                attrs: { "data-view": item.value },
-                current: model.tab === item.value && model.statusFilter === "",
-                href: localizePath(
-                  workspacePath(ws, postViewPath(postViewOfTab(item.value))),
-                  h.props.locale,
-                ),
-                key: item.value,
-                label: item.label,
-                onSelect: PostsListMsg.ChangedTab({ tab: item.value }),
-                ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
-              };
+                // A link to the view's own address (opened in a new tab with a
+                // modifier); a plain click filters the list in place, keeping
+                // its layout, grouping and ordering.
+                return {
+                  attrs: { "data-view": item.value },
+                  current: model.tab === item.value && model.statusFilter === "",
+                  href: localizePath(
+                    workspacePath(ws, postViewPath(postViewOfTab(item.value))),
+                    h.props.locale,
+                  ),
+                  key: item.value,
+                  label: item.label,
+                  onSelect: PostsListMsg.ChangedTab({ tab: item.value }),
+                  ...(shortcut !== null ? { title: `G ${shortcut.toUpperCase()}` } : {}),
+                };
+              }),
             }),
-          }),
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
             className: viewBarSearchClass(hasSearch),
+            clearOnEscape: true,
             name: "posts-search",
             onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
@@ -1677,140 +2416,15 @@ export const PostsPage = Html.component({
             },
             props: {
               align: "start",
-              className: "w-80 p-3",
+              className: filterPopoverClass,
               label: tr.t("Posts.List.filters"),
               marked: inCalendar ? isFiltering(calendarFilter) : activeFilterCount > 0,
+              markedLabel: tr.t("Lists.activeFilters"),
               open: model.filterPopoverOpen,
             },
             slots: {
+              content: inCalendar ? calendarFilterContent : listFilterContent,
               icon: icon(h, ListFilter, "size-3.5"),
-              content: inCalendar
-                ? calendarFilterContent
-                : h.div.class("flex flex-col gap-3").children(
-                    h.div.class("flex flex-col gap-1.5").children(
-                      h.span
-                        .class("text-ui-xs font-medium text-ink-tertiary")
-                        .children(tr.t("Posts.List.status")),
-                      h.div.class("flex flex-wrap gap-1").children(
-                        ...(
-                          [
-                            { label: tr.t("Posts.List.anyStatus"), value: "" },
-                            { label: tr.t("Posts.status", { status: "draft" }), value: "draft" },
-                            {
-                              label: tr.t("Posts.status", { status: "awaitingApproval" }),
-                              value: "pendingApproval",
-                            },
-                            {
-                              label: tr.t("Posts.status", { status: "scheduled" }),
-                              value: "scheduled",
-                            },
-                            {
-                              label: tr.t("Posts.status", { status: "publishing" }),
-                              value: "publishing",
-                            },
-                            {
-                              label: tr.t("Posts.status", { status: "finished" }),
-                              value: "finished",
-                            },
-                            {
-                              label: tr.t("Posts.status", { status: "cancelled" }),
-                              value: "cancelled",
-                            },
-                          ] as const
-                        ).map((opt) =>
-                          uiButton(h, {
-                            className: "rounded-full",
-                            onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
-                            pressed: model.statusFilter === opt.value,
-                            size: "xs",
-                            variant: "ghost",
-                          })
-                            .key(`st-${opt.value || "any"}`)
-                            .children(opt.label),
-                        ),
-                      ),
-                    ),
-                    h.div.class("flex flex-col gap-1.5").children(
-                      h.span
-                        .class("text-ui-xs font-medium text-ink-tertiary")
-                        .children(tr.t("Posts.List.outcome")),
-                      h.div.class("flex flex-wrap gap-1").children(
-                        ...(
-                          [
-                            { label: tr.t("Posts.List.anyOutcome"), value: "" },
-                            {
-                              label: tr.t("Posts.outcome", { outcome: "published" }),
-                              value: "published",
-                            },
-                            {
-                              label: tr.t("Posts.outcome", { outcome: "partiallyPublished" }),
-                              value: "partiallyPublished",
-                            },
-                            {
-                              label: tr.t("Posts.outcome", { outcome: "unconfirmed" }),
-                              value: "unconfirmed",
-                            },
-                            {
-                              label: tr.t("Posts.outcome", { outcome: "failed" }),
-                              value: "failed",
-                            },
-                            {
-                              label: tr.t("Posts.outcome", { outcome: "cancelled" }),
-                              value: "cancelled",
-                            },
-                          ] as const
-                        ).map((opt) =>
-                          uiButton(h, {
-                            className: "rounded-full",
-                            onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
-                            pressed: model.outcomeFilter === opt.value,
-                            size: "xs",
-                            variant: "ghost",
-                          })
-                            .key(`out-${opt.value || "any"}`)
-                            .children(opt.label),
-                        ),
-                      ),
-                    ),
-                    channelEntries.length > 0 &&
-                      h.div.class("flex flex-col gap-1.5").children(
-                        h.span
-                          .class("text-ui-xs font-medium text-ink-tertiary")
-                          .children(tr.t("Posts.List.channel")),
-                        h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
-                          uiButton(h, {
-                            className: "rounded-full",
-                            onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
-                            pressed: model.channelFilter === "",
-                            size: "xs",
-                            variant: "ghost",
-                          }).children(tr.t("Posts.List.anyChannel")),
-                          ...channelEntries.map(([id, acc]) =>
-                            uiButton(h, {
-                              className: "rounded-full",
-                              onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
-                              pressed: model.channelFilter === id,
-                              size: "xs",
-                              variant: "ghost",
-                            })
-                              .key(`ch-${id}`)
-                              .children(
-                                platformMark(h, acc.platform, "size-3 shrink-0"),
-                                channelTitle(acc),
-                              ),
-                          ),
-                        ),
-                      ),
-                    hasExtraFilter &&
-                      h.div.class("hairline-t flex justify-end pt-2").children(
-                        uiButton(h, {
-                          className: "rounded-full",
-                          onPress: PostsListMsg.ClearedFilters(),
-                          size: "xs",
-                          variant: "ghost",
-                        }).children(tr.t("Lists.clear")),
-                      ),
-                  ),
             },
           }),
         ],
@@ -1823,123 +2437,125 @@ export const PostsPage = Html.component({
             },
             props: {
               align: "end",
-              className: "w-84 p-3",
+              className: displayPopoverClass,
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
+              markedLabel: tr.t("Lists.customDisplay"),
               open: model.displayPopoverOpen,
             },
             slots: {
               icon: icon(h, SlidersHorizontal, "size-3.5"),
-              content: h.div.class("flex flex-col gap-3").children(
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.layout")),
-                  uiToggleGroup(h, {
-                    ariaLabel: tr.t("Lists.layout"),
-                    items: [
-                      { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
-                      {
-                        icon: Calendar,
-                        label: tr.t("Posts.List.layoutCalendar"),
-                        value: "calendar",
-                      },
-                    ],
-                    key: "posts-display-layout",
-                    onChange: (values) =>
-                      PostsListMsg.ChangedLayout({
-                        layout: values[0] === "calendar" ? "calendar" : "list",
-                      }),
-                    value: [model.layout],
-                  }),
-                ),
-                model.layout === "list" &&
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.span
-                      .class("text-ui-xs font-medium text-ink-tertiary")
-                      .children(tr.t("Lists.grouping")),
-                    uiToggleGroup(h, {
-                      ariaLabel: tr.t("Lists.grouping"),
-                      items: [
-                        { label: tr.t("Lists.groupStatus"), value: "status" },
-                        { label: tr.t("Lists.groupNone"), value: "none" },
-                      ],
-                      key: "posts-display-grouping",
-                      onChange: (values) =>
-                        PostsListMsg.ChangedGroupBy({
-                          groupBy: values[0] === "none" ? "none" : "status",
-                        }),
-                      value: [model.groupBy],
+              content: uiDisplayPopover(h, [
+                uiToggleGroup(h, {
+                  ariaLabel: tr.t("Lists.layout"),
+                  items: [
+                    { icon: List, label: tr.t("Posts.List.layoutList"), value: "list" },
+                    {
+                      icon: Calendar,
+                      label: tr.t("Posts.List.layoutCalendar"),
+                      value: "calendar",
+                    },
+                  ],
+                  key: "posts-display-layout",
+                  onChange: (values) =>
+                    PostsListMsg.ChangedLayout({
+                      layout: values[0] === "calendar" ? "calendar" : "list",
                     }),
-                  ),
-                model.layout === "list" &&
-                  h.div.class("flex flex-col gap-2").children(
-                    h.div.class("flex flex-col gap-1.5").children(
-                      h.span
-                        .class("text-ui-xs font-medium text-ink-tertiary")
-                        .children(tr.t("Lists.ordering")),
-                      uiToggleGroup(h, {
-                        ariaLabel: tr.t("Lists.ordering"),
-                        items: [
-                          { label: tr.t("Posts.List.orderCreated"), value: "created" },
-                          { label: tr.t("Posts.List.orderScheduled"), value: "scheduled" },
-                        ],
-                        key: "posts-display-sort-field",
-                        onChange: (values) => {
-                          const byScheduled = values[0] === "scheduled";
-                          const nextSort = byScheduled
-                            ? sortDirection === "asc"
-                              ? "scheduledAsc"
-                              : "scheduledDesc"
-                            : sortDirection === "asc"
-                              ? "createdAsc"
-                              : "createdDesc";
-
-                          return PostsListMsg.ChangedSort({ sort: nextSort });
+                  size: "toolbar",
+                  value: [model.layout],
+                }),
+                inCalendar
+                  ? uiDisplayRow(h, {
+                      control: PopoverSelect(h, {
+                        key: "posts-display-calendar-view",
+                        onEmit: {
+                          Picked: ({ value }) =>
+                            PostsListMsg.ChangedCalendarView({
+                              view: value === "week" || value === "day" ? value : "month",
+                            }),
                         },
-                        value: [sortByTime ? "scheduled" : "created"],
-                      }),
-                    ),
-                    h.div.class("flex flex-col gap-1.5").children(
-                      h.span
-                        .class("text-ui-xs font-medium text-ink-tertiary")
-                        .children(tr.t("Posts.List.sort")),
-                      uiToggleGroup(h, {
-                        ariaLabel: tr.t("Posts.List.sort"),
-                        items: [
-                          {
-                            icon: ArrowDown,
-                            label: tr.t("Lists.direction", { direction: "desc" }),
-                            value: "desc",
-                          },
-                          {
-                            icon: ArrowUp,
-                            label: tr.t("Lists.direction", { direction: "asc" }),
-                            value: "asc",
-                          },
-                        ],
-                        key: "posts-display-sort-dir",
-                        onChange: (values) => {
-                          const asc = values[0] === "asc";
-                          const nextSort = sortByTime
-                            ? asc
-                              ? "scheduledAsc"
-                              : "scheduledDesc"
-                            : asc
-                              ? "createdAsc"
-                              : "createdDesc";
-
-                          return PostsListMsg.ChangedSort({ sort: nextSort });
+                        props: {
+                          ariaLabel: tr.t("Posts.Calendar.views"),
+                          items: [
+                            { label: tr.t("Posts.Calendar.month"), value: "month" },
+                            { label: tr.t("Posts.Calendar.week"), value: "week" },
+                            { label: tr.t("Posts.Calendar.day"), value: "day" },
+                          ],
+                          value: model.calendarView,
                         },
-                        value: [sortDirection],
                       }),
+                      label: tr.t("Posts.Calendar.views"),
+                    })
+                  : h.div.class("flex flex-col gap-2").children(
+                      uiDisplayRow(h, {
+                        control: PopoverSelect(h, {
+                          key: "posts-display-grouping",
+                          onEmit: {
+                            Picked: ({ value }) =>
+                              PostsListMsg.ChangedGroupBy({
+                                groupBy: value === "none" ? "none" : "status",
+                              }),
+                          },
+                          props: {
+                            ariaLabel: tr.t("Lists.grouping"),
+                            items: [
+                              { label: tr.t("Lists.groupStatus"), value: "status" },
+                              { label: tr.t("Lists.groupNone"), value: "none" },
+                            ],
+                            value: model.groupBy,
+                          },
+                        }),
+                        label: tr.t("Lists.grouping"),
+                      }),
+                      uiDisplayRow(h, {
+                        control: [
+                          PopoverSelect(h, {
+                            key: "posts-display-sort-field",
+                            onEmit: {
+                              Picked: ({ value }) => {
+                                const byScheduled = value === "scheduled";
+                                const nextSort = byScheduled
+                                  ? sortDirection === "asc"
+                                    ? "scheduledAsc"
+                                    : "scheduledDesc"
+                                  : sortDirection === "asc"
+                                    ? "createdAsc"
+                                    : "createdDesc";
+
+                                return PostsListMsg.ChangedSort({ sort: nextSort });
+                              },
+                            },
+                            props: {
+                              ariaLabel: tr.t("Lists.ordering"),
+                              items: [
+                                { label: tr.t("Posts.List.orderCreated"), value: "created" },
+                                { label: tr.t("Posts.List.orderScheduled"), value: "scheduled" },
+                              ],
+                              value: sortByTime ? "scheduled" : "created",
+                            },
+                          }),
+                          uiDirectionToggle(h, {
+                            ariaLabel: tr.t("Lists.direction", { direction: sortDirection }),
+                            direction: sortDirection,
+                            onToggle: PostsListMsg.ChangedSort({
+                              sort: sortByTime
+                                ? sortDirection === "asc"
+                                  ? "scheduledDesc"
+                                  : "scheduledAsc"
+                                : sortDirection === "asc"
+                                  ? "createdDesc"
+                                  : "createdAsc",
+                            }),
+                          }),
+                        ],
+                        label: tr.t("Lists.ordering"),
+                      }),
+                      sortByTime &&
+                        h.p
+                          .class("text-ui-xs leading-snug text-ink-tertiary")
+                          .children(tr.t("Posts.List.byTimeNote")),
                     ),
-                    sortByTime &&
-                      h.p
-                        .class("text-ui-xs leading-snug text-ink-tertiary")
-                        .children(tr.t("Posts.List.byTimeNote")),
-                  ),
-              ),
+              ]),
             },
           }),
           h.props.composerModal === true
@@ -1963,68 +2579,106 @@ export const PostsPage = Html.component({
               ),
         ],
       }),
-      hasChipFilters &&
-        h.div
-          .attr("data-slot", "active-filters-bar")
-          .class(
-            "hairline-b flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2/25 px-3 py-1.5 md:px-3.5",
-          )
-          .children(
-            hasSearch &&
-              uiFilterChip(h, {
-                label: tr.t("Lists.filter"),
-                onRemove: PostsListMsg.ChangedSearch({ value: "" }),
-                removeAriaLabel: tr.t("Lists.clear"),
-                tone: "brand",
-                value: model.search.trim(),
-              }),
-            model.statusFilter !== "" &&
-              uiFilterChip(h, {
-                label: tr.t("Posts.List.status"),
-                onRemove: PostsListMsg.ClearedStatusFilter(),
-                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.status") }),
-                tone: postStatusTone(model.statusFilter, null),
-                value: localizedPostStatus(tr, model.statusFilter, null),
-              }),
-            model.outcomeFilter !== "" &&
-              uiFilterChip(h, {
-                label: tr.t("Posts.List.outcome"),
-                onRemove: PostsListMsg.ClearedOutcomeFilter(),
-                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.outcome") }),
-                tone: postStatusTone("finished", model.outcomeFilter),
-                value: tr.t("Posts.outcome", { outcome: model.outcomeFilter }),
-              }),
-            model.channelFilter !== "" &&
-              uiFilterChip(h, {
-                label: tr.t("Posts.List.channel"),
-                onRemove: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
-                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.channel") }),
-                tone: "brand",
-                value: activeChannelLabel,
-              }),
-            model.tagFilter !== "" &&
-              uiFilterChip(h, {
-                label: tr.t("Posts.List.tag"),
-                onRemove: PostsListMsg.ChangedTagFilter({ tagId: "" }),
-                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.tag") }),
-                tone: "neutral",
-                value: model.tagFilter.slice(-6),
-              }),
-            model.queueFilter !== "" &&
-              uiFilterChip(h, {
-                label: tr.t("Posts.List.queue"),
-                onRemove: PostsListMsg.ChangedQueueFilter({ queueId: "" }),
-                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.queue") }),
-                tone: "neutral",
-                value: model.queueFilter.slice(-6),
-              }),
-            uiButton(h, {
-              className: "ml-auto rounded-full",
-              onPress: PostsListMsg.ClearedFilters(),
-              size: "xs",
-              variant: "ghost",
-            }).children(tr.t("Lists.clear")),
-          ),
+      (inCalendar ? hasCalendarChipFilters : hasChipFilters) &&
+        uiActiveFiltersBar(h, {
+          chips: inCalendar
+            ? [
+                hasSearch &&
+                  uiFilterChip(h, {
+                    label: tr.t("Lists.filter"),
+                    onRemove: PostsListMsg.ChangedSearch({ value: "" }),
+                    removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+                    tone: "brand",
+                    value: model.search.trim(),
+                  }),
+                ...calendarFilter.channelIds.map((id) => {
+                  const acc = accountsById.get(id);
+
+                  return uiFilterChip(h, {
+                    label: tr.t("Posts.List.channel"),
+                    onRemove: PostsListMsg.ChangedCalendarFilter({
+                      filter: {
+                        ...calendarFilter,
+                        channelIds: withChoice(calendarFilter.channelIds, id, false),
+                      },
+                    }),
+                    removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.channel") }),
+                    tone: "brand",
+                    value:
+                      acc !== undefined ? channelTitle(acc) : tr.t("Posts.List.unknownChannel"),
+                  });
+                }),
+                ...calendarFilter.tagIds.map((tagId) =>
+                  renderTagChip(
+                    tagId,
+                    PostsListMsg.ChangedCalendarFilter({
+                      filter: {
+                        ...calendarFilter,
+                        tagIds: withChoice(calendarFilter.tagIds, tagId, false),
+                      },
+                    }),
+                  ),
+                ),
+                ...calendarFilter.queueIds.map((queueId) =>
+                  renderQueueChip(
+                    queueId,
+                    PostsListMsg.ChangedCalendarFilter({
+                      filter: {
+                        ...calendarFilter,
+                        queueIds: withChoice(calendarFilter.queueIds, queueId, false),
+                      },
+                    }),
+                  ),
+                ),
+              ]
+            : [
+                hasSearch &&
+                  uiFilterChip(h, {
+                    label: tr.t("Lists.filter"),
+                    onRemove: PostsListMsg.ChangedSearch({ value: "" }),
+                    removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
+                    tone: "brand",
+                    value: model.search.trim(),
+                  }),
+                model.statusFilter !== "" &&
+                  uiFilterChip(h, {
+                    label: tr.t("Posts.List.status"),
+                    onRemove: PostsListMsg.ClearedStatusFilter(),
+                    removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Posts.List.status") }),
+                    tone: postStatusTone(model.statusFilter, null),
+                    value: localizedPostStatus(tr, model.statusFilter, null),
+                  }),
+                model.outcomeFilter !== "" &&
+                  uiFilterChip(h, {
+                    label: tr.t("Posts.List.outcome"),
+                    onRemove: PostsListMsg.ClearedOutcomeFilter(),
+                    removeAriaLabel: tr.t("Lists.remove", {
+                      property: tr.t("Posts.List.outcome"),
+                    }),
+                    tone: postStatusTone("finished", model.outcomeFilter),
+                    value: tr.t("Posts.outcome", { outcome: model.outcomeFilter }),
+                  }),
+                model.channelFilter !== "" &&
+                  uiFilterChip(h, {
+                    label: tr.t("Posts.List.channel"),
+                    onRemove: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
+                    removeAriaLabel: tr.t("Lists.remove", {
+                      property: tr.t("Posts.List.channel"),
+                    }),
+                    tone: "brand",
+                    value: activeChannelLabel,
+                  }),
+                model.tagFilter !== "" &&
+                  renderTagChip(model.tagFilter, PostsListMsg.ChangedTagFilter({ tagId: "" })),
+                model.queueFilter !== "" &&
+                  renderQueueChip(
+                    model.queueFilter,
+                    PostsListMsg.ChangedQueueFilter({ queueId: "" }),
+                  ),
+              ],
+          clearLabel: tr.t("Lists.clear"),
+          onClear: PostsListMsg.ClearedFilters(),
+        }),
       // Always drawn, so the alert coming and going never shifts the list
       // after it (a shifted list is drawn anew, its open row menu with it).
       h.div
@@ -2106,7 +2760,7 @@ export const PostsPage = Html.component({
               anchorDate,
               calendarView: model.calendarView,
               channels: calendarChannels,
-              filter: model.calendarFilter,
+              filter: calendarFilter,
               locale: h.props.locale,
               onChangeView: (view) => PostsListMsg.ChangedCalendarView({ view }),
               onOpenDay: (key) => PostsListMsg.OpenedCalendarDay({ dateKey: key }),
@@ -2116,6 +2770,7 @@ export const PostsPage = Html.component({
               postDisplayTitle,
               postStatusTone,
               posts: value.items,
+              search: model.search,
               timeZone: browserTimeZone(),
               today: todayDate,
               tr,

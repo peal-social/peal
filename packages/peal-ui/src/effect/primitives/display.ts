@@ -112,7 +112,7 @@ export const uiKeyValueRow = <Msg, R = never>(
         .children(options.children),
     );
 
-/** Filter chip pill (`24px` dense height) with optional remove button. */
+/** Filter chip (`24px` dense height, `6px` radius) with optional remove button. */
 export const uiFilterChip = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -129,15 +129,16 @@ export const uiFilterChip = <Msg>(
     .attr("data-slot", "filter-chip")
     .class(
       cx(
-        "hairline inline-flex h-6 items-center gap-1.5 rounded-full bg-surface-2/65 px-2 text-ui-xs font-medium text-ink-muted",
+        "hairline inline-flex h-6 max-w-full items-center gap-1.5 rounded-md bg-surface-2/65 px-2 text-ui-xs font-medium text-ink-muted",
         options.className,
       ),
     )
     .children(
       options.tone !== undefined && uiStatusDot(h, options.tone, { className: "size-1.5" }),
       options.icon !== undefined && icon(h, options.icon, "size-3 text-ink-tertiary"),
-      h.span.class("text-ink-tertiary").children(options.label),
-      options.value !== undefined && h.span.class("text-foreground").children(options.value),
+      h.span.class("shrink-0 text-ink-tertiary").children(options.label),
+      options.value !== undefined &&
+        h.span.class("max-w-48 truncate text-foreground").children(options.value),
       options.onRemove !== undefined &&
         Button(h, {
           element: h.button
@@ -147,7 +148,7 @@ export const uiFilterChip = <Msg>(
               type: "button",
             })
             .class(
-              "ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-surface-3 hover:text-foreground",
+              "ml-0.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-tertiary outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
             ),
           onPress: options.onRemove,
           props: {},

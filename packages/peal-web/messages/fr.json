@@ -2361,6 +2361,7 @@
       "unknownChannel": "Un canal qui n’est plus connecté",
       "unknownTag": "Une étiquette supprimée depuis",
       "queue": "File d’attente",
+      "anyQueue": "Toutes les files",
       "unknownQueue": "Une file d’attente supprimée depuis",
       "orderCreated": "Création",
       "orderScheduled": "Heure prévue",
@@ -5946,9 +5947,14 @@
     "orderLargest": "Les plus volumineux",
     "orderSmallest": "Les plus légers",
     "orderTitle": "Titre",
+    "orderDate": "Date",
+    "orderSize": "Taille",
     "orderUnanswered": "À répondre d’abord",
     "all": "Tout",
-    "attention": "À vérifier"
+    "attention": "À vérifier",
+    "activeFilters": "Filtres actifs",
+    "customDisplay": "Affichage personnalisé",
+    "clearFilters": "Effacer les filtres"
   },
   "InboxList": {
     "views": "Afficher",
@@ -5965,6 +5971,8 @@
     "retry": "Réessayer",
     "noComments": "Aucun commentaire",
     "noMatch": "Aucun commentaire ne correspond à ces filtres",
+    "noMatchingReviews": "Aucun avis ne correspond à ces filtres",
+    "noMatchingMessages": "Aucune conversation ne correspond à ces filtres",
     "noReviews": "Aucun avis",
     "reviewsKept": "Les avis Google de vos établissements s’affichent ici. Peal conserve chacun {days, number} jours.",
     "noMessages": "Aucun message",

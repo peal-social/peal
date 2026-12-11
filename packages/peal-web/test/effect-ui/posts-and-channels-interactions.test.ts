@@ -1,8 +1,8 @@
-import { describe, it } from "@effect/vitest";
-import { DateTime, Effect, Option } from "effect";
-import { Command, Router } from "effect/ui";
+import { assert, describe, it } from "@effect/vitest";
+import { DateTime, Effect, Layer, Option, Stream } from "effect";
+import { Command, Query, Router } from "effect/ui";
 import { HtmlCommand } from "effect/ui/html";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import {
   Dialog,
   DialogEvents,
@@ -11,14 +11,15 @@ import {
   ToggleGroup,
   ToggleGroupEvents,
 } from "effect/ui/kit";
-import { Locator } from "effect/ui/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { IconPopover, IconPopoverEvents } from "peal-ui/effect/overlays/icon-popover";
+import { PopoverSelect, PopoverSelectEvents } from "peal-ui/effect/workspace/list-popovers";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { CurrentCalendarDayQuery, ShowToastCommand } from "#app-context.ts";
 import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
@@ -191,9 +192,21 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
           }))
           // The subscription restarts on the address's view and sends it.
           .subscription(
-            `posts-view-address:${JSON.stringify("scheduled||")}`,
-            PostsListMsg.FollowedAddress({ outcome: "", status: "", tab: "scheduled" }),
+            `posts-view-address:${JSON.stringify("list|scheduled||||||createdDesc|status|")}`,
+            PostsListMsg.FollowedAddress({
+              channelIds: [],
+              groupBy: "status",
+              layout: "list",
+              outcome: "",
+              queueIds: [],
+              search: "",
+              sort: "createdDesc",
+              status: "",
+              tab: "scheduled",
+              tagIds: [],
+            }),
           )
+          .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
           .expect(scheduled)
           .toHaveAttribute("aria-current", "page");
       }),
@@ -730,22 +743,26 @@ describe("PostsPage calendar layout", () => {
 
         scene
           .childEmit(IconPopover, "posts-filter-popover", IconPopoverEvents.RequestedOpen())
+          .loaded("shelf", { cursor: 1, state: Option.none() } as never)
           .expect(HtmlLocator.role("group", { name: tr.t("Posts.Calendar.filterChannelsLabel") }))
           .toExist()
           .click(active(false))
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
           .expect(active(true))
           .toExist()
           .click(channel("Reconnect Channel", false))
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
           .expect(channel("Reconnect Channel", true))
           .toExist()
           .expect(Locator.attr("data-slot", "active-filters-bar"))
-          .toHaveCount(0)
+          .toHaveCount(1)
           .click(HtmlLocator.role("button", { name: tr.t("Posts.Calendar.clearFilters") }))
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
-          .expect(active(false))
-          .toExist();
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toHaveCount(0);
 
         // The week the month starts in (from November 30): the draft written
         // on December 1, alone.
@@ -1256,19 +1273,21 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
         scene
           .childEmit(IconPopover, "posts-display-popover", IconPopoverEvents.RequestedOpen())
           .childEmit(
-            ToggleGroup,
+            PopoverSelect,
             "posts-display-grouping",
-            ToggleGroupEvents.Toggled({ value: ["none"] }),
+            PopoverSelectEvents.Picked({ value: "none" }),
           )
+          .resolve(Router.Replace, "navigated")
           .expect(Locator.attr("data-slot", "data-group-header"))
           .toHaveCount(0)
           .expect(atIndex(rows, 0))
           .toHaveText(/0006/u)
-          .childEmit(
-            ToggleGroup,
-            "posts-display-sort-dir",
-            ToggleGroupEvents.Toggled({ value: ["asc"] }),
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("Lists.direction", { direction: "desc" }),
+            }),
           )
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: allEntries }] as never)
           .expect(atIndex(rows, 0))
           .toHaveText(/0004/u);
@@ -1276,7 +1295,9 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
         // Filter popover narrows by channel and surfaces a removable chip in active-filters-bar.
         scene
           .childEmit(IconPopover, "posts-filter-popover", IconPopoverEvents.RequestedOpen())
+          .loaded("shelf", { cursor: 1, state: Option.none() } as never)
           .click(HtmlLocator.role("button", { name: "Reconnect Channel" }))
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: [allEntries[1]] }] as never)
           .expect(Locator.attr("data-slot", "active-filters-bar"))
           .toExist()
@@ -1289,6 +1310,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
               name: tr.t("Lists.remove", { property: tr.t("Posts.List.channel") }),
             }),
           )
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: allEntries }] as never)
           .expect(rows)
           .toHaveCount(3);
@@ -1346,6 +1368,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
         // Ordering by creation brings the draft back.
         scene
           .click(HtmlLocator.role("button", { name: tr.t("Posts.List.orderByCreation") }))
+          .resolve(Router.Replace, "navigated")
           .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
           .expect(noScheduled)
           .toBeAbsent()
@@ -1377,16 +1400,18 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
       // Reorder channels by Name descending via Display popover -> Reconnect comes before Active.
       scene
         .childEmit(IconPopover, "channels-display-popover", IconPopoverEvents.RequestedOpen())
+        .childEmit(
+          PopoverSelect,
+          "channels-display-order",
+          PopoverSelectEvents.Picked({ value: "name" }),
+        )
+        .resolve(Router.Replace, "navigated")
         .click(
           HtmlLocator.role("button", {
-            name: tr.t("ChannelsPage.list.order", { order: "name" }),
+            name: tr.t("Lists.direction", { direction: "asc" }),
           }),
         )
-        .childEmit(
-          ToggleGroup,
-          "channels-display-direction",
-          ToggleGroupEvents.Toggled({ value: ["desc"] }),
-        )
+        .resolve(Router.Replace, "navigated")
         .expect(atIndex(rows, 0))
         .toHaveText(/Reconnect Channel/u);
 
@@ -1398,6 +1423,7 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
             name: tr.t("ChannelsPage.platform", { platform: "mastodon" }),
           }),
         )
+        .resolve(Router.Replace, "navigated")
         .expect(Locator.attr("data-slot", "active-filters-bar"))
         .toExist()
         .expect(rows)
@@ -1464,6 +1490,218 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
           .toExist()
           .expect(Locator.text(tr.t("Posts.Selection.cancelTitle", { count: 1 })))
           .toBeAbsent();
+      }),
+  );
+
+  it.effect(
+    "PostsPage sends status='scheduled' to server query, syncs tab aria-current from Filter popover, builds tab URLs from live model, resolves Tag/Queue names, and prevents Calendar->List filter resurrection",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const listInputs: unknown[] = [];
+        const tagId = "tag_00000000000000000000000000000001";
+        const queueId = "que_00000000000000000000000000000001";
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          Router.memory({ routes: AppRoute, url: `/${wsId}/posts` }),
+          PublishingUI.List.toLayer(
+            Effect.succeed(({ input }) =>
+              Effect.sync(() => {
+                listInputs.push(input);
+
+                return {
+                  cursor: null,
+                  entries: samplePosts.map((post) => ({
+                    ...post,
+                    queueId: null,
+                    workspaceId: wsId,
+                  })),
+                };
+              }),
+            ),
+          ),
+          PublishingUI.Shelf.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  defaultQueue: null,
+                  defaultSignatures: [],
+                  endedFollowUpRule: [],
+                  endedRecyclingRule: [],
+                  feed: [],
+                  followUpRule: [],
+                  queue: [queueId],
+                  recyclingRule: [],
+                  set: [],
+                  signature: [],
+                  tag: [tagId],
+                }),
+              } as never),
+            ),
+          ),
+          PublishingUI.TagCard.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Kept",
+                  colour: "blue",
+                  name: "Launch Campaign",
+                  workspaceId: wsId,
+                }),
+              } as never),
+            ),
+          ),
+          PublishingUI.Timetable.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Kept",
+                  held: [],
+                  name: "Morning Queue",
+                  socialAccountIds: [],
+                  timeZone: "UTC",
+                  week: [],
+                  workspaceId: wsId,
+                }),
+              } as never),
+            ),
+          ),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          CurrentCalendarDayQuery.toLayer(
+            Effect.succeed(() => Effect.succeed(CalendarDay.make("2026-12-07"))),
+          ),
+          PublishingUI.CancelPost.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          PublishingUI.DeletePost.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          PublishingUI.UnschedulePost.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          ShowToastCommand.toLayer(Effect.succeed(() => Effect.void)),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(PostsPage, {
+            defaultLayout: "list",
+            initialLayout: "list",
+            initialTab: "all",
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          // 1. Clicking Scheduled tab sends server-side status: "scheduled" to PublishingUI.List.
+          yield* play.click(
+            HtmlLocator.role("link", { name: tr.t("Posts.List.view", { view: "scheduled" }) }),
+          );
+          assert.strictEqual(
+            (listInputs.at(-1) as { readonly status?: string } | undefined)?.status,
+            "scheduled",
+          );
+          yield* play
+            .expect(
+              HtmlLocator.role("link", { name: tr.t("Posts.List.view", { view: "scheduled" }) }),
+            )
+            .toHaveAttribute("aria-current", "page");
+
+          // 2. Filtering by Finished in Filter popover clears aria-current on all view tabs.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Posts.List.filters") }));
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("Posts.status", { status: "finished" }) }),
+          );
+          yield* play
+            .expect(HtmlLocator.role("link", { name: tr.t("Posts.List.title") }))
+            .toHaveAttribute("aria-current", false);
+
+          // 3. Filtering by Tag & Queue resolves human names (never raw .slice(-6) IDs).
+          yield* play.click(HtmlLocator.role("button", { name: "Launch Campaign" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Morning Queue" }));
+          yield* play.expect(Locator.text("Launch Campaign")).toExist();
+          yield* play.expect(Locator.text("Morning Queue")).toExist();
+
+          // 4. Switching to Drafts tab preserves live tag/queue filters.
+          yield* play.click(
+            HtmlLocator.role("link", { name: tr.t("Posts.List.view", { view: "drafts" }) }),
+          );
+          yield* play
+            .expect(HtmlLocator.role("link", { name: tr.t("Posts.List.view", { view: "drafts" }) }))
+            .toHaveAttribute("aria-current", "page");
+          yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+
+          // 5. Switch to Calendar: list-only tabs hide, Display marks non-default layout,
+          //    Calendar active-filters-bar renders resolved Tag/Queue chips, and clearing in
+          //    Calendar stays cleared when switching back to List.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
+          yield* play.click(
+            HtmlLocator.role("button", { name: tr.t("Posts.List.layoutCalendar") }),
+          );
+          yield* play
+            .expect(HtmlLocator.role("navigation", { name: tr.t("Posts.List.views") }))
+            .toBeAbsent();
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Lists.display") }))
+            .toHaveAttribute("aria-description", tr.t("Lists.customDisplay"));
+          yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.clear") }));
+          yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Posts.List.layoutList") }));
+          yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Lists.display") }))
+            .toHaveAttribute("aria-description", false);
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ChannelsPage syncs filters to URL via Router.replace and updates mounted state on FollowedAddress",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(ChannelsPage, {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene.loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
+
+        scene
+          .childEmit(IconPopover, "channels-filter-popover", IconPopoverEvents.RequestedOpen())
+          .click(
+            HtmlLocator.role("button", {
+              name: tr.t("ChannelsPage.platform", { platform: "mastodon" }),
+            }),
+          )
+          .resolve(Router.Replace, "navigated")
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toExist();
+
+        scene
+          .props((props: Parameters<typeof ChannelsPage>[1]["props"]) => ({
+            ...props,
+            initialPlatform: null,
+            initialView: "off",
+          }))
+          .subscription(`channels-address:${JSON.stringify("off||||added|asc|")}`, {
+            _tag: "FollowedAddress",
+            categories: [],
+            direction: "asc",
+            features: [],
+            order: "added",
+            platforms: [],
+            search: "",
+            view: "off",
+          } as never)
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toBeAbsent()
+          .expect(
+            HtmlLocator.role("link", { name: tr.t("ChannelsPage.list.view", { view: "off" }) }),
+          )
+          .toHaveAttribute("aria-current", "page");
       }),
   );
 });

@@ -1078,4 +1078,103 @@ describe("InboxConversationDetail outgoingShown deduplication, unreadNow, and un
         .toHaveCount(1);
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
+
+  it.effect(
+    "InboxList renders active-filters-bar, scopes ClearedFilters to active view and closes popover, adds Clear filters on filtered zero-match states, and breaks Needs reply first ties by recency",
+    () =>
+      Effect.gen(function* () {
+        const olderReview = sampleReview("older", {
+          reviewer: "Older Reviewer",
+          updatedAt: at("2026-12-01T10:00:00Z"),
+          waiting: true,
+        });
+        const newerReview = sampleReview("newer", {
+          reviewer: "Newer Reviewer",
+          updatedAt: at("2026-12-03T10:00:00Z"),
+          waiting: true,
+        });
+        const layer = Layer.mergeAll(
+          Router.memory({ routes: AppRoute, url: `/${wsId}/inbox?view=reviews` }),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+          ),
+          InboxUI.Threads.toLayer(
+            Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] })),
+          ),
+          InboxUI.Reviews.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({ cursor: null, entries: [olderReview, newerReview] }),
+            ),
+          ),
+          InboxUI.Conversations.toLayer(
+            Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] })),
+          ),
+          InboxUI.UnreadCount.toLayer(
+            Effect.succeed(() => Effect.succeed({ bySocialAccount: [], total: 0 })),
+          ),
+          InboxUI.Outbox.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+        ).pipe(Layer.provideMerge(Query.layer()));
+
+        const Host = Html.component({
+          message: UiSchema.TaggedEnum({}),
+          model: Schema.Struct({}),
+          name: "InboxListPrefsHost",
+        }).make({
+          init: () => ({}),
+          update: {},
+          view: (h) =>
+            InboxListPrefs(h, {
+              key: "prefs",
+              props: { active: true },
+              view: () =>
+                InboxList(h, {
+                  key: "list",
+                  props: {
+                    activeId: null,
+                    activeKind: "none",
+                    channel: null,
+                    locale: "en",
+                    status: null,
+                    surface: "sidebar",
+                    view: "reviews",
+                    workspaceId: wsId,
+                  },
+                }),
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(Component.provide(Host, layer), {});
+
+        // Switch Display to "Needs reply first" -> newer waiting review comes before older waiting review.
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.orderUnanswered") }));
+        const rows = Locator.attr("data-slot", "data-row");
+        const firstRow = Locator.make("first inbox row", (root) => {
+          const hit = Locator.all(root, rows)[0];
+
+          return hit === undefined ? [] : [hit];
+        });
+        yield* play.expect(firstRow).toHaveText(/Newer Reviewer/u);
+
+        // Filter reviews to zero matches -> active-filters-bar AND filtered empty state "Clear filters" render.
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.filters") }));
+        yield* play.type(
+          HtmlLocator.role("searchbox", { name: tr.t("Lists.filter") }),
+          "no-match-xyz",
+        );
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+        yield* play.expect(Locator.text(tr.t("InboxList.noMatchingReviews"))).toExist();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }))
+          .toExist();
+
+        // Clicking "Clear filters" clears the search, closes the filter popover, and restores reviews!
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Lists.clearFilters") }));
+        yield* play.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
+        yield* play.expect(Locator.attr("data-slot", "filter-popover")).toBeAbsent();
+        yield* play.expect(rows).toHaveCount(2);
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
 });

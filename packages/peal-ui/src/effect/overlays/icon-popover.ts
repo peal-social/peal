@@ -26,6 +26,8 @@ export const IconPopoverProps = Schema.Struct({
   className: Schema.optional(Schema.String),
   /** A `6px` `--brand` dot at the trigger's corner: the filter or display differs from the default. */
   marked: Schema.optional(Schema.Boolean),
+  /** Localized description announced to screen readers when `marked` is true. */
+  markedLabel: Schema.optional(Schema.String),
 });
 
 /**
@@ -70,6 +72,7 @@ export const IconPopover = Html.component({
       ...(props.align !== undefined ? { align: props.align } : {}),
       ...(props.className !== undefined ? { className: props.className } : {}),
       ...(props.marked !== undefined ? { marked: props.marked } : {}),
+      ...(props.markedLabel !== undefined ? { markedLabel: props.markedLabel } : {}),
     });
   },
 });

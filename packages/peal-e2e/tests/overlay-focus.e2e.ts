@@ -230,4 +230,41 @@ describe("overlay focus", { serial: true }, () => {
       )
       .toBe(true);
   });
+
+  test("the Display popover's Ordering select closes only itself on Escape, keeps sibling controls accessible, and closes the popover on a second Escape or outside click", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await app.open(`/${workspaceId}/posts`);
+
+    const displayTrigger = screen.getByRole("button", "Display");
+    const popover = browser.locator('[data-slot="display-popover"]');
+    const orderSelect = screen.getByRole("combobox", "Ordering");
+    const scheduledOption = screen.getByRole("option", "Scheduled time");
+
+    await displayTrigger.tap();
+    await expect(popover).toBeVisible();
+
+    await orderSelect.tap();
+    await expect(scheduledOption).toBeVisible();
+    // Sibling direction toggle stays accessible while the select is open (non-modal).
+    await expect(browser.locator("[data-sort-direction-toggle]")).toBeVisible();
+
+    // First Escape closes only the select; the Display popover stays open.
+    await browser.keyboard.press("Escape");
+    await expect(scheduledOption).toBeHidden();
+    await expect(popover).toBeVisible();
+
+    // Second Escape closes the Display popover and returns focus to its trigger.
+    await browser.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+    await expect(displayTrigger).toBeFocused();
+
+    // Reopen and verify an outside click closes the popover.
+    await displayTrigger.tap();
+    await expect(popover).toBeVisible();
+    await screen.getByRole("heading", "Posts").tap();
+    await expect(popover).toBeHidden();
+  });
 });

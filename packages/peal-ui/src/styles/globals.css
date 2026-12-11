@@ -1138,6 +1138,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="context-menu-submenu-trigger"],
   [data-slot="select-item"],
   [data-slot="combobox-item"],
+  [data-slot="filter-option"],
   [data-slot="popover-trigger"],
   [data-slot="toggle"],
   [data-slot="toggle-group-item"],

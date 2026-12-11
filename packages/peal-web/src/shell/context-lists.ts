@@ -35,7 +35,7 @@ export const inboxListDefaults: InboxListPrefsState = {
 export const InboxListPrefsMsg = UiSchema.TaggedEnum({
   ChangedOrder: { order: InboxOrderSchema },
   ChangedSearch: { value: Schema.String },
-  Cleared: {},
+  Cleared: { view: Schema.optionalKey(Schema.Literals(["comments", "messages", "reviews"])) },
   Reset: {},
   ToggledUnreadOnly: { pressed: Schema.Boolean },
   ToggledWaitingReviews: { pressed: Schema.Boolean },
@@ -87,7 +87,14 @@ export const InboxListPrefs = Html.component({
   update: {
     ChangedOrder: ($, { order }) => $.evolve({ order }),
     ChangedSearch: ($, { value }) => $.evolve({ search: value }),
-    Cleared: ($) => $.evolve({ search: "", unreadOnly: false, waitingReviews: false }),
+    Cleared: ($, { view }) =>
+      view === "reviews"
+        ? $.evolve({ search: "", waitingReviews: false })
+        : view === "messages"
+          ? $.evolve({ search: "", unreadOnly: false })
+          : view === "comments"
+            ? $.evolve({ search: "" })
+            : $.evolve({ search: "", unreadOnly: false, waitingReviews: false }),
     Reset: ($) => $.set(inboxListDefaults),
     ToggledUnreadOnly: ($, { pressed }) => $.evolve({ unreadOnly: pressed }),
     ToggledWaitingReviews: ($, { pressed }) => $.evolve({ waitingReviews: pressed }),

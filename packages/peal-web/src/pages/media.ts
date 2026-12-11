@@ -1,6 +1,6 @@
 import { Array as Arr, DateTime, Duration, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Subscription, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import {
   ExternalLink,
@@ -49,6 +49,14 @@ import {
 } from "peal-ui/effect/primitives";
 import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import {
+  displayPopoverClass,
+  PopoverSelect,
+  uiActiveFiltersBar,
+  uiDirectionToggle,
+  uiDisplayPopover,
+  uiDisplayRow,
+} from "peal-ui/effect/workspace/list-popovers";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { uiSelectableCard } from "peal-ui/effect/workspace/widget-card";
@@ -71,6 +79,7 @@ import type { LibrarySearch } from "#media/library-search.ts";
 import { mediaOfRow, readAgainIn, readsAddress, withDetails } from "#media/media.ts";
 import { UploadFailureReasonSchema } from "#media/upload-failed.ts";
 import type { UploadFailureReason } from "#media/upload-failed.ts";
+import { AppRoute, localizedRouteOf } from "#routes.ts";
 
 const MediaLayoutMode = Schema.Literals(["grid", "list"]);
 
@@ -758,6 +767,12 @@ const MediaMsg = UiSchema.TaggedEnum({
   DismissedUpload: { localId: Schema.String },
   Done: {},
   Failed: { assetId: Schema.String, failure: MediaUI.DeleteAsset.error },
+  FollowedAddress: {
+    kind: Schema.NullOr(MediaKindSchema),
+    layout: MediaLayoutMode,
+    order: MediaOrderSchema,
+    search: Schema.String,
+  },
   InspectedAsset: { assetId: Schema.String },
   OpenedDisplayPopover: {},
   RejectedDrop: { reason: UploadFailureReasonSchema },
@@ -804,6 +819,61 @@ const runDeleteAsset = (assetId: string, workspaceId: string, commandId?: string
     }),
   );
 
+interface MediaAddressProps {
+  readonly initialKind?: string | null;
+  readonly initialLayout?: string | null;
+  readonly initialOrder?: string | null;
+  readonly initialQuery?: string | null;
+}
+
+const mediaAddressOf = (props: MediaAddressProps) => ({
+  kind: Option.getOrNull(decodeMediaKind(props.initialKind ?? "")),
+  layout: props.initialLayout === "list" ? ("list" as const) : ("grid" as const),
+  order: Option.getOrElse(decodeMediaOrder(props.initialOrder ?? ""), () => "newest" as const),
+  search: props.initialQuery ?? everything.text,
+});
+
+const replaceMediaUrl = (
+  props: { readonly locale: "en" | "fr"; readonly workspaceId: string },
+  state: {
+    readonly kind: MediaKind | null;
+    readonly layout: typeof MediaLayoutMode.Type;
+    readonly order: typeof MediaOrderSchema.Type;
+    readonly search: string;
+  },
+) => {
+  const search: Record<string, string> = {};
+
+  if (state.kind !== null) {
+    search["kind"] = state.kind;
+  }
+
+  if (state.layout === "list") {
+    search["layout"] = "list";
+  }
+
+  if (state.order !== "newest") {
+    search["order"] = state.order;
+  }
+
+  const trimmed = state.search.trim();
+
+  if (trimmed !== "") {
+    search["q"] = trimmed;
+  }
+
+  return Router.replace(
+    AppRoute,
+    localizedRouteOf(
+      AppRoute.WorkspaceMedia({
+        params: { workspaceId: props.workspaceId },
+        search,
+      }),
+      props.locale,
+    ),
+  ).pipe(Command.asNoop);
+};
+
 export const MediaPage = Html.component({
   message: MediaMsg,
   model: Schema.Struct({
@@ -847,47 +917,60 @@ export const MediaPage = Html.component({
     uploads: [],
   }),
 }).make({
-  init: ($) => ({
-    confirmDeleteAssetId: null,
-    displayPopoverOpen: false,
-    dropRejectReason: null,
-    dropzoneOpen: false,
-    failedAssetId: null,
-    failure: null,
-    inspectedAssetId: null,
-    kind: Option.getOrNull(decodeMediaKind($.props.initialKind ?? "")),
-    layout: $.props.initialLayout === "list" ? "list" : "grid",
-    nextUploadSeq: 1,
-    order: Option.getOrElse(decodeMediaOrder($.props.initialOrder ?? ""), () => "newest" as const),
-    search: $.props.initialQuery ?? everything.text,
-    uploads: [],
-  }),
-  subscriptions: ({ model }) => {
-    if (
-      model.confirmDeleteAssetId !== null ||
-      (!model.displayPopoverOpen && model.inspectedAssetId === null)
-    ) {
-      return [];
+  init: ($) => {
+    const initial = mediaAddressOf($.props);
+
+    return {
+      confirmDeleteAssetId: null,
+      displayPopoverOpen: false,
+      dropRejectReason: null,
+      dropzoneOpen: false,
+      failedAssetId: null,
+      failure: null,
+      inspectedAssetId: null,
+      kind: initial.kind,
+      layout: initial.layout,
+      nextUploadSeq: 1,
+      order: initial.order,
+      search: initial.search,
+      uploads: [],
+    };
+  },
+  subscriptions: ({ model, props }) => {
+    const address = mediaAddressOf(props);
+    const followAddress = Subscription.make(
+      "media-address",
+      `${address.kind ?? ""}|${address.layout}|${address.order}|${address.search}`,
+      () => Stream.make(MediaMsg.FollowedAddress(address)),
+    );
+
+    if (model.confirmDeleteAssetId !== null || model.inspectedAssetId === null) {
+      return [followAddress];
     }
 
     return [
-      HtmlSubscription.keySequences(
-        [
-          {
-            key: "Escape",
-            message: model.displayPopoverOpen
-              ? MediaMsg.ClosedDisplayPopover()
-              : MediaMsg.ClosedInspector(),
-          },
-        ],
-        { preventDefault: true },
-      ),
+      followAddress,
+      HtmlSubscription.keySequences([{ key: "Escape", message: MediaMsg.ClosedInspector() }], {
+        preventDefault: true,
+      }),
     ];
   },
   update: {
-    ChangedKind: ($, { kind }) => $.evolve({ kind }),
-    ChangedLayout: ($, { layout }) => $.evolve({ layout }),
-    ChangedOrder: ($, { order }) => $.evolve({ order }),
+    ChangedKind: ($, { kind }) => {
+      const next = { ...$.model, kind };
+
+      return $.evolve({ kind }).run(replaceMediaUrl($.props, next));
+    },
+    ChangedLayout: ($, { layout }) => {
+      const next = { ...$.model, layout };
+
+      return $.evolve({ layout }).run(replaceMediaUrl($.props, next));
+    },
+    ChangedOrder: ($, { order }) => {
+      const next = { ...$.model, order };
+
+      return $.evolve({ order }).run(replaceMediaUrl($.props, next));
+    },
     ChangedSearch: ($, { value }) => $.evolve({ search: value }),
     ChoseFiles: ($, { files }) => {
       if (files.length === 0) {
@@ -971,7 +1054,13 @@ export const MediaPage = Html.component({
         ),
       );
     },
-    ClearedSearch: ($) => $.evolve({ kind: everything.kind, search: everything.text }),
+    ClearedSearch: ($) => {
+      const next = { ...$.model, kind: everything.kind, search: everything.text };
+
+      return $.evolve({ kind: everything.kind, search: everything.text }).run(
+        replaceMediaUrl($.props, next),
+      );
+    },
     ClickedConfirmDelete: ($) => {
       const targetId = $.model.confirmDeleteAssetId;
 
@@ -1035,6 +1124,18 @@ export const MediaPage = Html.component({
       failure._tag === "TimedOut"
         ? $.evolve({ failedAssetId: null, failure: null })
         : $.evolve({ failedAssetId: assetId, failure }),
+    FollowedAddress: ($, address) =>
+      $.model.kind === address.kind &&
+      $.model.layout === address.layout &&
+      $.model.order === address.order &&
+      $.model.search === address.search
+        ? $.model
+        : $.evolve({
+            kind: address.kind,
+            layout: address.layout,
+            order: address.order,
+            search: address.search,
+          }),
     InspectedAsset: ($, { assetId }) =>
       $.evolve({ inspectedAssetId: $.model.inspectedAssetId === assetId ? null : assetId }),
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true }),
@@ -1120,6 +1221,7 @@ export const MediaPage = Html.component({
           uiSearchField(h, {
             ariaLabel: tr.t("Media.library.search"),
             className: viewBarSearchClass(model.search !== ""),
+            clearOnEscape: true,
             maxLength: maxMediaQueryLength,
             name: "media-search",
             onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
@@ -1167,17 +1269,28 @@ export const MediaPage = Html.component({
             },
             props: {
               align: "end",
-              className: "w-72 p-3",
+              className: displayPopoverClass,
               label: tr.t("Lists.display"),
-              marked: model.order !== "newest",
+              marked: model.order !== "newest" || model.layout !== "grid",
+              markedLabel: tr.t("Lists.customDisplay"),
               open: model.displayPopoverOpen,
             },
             slots: {
-              content: h.div.class("flex flex-col gap-3").children(
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.layout")),
+              content: (() => {
+                const sortField =
+                  model.order === "largest" || model.order === "smallest" ? "size" : "date";
+                const sortDirection =
+                  model.order === "oldest" || model.order === "smallest" ? "asc" : "desc";
+                const orderFor = (field: "date" | "size", direction: "asc" | "desc") =>
+                  field === "size"
+                    ? direction === "asc"
+                      ? ("smallest" as const)
+                      : ("largest" as const)
+                    : direction === "asc"
+                      ? ("oldest" as const)
+                      : ("newest" as const);
+
+                return uiDisplayPopover(h, [
                   uiToggleGroup(h, {
                     ariaLabel: tr.t("Lists.layout"),
                     items: [
@@ -1187,35 +1300,40 @@ export const MediaPage = Html.component({
                     key: "media-display-layout",
                     onChange: (values) =>
                       MediaMsg.ChangedLayout({ layout: values[0] === "list" ? "list" : "grid" }),
+                    size: "toolbar",
                     value: [model.layout],
                   }),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Lists.ordering")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...(
-                      [
-                        { label: tr.t("Lists.orderNewest"), value: "newest" },
-                        { label: tr.t("Lists.orderOldest"), value: "oldest" },
-                        { label: tr.t("Lists.orderLargest"), value: "largest" },
-                        { label: tr.t("Lists.orderSmallest"), value: "smallest" },
-                      ] as const
-                    ).map((opt) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: MediaMsg.ChangedOrder({ order: opt.value }),
-                        pressed: model.order === opt.value,
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`media-ord-${opt.value}`)
-                        .children(opt.label),
-                    ),
-                  ),
-                ),
-              ),
+                  uiDisplayRow(h, {
+                    control: [
+                      PopoverSelect(h, {
+                        key: "media-display-order-field",
+                        onEmit: {
+                          Picked: ({ value }) =>
+                            MediaMsg.ChangedOrder({
+                              order: orderFor(value === "size" ? "size" : "date", sortDirection),
+                            }),
+                        },
+                        props: {
+                          ariaLabel: tr.t("Lists.ordering"),
+                          items: [
+                            { label: tr.t("Lists.orderDate"), value: "date" },
+                            { label: tr.t("Lists.orderSize"), value: "size" },
+                          ],
+                          value: sortField,
+                        },
+                      }),
+                      uiDirectionToggle(h, {
+                        ariaLabel: tr.t("Lists.direction", { direction: sortDirection }),
+                        direction: sortDirection,
+                        onToggle: MediaMsg.ChangedOrder({
+                          order: orderFor(sortField, sortDirection === "desc" ? "asc" : "desc"),
+                        }),
+                      }),
+                    ],
+                    label: tr.t("Lists.ordering"),
+                  }),
+                ]);
+              })(),
               icon: icon(h, SlidersHorizontal, "size-3.5"),
             },
           }),
@@ -1235,18 +1353,13 @@ export const MediaPage = Html.component({
         ],
       }),
       hasFilter &&
-        assetsList.length > 0 &&
-        h.div
-          .attr("data-slot", "active-filters-bar")
-          .class(
-            "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-card px-3 py-1.5 md:px-3.5",
-          )
-          .children(
+        uiActiveFiltersBar(h, {
+          chips: [
             model.search.trim() !== "" &&
               uiFilterChip(h, {
                 label: tr.t("Lists.filter"),
                 onRemove: MediaMsg.ChangedSearch({ value: "" }),
-                removeAriaLabel: tr.t("Lists.clear"),
+                removeAriaLabel: tr.t("Lists.remove", { property: tr.t("Lists.filter") }),
                 tone: "brand",
                 value: model.search.trim(),
               }),
@@ -1260,13 +1373,10 @@ export const MediaPage = Html.component({
                 tone: "brand",
                 value: tr.t("Media.library.kind", { kind: model.kind }),
               }),
-            uiButton(h, {
-              className: "ml-auto rounded-full",
-              onPress: MediaMsg.ClearedSearch(),
-              size: "xs",
-              variant: "ghost",
-            }).children(tr.t("Media.library.clearSearch")),
-          ),
+          ],
+          clearLabel: tr.t("Lists.clear"),
+          onClear: MediaMsg.ClearedSearch(),
+        }),
       model.failure !== null &&
         h.div.class("p-4 pb-0").children(
           commandFailureAlert(h, model.failure, {
