@@ -1555,7 +1555,7 @@ const uiFileDrop = <Msg>(
             .attr("data-slot", "file-drop")
             .class(
               cx(
-                "border-border bg-card data-[drag-over]:border-brand data-[drag-over]:bg-brand-tint flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors data-[disabled]:opacity-50",
+                "border-border bg-card data-[drag-over]:border-brand data-[drag-over]:bg-brand-tint data-[drag-over]:[&_p]:text-foreground flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors data-[disabled]:opacity-50",
                 options.className,
               ),
             ),

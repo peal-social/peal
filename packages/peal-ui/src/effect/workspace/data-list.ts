@@ -151,8 +151,8 @@ export const uiDataGroup = <Msg, R = never>(
  *
  * `tabStop` (by default `active`) is the roving tab stop (`tabindex="0"`),
  * and only its checkbox is in the tab order; give `ref` (`Row.at(key)`) to
- * move focus to it from the keyboard. The ring is drawn on the active row only, so the row showing it
- * is always the one `x` and `o` act on.
+ * move focus to it from the keyboard. The ring is drawn on the active row
+ * only, so the row showing it is always the one `x` and `o` act on.
  */
 export const uiDataRow = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -202,6 +202,8 @@ export const uiDataRow = <Msg, R = never>(
     readonly onPointerHover?: Msg;
     /** Focus came into the row (Tab, a click): the list makes it the active row. */
     readonly onFocusIn?: Msg;
+    /** Focus left the row, for somewhere outside it. */
+    readonly onFocusOut?: Msg;
     /**
      * The list's one tab stop: the active row, or the first one while none
      * is. It defaults to `active`.
@@ -212,6 +214,9 @@ export const uiDataRow = <Msg, R = never>(
     readonly className?: string;
   },
 ) => {
+  // The row's keyboard model: `isTabStop` makes it the list's one tab stop
+  // (its checkbox with it), `onFocusIn` / `onFocusOut` tell the list where
+  // focus is, and `trigger` makes it its context menu's target, below.
   const isActive = options.active === true;
   const isTabStop = options.tabStop ?? isActive;
   const isSelected = options.selected === true;
@@ -247,8 +252,12 @@ export const uiDataRow = <Msg, R = never>(
     options.onPointerHover !== undefined
       ? row.on("pointerenter", () => options.onPointerHover)
       : row;
-  const interactiveRow =
+  const focusInRow =
     options.onFocusIn !== undefined ? hoverRow.on("focusin", () => options.onFocusIn) : hoverRow;
+  const interactiveRow =
+    options.onFocusOut !== undefined
+      ? focusInRow.on("focusout", ({ within }) => (within ? undefined : options.onFocusOut))
+      : focusInRow;
 
   const triggerRow =
     options.trigger === undefined ? interactiveRow : options.trigger(interactiveRow);

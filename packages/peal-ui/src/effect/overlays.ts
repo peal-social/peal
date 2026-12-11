@@ -1269,8 +1269,11 @@ const uiContextMenu = <Msg>(
            * Shift+F10 open the menu from a control inside it.
            */
           readonly triggerAttributes?: Readonly<Record<string, string>>;
+          readonly row?: never;
         }
       | {
+          readonly target?: never;
+          readonly triggerAttributes?: never;
           /**
            * Draws the element the menu opens on itself, through `trigger`,
            * with no element around it: an option of a listbox (`uiDataRow`'s
@@ -1311,7 +1314,7 @@ const uiContextMenu = <Msg>(
     // row). A dialog an item opened needs `finalFocusFor` to do the same.
     view: (menu) =>
       h.div.class(cx("contents", options.className)).children(
-        "row" in options
+        options.row !== undefined
           ? options.row((element) =>
               menu.trigger(element.attr("data-final-focus", options.finalFocusFor)),
             )
