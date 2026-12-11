@@ -46,6 +46,7 @@ const samplePosts = [
   // to verify keyboard navigation follows rendered group order: approval -> scheduled -> draft.
   {
     createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+    firstLine: null,
     postId: postDraftId,
     result: null,
     scheduledAt: null,
@@ -55,6 +56,7 @@ const samplePosts = [
   },
   {
     createdAt: DateTime.makeUnsafe("2026-12-02T10:00:00Z"),
+    firstLine: "Holiday hours, waiting for approval",
     postId: postApprovalId,
     result: null,
     scheduledAt: DateTime.makeUnsafe("2026-12-10T10:00:00Z"),
@@ -64,6 +66,7 @@ const samplePosts = [
   },
   {
     createdAt: DateTime.makeUnsafe("2026-12-03T10:00:00Z"),
+    firstLine: "Winter menu is out",
     postId: postScheduledId,
     result: null,
     scheduledAt: DateTime.makeUnsafe("2026-12-11T10:00:00Z"),

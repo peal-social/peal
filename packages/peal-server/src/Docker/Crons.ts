@@ -11,6 +11,7 @@ import InboxCommentsSweepLive from "./Crons/InboxCommentsSweep.ts";
 import InboxMessagesSweepLive from "./Crons/InboxMessagesSweep.ts";
 import InboxRetentionLive from "./Crons/InboxRetention.ts";
 import InboxReviewsSweepLive from "./Crons/InboxReviewsSweep.ts";
+import PostFirstLinesLive from "./Crons/PostFirstLines.ts";
 import QuotaPruneLive from "./Crons/QuotaPrune.ts";
 import SignInsPurgeLive from "./Crons/SignInsPurge.ts";
 import WebhooksSettleLive from "./Crons/WebhooksSettle.ts";
@@ -20,7 +21,8 @@ import WebhooksSettleLive from "./Crons/WebhooksSettle.ts";
  * module whose default export it is), on the runners' pool: the inbox's
  * three sweeps and its retention, analytics' and the ads' retention, the
  * ads' sweep, the connect flow's sign-ins, the public API's idempotency
- * records, the webhooks' vault and the media folder's orphans.
+ * records, the posts index's first lines, the webhooks' vault and the
+ * media folder's orphans.
  * The App stack yields `deployCrons`.
  */
 export const crons = [
@@ -35,6 +37,7 @@ export const crons = [
   SignInsPurgeLive,
   QuotaPruneLive,
   IdempotencyPurgeLive,
+  PostFirstLinesLive,
   WebhooksSettleLive,
   BillingReconciliationLive,
   AutomationsTickLive,
