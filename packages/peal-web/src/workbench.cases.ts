@@ -163,6 +163,7 @@ import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
+import { createTranslator } from "#i18n/translator.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -3428,46 +3429,38 @@ const PostDetailStateSchema = Schema.Literals([
 
 type PostDetailState = typeof PostDetailStateSchema.Type;
 
-const postDetailCopy = {
-  en: {
-    approval: "Approval",
-    channels: "Channels",
-    channelsTitle: "On each channel",
-    comment: "Comment",
-    commentLabel: "Your comment",
-    comments: "Comments",
-    edit: "Edit the draft",
-    failed: "It did not go out: the platform refused its text or its format",
-    linkCount: "1 working link",
-    linksDescription:
-      "A link shows this post, and nothing else of the workspace, to whoever holds it, without an account.",
-    linksTitle: "Review links",
-    more: "More actions",
-    notScheduled: "Not scheduled",
-    part: (position: number) => `Part ${String(position)}`,
-    properties: "Properties",
-    repost: "Post again",
-  },
-  fr: {
-    approval: "Approbation",
-    channels: "Canaux",
-    channelsTitle: "Sur chaque canal",
-    comment: "Commenter",
-    commentLabel: "Votre commentaire",
-    comments: "Commentaires",
-    edit: "Modifier le brouillon",
-    failed: "Elle n’est pas partie : la plateforme a refusé son texte ou son format",
-    linkCount: "1 lien actif",
-    linksDescription:
-      "Un lien montre cette publication, et rien d’autre de l’espace de travail, à qui le détient, sans compte.",
-    linksTitle: "Liens de relecture",
-    more: "Plus d’actions",
-    notScheduled: "Non programmée",
-    part: (position: number) => `Partie ${String(position)}`,
-    properties: "Propriétés",
-    repost: "Republier",
-  },
-} as const;
+/** The post page's words, from the app's catalogues, so the workbench says what the page says. */
+const postDetailCopyOf = (locale: "en" | "fr") => {
+  const tr = createTranslator(locale);
+
+  return {
+    cancelPost: tr.t("Posts.Composer.cancelPost"),
+    channels: tr.t("PostDetail.channels"),
+    channelsTitle: tr.t("PostDetail.channelsTitle"),
+    comment: tr.t("Review.form.comment"),
+    commentLabel: tr.t("Review.form.commentLabel"),
+    comments: tr.t("Review.thread.title"),
+    discard: tr.t("Posts.Composer.discard"),
+    duplicate: tr.t("Posts.Duplicate.open"),
+    edit: tr.t("Posts.Composer.editTitle"),
+    failed: tr.t("PostDetail.failed", {
+      reason: tr.t("PostDetail.result", { result: "contentRejected" }),
+    }),
+    linkCount: tr.t("PostDetail.reviewLinks", { count: 1 }),
+    linksDescription: tr.t("Review.links.description"),
+    linksTitle: tr.t("Review.links.title"),
+    more: tr.t("PostDetail.moreActions"),
+    notScheduled: tr.t("PostDetail.notScheduled"),
+    notScheduledLabel: tr.t("PostDetail.scheduledForLabel", {
+      value: tr.t("PostDetail.notScheduled"),
+    }),
+    part: (position: number) => tr.t("PostDetail.partText", { position }),
+    properties: tr.t("PostDetail.properties"),
+    publishNow: tr.t("Posts.Composer.publishNow"),
+    repost: tr.t("PostDetail.repost"),
+    unschedule: tr.t("Posts.Composer.unschedule"),
+  };
+};
 
 /**
  * The post page, one state per case, in a `1186px` panel (the panel at a
@@ -3500,7 +3493,7 @@ export const PostDetailWorkbench = Html.component({
   view: (h, model) => {
     const state: PostDetailState = h.props.state ?? "scheduled";
     const french = state === "french";
-    const copy = postDetailCopy[french ? "fr" : "en"];
+    const copy = postDetailCopyOf(french ? "fr" : "en");
     const draft = state === "draft";
     const published = state === "publishedWithFailures";
     const parts =
@@ -3550,29 +3543,18 @@ export const PostDetailWorkbench = Html.component({
         uiIconMenu(h, {
           icon: icon(h, Ellipsis, "size-3.5"),
           items: [
-            { label: french ? "Dupliquer" : "Duplicate", value: "duplicate" },
+            { label: copy.duplicate, value: "duplicate" },
             ...(draft
-              ? [{ label: french ? "Publier maintenant" : "Publish now", value: "publishNow" }]
+              ? [{ label: copy.publishNow, value: "publishNow" }]
               : published
                 ? []
-                : [
-                    {
-                      label: french ? "Repasser en brouillon" : "Back to draft",
-                      value: "unschedule",
-                    },
-                  ]),
+                : [{ label: copy.unschedule, value: "unschedule" }]),
             ...(published
               ? []
               : [
                   {
                     destructive: true,
-                    label: draft
-                      ? french
-                        ? "Supprimer le brouillon"
-                        : "Discard the draft"
-                      : french
-                        ? "Annuler la publication"
-                        : "Cancel the post",
+                    label: draft ? copy.discard : copy.cancelPost,
                     separatorBefore: true,
                     value: "destructive",
                   },
@@ -3593,7 +3575,7 @@ export const PostDetailWorkbench = Html.component({
     const properties = h.div.class("contents").children(
       uiPropertySection(
         h,
-        { title: copy.properties },
+        {},
         uiPropertyRow(
           h,
           h.span
@@ -3603,7 +3585,11 @@ export const PostDetailWorkbench = Html.component({
         ),
         draft
           ? h.button
-              .attrs({ "data-slot": "property-button", type: "button" })
+              .attrs({
+                "aria-label": copy.notScheduledLabel,
+                "data-slot": "property-button",
+                type: "button",
+              })
               .class(propertyButtonClass)
               .children(
                 icon(h, CalendarIcon, "size-3.5 shrink-0"),
@@ -3617,6 +3603,8 @@ export const PostDetailWorkbench = Html.component({
                 french ? "24 déc. 2026, 10:30 UTC+1" : "Dec 24, 2026, 10:30 AM GMT+1",
               ),
             ),
+        !published &&
+          uiPropertyRow(h, icon(h, Link2, "size-3.5 shrink-0"), uiPropertyValue(h, copy.linkCount)),
       ),
       uiPropertySection(
         h,
@@ -3629,12 +3617,6 @@ export const PostDetailWorkbench = Html.component({
           ).key(`wb-prop-${channel.platform}`),
         ),
       ),
-      !published &&
-        uiPropertySection(
-          h,
-          { title: copy.linksTitle },
-          uiPropertyRow(h, icon(h, Link2, "size-3.5 shrink-0"), uiPropertyValue(h, copy.linkCount)),
-        ),
     );
 
     const content = h.div.class("contents").children(

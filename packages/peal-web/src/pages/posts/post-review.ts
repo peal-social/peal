@@ -16,6 +16,7 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { formatPostTime } from "#posts/post-time.ts";
 import { MadeLinkSchema, reviewLinkPath } from "#review/make-link.ts";
 import { shownThreadOf, stillSays } from "#review/threads.ts";
 import { localizePath } from "#routes.ts";
@@ -31,15 +32,6 @@ const initialsOf = (name: string): string =>
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
-
-/** When a comment was written: its date and time, as the Posts list shows a post's. */
-const commentTimeOf = (at: DateTime.Utc, locale: "en" | "fr"): string =>
-  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    month: "short",
-  }).format(DateTime.toDateUtc(at));
 
 const ThreadActionError = Schema.Union([
   PublishingUI.AddComment.error,
@@ -125,13 +117,14 @@ const ReviewThreadCard = Html.component({
     const tr = createTranslator(h.props.locale);
 
     return Option.match(AsyncResult.value(h.queries.discussion), {
-      onNone: () => h.div.class("hidden"),
+      // A thread is an item of the comments' list even before it loads.
+      onNone: () => h.li.class("hidden"),
       onSome: (snapshot) =>
         Option.match(snapshot.state, {
-          onNone: () => h.div.class("hidden"),
+          onNone: () => h.li.class("hidden"),
           onSome: (state) => {
             if (state._tag !== "Open") {
-              return h.div.class("hidden");
+              return h.li.class("hidden");
             }
 
             const shown = shownThreadOf(h.props.threadId, state);
@@ -201,7 +194,7 @@ const ReviewThreadCard = Html.component({
                           h.time
                             .attr("datetime", DateTime.formatIso(comment.at))
                             .class("shrink-0 text-ui-xs text-ink-muted tabular-nums")
-                            .children(commentTimeOf(comment.at, h.props.locale)),
+                            .children(formatPostTime(comment.at, h.props.locale)),
                         ),
                         h.p
                           .class(
@@ -572,7 +565,7 @@ export const PostReviewSection = Html.component({
           h.div.class("flex min-w-40 flex-col gap-1").children(
             h.span
               .attr("aria-hidden", "true")
-              .class("px-2.5 text-ui-xs font-medium text-ink-muted")
+              .class("text-ui-xs font-medium text-ink-muted")
               .children(tr.t("Review.links.accessLabel")),
             uiSelect(h, {
               ariaLabel: tr.t("Review.links.accessLabel"),
@@ -592,7 +585,7 @@ export const PostReviewSection = Html.component({
           h.div.class("flex min-w-28 flex-col gap-1").children(
             h.span
               .attr("aria-hidden", "true")
-              .class("px-2.5 text-ui-xs font-medium text-ink-muted")
+              .class("text-ui-xs font-medium text-ink-muted")
               .children(tr.t("Review.links.lifetimeLabel")),
             uiSelect(h, {
               ariaLabel: tr.t("Review.links.lifetimeLabel"),

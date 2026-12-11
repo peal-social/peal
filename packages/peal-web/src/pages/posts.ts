@@ -141,6 +141,7 @@ import {
   postViews,
 } from "#posts/post-list-filter.ts";
 import type { PostView } from "#posts/post-list-filter.ts";
+import { formatPostTime } from "#posts/post-time.ts";
 import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
@@ -250,6 +251,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   ClickedConfirmBulk: {},
   ClickedMore: {},
   ClickedRetryLoad: {},
+  ClickedRetryPostAction: { commandId: Schema.String, postId: Schema.String },
   ClosedBulkConfirm: {},
   ClosedContextMenu: {},
   ClosedDisplayPopover: {},
@@ -365,14 +367,6 @@ const postStatusTone = (status: string, result: string | null): StatusTone => {
 
   return "neutral";
 };
-
-const formatPostTime = (at: DateTime.Utc, locale: "en" | "fr"): string =>
-  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    month: "short",
-  }).format(DateTime.toDateUtc(at));
 
 const decodeListedStatus = Schema.decodeUnknownOption(Listed);
 const decodeOutcomeResult = Schema.decodeUnknownOption(PostResultSchema);
@@ -768,6 +762,15 @@ export const PostsPage = Html.component({
     today: {
       args: () => ({}),
       query: CurrentCalendarDayQuery,
+    },
+  },
+  reads: {
+    // The list shows every post (`postId: null`): a row's Duplicate whose
+    // answer was lost shows here with its retry.
+    actions: {
+      optional: true,
+      owner: PostActions,
+      report: () => ({ busy: false, postId: null }),
     },
   },
   restore: (model) => ({
@@ -1206,6 +1209,8 @@ export const PostsPage = Html.component({
     },
     ClickedMore: ($) => $.loadMore("posts"),
     ClickedRetryLoad: ($) => $.run(retryPostsListCmd.make().pipe(Command.asNoop)),
+    ClickedRetryPostAction: ($, { commandId, postId }) =>
+      $.send(PostActions, PostActionsMsg.RetriedAction({ commandId, postId })),
     ClosedBulkConfirm: ($) => $.evolve({ bulkConfirm: null }),
     ClosedContextMenu: ($) => $.evolve({ contextMenuPostId: null }),
     ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
@@ -1457,6 +1462,16 @@ export const PostsPage = Html.component({
       return `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`;
     };
 
+    // A row's action whose answer was lost (`PostActions` keeps it for the
+    // list only then), shown with a retry that sends the same command id.
+    const actions = h.reads.actions;
+    const lostAction =
+      actions !== undefined &&
+      actions.postId !== null &&
+      actions.failedAction !== null &&
+      actions.failure?._tag === "Unknown"
+        ? { failure: actions.failure, postId: actions.postId }
+        : null;
     const hasSearch = model.search.trim() !== "";
     const activeFilterCount =
       (model.statusFilter !== "" ? 1 : 0) +
@@ -1856,6 +1871,21 @@ export const PostsPage = Html.component({
               variant: "ghost",
             }).children(tr.t("Lists.clear")),
           ),
+      // Always drawn, so the alert coming and going never shifts the list
+      // after it (a shifted list is drawn anew, its open row menu with it).
+      h.div
+        .attr("data-slot", "post-action-lost")
+        .class(lostAction === null ? "contents" : "p-4")
+        .children(
+          lostAction !== null &&
+            commandFailureAlert(h, lostAction.failure, {
+              locale: h.props.locale,
+              onRetry: (commandId) =>
+                PostsListMsg.ClickedRetryPostAction({ commandId, postId: lostAction.postId }),
+              tr,
+              workspaceId: ws,
+            }),
+        ),
       AsyncResult.isFailure(h.queries.posts) &&
         h.div.class("p-4").children(
           readFailureAlert(h, readFailureOf(h.queries.posts), {
@@ -2342,10 +2372,13 @@ export const PostsPage = Html.component({
 
 export { PostComposerPage } from "#pages/posts/composer.ts";
 
-// A `datetime-local` value ("2031-06-02T10:30") as the wall clock it names,
-// in the browser's time zone. LocalDate and LocalTime are structs of numbers,
-// so the parts are read as numbers before they are checked.
-const parseWallClock = (raw: string) => {
+// A `datetime-local` value ("2031-06-02T10:30") as the wall clock it names
+// in `timeZone`. LocalDate and LocalTime are structs of numbers, so the
+// parts are read as numbers before they are checked.
+const parseWallClock = (
+  raw: string,
+  timeZone: string,
+): Option.Option<typeof ScheduledWallClock.Type> => {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/u.exec(raw.trim());
 
   if (match === null) {
@@ -2366,13 +2399,16 @@ const parseWallClock = (raw: string) => {
     return Option.none();
   }
 
-  return Option.some({
+  return Option.map(Schema.decodeOption(TimeZone)(timeZone), (zone) => ({
     _tag: "WallClock" as const,
     date: date.value,
     time: time.value,
-    timeZone: TimeZone.make(browserTimeZone()),
-  });
+    timeZone: zone,
+  }));
 };
+
+/** The zone the post page's Schedule reads a time in: the one its popover named. */
+const scheduleZoneOf = (zone: string): string => (zone === "" ? browserTimeZone() : zone);
 
 // ---------------------------------------------------------------------------
 // Post Detail Page (/posts/:postId)
@@ -2382,6 +2418,13 @@ const parseWallClock = (raw: string) => {
 // post and Discard the draft are the ⋯ menu's, in the location header: they
 // run in `PostActions` (pages/posts/post-actions.ts), which the page reads
 // for a failure to show and retry.
+/** A time a draft is scheduled for from its page: a wall clock in a named zone. */
+const ScheduledWallClock = Schema.TaggedStruct("WallClock", {
+  date: LocalDate,
+  time: LocalTime,
+  timeZone: TimeZone,
+});
+
 const PostDetailAction = Schema.Union([
   Schema.TaggedStruct("Approve", { requestId: Schema.String, subjectHash: Schema.String }),
   Schema.TaggedStruct("Edit", { text: Schema.String }),
@@ -2390,7 +2433,9 @@ const PostDetailAction = Schema.Union([
     requestId: Schema.String,
     subjectHash: Schema.String,
   }),
-  Schema.TaggedStruct("ScheduleAt", { scheduledAt: Schema.String }),
+  // The time as parsed when Schedule was pressed, zone included: a retry
+  // sends the same time, never one read again on another clock.
+  Schema.TaggedStruct("ScheduleAt", { when: ScheduledWallClock }),
   Schema.TaggedStruct("RetryTarget", { targetId: Schema.String }),
   Schema.TaggedStruct("ConfirmTarget", { found: Schema.Boolean, targetId: Schema.String }),
 ]);
@@ -2423,9 +2468,14 @@ const PostDetailMsg = UiSchema.TaggedEnum({
   Edited: {},
   Failed: { action: PostDetailAction, failure: PostDetailFailure },
   OpenedSchedule: {},
+  SawSchedule: {},
+  Scheduled: {},
   Sent: {},
   ToggledRejectForm: {},
 });
+
+/** The post's time in its properties, which takes focus once Schedule has scheduled it. */
+const ScheduledRow = Html.ref("PostDetailScheduledRow", "div");
 
 const retryPostDetailsCmd = Command.make(
   "PostDetail/RetryRead",
@@ -2486,7 +2536,7 @@ const runRejectPost = (
 const runScheduleAt = (
   postId: string,
   workspaceId: string,
-  scheduledAt: string,
+  when: typeof ScheduledWallClock.Type,
   commandId?: string,
 ) =>
   PublishingUI.SchedulePost.make({
@@ -2494,18 +2544,31 @@ const runScheduleAt = (
     input: {
       postId: PostId.make(postId),
       queueId: null,
-      when: Option.getOrElse(parseWallClock(scheduledAt), () => ({
-        _tag: "Now" as const,
-        timeZone: TimeZone.make(browserTimeZone()),
-      })),
+      when,
       workspaceId: WorkspaceId.make(workspaceId),
     },
   }).pipe(
     Command.match({
       onFailure: (failure) =>
-        PostDetailMsg.Failed({ action: { _tag: "ScheduleAt", scheduledAt }, failure }),
-      onSuccess: () => PostDetailMsg.Sent(),
+        PostDetailMsg.Failed({ action: { _tag: "ScheduleAt", when }, failure }),
+      onSuccess: () => PostDetailMsg.Scheduled(),
     }),
+  );
+
+/** Whether a `Details` snapshot shows the post with a time it goes out at. */
+const hasScheduleIn = (
+  snapshot: Option.Option<{
+    readonly state: Option.Option<{
+      readonly _tag: string;
+      readonly status?: { readonly _tag: string };
+    }>;
+  }>,
+): boolean =>
+  Option.exists(snapshot, ({ state }) =>
+    Option.exists(
+      state,
+      (post) => post.status?._tag === "Scheduled" || post.status?._tag === "PendingApproval",
+    ),
   );
 
 const runRetryTarget = (postId: string, targetId: string, commandId?: string) =>
@@ -2552,10 +2615,14 @@ export const PostDetailPage = Html.component({
     editText: Schema.String,
     failedAction: Schema.NullOr(PostDetailAction),
     failure: Schema.NullOr(PostDetailFailure),
+    /** Schedule scheduled the post: its time row takes focus once it shows. */
+    focusScheduled: Schema.Boolean,
     rejectComment: Schema.String,
     rejectFormOpen: Schema.Boolean,
     scheduleAt: Schema.String,
     scheduleOpen: Schema.Boolean,
+    /** The zone Schedule reads the time in, named in its popover. */
+    scheduleZone: Schema.String,
     submitting: Schema.Boolean,
   }),
   name: "PostDetailPage",
@@ -2567,6 +2634,8 @@ export const PostDetailPage = Html.component({
   queries: {
     details: {
       args: ({ props }) => ({ key: PostId.make(props.postId) }),
+      onChange: (result) =>
+        result.pipe(AsyncResult.value, hasScheduleIn) ? PostDetailMsg.SawSchedule() : undefined,
       query: PublishingUI.Details,
     },
     links: {
@@ -2579,19 +2648,32 @@ export const PostDetailPage = Html.component({
     },
   },
   reads: {
-    actions: { optional: true, owner: PostActions, report: (_model, props) => props.postId },
+    // The page tells `PostActions` while a command of its own runs, so the
+    // ⋯ menu waits for it.
+    actions: {
+      optional: true,
+      owner: PostActions,
+      report: (model, props) => ({ busy: model.submitting, postId: props.postId }),
+    },
   },
-  restore: (model) => ({ ...model, scheduleOpen: false, submitting: false }),
+  restore: (model) => ({
+    ...model,
+    focusScheduled: false,
+    scheduleOpen: false,
+    submitting: false,
+  }),
 }).make({
   init: () => ({
     editing: false,
     editText: "",
     failedAction: null,
     failure: null,
+    focusScheduled: false,
     rejectComment: "",
     rejectFormOpen: false,
     scheduleAt: "",
     scheduleOpen: false,
+    scheduleZone: "",
     submitting: false,
   }),
   update: {
@@ -2648,7 +2730,7 @@ export const PostDetailPage = Html.component({
 
         case "ScheduleAt": {
           return retrying.run(
-            runScheduleAt($.props.postId, $.props.workspaceId, action.scheduledAt, commandId),
+            runScheduleAt($.props.postId, $.props.workspaceId, action.when, commandId),
           );
         }
 
@@ -2699,7 +2781,7 @@ export const PostDetailPage = Html.component({
       }
     },
     ClickedRetryPostAction: ($, { commandId }) =>
-      $.send(PostActions, PostActionsMsg.RetriedAction({ commandId })),
+      $.send(PostActions, PostActionsMsg.RetriedAction({ commandId, postId: $.props.postId })),
     ClickedRetryRead: ($) =>
       $.run(retryPostDetailsCmd.make({ postId: $.props.postId }).pipe(Command.asNoop)),
     ClickedRetryTarget: ($, { targetId }) =>
@@ -2745,15 +2827,18 @@ export const PostDetailPage = Html.component({
         ),
       );
     },
-    ClickedScheduleAt: ($) =>
-      $.model.submitting || Option.isNone(parseWallClock($.model.scheduleAt))
+    ClickedScheduleAt: ($) => {
+      const when = parseWallClock($.model.scheduleAt, scheduleZoneOf($.model.scheduleZone));
+
+      return $.model.submitting || Option.isNone(when)
         ? $.model
         : $.evolve({
             failedAction: null,
             failure: null,
             scheduleOpen: false,
             submitting: true,
-          }).run(runScheduleAt($.props.postId, $.props.workspaceId, $.model.scheduleAt)),
+          }).run(runScheduleAt($.props.postId, $.props.workspaceId, when.value));
+    },
     ClickedStartEdit: ($, { initialText }) => $.evolve({ editText: initialText, editing: true }),
     ClosedSchedule: ($) => $.evolve({ scheduleOpen: false }),
     Edited: ($) =>
@@ -2779,7 +2864,29 @@ export const PostDetailPage = Html.component({
             submitting: false,
           })
         : $.evolve({ failedAction: action, failure, submitting: false }),
-    OpenedSchedule: ($) => $.evolve({ scheduleOpen: true }),
+    // The zone is read as the popover opens, so the zone it names is the
+    // one Schedule sends.
+    OpenedSchedule: ($) => $.evolve({ scheduleOpen: true, scheduleZone: browserTimeZone() }),
+    SawSchedule: ($) =>
+      $.model.focusScheduled
+        ? $.evolve({ focusScheduled: false }).run(
+            HtmlCommand.focus(ScheduledRow, (found) => found).pipe(Command.asNoop),
+          )
+        : $.model,
+    // The "Not scheduled" button that had focus gives way to the post's
+    // time: focus goes to that row, now if the page shows it already, or
+    // as soon as it does.
+    Scheduled: ($) => {
+      const settled = $.evolve({
+        failedAction: null,
+        failure: null,
+        submitting: false,
+      });
+
+      return $.queries.details.pipe(AsyncResult.value, hasScheduleIn)
+        ? settled.run(HtmlCommand.focus(ScheduledRow, (found) => found).pipe(Command.asNoop))
+        : settled.evolve({ focusScheduled: true });
+    },
     Sent: ($) =>
       $.evolve({
         failedAction: null,
@@ -2795,9 +2902,10 @@ export const PostDetailPage = Html.component({
     const snapshot = AsyncResult.value(h.queries.details);
     const readFailure = readFailureOf(h.queries.details);
     const actions = h.reads.actions;
-    const menuFailure =
-      actions !== undefined && actions.postId === h.props.postId ? actions.failure : null;
-    const busy = model.submitting || actions?.submitting === true;
+    const mine = actions !== undefined && actions.postId === h.props.postId;
+    const menuFailure = mine ? actions.failure : null;
+    // Only this post's action in flight holds this page's buttons.
+    const busy = model.submitting || (mine && actions.submitting);
 
     const accountsById = Option.match(AsyncResult.value(h.queries.roster), {
       onNone: () =>
@@ -2838,7 +2946,8 @@ export const PostDetailPage = Html.component({
         }),
     });
 
-    const hasScheduleTime = Option.isSome(parseWallClock(model.scheduleAt));
+    const scheduleZone = scheduleZoneOf(model.scheduleZone);
+    const hasScheduleTime = Option.isSome(parseWallClock(model.scheduleAt, scheduleZone));
     const failureAlerts = [
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
@@ -2854,8 +2963,11 @@ export const PostDetailPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      // A copy's refusal says why in its own words; the alert above words
+      // every other action's failure.
       menuFailure !== null &&
         menuFailure._tag === "Rejected" &&
+        actions?.failedAction?._tag === "Copy" &&
         h.span.class("sr-only").children(
           tr.t("Posts.Duplicate.failed", {
             reason: duplicateFailureOf(menuFailure.rejection._tag),
@@ -2915,10 +3027,12 @@ export const PostDetailPage = Html.component({
                 queuedSlotFormat(shapedPost.schedule.timeZone),
               ).format(DateTime.toDateUtc(shapedPost.schedule.at));
 
+        // The first section is named by the column's own label
+        // ("Properties"), so it has no heading of its own.
         const properties = [
           uiPropertySection(
             h,
-            { title: tr.t("PostDetail.properties") },
+            {},
             uiPropertyRow(
               h,
               h.span
@@ -2938,7 +3052,11 @@ export const PostDetailPage = Html.component({
                       onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
                       type: "datetime-local",
                       value: model.scheduleAt,
-                    }),
+                    }).attr("aria-describedby", "post-detail-schedule-zone"),
+                    h.p
+                      .attr("id", "post-detail-schedule-zone")
+                      .class("text-ui-xs leading-copy text-ink-muted")
+                      .children(tr.t("PostDetail.scheduleZone", { zone: scheduleZone })),
                     h.div.class("flex justify-end").children(
                       uiButton(h, {
                         disabled: busy || !hasScheduleTime,
@@ -2956,6 +3074,9 @@ export const PostDetailPage = Html.component({
                     icon(h, Calendar, "size-3.5 shrink-0"),
                     uiPropertyValue(h, tr.t("PostDetail.notScheduled")),
                   ],
+                  triggerAriaLabel: tr.t("PostDetail.scheduledForLabel", {
+                    value: tr.t("PostDetail.notScheduled"),
+                  }),
                   triggerClassName: propertyButtonClass,
                 })
               : scheduleLabel !== null &&
@@ -2967,7 +3088,22 @@ export const PostDetailPage = Html.component({
                       "size-3.5 shrink-0",
                     ),
                     uiPropertyValue(h, scheduleLabel),
-                  ),
+                  )
+                    // Focus comes here once Schedule has scheduled the post.
+                    .ref(ScheduledRow)
+                    .attrs({
+                      "aria-label": tr.t("PostDetail.scheduledForLabel", { value: scheduleLabel }),
+                      role: "group",
+                      tabindex: "-1",
+                    }),
+            // How many review links work; the content column's "Review
+            // links" section makes and lists them.
+            reviewable &&
+              uiPropertyRow(
+                h,
+                icon(h, Link2, "size-3.5 shrink-0"),
+                uiPropertyValue(h, tr.t("PostDetail.reviewLinks", { count: activeLinks })),
+              ),
             removedAll &&
               uiPropertyRow(
                 h,
@@ -3060,16 +3196,6 @@ export const PostDetailPage = Html.component({
                   ),
                 ).key(`property-${target.targetId}`);
               }),
-            ),
-          reviewable &&
-            uiPropertySection(
-              h,
-              { title: tr.t("Review.links.title") },
-              uiPropertyRow(
-                h,
-                icon(h, Link2, "size-3.5 shrink-0"),
-                uiPropertyValue(h, tr.t("PostDetail.reviewLinks", { count: activeLinks })),
-              ),
             ),
         ];
 

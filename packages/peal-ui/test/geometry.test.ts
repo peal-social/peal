@@ -118,7 +118,7 @@ describe("workspace geometry and motion tokens", () => {
     }
 
     expect(globalsCss).toContain(
-      `@custom-variant detail-wide (@container post-detail (width > ${detailPagePx.twoColumnsAbove}px));`,
+      `@custom-variant detail-wide (@container detail-page (width > ${detailPagePx.twoColumnsAbove}px));`,
     );
     expect(designDoc).toContain(`(width > ${detailPagePx.twoColumnsAbove}px)`);
   });

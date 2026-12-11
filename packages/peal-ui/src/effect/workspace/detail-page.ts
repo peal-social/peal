@@ -7,7 +7,7 @@ import { uiButton, uiTextarea } from "../primitives";
 
 /**
  * A detail page (DESIGN.md, Detail pages; `detailPagePx`): the page is a size
- * container named `post-detail`. Wider than `800px` the content column (at
+ * container named `detail-page`, which the `detail-wide:` variant reads. Wider than `800px` the content column (at
  * most `620px`) and the properties column (`363px`) sit side by side, `43px`
  * apart and centred as a pair, `60px` below the location header. At `800px`
  * and narrower one column holds the properties, then the content. The
@@ -25,7 +25,7 @@ export const uiDetailPage = <Msg, RP = never, RC = never>(
 ) =>
   h.div
     .attr("data-slot", "detail-page")
-    .class("@container/post-detail flex min-h-full flex-col")
+    .class("@container/detail-page flex min-h-full flex-col")
     .children(
       h.div
         .attr("data-slot", "detail-page-columns")
@@ -78,20 +78,22 @@ export const uiDetailSection = <Msg, R = never>(
 /**
  * A section of the properties column: its heading `small` at weight `500` in
  * `--ink-muted`, padded `0 8px` on a `28px` line, then its rows, `4px`
- * apart.
+ * apart. The first section goes without a heading: the column's own label
+ * names it.
  */
 export const uiPropertySection = <Msg, R = never>(
   h: Html.H<Msg>,
-  options: { readonly title: string },
+  options: { readonly title?: string },
   ...rows: readonly View.Input<Msg, R>[]
 ) =>
   h.section
     .attr("data-slot", "property-section")
     .class("flex min-w-0 flex-col gap-1")
     .children(
-      h.h2
-        .class("flex h-7 items-center px-2 text-ui font-medium text-ink-muted")
-        .children(options.title),
+      options.title !== undefined &&
+        h.h2
+          .class("flex h-7 items-center px-2 text-ui font-medium text-ink-muted")
+          .children(options.title),
       ...rows,
     );
 
@@ -159,14 +161,16 @@ export const uiCommentComposer = <Msg>(
         value: options.value,
         variant: "plain",
         className: "min-h-11 resize-none text-regular leading-[25.5px] font-[400]",
-      }).on(
-        "keydown",
-        ({ composing, ctrl, key, meta }) =>
-          key === "Enter" && (meta || ctrl) && !composing && !disabled
-            ? options.onSubmit
-            : undefined,
-        { preventDefault: true },
-      ),
+      })
+        .attr("aria-keyshortcuts", "Meta+Enter Control+Enter")
+        .on(
+          "keydown",
+          ({ composing, ctrl, key, meta }) =>
+            key === "Enter" && (meta || ctrl) && !composing && !disabled
+              ? options.onSubmit
+              : undefined,
+          { preventDefault: true },
+        ),
       h.div.class("flex items-center justify-end").children(
         uiButton(h, {
           ariaLabel: options.sendLabel,

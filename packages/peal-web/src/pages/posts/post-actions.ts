@@ -24,7 +24,8 @@ import { AppRoute, localizedRouteOf } from "#routes.ts";
 // around the workspace frame, runs the actions, and both read what it
 // shares (an action in flight, a failure, an open confirm). The header menu
 // sends the requests; the page shows a failure and retries it with the
-// command id the failure carries.
+// command id the failure carries. The Posts list sends its rows' Duplicate
+// here too, and shows a lost answer's retry when no page shows the post.
 
 const LocaleSchema = Schema.Literals(["en", "fr"]);
 
@@ -45,22 +46,58 @@ export const PostActionFailure = Schema.Union([
   PublishingUI.UnschedulePost.error,
 ]);
 
+/**
+ * What a reader of `PostActions` reports: the post it shows, or `null` for
+ * the Posts list, which shows them all, and whether a command of its own
+ * on that post is in flight (the page's Approve, Schedule, Post again…),
+ * so the ⋯ menu waits for it.
+ */
+export const PostActionsReader = Schema.Struct({
+  busy: Schema.Boolean,
+  postId: Schema.NullOr(Schema.String),
+});
+
+type PostActionsReaderType = typeof PostActionsReader.Type;
+
+/** Whether a post's page is open. */
+const pageShows = (readers: readonly PostActionsReaderType[], postId: string): boolean =>
+  readers.some((reader) => reader.postId === postId);
+
+/** Whether the Posts list is open. */
+const listShows = (readers: readonly PostActionsReaderType[]): boolean =>
+  readers.some((reader) => reader.postId === null);
+
+/** Whether a reader runs a command of its own on the post. */
+const readerBusy = (readers: readonly PostActionsReaderType[], postId: string): boolean =>
+  readers.some((reader) => reader.postId === postId && reader.busy);
+
+/**
+ * Whether a reader can still show a failure with its retry: the post's
+ * page shows any failure; the Posts list shows a lost answer (`Unknown`),
+ * whose retry sends the same command id, so the action never runs twice.
+ */
+const failureShown = (
+  readers: readonly PostActionsReaderType[],
+  postId: string,
+  failure: typeof PostActionFailure.Type,
+): boolean => pageShows(readers, postId) || (failure._tag === "Unknown" && listShows(readers));
+
 export const PostActionsMsg = UiSchema.TaggedEnum({
-  AllocatedCopyId: { newPostId: Schema.String },
-  ChangedReaders: { postIds: Schema.Array(Schema.String) },
+  AllocatedCopyId: { newPostId: Schema.String, postId: Schema.String },
+  ChangedReaders: { readers: Schema.Array(PostActionsReader) },
   ClosedConfirm: {},
   ConfirmedCancel: {},
   ConfirmedDelete: {},
-  Copied: { newPostId: Schema.String },
-  Deleted: {},
-  Done: {},
-  Failed: { action: PostAction, failure: PostActionFailure },
+  Copied: { newPostId: Schema.String, postId: Schema.String },
+  Deleted: { postId: Schema.String },
+  Done: { postId: Schema.String },
+  Failed: { action: PostAction, failure: PostActionFailure, postId: Schema.String },
   RequestedCancel: { postId: Schema.String },
   RequestedCopy: { postId: Schema.String },
   RequestedDelete: { postId: Schema.String },
   RequestedPublishNow: { postId: Schema.String },
   RequestedUnschedule: { postId: Schema.String },
-  RetriedAction: { commandId: Schema.String },
+  RetriedAction: { commandId: Schema.String, postId: Schema.String },
 });
 
 const PostActionsModel = Schema.Struct({
@@ -86,24 +123,27 @@ const idle: PostActionsState = {
 const runDelete = (postId: string, commandId?: string) =>
   PublishingUI.DeletePost.make({ commandId, input: { postId: PostId.make(postId) } }).pipe(
     Command.match({
-      onFailure: (failure) => PostActionsMsg.Failed({ action: { _tag: "Delete" }, failure }),
-      onSuccess: () => PostActionsMsg.Deleted(),
+      onFailure: (failure) =>
+        PostActionsMsg.Failed({ action: { _tag: "Delete" }, failure, postId }),
+      onSuccess: () => PostActionsMsg.Deleted({ postId }),
     }),
   );
 
 const runCancel = (postId: string, commandId?: string) =>
   PublishingUI.CancelPost.make({ commandId, input: { postId: PostId.make(postId) } }).pipe(
     Command.match({
-      onFailure: (failure) => PostActionsMsg.Failed({ action: { _tag: "Cancel" }, failure }),
-      onSuccess: () => PostActionsMsg.Done(),
+      onFailure: (failure) =>
+        PostActionsMsg.Failed({ action: { _tag: "Cancel" }, failure, postId }),
+      onSuccess: () => PostActionsMsg.Done({ postId }),
     }),
   );
 
 const runUnschedule = (postId: string, commandId?: string) =>
   PublishingUI.UnschedulePost.make({ commandId, input: { postId: PostId.make(postId) } }).pipe(
     Command.match({
-      onFailure: (failure) => PostActionsMsg.Failed({ action: { _tag: "Unschedule" }, failure }),
-      onSuccess: () => PostActionsMsg.Done(),
+      onFailure: (failure) =>
+        PostActionsMsg.Failed({ action: { _tag: "Unschedule" }, failure, postId }),
+      onSuccess: () => PostActionsMsg.Done({ postId }),
     }),
   );
 
@@ -118,8 +158,9 @@ const runPublishNow = (postId: string, workspaceId: string, commandId?: string) 
     },
   }).pipe(
     Command.match({
-      onFailure: (failure) => PostActionsMsg.Failed({ action: { _tag: "PublishNow" }, failure }),
-      onSuccess: () => PostActionsMsg.Done(),
+      onFailure: (failure) =>
+        PostActionsMsg.Failed({ action: { _tag: "PublishNow" }, failure, postId }),
+      onSuccess: () => PostActionsMsg.Done({ postId }),
     }),
   );
 
@@ -134,16 +175,45 @@ const runCopy = (fromPostId: string, newPostId: string, workspaceId: string, com
   }).pipe(
     Command.match({
       onFailure: (failure) =>
-        PostActionsMsg.Failed({ action: { _tag: "Copy", newPostId }, failure }),
-      onSuccess: () => PostActionsMsg.Copied({ newPostId }),
+        PostActionsMsg.Failed({
+          action: { _tag: "Copy", newPostId },
+          failure,
+          postId: fromPostId,
+        }),
+      onSuccess: () => PostActionsMsg.Copied({ newPostId, postId: fromPostId }),
     }),
   );
 
+/** A failure no reader shows any more, as a toast says it. */
+const failureToastTitle = (
+  locale: "en" | "fr",
+  action: typeof PostAction.Type,
+  failure: typeof PostActionFailure.Type,
+): string => {
+  const tr = createTranslator(locale);
+
+  if (failure._tag === "Unknown") {
+    return tr.t("PostDetail.errors.lost");
+  }
+
+  return action._tag === "Copy"
+    ? tr.t("Posts.Duplicate.failed", {
+        reason: duplicateFailureOf(
+          failure._tag === "Rejected" ? failure.rejection._tag : undefined,
+        ),
+      })
+    : tr.t("PostDetail.errors.generic");
+};
+
 /**
- * Runs a post's ⋯ menu actions for the post page and its header, and shares
- * where they stand. Headless: it draws nothing, and its closure holds the
- * workspace frame. Each reader reports the post it shows, so once no reader
- * shows the post a confirm or a failure was about, they go.
+ * Runs a post's ⋯ menu actions for the post page, its header and the Posts
+ * list, and shares where they stand. Headless: it draws nothing, and its
+ * closure holds the workspace frame. One action runs at a time: a request
+ * while one is in flight, or while the post's page runs a command of its
+ * own, is ignored, and a confirm stays open until both are done. Each reader
+ * reports the post it shows (`PostActionsReader`), so once no reader can show
+ * a confirm or a failure, they go, and an action that ends after its page
+ * closed moves nobody to another page.
  */
 export const PostActions = Html.component({
   message: PostActionsMsg,
@@ -153,8 +223,8 @@ export const PostActions = Html.component({
   restore: false,
   shares: {
     collects: {
-      onChange: (postIds) => PostActionsMsg.ChangedReaders({ postIds }),
-      schema: Schema.String,
+      onChange: (readers) => PostActionsMsg.ChangedReaders({ readers }),
+      schema: PostActionsReader,
     },
     receives: [
       "ClosedConfirm",
@@ -167,132 +237,172 @@ export const PostActions = Html.component({
       "RequestedUnschedule",
       "RetriedAction",
     ],
-    value: ({ model }) => model,
+    value: ({ collected, model }) => ({
+      ...model,
+      /** The posts whose page runs a command of its own. */
+      busyPostIds: collected.flatMap((reader) =>
+        reader.busy && reader.postId !== null ? [reader.postId] : [],
+      ),
+    }),
   },
 }).make({
   init: () => idle,
   update: {
-    AllocatedCopyId: ($, { newPostId }) =>
-      $.model.postId === null
-        ? $.model
-        : $.run(runCopy($.model.postId, newPostId, $.props.workspaceId)),
-    ChangedReaders: ($, { postIds }) =>
-      $.model.postId === null || postIds.includes($.model.postId)
-        ? $.model
-        : $.evolve({ confirm: null, failedAction: null, failure: null }),
+    AllocatedCopyId: ($, { newPostId, postId }) =>
+      $.run(runCopy(postId, newPostId, $.props.workspaceId)),
+    ChangedReaders: ($, { readers }) => {
+      const postId = $.model.postId;
+
+      if (postId === null) {
+        return $.model;
+      }
+
+      return $.evolve({
+        confirm: pageShows(readers, postId) ? $.model.confirm : null,
+        ...($.model.failure === null || failureShown(readers, postId, $.model.failure)
+          ? {}
+          : { failedAction: null, failure: null }),
+      });
+    },
     ClosedConfirm: ($) => $.evolve({ confirm: null }),
-    ConfirmedCancel: ($) =>
-      $.model.submitting || $.model.postId === null
-        ? $.evolve({ confirm: null })
-        : $.evolve({ confirm: null, failedAction: null, failure: null, submitting: true }).run(
-            runCancel($.model.postId),
-          ),
-    ConfirmedDelete: ($) =>
-      $.model.submitting || $.model.postId === null
-        ? $.evolve({ confirm: null })
-        : $.evolve({ confirm: null, failedAction: null, failure: null, submitting: true }).run(
-            runDelete($.model.postId),
-          ),
-    Copied: ($, { newPostId }) =>
-      $.evolve({ failedAction: null, failure: null, submitting: false }).run(
-        ShowToastCommand.make({
-          id: `post-copied-${newPostId}`,
-          title: createTranslator($.props.locale).t("Posts.Duplicate.done"),
-          type: "success",
-        }).pipe(Command.asNoop),
-        Router.push(
-          AppRoute,
-          localizedRouteOf(
-            AppRoute.WorkspacePostDetail({
-              params: { postId: newPostId, workspaceId: $.props.workspaceId },
-            }),
-            $.props.locale,
-          ),
-        ).pipe(Command.asNoop),
-      ),
-    Deleted: ($) =>
-      $.evolve({ submitting: false }).run(
-        ShowToastCommand.make({
-          id: `post-deleted-${$.model.postId ?? ""}`,
-          title: createTranslator($.props.locale).t("Posts.Composer.discarded"),
-        }).pipe(Command.asNoop),
-        Router.push(
-          AppRoute,
-          localizedRouteOf(
-            AppRoute.WorkspacePosts({
-              params: { workspaceId: $.props.workspaceId },
-              search: {},
-            }),
-            $.props.locale,
-          ),
-        ).pipe(Command.asNoop),
-      ),
-    Done: ($) => $.evolve({ failedAction: null, failure: null, submitting: false }),
-    Failed: ($, { action, failure }) => {
-      if (failure._tag === "TimedOut") {
-        return $.evolve({ failedAction: null, failure: null, submitting: false });
+    ConfirmedCancel: ($) => {
+      const postId = $.model.postId;
+
+      // While an action or the page's own command runs, the confirm stays
+      // open, its confirm button disabled, until it can run.
+      if (postId === null || $.model.submitting || readerBusy($.collected, postId)) {
+        return $.model;
       }
 
-      // The page shows the failure with its retry; a copy asked for from the
-      // list, where no page shows the post, says so in a toast.
-      if ($.model.postId !== null && $.collected.includes($.model.postId)) {
-        return $.evolve({ failedAction: action, failure, submitting: false });
+      return $.evolve({ confirm: null, failedAction: null, failure: null, submitting: true }).run(
+        runCancel(postId),
+      );
+    },
+    ConfirmedDelete: ($) => {
+      const postId = $.model.postId;
+
+      if (postId === null || $.model.submitting || readerBusy($.collected, postId)) {
+        return $.model;
       }
 
+      return $.evolve({ confirm: null, failedAction: null, failure: null, submitting: true }).run(
+        runDelete(postId),
+      );
+    },
+    Copied: ($, { newPostId, postId }) => {
       const tr = createTranslator($.props.locale);
+      const stillShown = pageShows($.collected, postId) || listShows($.collected);
 
       return $.evolve({ failedAction: null, failure: null, submitting: false }).run(
         ShowToastCommand.make({
-          id: `post-action-failed-${$.model.postId ?? ""}`,
-          title:
-            action._tag === "Copy"
-              ? tr.t("Posts.Duplicate.failed", {
-                  reason: duplicateFailureOf(
-                    failure._tag === "Rejected" ? failure.rejection._tag : undefined,
-                  ),
-                })
-              : tr.t("PostDetail.errors.generic"),
+          id: `post-copied-${newPostId}`,
+          title: tr.t("Posts.Duplicate.done"),
+          type: "success",
+        }).pipe(Command.asNoop),
+        // Only where the copy was asked for: a person who has moved on
+        // since stays where they are.
+        ...(stillShown
+          ? [
+              Router.push(
+                AppRoute,
+                localizedRouteOf(
+                  AppRoute.WorkspacePostDetail({
+                    params: { postId: newPostId, workspaceId: $.props.workspaceId },
+                  }),
+                  $.props.locale,
+                ),
+              ).pipe(Command.asNoop),
+            ]
+          : []),
+      );
+    },
+    Deleted: ($, { postId }) =>
+      $.evolve({ failedAction: null, failure: null, submitting: false }).run(
+        ShowToastCommand.make({
+          id: `post-deleted-${postId}`,
+          title: createTranslator($.props.locale).t("Posts.Composer.discarded"),
+        }).pipe(Command.asNoop),
+        ...(pageShows($.collected, postId)
+          ? [
+              Router.push(
+                AppRoute,
+                localizedRouteOf(
+                  AppRoute.WorkspacePosts({
+                    params: { workspaceId: $.props.workspaceId },
+                    search: {},
+                  }),
+                  $.props.locale,
+                ),
+              ).pipe(Command.asNoop),
+            ]
+          : []),
+      ),
+    Done: ($) => $.evolve({ failedAction: null, failure: null, submitting: false }),
+    Failed: ($, { action, failure, postId }) => {
+      if (failure._tag === "TimedOut") {
+        return $.evolve({ failedAction: null, failure: null, postId, submitting: false });
+      }
+
+      // The post's page shows any failure with its retry, and the Posts
+      // list a lost answer's: both retry with the failure's command id.
+      // Where no reader can, a toast says what happened.
+      if (failureShown($.collected, postId, failure)) {
+        return $.evolve({ failedAction: action, failure, postId, submitting: false });
+      }
+
+      return $.evolve({ failedAction: null, failure: null, postId, submitting: false }).run(
+        ShowToastCommand.make({
+          id: `post-action-failed-${postId}`,
+          title: failureToastTitle($.props.locale, action, failure),
           type: "error",
         }).pipe(Command.asNoop),
       );
     },
     RequestedCancel: ($, { postId }) =>
-      $.evolve({
-        confirm: "cancel" as const,
-        ...($.model.postId === postId ? {} : { failedAction: null, failure: null }),
-        postId,
-      }),
+      $.model.submitting || readerBusy($.collected, postId)
+        ? $.model
+        : $.evolve({
+            confirm: "cancel" as const,
+            ...($.model.postId === postId ? {} : { failedAction: null, failure: null }),
+            postId,
+          }),
     RequestedCopy: ($, { postId }) =>
-      $.model.submitting
+      $.model.submitting || readerBusy($.collected, postId)
         ? $.model
         : $.evolve({ failedAction: null, failure: null, postId, submitting: true }).run(
             AllocateIdCommand.make({ prefix: "post" }).pipe(
-              Command.map((newPostId) => PostActionsMsg.AllocatedCopyId({ newPostId })),
+              Command.map((newPostId) => PostActionsMsg.AllocatedCopyId({ newPostId, postId })),
             ),
           ),
     RequestedDelete: ($, { postId }) =>
-      $.evolve({
-        confirm: "delete" as const,
-        ...($.model.postId === postId ? {} : { failedAction: null, failure: null }),
-        postId,
-      }),
+      $.model.submitting || readerBusy($.collected, postId)
+        ? $.model
+        : $.evolve({
+            confirm: "delete" as const,
+            ...($.model.postId === postId ? {} : { failedAction: null, failure: null }),
+            postId,
+          }),
     RequestedPublishNow: ($, { postId }) =>
-      $.model.submitting
+      $.model.submitting || readerBusy($.collected, postId)
         ? $.model
         : $.evolve({ failedAction: null, failure: null, postId, submitting: true }).run(
             runPublishNow(postId, $.props.workspaceId),
           ),
     RequestedUnschedule: ($, { postId }) =>
-      $.model.submitting
+      $.model.submitting || readerBusy($.collected, postId)
         ? $.model
         : $.evolve({ failedAction: null, failure: null, postId, submitting: true }).run(
             runUnschedule(postId),
           ),
-    RetriedAction: ($, { commandId }) => {
+    RetriedAction: ($, { commandId, postId }) => {
       const action = $.model.failedAction;
-      const postId = $.model.postId;
 
-      if (action === null || postId === null || $.model.submitting) {
+      if (
+        action === null ||
+        $.model.postId !== postId ||
+        $.model.submitting ||
+        readerBusy($.collected, postId)
+      ) {
         return $.model;
       }
 
@@ -322,6 +432,12 @@ export const PostActions = Html.component({
     },
   },
 });
+
+/** Whether `PostActions` takes a new action on a post now, as its readers see it. */
+export const postActionsBusy = (
+  actions: { readonly submitting: boolean; readonly busyPostIds: readonly string[] } | undefined,
+  postId: string,
+): boolean => actions !== undefined && (actions.submitting || actions.busyPostIds.includes(postId));
 
 /** Which of a post's actions its menu offers, by where the post stands. */
 export interface PostActionChoices {
@@ -466,7 +582,11 @@ export const PostDetailMenu = Html.component({
     },
   },
   reads: {
-    actions: { optional: true, owner: PostActions, report: (_model, props) => props.postId },
+    actions: {
+      optional: true,
+      owner: PostActions,
+      report: (_model, props) => ({ busy: false, postId: props.postId }),
+    },
   },
   restore: false,
 }).make({
@@ -527,6 +647,8 @@ export const PostDetailMenu = Html.component({
     const tr = createTranslator(h.props.locale);
     const actions = h.reads.actions;
     const mine = actions !== undefined && actions.postId === h.props.postId;
+    // The rows wait for an action in flight and for the page's own command.
+    const busy = postActionsBusy(actions, h.props.postId);
     const status = Option.match(AsyncResult.value(h.queries.details), {
       onNone: () => null,
       onSome: ({ state }) =>
@@ -541,7 +663,7 @@ export const PostDetailMenu = Html.component({
       status === null
         ? []
         : postActionItems(tr, detailActionChoices(status), {
-            disabled: actions?.submitting === true,
+            disabled: busy,
           });
 
     return h.span
@@ -568,6 +690,7 @@ export const PostDetailMenu = Html.component({
             tooltipOpen: model.tooltipOpen,
           }),
         uiAlertDialog(h, {
+          busy,
           cancelLabel: tr.t("Posts.Composer.keepDraft"),
           confirmLabel: tr.t("Posts.Composer.confirmDiscard"),
           description: tr.t("Posts.Composer.discardDescription"),
@@ -580,6 +703,7 @@ export const PostDetailMenu = Html.component({
           title: tr.t("Posts.Composer.discardTitle"),
         }),
         uiAlertDialog(h, {
+          busy,
           cancelLabel: tr.t("Posts.Composer.keepDraft"),
           confirmLabel: tr.t("Posts.Composer.confirmCancel"),
           description: tr.t("Posts.Composer.cancelDescription"),

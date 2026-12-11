@@ -229,6 +229,11 @@ const uiAlertDialog = <Msg>(
     readonly body?: View.Input<Msg>;
     readonly tertiary?: { readonly label: string; readonly onPress: Msg };
     /**
+     * The action it confirms can't run yet (another is in flight): the
+     * confirm button is disabled and the dialog stays open until it can.
+     */
+    readonly busy?: boolean;
+    /**
      * The popup's `id`. An element marked with `finalFocusFor` set to it
      * (a context menu's row) takes focus back when the dialog closes.
      */
@@ -291,7 +296,11 @@ const uiAlertDialog = <Msg>(
                         options.cancelLabel ?? "Cancel",
                       ),
                       h.button
-                        .attrs({ "data-slot": "alert-dialog-confirm", type: "button" })
+                        .attrs({
+                          "data-slot": "alert-dialog-confirm",
+                          disabled: options.busy === true ? "" : undefined,
+                          type: "button",
+                        })
                         .class(
                           buttonClasses(
                             options.destructive === true ? "destructive-solid" : "default",

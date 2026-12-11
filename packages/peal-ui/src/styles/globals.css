@@ -22,9 +22,9 @@
 
 /* A detail page's two columns (DESIGN.md, Detail pages;
    detailPagePx.twoColumnsAbove): the page is a size container named
-   post-detail, so the panel's width decides, not the viewport's, and the
+   detail-page, so the panel's width decides, not the viewport's, and the
    server's HTML and the first paint agree at every width. */
-@custom-variant detail-wide (@container post-detail (width > 800px));
+@custom-variant detail-wide (@container detail-page (width > 800px));
 
 @theme inline {
   --font-heading: var(--font-geist-sans);

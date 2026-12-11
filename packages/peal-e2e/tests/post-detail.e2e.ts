@@ -178,10 +178,12 @@ describe("a post's page", { serial: true }, () => {
       .getByText("Scheduled", { exact: true });
 
     // Schedule the copy, so it can be cancelled.
-    await screen.getByRole("button", "Not scheduled").tap();
+    await screen.getByRole("button", "Scheduled for: Not scheduled").tap();
     await screen.getByLabel("When").fill("2031-06-02T10:30");
     await screen.getByRole("button", "Schedule").tap();
     await expect(status).toBeVisible({ timeout: 15_000 });
+    // Focus moves to the post's new time, which took the button's place.
+    await expect(screen.getByRole("group", /^Scheduled for: /u)).toBeFocused();
 
     await more.tap();
     await screen.getByRole("menuitem", "Cancel the post").tap();

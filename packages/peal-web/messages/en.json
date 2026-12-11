@@ -2587,7 +2587,8 @@
       "generic": "That did not work. Try again.",
       "forbidden": "Your role does not let you do this.",
       "notFound": "This post no longer exists.",
-      "conflict": "The post changed meanwhile: reload it to see where it is."
+      "conflict": "The post changed meanwhile: reload it to see where it is.",
+      "lost": "The answer was lost on the way, so it may have gone through. Look at your posts before you try again."
     },
     "keptPrivate": "YouTube made the video private, although it was to be seen by more people: the account's settings, or Google's restrictions on the server's API project, keep it so. Change its visibility in YouTube Studio.",
     "thumbnailNotSet": "The thumbnail was not set: the channel may not be allowed custom thumbnails, or YouTube refused the image.",
@@ -2601,7 +2602,9 @@
     "approval": "Approval",
     "channels": "Channels",
     "notScheduled": "Not scheduled",
-    "reviewLinks": "{count, plural, =0 {No working link} one {# working link} other {# working links}}"
+    "scheduledForLabel": "Scheduled for: {value}",
+    "scheduleZone": "Time zone: {zone}",
+    "reviewLinks": "{count, plural, =0 {No working review link} one {# working review link} other {# working review links}}"
   },
   "Media": {
     "page": {
