@@ -366,6 +366,8 @@ export const formControlPx = {
     paddingY: 1,
     radius: 8,
   },
+  /** A row's action (size 2xs): a 24px pill, a little less padding before its 12px icon. */
+  rowButton: { gap: 4, height: 24, icon: 12, paddingEnd: 8, paddingStart: 6 },
   /** Toolbar text buttons (sizes sm and xs): 28px, a little less padding before the icon. */
   toolbarButton: { gap: 4, height: 28, icon: 14, paddingEnd: 10, paddingStart: 8 },
 } as const;
@@ -534,6 +536,30 @@ export const dataListPx = {
    * the date, and at least this.
    */
   dateColumnMin: 60,
+  /**
+   * A two-line entity row (the Channels list): its height, its padding, the
+   * leading slot and the icon centred in it, the status column (in `ch` of
+   * `mini`: "En attente de place" and its dot take `121.4px` of `15ch`,
+   * `123.2px`) with its dot and the dot's gap, the date column (in `ch` of
+   * `mini`: "Sept 30, 2026" is `82.3px`, `11ch` is `90.3px`), the row menu's
+   * button and icon, and the column header's height; at `narrowPanel` and
+   * narrower the header and the date column hide.
+   */
+  entityRow: {
+    columnHeaderHeight: 30,
+    dateColumnCh: 11,
+    height: 50,
+    leadingIcon: 16,
+    leadingSlot: 24,
+    menuButton: 32,
+    menuIcon: 16,
+    narrowPanel: 640,
+    paddingEnd: 12,
+    paddingStart: 16,
+    statusColumnCh: 15,
+    statusDot: 6,
+    statusGap: 6,
+  },
   /** Between a row's columns, and between a group header's parts. */
   gap: 8,
   /** Between two groups: under the last row of one, above the next header. */

@@ -171,6 +171,8 @@ import {
 } from "#analytics/widget-view.ts";
 import type { Figures } from "#analytics/widgets.ts";
 import { ShowToastCommand } from "#app-context.ts";
+import type { Channel } from "#channels/accounts.ts";
+import { channelListView, channelRowView } from "#channels/channel-row.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -3890,6 +3892,217 @@ export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
   french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
   newWorkspace: { layer: WorkbenchServicesLayer, props: { state: "newWorkspace" as const } },
   setUp: { layer: WorkbenchServicesLayer, props: { state: "setUp" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 9. Channels list rows (DESIGN.md, Data lists, entity rows)
+// ---------------------------------------------------------------------------
+
+const ChannelsWbMsg = UiSchema.TaggedEnum({
+  Acted: {},
+  ClosedContextMenu: {},
+  ClosedMenu: {},
+  ClosedTooltip: {},
+  OpenedContextMenu: { key: Schema.String },
+  OpenedMenu: { key: Schema.String },
+  OpenedTooltip: { key: Schema.String },
+});
+
+const ChannelsStateSchema = Schema.Literals([
+  "all",
+  "healthy",
+  "hover",
+  "avatar",
+  "attention",
+  "off",
+  "longName",
+  "customLabel",
+  "french",
+  "groups",
+]);
+
+type ChannelsState = typeof ChannelsStateSchema.Type;
+
+// Synthetic channels, on the platforms' sample handles.
+const wbChannel = (id: string, overrides: Partial<Channel>): Channel => ({
+  avatarUrl: null,
+  connectedAt: Date.UTC(2026, 10, 14, 9, 30),
+  displayName: null,
+  handle: "@northwind@social.example",
+  id,
+  label: null,
+  login: null,
+  platform: "mastodon",
+  reconnectNeeded: false,
+  status: "active",
+  ...overrides,
+});
+
+const wbChannels: Readonly<Record<Exclude<ChannelsState, "all" | "groups">, Channel>> = {
+  attention: wbChannel("wb-ch-attention", {
+    displayName: "Northwind Studio",
+    handle: "@northwind.studio",
+    platform: "instagram",
+    reconnectNeeded: true,
+    status: "reconnectNeeded",
+  }),
+  customLabel: wbChannel("wb-ch-label", {
+    displayName: "Northwind",
+    handle: "@northwind",
+    label: "Spring campaign",
+    platform: "x",
+  }),
+  french: wbChannel("wb-ch-french", {
+    displayName: "Boulangerie du Port",
+    handle: "@boulangerie.port",
+    platform: "facebook",
+    status: "pending",
+  }),
+  // A synthetic picture, drawn in place: a blue disc.
+  avatar: wbChannel("wb-ch-avatar", {
+    avatarUrl:
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23415eee'/%3E%3C/svg%3E",
+    displayName: "Northwind Photos",
+    handle: "@northwind.photos",
+    platform: "pinterest",
+  }),
+  healthy: wbChannel("wb-ch-healthy", { displayName: "Northwind on Mastodon" }),
+  hover: wbChannel("wb-ch-hover", {
+    displayName: "Northwind Studio",
+    handle: "northwind-studio",
+    platform: "linkedin",
+  }),
+  longName: wbChannel("wb-ch-long", {
+    displayName:
+      "Northwind Studio — the long-form newsletter of the design team, read across three continents",
+    handle: "@northwind.studio.newsletter.example",
+    platform: "bluesky",
+  }),
+  off: wbChannel("wb-ch-off", {
+    displayName: "Northwind Videos",
+    handle: "@northwindvideos",
+    platform: "youtube",
+    status: "disabled",
+  }),
+};
+
+/**
+ * The Channels list's rows, drawn by the page's own `channelRowView`, one
+ * panel per state, each a `1186px` panel (the panel at a `1440px` window)
+ * with the list's column header: a healthy channel, one under the pointer
+ * (its `⋯` button shown), one to reconnect (its "Reconnect" pill), one
+ * turned off ("Turn on"), a long name that truncates, a custom label (the
+ * handle on the sub-line), one waiting for room in French, and the list
+ * grouped by status.
+ */
+export const ChannelsWorkbench = Html.component({
+  message: ChannelsWbMsg,
+  model: Schema.Struct({
+    contextKey: Schema.NullOr(Schema.String),
+    menuKey: Schema.NullOr(Schema.String),
+    tooltipKey: Schema.NullOr(Schema.String),
+  }),
+  name: "ChannelsWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ChannelsStateSchema) }),
+}).make({
+  init: () => ({ contextKey: null, menuKey: null, tooltipKey: null }),
+  update: {
+    Acted: ($) => $.evolve({ contextKey: null, menuKey: null }),
+    ClosedContextMenu: ($) => $.evolve({ contextKey: null }),
+    ClosedMenu: ($) => $.evolve({ menuKey: null }),
+    ClosedTooltip: ($) => $.evolve({ tooltipKey: null }),
+    OpenedContextMenu: ($, { key }) => $.evolve({ contextKey: key, menuKey: null }),
+    OpenedMenu: ($, { key }) => $.evolve({ contextKey: null, menuKey: key, tooltipKey: null }),
+    OpenedTooltip: ($, { key }) => $.evolve({ tooltipKey: key }),
+  },
+  view: (h, model) => {
+    const shown = h.props.state ?? "all";
+
+    const row = (channel: Channel, locale: "en" | "fr", highlighted = false) =>
+      channelRowView(h, {
+        channel,
+        contextMenuOpen: model.contextKey === channel.id,
+        highlighted,
+        locale,
+        menuOpen: model.menuKey === channel.id,
+        onAction: () => ChannelsWbMsg.Acted(),
+        onContextMenuClose: () => ChannelsWbMsg.ClosedContextMenu(),
+        onContextMenuOpen: () => ChannelsWbMsg.OpenedContextMenu({ key: channel.id }),
+        onMenuClose: () => ChannelsWbMsg.ClosedMenu(),
+        onMenuOpen: () => ChannelsWbMsg.OpenedMenu({ key: channel.id }),
+        onTooltipClose: () => ChannelsWbMsg.ClosedTooltip(),
+        onTooltipOpen: () => ChannelsWbMsg.OpenedTooltip({ key: channel.id }),
+        onTurnOn: () => ChannelsWbMsg.Acted(),
+        tooltipOpen: model.tooltipKey === channel.id,
+        workspaceId: "ws_00000000000000000000000000000001",
+      });
+
+    // The page's own list view: the column header, then the rows flat or
+    // grouped by status. The grouped case shows four channels again under
+    // keys of their own.
+    const list = (state: Exclude<ChannelsState, "all">, title: string) => {
+      const locale = state === "french" ? ("fr" as const) : ("en" as const);
+      const grouped = state === "groups";
+
+      return channelListView(h, {
+        ariaLabel: title,
+        channels:
+          state === "groups"
+            ? [
+                wbChannels.attention,
+                wbChannels.healthy,
+                wbChannels.customLabel,
+                wbChannels.off,
+              ].map((channel) => ({ ...channel, id: `${channel.id}-grouped` }))
+            : [wbChannels[state]],
+        groupBy: grouped ? "status" : "none",
+        locale,
+        row: (channel) => row(channel, locale, state === "hover"),
+      });
+    };
+
+    const panels: readonly (readonly [Exclude<ChannelsState, "all">, string])[] = [
+      ["healthy", "Healthy"],
+      ["hover", "Under the pointer"],
+      ["avatar", "With the account's picture"],
+      ["attention", "Needs reconnecting"],
+      ["off", "Turned off"],
+      ["longName", "Long name"],
+      ["customLabel", "Custom label"],
+      ["french", "Waiting for room, in French"],
+      ["groups", "Grouped by status"],
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-channels")
+      .class("flex min-h-dvh flex-col gap-4 bg-canvas p-6 text-foreground")
+      .children(
+        ...panels
+          .filter(([state]) => shown === "all" || shown === state)
+          .map(([state, title]) =>
+            h.section
+              .key(state)
+              .class("hairline flex w-296.5 max-w-full flex-col gap-1 rounded-card bg-card py-2")
+              .children(
+                h.h2.class("px-4 text-ui-xs text-ink-tertiary").children(title),
+                list(state, title),
+              ),
+          ),
+      );
+  },
+});
+
+export const ChannelsWorkbenchCases = Case.make(ChannelsWorkbench, {
+  attention: { props: { state: "attention" as const } },
+  avatar: { props: { state: "avatar" as const } },
+  customLabel: { props: { state: "customLabel" as const } },
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  groups: { props: { state: "groups" as const } },
+  healthy: { props: { state: "healthy" as const } },
+  hover: { props: { state: "hover" as const } },
+  longName: { props: { state: "longName" as const } },
+  off: { props: { state: "off" as const } },
 });
 
 // ---------------------------------------------------------------------------

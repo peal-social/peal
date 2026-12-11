@@ -475,11 +475,19 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
 
           yield* play.expect(Locator.text("Maple Social")).toExist();
 
-          // Filter to Mastodon so only one Disconnect button is mounted.
+          // Filter to Mastodon so only one row (and one ⋯ menu) is mounted.
           yield* play.type(HtmlLocator.role("searchbox"), "Maple Social");
           yield* play.expect(Locator.text("Maple Blog")).toBeAbsent();
 
-          yield* play.click(HtmlLocator.role("button", { name: tr.t("ChannelsPage.disconnect") }));
+          // Disconnect is in the row's ⋯ menu, and asks first.
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: tr.t("ChannelsPage.moreActionsFor", { channel: "Maple Social" }),
+            }),
+          );
+          yield* play.click(
+            HtmlLocator.role("menuitem", { name: tr.t("ChannelsPage.disconnect") }),
+          );
           yield* play.expect(HtmlLocator.role("alertdialog")).toExist();
           expect(disconnectCalls).toHaveLength(0);
 

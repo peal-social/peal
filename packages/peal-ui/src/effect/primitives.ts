@@ -44,6 +44,7 @@ type ButtonVariant =
   | "secondary";
 
 type ButtonSize =
+  | "2xs"
   | "default"
   | "icon"
   | "icon-lg"
@@ -101,6 +102,10 @@ const buttonToolbarSizeClass =
   "h-7 gap-1 rounded-full px-2.5 text-ui-xs font-medium has-[>svg:first-child]:pl-2 [&_svg:not([class*='size-'])]:size-3.5";
 
 const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
+  // A row's action (formControlPx.rowButton): 24px, 8px of padding, 6px
+  // before its 12px leading icon.
+  "2xs":
+    "h-6 gap-1 rounded-full px-2 text-ui-xs font-medium has-[>svg:first-child]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
   default: "h-8 gap-1 rounded-full px-3 text-ui font-medium",
   icon: "size-8 rounded-full font-medium",
   "icon-lg": "size-9.5 rounded-full font-medium",
@@ -1421,23 +1426,36 @@ const uiAvatar = <Msg>(
     readonly src?: string | null;
     readonly alt: string;
     readonly fallback: string;
+    /**
+     * Drawn instead of the initials while the picture isn't there (none, or
+     * it failed to load), on no fill: an entity's icon (DESIGN.md, Data
+     * lists, entity rows).
+     */
+    readonly fallbackIcon?: View.Input<Msg>;
+    /** Sent with the picture's request; `"no-referrer"` for a third party's. */
+    readonly referrerPolicy?: string;
     readonly size?: "lg" | "md" | "sm" | "xs";
     readonly className?: string;
   },
 ) => {
   const sizeClass = avatarSizeClasses[options.size ?? "md"];
+  const hasIcon = options.fallbackIcon !== undefined;
 
   return Avatar(h, {
     key: options.key,
-    props: { src: options.src ?? "" },
+    props: {
+      src: options.src ?? "",
+      ...(options.referrerPolicy === undefined ? {} : { referrerPolicy: options.referrerPolicy }),
+    },
     view: (avatar) =>
       avatar
         .root(
           h.span
-            .attr("data-slot", "avatar")
+            .attrs({ "data-slot": "avatar", "data-status": avatar.imageLoadingStatus })
             .class(
               cx(
-                "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-3 text-micro font-medium text-muted-foreground transition-[filter] duration-(--speed-control-fade) ease-control select-none",
+                "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full text-micro font-medium text-muted-foreground transition-[filter] duration-(--speed-control-fade) ease-control select-none",
+                !hasIcon && "bg-surface-3",
                 sizeClass,
                 options.className,
               ),
@@ -1456,7 +1474,7 @@ const uiAvatar = <Msg>(
                 .attr("data-slot", "avatar-fallback")
                 .class("flex size-full items-center justify-center uppercase"),
             )
-            ?.children(options.fallback),
+            ?.children(hasIcon ? options.fallbackIcon : options.fallback),
         ),
   });
 };

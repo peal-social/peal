@@ -1263,6 +1263,7 @@
     "expires": "Must be reconnected by {date, date, long}",
     "reconnect": "Reconnect",
     "reconnectAccount": "Reconnect {handle} on {platform}",
+    "moreActionsFor": "More actions for {channel}",
     "reconnecting": "Opening…",
     "disconnect": "Disconnect",
     "disconnectAccount": "Disconnect {handle}",
@@ -1435,7 +1436,8 @@
       "viewTitle": "{view, select, attention {No channel needs reconnecting} off {No channel turned off} other {No channels yet}}",
       "viewText": "{view, select, attention {A channel shows up here when its platform stops accepting Peal’s access, for example after the account’s owner removed Peal or changed their password. Nothing goes out on it until it’s reconnected, and the workspace’s owners and admins are told.} off {A channel you turn off keeps its connection, its history and its name, and nothing goes out on it until you turn it back on. It still counts in your plan.} other {A channel is an account this workspace posts to: a social network, a chat or a website. Connect one by signing in on its platform, and it shows up here, ready for your posts.}}",
       "docs": "Documentation",
-      "createChannel": "Create a channel"
+      "createChannel": "Create a channel",
+      "column": "{column, select, status {Status} added {Added} other {Channel}}"
     },
     "catalogue": {
       "search": "Search platforms",
