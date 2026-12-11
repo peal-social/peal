@@ -38,6 +38,8 @@ import {
   SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
+  StaffConsoleWorkbench,
+  StaffConsoleWorkbenchCases,
   StudioEditorWorkbench,
   StudioEditorWorkbenchCases,
   WorkspaceWorkbench,
@@ -663,6 +665,65 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
 
         yield* rows.expect(events).toHaveCount(18);
         yield* rows.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(6);
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StaffConsoleWorkbench case: Try again in the view bar, the search named by its label, results as a list",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StaffConsoleWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StaffConsoleWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const system = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.system);
+
+        yield* system
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Server status" })).toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Publishing queue" })).toExist();
+        yield* system.expect(HtmlLocator.role("list", { name: "Overdue: 2" })).toExist();
+
+        const search = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.searchNarrow);
+        const field = HtmlLocator.label(en.t("Staff.users.searchLabel"));
+
+        yield* search.expect(HtmlLocator.role("search")).toExist();
+        yield* search.expect(HtmlLocator.role("list", { name: en.t("Staff.nav.users") })).toExist();
+        yield* search.type(field, "alex");
+        yield* search.click(HtmlLocator.role("button", { name: en.t("Staff.search.submit") }));
+        expect(search.root.model()?.submitted).toBe("alex");
+
+        // Every row action is described by its row's title; Ban acts on its own row.
+        const firstRow = "staff-account-usr_0001";
+
+        yield* search
+          .expect(
+            Locator.and(Locator.attr("id", firstRow), Locator.text("alex.martin@example.invalid")),
+          )
+          .toExist();
+        yield* search
+          .expect(
+            Locator.and(
+              HtmlLocator.role("button", { name: en.t("Staff.accountActions.ban.open") }),
+              Locator.attr("aria-describedby", firstRow),
+            ),
+          )
+          .toExist();
+        yield* search.click(
+          Locator.and(
+            HtmlLocator.role("button", { name: "Reset 2FA" }),
+            Locator.attr("aria-describedby", firstRow),
+          ),
+        );
+        expect(search.root.model()?.pressed).toBe("reset-two-step:usr_0001");
+        yield* search.click(
+          HtmlLocator.role("button", { name: en.t("Staff.accountActions.ban.open") }),
+        );
+        expect(search.root.model()?.pressed).toBe("ban:usr_0001");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

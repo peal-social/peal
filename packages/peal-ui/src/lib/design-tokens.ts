@@ -674,6 +674,40 @@ export const calendarPx = {
   tooltipMaxWidth: 320,
 } as const;
 
+/**
+ * The staff console (DESIGN.md, Staff console): the settings column
+ * (`column`, the settings card's width), its blocks `blockGap` apart. A
+ * search row's label sits `labelGap` above the `28px` search field, the
+ * "Search" pill `searchButtonGap` after it; fields side by side are
+ * `fieldGap` apart. A result row is at least `row.height` tall
+ * (`row.twoLineHeight` with a sub-line), padded `row.paddingStart` and
+ * `row.paddingEnd` across and `row.paddingY` above and below, its title and
+ * its actions `row.gap` apart, the actions `row.actionGap` apart (Apply and
+ * Close `row.pairGap`, Ban `row.dangerGap` after the others). The actions
+ * wrap `row.wrapGap` under the title once it would be narrower than
+ * `row.titleMinWidth`.
+ */
+export const staffConsolePx = {
+  blockGap: 16,
+  column: 640,
+  fieldGap: 12,
+  labelGap: 6,
+  row: {
+    actionGap: 6,
+    dangerGap: 16,
+    gap: 8,
+    height: 44,
+    pairGap: 8,
+    paddingEnd: 12,
+    paddingStart: 16,
+    paddingY: 6,
+    titleMinWidth: 192,
+    twoLineHeight: 50,
+    wrapGap: 6,
+  },
+  searchButtonGap: 8,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -1191,6 +1225,7 @@ export const designTokens = {
   signedOutPx,
   shortcutSheetPx,
   sidebarPx,
+  staffConsolePx,
   stateDots,
   studioEditorPx,
   tagPillPx,

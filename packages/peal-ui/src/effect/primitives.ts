@@ -437,17 +437,19 @@ const uiInput = <Msg>(
  * Escape in a field with text empties it (not while an input method
  * composes, where Escape cancels the composition) and cancels the key, which
  * the workspace's key listeners honour (`defaultPrevented`); in an empty
- * field Escape does what it does elsewhere.
+ * field Escape does what it does elsewhere. It is named by `ariaLabel`, or,
+ * with none, by a visible `<label for>` its `id` names.
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
-  options: {
+  options: (
+    | { readonly ariaLabel: string; readonly id?: string }
+    | { readonly ariaLabel?: undefined; readonly id: string }
+  ) & {
     readonly value: string;
     readonly onUpdate: (value: string) => Msg;
-    readonly ariaLabel: string;
     readonly placeholder?: string;
     readonly name?: string;
-    readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
     readonly size?: "default" | "large" | "catalog" | "raised";
@@ -466,7 +468,11 @@ const uiSearchField = <Msg>(
       value: options.value,
     },
   })
-    .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
+    .attrs({
+      ...(options.ariaLabel === undefined ? {} : { "aria-label": options.ariaLabel }),
+      "data-slot": "input",
+      type: "search",
+    })
     .class(
       options.size === "catalog"
         ? searchFieldCatalogClasses

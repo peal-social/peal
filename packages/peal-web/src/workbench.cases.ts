@@ -244,8 +244,11 @@ import {
   ReviewPage,
 } from "#pages/public.ts";
 import { notFoundPage } from "#pages/signed-out.ts";
+import { staffHealthCard, staffQueueCard } from "#pages/staff/operations.ts";
+import { staffAccountRow } from "#pages/staff/workspaces.ts";
 import { AppRoute } from "#routes.ts";
 import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
+import { staffPage, staffRows, staffSearchForm } from "#staff/layout.ts";
 import { studioEditorView } from "#studio/editor-view.ts";
 import type { StudioEditorClip, StudioLibraryFile } from "#studio/editor-view.ts";
 import { permissionsOf } from "#workspaces/permissions.ts";
@@ -6015,6 +6018,136 @@ export const CalendarWorkbenchCases = Case.make(CalendarWorkbench, {
   events: { props: { state: "events" as const } },
   french: { props: { state: "french" as const } },
   month: { props: { state: "month" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 14. Staff console (DESIGN.md, Staff console)
+// ---------------------------------------------------------------------------
+
+const StaffWbMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { value: Schema.String },
+  ClickedRetry: {},
+  PressedAction: { action: Schema.String, userId: Schema.String },
+  Submitted: {},
+});
+
+const StaffWbStateSchema = Schema.Literals(["system", "systemNarrow", "search", "searchNarrow"]);
+
+/**
+ * The staff console's System cards (the server's status and the publishing
+ * queue with overdue posts) and a search page (the toolbar row, then the
+ * Accounts page's rows with all six actions, Ban last and set apart), at the console's `640px`
+ * column and in a `358px` one (a `390px` phone), with synthetic data.
+ */
+export const StaffConsoleWorkbench = Html.component({
+  message: StaffWbMsg,
+  model: Schema.Struct({
+    pressed: Schema.String,
+    query: Schema.String,
+    submitted: Schema.String,
+  }),
+  name: "StaffConsoleWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(StaffWbStateSchema) }),
+}).make({
+  init: () => ({ pressed: "", query: "", submitted: "" }),
+  update: {
+    ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+    ClickedRetry: ($) => $.model,
+    PressedAction: ($, { action, userId }) => $.evolve({ pressed: `${action}:${userId}` }),
+    Submitted: ($) => $.evolve({ submitted: $.model.query }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "system";
+    const narrow = state === "systemNarrow" || state === "searchNarrow";
+    const tr = createTranslator("en");
+    const scheduledAt = DateTime.makeUnsafe("2026-12-11T09:41:00Z");
+    const system = [
+      staffHealthCard(h, {
+        crons: [{}, {}, {}],
+        ready: true,
+        reconnecting: { total: 2 },
+        release: "2b5046b58d",
+      }),
+      staffQueueCard(h, {
+        overdue: {
+          posts: [
+            { postId: "post_synthetic_0001", scheduledAt, workspaceId: "ws_northwind" },
+            { postId: "post_synthetic_0002", scheduledAt, workspaceId: "ws_maple_studio" },
+          ],
+          total: 2,
+        },
+        soon: { total: 14 },
+      }),
+    ];
+    const accounts = [
+      {
+        banned: false,
+        email: "alex.martin@example.invalid",
+        emailVerified: false,
+        name: "Alex Martin",
+        userId: "usr_0001",
+      },
+      {
+        banned: true,
+        email: "casey.long.address@example.invalid",
+        emailVerified: true,
+        name: null,
+        userId: "usr_0002",
+      },
+    ];
+    const search = [
+      staffSearchForm(h, {
+        id: "wb-staff-users-query",
+        label: tr.t("Staff.users.searchLabel"),
+        onSubmit: StaffWbMsg.Submitted(),
+        onUpdate: (value) => StaffWbMsg.ChangedQuery({ value }),
+        submitLabel: tr.t("Staff.search.submit"),
+        value: model.query,
+      }),
+      staffRows(
+        h,
+        { ariaLabel: tr.t("Staff.nav.users") },
+        ...accounts.map((account) =>
+          staffAccountRow(h, {
+            account,
+            onAction: (action) => StaffWbMsg.PressedAction({ action, userId: account.userId }),
+            onInspect: StaffWbMsg.PressedAction({ action: "inspect", userId: account.userId }),
+            submitting: false,
+            tr,
+          }),
+        ),
+      ),
+    ];
+
+    return h.div
+      .attr("data-slot", "workbench-staff")
+      .class("flex min-h-dvh justify-center bg-card text-foreground")
+      .children(
+        h.div.class(narrow ? "w-97.5" : "w-full").children(
+          state === "system" || state === "systemNarrow"
+            ? staffPage(
+                h,
+                {
+                  viewBarEnd: uiButton(h, {
+                    onPress: StaffWbMsg.ClickedRetry(),
+                    size: "sm",
+                    variant: "ghost",
+                  }).children(tr.t("ChannelsPage.retry")),
+                },
+                ...system,
+              )
+            : staffPage(h, {}, ...search),
+        ),
+      );
+  },
+});
+
+export const StaffConsoleWorkbenchCases = Case.make(StaffConsoleWorkbench, {
+  default: { props: {} },
+  search: { props: { state: "search" as const } },
+  searchNarrow: { props: { state: "searchNarrow" as const } },
+  system: { props: { state: "system" as const } },
+  systemNarrow: { props: { state: "systemNarrow" as const } },
 });
 
 export { FIXED_MONTH };

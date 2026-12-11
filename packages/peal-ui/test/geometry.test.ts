@@ -35,6 +35,7 @@ import {
   shortcutSheetPx,
   signedOutPx,
   sidebarPx,
+  staffConsolePx,
   springEasingParams,
   studioEditorPx,
   springLinear,
@@ -407,6 +408,41 @@ describe("workspace geometry and motion tokens", () => {
     ]) {
       expect(section).toContain(phrase);
     }
+  });
+
+  it("lays the staff console out on the settings column, with rows on the data list's pitch, as DESIGN.md says", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Staff console"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // The console's column is the settings card's, its cards analytics widgets.
+    expect(staffConsolePx.column).toBe(settingsPx.card.width);
+    expect(section).toContain(`\`${staffConsolePx.column}px\` wide (\`max-w-160\`)`);
+    expect(section).toContain(`blocks \`${staffConsolePx.blockGap}px\` apart`);
+    expect(section).toContain(`padding \`${analyticsWidgetPx.cardPadding}px\``);
+    expect(section).toContain(`one \`${analyticsWidgetPx.headerHeight}px\` line`);
+    // A result row is a data list row; with a sub-line, an entity row.
+    expect(staffConsolePx.row.height).toBe(workspaceGeometryPx.rowHeight);
+    expect(section).toContain(`at least \`${staffConsolePx.row.height}px\` tall`);
+    expect(section).toContain(`\`${staffConsolePx.row.twoLineHeight}px\` with a sub-line`);
+    expect(section).toContain(
+      `padding \`0 ${staffConsolePx.row.paddingEnd}px 0 ${staffConsolePx.row.paddingStart}px\``,
+    );
+    // Its search row is a toolbar line: the field and the pill are both 28px.
+    expect(section).toContain(`\`${staffConsolePx.labelGap}px\` above the row`);
+    expect(section).toContain(`\`${staffConsolePx.searchButtonGap}px\` after it`);
+    expect(section).toContain(`\`${staffConsolePx.fieldGap}px\` apart`);
+    expect(section).toContain(`\`${controlHeightsPx.toolbar}px\` secondary "Search" pill`);
+    expect(staffConsolePx.row.twoLineHeight).toBeGreaterThan(staffConsolePx.row.height);
+    // A wrapped row keeps its padding; Ban stands further from its neighbours
+    // than the row's actions from each other.
+    expect(section).toContain(`\`${staffConsolePx.row.paddingY}px\` above and below`);
+    expect(section).toContain(`less than \`${staffConsolePx.row.titleMinWidth}px\``);
+    expect(section).toContain(`\`${staffConsolePx.row.wrapGap}px\` below`);
+    expect(section).toContain(`\`${staffConsolePx.row.dangerGap}px\` after the others`);
+    expect(staffConsolePx.row.dangerGap).toBeGreaterThan(staffConsolePx.row.actionGap);
+    expect(section).toContain(`\`${staffConsolePx.row.pairGap}px\` apart`);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {
