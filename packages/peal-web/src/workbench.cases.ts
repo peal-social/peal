@@ -421,6 +421,25 @@ export const PrimitivesWorkbench = Html.component({
               preference: model.theme,
             }),
           ),
+          // Loading placeholders: invisible for 300ms, then fading in, so the
+          // case shows them only once the page has been open that long; the
+          // loadingLight and loadingDark cases show them in each theme.
+          h.section
+            .attr("data-slot", "workbench-skeletons")
+            .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
+            .children(
+              h.h2.class("text-ui font-medium text-ink-muted").children("Loading placeholders"),
+              h.div
+                .class("flex items-center gap-3")
+                .children(uiSkeleton(h, "size-5.5 rounded-sm"), uiSkeleton(h, "h-6 w-48")),
+              h.div
+                .class("flex flex-col gap-2")
+                .children(
+                  uiSkeleton(h, "h-3 w-2/3"),
+                  uiSkeleton(h, "h-3 w-1/2"),
+                  uiSkeleton(h, "h-9 w-full"),
+                ),
+            ),
           h.section
             .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
             .children(
@@ -916,6 +935,16 @@ export const PrimitivesWorkbenchCases = Case.make(PrimitivesWorkbench, {
   },
   default: {
     layer: WorkbenchServicesLayer,
+    props: {},
+  },
+  loadingDark: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.ChangedTheme({ preference: "dark" })],
+    props: {},
+  },
+  loadingLight: {
+    layer: WorkbenchServicesLayer,
+    messages: [PrimitivesMsg.ChangedTheme({ preference: "light" })],
     props: {},
   },
 });
