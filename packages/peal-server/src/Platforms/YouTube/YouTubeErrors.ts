@@ -22,7 +22,11 @@ export const failedOfAnswer = (answer: PlatformAnswer): Failed => {
   } catch {
     body = undefined;
   }
-  return answered(answer.status, body, retryAfterMillis(answer, Date.now()));
+  return answered(
+    answer.status,
+    body,
+    retryAfterMillis(answer, DateTime.toEpochMillis(DateTime.nowUnsafe())),
+  );
 };
 
 type Answered = Extract<Failed, { readonly _tag: "Answered" }>;
@@ -95,4 +99,4 @@ export const readRefusalOf = (
     : refusal;
 };
 
-export const nowUtc = () => DateTime.makeUnsafe(Date.now());
+export const nowUtc = () => DateTime.nowUnsafe();

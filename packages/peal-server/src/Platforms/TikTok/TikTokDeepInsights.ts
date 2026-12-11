@@ -32,10 +32,10 @@ const UserInfoResponse = Schema.Struct({
     Schema.Struct({
       user: Schema.optional(
         Schema.Struct({
-          follower_count: Schema.optional(Schema.Number),
-          following_count: Schema.optional(Schema.Number),
-          likes_count: Schema.optional(Schema.Number),
-          video_count: Schema.optional(Schema.Number),
+          follower_count: Schema.optional(Schema.Finite),
+          following_count: Schema.optional(Schema.Finite),
+          likes_count: Schema.optional(Schema.Finite),
+          video_count: Schema.optional(Schema.Finite),
         }),
       ),
     }),
@@ -47,11 +47,11 @@ const VideoListResponse = Schema.Struct({
     Schema.Struct({
       videos: Schema.Struct({
         id: Schema.String,
-        create_time: Schema.optional(Schema.Number),
-        like_count: Schema.optional(Schema.Number),
-        comment_count: Schema.optional(Schema.Number),
-        share_count: Schema.optional(Schema.Number),
-        view_count: Schema.optional(Schema.Number),
+        create_time: Schema.optional(Schema.Finite),
+        like_count: Schema.optional(Schema.Finite),
+        comment_count: Schema.optional(Schema.Finite),
+        share_count: Schema.optional(Schema.Finite),
+        view_count: Schema.optional(Schema.Finite),
       }).pipe(Schema.Array, Schema.optional),
     }),
   ),
@@ -62,15 +62,15 @@ const BusinessDemographicsResponse = Schema.Struct({
     Schema.Struct({
       audience_genders: Schema.Struct({
         gender: Schema.String,
-        percentage: Schema.Number,
+        percentage: Schema.Finite,
       }).pipe(Schema.Array, Schema.optional),
       audience_countries: Schema.Struct({
         country: Schema.String,
-        percentage: Schema.Number,
+        percentage: Schema.Finite,
       }).pipe(Schema.Array, Schema.optional),
       audience_ages: Schema.Struct({
         age: Schema.String,
-        percentage: Schema.Number,
+        percentage: Schema.Finite,
       }).pipe(Schema.Array, Schema.optional),
     }),
   ),
@@ -231,7 +231,7 @@ export const tiktokDeepInsights = (
           const businessId = secret.account?.id ?? "";
           const answer = yield* getTikTok(secret.accessToken, "/v2/business/get/", {
             business_id: businessId,
-            fields: JSON.stringify(["audience_genders", "audience_countries", "audience_ages"]),
+            fields: '["audience_genders","audience_countries","audience_ages"]',
           });
           if (!isOk(answer)) return yield* Effect.fail(mapTikTokError(answer));
           const parsed = bodyAs(BusinessDemographicsResponse)(answer);

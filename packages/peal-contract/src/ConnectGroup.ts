@@ -16,7 +16,10 @@ import { OAuthAppNotFound } from "./OAuthAppsGroup.ts";
 import { notReplayed } from "./Replay.ts";
 
 /** The platform or connect attempt refused the sign-in (denied, invalid state, or bad credentials). */
-export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()(
+export class ConnectFailed extends Schema.TaggedError<
+  ConnectFailed,
+  { readonly brand: unique symbol }
+>()(
   "ConnectFailed",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
   {
@@ -27,7 +30,10 @@ export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()(
 ) {}
 
 /** The account is already connected to this workspace, or reconnecting reached a different account. */
-export class ConnectConflict extends Schema.TaggedError<ConnectConflict>()(
+export class ConnectConflict extends Schema.TaggedError<
+  ConnectConflict,
+  { readonly brand: unique symbol }
+>()(
   "ConnectConflict",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
   {
@@ -38,7 +44,10 @@ export class ConnectConflict extends Schema.TaggedError<ConnectConflict>()(
 ) {}
 
 /** Too many secret-based connection attempts in one hour for this workspace. */
-export class ConnectRateLimited extends Schema.TaggedError<ConnectRateLimited>()(
+export class ConnectRateLimited extends Schema.TaggedError<
+  ConnectRateLimited,
+  { readonly brand: unique symbol }
+>()(
   "ConnectRateLimited",
   { ...errorEnvelope },
   {

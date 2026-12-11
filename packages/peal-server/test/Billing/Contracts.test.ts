@@ -4,7 +4,6 @@ import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -28,9 +27,7 @@ beforeAll(async () => {
 const decodeObject = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown));
 
 const withContracts = <A, E, R>(url: string, program: Effect.Effect<A, E, R>) =>
-  program.pipe(
-    Effect.provide(Layer.mergeAll(stripeContracts(settingsAt(url)), RuntimeContext.phantom)),
-  );
+  program.pipe(Effect.provide([stripeContracts(settingsAt(url)), RuntimeContext.phantom]));
 
 const contracts = Contracts;
 

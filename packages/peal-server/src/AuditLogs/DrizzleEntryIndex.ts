@@ -41,7 +41,7 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                       id: row.id,
                       workspaceId: row.workspaceId,
                       day: row.day,
-                      occurredAt: new Date(DateTime.toEpochMillis(row.occurredAt)),
+                      occurredAt: DateTime.toDateUtc(row.occurredAt),
                       action: row.action,
                       result: row.result,
                       reason: row.reason,
@@ -77,7 +77,7 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${logs.occurredAt}, ${logs.id}) < (${new Date(end.occurredAt).toISOString()}::timestamptz, ${end.id})`,
+                        sql`(${logs.occurredAt}, ${logs.id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.occurredAt))}::timestamptz, ${end.id})`,
                       ],
                     }),
                   ),
@@ -93,6 +93,7 @@ export const DrizzleEntryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                   actor: { type: actorType, id: actorId },
                   occurredAt: DateTime.makeUnsafe(row.occurredAt),
                 }).pipe(Effect.orDie),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {

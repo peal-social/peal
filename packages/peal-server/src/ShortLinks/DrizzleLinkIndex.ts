@@ -43,7 +43,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 targetId: row.targetId,
                 part: row.part,
                 destination: row.destination,
-                createdAt: new Date(DateTime.toEpochMillis(row.createdAt)),
+                createdAt: DateTime.toDateUtc(row.createdAt),
                 disabled: row.disabled,
               })
               .onConflictDoNothing({ target: links.code }),
@@ -94,7 +94,7 @@ export const DrizzleLinkIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
-                        sql`(${links.createdAt}, ${links.code}) < (${new Date(end.createdAt).toISOString()}::timestamptz, ${end.code})`,
+                        sql`(${links.createdAt}, ${links.code}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.createdAt))}::timestamptz, ${end.code})`,
                       ],
                     }),
                   ),

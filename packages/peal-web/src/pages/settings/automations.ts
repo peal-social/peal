@@ -134,7 +134,7 @@ const QueueRowMsg = UiSchema.TaggedEnum({
   },
   Done: { toastKey: Schema.Literals(["Queues.saved", "Queues.deleted"]) },
   Failed: { error: QueueRowError },
-  Reshuffled: { moved: Schema.Number },
+  Reshuffled: { moved: Schema.Finite },
   SubmittedEdit: {},
   ToggledChannel: { channelIds: Schema.Array(Schema.String) },
   ToggledDefault: { checked: Schema.Boolean },

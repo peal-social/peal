@@ -1,11 +1,12 @@
-import { join } from "node:path";
 import * as S3 from "@distilled.cloud/s3";
 import { presignRequest } from "@distilled.cloud/s3/Presign";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { MemoryFiles } from "./MemoryBucket.ts";
@@ -150,10 +151,10 @@ export const MemoryStoredFiles = Layer.effect(
           const file = yield* files.get(key);
           const fs = yield* FileSystem.FileSystem;
           const folder = yield* fs.makeTempDirectoryScoped({ prefix: "peal-probe-" });
-          const path = join(folder, "file");
+          const path = (yield* Path.Path).join(folder, "file");
           yield* fs.writeFile(path, file?.bytes ?? new Uint8Array(0));
           return { input: `file:${path}`, protocols: "file" };
-        }).pipe(Effect.orDie, Effect.provide(NodeFileSystem.layer)),
+        }).pipe(Effect.orDie, Effect.provide([NodeFileSystem.layer, NodePath.layer])),
       write: (key, contentType, bytes) =>
         Effect.flatMap(files.get(key), (found) =>
           found === undefined

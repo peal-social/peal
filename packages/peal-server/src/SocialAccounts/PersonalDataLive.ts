@@ -23,17 +23,20 @@ export const SocialAccountsPersonalDataLive = Layer.effect(
     const person = yield* AsPerson;
     return PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), (workspaceId) =>
-          client.Roster.get(workspaceId, { headers: person.headers(workspaceId) }).pipe(
-            Effect.map((roster): ReadonlyArray<AccountCopy> =>
-              Object.entries(roster?.accounts ?? {}).map(([socialAccountId, account]) => ({
-                workspaceId: WorkspaceId.make(workspaceId),
-                socialAccountId: SocialAccountId.make(socialAccountId),
-                account,
-              })),
+        Effect.forEach(
+          soleWorkspaces(subject),
+          (workspaceId) =>
+            client.Roster.get(workspaceId, { headers: person.headers(workspaceId) }).pipe(
+              Effect.map((roster): ReadonlyArray<AccountCopy> =>
+                Object.entries(roster?.accounts ?? {}).map(([socialAccountId, account]) => ({
+                  workspaceId: WorkspaceId.make(workspaceId),
+                  socialAccountId: SocialAccountId.make(socialAccountId),
+                  account,
+                })),
+              ),
+              orNothing("social accounts"),
             ),
-            orNothing("social accounts"),
-          ),
+          { concurrency: 1 },
         ).pipe(Effect.map((found) => sectionOf(subject, found.flat()))),
     });
   }),

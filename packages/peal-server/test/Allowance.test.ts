@@ -225,7 +225,9 @@ describe("the monthly allowance", () => {
           yield* Effect.yieldNow;
           yield* Deferred.succeed(releaseClaim, undefined);
 
-          const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)]);
+          const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)], {
+            concurrency: 1,
+          });
           const successes = [r1, r2].filter((exit) => exit._tag === "Success").length;
           assert.strictEqual(successes, 1);
           assert.strictEqual(billingUsed, 1);
@@ -317,7 +319,9 @@ describe("the monthly allowance", () => {
           yield* Effect.yieldNow;
           yield* Deferred.succeed(allowFirstFail, undefined);
 
-          const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)]);
+          const [r1, r2] = yield* Effect.all([Fiber.await(f1), Fiber.await(f2)], {
+            concurrency: 1,
+          });
           assert.strictEqual(r1._tag, "Failure");
           assert.strictEqual(r2._tag, "Success");
           assert.strictEqual(billingUsed, 1);

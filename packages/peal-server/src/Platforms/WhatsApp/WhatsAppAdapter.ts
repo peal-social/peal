@@ -26,7 +26,7 @@ export const whatsappScopes: ReadonlyArray<string> = [
 
 const TokenExchange = Schema.Struct({
   access_token: Schema.String,
-  expires_in: Schema.optionalKey(Schema.Number),
+  expires_in: Schema.optionalKey(Schema.Finite),
 });
 const decodeTokenExchange = Schema.decodeUnknownEffect(Schema.fromJsonString(TokenExchange));
 
@@ -87,7 +87,7 @@ export const whatsappAdapter = (settings: WhatsAppSettings) =>
         if (settings.configId !== null && settings.configId !== "") {
           url.searchParams.set("config_id", settings.configId);
           url.searchParams.set("override_default_response_type", "true");
-          url.searchParams.set("extras", JSON.stringify({ setup: {} }));
+          url.searchParams.set("extras", '{"setup":{}}');
         }
         return { url: url.toString(), kept: "", server: null };
       });

@@ -82,9 +82,10 @@ const users = staffOnly(
               limit: offset + usersPageSize + 1,
             }),
           )
-        : yield* Effect.promise(() =>
-            Promise.all(
-              (["email", "name"] as const).map((field) =>
+        : yield* Effect.forEach(
+            ["email", "name"] as const,
+            (field) =>
+              Effect.promise(() =>
                 adapter.findMany<Record<string, unknown>>({
                   model: "user",
                   where: [
@@ -98,7 +99,7 @@ const users = staffOnly(
                   limit: offset + usersPageSize + 1,
                 }),
               ),
-            ),
+            { concurrency: 2 },
           ).pipe(Effect.map(([byEmail, byName]) => [...(byEmail ?? []), ...(byName ?? [])]));
     const seen = new Set<string>();
     const found = (rows ?? [])
@@ -153,8 +154,9 @@ const user = staffOnly(
       signInMethods: accounts.map((account) =>
         account.providerId === "credential" ? "password" : account.providerId,
       ),
-      openSessions: sessions.filter((session) => new Date(session.expiresAt).getTime() > now)
-        .length,
+      openSessions: sessions.filter(
+        (session) => DateTime.toEpochMillis(DateTime.makeUnsafe(session.expiresAt)) > now,
+      ).length,
       workspaces: workspaces.map(({ workspaceId, name, slug, role }) => ({
         workspaceId,
         name,

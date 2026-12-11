@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -33,6 +32,7 @@ import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import type { Platform } from "peal-domain-inbox/Platform";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { randomUuid } from "../../RandomIds.ts";
 import {
   broadcastRecipients,
   broadcasts,
@@ -83,12 +83,18 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
       ) {
         if (contactRows.length === 0) return [] as ReadonlyArray<ContactFact>;
         const ids = contactRows.map((row) => row.contactId);
-        const [channelRows, fieldRows] = yield* Effect.all([
-          run(db.select().from(contactChannels).where(inArray(contactChannels.contactId, ids))),
-          run(
-            db.select().from(contactFieldValues).where(inArray(contactFieldValues.contactId, ids)),
-          ),
-        ]);
+        const [channelRows, fieldRows] = yield* Effect.all(
+          [
+            run(db.select().from(contactChannels).where(inArray(contactChannels.contactId, ids))),
+            run(
+              db
+                .select()
+                .from(contactFieldValues)
+                .where(inArray(contactFieldValues.contactId, ids)),
+            ),
+          ],
+          { concurrency: 1 },
+        );
         const channelsByContact = new Map<string, Array<ContactChannel>>();
         for (const ch of channelRows) {
           const list = channelsByContact.get(ch.contactId) ?? [];
@@ -268,7 +274,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                   db.delete(contactFieldValues).where(eq(contactFieldValues.contactId, contactId)),
                 ),
               ],
-              { discard: true },
+              { concurrency: 1, discard: true },
             );
             return true;
           }),
@@ -287,7 +293,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
             const afterCond = Option.match(page.after, {
               onNone: () => [],
               onSome: (end) => {
-                const iso = new Date(end.at).toISOString();
+                const iso = DateTime.formatIso(DateTime.makeUnsafe(end.at));
                 return [
                   sql`(${sortCol} < ${iso}::timestamptz or (${sortCol} = ${iso}::timestamptz and ${contacts.contactId} < ${end.id}))`,
                 ];
@@ -441,7 +447,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                         .where(inArray(contactFieldValues.contactId, foundIds)),
                     ),
                   ],
-                  { discard: true },
+                  { concurrency: 1, discard: true },
                 );
                 return { affected: foundIds.length };
               }
@@ -499,7 +505,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
                     .where(eq(contacts.contactId, foundCh.contactId)),
                 );
               } else {
-                const contactId = ContactId.make(`cnt_${randomUUID()}`);
+                const contactId = ContactId.make(`cnt_${yield* randomUuid}`);
                 yield* run(
                   db.insert(contacts).values({
                     contactId,
@@ -729,7 +735,7 @@ export const DrizzleContactStore = <E, R>(url: Effect.Effect<Redacted.Redacted<s
               ),
               run(db.delete(contacts).where(eq(contacts.workspaceId, workspaceId))),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       };
     }),
@@ -1219,7 +1225,7 @@ export const DrizzleBroadcastStore = <E, R>(url: Effect.Effect<Redacted.Redacted
               ),
               run(db.delete(broadcasts).where(eq(broadcasts.workspaceId, workspaceId))),
             ],
-            { discard: true },
+            { concurrency: 1, discard: true },
           ),
       };
     }),
@@ -1266,103 +1272,106 @@ export const DrizzleInboxAnalyticsStore = <E, R>(
             const fromDate = dateOf(filter.fromUtc);
             const toDate = dateOf(filter.toUtcExclusive);
 
-            const [dmRows, commentRows, reviewRows, mentionRows] = yield* Effect.all([
-              run(
-                db
-                  .select({
-                    socialAccountId: conversations.socialAccountId,
-                    platform: conversations.platform,
-                    fromSocialAccount: messages.fromSocialAccount,
-                    sentAt: messages.sentAt,
-                  })
-                  .from(messages)
-                  .innerJoin(
-                    conversations,
-                    eq(messages.conversationId, conversations.conversationId),
-                  )
-                  .where(
-                    and(
-                      eq(conversations.workspaceId, workspaceId),
-                      gte(messages.sentAt, fromDate),
-                      lt(messages.sentAt, toDate),
-                      filter.socialAccountId === undefined
-                        ? undefined
-                        : eq(conversations.socialAccountId, filter.socialAccountId),
-                      filter.platform === undefined
-                        ? undefined
-                        : eq(conversations.platform, filter.platform),
+            const [dmRows, commentRows, reviewRows, mentionRows] = yield* Effect.all(
+              [
+                run(
+                  db
+                    .select({
+                      socialAccountId: conversations.socialAccountId,
+                      platform: conversations.platform,
+                      fromSocialAccount: messages.fromSocialAccount,
+                      sentAt: messages.sentAt,
+                    })
+                    .from(messages)
+                    .innerJoin(
+                      conversations,
+                      eq(messages.conversationId, conversations.conversationId),
+                    )
+                    .where(
+                      and(
+                        eq(conversations.workspaceId, workspaceId),
+                        gte(messages.sentAt, fromDate),
+                        lt(messages.sentAt, toDate),
+                        filter.socialAccountId === undefined
+                          ? undefined
+                          : eq(conversations.socialAccountId, filter.socialAccountId),
+                        filter.platform === undefined
+                          ? undefined
+                          : eq(conversations.platform, filter.platform),
+                      ),
                     ),
-                  ),
-              ),
-              run(
-                db
-                  .select({
-                    socialAccountId: comments.socialAccountId,
-                    platform: threads.platform,
-                    writtenAt: comments.writtenAt,
-                  })
-                  .from(comments)
-                  .leftJoin(threads, eq(comments.threadId, threads.threadId))
-                  .where(
-                    and(
-                      eq(comments.workspaceId, workspaceId),
-                      eq(comments.shown, true),
-                      gte(comments.writtenAt, fromDate),
-                      lt(comments.writtenAt, toDate),
-                      filter.socialAccountId === undefined
-                        ? undefined
-                        : eq(comments.socialAccountId, filter.socialAccountId),
-                      filter.platform === undefined
-                        ? undefined
-                        : eq(threads.platform, filter.platform),
+                ),
+                run(
+                  db
+                    .select({
+                      socialAccountId: comments.socialAccountId,
+                      platform: threads.platform,
+                      writtenAt: comments.writtenAt,
+                    })
+                    .from(comments)
+                    .leftJoin(threads, eq(comments.threadId, threads.threadId))
+                    .where(
+                      and(
+                        eq(comments.workspaceId, workspaceId),
+                        eq(comments.shown, true),
+                        gte(comments.writtenAt, fromDate),
+                        lt(comments.writtenAt, toDate),
+                        filter.socialAccountId === undefined
+                          ? undefined
+                          : eq(comments.socialAccountId, filter.socialAccountId),
+                        filter.platform === undefined
+                          ? undefined
+                          : eq(threads.platform, filter.platform),
+                      ),
                     ),
-                  ),
-              ),
-              run(
-                db
-                  .select({
-                    socialAccountId: reviews.socialAccountId,
-                    platform: reviews.platform,
-                    updatedAt: reviews.updatedAt,
-                  })
-                  .from(reviews)
-                  .where(
-                    and(
-                      eq(reviews.workspaceId, workspaceId),
-                      gte(reviews.updatedAt, fromDate),
-                      lt(reviews.updatedAt, toDate),
-                      filter.socialAccountId === undefined
-                        ? undefined
-                        : eq(reviews.socialAccountId, filter.socialAccountId),
-                      filter.platform === undefined
-                        ? undefined
-                        : eq(reviews.platform, filter.platform),
+                ),
+                run(
+                  db
+                    .select({
+                      socialAccountId: reviews.socialAccountId,
+                      platform: reviews.platform,
+                      updatedAt: reviews.updatedAt,
+                    })
+                    .from(reviews)
+                    .where(
+                      and(
+                        eq(reviews.workspaceId, workspaceId),
+                        gte(reviews.updatedAt, fromDate),
+                        lt(reviews.updatedAt, toDate),
+                        filter.socialAccountId === undefined
+                          ? undefined
+                          : eq(reviews.socialAccountId, filter.socialAccountId),
+                        filter.platform === undefined
+                          ? undefined
+                          : eq(reviews.platform, filter.platform),
+                      ),
                     ),
-                  ),
-              ),
-              run(
-                db
-                  .select({
-                    socialAccountId: mentions.socialAccountId,
-                    platform: mentions.platform,
-                    mentionedAt: mentions.mentionedAt,
-                  })
-                  .from(mentions)
-                  .where(
-                    and(
-                      eq(mentions.workspaceId, workspaceId),
-                      gte(mentions.mentionedAt, fromDate),
-                      lt(mentions.mentionedAt, toDate),
-                      filter.socialAccountId === undefined
-                        ? undefined
-                        : eq(mentions.socialAccountId, filter.socialAccountId),
-                      filter.platform === undefined
-                        ? undefined
-                        : eq(mentions.platform, filter.platform),
+                ),
+                run(
+                  db
+                    .select({
+                      socialAccountId: mentions.socialAccountId,
+                      platform: mentions.platform,
+                      mentionedAt: mentions.mentionedAt,
+                    })
+                    .from(mentions)
+                    .where(
+                      and(
+                        eq(mentions.workspaceId, workspaceId),
+                        gte(mentions.mentionedAt, fromDate),
+                        lt(mentions.mentionedAt, toDate),
+                        filter.socialAccountId === undefined
+                          ? undefined
+                          : eq(mentions.socialAccountId, filter.socialAccountId),
+                        filter.platform === undefined
+                          ? undefined
+                          : eq(mentions.platform, filter.platform),
+                      ),
                     ),
-                  ),
-              ),
-            ]);
+                ),
+              ],
+              { concurrency: 1 },
+            );
 
             const out: Array<InboxActivityEvent> = [];
             for (const r of dmRows) {

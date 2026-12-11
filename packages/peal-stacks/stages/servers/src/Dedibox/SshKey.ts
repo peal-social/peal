@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import * as Iam from "@distilled.cloud/scaleway/unstable/iam_v1alpha1";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import { sha256Hex } from "../Sha256.ts";
 import type { Providers } from "./Providers.ts";
 
 export interface SshKeyProps {
@@ -53,8 +53,8 @@ export const keyBodyOf = (publicKey: string): string =>
  * A short, stable name for a key, from its body: a key keeps its logical id
  * and its name whatever its place in `PEAL_ADMIN_SSH_PUBLIC_KEYS`.
  */
-export const keyLabelOf = (publicKey: string): string =>
-  createHash("sha256").update(keyBodyOf(publicKey)).digest("hex").slice(0, 12);
+export const keyLabelOf = (publicKey: string): Effect.Effect<string> =>
+  Effect.map(sha256Hex(keyBodyOf(publicKey)), (hex) => hex.slice(0, 12));
 
 /**
  * The registered key this resource is: the one it made (by id), else one of

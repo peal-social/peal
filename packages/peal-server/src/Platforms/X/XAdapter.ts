@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   appendMediaUpload,
   createMediaMetadata,
@@ -44,6 +43,7 @@ import {
   TokenAnswer,
   TokenError,
 } from "../OAuthCode.ts";
+import { sha256Base64Url } from "../PlatformCrypto.ts";
 import { type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
@@ -167,7 +167,7 @@ export const xAdapter = (settings: XSettings) =>
     const files = yield* MediaFiles;
     const notes = yield* CallNotes;
     const baseUrl = settings.api.origin;
-    const now = () => Date.now();
+    const now = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
 
     /** One SDK call under the grant's access token, over the guarded client. */
     const sdk = <A, E extends { readonly _tag: string }, R>(
@@ -267,12 +267,12 @@ export const xAdapter = (settings: XSettings) =>
       readonly redirectUri: string;
       readonly client?: OAuthClient | null;
     }) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         const verifier = randomText();
         const url = new URL(settings.authorization);
         url.search = new URLSearchParams({
           client_id: client?.clientId ?? settings.client.clientId,
-          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+          code_challenge: yield* sha256Base64Url(verifier),
           code_challenge_method: "S256",
           redirect_uri: redirectUri,
           response_type: "code",

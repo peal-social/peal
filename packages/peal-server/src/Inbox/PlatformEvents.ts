@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import type * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,6 +23,7 @@ import { MentionStore } from "peal-domain-inbox/Mention/MentionStore";
 import { ThreadIndex } from "peal-domain-inbox/Thread/ThreadIndex";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import * as Hashes from "../Hashes.ts";
 import { telegramWebhookSecret } from "../Platforms/Telegram/TelegramInbox.ts";
 import { AccountDirectory } from "./AccountDirectory.ts";
 import { attachExternalThread } from "./ExternalThreads.ts";
@@ -44,7 +44,7 @@ export const telegramEventsPath = "/api/platform-events/telegram/:accountId";
 /** Slack Events API endpoint (`POST /api/platform-events/slack`, signed via `X-Slack-Signature`). */
 export const slackEventsPath = "/api/platform-events/slack";
 
-const MetaId = Schema.Union([Schema.String, Schema.Number]);
+const MetaId = Schema.Union([Schema.String, Schema.Finite]);
 
 /**
  * What Peal reads of Meta's events: IDs and structural trigger kinds ONLY —
@@ -82,12 +82,12 @@ const MetaMessagingEvent = Schema.Struct({
   delivery: Schema.optionalKey(
     Schema.Struct({
       mids: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-      watermark: Schema.optionalKey(Schema.Number),
+      watermark: Schema.optionalKey(Schema.Finite),
     }),
   ),
   read: Schema.optionalKey(
     Schema.Struct({
-      watermark: Schema.optionalKey(Schema.Number),
+      watermark: Schema.optionalKey(Schema.Finite),
     }),
   ),
 });
@@ -153,18 +153,26 @@ const isStale = (time: unknown, now: DateTime.Utc): boolean => {
   return DateTime.toEpochMillis(now) - millis > maxEventAge;
 };
 
+const encoder = new TextEncoder();
+
+/** Whether `given` is the hex HMAC-SHA256 of `data` under `secret`, compared in constant time. */
+const hexSignedWith = (
+  secret: Redacted.Redacted<string>,
+  data: string,
+  given: string,
+): Effect.Effect<boolean> =>
+  Effect.map(Hashes.hmacSha256Hex(Redacted.value(secret), data), (expected) =>
+    Hashes.timingSafeEqual(encoder.encode(expected), encoder.encode(given)),
+  );
+
 /** Whether `signature` (`sha256=<hex>`) is the body's HMAC under the app's secret. */
 export const signedBy = (
   secret: Redacted.Redacted<string>,
   body: string,
   signature: string | undefined,
-): boolean => {
-  if (signature === undefined || !signature.startsWith("sha256=")) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", Redacted.value(secret)).update(body).digest("hex"),
-  );
-  const given = Buffer.from(signature.slice("sha256=".length));
-  return expected.length === given.length && timingSafeEqual(expected, given);
+): Effect.Effect<boolean> => {
+  if (signature === undefined || !signature.startsWith("sha256=")) return Effect.succeed(false);
+  return hexSignedWith(secret, body, signature.slice("sha256=".length));
 };
 
 /**
@@ -177,8 +185,8 @@ export const signedByTikTok = (
   body: string,
   signature: string | undefined,
   now: DateTime.Utc,
-): boolean => {
-  if (signature === undefined) return false;
+): Effect.Effect<boolean> => {
+  if (signature === undefined) return Effect.succeed(false);
   let timestamp: string | undefined;
   let receivedSig: string | undefined;
   for (const part of signature.split(",")) {
@@ -186,16 +194,12 @@ export const signedByTikTok = (
     if (trimmed.startsWith("t=")) timestamp = trimmed.slice(2);
     else if (trimmed.startsWith("s=")) receivedSig = trimmed.slice(2);
   }
-  if (timestamp === undefined || receivedSig === undefined) return false;
+  if (timestamp === undefined || receivedSig === undefined) return Effect.succeed(false);
   const seconds = Number(timestamp);
-  if (!Number.isFinite(seconds)) return false;
+  if (!Number.isFinite(seconds)) return Effect.succeed(false);
   const nowSeconds = Math.floor(DateTime.toEpochMillis(now) / 1000);
-  if (Math.abs(nowSeconds - seconds) > 300) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", Redacted.value(secret)).update(`${timestamp}.${body}`).digest("hex"),
-  );
-  const given = Buffer.from(receivedSig);
-  return expected.length === given.length && timingSafeEqual(expected, given);
+  if (Math.abs(nowSeconds - seconds) > 300) return Effect.succeed(false);
+  return hexSignedWith(secret, `${timestamp}.${body}`, receivedSig);
 };
 
 /**
@@ -771,7 +775,7 @@ const WhatsAppWebhookPayload = Schema.Struct({
             messages: Schema.Struct({
               id: Schema.String,
               from: Schema.String,
-              timestamp: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+              timestamp: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
               type: Schema.optionalKey(Schema.String),
               text: Schema.optionalKey(Schema.Struct({ body: Schema.optionalKey(Schema.String) })),
               image: Schema.optionalKey(WhatsAppMediaItem),
@@ -796,9 +800,9 @@ const WhatsAppWebhookPayload = Schema.Struct({
               id: Schema.String,
               recipient_id: Schema.optionalKey(Schema.String),
               status: Schema.String,
-              timestamp: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+              timestamp: Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite])),
               errors: Schema.Struct({
-                code: Schema.optionalKey(Schema.Number),
+                code: Schema.optionalKey(Schema.Finite),
                 title: Schema.optionalKey(Schema.String),
               }).pipe(Schema.Array, Schema.optionalKey),
             }).pipe(Schema.Array, Schema.optionalKey),
@@ -1033,13 +1037,11 @@ export const receiveWhatsAppEvents = Effect.fn("Peal.Inbox.receiveWhatsAppEvents
 /** Constant-time check of Telegram's `X-Telegram-Bot-Api-Secret-Token` header. */
 export const signedByTelegram = (expected: string, given: string | undefined): boolean => {
   if (given === undefined || given === "") return false;
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(given, "utf8");
-  return a.length === b.length && timingSafeEqual(a, b);
+  return Hashes.timingSafeEqual(encoder.encode(expected), encoder.encode(given));
 };
 
 const TelegramUser = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   is_bot: Schema.optionalKey(Schema.Boolean),
   username: Schema.optionalKey(Schema.String),
   first_name: Schema.optionalKey(Schema.String),
@@ -1048,16 +1050,16 @@ const TelegramUser = Schema.Struct({
 
 const TelegramFile = Schema.Struct({
   file_id: Schema.String,
-  file_size: Schema.optionalKey(Schema.Number),
+  file_size: Schema.optionalKey(Schema.Finite),
   mime_type: Schema.optionalKey(Schema.String),
   file_name: Schema.optionalKey(Schema.String),
 });
 
 const TelegramIncomingMessage = Schema.Struct({
-  message_id: Schema.Number,
-  date: Schema.Number,
+  message_id: Schema.Finite,
+  date: Schema.Finite,
   chat: Schema.Struct({
-    id: Schema.Number,
+    id: Schema.Finite,
     type: Schema.optionalKey(Schema.String),
     username: Schema.optionalKey(Schema.String),
     first_name: Schema.optionalKey(Schema.String),
@@ -1074,7 +1076,7 @@ const TelegramIncomingMessage = Schema.Struct({
 });
 
 const TelegramUpdate = Schema.Struct({
-  update_id: Schema.Number,
+  update_id: Schema.Finite,
   message: Schema.optionalKey(TelegramIncomingMessage),
   edited_message: Schema.optionalKey(TelegramIncomingMessage),
 });
@@ -1222,28 +1224,22 @@ export const signedBySlack = (
   body: string,
   signature: string | undefined,
   now: DateTime.Utc,
-): boolean => {
+): Effect.Effect<boolean> => {
   if (timestamp === undefined || signature === undefined || !signature.startsWith("v0=")) {
-    return false;
+    return Effect.succeed(false);
   }
   const tsSeconds = Number(timestamp);
-  if (!Number.isFinite(tsSeconds)) return false;
+  if (!Number.isFinite(tsSeconds)) return Effect.succeed(false);
   const nowSeconds = Math.floor(DateTime.toEpochMillis(now) / 1000);
-  if (Math.abs(nowSeconds - tsSeconds) > 300) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", Redacted.value(signingSecret))
-      .update(`v0:${timestamp}:${body}`)
-      .digest("hex"),
-  );
-  const given = Buffer.from(signature.slice("v0=".length));
-  return expected.length === given.length && timingSafeEqual(expected, given);
+  if (Math.abs(nowSeconds - tsSeconds) > 300) return Effect.succeed(false);
+  return hexSignedWith(signingSecret, `v0:${timestamp}:${body}`, signature.slice("v0=".length));
 };
 
 const SlackEventFile = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
   name: Schema.optionalKey(Schema.String),
   mimetype: Schema.optionalKey(Schema.String),
-  size: Schema.optionalKey(Schema.Number),
+  size: Schema.optionalKey(Schema.Finite),
 });
 
 const SlackEventEnvelope = Schema.Struct({
@@ -1447,8 +1443,14 @@ export const PlatformEventRoutes = Layer.unwrap(
                 : [];
           if (secrets.length === 0) return notFound;
           const signature = request.headers["x-hub-signature-256"];
-          if (!secrets.some((secret) => signedBy(secret, body, signature)))
-            return HttpServerResponse.empty({ status: 401 });
+          const signed = yield* Effect.forEach(
+            secrets,
+            (secret) => signedBy(secret, body, signature),
+            {
+              concurrency: 1,
+            },
+          );
+          if (!signed.includes(true)) return HttpServerResponse.empty({ status: 401 });
           yield* receiveMetaEvents(body, yield* DateTime.now);
           return HttpServerResponse.empty({ status: 200 });
         }),
@@ -1462,7 +1464,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           const body = yield* Effect.orDie(request.text);
           const now = yield* DateTime.now;
           const signature = request.headers["tiktok-signature"];
-          if (!signedByTikTok(tiktok.webhookSecret, body, signature, now))
+          if (!(yield* signedByTikTok(tiktok.webhookSecret, body, signature, now)))
             return HttpServerResponse.empty({ status: 401 });
           yield* receiveTikTokEvents(body, now);
           return HttpServerResponse.empty({ status: 200 });
@@ -1489,7 +1491,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           const request = yield* HttpServerRequest;
           const body = yield* Effect.orDie(request.text);
           const signature = request.headers["x-hub-signature-256"];
-          if (!signedBy(whatsapp.appSecret, body, signature)) {
+          if (!(yield* signedBy(whatsapp.appSecret, body, signature))) {
             return HttpServerResponse.empty({ status: 401 });
           }
           yield* receiveWhatsAppEvents(body, yield* DateTime.now);
@@ -1504,7 +1506,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           const request = yield* HttpServerRequest;
           const accountId = new URL(request.url, "http://localhost").pathname.split("/").at(-1);
           if (accountId === undefined || accountId === "") return notFound;
-          const expected = telegramWebhookSecret(settings.digestKey, accountId);
+          const expected = yield* telegramWebhookSecret(settings.digestKey, accountId);
           const token = request.headers["x-telegram-bot-api-secret-token"];
           if (!signedByTelegram(expected, token)) {
             return HttpServerResponse.empty({ status: 401 });
@@ -1524,7 +1526,7 @@ export const PlatformEventRoutes = Layer.unwrap(
           const now = yield* DateTime.now;
           const timestamp = request.headers["x-slack-request-timestamp"];
           const signature = request.headers["x-slack-signature"];
-          if (!signedBySlack(slack.signingSecret, timestamp, body, signature, now)) {
+          if (!(yield* signedBySlack(slack.signingSecret, timestamp, body, signature, now))) {
             return HttpServerResponse.empty({ status: 401 });
           }
           const decoded = decodeSlackEvent(body);

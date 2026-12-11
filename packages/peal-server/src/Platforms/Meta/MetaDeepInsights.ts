@@ -63,14 +63,14 @@ const DeepInsights = Schema.Struct({
 type DeepInsights = typeof DeepInsights.Type;
 
 const InstagramUser = Schema.Struct({
-  followers_count: Schema.optional(Schema.Number),
-  follows_count: Schema.optional(Schema.Number),
-  media_count: Schema.optional(Schema.Number),
+  followers_count: Schema.optional(Schema.Finite),
+  follows_count: Schema.optional(Schema.Finite),
+  media_count: Schema.optional(Schema.Finite),
 });
 
 const FacebookPage = Schema.Struct({
-  followers_count: Schema.optional(Schema.Number),
-  fan_count: Schema.optional(Schema.Number),
+  followers_count: Schema.optional(Schema.Finite),
+  fan_count: Schema.optional(Schema.Finite),
 });
 
 const countOf = (value: unknown): number | null =>
@@ -126,7 +126,9 @@ const dayKeyOf = (endTime: string | undefined): CalendarDay | null => {
   const at = instantOf(endTime);
   if (at === null) return null;
   // Meta dates daily insight buckets by their end_time (next midnight): subtract one day.
-  return CalendarDay.make(new Date(at.getTime() - 86_400_000).toISOString().slice(0, 10));
+  return CalendarDay.make(
+    DateTime.formatIso(DateTime.makeUnsafe(at.getTime() - 86_400_000)).slice(0, 10),
+  );
 };
 
 export interface AgeGenderBucket {
@@ -414,35 +416,38 @@ export const metaDeepInsights = (settings: {
 
       instagramDemographics: (call, { metric, timeframe }) =>
         Effect.gen(function* () {
-          const [ageGenderRaw, cityRaw, countryRaw] = yield* Effect.all([
-            optional(
-              igInsightsCall(call, {
-                metric: [metric],
-                period: "lifetime",
-                metric_type: "total_value",
-                timeframe,
-                breakdown: ["age", "gender"],
-              }),
-            ),
-            optional(
-              igInsightsCall(call, {
-                metric: [metric],
-                period: "lifetime",
-                metric_type: "total_value",
-                timeframe,
-                breakdown: ["city"],
-              }),
-            ),
-            optional(
-              igInsightsCall(call, {
-                metric: [metric],
-                period: "lifetime",
-                metric_type: "total_value",
-                timeframe,
-                breakdown: ["country"],
-              }),
-            ),
-          ]);
+          const [ageGenderRaw, cityRaw, countryRaw] = yield* Effect.all(
+            [
+              optional(
+                igInsightsCall(call, {
+                  metric: [metric],
+                  period: "lifetime",
+                  metric_type: "total_value",
+                  timeframe,
+                  breakdown: ["age", "gender"],
+                }),
+              ),
+              optional(
+                igInsightsCall(call, {
+                  metric: [metric],
+                  period: "lifetime",
+                  metric_type: "total_value",
+                  timeframe,
+                  breakdown: ["city"],
+                }),
+              ),
+              optional(
+                igInsightsCall(call, {
+                  metric: [metric],
+                  period: "lifetime",
+                  metric_type: "total_value",
+                  timeframe,
+                  breakdown: ["country"],
+                }),
+              ),
+            ],
+            { concurrency: 1 },
+          );
 
           const ageGender = parseBreakdown(ageGenderRaw, metric)
             .flatMap((entry): ReadonlyArray<AgeGenderBucket> => {

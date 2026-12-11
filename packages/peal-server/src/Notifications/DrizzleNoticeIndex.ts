@@ -19,7 +19,7 @@ const KindJson = Schema.toCodecJson(Kind);
 const encodeKind = (kind: Kind) => Schema.encodeEffect(KindJson)(kind).pipe(Effect.orDie);
 const decodeKind = Schema.decodeUnknownEffect(KindJson);
 
-const dateOf = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+const dateOf = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 
 /**
  * The NoticeIndex on Postgres (`notifications.notices`, `notifications.readers`,
@@ -36,25 +36,31 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
       const run = <A, QE, QR>(query: Effect.Effect<A, QE, QR>) =>
         query.pipe(Scope.provide(scope), Effect.orDie);
       const lockUsers = (tx: Pick<typeof db, "execute">, sortedUserIds: ReadonlyArray<UserId>) =>
-        Effect.forEach(sortedUserIds, (userId) =>
-          tx.execute(
-            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`notifications:inbox:${userId}`}, 0))`,
-          ),
+        Effect.forEach(
+          sortedUserIds,
+          (userId) =>
+            tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`notifications:inbox:${userId}`}, 0))`,
+            ),
+          { concurrency: 1 },
         );
       const isUnread = and(eq(readers.read, false), eq(notices.resolved, false));
       return NoticeIndex.of({
         issue: (issued) =>
           issued.length === 0
             ? Effect.void
-            : Effect.forEach(issued, (notice) =>
-                encodeKind(notice.kind).pipe(
-                  Effect.map((kind) => ({
-                    noticeId: notice.noticeId,
-                    workspaceId: notice.workspaceId,
-                    kind,
-                    issuedAt: dateOf(notice.issuedAt),
-                  })),
-                ),
+            : Effect.forEach(
+                issued,
+                (notice) =>
+                  encodeKind(notice.kind).pipe(
+                    Effect.map((kind) => ({
+                      noticeId: notice.noticeId,
+                      workspaceId: notice.workspaceId,
+                      kind,
+                      issuedAt: dateOf(notice.issuedAt),
+                    })),
+                  ),
+                { concurrency: 1 },
               ).pipe(
                 Effect.flatMap((rows) =>
                   run(
@@ -206,11 +212,14 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
             ),
           ).pipe(Effect.asVoid),
         remove: (noticeId) =>
-          Effect.all([
-            run(db.delete(readers).where(eq(readers.noticeId, noticeId))),
-            run(db.delete(readMarks).where(eq(readMarks.noticeId, noticeId))),
-            run(db.delete(notices).where(eq(notices.noticeId, noticeId))),
-          ]).pipe(Effect.asVoid),
+          Effect.all(
+            [
+              run(db.delete(readers).where(eq(readers.noticeId, noticeId))),
+              run(db.delete(readMarks).where(eq(readMarks.noticeId, noticeId))),
+              run(db.delete(notices).where(eq(notices.noticeId, noticeId))),
+            ],
+            { concurrency: 1 },
+          ).pipe(Effect.asVoid),
         page: (userId, unreadOnly, page) =>
           Effect.gen(function* () {
             const end = page.after;
@@ -240,14 +249,17 @@ export const DrizzleNoticeIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
                 .orderBy(desc(readers.issuedAt), desc(readers.noticeId))
                 .limit(page.take + 1),
             );
-            const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) =>
-              Effect.map(decodeKind(row.kind).pipe(Effect.orDie), (kind): Row => ({
-                noticeId: NoticeId.make(row.noticeId),
-                workspaceId: WorkspaceId.make(row.workspaceId),
-                kind,
-                issuedAt: DateTime.makeUnsafe(row.issuedAt),
-                read: row.read || row.resolved,
-              })),
+            const entries = yield* Effect.forEach(
+              rows.slice(0, page.take),
+              (row) =>
+                Effect.map(decodeKind(row.kind).pipe(Effect.orDie), (kind): Row => ({
+                  noticeId: NoticeId.make(row.noticeId),
+                  workspaceId: WorkspaceId.make(row.workspaceId),
+                  kind,
+                  issuedAt: DateTime.makeUnsafe(row.issuedAt),
+                  read: row.read || row.resolved,
+                })),
+              { concurrency: 1 },
             );
             const last = entries.at(-1);
             return {

@@ -7,21 +7,21 @@
 // Better Auth writes instants as `timestamp`; Peal keeps every instant as
 // `timestamptz`, so each is converted here. Checked, so a generator that
 // stops writing them fails instead of leaving plain timestamps.
-import { join } from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ScriptFailed } from "./ScriptFailed.ts";
 
-const root = join(import.meta.dirname, "..");
-const target = join(root, "src", "Auth", "AuthSchema.ts");
-
 const timestamp = /timestamp\((?<quote>["'])(?<column>[a-z_]+)\k<quote>\)/gu;
 
 Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const root = path.join(import.meta.dirname, "..");
+  const target = path.join(root, "src", "Auth", "AuthSchema.ts");
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const code = yield* spawner.exitCode(
     ChildProcess.make(
