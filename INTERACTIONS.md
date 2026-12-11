@@ -51,7 +51,15 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - `o`: Open the active post's detail route (works with Caps Lock on)
 - `x` and `o` act on the active row, the only row that draws the cursor's ring: when the pointer has made another row active while keyboard focus stayed on the last one, the focused row draws no ring
 - A group header's chevron (a button, `aria-expanded`) collapses or expands its group; its name is the group's. Collapsing drops the group's rows from the selection and the range anchor and moves the active row to the next visible row (or the previous one, or none); expanding selects nothing
+- Tab reaches the rows once, on the row focus is in, else the active row, else the first row shown, so the pointer making another row active never moves the tab stop from under focus; focus in a row makes it the active row: the rows are options of the listbox and only that one is a tab stop (`tabindex="0"`, the others `-1`); a group header's chevron is a stop of its own before its group's rows. From the row, Tab goes to its checkbox and its link to the post, then on past the rows; the other rows' checkboxes and links are reached through their row. The option itself is the row menu's target, with nothing between it and the listbox: a right-click, the Menu key or Shift+F10 on it opens the row's menu (Open the post, Select the post, then the post's own actions), and Escape gives focus back to the row. Once a draft discarded from its row menu is gone, focus moves to the row after it, or the one before when it was the last
 - `Escape`: Unwind one layer when dismissible state is open (context menu → active multi-selection → open side inspector); it stays bound when no row is shown (every group collapsed), while `j`, `k`, `x`, `o` and `mod+a` are not
+
+### Channels List (`/:ws/channels`)
+
+- The list has no cursor of its own (no `j`/`k`), and no row is a tab stop: Tab reaches each row's controls in turn, a "Reconnect" or "Turn on" pill where the row needs one, then its `⋯` button (named "More actions for" the channel), which shows while focus is anywhere in the row. Enter on a row does nothing.
+- The `⋯` button opens the row's menu (Reconnect, Rename, Turn off or Turn on, then Disconnect after a separator); from the keyboard it highlights the first item, as every dropdown menu does. A right-click on the row, or the Menu key or Shift+F10 on one of its pills, opens the same items as a context menu on the list item (out of the tab order, `tabindex="-1"`); Escape gives focus back to the element that had it. A waiting channel's items are disabled, and it has no Reconnect.
+- Rename opens the rename dialog on its field and Disconnect its confirm on the safe answer ("Cancel"). When either closes, focus goes back to the row's `⋯` button (the dialog's `id` is its `finalFocusFor`). Once a channel is disconnected its row goes and focus moves to the next row's `⋯` (the one before, when it was the last row drawn, in the groups' order when grouped), or to "New channel" when no row is left.
+- "Turn on" on a row goes once the channel is on, so pressing it moves focus to the row's `⋯` with the command.
 
 ### Post Page (`/:ws/posts/:postId`)
 
@@ -59,6 +67,19 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - The list row's Duplicate runs in `PostActions` too. When its answer is lost (`Unknown`), the list shows that it may have gone through, with "Try again", which sends the same command id and the same copy's id, so the copy is never made twice; any other failure there is a toast.
 - A draft's "Not scheduled" property ("Scheduled for: Not scheduled") opens the date and time field, with the time zone it is read in under it; Schedule sends that wall clock and zone, and a retry sends the same ones. Once scheduled, focus moves to the post's time row.
 - `mod+Enter` in the comment composer (`aria-keyshortcuts`) sends the comment (`uiCommentComposer`, an element `keydown` handler, so it never reaches the document's listeners); Enter alone is a new line, and Enter that ends an IME composition only confirms the text.
+
+### Settings Sidebar (`SettingsSidebar`, every settings page)
+
+- Its search field is a plain field in the Tab order, after "Back to app"; no key focuses it (the workspace sidebar binds none either). Typing filters the settings pages by their label, in the page.
+- `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it, unless an input method is composing, where Escape only cancels the composition; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
+- The rows are links, reached with Tab like the workspace sidebar's; choosing one in the drawer closes the drawer.
+
+### Agent Page (`/:ws/agent`, `/:ws/agent/:chatId`)
+
+- In the composer (`uiAgentComposer`, a textarea), Enter sends the message and Shift+Enter is a new line; Enter that ends an input method's composition only confirms the text. It is an element `keydown` handler, so it never reaches the document's listeners. Enter with nothing to send does nothing (no empty line).
+- Typing `/` at the start opens the skills menu above the composer; its rows are buttons, reached with Tab.
+- A suggestion row (a button) fills the composer with its prompt and sends nothing; Enter or Space on it does the same.
+- The ⌘J panel's composer is a one-line field: Enter sends from it.
 
 ### Command Palette (`modal` — `uiCommand`)
 
@@ -111,3 +132,13 @@ Focus when an overlay opens:
 
 - Components holding secrets (`Schema.Redacted`) isolate secret input state in leaf components so parent route models stay serializable and hydrate cleanly during SSR. `KeymapProvider` opts out of state restoration with `restore: false`.
 - Pages with in-flight submission/upload or modal state (`WorkspaceArea`, `PostsPage`, `PostComposerPage`, `MediaPage`) define `restore` sanitizers that clear transient flags (`bulkBusy`, `submitting`, open overlays with the command palette's and the shortcut sheet's queries and a shortcut sheet still pending on the palette, uploading attachments, and keyboard modality).
+
+## 7. Signed-out pages' focus
+
+The signed-out pages (`/login` and its second step, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email`, `/confirm-email`, `/invitations/:id`, `/device`) and the workspace creation form (DESIGN.md, Signed-out pages):
+
+- On submit the browser checks what it can (a required field, an email's shape, a new password's `12` characters) and focuses the first invalid field; nothing is sent until they pass.
+- When the server refuses what one field holds (an invalid email, a password too short or too long, an address already in use, a wrong code, the device code), its error shows under the field and focus moves to that field (`HtmlCommand.focus` on the field's ref), whose `aria-describedby` reads the error; the error itself is no alert, so it is read once. A refusal about no one field ("The email or the password is incorrect.", a rate limit) is the form's alert above the main action, and focus stays where it was.
+- On `/device`, when a session that ended (`401`) swaps Allow for "Sign in", focus moves to that link (`HtmlCommand.focus` on `DeviceSignInLink`), which took the place of the button just pressed (WCAG 2.4.3); the form's alert above it says why.
+- When a form gives way to the next form on the same page (the password to the second step's code), focus moves to the new form's first field.
+- When a form gives way to its status on the same page (Check your inbox after signing up or asking for a reset link, Email confirmed, a reset or confirmation link that no longer works, the command line connected), focus moves to the page's `h1` (`tabindex="-1"`, `SignedOutHeading`), so a screen reader reads the new state.

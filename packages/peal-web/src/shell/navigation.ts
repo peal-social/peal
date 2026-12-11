@@ -70,7 +70,7 @@ export type Detail =
 /**
  * A step the breadcrumb names before the page, each a link back to it:
  * a section (its first page), the agent, the agent's settings, Blogs, a
- * blog, Channels, or New channel.
+ * blog, Channels, or Connect a channel.
  */
 export type Crumb =
   | Section
@@ -543,7 +543,7 @@ const pageAt = (path: string): PageAt => {
 // The steps the breadcrumb names before the page, outermost first: a
 // section's own first page stands alone; a page of a section comes under
 // it; an item comes under the list it opens from (an article under its
-// blog, under Blogs; a platform's form under New channel, under Channels).
+// blog, under Blogs; a platform's form under Connect a channel, under Channels).
 const trailOf = (
   detail: Detail | null,
   current: Page | null,
