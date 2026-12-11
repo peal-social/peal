@@ -1208,7 +1208,7 @@ export const AgentPage = Html.component({
         .class("flex min-h-0 flex-1 flex-col overflow-hidden")
         .children(
           h.div
-            .class("hairline-b flex h-9 shrink-0 items-center justify-between gap-1.5 px-2.5")
+            .class("hairline-b flex min-h-9 shrink-0 items-center justify-between gap-1.5 px-2.5")
             .children(
               h.div.class("flex min-w-0 flex-1 items-center gap-1.5").children(
                 uiButton(h, {

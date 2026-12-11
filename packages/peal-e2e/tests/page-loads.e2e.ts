@@ -527,10 +527,12 @@ describe("the workspace shell", () => {
       }
     );
 
-    // At 390×844 mobile width, view bars across Posts, Calendar, Media,
-    // Channels, Blogs, and Analytics stay compact (<= 96px), fit within 0..390
-    // with zero horizontal overflow on main, and keep square icon-only `+`
-    // creation buttons (never 28×44).
+    // At 390×844 mobile width with coarse-pointer CSS rules active, view bars
+    // across English & French routes (including Platforms and Analytics) stay
+    // compact (<= 96px), fit within 0..390 with zero horizontal overflow, keep
+    // 36×36 icon-only `.view-bar-action` circles across <button>, <a>, and
+    // Media's <label data-slot="button" data-size="xs">, and compact Analytics'
+    // Export [data-slot="popover-trigger"] to 36px.
     await browser.setViewport({ height: 844, width: 390 });
 
     await runInOrder(
@@ -539,10 +541,16 @@ describe("the workspace shell", () => {
         `/${workspaceId}/posts?layout=calendar`,
         `/${workspaceId}/media`,
         `/${workspaceId}/channels`,
+        `/${workspaceId}/platforms`,
         `/${workspaceId}/blogs`,
         `/${workspaceId}/analytics`,
         `/${workspaceId}/ads`,
         `/${workspaceId}/editor`,
+        `/fr/${workspaceId}/posts`,
+        `/fr/${workspaceId}/media`,
+        `/fr/${workspaceId}/channels`,
+        `/fr/${workspaceId}/platforms`,
+        `/fr/${workspaceId}/analytics`,
       ],
       async (path) => {
         await browser.goto(`${app.baseUrl}${path}`);
@@ -550,33 +558,91 @@ describe("the workspace shell", () => {
 
         const mobileBar = Schema.decodeUnknownSync(
           Schema.Struct({
-            actionRatioOk: Schema.Boolean,
+            actionGeometryOk: Schema.Boolean,
+            activatedCoarseRules: Schema.Number,
             barHeight: Schema.Number,
+            exportHeightOk: Schema.Boolean,
             mainOverflows: Schema.Boolean,
+            mediaLabelSizeOk: Schema.Boolean,
             viewBarOverflows: Schema.Boolean,
           })
         )(
           await browser.evaluate(`(() => {
+            // Activate every compiled @media (pointer: coarse) rule live in CSSOM
+            // so the real touch stylesheet geometry is verified in Chromium.
+            let activatedCoarseRules = 0;
+            const walkRules = (rules) => {
+              if (!rules) return;
+              for (const rule of rules) {
+                if (rule.media && typeof rule.media.mediaText === "string" && rule.media.mediaText.includes("pointer: coarse")) {
+                  rule.media.mediaText = rule.media.mediaText.replaceAll("(pointer: coarse)", "all");
+                  activatedCoarseRules += 1;
+                }
+                if (rule.cssRules) walkRules(rule.cssRules);
+              }
+            };
+            for (const sheet of document.styleSheets) {
+              try {
+                walkRules(sheet.cssRules);
+              } catch {
+                // Ignore cross-origin sheets if any.
+              }
+            }
+
             const main = document.querySelector('[data-slot="workspace-main"]');
             const bar = document.querySelector('[data-slot="view-bar"]');
             const barBox = bar.getBoundingClientRect();
             const action = bar.querySelector('.view-bar-action');
             const actionBox = action ? action.getBoundingClientRect() : null;
-            const actionRatioOk = actionBox === null
+            const actionGeometryOk = actionBox === null
               ? true
-              : Math.abs(actionBox.width - actionBox.height) <= 2;
+              : Math.abs(actionBox.width - 36) <= 1 && Math.abs(actionBox.height - 36) <= 1;
+            const isMedia = ${JSON.stringify(path.endsWith("/media"))};
+            const mediaLabel = isMedia
+              ? bar.querySelector('label[data-slot="button"][data-size="xs"].view-bar-action')
+              : null;
+            const mediaLabelBox = mediaLabel ? mediaLabel.getBoundingClientRect() : null;
+            const mediaLabelSizeOk = !isMedia
+              ? true
+              : mediaLabelBox !== null &&
+                Math.abs(mediaLabelBox.width - 36) <= 1 &&
+                Math.abs(mediaLabelBox.height - 36) <= 1;
+            const isAnalytics = ${JSON.stringify(path.endsWith("/analytics"))};
+            const exportTrigger = isAnalytics
+              ? bar.querySelector('[data-slot="popover-trigger"]')
+              : null;
+            const exportBox = exportTrigger ? exportTrigger.getBoundingClientRect() : null;
+            const exportHeightOk = !isAnalytics
+              ? true
+              : exportBox !== null && Math.abs(exportBox.height - 36) <= 1;
+
             return {
-              actionRatioOk,
+              actionGeometryOk,
+              activatedCoarseRules,
               barHeight: Math.round(barBox.height),
+              exportHeightOk,
               mainOverflows: main.scrollWidth > main.clientWidth + 1,
+              mediaLabelSizeOk,
               viewBarOverflows: barBox.right > innerWidth + 1 || bar.scrollWidth > bar.clientWidth + 1,
             };
           })()`)
         );
 
         expect(
-          mobileBar.actionRatioOk,
-          `Deformed action button on ${path}`
+          mobileBar.activatedCoarseRules,
+          `No coarse-pointer rules activated on ${path}`
+        ).toBeGreaterThan(0);
+        expect(
+          mobileBar.actionGeometryOk,
+          `Action button not 36×36 under coarse pointer on ${path}`
+        ).toBe(true);
+        expect(
+          mobileBar.mediaLabelSizeOk,
+          `Media label action missing data-size="xs" or 36×36 on ${path}`
+        ).toBe(true);
+        expect(
+          mobileBar.exportHeightOk,
+          `Analytics Export trigger not compacted to 36px on ${path}`
         ).toBe(true);
         expect(
           mobileBar.barHeight,

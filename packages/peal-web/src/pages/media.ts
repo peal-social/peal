@@ -1356,7 +1356,7 @@ export const MediaPage = Html.component({
             },
           }),
           h.label
-            .attr("data-slot", "button")
+            .attrs({ "data-size": "xs", "data-slot": "button" })
             .class(
               buttonClasses(
                 "brand",

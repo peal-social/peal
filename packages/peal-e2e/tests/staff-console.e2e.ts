@@ -169,8 +169,15 @@ describe("the staff console", { serial: true }, () => {
       screen.getByRole("heading", "Accounts", { level: 1 })
     ).toBeVisible();
 
-    // Widening back past 880px restores the permanent sidebar and hides the menu button.
+    // Widening past 880px while the mobile drawer is open auto-closes the drawer,
+    // restores the permanent sidebar, hides the menu button, and moves focus to h1.
+    await menu.tap();
+    await expect(drawer).toBeVisible();
     await browser.setViewport({ height: 800, width: 1280 });
+    await expect(drawer).toBeHidden();
+    await expect(
+      screen.getByRole("heading", "Accounts", { level: 1 })
+    ).toBeFocused();
 
     const desktopRailWidth = await browser.evaluate<number>(
       `document.querySelector('[data-slot="workspace-rail"]').getBoundingClientRect().width`

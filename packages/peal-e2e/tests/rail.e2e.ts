@@ -232,6 +232,7 @@ describe("the rail", { serial: true }, () => {
       Schema.Struct({
         clearOfBottomBar: Schema.Boolean,
         fullPageLinks: Schema.Number,
+        gapAboveBottomBar: Schema.Number,
         insideViewport: Schema.Boolean,
       })
     )(
@@ -243,16 +244,17 @@ describe("the rail", { serial: true }, () => {
         return {
           clearOfBottomBar: panel.bottom <= tabs.top,
           fullPageLinks,
+          gapAboveBottomBar: Math.round(tabs.top - panel.bottom),
           insideViewport: panel.top >= 0 && panel.right <= innerWidth + 1,
         };
       })()`)
     );
 
-    expect(panelState).toEqual({
-      clearOfBottomBar: true,
-      fullPageLinks: 1,
-      insideViewport: true,
-    });
+    expect(panelState.clearOfBottomBar).toBe(true);
+    expect(panelState.fullPageLinks).toBe(1);
+    expect(panelState.insideViewport).toBe(true);
+    // Uses --bottom-bar-raised (20px above the floating tab bar, no dead tray gap).
+    expect(panelState.gapAboveBottomBar).toBeLessThanOrEqual(24);
     await browser.keyboard.press("ControlOrMeta+j");
     await expect(browser.locator('[data-slot="agent-drawer"]')).toBeHidden();
 

@@ -149,7 +149,7 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
   );
 
   it.effect(
-    "uiInspectorPane separates header from actions strip and closes via close button or backdrop tap",
+    "uiInspectorPane renders inline aside on desktop (>= 1024px) with separate actions strip and close button",
     () =>
       Effect.gen(function* () {
         const InspectorMsg = UiSchema.TaggedEnum({
@@ -159,7 +159,7 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
         const InspectorHost = Html.component({
           message: InspectorMsg,
           model: Schema.Boolean,
-          name: "InspectorSheetHost",
+          name: "InspectorDesktopHost",
           props: Schema.Struct({}),
         }).make({
           init: () => true,
@@ -186,34 +186,153 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
             ),
         });
 
-        const scene = yield* HtmlScene.make(InspectorHost, {});
-        const pane = Locator.attr("data-slot", "inspector-pane");
+        const play = yield* HtmlPlay.make(InspectorHost, {});
+        const pane = HtmlLocator.role("complementary", { name: "Spring launch thread" });
         const header = Locator.attr("data-slot", "inspector-header");
         const actions = Locator.attr("data-slot", "inspector-actions");
-        const backdrop = Locator.attr("data-slot", "inspector-backdrop");
 
-        scene.expect(pane).toExist();
-        scene.expect(actions).toExist();
+        yield* play.expect(pane).toExist();
+        yield* play
+          .expect(HtmlLocator.role("dialog", { name: "Spring launch thread" }))
+          .toBeAbsent();
+        yield* play.expect(actions).toExist();
         // Action buttons sit in their own strip, never inside the header row.
-        scene
+        yield* play
           .expect(Locator.inside(actions, HtmlLocator.role("button", { name: "Open post" })))
           .toExist();
-        scene
+        yield* play
           .expect(Locator.inside(header, HtmlLocator.role("button", { name: "Open post" })))
           .toBeAbsent();
-        scene
+        yield* play
           .expect(Locator.inside(header, HtmlLocator.role("button", { name: "Close inspector" })))
           .toExist();
 
-        // Clicking the backdrop closes the responsive mobile/tablet sheet.
-        scene.click(backdrop);
-        scene.expect(pane).toBeAbsent();
+        // Clicking the close button closes the desktop inspector.
+        yield* play.click(HtmlLocator.role("button", { name: "Close inspector" }));
+        yield* play.expect(pane).toBeAbsent();
 
-        // Re-opening and clicking the close button also closes the inspector.
-        scene.click(HtmlLocator.role("button", { name: "Open inspector" }));
-        scene.expect(pane).toExist();
-        scene.click(HtmlLocator.role("button", { name: "Close inspector" }));
-        scene.expect(pane).toBeAbsent();
-      }),
+        // Re-opening restores the inspector cleanly.
+        yield* play.click(HtmlLocator.role("button", { name: "Open inspector" }));
+        yield* play.expect(pane).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "uiInspectorPane renders a modal Drawer bottom sheet below 1024px, gates backdrop dismissal on onClose, and handles viewport crossings",
+    () =>
+      Effect.gen(function* () {
+        let wideMatches = false;
+        const listeners = new Set<(event: MediaQueryListEvent) => void>();
+        const originalMatchMedia = globalThis.matchMedia;
+
+        const setWide = (wide: boolean) => {
+          wideMatches = wide;
+          const event = { matches: wide, media: "(min-width: 1024px)" } as MediaQueryListEvent;
+
+          for (const listener of listeners) {
+            listener(event);
+          }
+        };
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            Object.defineProperty(globalThis, "matchMedia", {
+              configurable: true,
+              value: (query: string) => ({
+                addEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+                  listeners.add(fn);
+                },
+                get matches() {
+                  return wideMatches;
+                },
+                media: query,
+                removeEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+                  listeners.delete(fn);
+                },
+              }),
+              writable: true,
+            });
+          }),
+          () =>
+            Effect.sync(() => {
+              Object.defineProperty(globalThis, "matchMedia", {
+                configurable: true,
+                value: originalMatchMedia,
+                writable: true,
+              });
+            }),
+        );
+
+        const SheetMsg = UiSchema.TaggedEnum({
+          Closed: {},
+          Opened: {},
+          ToggledDismissible: {},
+        });
+        const SheetHost = Html.component({
+          message: SheetMsg,
+          model: Schema.Struct({
+            dismissible: Schema.Boolean,
+            open: Schema.Boolean,
+          }),
+          name: "InspectorSheetResponsiveHost",
+          props: Schema.Struct({}),
+        }).make({
+          init: () => ({ dismissible: true, open: true }),
+          update: {
+            Closed: ($) => $.evolve({ open: false }),
+            Opened: ($) => $.evolve({ open: true }),
+            ToggledDismissible: ($) => $.evolve({ dismissible: (v) => !v }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              uiButton(h, { onPress: SheetMsg.Opened() }).children("Open inspector"),
+              uiButton(h, { onPress: SheetMsg.ToggledDismissible() }).children(
+                "Toggle dismissible",
+              ),
+              model.open &&
+                uiInspectorPane(h, {
+                  actions: uiButton(h, { size: "xs", variant: "brand" }).children("Open post"),
+                  body: h.p.children("Inspector details"),
+                  closeLabel: "Close inspector",
+                  ...(model.dismissible ? { onClose: SheetMsg.Closed() } : {}),
+                  subtitle: "POST-0042",
+                  title: "Spring launch thread",
+                }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(SheetHost, {});
+        const dialog = HtmlLocator.role("dialog", { name: "Spring launch thread" });
+        const aside = HtmlLocator.role("complementary", { name: "Spring launch thread" });
+        const backdrop = Locator.attr("data-slot", "inspector-backdrop");
+
+        // Below 1024px: modal Drawer bottom sheet with aria-modal="true" and data-side="bottom".
+        yield* play.expect(dialog).toExist();
+        yield* play.expect(dialog).toHaveAttribute("aria-modal", "true");
+        yield* play.expect(dialog).toHaveAttribute("data-side", "bottom");
+        yield* play.expect(aside).toBeAbsent();
+
+        // Crossing >= 1024px switches cleanly to non-modal inline <aside> without closing.
+        setWide(true);
+        yield* play.expect(aside).toExist();
+        yield* play.expect(dialog).toBeAbsent();
+
+        // Crossing back < 1024px restores the modal bottom sheet.
+        setWide(false);
+        yield* play.expect(dialog).toExist();
+        yield* play.expect(dialog).toHaveAttribute("aria-modal", "true");
+
+        // Backdrop click dismisses when onClose is provided.
+        yield* play.click(backdrop);
+        yield* play.expect(dialog).toBeAbsent();
+
+        // Re-open with onClose omitted: close button absent and backdrop tap does NOT dismiss.
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle dismissible" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Open inspector" }));
+        yield* play.expect(dialog).toExist();
+        yield* play.expect(HtmlLocator.role("button", { name: "Close inspector" })).toBeAbsent();
+        yield* play.click(backdrop);
+        yield* play.expect(dialog).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 });

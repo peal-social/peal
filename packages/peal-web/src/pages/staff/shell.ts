@@ -1,5 +1,5 @@
 import { Effect, Queue, Schema, Stream } from "effect";
-import { Command, Component, Subscription, UiSchema } from "effect/ui";
+import { Command, Subscription, UiSchema } from "effect/ui";
 import type { Query, View } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { LogOut, Menu as MenuIcon, Shield } from "lucide";
@@ -109,6 +109,7 @@ const StaffShellMsg = UiSchema.TaggedEnum({
   ClickedSignOut: {},
   ClosedMobile: {},
   OpenedMobile: {},
+  SyncedRoute: { routeKey: Schema.String },
   WidenedPastSidebar: {},
 });
 
@@ -121,6 +122,7 @@ export const StaffShell = Html.component({
   message: StaffShellMsg,
   model: Schema.Struct({
     mobileOpen: Schema.Boolean,
+    routeKey: Schema.String,
   }),
   name: "StaffShell",
   props: Schema.Struct({
@@ -133,21 +135,31 @@ export const StaffShell = Html.component({
   restore: (model) => ({ ...model, mobileOpen: false }),
   slots: ["content"],
 }).make({
-  init: () => ({ mobileOpen: false }),
-  subscriptions: ({ model }) =>
-    model.mobileOpen
+  init: ({ props }) => ({ mobileOpen: false, routeKey: props.pathname }),
+  subscriptions: ({ model, props }) => [
+    Subscription.make("staff-route", props.pathname, () =>
+      Stream.make(StaffShellMsg.SyncedRoute({ routeKey: props.pathname })),
+    ),
+    ...(model.mobileOpen
       ? [
           Subscription.make("staff-widened-past-sidebar", "drawer-open", () =>
             widenedPastSidebarStream.pipe(Stream.as(StaffShellMsg.WidenedPastSidebar())),
           ),
         ]
-      : [],
+      : []),
+  ],
   update: {
     ClickedSignOut: ($) => $.evolve({ mobileOpen: false }).emit(StaffShellEvent.RequestedSignOut()),
     ClosedMobile: ($) => $.evolve({ mobileOpen: false }),
     OpenedMobile: ($) => $.evolve({ mobileOpen: true }),
+    SyncedRoute: ($, { routeKey }) =>
+      $.model.routeKey === routeKey ? $.model : $.evolve({ mobileOpen: false, routeKey }),
     WidenedPastSidebar: ($) =>
-      $.evolve({ mobileOpen: false }).run(HtmlCommand.focus(StaffHeading, () => Component.noop)),
+      $.model.mobileOpen
+        ? $.evolve({ mobileOpen: false }).run(
+            HtmlCommand.focus(StaffHeading, (found) => found).pipe(Command.asNoop),
+          )
+        : $.model,
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -229,6 +241,7 @@ export const StaffShell = Html.component({
               renderFooter(false),
             ),
           uiDrawer(h, {
+            closeLabel: tr.t("Shortcuts.close"),
             content: h.div
               .class("flex min-h-0 flex-1 flex-col justify-between gap-4")
               .children(renderNav(true), renderFooter(true)),

@@ -43,7 +43,7 @@ export const uiViewBar = <Msg, R = never>(
         h.div
           .attr("data-slot", "view-bar-tabs")
           .class(
-            "no-scrollbar flex max-w-full min-w-0 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto max-sm:basis-full",
+            "no-scrollbar -m-0.5 flex max-w-full min-w-0 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-0.5 max-sm:basis-full",
           )
           .children(options.tabs),
       options.left !== undefined &&

@@ -20,9 +20,9 @@ const currentStateClass =
   "aria-[current=page]:bg-control-pressed aria-[current=page]:text-foreground aria-[current=page]:shadow-control-ring-pressed data-[active]:bg-control-pressed data-[active]:text-foreground data-[active]:shadow-control-ring-pressed data-[pressed]:bg-control-pressed data-[pressed]:text-foreground data-[pressed]:shadow-control-ring-pressed";
 
 const tabStateCoreClass =
-  "cursor-pointer items-center justify-center text-ui-xs font-medium whitespace-nowrap text-ink-muted outline-none select-none transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0";
+  "cursor-pointer items-center justify-center font-medium whitespace-nowrap text-ink-muted outline-none select-none transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus disabled:pointer-events-none disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0";
 
-const tabStateClass = cx("gap-1.5", tabStateCoreClass);
+const tabStateClass = cx("gap-1.5 text-ui-xs", tabStateCoreClass);
 
 /**
  * A view tab: a `28px` pill on its own, `0 10px` of padding, `mini` text at
@@ -39,10 +39,11 @@ export const viewTabClass = cx(
 /**
  * A compact segmented view tab (`uiViewTabs` with `variant: "segmented"`, used
  * in narrow `244px` contextual sidebars like Inbox): `28px` tall, `5px` radius,
- * tight `6px` padding and `4px` gap so three localized tabs fit on one row.
+ * `micro` text, tight `4px` padding and `2px` gap so three localized tabs with
+ * non-zero counts fit on one row with zero label truncation in EN and FR.
  */
 export const viewTabSegmentedClass = cx(
-  "inline-flex h-7 flex-auto min-w-0 gap-1 rounded-segmented px-1.5",
+  "inline-flex h-7 flex-auto min-w-0 gap-0.5 rounded-segmented px-1 text-micro",
   tabStateCoreClass,
   currentStateClass,
 );

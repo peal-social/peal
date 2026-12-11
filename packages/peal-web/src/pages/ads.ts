@@ -2836,7 +2836,7 @@ export const AdsPage = Html.component({
           enabledNetworks.length > 0
             ? h.div
                 .class(
-                  "no-scrollbar flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto",
+                  "no-scrollbar -m-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-1",
                 )
                 .children(connectButtons("xs"))
             : undefined,

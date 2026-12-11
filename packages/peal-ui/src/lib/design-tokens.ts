@@ -930,6 +930,7 @@ export const bottomBarPx = {
  */
 export const breakpointsPx = {
   bottomBar: 640,
+  inspector: 1024,
   sidebar: 880,
 } as const;
 
@@ -939,6 +940,13 @@ export const breakpointsPx = {
  * Script never reads it to draw: the `sidebar:` variant does that in CSS.
  */
 export const sidebarWideQuery = `(width > ${breakpointsPx.sidebar}px)`;
+
+/**
+ * The media query matching `lg:` (`1024px` and wider), where `uiInspectorPane`
+ * sits inline as a non-modal `<aside>` instead of mounting a modal bottom-sheet
+ * `Drawer`.
+ */
+export const inspectorWideQuery = `(min-width: ${breakpointsPx.inspector}px)`;
 
 /**
  * The view bar (DESIGN.md, View bar wrap rule): narrower than `624px` its

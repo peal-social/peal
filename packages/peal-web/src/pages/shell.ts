@@ -870,7 +870,7 @@ export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
             role: "region",
           })
           .class(
-            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog max-sm:bottom-(--bottom-bar-tray-top) sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
+            "hairline-strong rounded-dialog fixed inset-x-2 bottom-11 z-40 flex h-128 flex-col overflow-hidden bg-popover shadow-dialog max-sm:bottom-(--bottom-bar-raised) sm:left-auto sm:right-4 sm:w-full sm:max-w-md",
           )
           .children(
             h.div

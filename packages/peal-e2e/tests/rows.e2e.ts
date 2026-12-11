@@ -387,44 +387,120 @@ describe("the posts list's rows", { serial: true }, () => {
     await expect(menu).toBeHidden();
     await expect(rows.nth(1)).toBeFocused();
 
-    // Below lg (390×844 mobile), opening a row's inspector renders a bottom
-    // sheet whose action strip sits below the header so title/subtitle never
-    // crush, with zero horizontal overflow, and Escape dismisses it cleanly.
+    // Below lg (390×844 mobile), opening a row's inspector renders a true modal
+    // Drawer bottom sheet (role="dialog", aria-modal="true", z-50, holdModal,
+    // focus trap/restore, topmost Escape even when rows are selected behind the
+    // scrim) whose action strip sits below the header with zero overflow.
     await browser.setViewport({ height: 844, width: 390 });
+    await rows.nth(0).focus();
+    await browser.keyboard.press("x");
+    await expect(rows.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(browser.locator('[data-slot="selection-bar"]')).toBeVisible();
+
     await rows.nth(0).tap();
 
     const inspector = browser.locator('[data-slot="inspector-pane"]');
     await expect(inspector).toBeVisible();
+    await expect(inspector).toHaveAttribute("role", "dialog");
+    await expect(inspector).toHaveAttribute("aria-modal", "true");
+    await expect(inspector).toHaveAttribute("data-side", "bottom");
 
     const sheetLayout = Schema.decodeUnknownSync(
       Schema.Struct({
         actionsBelowHeader: Schema.Boolean,
+        anchoredBottom: Schema.Boolean,
+        focusInside: Schema.Boolean,
         noOverflow: Schema.Boolean,
-        positionedBottomSheet: Schema.Boolean,
         titleWidth: Schema.Number,
+        viewportFixedZ50: Schema.Boolean,
       })
     )(
       await browser.evaluate(`(() => {
         const pane = document.querySelector('[data-slot="inspector-pane"]');
+        const viewport = document.querySelector('[data-slot="inspector-viewport"]');
         const header = pane.querySelector('[data-slot="inspector-header"]').getBoundingClientRect();
         const actions = pane.querySelector('[data-slot="inspector-actions"]').getBoundingClientRect();
-        const title = header && pane.querySelector('[data-slot="inspector-header"] h2').getBoundingClientRect();
+        const title = pane.querySelector('[data-slot="inspector-header"] h2').getBoundingClientRect();
         const paneBox = pane.getBoundingClientRect();
+        const viewportStyle = viewport ? getComputedStyle(viewport) : null;
         return {
           actionsBelowHeader: actions.top >= header.bottom - 1,
+          anchoredBottom: Math.abs(paneBox.bottom - innerHeight) <= 1,
+          focusInside: pane.contains(document.activeElement),
           noOverflow: pane.scrollWidth <= pane.clientWidth + 1 && paneBox.right <= innerWidth + 1,
-          positionedBottomSheet: getComputedStyle(pane).position === "fixed",
           titleWidth: Math.round(title.width),
+          viewportFixedZ50:
+            viewportStyle !== null &&
+            viewportStyle.position === "fixed" &&
+            Number(viewportStyle.zIndex) >= 50,
         };
       })()`)
     );
 
     expect(sheetLayout.actionsBelowHeader).toBe(true);
+    expect(sheetLayout.anchoredBottom).toBe(true);
+    expect(sheetLayout.focusInside).toBe(true);
     expect(sheetLayout.noOverflow).toBe(true);
-    expect(sheetLayout.positionedBottomSheet).toBe(true);
     expect(sheetLayout.titleWidth).toBeGreaterThan(80);
+    expect(sheetLayout.viewportFixedZ50).toBe(true);
 
+    // holdModal suppresses background shortcuts behind the scrim (c does not open composer).
+    await browser.keyboard.press("c");
+    await expect(browser.locator('[data-slot="composer-dialog"]')).toHaveCount(
+      0
+    );
+
+    // Topmost Escape dismisses ONLY the modal inspector sheet (row 0 stays selected)
+    // and restores focus to the row that opened it.
     await browser.keyboard.press("Escape");
     await expect(inspector).toBeHidden();
+    await expect(rows.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(browser.locator('[data-slot="selection-bar"]')).toBeVisible();
+    await expect(rows.nth(0)).toBeFocused();
+
+    // A second Escape now reaches the list and clears the selection.
+    await browser.keyboard.press("Escape");
+    await expect(browser.locator('[data-slot="selection-bar"]')).toHaveCount(0);
+
+    // Viewport crossing < 1024px <-> >= 1024px transitions cleanly without
+    // losing inspector state or leaking inert attributes.
+    await rows.nth(0).tap();
+    await expect(inspector).toHaveAttribute("role", "dialog");
+    await browser.setViewport({ height: 800, width: 1280 });
+    await expect(
+      browser.locator('aside[data-slot="inspector-pane"]')
+    ).toBeVisible();
+
+    const crossedToDesktop = Schema.decodeUnknownSync(
+      Schema.Struct({
+        mainInert: Schema.Boolean,
+        tagName: Schema.String,
+      })
+    )(
+      await browser.evaluate(`(() => ({
+        mainInert:
+          document.querySelector('[data-slot="workspace-main"]')?.closest('[inert]') !== null ||
+          document.querySelector('[data-slot="workspace-header"]')?.closest('[inert]') !== null,
+        tagName: document.querySelector('[data-slot="inspector-pane"]').tagName.toLowerCase(),
+      }))()`)
+    );
+
+    expect(crossedToDesktop).toEqual({ mainInert: false, tagName: "aside" });
+
+    // Background keyboard navigation works again on desktop (holdModal released).
+    await rows.nth(0).focus();
+    await browser.keyboard.press("j");
+    await expect(rows.nth(1)).toBeFocused();
+
+    await browser.setViewport({ height: 844, width: 390 });
+    await expect(inspector).toHaveAttribute("role", "dialog");
+    await expect(inspector).toHaveAttribute("aria-modal", "true");
+    await browser.keyboard.press("Escape");
+    await expect(inspector).toBeHidden();
+    expect(
+      await browser.evaluate<boolean>(
+        `document.querySelector('[data-slot="workspace-main"]')?.closest('[inert]') !== null`
+      )
+    ).toBe(false);
   });
 });
