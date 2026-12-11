@@ -3931,6 +3931,7 @@ export const SettingsDialogWorkbench = Html.component({
               ),
             ),
           ),
+          contentKey: model.page,
           key: "wb-settings-dialog",
           label: title,
           listLabel: tr.t("AccountSettings.title"),

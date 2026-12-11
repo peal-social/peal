@@ -53,8 +53,12 @@ export const uiSettingsDialog = <Msg, R = never>(
     /** The pages pane's landmark name. */
     readonly navLabel: string;
     readonly nav: View.Input<Msg, R>;
-    /** The page, keyed by the caller so another page starts at the top. */
     readonly content: View.Input<Msg, R>;
+    /**
+     * The page open (its path): the page's pane is keyed by it, so another
+     * page starts at the top rather than at the last one's scroll.
+     */
+    readonly contentKey: string;
     /** Below `sm`: the list shows in the page's place. */
     readonly listShown: boolean;
     /** Below `sm`, the way back from the page to the list. */
@@ -98,7 +102,11 @@ export const uiSettingsDialog = <Msg, R = never>(
                   .class(cx(navPaneClass, !options.listShown && "max-sm:hidden"))
                   .children(options.nav),
                 h.div
-                  .attr("data-slot", "settings-dialog-content")
+                  .key(`settings-dialog-content:${options.contentKey}`)
+                  .attrs({
+                    "data-page": options.contentKey,
+                    "data-slot": "settings-dialog-content",
+                  })
                   .class(cx(contentPaneClass, options.listShown && "max-sm:hidden"))
                   .children(
                     h.div.class("px-3.25 pt-3.25 sm:hidden").children(

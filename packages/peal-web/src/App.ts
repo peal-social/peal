@@ -134,6 +134,8 @@ import {
   SettingsDialogStateSchema,
   settingsDialogAfter,
   settingsDialogOf,
+  settingsDialogOnly,
+  settingsDialogSeeded,
   settingsDialogPropsOf,
 } from "#shell/settings-dialog.ts";
 import {
@@ -169,6 +171,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ClosedMobileMenu: {},
   ClosedMore: {},
   ClosedSettingsDialog: {},
+  ClosingSettingsDialogAnswered: { outcome: Schema.Literals(["navigated", "blocked"]) },
   ClosedShortcuts: {},
   ClosedSwitcher: {},
   DismissedTwoStepBanner: {},
@@ -199,6 +202,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   ToggledMobileMenu: {},
   ChangedRailTooltip: { tooltip: Schema.NullOr(Schema.Literals(["account", "switcher"])) },
   LostSidebarFocus: {},
+  SettledSettingsDialog: { open: Schema.Boolean },
   ToggledSidebar: {},
   TriggeredKeymapBinding: { id: Schema.String },
   TwoStepRequired: {},
@@ -428,6 +432,11 @@ export const WorkspaceArea = Html.component({
   model: Schema.Struct({
     accountMenuOpen: Schema.Boolean,
     agentPanel: PanelStateSchema,
+    /**
+     * The settings dialog asked to close and hasn't faded out yet: a second
+     * request (a double Escape) is dropped, so closing never goes back twice.
+     */
+    closingSettingsDialog: Schema.Boolean,
     commandOpen: Schema.Boolean,
     commandQuery: Schema.String,
     commandSubpage: Schema.NullOr(CommandSubpageSchema),
@@ -487,6 +496,7 @@ export const WorkspaceArea = Html.component({
   restore: (model) => ({
     ...model,
     accountMenuOpen: false,
+    closingSettingsDialog: false,
     commandOpen: false,
     commandQuery: "",
     commandSubpage: null,
@@ -504,6 +514,7 @@ export const WorkspaceArea = Html.component({
     $.set({
       accountMenuOpen: false,
       agentPanel: closedPanel,
+      closingSettingsDialog: false,
       commandOpen: false,
       commandQuery: "",
       commandSubpage: null,
@@ -678,20 +689,33 @@ export const WorkspaceArea = Html.component({
     // back, so Forward opens it again; otherwise (an address opened
     // directly) that page, or the workspace's Home, takes the dialog's entry.
     ClosedSettingsDialog: ($) => {
+      if ($.model.closingSettingsDialog) {
+        return $.model;
+      }
+
       const dialog = $.props.settingsDialog;
+      const answered = (outcome: "blocked" | "navigated") =>
+        WorkspaceMsg.ClosingSettingsDialogAnswered({ outcome });
 
       if (dialog?.closesBack === true) {
-        return $.run(Router.Back.make({}).pipe(Command.asNoop));
+        return $.evolve({ closingSettingsDialog: true }).run(
+          Router.Back.make({}).pipe(Command.map(answered)),
+        );
       }
 
       const under =
         dialog?.background ??
         AppRoute.WorkspaceHome({ params: { workspaceId: $.props.workspaceId } });
 
-      return $.run(
-        Router.replace(AppRoute, localizedRouteOf(under, $.props.locale)).pipe(Command.asNoop),
+      return $.evolve({ closingSettingsDialog: true }).run(
+        Router.replace(AppRoute, localizedRouteOf(under, $.props.locale)).pipe(
+          Command.map(answered),
+        ),
       );
     },
+    // A close a block stopped leaves the dialog open: it may be asked again.
+    ClosingSettingsDialogAnswered: ($, { outcome }) =>
+      outcome === "blocked" ? $.evolve({ closingSettingsDialog: false }) : $.model,
     ClosedMobileMenu: ($) =>
       $.evolve({
         accountMenuOpen: false,
@@ -1119,6 +1143,9 @@ export const WorkspaceArea = Html.component({
 
       return $.model;
     },
+    // The dialog has faded out, or opened again: closing may be asked anew.
+    SettledSettingsDialog: ($) =>
+      $.model.closingSettingsDialog ? $.evolve({ closingSettingsDialog: false }) : $.model,
     TwoStepRequired: ($) => $.evolve({ twoStepRequired: true }),
     WidenedPastSidebar: ($) =>
       $.model.mobileMenuOpen
@@ -1379,7 +1406,9 @@ export const WorkspaceArea = Html.component({
       onEmit: (event) =>
         event._tag === "Followed"
           ? WorkspaceMsg.FollowedSettingsLink({ href: event.href })
-          : WorkspaceMsg.ClosedSettingsDialog(),
+          : event._tag === "Settled"
+            ? WorkspaceMsg.SettledSettingsDialog({ open: event.open })
+            : WorkspaceMsg.ClosedSettingsDialog(),
       props: {
         locale,
         open: settingsDialogOpen,
@@ -2144,6 +2173,7 @@ const AppMsg = UiSchema.TaggedEnum({
     index: Schema.Finite,
     route: AppRoute,
   },
+  SeededHistoryIndex: { index: Schema.Finite },
 });
 
 const retrySessionCmd = Command.make("App/RetrySession", {}, () =>
@@ -2340,6 +2370,15 @@ export const App = Html.component({
       Router.subscription(AppRoute, model.route, (next, location) =>
         AppMsg.Navigated({ action: location.action, index: location.index, route: next }),
       ),
+      // The history entry the app starts on, which a reload keeps, so Forward
+      // into the settings dialog's entry finds the page under it.
+      Subscription.make("history-entry", "first", () =>
+        Stream.fromEffect(
+          Effect.map(Router.Router, (router) =>
+            AppMsg.SeededHistoryIndex({ index: router.location().index }),
+          ),
+        ),
+      ),
       Subscription.make("other-tabs-session", "global", () => otherTabsSessionStream),
       Subscription.make(
         "tab-person-sync",
@@ -2379,16 +2418,23 @@ export const App = Html.component({
     ClickedRetrySession: ($) => $.run(retrySessionCmd.make().pipe(Command.asNoop)),
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
-    Navigated: ($, { action, index, route }) =>
-      $.evolve({
-        route,
-        settingsDialog: settingsDialogAfter(
-          $.model.settingsDialog,
-          unwrapLocaleRoute($.model.route).route,
-          unwrapLocaleRoute(route).route,
-          { action, index },
-        ),
-      }).viewTransition(["nav"]),
+    // Opening, closing or switching the settings dialog leaves the page
+    // under it as it was: no page transition then.
+    Navigated: ($, { action, index, route }) => {
+      const from = unwrapLocaleRoute($.model.route).route;
+      const to = unwrapLocaleRoute(route).route;
+      const settingsDialog = settingsDialogAfter($.model.settingsDialog, from, to, {
+        action,
+        index,
+      });
+      const next = $.evolve({ route, settingsDialog });
+
+      return settingsDialogOnly($.model.settingsDialog, settingsDialog, from, to)
+        ? next
+        : next.viewTransition(["nav"]);
+    },
+    SeededHistoryIndex: ($, { index }) =>
+      $.evolve({ settingsDialog: settingsDialogSeeded($.model.settingsDialog, index) }),
   },
   view: (h, model) => {
     const { locale: urlLocale, route } = unwrapLocaleRoute(model.route);

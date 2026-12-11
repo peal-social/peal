@@ -442,6 +442,10 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* preferences.click(row("Profile"));
         yield* preferences.expect(HtmlLocator.role("dialog", { name: "Profile" })).toExist();
         yield* preferences.expect(row("Profile")).toHaveAttribute("aria-current", "page");
+        // The page's pane is drawn anew for the new page, so it starts at the top.
+        yield* preferences
+          .expect(Locator.attr("data-slot", "settings-dialog-content"))
+          .toHaveAttribute("data-page", "account");
 
         // The search filters the rows; Escape clears it.
         const searched = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases.search);

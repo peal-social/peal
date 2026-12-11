@@ -18,6 +18,7 @@ import {
   emptyMessagesIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -1559,11 +1560,13 @@ const AgentSettingsMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
   ChangedScope: { scope: Schema.Literals(["personal", "workspace"]) },
   ClickedCancelEdit: {},
+  ClosedScope: {},
   ClickedDelete: { skillId: SkillId },
   ClickedEdit: { skillId: SkillId },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   Failed: { error: AgentSkillError },
+  OpenedScope: {},
   Submitted: {},
   Succeeded: { toastKey: Schema.Literals(["created", "deleted", "saved"]) },
 });
@@ -1620,6 +1623,8 @@ export const AgentSettingsPage = Html.component({
     lastSkillId: Schema.NullOr(SkillId),
     name: Schema.String,
     scope: Schema.Literals(["personal", "workspace"]),
+    /** The scope's select list is open. */
+    scopeOpen: Schema.Boolean,
     submitting: Schema.Boolean,
     validationError: Schema.NullOr(Schema.String),
   }),
@@ -1648,6 +1653,7 @@ export const AgentSettingsPage = Html.component({
     lastSkillId: null,
     name: emptySkillDraft.name,
     scope: emptySkillDraft.scope,
+    scopeOpen: false,
     submitting: false,
     validationError: null,
   }),
@@ -1687,7 +1693,9 @@ export const AgentSettingsPage = Html.component({
     },
     ChangedInstructions: ($, { value }) => $.evolve({ instructions: value, validationError: null }),
     ChangedName: ($, { value }) => $.evolve({ name: value, validationError: null }),
-    ChangedScope: ($, { scope }) => $.evolve({ scope }),
+    ChangedScope: ($, { scope }) => $.evolve({ scope, scopeOpen: false }),
+    ClosedScope: ($) => $.evolve({ scopeOpen: false }),
+    OpenedScope: ($) => $.evolve({ scopeOpen: true }),
     ClickedCancelEdit: ($) =>
       $.evolve({
         editingSkillId: null,
@@ -1959,23 +1967,25 @@ export const AgentSettingsPage = Html.component({
                       ),
                   ),
                   h.div.class("flex flex-col gap-1").children(
-                    h.label
-                      .attr("for", "agent-skill-scope")
-                      .class(labelClasses)
-                      .children(tr.t("AgentSkills.form.scope")),
-                    uiNativeSelect(h, {
+                    h.span.class(labelClasses).children(tr.t("AgentSkills.form.scope")),
+                    uiSelect(h, {
                       ariaLabel: tr.t("AgentSkills.form.scope"),
                       disabled: model.editingSkillId !== null,
-                      id: "agent-skill-scope",
+                      items: [
+                        { label: tr.t("AgentSkills.form.personal"), value: "personal" },
+                        { label: tr.t("AgentSkills.form.workspace"), value: "workspace" },
+                      ],
+                      key: "agent-skill-scope",
                       onChange: (value) =>
                         AgentSettingsMsg.ChangedScope({
                           scope: value === "workspace" ? "workspace" : "personal",
                         }),
-                      options: [
-                        { label: tr.t("AgentSkills.form.personal"), value: "personal" },
-                        { label: tr.t("AgentSkills.form.workspace"), value: "workspace" },
-                      ],
+                      onClose: () => AgentSettingsMsg.ClosedScope(),
+                      onOpen: () => AgentSettingsMsg.OpenedScope(),
+                      open: model.scopeOpen,
+                      size: "sm",
                       value: model.scope,
+                      width: "fit",
                     }),
                     h.p
                       .class("text-ui-xs text-ink-muted")

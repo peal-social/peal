@@ -64,6 +64,12 @@ const dialogBox = `(() => {
   };
 })()`;
 
+// The location header's heading of the page under the dialog, which the
+// modal hides from the accessibility tree.
+const panelHeading = `document.querySelector('[data-slot="workspace-panel"] h1')?.textContent ?? ""`;
+
+const contentScroll = `document.querySelector('[data-slot="settings-dialog-content"]').scrollTop`;
+
 describe("the settings dialog", { serial: true }, () => {
   test("a member opens their workspace", async ({ app, browser, screen }) => {
     await confirmedAccount(app.baseUrl, {
@@ -136,6 +142,90 @@ describe("the settings dialog", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "Posts", { level: 1 })
     ).toBeVisible();
+
+    // Forward opens it again over Posts, and Back closes it again.
+    await browser.forward();
+    await expect(dialog).toBeVisible();
+    expect(await browser.evaluate<string>(panelHeading)).toBe("Posts");
+    await browser.back();
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(async () => await pathOf(browser))
+      .toBe(`/${workspaceId}/posts`);
+  });
+
+  test("closing with Escape gives focus back to the account button that opened it", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 1440 });
+    await app.open(`/${workspaceId}/posts`);
+    await untilSettled(browser);
+
+    const account = screen
+      .getByRole("navigation", "Main navigation")
+      .getByRole("button", name);
+
+    await account.tap();
+    await screen.getByRole("menu").getByRole("menuitem", "Preferences").tap();
+
+    const dialog = screen.getByRole("dialog", "Preferences");
+
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await browser.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(async () => await pathOf(browser))
+      .toBe(`/${workspaceId}/posts`);
+    await expect(account).toBeFocused();
+  });
+
+  test("a second close while the first is under way never goes back two entries", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 1440 });
+    await app.open(`/${workspaceId}/posts`);
+    await app.open(`/${workspaceId}/channels`);
+    await untilSettled(browser);
+
+    const account = screen
+      .getByRole("navigation", "Main navigation")
+      .getByRole("button", name);
+
+    // Escape twice at once.
+    await account.tap();
+    await screen.getByRole("menu").getByRole("menuitem", "Profile").tap();
+    await expect(screen.getByRole("dialog", "Profile")).toBeVisible({
+      timeout: 15_000,
+    });
+    await browser.evaluate(`(() => {
+      for (const _ of [1, 2]) {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" })
+        );
+      }
+    })()`);
+    await expect(screen.getByRole("dialog", "Profile")).toBeHidden();
+    await untilSettled(browser);
+    expect(await pathOf(browser)).toBe(`/${workspaceId}/channels`);
+
+    // The close button pressed twice at once.
+    await account.tap();
+    await screen.getByRole("menu").getByRole("menuitem", "Profile").tap();
+    await expect(screen.getByRole("dialog", "Profile")).toBeVisible({
+      timeout: 15_000,
+    });
+    await browser.evaluate(`(() => {
+      const close = document.querySelector('[data-slot="settings-dialog-close"]');
+      close.click();
+      close.click();
+    })()`);
+    await expect(screen.getByRole("dialog", "Profile")).toBeHidden();
+    await untilSettled(browser);
+    expect(await pathOf(browser)).toBe(`/${workspaceId}/channels`);
   });
 
   test("a row changes the page in place, and Escape closes it and gives focus back to the link", async ({
@@ -156,6 +246,10 @@ describe("the settings dialog", { serial: true }, () => {
     await expect(screen.getByRole("dialog", "Preferences")).toBeVisible({
       timeout: 15_000,
     });
+
+    // A row replaces the address: the dialog stays one history entry.
+    const entries = await browser.evaluate<number>("history.length");
+
     await screen
       .getByRole("navigation", "Account settings")
       .getByRole("link", "Security and access")
@@ -166,6 +260,7 @@ describe("the settings dialog", { serial: true }, () => {
     await expect
       .poll(async () => await pathOf(browser))
       .toBe(`/${workspaceId}/settings/account/security`);
+    expect(await browser.evaluate<number>("history.length")).toBe(entries);
 
     await browser.keyboard.press("Escape");
     await expect(security).toBeHidden();
@@ -207,20 +302,23 @@ describe("the settings dialog", { serial: true }, () => {
 
     const dialog = screen.getByRole("dialog", "Preferences");
 
-    await expect(dialog.getByLabel("Language")).toBeVisible({
-      timeout: 15_000,
-    });
-    await dialog.getByLabel("Language").selectOption("Français");
+    const language = dialog.getByRole("combobox", "Language");
+
+    await expect(language).toBeVisible({ timeout: 15_000 });
+    await language.tap();
+    await screen.getByRole("option", "Français").tap();
 
     const french = screen.getByRole("dialog", "Préférences");
+    const langue = french.getByRole("combobox", "Langue");
 
-    await expect(french.getByLabel("Langue")).toBeVisible({ timeout: 20_000 });
+    await expect(langue).toBeVisible({ timeout: 20_000 });
     await expect
       .poll(async () => await pathOf(browser))
       .toBe(`/fr/${workspaceId}/settings/account/preferences`);
 
     // Back to English for the journeys after this one.
-    await french.getByLabel("Langue").selectOption("English");
+    await langue.tap();
+    await screen.getByRole("option", "English").tap();
     await expect(screen.getByRole("dialog", "Preferences")).toBeVisible({
       timeout: 20_000,
     });
@@ -269,6 +367,32 @@ describe("the settings dialog", { serial: true }, () => {
     expect(await sessionLives(app.baseUrl, elsewhere)).toBe(false);
   });
 
+  test("another page starts at the top of the page's pane", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 1440 });
+    await app.open(`/${workspaceId}/settings/account`);
+
+    const dialog = screen.getByRole("dialog", "Profile");
+
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await browser.evaluate(`(() => {
+      document.querySelector('[data-slot="settings-dialog-content"]').scrollTop = 400;
+    })()`);
+    expect(await browser.evaluate<number>(contentScroll)).toBeGreaterThan(0);
+
+    await dialog
+      .getByRole("navigation", "Account settings")
+      .getByRole("link", "Security and access")
+      .tap();
+    await expect(
+      screen.getByRole("dialog", "Security and access")
+    ).toBeVisible();
+    expect(await browser.evaluate<number>(contentScroll)).toBe(0);
+  });
+
   test("below 640px it is a full-screen sheet whose page goes back to the list", async ({
     app,
     browser,
@@ -290,10 +414,19 @@ describe("the settings dialog", { serial: true }, () => {
     const pages = screen.getByRole("navigation", "Account settings");
     await expect(pages).toBeHidden();
 
+    // The way back brings the list with focus on the current row; a row
+    // shows its page with focus on its heading.
     await dialog.getByRole("button", "Account settings").tap();
     await expect(pages).toBeVisible();
+    await expect(pages.getByRole("link", "Profile")).toBeFocused();
     await pages.getByRole("link", "Preferences").tap();
-    await expect(screen.getByRole("dialog", "Preferences")).toBeVisible();
+
+    const preferences = screen.getByRole("dialog", "Preferences");
+
+    await expect(preferences).toBeVisible();
     await expect(pages).toBeHidden();
+    await expect(
+      preferences.getByRole("heading", "Preferences", { level: 2 })
+    ).toBeFocused();
   });
 });

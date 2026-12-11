@@ -26,7 +26,10 @@ export const uiSidebarItem = <Msg>(
      * A plain press on the link (no modifier key, the main button) sends
      * this instead of following it, such as the settings dialog's rows,
      * which change its page in place; a press with a modifier key still
-     * opens the link where the browser would.
+     * opens the link where the browser would. `onPress` sends its message
+     * alongside the link, which the Router still follows (the drawer
+     * closing as it goes); a row takes one or the other, and `onFollow`
+     * wins when both are given.
      */
     readonly onFollow?: Msg;
     readonly icon?: IconNode;
