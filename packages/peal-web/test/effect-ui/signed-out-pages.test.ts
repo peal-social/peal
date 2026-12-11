@@ -337,11 +337,14 @@ describe("signed-out pages", () => {
   it.effect("asks to sign in when the session ended (401), coming back with the code", () =>
     Effect.gen(function* () {
       const { code, play, tr } = yield* approvalRefused(refusal("UNAUTHORIZED", 401));
+      const signIn = HtmlLocator.role("link", { name: tr.t("SignInPage.submit") });
 
       yield* play.expect(HtmlLocator.role("alert")).toHaveText(tr.t("OAuth.device.signedOut"));
       yield* play.expect(code).toHaveAttribute("aria-invalid", false);
+      // The link takes the pressed Allow button's place, and its focus.
+      yield* play.expect(signIn).toBeFocused();
       yield* play
-        .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.submit") }))
+        .expect(signIn)
         .toHaveAttribute(
           "href",
           `/login?next=${encodeURIComponent("/device?user_code=WDJB-MJHT")}`,

@@ -1155,6 +1155,7 @@ const DeviceMsg = UiSchema.TaggedEnum({
 });
 
 const DeviceCodeInput = Html.ref("DeviceCodeInput", "input");
+const DeviceSignInLink = Html.ref("DeviceSignInLink", "a");
 
 // What each refusal the form shows in its alert says (a refused code is the
 // field's error, under it).
@@ -1191,8 +1192,16 @@ export const DevicePage = Html.component({
       const failed = $.evolve({ error: refusal, submitting: false });
 
       // Only a refused code is the field's: focus goes there, with its error.
-      return refusal === "code"
-        ? failed.run(HtmlCommand.focus(DeviceCodeInput, (found) => found).pipe(Command.asNoop))
+      // A 401 swaps Allow for Sign in: focus follows to the link that took
+      // the pressed button's place (INTERACTIONS.md §7).
+      if (refusal === "code") {
+        return failed.run(
+          HtmlCommand.focus(DeviceCodeInput, (found) => found).pipe(Command.asNoop),
+        );
+      }
+
+      return refusal === "signedOut"
+        ? failed.run(HtmlCommand.focus(DeviceSignInLink, (found) => found).pipe(Command.asNoop))
         : failed;
     },
     Submitted: ($) =>
@@ -1266,7 +1275,9 @@ export const DevicePage = Html.component({
                     href: signInHref,
                     size: "xl",
                     variant: "brand",
-                  }).children(tr.t("SignInPage.submit"))
+                  })
+                    .ref(DeviceSignInLink)
+                    .children(tr.t("SignInPage.submit"))
                 : uiButton(h, {
                     className: "w-full",
                     disabled: model.submitting,
