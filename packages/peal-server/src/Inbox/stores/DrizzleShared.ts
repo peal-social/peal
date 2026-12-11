@@ -7,7 +7,7 @@ import * as Scope from "effect/Scope";
 import { cursorOf, type PageEnd } from "peal-domain-inbox/Page";
 import { sharedDrizzle } from "../../SharedDrizzle.ts";
 
-export const dateOf = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
+export const dateOf = (at: DateTime.Utc) => DateTime.toDateUtc(at);
 export const utcOf = (date: Date) => DateTime.makeUnsafe(date);
 export const utcOrNull = (date: Date | null) => (date === null ? null : utcOf(date));
 export const dateOrNull = (at: DateTime.Utc | null) => (at === null ? null : dateOf(at));
@@ -17,7 +17,7 @@ export const afterPage = (time: unknown, id: unknown, after: Option.Option<PageE
   Option.match(after, {
     onNone: () => [],
     onSome: (end) => [
-      sql`(${time}, ${id}) < (${new Date(end.at).toISOString()}::timestamptz, ${end.id})`,
+      sql`(${time}, ${id}) < (${DateTime.formatIso(DateTime.makeUnsafe(end.at))}::timestamptz, ${end.id})`,
     ],
   });
 

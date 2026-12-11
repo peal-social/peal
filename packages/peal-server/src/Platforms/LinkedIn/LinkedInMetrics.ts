@@ -37,12 +37,12 @@ const Statistics = Schema.Struct({
     share: Schema.optional(Schema.String),
     ugcPost: Schema.optional(Schema.String),
     totalShareStatistics: Schema.Struct({
-      clickCount: Schema.optional(Schema.Number),
-      commentCount: Schema.optional(Schema.Number),
-      impressionCount: Schema.optional(Schema.Number),
-      likeCount: Schema.optional(Schema.Number),
-      shareCount: Schema.optional(Schema.Number),
-      uniqueImpressionsCount: Schema.optional(Schema.Number),
+      clickCount: Schema.optional(Schema.Finite),
+      commentCount: Schema.optional(Schema.Finite),
+      impressionCount: Schema.optional(Schema.Finite),
+      likeCount: Schema.optional(Schema.Finite),
+      shareCount: Schema.optional(Schema.Finite),
+      uniqueImpressionsCount: Schema.optional(Schema.Finite),
     }),
   }).pipe(Schema.Array, Schema.optional),
 });
@@ -50,8 +50,8 @@ const Statistics = Schema.Struct({
 const AuthoredPosts = Schema.Struct({
   elements: Schema.Struct({
     id: Schema.String,
-    publishedAt: Schema.optional(Schema.Number),
-    createdAt: Schema.optional(Schema.Number),
+    publishedAt: Schema.optional(Schema.Finite),
+    createdAt: Schema.optional(Schema.Finite),
   }).pipe(Schema.Array, Schema.optional),
 });
 

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-const isPlain = Schema.is(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]));
+const isPlain = Schema.is(Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]));
 
 /**
  * A field a fake server was sent, as text: a string, a number or a boolean

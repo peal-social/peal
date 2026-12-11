@@ -62,25 +62,25 @@ const searchPageSize = 100;
 const maxSearchPages = 5;
 
 const Post = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   link: Schema.optionalKey(Schema.String),
-  featured_media: Schema.optionalKey(Schema.Number),
+  featured_media: Schema.optionalKey(Schema.Finite),
 });
 const Found = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   date_gmt: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   modified_gmt: Schema.optionalKey(Schema.String),
   link: Schema.optionalKey(Schema.String),
   title: Schema.Struct({ raw: Schema.optionalKey(Schema.String) }),
 });
-const Media = Schema.Struct({ id: Schema.Number, source_url: Schema.String });
-const Term = Schema.Struct({ id: Schema.Number, name: Schema.String });
+const Media = Schema.Struct({ id: Schema.Finite, source_url: Schema.String });
+const Term = Schema.Struct({ id: Schema.Finite, name: Schema.String });
 // The answer to a term made twice: the one the site has, by its id.
 const TermExists = Schema.Struct({
   code: Schema.Literal("term_exists"),
-  data: Schema.Struct({ term_id: Schema.Number }),
+  data: Schema.Struct({ term_id: Schema.Finite }),
 });
-const Me = Schema.Struct({ id: Schema.Number });
+const Me = Schema.Struct({ id: Schema.Finite });
 
 // A term's name as WordPress answers it, read back: `&`, `<`, `>` and quotes encoded; `&amp;` last.
 const decodedName = (name: string) =>
@@ -121,7 +121,7 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
       // A site whose trash is off says so with a 501, which is no outage.
       if (Option.contains(code, "rest_trash_not_supported"))
         return BadRequest.make({ code: "rest_trash_not_supported" });
-      const down = outageOf(answer, Date.now());
+      const down = outageOf(answer, DateTime.toEpochMillis(DateTime.nowUnsafe()));
       if (down !== null) return down;
       if (Option.isNone(code)) return PlatformUnavailable.make({ code: `http${answer.status}` });
       if (answer.status === 401) return TokenExpired.make();
@@ -191,31 +191,34 @@ export const wordpressSite = (settings: WordPressSiteSettings) =>
       taxonomy: "categories" | "tags",
       names: ReadonlyArray<string>,
     ) =>
-      Effect.forEach(names, (name) =>
-        Effect.gen(function* () {
-          const wanted = name.trim();
-          const found = yield* send(routes, {
-            method: "GET",
-            url: routes.url(`/wp/v2/${taxonomy}`, {
-              _fields: "id,name",
-              per_page: "100",
-              search: wanted,
-            }),
-          }).pipe(Effect.flatMap(read(Schema.Array(Term), [200])));
-          const same = found.find((term) => sameTerm(term.name, wanted));
-          if (same !== undefined) return same.id;
-          const made = yield* send(routes, {
-            method: "POST",
-            url: routes.url(`/wp/v2/${taxonomy}`),
-            body: json({ name: wanted }),
-          });
-          // A 400 may be the site having it under a name its search did not match: `term_exists` says which.
-          if (made.status === 400) {
-            const exists = bodyAs(TermExists)(made);
-            if (Option.isSome(exists)) return exists.value.data.term_id;
-          }
-          return (yield* read(Term, [200, 201])(made)).id;
-        }),
+      Effect.forEach(
+        names,
+        (name) =>
+          Effect.gen(function* () {
+            const wanted = name.trim();
+            const found = yield* send(routes, {
+              method: "GET",
+              url: routes.url(`/wp/v2/${taxonomy}`, {
+                _fields: "id,name",
+                per_page: "100",
+                search: wanted,
+              }),
+            }).pipe(Effect.flatMap(read(Schema.Array(Term), [200])));
+            const same = found.find((term) => sameTerm(term.name, wanted));
+            if (same !== undefined) return same.id;
+            const made = yield* send(routes, {
+              method: "POST",
+              url: routes.url(`/wp/v2/${taxonomy}`),
+              body: json({ name: wanted }),
+            });
+            // A 400 may be the site having it under a name its search did not match: `term_exists` says which.
+            if (made.status === 400) {
+              const exists = bodyAs(TermExists)(made);
+              if (Option.isSome(exists)) return exists.value.data.term_id;
+            }
+            return (yield* read(Term, [200, 201])(made)).id;
+          }),
+        { concurrency: 1 },
       );
 
     /** Everything the post is made of, its files sent first (once across calls). */

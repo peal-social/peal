@@ -78029,14 +78029,6 @@
                 },
                 {
                   "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
                 }
               ]
             }
@@ -79141,19 +79133,7 @@
             ]
           },
           "delta": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           },
           "minBudget": {
             "anyOf": [
@@ -79250,14 +79230,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "boolean"
               },
               {
@@ -79272,14 +79244,6 @@
                     },
                     {
                       "type": "number"
-                    },
-                    {
-                      "type": "string",
-                      "enum": [
-                        "Infinity",
-                        "-Infinity",
-                        "NaN"
-                      ]
                     },
                     {
                       "type": "boolean"
@@ -79593,19 +79557,7 @@
             "maximum": 9007199254740991
           },
           "budgetRaisePercent": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           },
           "reason": {
             "anyOf": [
@@ -79663,14 +79615,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -80288,19 +80232,9 @@
             "maxItems": 200
           },
           "cooldownHours": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "minimum": 0,
+            "maximum": 720
           }
         },
         "required": [
@@ -81642,19 +81576,7 @@
             "maximum": 9007199254740991
           },
           "estimatedSpendAffected": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           },
           "events": {
             "type": "array",
@@ -81706,32 +81628,12 @@
             ]
           },
           "spend": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           },
           "previousBudget": {
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -81742,14 +81644,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -82560,14 +82454,6 @@
             "type": "number"
           },
           {
-            "type": "string",
-            "enum": [
-              "Infinity",
-              "-Infinity",
-              "NaN"
-            ]
-          },
-          {
             "type": "boolean"
           },
           {
@@ -82582,14 +82468,6 @@
                 },
                 {
                   "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
                 },
                 {
                   "type": "boolean"
@@ -83183,14 +83061,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ]
@@ -83221,14 +83091,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -83269,15 +83131,9 @@
           "dailyRaiseLimitPercent": {
             "anyOf": [
               {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
               },
               {
                 "type": "null"
@@ -83311,15 +83167,9 @@
           "defaultDailyRaiseLimitPercent": {
             "anyOf": [
               {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
               },
               {
                 "type": "null"
@@ -84902,14 +84752,6 @@
           },
           {
             "type": "number"
-          },
-          {
-            "type": "string",
-            "enum": [
-              "Infinity",
-              "-Infinity",
-              "NaN"
-            ]
           },
           {
             "type": "boolean"
@@ -91125,19 +90967,7 @@
             "type": "boolean"
           },
           "eventMatchQualityScore": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           },
           "eventMatchQualityHints": {
             "type": "array",
@@ -91223,19 +91053,7 @@
             "maxLength": 2048
           },
           "value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           },
           "currency": {
             "type": "string",
@@ -93520,19 +93338,9 @@
             "pattern": "^[A-Z]{2}$"
           },
           "lookalikeRatio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 0.2
           }
         },
         "required": [
@@ -94028,14 +93836,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ]
@@ -94122,14 +93922,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -94823,14 +94615,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -98838,19 +98622,8 @@
             "maximum": 9007199254740991
           },
           "share": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Share of total inbox items (`0` to `1`)."
           }
         },
         "required": [
@@ -98878,19 +98651,8 @@
             "maximum": 9007199254740991
           },
           "share": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Share of total inbox items (`0` to `1`)."
           }
         },
         "required": [
@@ -99554,14 +99316,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -99656,19 +99410,8 @@
             "description": "Age bucket reported by TikTok (for example `25-34`)."
           },
           "percentage": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Share of followers in this age bucket."
           }
         },
         "required": [
@@ -99686,19 +99429,8 @@
             "description": "ISO 3166-1 alpha-2 country code."
           },
           "percentage": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Share of followers in this country."
           }
         },
         "required": [
@@ -99716,19 +99448,8 @@
             "description": "Gender label reported by TikTok."
           },
           "percentage": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Share of followers in this gender (0–1 or 0–100 as reported)."
           }
         },
         "required": [
@@ -100356,19 +100077,8 @@
             "description": "Gender reported by YouTube (`female`, `male`, `user_specified`)."
           },
           "viewerPercentage": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Percentage of viewers in this segment (0–100)."
           }
         },
         "required": [
@@ -100414,32 +100124,13 @@
         "type": "object",
         "properties": {
           "elapsedVideoTimeRatio": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Position through the video from 0.0 (start) to 1.0 (end)."
           },
           "audienceWatchRatio": {
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -100451,14 +100142,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -100655,14 +100338,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -100672,14 +100347,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -101736,32 +101403,13 @@
             "description": "ISO weeks in the range with at least one published post."
           },
           "averagePostsPerWeek": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number",
+            "description": "Mean posts published per ISO week across the requested range."
           },
           "correlation": {
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -101834,14 +101482,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -101851,14 +101491,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -101903,14 +101535,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -101920,14 +101544,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -102036,14 +101652,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -102053,14 +101661,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -102074,14 +101674,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -102093,14 +101685,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -102110,14 +101694,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -102442,14 +102018,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -102723,14 +102291,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -102839,14 +102399,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -103078,14 +102630,6 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
                 "type": "null"
               }
             ],
@@ -103254,14 +102798,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"
@@ -103547,14 +103083,6 @@
             "anyOf": [
               {
                 "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
               },
               {
                 "type": "null"

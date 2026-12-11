@@ -23,7 +23,7 @@ export const AutomationsPersonalDataLive = Layer.effect(
       );
     return Automations.PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), of).pipe(
+        Effect.forEach(soleWorkspaces(subject), of, { concurrency: 1 }).pipe(
           Effect.map((found) => Automations.sectionOf(subject, found.flat())),
         ),
     });

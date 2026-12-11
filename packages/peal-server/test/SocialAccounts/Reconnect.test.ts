@@ -140,14 +140,12 @@ describe("connecting an account again", () => {
         );
         assert.deepStrictEqual(kept, ["111", "111"]);
       }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TokenVaultLive.pipe(
-              Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring))),
-            ),
-            served(),
+        Effect.provide([
+          TokenVaultLive.pipe(
+            Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring))),
           ),
-        ),
+          served(),
+        ]),
       ),
     30_000,
   );

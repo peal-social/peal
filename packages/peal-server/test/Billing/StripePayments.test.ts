@@ -11,7 +11,6 @@ import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { Payments } from "peal-domain-billing/Payments.external";
 import { meterEventRefusals, outcomeOf } from "../../src/Billing/ProviderOutcome.ts";
@@ -85,9 +84,7 @@ const report = {
 
 /** Runs `program` against the adapter as a policy calls it, outside any host: the runtime's context is a phantom. */
 const withPayments = <A, E, R>(url: string, program: Effect.Effect<A, E, R>) =>
-  program.pipe(
-    Effect.provide(Layer.mergeAll(stripePayments(settingsAt(url)), RuntimeContext.phantom)),
-  );
+  program.pipe(Effect.provide([stripePayments(settingsAt(url)), RuntimeContext.phantom]));
 
 const reportUsage = Effect.gen(function* () {
   const payments = yield* Payments;

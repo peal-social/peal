@@ -26,7 +26,7 @@ const Msg = UiSchema.TaggedEnum({
 const Demo = Html.component({
   message: Msg,
   model: Schema.Struct({
-    cleared: Schema.Number,
+    cleared: Schema.Finite,
     picked: Schema.Array(Schema.String),
     view: Schema.String,
   }),

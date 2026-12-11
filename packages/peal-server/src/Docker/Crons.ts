@@ -46,5 +46,6 @@ export const crons = [
  * Layer it returns, declared when that Layer is built in the stack.
  */
 export const deployCrons = Effect.forEach(crons, (cron) => Effect.void.pipe(Effect.provide(cron)), {
+  concurrency: 1,
   discard: true,
 });

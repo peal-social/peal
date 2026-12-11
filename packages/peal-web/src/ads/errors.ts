@@ -75,9 +75,9 @@ const reasons = new Map<string, AdsErrorKey>([
 
 const decodeOverCeiling = Schema.decodeUnknownOption(
   Schema.TaggedStruct("CeilingExceeded", {
-    ceiling: Schema.Struct({ amount: Schema.Number, currency: Schema.String }),
-    committed: Schema.Number,
-    requested: Schema.Number,
+    ceiling: Schema.Struct({ amount: Schema.Finite, currency: Schema.String }),
+    committed: Schema.Finite,
+    requested: Schema.Finite,
   }),
 );
 

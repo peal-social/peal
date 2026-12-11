@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import * as DateTime from "effect/DateTime";
 
 export const authSchema = pgSchema("auth");
 
@@ -25,7 +26,7 @@ export const user = authSchema.table("user", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
-    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .$onUpdate(() => DateTime.toDateUtc(DateTime.nowUnsafe()))
     .notNull(),
   role: text("role"),
   banned: boolean("banned").default(false),
@@ -47,7 +48,7 @@ export const session = authSchema.table(
     token: text("token").notNull().unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
-      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .$onUpdate(() => DateTime.toDateUtc(DateTime.nowUnsafe()))
       .notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
@@ -80,7 +81,7 @@ export const account = authSchema.table(
     password: text("password"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
-      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .$onUpdate(() => DateTime.toDateUtc(DateTime.nowUnsafe()))
       .notNull(),
   },
   (table) => [index("account_userId_idx").on(table.userId)],
@@ -98,7 +99,7 @@ export const verification = authSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
-      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .$onUpdate(() => DateTime.toDateUtc(DateTime.nowUnsafe()))
       .notNull(),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],

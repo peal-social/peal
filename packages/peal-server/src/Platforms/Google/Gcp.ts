@@ -78,7 +78,7 @@ const Envelope = Schema.Struct({
     details: Schema.Struct({
       reason: Schema.optional(Schema.String),
       errorDetails: Schema.Struct({
-        code: Schema.optional(Schema.Number),
+        code: Schema.optional(Schema.Finite),
         field: Schema.optional(Schema.String),
       }).pipe(Schema.Array, Schema.optional),
     }).pipe(Schema.Array, Schema.optional),
@@ -90,7 +90,7 @@ const envelopeOf = Schema.decodeUnknownOption(Envelope);
 // unknown error its status and code.
 // A typed error's `status` is the envelope's name (`NOT_FOUND`), the unknown error's the HTTP status.
 const Fields = Schema.Struct({
-  status: Schema.optional(Schema.Union([Schema.Number, Schema.String])),
+  status: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   body: Schema.optional(Schema.Unknown),
 });
 

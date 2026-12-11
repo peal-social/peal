@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { AdEntityStatus, AdWritableStatus } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
@@ -43,6 +44,9 @@ import { SignInFailed } from "../../Ads/SignInFailed.ts";
 import { json } from "../Exchange.ts";
 import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
+
+/** A JSON answer, read whole. */
+const jsonText = Schema.fromJsonString(Schema.Json);
 
 const MS_OAUTH_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
 const MS_OAUTH_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
@@ -181,10 +185,11 @@ export const makeMicrosoftAdsAdapter = (
       }
       if (res.body.length === 0) return {};
       return asRecord(
-        yield* Effect.try({
-          try: () => JSON.parse(new TextDecoder().decode(res.body)) as unknown,
-          catch: () => NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
-        }),
+        yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+          Effect.mapError(() =>
+            NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
+          ),
+        ),
       );
     });
 
@@ -266,10 +271,9 @@ export const makeMicrosoftAdsAdapter = (
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
         const parsed = asRecord(
-          yield* Effect.try({
-            try: () => JSON.parse(new TextDecoder().decode(res.body)) as unknown,
-            catch: () => SignInFailed.make({ reason: "codeRejected" }),
-          }),
+          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
+          ),
         );
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });

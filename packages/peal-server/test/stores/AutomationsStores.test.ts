@@ -137,7 +137,7 @@ for (const [name, stores, available] of implementations) {
               assert.strictEqual(activeEvents.length, 1);
               assert.strictEqual(activeEvents[0]?.automationId, a1);
 
-              const scheduled = yield* index.listActiveScheduled();
+              const scheduled = yield* index.listActiveScheduled;
               assert.isTrue(scheduled.some((row) => row.automationId === a2));
 
               const page = yield* index.page({
@@ -659,7 +659,7 @@ for (const [name, stores, available] of implementations) {
                 updatedAt: now,
               });
 
-              const active = yield* store.listActiveRules();
+              const active = yield* store.listActiveRules;
               assert.isTrue(active.some((r) => r.ruleId === ruleId));
 
               yield* store.putActivity({

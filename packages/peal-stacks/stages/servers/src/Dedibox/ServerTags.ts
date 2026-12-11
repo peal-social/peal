@@ -90,7 +90,7 @@ export const ServerTagsProvider = () =>
       }),
       delete: Effect.fn(function* ({ output }) {
         const observed = yield* observedTags(output.zone, output.serverId).pipe(
-          Effect.catchTag("ResourceNotFoundError", () => Effect.succeed(undefined)),
+          Effect.catchTag("ResourceNotFoundError", () => Effect.undefined),
         );
         if (observed === undefined) return;
         const remaining = desiredTags(observed, output.tags, []);

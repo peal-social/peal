@@ -163,7 +163,7 @@ export const pinterestLookup = (settings: PinterestSettings) =>
             })),
           );
         default:
-          return Effect.succeed(undefined);
+          return Effect.undefined;
       }
     };
   });

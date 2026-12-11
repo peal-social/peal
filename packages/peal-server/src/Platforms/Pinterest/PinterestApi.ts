@@ -42,7 +42,7 @@ export type Failed =
   /** A 2xx whose body is not Pinterest's documented shape. */
   | { readonly _tag: "Unreadable" };
 
-const PinterestError = Schema.Struct({ code: Schema.Number });
+const PinterestError = Schema.Struct({ code: Schema.Finite });
 const codeIn = (body: unknown): number | null =>
   Option.getOrNull(
     Option.map(Schema.decodeUnknownOption(PinterestError)(body), ({ code }) => code),

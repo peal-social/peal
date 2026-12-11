@@ -1,7 +1,8 @@
-import { createHash } from "node:crypto";
 import type * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import type { AdAudienceUserInput } from "peal-contract/AdsSchemasC1";
 import type { ConversionEventInput } from "peal-contract/AdsSchemasC2";
+import * as Hashes from "../Hashes.ts";
 
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 
@@ -9,22 +10,20 @@ const sha256Pattern = /^[a-f0-9]{64}$/u;
  * SHA-256 hashes a normalized string, preserving values that are already
  * 64-character lowercase hexadecimal SHA-256 digests without double-hashing.
  */
-export const sha256Hex = (normalized: string): string =>
-  sha256Pattern.test(normalized)
-    ? normalized
-    : createHash("sha256").update(normalized, "utf8").digest("hex");
+export const sha256Hex = (normalized: string): Effect.Effect<string> =>
+  sha256Pattern.test(normalized) ? Effect.succeed(normalized) : Hashes.sha256Hex(normalized);
 
 const hashTextField = (
   raw: string | undefined,
   normalize: (v: string) => string,
-): string | null => {
-  if (raw === undefined) return null;
+): Effect.Effect<string | null> => {
+  if (raw === undefined) return Effect.succeed(null);
   const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  if (sha256Pattern.test(trimmed)) return trimmed;
+  if (trimmed === "") return Effect.succeed(null);
+  if (sha256Pattern.test(trimmed)) return Effect.succeed(trimmed);
   const norm = normalize(trimmed);
-  if (norm === "") return null;
-  return createHash("sha256").update(norm, "utf8").digest("hex");
+  if (norm === "") return Effect.succeed(null);
+  return Hashes.sha256Hex(norm);
 };
 
 export const normalizeEmail = (value: string): string => value.trim().toLowerCase();
@@ -63,16 +62,33 @@ export interface HashedAudienceUser {
  * Normalizes and SHA-256 hashes every provided PII field on a user record.
  * Returns `null` if the record contains no usable matching identifiers.
  */
-export const hashAudienceUser = (input: AdAudienceUserInput): HashedAudienceUser | null => {
-  const emailHash = hashTextField(input.email, normalizeEmail);
-  const phoneHash = hashTextField(input.phone, normalizePhone);
-  const firstNameHash = hashTextField(input.firstName, normalizeName);
-  const lastNameHash = hashTextField(input.lastName, normalizeName);
-  const cityHash = hashTextField(input.city, normalizeName);
-  const stateHash = hashTextField(input.state, normalizeName);
-  const countryHash = hashTextField(input.country, normalizeCountry);
-  const postalCodeHash = hashTextField(input.postalCode, normalizePostalCode);
-  const externalIdHash = hashTextField(input.externalId, (v) => v.trim());
+export const hashAudienceUser = Effect.fn("hashAudienceUser")(function* (
+  input: AdAudienceUserInput,
+) {
+  const {
+    emailHash,
+    phoneHash,
+    firstNameHash,
+    lastNameHash,
+    cityHash,
+    stateHash,
+    countryHash,
+    postalCodeHash,
+    externalIdHash,
+  } = yield* Effect.all(
+    {
+      emailHash: hashTextField(input.email, normalizeEmail),
+      phoneHash: hashTextField(input.phone, normalizePhone),
+      firstNameHash: hashTextField(input.firstName, normalizeName),
+      lastNameHash: hashTextField(input.lastName, normalizeName),
+      cityHash: hashTextField(input.city, normalizeName),
+      stateHash: hashTextField(input.state, normalizeName),
+      countryHash: hashTextField(input.country, normalizeCountry),
+      postalCodeHash: hashTextField(input.postalCode, normalizePostalCode),
+      externalIdHash: hashTextField(input.externalId, (v) => v.trim()),
+    },
+    { concurrency: "unbounded" },
+  );
 
   if (
     emailHash === null &&
@@ -88,7 +104,7 @@ export const hashAudienceUser = (input: AdAudienceUserInput): HashedAudienceUser
     return null;
   }
 
-  return {
+  const hashed: HashedAudienceUser = {
     emailHash,
     phoneHash,
     firstNameHash,
@@ -99,7 +115,8 @@ export const hashAudienceUser = (input: AdAudienceUserInput): HashedAudienceUser
     postalCodeHash,
     externalIdHash,
   };
-};
+  return hashed;
+});
 
 /**
  * Hashes a batch of user records server-side, dropping records with zero valid identifiers
@@ -107,22 +124,14 @@ export const hashAudienceUser = (input: AdAudienceUserInput): HashedAudienceUser
  */
 export const hashAudienceUsers = (
   users: ReadonlyArray<AdAudienceUserInput>,
-): {
+): Effect.Effect<{
   readonly hashed: ReadonlyArray<HashedAudienceUser>;
   readonly invalidCount: number;
-} => {
-  const hashed: Array<HashedAudienceUser> = [];
-  let invalidCount = 0;
-  for (const user of users) {
-    const out = hashAudienceUser(user);
-    if (out === null) {
-      invalidCount += 1;
-    } else {
-      hashed.push(out);
-    }
-  }
-  return { hashed, invalidCount };
-};
+}> =>
+  Effect.map(Effect.forEach(users, hashAudienceUser, { concurrency: "unbounded" }), (outs) => {
+    const hashed = outs.filter((out): out is HashedAudienceUser => out !== null);
+    return { hashed, invalidCount: outs.length - hashed.length };
+  });
 
 /**
  * Server-side hashed customer data for Conversions API events.
@@ -158,31 +167,42 @@ export interface HashedConversionEvent {
 }
 
 /** Normalizes and SHA-256 hashes all PII fields on a conversion event before forwarding. */
-export const hashConversionEvent = (input: ConversionEventInput): HashedConversionEvent => ({
-  eventId: input.eventId,
-  eventName: input.eventName,
-  eventTime: input.eventTime,
-  actionSource: input.actionSource ?? "website",
-  eventSourceUrl: input.eventSourceUrl ?? null,
-  value: input.value ?? null,
-  currency: input.currency ?? null,
-  orderId: input.orderId ?? null,
-  userData: {
-    emailHash: hashTextField(input.userData.email, normalizeEmail),
-    phoneHash: hashTextField(input.userData.phone, normalizePhone),
-    firstNameHash: hashTextField(input.userData.firstName, normalizeName),
-    lastNameHash: hashTextField(input.userData.lastName, normalizeName),
-    cityHash: hashTextField(input.userData.city, normalizeName),
-    stateHash: hashTextField(input.userData.state, normalizeName),
-    countryHash: hashTextField(input.userData.country, normalizeCountry),
-    postalCodeHash: hashTextField(input.userData.postalCode, normalizePostalCode),
-    externalIdHash: hashTextField(input.userData.externalId, (v) => v.trim()),
-    clientIpAddress: input.userData.clientIpAddress ?? null,
-    clientUserAgent: input.userData.clientUserAgent ?? null,
-    clickId: input.userData.clickId ?? null,
-    browserId: input.userData.browserId ?? null,
-  },
-  customData: input.customData ?? null,
+export const hashConversionEvent = Effect.fn("hashConversionEvent")(function* (
+  input: ConversionEventInput,
+) {
+  const hashes = yield* Effect.all(
+    {
+      emailHash: hashTextField(input.userData.email, normalizeEmail),
+      phoneHash: hashTextField(input.userData.phone, normalizePhone),
+      firstNameHash: hashTextField(input.userData.firstName, normalizeName),
+      lastNameHash: hashTextField(input.userData.lastName, normalizeName),
+      cityHash: hashTextField(input.userData.city, normalizeName),
+      stateHash: hashTextField(input.userData.state, normalizeName),
+      countryHash: hashTextField(input.userData.country, normalizeCountry),
+      postalCodeHash: hashTextField(input.userData.postalCode, normalizePostalCode),
+      externalIdHash: hashTextField(input.userData.externalId, (v) => v.trim()),
+    },
+    { concurrency: "unbounded" },
+  );
+  const event: HashedConversionEvent = {
+    eventId: input.eventId,
+    eventName: input.eventName,
+    eventTime: input.eventTime,
+    actionSource: input.actionSource ?? "website",
+    eventSourceUrl: input.eventSourceUrl ?? null,
+    value: input.value ?? null,
+    currency: input.currency ?? null,
+    orderId: input.orderId ?? null,
+    userData: {
+      ...hashes,
+      clientIpAddress: input.userData.clientIpAddress ?? null,
+      clientUserAgent: input.userData.clientUserAgent ?? null,
+      clickId: input.userData.clickId ?? null,
+      browserId: input.userData.browserId ?? null,
+    },
+    customData: input.customData ?? null,
+  };
+  return event;
 });
 
 /**

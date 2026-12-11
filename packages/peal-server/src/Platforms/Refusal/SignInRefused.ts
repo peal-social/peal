@@ -26,7 +26,10 @@ import * as Schema from "effect/Schema";
  *
  * Never the platform's own message.
  */
-export class SignInRefused extends Schema.TaggedError<SignInRefused>()("SignInRefused", {
+export class SignInRefused extends Schema.TaggedError<
+  SignInRefused,
+  { readonly brand: unique symbol }
+>()("SignInRefused", {
   reason: Schema.Literals([
     "denied",
     "credentialsRefused",

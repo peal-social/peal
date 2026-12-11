@@ -123,17 +123,15 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
 
           expect(sentCommandIds).toEqual([undefined, undefined, "cmd-legal-retry-42"]);
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              fixedSuffix,
-              mockRequests,
-              mockStanding,
-              mockAnswer,
-              noopToast,
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            fixedSuffix,
+            mockRequests,
+            mockStanding,
+            mockAnswer,
+            noopToast,
+          ]),
         );
       }),
   );
@@ -163,17 +161,15 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
       );
 
       const play = yield* HtmlPlay.make(StaffLegalPage, { locale: "fr" }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            TestHost.layer(),
-            Query.layer(),
-            fixedSuffix,
-            mockRequests,
-            mockStanding,
-            mockAnswer,
-            noopToast,
-          ),
-        ),
+        Effect.provide([
+          TestHost.layer(),
+          Query.layer(),
+          fixedSuffix,
+          mockRequests,
+          mockStanding,
+          mockAnswer,
+          noopToast,
+        ]),
       );
 
       yield* play.expect(Locator.text(tr.t("Staff.errors.notOfficer"))).toExist();
@@ -243,16 +239,14 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           yield* play.click(HtmlLocator.role("button", { name: "Disable link" }));
           yield* play.expect(Locator.text(tr.t("Staff.errors.linkGone"))).toExist();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              mockOversight,
-              mockDisable,
-              mockEnable,
-              noopToast,
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            mockOversight,
+            mockDisable,
+            mockEnable,
+            noopToast,
+          ]),
         );
       }),
   );
@@ -376,9 +370,7 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Staff.search.clear") }));
           yield* play.expect(Locator.text("first@example.invalid")).toExist();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(TestHost.layer(), Query.layer(), mockUsers, mockDetail, noopToast),
-          ),
+          Effect.provide([TestHost.layer(), Query.layer(), mockUsers, mockDetail, noopToast]),
         );
       }),
   );
@@ -411,7 +403,7 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
         );
 
         const play = yield* HtmlPlay.make(StaffSystemPage, { locale: "en" }).pipe(
-          Effect.provide(Layer.mergeAll(TestHost.layer(), Query.layer(), mockHealth, mockDue)),
+          Effect.provide([TestHost.layer(), Query.layer(), mockHealth, mockDue]),
         );
 
         yield* play.expect(Locator.text(tr.t("Staff.errors.notStaff"))).toExist();
@@ -475,7 +467,7 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Posts.List.loadMore") }));
           yield* play.expect(Locator.text(tr.t("Staff.errors.notStaff"))).toExist();
           yield* play.expect(HtmlLocator.role("link", { name: tr.t("UserMenu.signIn") })).toExist();
-        }).pipe(Effect.provide(Layer.mergeAll(TestHost.layer(), Query.layer(), mockAudit)));
+        }).pipe(Effect.provide([TestHost.layer(), Query.layer(), mockAudit]));
       }),
   );
 
@@ -498,7 +490,7 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
         );
 
         const ratePlay = yield* HtmlPlay.make(StaffRateLimitsPage, { locale: "en" }).pipe(
-          Effect.provide(Layer.mergeAll(TestHost.layer(), Query.layer(), mockLimits, noopToast)),
+          Effect.provide([TestHost.layer(), Query.layer(), mockLimits, noopToast]),
         );
 
         yield* ratePlay.expect(Locator.text(tr.t("Staff.errors.twoStepRequired"))).toExist();
@@ -570,21 +562,19 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
         );
 
         const billingPlay = yield* HtmlPlay.make(StaffBillingAccountsPage, { locale: "en" }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              mockProblems,
-              mockOverrides,
-              mockOversight,
-              mockRequire,
-              mockRestore,
-              mockGrantOverride,
-              mockRevokeOverride,
-              mockSettle,
-              noopToast,
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            mockProblems,
+            mockOverrides,
+            mockOversight,
+            mockRequire,
+            mockRestore,
+            mockGrantOverride,
+            mockRevokeOverride,
+            mockSettle,
+            noopToast,
+          ]),
         );
 
         yield* billingPlay.expect(Locator.text(tr.t("Staff.errors.notStaff"))).toExist();

@@ -28,7 +28,7 @@ export const EntryRow = Schema.Struct({
 export type EntryRow = typeof EntryRow.Type;
 
 /** Where a page ends, newest first: the last log's time, then its id. */
-const PageEnd = Schema.Struct({ occurredAt: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ occurredAt: Schema.Finite, id: Schema.String });
 type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

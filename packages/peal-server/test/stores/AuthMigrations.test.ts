@@ -2,6 +2,8 @@ import * as SQL from "@alchemy.run/sql/Postgres";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { SqlSchema } from "effect/sql";
 import { migrate } from "../../src/Migrations.ts";
 import { databaseMissing, databaseUrl, unique } from "./support.ts";
 
@@ -31,6 +33,9 @@ const authTables = [
   "auth.verification",
 ];
 
+const Named = Schema.Struct({ name: Schema.String });
+const Database = Schema.Struct({ datname: Schema.String });
+
 describe.skipIf(databaseUrl === "")(
   `Better Auth's tables${databaseUrl === "" ? ` (${databaseMissing})` : ""}`,
   () => {
@@ -45,9 +50,13 @@ describe.skipIf(databaseUrl === "")(
           // Each call opens a pool of its own, as each process would.
           yield* Effect.forEach([1, 2, 3], () => migrate(url), { concurrency: "unbounded" });
           const fresh = yield* SQL.Postgres({ url });
-          const tablesOf = fresh<{ readonly name: string }>`
+          const tablesOf = SqlSchema.findAll({
+            Request: Schema.Void,
+            Result: Named,
+            execute: () => fresh`
         SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-        WHERE table_schema = 'auth' ORDER BY 1`;
+        WHERE table_schema = 'auth' ORDER BY 1`,
+          })(undefined);
           const tables = (yield* tablesOf).map((row) => row.name);
           assert.deepStrictEqual(tables, authTables);
           yield* migrate(url);
@@ -61,9 +70,12 @@ describe.skipIf(databaseUrl === "")(
               const admin = yield* SQL.Postgres({
                 url: Effect.succeed(Redacted.make(databaseUrl)),
               });
-              const rows = yield* admin<{
-                readonly datname: string;
-              }>`SELECT datname FROM pg_database WHERE datname LIKE 'peal_auth_migrations_%'`;
+              const rows = yield* SqlSchema.findAll({
+                Request: Schema.Void,
+                Result: Database,
+                execute: () =>
+                  admin`SELECT datname FROM pg_database WHERE datname LIKE 'peal_auth_migrations_%'`,
+              })(undefined);
               for (const row of rows)
                 yield* admin.unsafe(`DROP DATABASE "${row.datname}" WITH (FORCE)`);
             }).pipe(Effect.scoped, Effect.orDie),

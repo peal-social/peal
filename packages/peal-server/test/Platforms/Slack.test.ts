@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { slackAdapter, type SlackSettings } from "../../src/Platforms/Slack/SlackAdapter.ts";
@@ -36,7 +35,7 @@ const setUp = (overrides: Partial<SlackSettings> = {}) =>
     const slack = fakeSlack(uploads);
     const http = fakeHttp({ [origin]: slack.api, [uploads]: slack.uploadHost });
     const adapter = yield* slackAdapter({ ...settings, ...overrides }).pipe(
-      Effect.provide(Layer.mergeAll(http.layer, OnePng, MemoryCallNotes)),
+      Effect.provide([http.layer, OnePng, MemoryCallNotes]),
     );
     const signIn = adapter.signIn;
     if (signIn._tag !== "Redirect") return yield* Effect.die("Slack installs on its page");

@@ -65,10 +65,10 @@ export type ConditionOperator = typeof ConditionOperator.Type;
 /** Scalar or list literal compared in a condition. */
 export const ConditionValue = Schema.Union([
   Schema.String,
-  Schema.Number,
+  Schema.Finite,
   Schema.Boolean,
   Schema.Null,
-  Schema.Array(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
+  Schema.Array(Schema.Union([Schema.String, Schema.Finite, Schema.Boolean])),
 ]);
 export type ConditionValue = typeof ConditionValue.Type;
 
