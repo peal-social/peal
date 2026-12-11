@@ -16,7 +16,8 @@ import { SitePlatform } from "peal-domain-social-accounts/Platform";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { emptyBlogsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlertDialog, uiPopover } from "peal-ui/effect/overlays";
+import { uiAlertDialog, uiSelect } from "peal-ui/effect/overlays";
+import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   labelClasses,
   uiAlert,
@@ -26,17 +27,19 @@ import {
   uiFilterChip,
   uiInput,
   uiLinkButton,
-  uiListFrame,
-  uiNativeSelect,
   uiSearchField,
   uiSkeleton,
-  uiStatusDot,
   uiTextarea,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import type { StatusTone } from "peal-ui/effect/primitives";
-import { uiDataGroupHeader } from "peal-ui/effect/workspace/data-list";
-import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import {
+  uiViewBar,
+  viewBarActionClass,
+  viewBarActionLabelClass,
+  viewBarSearchClass,
+} from "peal-ui/effect/workspace/view-bar";
 import { BlogsUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import {
@@ -109,18 +112,21 @@ export const BlogsPage = Html.component({
       uiViewBar(h, {
         left: uiSearchField(h, {
           ariaLabel: tr.t("Lists.filter"),
-          className: "w-44 shrink-0",
+          className: viewBarSearchClass(model.search !== ""),
           name: "blogs-search",
           onUpdate: (value) => BlogsMsg.ChangedSearch({ value }),
           placeholder: tr.t("Lists.filterPlaceholder"),
           value: model.search,
         }),
         right: uiLinkButton(h, {
-          className: "h-7 rounded-full px-3 text-ui-xs",
+          className: viewBarActionClass,
           href: connectHref,
           size: "xs",
           variant: "brand",
-        }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.blogs.connect")),
+        }).children(
+          icon(h, Plus, "size-3.5"),
+          h.span.class(viewBarActionLabelClass).children(tr.t("Articles.blogs.connect")),
+        ),
       }),
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
@@ -190,47 +196,46 @@ export const BlogsPage = Html.component({
             );
           }
 
-          return h.div.class(column).children(
-            failureAlert,
-            visibleSites.length === 0
-              ? uiEmptyState(h, {
-                  action: uiButton(h, {
-                    onPress: BlogsMsg.ChangedSearch({ value: "" }),
-                    variant: "ghost",
-                  }).children(tr.t("Lists.clear")),
-                  description: tr.t("Lists.noMatch", { query: model.search.trim() }),
-                  title: tr.t("ChannelsPage.list.noMatchTitle"),
-                  variant: "list",
-                })
-              : uiListFrame(
-                  h,
-                  ...visibleSites.map((site) => {
-                    const platformLabel = tr.t("ChannelsPage.platform", {
-                      platform: site.platform,
-                    });
+          if (visibleSites.length === 0) {
+            return h.div.class(column).children(
+              failureAlert,
+              uiEmptyState(h, {
+                action: uiButton(h, {
+                  onPress: BlogsMsg.ChangedSearch({ value: "" }),
+                  variant: "ghost",
+                }).children(tr.t("Lists.clear")),
+                description: tr.t("Lists.noMatch", { query: model.search.trim() }),
+                title: tr.t("ChannelsPage.list.noMatchTitle"),
+                variant: "list",
+              }),
+            );
+          }
 
-                    return h.div
-                      .key(site.socialAccountId)
-                      .class(
-                        "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
-                      )
-                      .children(
-                        h.a
-                          .attr(
-                            "href",
-                            localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
-                          )
-                          .class(
-                            "inline-flex min-w-0 items-center gap-2.5 font-medium text-foreground",
-                          )
-                          .children(
-                            platformMark(h, site.platform, "size-4 shrink-0"),
-                            h.span.class("truncate").children(channelTitle(site)),
-                          ),
-                        uiBadge(h, platformLabel, "secondary"),
-                      );
-                  }),
-                ),
+          return h.div.class("flex min-h-0 flex-1 flex-col overflow-y-auto").children(
+            failureAlert !== false && h.div.class("p-4 pb-0").children(failureAlert),
+            uiDataList(h, {
+              ariaLabel: tr.t("WorkspaceShell.pages.blogs"),
+              children: visibleSites.map((site) => {
+                const platformLabel = tr.t("ChannelsPage.platform", {
+                  platform: site.platform,
+                });
+
+                return h.div
+                  .key(site.socialAccountId)
+                  .attr("role", "listitem")
+                  .children(
+                    uiDataRow(h, {
+                      href: localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
+                      leading: platformMark(h, site.platform, "size-4 shrink-0"),
+                      rowKey: site.socialAccountId,
+                      semantics: "list",
+                      title: channelTitle(site),
+                      trailing: uiBadge(h, platformLabel, "secondary"),
+                    }),
+                  );
+              }),
+              semantics: "list",
+            }),
           );
         },
       }),
@@ -400,7 +405,7 @@ export const BlogChannelPage = Html.component({
           }),
           uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
-            className: "w-44 shrink-0",
+            className: viewBarSearchClass(model.search !== ""),
             name: "blog-posts-search",
             onUpdate: (value) => BlogChannelMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
@@ -408,82 +413,83 @@ export const BlogChannelPage = Html.component({
           }),
         ],
         right: [
-          uiPopover(h, {
-            align: "end",
-            className: "w-72 p-3",
-            content: h.div.class("flex flex-col gap-3").children(
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.grouping")),
-                uiToggleGroup(h, {
-                  ariaLabel: tr.t("Lists.grouping"),
-                  items: [
-                    { label: tr.t("Lists.groupNone"), value: "none" },
-                    { label: tr.t("Lists.groupStatus"), value: "status" },
-                  ],
-                  key: `blog-display-group-${h.props.channelId}`,
-                  onChange: (values) =>
-                    BlogChannelMsg.ChangedGroupBy({
-                      groupBy: values[0] === "status" ? "status" : "none",
-                    }),
-                  value: [model.groupBy],
-                }),
-              ),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.span
-                  .class("text-ui-xs font-medium text-ink-tertiary")
-                  .children(tr.t("Lists.ordering")),
-                h.div.class("flex flex-wrap gap-1").children(
-                  ...(
-                    [
-                      { label: tr.t("Lists.orderNewest"), value: "newest" },
-                      { label: tr.t("Lists.orderOldest"), value: "oldest" },
-                      { label: tr.t("Lists.orderTitle"), value: "title" },
-                    ] as const
-                  ).map((opt) =>
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: BlogChannelMsg.ChangedOrder({ order: opt.value }),
-                      pressed: model.order === opt.value,
-                      size: "xs",
-                      variant: "ghost",
-                    })
-                      .key(`blog-ord-${opt.value}`)
-                      .children(opt.label),
+          IconPopover(h, {
+            key: `blog-display-popover-${h.props.channelId}`,
+            onEmit: {
+              RequestedClose: () => BlogChannelMsg.ClosedDisplayPopover(),
+              RequestedOpen: () => BlogChannelMsg.OpenedDisplayPopover(),
+            },
+            props: {
+              align: "end",
+              className: "w-72 p-3",
+              label: tr.t("Lists.display"),
+              marked: isCustomDisplay,
+              open: model.displayPopoverOpen,
+            },
+            slots: {
+              content: h.div.class("flex flex-col gap-3").children(
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.grouping")),
+                  uiToggleGroup(h, {
+                    ariaLabel: tr.t("Lists.grouping"),
+                    items: [
+                      { label: tr.t("Lists.groupNone"), value: "none" },
+                      { label: tr.t("Lists.groupStatus"), value: "status" },
+                    ],
+                    key: `blog-display-group-${h.props.channelId}`,
+                    onChange: (values) =>
+                      BlogChannelMsg.ChangedGroupBy({
+                        groupBy: values[0] === "status" ? "status" : "none",
+                      }),
+                    value: [model.groupBy],
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span
+                    .class("text-ui-xs font-medium text-ink-tertiary")
+                    .children(tr.t("Lists.ordering")),
+                  h.div.class("flex flex-wrap gap-1").children(
+                    ...(
+                      [
+                        { label: tr.t("Lists.orderNewest"), value: "newest" },
+                        { label: tr.t("Lists.orderOldest"), value: "oldest" },
+                        { label: tr.t("Lists.orderTitle"), value: "title" },
+                      ] as const
+                    ).map((opt) =>
+                      uiButton(h, {
+                        className: "rounded-full",
+                        onPress: BlogChannelMsg.ChangedOrder({ order: opt.value }),
+                        pressed: model.order === opt.value,
+                        size: "xs",
+                        variant: "ghost",
+                      })
+                        .key(`blog-ord-${opt.value}`)
+                        .children(opt.label),
+                    ),
                   ),
                 ),
               ),
-            ),
-            key: `blog-display-popover-${h.props.channelId}`,
-            onClose: () => BlogChannelMsg.ClosedDisplayPopover(),
-            onOpen: () => BlogChannelMsg.OpenedDisplayPopover(),
-            open: model.displayPopoverOpen,
-            trigger: h.span
-              .class("inline-flex items-center gap-1.5")
-              .children(
-                icon(h, SlidersHorizontal, "size-3.5"),
-                h.span.children(tr.t("Lists.display")),
-                isCustomDisplay &&
-                  h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-brand"),
-              ),
-            triggerAriaLabel: tr.t("Lists.display"),
-            triggerClassName:
-              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-colors duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+              icon: icon(h, SlidersHorizontal, "size-3.5"),
+            },
           }),
           uiLinkButton(h, {
-            className: "h-7 rounded-full px-3 text-ui-xs",
+            className: viewBarActionClass,
             href: newHref,
             size: "xs",
             variant: "brand",
-          }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
+          }).children(
+            icon(h, Plus, "size-3.5"),
+            h.span.class(viewBarActionLabelClass).children(tr.t("Articles.list.new")),
+          ),
         ],
       }),
       hasFilter &&
         h.div
           .attr("data-slot", "active-filters-bar")
           .class(
-            "hairline-b flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2/25 px-3 py-1.5 md:px-3.5",
+            "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-card px-3 py-1.5 md:px-3.5",
           )
           .children(
             normalizedSearch !== "" &&
@@ -509,22 +515,22 @@ export const BlogChannelPage = Html.component({
               variant: "ghost",
             }).children(tr.t("Lists.clear")),
           ),
-      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-        Option.match(siteInfo, {
-          onNone: () => null,
-          onSome: (site) =>
-            h.div
-              .class(
-                "inline-flex min-w-0 flex-wrap items-center gap-2 text-ui font-medium text-foreground",
-              )
-              .children(
-                platformMark(h, site.platform, "size-4 shrink-0"),
-                h.span.class("truncate").children(channelTitle(site)),
-                uiBadge(h, tr.t("ChannelsPage.platform", { platform: site.platform }), "secondary"),
-              ),
-        }),
-        Option.match(AsyncResult.value(h.queries.articles), {
-          onNone: () =>
+      Option.match(siteInfo, {
+        onNone: () => null,
+        onSome: (site) =>
+          h.div
+            .class(
+              "flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline bg-card px-4 py-2 text-ui font-medium text-foreground",
+            )
+            .children(
+              platformMark(h, site.platform, "size-4 shrink-0"),
+              h.span.class("truncate").children(channelTitle(site)),
+              uiBadge(h, tr.t("ChannelsPage.platform", { platform: site.platform }), "secondary"),
+            ),
+      }),
+      Option.match(AsyncResult.value(h.queries.articles), {
+        onNone: () =>
+          h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
             AsyncResult.isFailure(h.queries.articles)
               ? readFailureAlert(h, failure, {
                   fallbackKey: "Articles.list.loadFailed",
@@ -534,80 +540,76 @@ export const BlogChannelPage = Html.component({
                   workspaceId: h.props.workspaceId,
                 })
               : uiSkeleton(h, "h-24 w-full"),
-          onSome: (page) => {
-            const matched = page.items.filter((article) => {
-              const status = article.status.toLowerCase();
+          ),
+        onSome: (page) => {
+          const matched = page.items.filter((article) => {
+            const status = article.status.toLowerCase();
 
-              if (model.statusTab !== "all") {
-                if (model.statusTab === "scheduled") {
-                  if (status !== "scheduled" && status !== "publishing") {
-                    return false;
-                  }
-                } else if (status !== model.statusTab) {
+            if (model.statusTab !== "all") {
+              if (model.statusTab === "scheduled") {
+                if (status !== "scheduled" && status !== "publishing") {
                   return false;
                 }
+              } else if (status !== model.statusTab) {
+                return false;
               }
+            }
 
-              if (normalizedSearch === "") {
-                return true;
-              }
+            if (normalizedSearch === "") {
+              return true;
+            }
 
-              return (
-                article.title.toLowerCase().includes(normalizedSearch) ||
-                status.includes(normalizedSearch)
-              );
-            });
-
-            const collator = new Intl.Collator(h.props.locale, { sensitivity: "base" });
-            const compareSign = (delta: number): -1 | 0 | 1 => (delta < 0 ? -1 : delta > 0 ? 1 : 0);
-            const byTime = Order.combine(
-              Order.mapInput(Order.Number, (article: (typeof matched)[number]) =>
-                DateTime.toEpochMillis(article.createdAt),
-              ),
-              Order.mapInput(
-                Order.String,
-                (article: (typeof matched)[number]) => article.articleId,
-              ),
+            return (
+              article.title.toLowerCase().includes(normalizedSearch) ||
+              status.includes(normalizedSearch)
             );
-            const byTitle = Order.combine(
-              Order.make((one: (typeof matched)[number], other: (typeof matched)[number]) =>
-                compareSign(
-                  collator.compare(
-                    one.title || tr.t("Articles.list.untitled"),
-                    other.title || tr.t("Articles.list.untitled"),
-                  ),
+          });
+
+          const collator = new Intl.Collator(h.props.locale, { sensitivity: "base" });
+          const compareSign = (delta: number): -1 | 0 | 1 => (delta < 0 ? -1 : delta > 0 ? 1 : 0);
+          const byTime = Order.combine(
+            Order.mapInput(Order.Number, (article: (typeof matched)[number]) =>
+              DateTime.toEpochMillis(article.createdAt),
+            ),
+            Order.mapInput(Order.String, (article: (typeof matched)[number]) => article.articleId),
+          );
+          const byTitle = Order.combine(
+            Order.make((one: (typeof matched)[number], other: (typeof matched)[number]) =>
+              compareSign(
+                collator.compare(
+                  one.title || tr.t("Articles.list.untitled"),
+                  other.title || tr.t("Articles.list.untitled"),
                 ),
               ),
-              Order.flip(byTime),
-            );
-            const ordered =
-              model.order === "oldest"
-                ? Arr.sort(matched, byTime)
-                : model.order === "title"
-                  ? Arr.sort(matched, byTitle)
-                  : Arr.sort(matched, Order.flip(byTime));
+            ),
+            Order.flip(byTime),
+          );
+          const ordered =
+            model.order === "oldest"
+              ? Arr.sort(matched, byTime)
+              : model.order === "title"
+                ? Arr.sort(matched, byTitle)
+                : Arr.sort(matched, Order.flip(byTime));
 
-            const renderArticleRow = (article: (typeof ordered)[number]) =>
-              h.div
-                .key(article.articleId)
-                .class(
-                  "flex items-center justify-between gap-3 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
-                )
-                .children(
-                  h.div.class("flex min-w-0 items-center gap-2.5").children(
-                    uiStatusDot(h, articleStatusTone(article.status)),
-                    h.a
-                      .attr(
-                        "href",
-                        localizePath(
-                          `/${h.props.workspaceId}/blogs/${h.props.channelId}/${article.articleId}`,
-                          h.props.locale,
-                        ),
-                      )
-                      .class("truncate font-medium text-foreground hover:underline")
-                      .children(article.title || tr.t("Articles.list.untitled")),
+          const renderArticleRow = (article: (typeof ordered)[number]) =>
+            h.div
+              .key(article.articleId)
+              .attr("role", "listitem")
+              .children(
+                uiDataRow(h, {
+                  href: localizePath(
+                    `/${h.props.workspaceId}/blogs/${h.props.channelId}/${article.articleId}`,
+                    h.props.locale,
                   ),
-                  uiBadge(
+                  rowKey: article.articleId,
+                  semantics: "list",
+                  timestamp: tr.dateTime(DateTime.toDateUtc(article.createdAt), {
+                    dateStyle: "medium",
+                  }),
+                  timestampDateTime: DateTime.formatIso(article.createdAt),
+                  title: article.title || tr.t("Articles.list.untitled"),
+                  tone: articleStatusTone(article.status),
+                  trailing: uiBadge(
                     h,
                     localizedArticleState(tr, article.status),
                     article.status === "failed"
@@ -616,100 +618,107 @@ export const BlogChannelPage = Html.component({
                         ? "outline"
                         : "secondary",
                   ),
-                );
-
-            const statusGroups = [
-              {
-                key: "scheduled",
-                rows: ordered.filter(
-                  (a) =>
-                    a.status.toLowerCase() === "scheduled" ||
-                    a.status.toLowerCase() === "publishing",
-                ),
-                title: localizedArticleState(tr, "scheduled"),
-                tone: "brand" as const,
-              },
-              {
-                key: "draft",
-                rows: ordered.filter((a) => a.status.toLowerCase() === "draft"),
-                title: localizedArticleState(tr, "draft"),
-                tone: "neutral" as const,
-              },
-              {
-                key: "failed",
-                rows: ordered.filter((a) => a.status.toLowerCase() === "failed"),
-                title: localizedArticleState(tr, "failed"),
-                tone: "destructive" as const,
-              },
-              {
-                key: "published",
-                rows: ordered.filter((a) => a.status.toLowerCase() === "published"),
-                title: localizedArticleState(tr, "published"),
-                tone: "success" as const,
-              },
-            ].filter((group) => group.rows.length > 0);
-
-            return h.div.class("flex flex-col gap-4").children(
-              AsyncResult.isFailure(h.queries.articles) &&
-                readFailureAlert(h, failure, {
-                  fallbackKey: "Articles.list.loadFailed",
-                  locale: h.props.locale,
-                  onRetry: BlogChannelMsg.ClickedRetry(),
-                  tr,
-                  workspaceId: h.props.workspaceId,
                 }),
-              ordered.length === 0
-                ? uiEmptyState(h, {
-                    action: hasFilter
-                      ? uiButton(h, {
-                          onPress: BlogChannelMsg.ClearedFilters(),
-                          variant: "ghost",
-                        }).children(tr.t("Lists.clear"))
-                      : uiLinkButton(h, {
-                          className: "rounded-full",
-                          href: newHref,
-                          size: "sm",
-                          variant: "brand",
-                        }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
-                    ...(hasFilter
-                      ? { variant: "list" as const }
-                      : { illustration: emptyBlogsIllustration(h) }),
-                    title: hasFilter
-                      ? tr.t("Lists.noMatch", { query: model.search.trim() || model.statusTab })
-                      : tr.t("Articles.list.emptyTitle"),
-                  })
-                : model.groupBy === "status"
-                  ? h.div.class("flex flex-col gap-3").children(
-                      ...statusGroups.map((group) =>
-                        h.div
-                          .key(group.key)
-                          .class("flex flex-col gap-1.5")
-                          .children(
-                            uiDataGroupHeader(h, {
-                              className: "mx-0",
-                              count: group.rows.length,
-                              title: group.title,
-                              tone: group.tone,
-                            }),
-                            uiListFrame(h, ...group.rows.map(renderArticleRow)),
-                          ),
-                      ),
-                    )
-                  : uiListFrame(h, ...ordered.map(renderArticleRow)),
-              page.more._tag === "Available" &&
-                h.div.class("flex justify-center").children(
-                  uiButton(h, {
-                    className: "rounded-full",
-                    disabled: h.queries.articles.waiting,
-                    onPress: BlogChannelMsg.ClickedLoadMore(),
-                    size: "xs",
-                    variant: "outline",
-                  }).children(tr.t("InboxList.showMore")),
-                ),
+              );
+
+          const statusGroups = [
+            {
+              key: "scheduled",
+              rows: ordered.filter(
+                (a) =>
+                  a.status.toLowerCase() === "scheduled" || a.status.toLowerCase() === "publishing",
+              ),
+              title: localizedArticleState(tr, "scheduled"),
+              tone: "brand" as const,
+            },
+            {
+              key: "draft",
+              rows: ordered.filter((a) => a.status.toLowerCase() === "draft"),
+              title: localizedArticleState(tr, "draft"),
+              tone: "neutral" as const,
+            },
+            {
+              key: "failed",
+              rows: ordered.filter((a) => a.status.toLowerCase() === "failed"),
+              title: localizedArticleState(tr, "failed"),
+              tone: "destructive" as const,
+            },
+            {
+              key: "published",
+              rows: ordered.filter((a) => a.status.toLowerCase() === "published"),
+              title: localizedArticleState(tr, "published"),
+              tone: "success" as const,
+            },
+          ].filter((group) => group.rows.length > 0);
+
+          const failureAlert =
+            AsyncResult.isFailure(h.queries.articles) &&
+            readFailureAlert(h, failure, {
+              fallbackKey: "Articles.list.loadFailed",
+              locale: h.props.locale,
+              onRetry: BlogChannelMsg.ClickedRetry(),
+              tr,
+              workspaceId: h.props.workspaceId,
+            });
+
+          if (ordered.length === 0) {
+            return h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
+              failureAlert,
+              uiEmptyState(h, {
+                action: hasFilter
+                  ? uiButton(h, {
+                      onPress: BlogChannelMsg.ClearedFilters(),
+                      variant: "ghost",
+                    }).children(tr.t("Lists.clear"))
+                  : uiLinkButton(h, {
+                      className: "rounded-full",
+                      href: newHref,
+                      size: "sm",
+                      variant: "brand",
+                    }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.list.new")),
+                ...(hasFilter
+                  ? { variant: "list" as const }
+                  : { illustration: emptyBlogsIllustration(h) }),
+                title: hasFilter
+                  ? tr.t("Lists.noMatch", { query: model.search.trim() || model.statusTab })
+                  : tr.t("Articles.list.emptyTitle"),
+              }),
             );
-          },
-        }),
-      ),
+          }
+
+          return h.div.class("flex min-h-0 flex-1 flex-col overflow-y-auto").children(
+            failureAlert !== false && h.div.class("p-4 pb-0").children(failureAlert),
+            uiDataList(h, {
+              ariaLabel: tr.t("WorkspaceShell.pages.blogs"),
+              children:
+                model.groupBy === "status"
+                  ? statusGroups.map((group) =>
+                      uiDataGroup(h, {
+                        children: group.rows.map(renderArticleRow),
+                        header: {
+                          count: group.rows.length,
+                          title: group.title,
+                          tone: group.tone,
+                        },
+                        id: `blog-group-${h.props.channelId}-${group.key}`,
+                      }),
+                    )
+                  : ordered.map(renderArticleRow),
+              semantics: "list",
+            }),
+            page.more._tag === "Available" &&
+              h.div.class("flex justify-center p-3").children(
+                uiButton(h, {
+                  className: "rounded-full",
+                  disabled: h.queries.articles.waiting,
+                  onPress: BlogChannelMsg.ClickedLoadMore(),
+                  size: "xs",
+                  variant: "outline",
+                }).children(tr.t("InboxList.showMore")),
+              ),
+          );
+        },
+      }),
     );
   },
 });
@@ -1268,11 +1277,13 @@ const ArticleMsg = UiSchema.TaggedEnum({
   ClickedUnschedule: {},
   ClickedUpdateOnSite: {},
   ClosedDeleteDialog: {},
+  ClosedSiteStatus: {},
   ClosedUnpublishDialog: {},
   Deleted: {},
   // A schedule's failure keeps the time it sent, for a retry to send again.
   Failed: { action: ArticleAction, failure: ArticleCommandError, when: Schema.optionalKey(When) },
   LifecycleDone: { action: ArticleAction },
+  OpenedSiteStatus: {},
   RequestedDelete: {},
   RequestedUnpublish: {},
   Saved: { articleId: Schema.String },
@@ -1470,6 +1481,7 @@ export const ArticleEditorPage = Html.component({
     pendingArticleId: Schema.NullOr(Schema.String),
     scheduledAt: Schema.NullOr(Schema.String),
     siteStatus: Schema.NullOr(SiteStatusSchema),
+    siteStatusOpen: Schema.Boolean,
     submitting: Schema.Boolean,
     tags: Schema.NullOr(Schema.String),
     title: Schema.NullOr(Schema.String),
@@ -1488,6 +1500,12 @@ export const ArticleEditorPage = Html.component({
       query: BlogsUI.Details,
     },
   },
+  restore: (model) => ({
+    ...model,
+    confirmDeleteOpen: false,
+    confirmUnpublishOpen: false,
+    siteStatusOpen: false,
+  }),
 }).make({
   init: () => ({
     categories: null,
@@ -1501,6 +1519,7 @@ export const ArticleEditorPage = Html.component({
     pendingArticleId: null,
     scheduledAt: null,
     siteStatus: null,
+    siteStatusOpen: false,
     submitting: false,
     tags: null,
     title: null,
@@ -1597,8 +1616,8 @@ export const ArticleEditorPage = Html.component({
     ChangedSiteStatus: ($, { value }) =>
       $.props.articleId !== null &&
       Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
-        ? $.model
-        : $.evolve({ failure: null, localFailure: null, siteStatus: value }),
+        ? $.evolve({ siteStatusOpen: false })
+        : $.evolve({ failure: null, localFailure: null, siteStatus: value, siteStatusOpen: false }),
     ChangedTags: ($, { value }) =>
       $.props.articleId !== null &&
       Option.isNone(loadedArticleOf($.props.articleId, $.queries.details))
@@ -1907,6 +1926,7 @@ export const ArticleEditorPage = Html.component({
       );
     },
     ClosedDeleteDialog: ($) => $.evolve({ confirmDeleteOpen: false }),
+    ClosedSiteStatus: ($) => $.evolve({ siteStatusOpen: false }),
     ClosedUnpublishDialog: ($) => $.evolve({ confirmUnpublishOpen: false }),
     Deleted: ($) =>
       $.evolve({ submitting: false }).run(
@@ -1950,6 +1970,7 @@ export const ArticleEditorPage = Html.component({
           title: createTranslator($.props.locale).t(toastKeyForAction(action)),
         }).pipe(Command.asNoop),
       ),
+    OpenedSiteStatus: ($) => $.evolve({ siteStatusOpen: true }),
     RequestedDelete: ($) => $.evolve({ confirmDeleteOpen: true }),
     RequestedUnpublish: ($) => $.evolve({ confirmUnpublishOpen: true }),
     Saved: ($, { articleId }) =>
@@ -2030,7 +2051,7 @@ export const ArticleEditorPage = Html.component({
         loadedArticle.value.socialAccountId !== h.props.channelId &&
         h.div
           .class(
-            "hairline rounded-card flex items-center justify-between bg-surface-2/60 px-3 py-2 text-ui-xs text-ink-muted",
+            "flex items-center justify-between rounded-card border border-hairline bg-card px-3 py-2 text-ui-xs text-ink-muted shadow-panel",
           )
           .children(
             h.span.children(tr.t("Articles.editor.site")),
@@ -2134,120 +2155,129 @@ export const ArticleEditorPage = Html.component({
         .editable(!loadingExisting)
         .on("content-change", ({ html }) => ArticleMsg.ChangedHtml({ html })),
       // Metadata card (excerpt, cover, siteStatus, tags, categories, schedule)
-      h.div.class("hairline rounded-card grid gap-3 bg-surface-2/40 p-4 sm:grid-cols-2").children(
-        h.div.class("flex flex-col gap-1.5 sm:col-span-2").children(
-          h.label
-            .attr("for", "article-excerpt")
-            .class(labelClasses)
-            .children(tr.t("Articles.editor.excerpt")),
-          uiTextarea(h, {
-            disabled: loadingExisting,
-            id: "article-excerpt",
-            onUpdate: (value) => ArticleMsg.ChangedExcerpt({ value }),
-            rows: 2,
-            value: displayedExcerpt,
-          }),
-        ),
-        displayedCover !== null &&
-          h.div.class("flex items-center justify-between gap-2 sm:col-span-2").children(
-            h.div
-              .class("flex items-center gap-2")
-              .children(
-                h.span.class(labelClasses).children(tr.t("Articles.editor.cover")),
-                uiBadge(h, displayedCover, "secondary"),
-              ),
-            uiButton(h, {
-              className: "rounded-full",
-              disabled: loadingExisting || model.submitting,
-              onPress: ArticleMsg.ClickedRemoveCover(),
-              size: "xs",
-              variant: "outline",
-            }).children(tr.t("Articles.editor.removeCover")),
+      h.div
+        .class(
+          "grid gap-3 rounded-card border border-hairline bg-card p-4 shadow-panel sm:grid-cols-2",
+        )
+        .children(
+          h.div.class("flex flex-col gap-1.5 sm:col-span-2").children(
+            h.label
+              .attr("for", "article-excerpt")
+              .class(labelClasses)
+              .children(tr.t("Articles.editor.excerpt")),
+            uiTextarea(h, {
+              disabled: loadingExisting,
+              id: "article-excerpt",
+              onUpdate: (value) => ArticleMsg.ChangedExcerpt({ value }),
+              rows: 2,
+              value: displayedExcerpt,
+            }),
           ),
-        h.div.class("flex flex-col gap-1.5").children(
-          h.label
-            .attr("for", "article-tags")
-            .class(labelClasses)
-            .children(tr.t("Articles.editor.tags")),
-          uiInput(h, {
-            disabled: loadingExisting,
-            id: "article-tags",
-            onUpdate: (value) => ArticleMsg.ChangedTags({ value }),
-            placeholder: tr.t("Articles.editor.termsHint"),
-            type: "text",
-            value: displayedTags,
-          }),
-        ),
-        h.div.class("flex flex-col gap-1.5").children(
-          h.label
-            .attr("for", "article-categories")
-            .class(labelClasses)
-            .children(tr.t("Articles.editor.categories")),
-          uiInput(h, {
-            disabled: loadingExisting,
-            id: "article-categories",
-            onUpdate: (value) => ArticleMsg.ChangedCategories({ value }),
-            placeholder: tr.t("Articles.editor.termsHint"),
-            type: "text",
-            value: displayedCategories,
-          }),
-        ),
-        h.div.class("flex flex-col gap-1.5").children(
-          h.label
-            .attr("for", "article-site-status")
-            .class(labelClasses)
-            .children(tr.t("Articles.editor.siteStatus")),
-          uiNativeSelect(h, {
-            disabled: loadingExisting,
-            id: "article-site-status",
-            onChange: (value) => {
-              if (value === "publish" || value === "draft" || value === "future") {
-                return ArticleMsg.ChangedSiteStatus({ value });
-              }
-
-              return ArticleMsg.ChangedSiteStatus({ value: "publish" });
-            },
-            options: [
-              { label: tr.t("Articles.editor.status.publish"), value: "publish" },
-              { label: tr.t("Articles.editor.status.draft"), value: "draft" },
-              { label: tr.t("Articles.editor.status.future"), value: "future" },
-            ],
-            value: displayedSiteStatus,
-          }),
-        ),
-        h.props.articleId !== null &&
-          (articleStatus?._tag === "Draft" ||
-            articleStatus?._tag === "Scheduled" ||
-            articleStatus?._tag === "Failed") &&
+          displayedCover !== null &&
+            h.div.class("flex items-center justify-between gap-2 sm:col-span-2").children(
+              h.div
+                .class("flex items-center gap-2")
+                .children(
+                  h.span.class(labelClasses).children(tr.t("Articles.editor.cover")),
+                  uiBadge(h, displayedCover, "secondary"),
+                ),
+              uiButton(h, {
+                className: "rounded-full",
+                disabled: loadingExisting || model.submitting,
+                onPress: ArticleMsg.ClickedRemoveCover(),
+                size: "xs",
+                variant: "outline",
+              }).children(tr.t("Articles.editor.removeCover")),
+            ),
           h.div.class("flex flex-col gap-1.5").children(
             h.label
-              .attr("for", "article-schedule-at")
+              .attr("for", "article-tags")
               .class(labelClasses)
-              .children(tr.t("Articles.editor.at")),
+              .children(tr.t("Articles.editor.tags")),
             uiInput(h, {
-              className: "h-8 text-ui-xs",
-              id: "article-schedule-at",
-              invalid: timeUnreadable,
-              onUpdate: (value) => ArticleMsg.ChangedScheduledAt({ value }),
-              type: "datetime-local",
-              value: displayedScheduledAt,
-            }).attr(
-              "aria-describedby",
-              timeUnreadable
-                ? "article-schedule-problem article-schedule-hint"
-                : "article-schedule-hint",
-            ),
-            timeUnreadable &&
-              h.p
-                .attr("id", "article-schedule-problem")
-                .class("text-ui-xs text-destructive-text")
-                .children(tr.t("Articles.editor.errors.InvalidTime")),
-            h.p
-              .attr("id", "article-schedule-hint")
-              .class("text-ui-xs text-ink-muted")
-              .children(tr.t("Articles.editor.atHint", { zone })),
+              disabled: loadingExisting,
+              id: "article-tags",
+              onUpdate: (value) => ArticleMsg.ChangedTags({ value }),
+              placeholder: tr.t("Articles.editor.termsHint"),
+              type: "text",
+              value: displayedTags,
+            }),
           ),
-      ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .attr("for", "article-categories")
+              .class(labelClasses)
+              .children(tr.t("Articles.editor.categories")),
+            uiInput(h, {
+              disabled: loadingExisting,
+              id: "article-categories",
+              onUpdate: (value) => ArticleMsg.ChangedCategories({ value }),
+              placeholder: tr.t("Articles.editor.termsHint"),
+              type: "text",
+              value: displayedCategories,
+            }),
+          ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.span
+              .attr("aria-hidden", "true")
+              .class(labelClasses)
+              .children(tr.t("Articles.editor.siteStatus")),
+            uiSelect(h, {
+              ariaLabel: tr.t("Articles.editor.siteStatus"),
+              disabled: loadingExisting,
+              items: [
+                { label: tr.t("Articles.editor.status.publish"), value: "publish" },
+                { label: tr.t("Articles.editor.status.draft"), value: "draft" },
+                { label: tr.t("Articles.editor.status.future"), value: "future" },
+              ],
+              key: "article-site-status",
+              onChange: (value) => {
+                if (value === "publish" || value === "draft" || value === "future") {
+                  return ArticleMsg.ChangedSiteStatus({ value });
+                }
+
+                return ArticleMsg.ChangedSiteStatus({ value: "publish" });
+              },
+              onClose: () => ArticleMsg.ClosedSiteStatus(),
+              onOpen: () => ArticleMsg.OpenedSiteStatus(),
+              open: model.siteStatusOpen,
+              size: "sm",
+              value: displayedSiteStatus,
+            }),
+          ),
+          h.props.articleId !== null &&
+            (articleStatus?._tag === "Draft" ||
+              articleStatus?._tag === "Scheduled" ||
+              articleStatus?._tag === "Failed") &&
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "article-schedule-at")
+                .class(labelClasses)
+                .children(tr.t("Articles.editor.at")),
+              uiInput(h, {
+                className: "h-8 text-ui-xs",
+                id: "article-schedule-at",
+                invalid: timeUnreadable,
+                onUpdate: (value) => ArticleMsg.ChangedScheduledAt({ value }),
+                type: "datetime-local",
+                value: displayedScheduledAt,
+              }).attr(
+                "aria-describedby",
+                timeUnreadable
+                  ? "article-schedule-problem article-schedule-hint"
+                  : "article-schedule-hint",
+              ),
+              timeUnreadable &&
+                h.p
+                  .attr("id", "article-schedule-problem")
+                  .class("text-ui-xs text-destructive-text")
+                  .children(tr.t("Articles.editor.errors.InvalidTime")),
+              h.p
+                .attr("id", "article-schedule-hint")
+                .class("text-ui-xs text-ink-muted")
+                .children(tr.t("Articles.editor.atHint", { zone })),
+            ),
+        ),
       h.div.class("hairline-t flex flex-wrap items-center justify-between gap-2 pt-3").children(
         h.div.class("flex flex-wrap items-center gap-2").children(
           h.props.articleId !== null &&

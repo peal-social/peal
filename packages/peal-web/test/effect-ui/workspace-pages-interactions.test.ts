@@ -361,17 +361,37 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           workspaceId: wsId,
         });
 
-        yield* blogsPlay.expect(Locator.text("Maple Blog")).toExist();
+        yield* blogsPlay.expect(Locator.attr("data-slot", "data-list")).toExist();
+        yield* blogsPlay.expect(Locator.attr("data-slot", "data-row")).toHaveCount(1);
+        yield* blogsPlay.expect(HtmlLocator.role("link", { name: /Maple Blog/u })).toExist();
         // Non-blog social accounts must not appear in the Blogs sites list.
         yield* blogsPlay.expect(Locator.text("Maple Social")).toBeAbsent();
 
+        const tr = createTranslator("en");
         const channelPlay = yield* HtmlPlay.make(BlogChannelPage, {
           channelId: wpAccountId,
           locale: "en",
           workspaceId: wsId,
         });
 
-        yield* channelPlay.expect(Locator.text("Release Notes 2026.12")).toExist();
+        yield* channelPlay.expect(Locator.attr("data-slot", "data-list")).toExist();
+        yield* channelPlay.expect(Locator.attr("data-slot", "data-row")).toHaveCount(1);
+        yield* channelPlay
+          .expect(HtmlLocator.role("link", { name: /Release Notes 2026\.12/u }))
+          .toExist();
+
+        // Display IconPopover switches grouping to status using uiDataGroup.
+        yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
+        yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.groupStatus") }));
+        yield* channelPlay.expect(Locator.attr("data-slot", "data-group")).toHaveCount(1);
+
+        // Status filter shows active-filters-bar and clears cleanly.
+        yield* channelPlay.click(
+          HtmlLocator.role("button", { name: tr.t("Articles.list.state.draft") }),
+        );
+        yield* channelPlay.expect(Locator.attr("data-slot", "active-filters-bar")).toExist();
+        yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.clear") }));
+        yield* channelPlay.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
       }).pipe(Effect.provide(layers));
     }).pipe(Effect.scoped),
   );

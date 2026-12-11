@@ -105,7 +105,7 @@ describe("Blogs", () => {
       .tap();
     await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
     await expect(
-      screen.getByRole("main").getByRole("link", title)
+      screen.getByRole("main").getByRole("link", new RegExp(`^${title}`, "u"))
     ).toBeVisible();
 
     // Blogs lists the websites, each opening its own articles.
@@ -116,7 +116,7 @@ describe("Blogs", () => {
       .tap();
     await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
     await expect(
-      screen.getByRole("main").getByRole("link", title)
+      screen.getByRole("main").getByRole("link", new RegExp(`^${title}`, "u"))
     ).toBeVisible();
 
     // Another website's blog holds none of this one's articles.
@@ -125,7 +125,7 @@ describe("Blogs", () => {
       screen.getByRole("main").getByRole("heading", "No articles yet")
     ).toBeVisible();
     await expect(
-      screen.getByRole("main").getByRole("link", title)
+      screen.getByRole("main").getByRole("link", new RegExp(`^${title}`, "u"))
     ).not.toBeVisible();
 
     // An article under another website's blog moves to its own.
