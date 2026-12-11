@@ -281,6 +281,7 @@ describe("PostHog observability as code", () => {
         assert.strictEqual(settings.cookieless_server_hash_mode, 2);
         assert.strictEqual(settings.autocapture_opt_out, true);
         assert.strictEqual(settings.session_recording_retention_period, "30d");
+        assert.deepStrictEqual(settings.recording_domains, []);
 
         const dashboards = pealDashboardSpecs(stage);
         assert.strictEqual(dashboards.length, 4);
