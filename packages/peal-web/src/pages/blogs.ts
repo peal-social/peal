@@ -103,6 +103,7 @@ export const BlogsPage = Html.component({
     const failure = readFailureOf(h.queries.roster);
     const connectHref = localizePath(`/${ws}/channels/new`, h.props.locale);
     const normalizedSearch = model.search.trim().toLowerCase();
+    const column = "mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6";
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
@@ -121,9 +122,9 @@ export const BlogsPage = Html.component({
           variant: "brand",
         }).children(icon(h, Plus, "size-3.5"), tr.t("Articles.blogs.connect")),
       }),
-      h.div.class("mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-        Option.match(AsyncResult.value(h.queries.roster), {
-          onNone: () =>
+      Option.match(AsyncResult.value(h.queries.roster), {
+        onNone: () =>
+          h.div.class(column).children(
             AsyncResult.isFailure(h.queries.roster)
               ? readFailureAlert(h, failure, {
                   fallbackKey: "Articles.blogs.loadFailed",
@@ -133,101 +134,106 @@ export const BlogsPage = Html.component({
                   workspaceId: ws,
                 })
               : uiSkeleton(h, "h-24 w-full"),
-          onSome: (snapshot) => {
-            const sites = Option.match(snapshot.state, {
-              onNone: () => [],
-              onSome: (s) =>
-                Object.entries(s.accounts)
-                  .map(([socialAccountId, info]) => ({
-                    ...info,
-                    socialAccountId,
-                  }))
-                  .filter((a) => isSitePlatform(a.platform)),
+          ),
+        onSome: (snapshot) => {
+          const sites = Option.match(snapshot.state, {
+            onNone: () => [],
+            onSome: (s) =>
+              Object.entries(s.accounts)
+                .map(([socialAccountId, info]) => ({
+                  ...info,
+                  socialAccountId,
+                }))
+                .filter((a) => isSitePlatform(a.platform)),
+          });
+          const visibleSites =
+            normalizedSearch === ""
+              ? sites
+              : sites.filter((site) => {
+                  const name = channelTitle(site).toLowerCase();
+                  const platformLabel = tr
+                    .t("ChannelsPage.platform", { platform: site.platform })
+                    .toLowerCase();
+
+                  return (
+                    name.includes(normalizedSearch) ||
+                    site.handle.toLowerCase().includes(normalizedSearch) ||
+                    platformLabel.includes(normalizedSearch)
+                  );
+                });
+          const failureAlert =
+            AsyncResult.isFailure(h.queries.roster) &&
+            readFailureAlert(h, failure, {
+              fallbackKey: "Articles.blogs.loadFailed",
+              locale: h.props.locale,
+              onRetry: BlogsMsg.ClickedRetry(),
+              tr,
+              workspaceId: ws,
             });
-            const visibleSites =
-              normalizedSearch === ""
-                ? sites
-                : sites.filter((site) => {
-                    const name = channelTitle(site).toLowerCase();
-                    const platformLabel = tr
-                      .t("ChannelsPage.platform", { platform: site.platform })
-                      .toLowerCase();
 
-                    return (
-                      name.includes(normalizedSearch) ||
-                      site.handle.toLowerCase().includes(normalizedSearch) ||
-                      platformLabel.includes(normalizedSearch)
-                    );
-                  });
-
-            return h.div.class("flex flex-col gap-4").children(
-              AsyncResult.isFailure(h.queries.roster) &&
-                readFailureAlert(h, failure, {
-                  fallbackKey: "Articles.blogs.loadFailed",
-                  locale: h.props.locale,
-                  onRetry: BlogsMsg.ClickedRetry(),
-                  tr,
-                  workspaceId: ws,
-                }),
-              visibleSites.length === 0
-                ? uiEmptyState(h, {
-                    action:
-                      sites.length === 0
-                        ? uiLinkButton(h, {
-                            className: "rounded-full",
-                            href: connectHref,
-                            size: "sm",
-                            variant: "brand",
-                          }).children(tr.t("Articles.blogs.connect"))
-                        : uiButton(h, {
-                            onPress: BlogsMsg.ChangedSearch({ value: "" }),
-                            variant: "ghost",
-                          }).children(tr.t("Lists.clear")),
-                    description:
-                      sites.length === 0
-                        ? tr.t("Articles.blogs.empty")
-                        : tr.t("Lists.noMatch", { query: model.search.trim() }),
-                    ...(sites.length === 0
-                      ? { illustration: emptyBlogsIllustration(h) }
-                      : { variant: "list" as const }),
-                    title:
-                      sites.length === 0
-                        ? tr.t("Articles.blogs.emptyTitle")
-                        : tr.t("ChannelsPage.list.noMatchTitle"),
-                  })
-                : uiListFrame(
-                    h,
-                    ...visibleSites.map((site) => {
-                      const platformLabel = tr.t("ChannelsPage.platform", {
-                        platform: site.platform,
-                      });
-
-                      return h.div
-                        .key(site.socialAccountId)
-                        .class(
-                          "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
-                        )
-                        .children(
-                          h.a
-                            .attr(
-                              "href",
-                              localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
-                            )
-                            .class(
-                              "inline-flex min-w-0 items-center gap-2.5 font-medium text-foreground",
-                            )
-                            .children(
-                              platformMark(h, site.platform, "size-4 shrink-0"),
-                              h.span.class("truncate").children(channelTitle(site)),
-                            ),
-                          uiBadge(h, platformLabel, "secondary"),
-                        );
-                    }),
-                  ),
+          // No website at all: the page empty state, centred in the panel
+          // (DESIGN.md, Empty states: Page).
+          if (sites.length === 0) {
+            return h.div.class("flex min-h-0 flex-1 flex-col").children(
+              failureAlert !== false && h.div.class(column).children(failureAlert),
+              uiEmptyState(h, {
+                action: uiLinkButton(h, {
+                  href: connectHref,
+                  size: "sm",
+                  variant: "brand",
+                }).children(tr.t("Articles.blogs.connect")),
+                description: tr.t("Articles.blogs.empty"),
+                illustration: emptyBlogsIllustration(h),
+                title: tr.t("Articles.blogs.emptyTitle"),
+                variant: "page",
+              }),
             );
-          },
-        }),
-      ),
+          }
+
+          return h.div.class(column).children(
+            failureAlert,
+            visibleSites.length === 0
+              ? uiEmptyState(h, {
+                  action: uiButton(h, {
+                    onPress: BlogsMsg.ChangedSearch({ value: "" }),
+                    variant: "ghost",
+                  }).children(tr.t("Lists.clear")),
+                  description: tr.t("Lists.noMatch", { query: model.search.trim() }),
+                  title: tr.t("ChannelsPage.list.noMatchTitle"),
+                  variant: "list",
+                })
+              : uiListFrame(
+                  h,
+                  ...visibleSites.map((site) => {
+                    const platformLabel = tr.t("ChannelsPage.platform", {
+                      platform: site.platform,
+                    });
+
+                    return h.div
+                      .key(site.socialAccountId)
+                      .class(
+                        "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-ui transition-colors duration-150 hover:bg-surface-2/60",
+                      )
+                      .children(
+                        h.a
+                          .attr(
+                            "href",
+                            localizePath(`/${ws}/blogs/${site.socialAccountId}`, h.props.locale),
+                          )
+                          .class(
+                            "inline-flex min-w-0 items-center gap-2.5 font-medium text-foreground",
+                          )
+                          .children(
+                            platformMark(h, site.platform, "size-4 shrink-0"),
+                            h.span.class("truncate").children(channelTitle(site)),
+                          ),
+                        uiBadge(h, platformLabel, "secondary"),
+                      );
+                  }),
+                ),
+          );
+        },
+      }),
     );
   },
 });

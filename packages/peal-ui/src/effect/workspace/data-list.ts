@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
 import type { InputModality } from "../keyboard/modality";
+import type { ContextMenuTrigger } from "../overlays";
 import { checkboxCheck } from "../primitives";
 import { uiStatusDot } from "../primitives/display";
 import type { StatusTone } from "../primitives/display";
@@ -148,10 +149,10 @@ export const uiDataGroup = <Msg, R = never>(
  * actions) and the date on one line, right-aligned in a column as wide as
  * it is and at least `60px` (`mini` 450, `--ink-muted`).
  *
- * `active` is the roving tab stop (`tabindex="0"`), and only its checkbox is
- * in the tab order; give `ref` (`Row.at(key)`) to move focus to it from the
- * keyboard. The ring is drawn on the active row only, so the row showing it
- * is always the one `x` and `o` act on.
+ * `tabStop` (by default `active`) is the roving tab stop (`tabindex="0"`),
+ * and only its checkbox is in the tab order; give `ref` (`Row.at(key)`) to
+ * move focus to it from the keyboard. The ring is drawn on the active row
+ * only, so the row showing it is always the one `x` and `o` act on.
  */
 export const uiDataRow = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -168,50 +169,100 @@ export const uiDataRow = <Msg, R = never>(
     readonly highlighted?: boolean;
     readonly selected?: boolean;
     readonly selectable?: boolean;
-    readonly density?: "default" | "inbox";
+    /** `"entity"`: the 50px two-line row of an entity list (the Channels list). */
+    readonly density?: "default" | "entity" | "inbox";
+    /**
+     * `"list"`: a row of a `uiDataList` with `semantics: "list"`, for rows
+     * that hold links and buttons. It has no role and no tab stop of its
+     * own: the element around it is the list item (`uiContextMenu`'s
+     * `triggerAttributes`).
+     */
+    readonly semantics?: "list" | "listbox";
+    /**
+     * Makes the row itself the area its context menu opens on
+     * (`uiContextMenu`'s `row`), so no element sits between the list and
+     * its option.
+     */
+    readonly trigger?: ContextMenuTrigger;
+    /**
+     * Said before the date for assistive tech only ("Added"), when a column
+     * header names the date column for sighted readers.
+     */
+    readonly timestampLabel?: string;
+    /** The line under the title (entity rows): `mini` 500, `--ink-muted`. */
+    readonly subtitle?: string;
+    /** The status column (entity rows): a 6px dot and its label. */
+    readonly status?: { readonly tone: StatusTone; readonly label: string };
+    /** The row menu, last in the row: shown under the pointer or with focus in the row. */
+    readonly menu?: View.Input<Msg, R>;
     readonly ref?: Renderer.Ref<HTMLDivElement>;
     readonly onActivate?: Msg;
     readonly onOpen?: Msg;
     readonly onToggleSelect?: Msg;
     readonly onPointerHover?: Msg;
+    /** Focus came into the row (Tab, a click): the list makes it the active row. */
+    readonly onFocusIn?: Msg;
+    /** Focus left the row, for somewhere outside it. */
+    readonly onFocusOut?: Msg;
+    /**
+     * The list's one tab stop: the active row, or the first one while none
+     * is. It defaults to `active`.
+     */
+    readonly tabStop?: boolean;
     readonly leading?: View.Input<Msg, R>;
     readonly trailing?: View.Input<Msg, R>;
     readonly className?: string;
   },
 ) => {
+  // The row's keyboard model: `isTabStop` makes it the list's one tab stop
+  // (its checkbox with it), `onFocusIn` / `onFocusOut` tell the list where
+  // focus is, and `trigger` makes it its context menu's target, below.
   const isActive = options.active === true;
+  const isTabStop = options.tabStop ?? isActive;
   const isSelected = options.selected === true;
   const isInbox = options.density === "inbox";
+  const isEntity = options.density === "entity";
+  const isListItem = options.semantics === "list";
   const onOpen = options.onOpen ?? options.onActivate;
 
   const base = h.div
     .key(options.rowKey)
     .attrs({
       ...(options.current === true ? { "aria-current": "true" } : {}),
-      "aria-selected": isSelected ? "true" : "false",
+      ...(isListItem ? {} : { "aria-selected": isSelected ? "true" : "false" }),
       "data-active": isActive ? "true" : "false",
       ...(options.highlighted === true ? { "data-highlighted": "true" } : {}),
       "data-selected": isSelected ? "true" : "false",
       "data-slot": "data-row",
-      role: "option",
-      tabindex: isActive ? "0" : "-1",
+      ...(isListItem ? {} : { role: "option" }),
+      ...(isListItem ? {} : { tabindex: isTabStop ? "0" : "-1" }),
     })
     .class(
       cx(
-        "group/row list-row flex shrink-0 items-center gap-2 px-4 text-ui text-foreground select-none",
-        isInbox ? "h-13.75" : "h-11",
+        "group/row list-row flex shrink-0 items-center gap-2 text-ui text-foreground select-none",
+        isEntity ? "h-12.5 pr-3 pl-4" : "px-4",
+        isInbox ? "h-13.75" : isEntity ? undefined : "h-11",
         options.className,
       ),
     );
 
   const row = options.ref === undefined ? base : base.ref(options.ref);
 
-  const interactiveRow =
+  const hoverRow =
     options.onPointerHover !== undefined
       ? row.on("pointerenter", () => options.onPointerHover)
       : row;
+  const focusInRow =
+    options.onFocusIn !== undefined ? hoverRow.on("focusin", () => options.onFocusIn) : hoverRow;
+  const interactiveRow =
+    options.onFocusOut !== undefined
+      ? focusInRow.on("focusout", ({ within }) => (within ? undefined : options.onFocusOut))
+      : focusInRow;
 
-  return interactiveRow.children(
+  const triggerRow =
+    options.trigger === undefined ? interactiveRow : options.trigger(interactiveRow);
+
+  return triggerRow.children(
     options.selectable === true &&
       h.button
         .attrs({
@@ -220,9 +271,9 @@ export const uiDataRow = <Msg, R = never>(
           "data-checked": isSelected ? "" : undefined,
           "data-slot": "data-row-checkbox",
           role: "checkbox",
-          // Only the active row's checkbox is a tab stop: the others are
+          // Only the tab stop row's checkbox is a tab stop: the others are
           // reached through their row (`x`, or the pointer).
-          tabindex: isActive ? "0" : "-1",
+          tabindex: isTabStop ? "0" : "-1",
           type: "button",
         })
         // DESIGN.md, Switches and checkboxes: the checkbox changes state at
@@ -238,7 +289,12 @@ export const uiDataRow = <Msg, R = never>(
         .on("click", () => options.onToggleSelect)
         .children(isSelected && checkboxCheck(h)),
     h.div
-      .class("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2")
+      .class(
+        cx(
+          "flex h-full min-w-0 flex-1 items-center gap-2",
+          onOpen !== undefined && "cursor-pointer",
+        ),
+      )
       .on("click", () => onOpen)
       .children(
         options.tone !== undefined && stateSlot(h, options.tone),
@@ -252,21 +308,111 @@ export const uiDataRow = <Msg, R = never>(
               ),
             )
             .children(options.identifier),
-        options.leading !== undefined && options.leading,
-        h.span.class("min-w-0 truncate font-medium").children(options.title),
+        options.leading !== undefined &&
+          (isEntity
+            ? h.span
+                .attr("data-slot", "data-row-leading")
+                .class("inline-grid size-6 shrink-0 place-items-center")
+                .children(options.leading)
+            : options.leading),
+        options.subtitle === undefined
+          ? h.span.class("min-w-0 truncate font-medium").children(options.title)
+          : h.span
+              .class("flex min-w-0 flex-col")
+              .children(
+                h.span.class("truncate font-medium").children(options.title),
+                h.span
+                  .attr("data-slot", "data-row-subtitle")
+                  .class("truncate text-ui-xs font-medium text-ink-muted")
+                  .children(options.subtitle),
+              ),
       ),
     options.trailing !== undefined &&
       h.div.class("flex shrink-0 items-center gap-1.5").children(options.trailing),
+    options.status !== undefined &&
+      h.span
+        .attr("data-slot", "data-row-status")
+        .class(
+          "flex w-(--workspace-row-status-width) shrink-0 items-center gap-1.5 text-ui-xs font-normal text-ink-muted",
+        )
+        .children(
+          uiStatusDot(h, options.status.tone, { className: "size-1.5" }),
+          h.span.class("truncate").children(options.status.label),
+        ),
     options.timestamp !== undefined &&
       h.span
         .attr("data-slot", "data-row-date")
         .class(
-          "flex h-full min-w-15 shrink-0 cursor-pointer items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
+          cx(
+            "h-full shrink-0 items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
+            // An entity row's dates sit in a fixed column, so the status
+            // column before it lines up from row to row; it hides in a
+            // narrow panel (`columns-wide`, DESIGN.md, Data lists).
+            isEntity ? "hidden w-(--workspace-row-date-width) columns-wide:flex" : "flex min-w-15",
+            onOpen !== undefined && "cursor-pointer",
+          ),
         )
         .on("click", () => onOpen)
-        .children(options.timestamp),
+        .children(
+          options.timestampLabel !== undefined &&
+            h.span.class("sr-only").children(`${options.timestampLabel} `),
+          options.timestamp,
+        ),
+    options.menu !== undefined &&
+      h.span
+        .attr("data-slot", "data-row-menu")
+        .class("inline-flex shrink-0")
+        .children(options.menu),
   );
 };
+
+/**
+ * The column header of an entity list (DESIGN.md, Data lists): `30px` tall,
+ * padded like its rows, `mini` 450 labels in `--ink-muted` at each column's
+ * start (the date's at its end, over right-aligned dates), with room kept
+ * for the row menu. It names the columns for sighted readers only
+ * (`aria-hidden`), and hides at `640px` and narrower: it and the list sit in
+ * a `dataColumnsClass` container.
+ */
+export const uiDataColumnHeader = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly title: string;
+    readonly status?: string;
+    readonly date?: string;
+    /** The rows end in a row menu: keep its `32px`. */
+    readonly menu?: boolean;
+    readonly className?: string;
+  },
+) =>
+  h.div
+    .attrs({ "aria-hidden": "true", "data-slot": "data-column-header" })
+    .class(
+      cx(
+        "hidden h-7.5 shrink-0 items-center gap-2 pr-3 pl-4 text-ui-xs font-normal text-ink-muted select-none columns-wide:flex",
+        options.className,
+      ),
+    )
+    .children(
+      h.span.class("min-w-0 flex-1 truncate").children(options.title),
+      options.status !== undefined &&
+        h.span.class("w-(--workspace-row-status-width) shrink-0 truncate").children(options.status),
+      options.date !== undefined &&
+        h.span
+          .class("w-(--workspace-row-date-width) shrink-0 truncate text-right")
+          .children(options.date),
+      // Room for the row menu, as wide as it on coarse pointers too
+      // (globals.css).
+      options.menu === true &&
+        h.span.attr("data-slot", "data-column-menu").class("size-8 shrink-0"),
+    );
+
+/**
+ * The size container an entity list and its column header sit in
+ * (`data-columns`): at `640px` and narrower the header and the date column
+ * hide (`columns-wide`, DESIGN.md, Data lists).
+ */
+export const dataColumnsClass = "@container/data-columns";
 
 /**
  * A dense, grouped or flat, keyboard-navigable workspace list. Its rows sit
@@ -278,6 +424,8 @@ export const uiDataList = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly ariaLabel: string;
+    /** `"list"`: rows that hold links and buttons (`uiDataRow`'s `semantics`). */
+    readonly semantics?: "list" | "listbox";
     readonly multiselectable?: boolean;
     readonly modality?: InputModality;
     readonly onPointerMove?: (x: number, y: number) => Msg;
@@ -292,7 +440,7 @@ export const uiDataList = <Msg, R = never>(
       ...(options.multiselectable === true ? { "aria-multiselectable": "true" } : {}),
       ...(options.modality !== undefined ? { "data-modality": options.modality } : {}),
       "data-slot": "data-list",
-      role: "listbox",
+      role: options.semantics === "list" ? "list" : "listbox",
     })
     .class(cx("group/list flex flex-col py-1.5", options.className));
 

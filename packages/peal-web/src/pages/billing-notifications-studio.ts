@@ -2,19 +2,8 @@ import { Array as Arr, DateTime, Effect, Option, Order, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import {
-  CheckCheck,
-  ExternalLink,
-  Film,
-  Image,
-  MessageSquare,
-  Music,
-  Plus,
-  SlidersHorizontal,
-  Sparkles,
-  Trash2,
-} from "lucide";
+import { Html, HtmlCommand } from "effect/ui/html";
+import { CheckCheck, ExternalLink, Film, Image, Music, SlidersHorizontal } from "lucide";
 import { orderConsentVersion } from "peal-contract/billing-plans";
 import { freeAccountsOf, rateCard } from "peal-contract/rate-card";
 import { Aspect } from "peal-domain-assistant/Generation/Brief";
@@ -25,25 +14,19 @@ import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import {
-  emptyMediaIllustration,
-  emptyNotificationsIllustration,
-} from "peal-ui/effect/empty-illustrations";
+import { cx } from "peal-ui/effect/cx";
+import { emptyNotificationsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
 import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
-  labelClasses,
   uiAlert,
   uiBadge,
   uiButton,
-  uiCard,
-  uiCheckbox,
   uiEmptyState,
   uiInput,
   uiLinkButton,
   uiListFrame,
   uiMetricTile,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -77,6 +60,7 @@ import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage
 import { channelsOf } from "#channels/accounts.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { mediaOfRow } from "#media/media.ts";
 import { localizePath } from "#routes.ts";
 import { relayedAddressOf, relayedSourceOf, upstreamAddressOf } from "#studio/asset-relay.ts";
@@ -104,6 +88,8 @@ import {
   waitsToBeGenerated,
 } from "#studio/edit-document.ts";
 import type { StudioClip, StudioEdit } from "#studio/edit-document.ts";
+import { StudioClipsList, StudioLibraryPane, studioEditorView } from "#studio/editor-view.ts";
+import type { StudioLibraryState } from "#studio/editor-view.ts";
 import { figureClipOf } from "#studio/figures.ts";
 
 // ---------------------------------------------------------------------------
@@ -1493,7 +1479,7 @@ const aspectFromEdit = (edit: StudioEdit): Aspect => {
   return shape === "portrait" ? "9:16" : shape === "square" ? "1:1" : "16:9";
 };
 
-const clipsFromEdit = (edit: StudioEdit): readonly StudioClipItem[] => {
+const clipsFromEdit = (edit: StudioEdit, tr: Translator): readonly StudioClipItem[] => {
   const restored: StudioClipItem[] = [];
   let seq = 1;
 
@@ -1509,7 +1495,7 @@ const clipsFromEdit = (edit: StudioEdit): readonly StudioClipItem[] => {
           captionSource: asset.src ?? null,
           id,
           kind: "caption",
-          label: "Captions",
+          label: tr.t("Studio.captions"),
           lengthSeconds,
           mediaId: null,
           mediaKind: null,
@@ -1543,7 +1529,7 @@ const clipsFromEdit = (edit: StudioEdit): readonly StudioClipItem[] => {
           captionSource: null,
           id,
           kind: isCircle ? "circle" : "rectangle",
-          label: isCircle ? "Circle" : "Rectangle",
+          label: isCircle ? tr.t("Studio.circle") : tr.t("Studio.rectangle"),
           lengthSeconds,
           mediaId: null,
           mediaKind: null,
@@ -1672,16 +1658,35 @@ const StudioMsg = UiSchema.TaggedEnum({
   ClickedAddSelectedMedia: { files: Schema.Array(StudioMediaFileSchema) },
   ClickedAddTitle: {},
   ClickedClearDraft: {},
+  ClickedFocusLibrary: {},
   ClickedLoadMoreMedia: {},
   ClickedRemoveClip: { id: Schema.String },
   ClickedRender: {},
   ClickedRetryMedia: {},
   ClickedRetryRender: { commandId: Schema.String },
+  ClosedFormat: {},
+  ClosedGenerate: {},
+  ClosedLibrary: {},
+  ClosedPicture: {},
+  ClosedText: {},
   LoadedDraft: { payload: Schema.NullOr(Schema.String) },
+  OpenedFormat: {},
+  OpenedGenerate: {},
+  OpenedLibrary: {},
+  OpenedPicture: { clipId: Schema.String },
+  OpenedText: {},
   RenderFailed: { error: AssistantUI.RequestGeneration.error },
   RenderStarted: { generationId: Schema.String },
   ToggledLibraryMedia: { mediaId: Schema.String },
 });
+
+// The first clips added from the library's sheet: the empty state, and the
+// button that opened the sheet with it, give way to the list of clips, which
+// takes focus (DESIGN.md, Studio editor).
+const focusFirstClipsFromSheet = (sheetOpen: boolean, before: number, after: number) =>
+  sheetOpen && before === 0 && after > 0
+    ? [HtmlCommand.focus(StudioClipsList, (found) => found).pipe(Command.asNoop)]
+    : [];
 
 const retryStudioMediaCmd = Command.make("Studio/RetryMedia", {}, () =>
   MediaUI.List.invalidate({ input: {} }),
@@ -1703,22 +1708,25 @@ const saveStudioDraft = (
   }).pipe(Command.asNoop);
 };
 
-const StudioClipPreview = Html.component({
+// A file's picture or video in the editor (DESIGN.md, Studio editor), read
+// through the asset relay: in a clip's row (filling its 24px thumbnail), on
+// the stage (contained) or as a library thumbnail (covering its square). It
+// is decoration: the row, the stage's clips and the thumbnail's button name
+// the file, so the picture has no text alternative of its own.
+const StudioMediaPreview = Html.component({
   message: UiSchema.TaggedEnum({}),
   model: Schema.Struct({}),
-  name: "StudioClipPreview",
+  name: "StudioMediaPreview",
   props: Schema.Struct({
-    clipKind: StudioClipKindSchema,
-    label: Schema.String,
-    locale: Schema.Literals(["en", "fr"]),
-    mediaId: Schema.NullOr(Schema.String),
-    mediaKind: Schema.NullOr(StudioMediaKindSchema),
+    mediaId: Schema.String,
+    mediaKind: StudioMediaKindSchema,
+    mode: Schema.Literals(["row", "stage", "tile"]),
     origin: Schema.String,
   }),
   queries: {
     download: {
       args: ({ props }) =>
-        props.mediaId === null
+        props.mediaKind === "audio"
           ? undefined
           : { input: { assetId: MediaAssetId.make(props.mediaId) } },
       query: MediaUI.Download,
@@ -1728,35 +1736,14 @@ const StudioClipPreview = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const tr = createTranslator(h.props.locale);
-    const boxClass =
-      "hairline inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-ink-tertiary";
-
-    if (h.props.clipKind === "caption") {
-      return h.div.class(boxClass).children(icon(h, MessageSquare, "size-3.5"));
-    }
-
-    if (h.props.mediaId === null) {
-      const IconNode =
-        h.props.clipKind === "aiImage" ||
-        h.props.clipKind === "aiVoice" ||
-        h.props.clipKind === "aiFilm"
-          ? Sparkles
-          : Film;
-
-      return h.div.class(boxClass).children(icon(h, IconNode, "size-3.5"));
-    }
-
-    const kind = h.props.mediaKind ?? "image";
+    const kind = h.props.mediaKind;
+    const iconClass = h.props.mode === "row" ? "size-3.5" : "size-4";
+    const kindIcon = icon(h, kind === "image" ? Image : kind === "audio" ? Music : Film, iconClass);
+    const fit = h.props.mode === "stage" ? "object-contain" : "object-cover";
     const baseClip = clipOfMedia({ durationMs: null, id: h.props.mediaId, kind }, 0);
 
     return Option.match(AsyncResult.value(h.queries.download), {
-      onNone: () =>
-        h.div
-          .class(boxClass)
-          .children(
-            icon(h, kind === "image" ? Image : kind === "audio" ? Music : Film, "size-3.5"),
-          ),
+      onNone: () => kindIcon,
       onSome: ({ download }) => {
         const previewClip =
           baseClip === null
@@ -1770,39 +1757,28 @@ const StudioClipPreview = Html.component({
           previewClip !== null && "src" in previewClip.asset ? previewClip.asset.src : null;
 
         if (!isSafePreviewUrl(resolvedSrc)) {
-          return h.div
-            .class(boxClass)
-            .children(
-              icon(h, kind === "image" ? Image : kind === "audio" ? Music : Film, "size-3.5"),
-            );
+          return kindIcon;
         }
 
         if (kind === "image") {
-          return h.div.class(boxClass).children(
-            h.img
-              .attrs({
-                alt: tr.t("Media.library.kind", { kind }),
-                loading: "lazy",
-                src: resolvedSrc,
-              })
-              .class("size-full object-cover"),
-          );
+          return h.img
+            .attrs({ alt: "", loading: "lazy", src: resolvedSrc })
+            .class(cx("size-full", fit));
         }
 
         if (kind === "video") {
-          return h.div.class(boxClass).children(
-            h.video
-              .attrs({
-                muted: "true",
-                playsinline: "true",
-                preload: "metadata",
-                src: resolvedSrc,
-              })
-              .class("size-full object-cover"),
-          );
+          return h.video
+            .attrs({
+              "aria-hidden": "true",
+              muted: "true",
+              playsinline: "true",
+              preload: "metadata",
+              src: resolvedSrc,
+            })
+            .class(cx("size-full", fit));
         }
 
-        return h.div.class(boxClass).children(icon(h, Music, "size-3.5"));
+        return kindIcon;
       },
     });
   },
@@ -1850,11 +1826,16 @@ export const StudioEditorPage = Html.component({
     captionNotice: Schema.NullOr(Schema.String),
     clips: Schema.Array(StudioClipItemSchema),
     failure: Schema.NullOr(AssistantUI.RequestGeneration.error),
+    formatOpen: Schema.Boolean,
+    generateOpen: Schema.Boolean,
+    libraryOpen: Schema.Boolean,
     nextClipSeq: Schema.Int,
     pendingGenerationId: Schema.NullOr(Schema.String),
+    pictureOpenClipId: Schema.NullOr(Schema.String),
     rendering: Schema.Boolean,
     restoredDraft: Schema.Boolean,
     selectedMediaIds: Schema.Array(Schema.String),
+    textOpen: Schema.Boolean,
     titleText: Schema.String,
   }),
   name: "StudioEditorPage",
@@ -1880,11 +1861,16 @@ export const StudioEditorPage = Html.component({
       captionNotice: null,
       clips: [],
       failure: null,
+      formatOpen: false,
+      generateOpen: false,
+      libraryOpen: false,
       nextClipSeq: 1,
       pendingGenerationId: null,
+      pictureOpenClipId: null,
       rendering: false,
       restoredDraft: false,
       selectedMediaIds: [],
+      textOpen: false,
       titleText: "",
     }).run(
       LoadStudioDraftCommand.make({
@@ -1940,14 +1926,14 @@ export const StudioEditorPage = Html.component({
         clip.id === clipId ? { ...clip, mediaId: nextMediaId } : clip,
       );
 
-      return $.evolve({ captionNotice: null, clips }).run(
+      return $.evolve({ captionNotice: null, clips, pictureOpenClipId: null }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
       );
     },
     ChangedAiKind: ($, { kind }) => $.evolve({ aiKind: kind }),
     ChangedAiPrompt: ($, { value }) => $.evolve({ aiPrompt: value }),
     ChangedAspect: ($, { aspect }) =>
-      $.evolve({ aspect }).run(
+      $.evolve({ aspect, formatOpen: false }).run(
         saveStudioDraft($.model.clips, aspect, $.props.origin, $.props.userId, $.props.workspaceId),
       ),
     ChangedTitleText: ($, { value }) => $.evolve({ titleText: value }),
@@ -1986,6 +1972,7 @@ export const StudioEditorPage = Html.component({
         aiPrompt: "",
         captionNotice: null,
         clips,
+        generateOpen: false,
         nextClipSeq: $.model.nextClipSeq + 1,
       }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
@@ -2005,7 +1992,7 @@ export const StudioEditorPage = Html.component({
         captionSource: caption.asset.src ?? null,
         id: `clip_${String($.model.nextClipSeq)}`,
         kind: "caption",
-        label: tr.t("Studio.addCaptions"),
+        label: tr.t("Studio.captions"),
         lengthSeconds: typeof caption.length === "number" ? caption.length : 4,
         mediaId: null,
         mediaKind: null,
@@ -2028,7 +2015,7 @@ export const StudioEditorPage = Html.component({
         captionSource: null,
         id: `clip_${String($.model.nextClipSeq)}`,
         kind,
-        label: kind === "circle" ? tr.t("Studio.addCircle") : tr.t("Studio.addRectangle"),
+        label: kind === "circle" ? tr.t("Studio.circle") : tr.t("Studio.rectangle"),
         lengthSeconds: 4,
         mediaId: null,
         mediaKind: null,
@@ -2051,8 +2038,9 @@ export const StudioEditorPage = Html.component({
         return $.model;
       }
 
-      return $.evolve({ captionNotice: null, clips, nextClipSeq }).run(
+      return $.evolve({ captionNotice: null, clips, libraryOpen: false, nextClipSeq }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
+        ...focusFirstClipsFromSheet($.model.libraryOpen, $.model.clips.length, clips.length),
       );
     },
     ClickedAddSelectedMedia: ($, { files }) => {
@@ -2061,10 +2049,12 @@ export const StudioEditorPage = Html.component({
       return $.evolve({
         captionNotice: null,
         clips,
+        libraryOpen: false,
         nextClipSeq,
         selectedMediaIds: [],
       }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
+        ...focusFirstClipsFromSheet($.model.libraryOpen, $.model.clips.length, clips.length),
       );
     },
     ClickedAddTitle: ($) => {
@@ -2091,6 +2081,7 @@ export const StudioEditorPage = Html.component({
         captionNotice: null,
         clips,
         nextClipSeq: $.model.nextClipSeq + 1,
+        textOpen: false,
         titleText: "",
       }).run(
         saveStudioDraft(clips, $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
@@ -2105,6 +2096,8 @@ export const StudioEditorPage = Html.component({
       }).run(
         saveStudioDraft([], $.model.aspect, $.props.origin, $.props.userId, $.props.workspaceId),
       ),
+    ClickedFocusLibrary: ($) =>
+      $.run(HtmlCommand.focus(StudioLibraryPane, (found) => found).pipe(Command.asNoop)),
     ClickedLoadMoreMedia: ($) => $.loadMore("media"),
     ClickedRemoveClip: ($, { id }) => {
       const clips = $.model.clips.filter((c) => c.id !== id);
@@ -2167,6 +2160,11 @@ export const StudioEditorPage = Html.component({
         ),
       );
     },
+    ClosedFormat: ($) => $.evolve({ formatOpen: false }),
+    ClosedGenerate: ($) => $.evolve({ generateOpen: false }),
+    ClosedLibrary: ($) => $.evolve({ libraryOpen: false }),
+    ClosedPicture: ($) => $.evolve({ pictureOpenClipId: null }),
+    ClosedText: ($) => $.evolve({ textOpen: false }),
     LoadedDraft: ($, { payload }) => {
       if ($.model.clips.length > 0) {
         return $.model;
@@ -2179,7 +2177,7 @@ export const StudioEditorPage = Html.component({
             return $.evolve({ restoredDraft: false });
           }
 
-          const clips = clipsFromEdit(edit);
+          const clips = clipsFromEdit(edit, createTranslator($.props.locale));
 
           return $.evolve({
             aspect: aspectFromEdit(edit),
@@ -2190,6 +2188,11 @@ export const StudioEditorPage = Html.component({
         },
       });
     },
+    OpenedFormat: ($) => $.evolve({ formatOpen: true }),
+    OpenedGenerate: ($) => $.evolve({ generateOpen: true, textOpen: false }),
+    OpenedLibrary: ($) => $.evolve({ libraryOpen: true }),
+    OpenedPicture: ($, { clipId }) => $.evolve({ pictureOpenClipId: clipId }),
+    OpenedText: ($) => $.evolve({ generateOpen: false, textOpen: true }),
     RenderFailed: ($, { error }) => $.evolve({ failure: error, rendering: false }),
     RenderStarted: ($, { generationId }) => {
       const tr = createTranslator($.props.locale);
@@ -2222,13 +2225,14 @@ export const StudioEditorPage = Html.component({
     const awaitingAi = waitsToBeGenerated(currentEdit);
     const orphanedCaptions = captionsLackSource(currentEdit);
     const canRender = editHasClips && !awaitingAi && !orphanedCaptions;
-    const derivedImageAspect = imageAspectOf(currentEdit);
     const fontRelaySource = studioFontCssSource(h.props.origin);
 
-    const libraryFiles = Option.match(AsyncResult.value(h.queries.media), {
-      onNone: () => [],
-      onSome: (page) =>
-        page.items.map((row) => {
+    const library: StudioLibraryState = Option.match(AsyncResult.value(h.queries.media), {
+      onNone: () =>
+        AsyncResult.isFailure(h.queries.media) ? { _tag: "Failed" } : { _tag: "Loading" },
+      onSome: (page) => ({
+        _tag: "Ready",
+        files: page.items.map((row) => {
           const media = mediaOfRow(row);
           const played = playedSecondsOf(media);
 
@@ -2241,299 +2245,97 @@ export const StudioEditorPage = Html.component({
             }`,
           };
         }),
+        loadingMore: h.queries.media.waiting,
+        more: page.more._tag === "Available",
+      }),
     });
-
-    const selectedFiles = libraryFiles.filter((file) => model.selectedMediaIds.includes(file.id));
-    const aiPromptPlaceholder =
-      model.aiKind === "aiImage"
-        ? tr.t("Studio.imagePrompt")
-        : model.aiKind === "aiVoice"
-          ? tr.t("Studio.voiceWords")
-          : tr.t("Studio.videoPrompt");
-    const aiSubmitLabel =
-      model.aiKind === "aiImage"
-        ? tr.t("Studio.generateImage")
-        : model.aiKind === "aiVoice"
-          ? tr.t("Studio.generateVoice")
-          : tr.t("Studio.generateVideo");
 
     return h.div
       .attr("data-studio-font-relay", fontRelaySource)
-      .class("mx-auto flex w-full max-w-5xl flex-col gap-4 p-6")
+      .class("flex min-h-0 flex-1 flex-col")
       .children(
-        model.failure !== null &&
-          commandFailureAlert(h, model.failure, {
-            locale: h.props.locale,
-            onRetry: (commandId) => StudioMsg.ClickedRetryRender({ commandId }),
-            tr,
-            workspaceId: h.props.workspaceId,
-          }),
-        model.captionNotice !== null &&
-          uiAlert(h, { description: model.captionNotice, variant: "warning" }),
-        orphanedCaptions &&
-          uiAlert(h, { description: tr.t("Studio.captionsLackSource"), variant: "warning" }),
-        awaitingAi && uiAlert(h, { description: tr.t("Studio.generateFirst"), variant: "warning" }),
-        model.activeGenerationId !== null &&
-          StudioGenerationProgress(h, {
-            key: `studio-progress-${model.activeGenerationId}`,
-            props: { generationId: model.activeGenerationId, locale: h.props.locale },
-          }),
-        h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-3").children(
-          uiCard(h, "lg:col-span-2").children(
-            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-              h.div
-                .class("flex items-center gap-2")
-                .children(
-                  icon(h, Film, "size-4 text-brand"),
-                  h.h2
-                    .class("text-sm font-medium text-foreground")
-                    .children(tr.t("WorkspaceShell.pages.editor")),
-                  uiBadge(h, derivedImageAspect, "secondary"),
-                ),
-              h.div.class("flex flex-wrap items-center gap-2").children(
-                uiNativeSelect(h, {
-                  ariaLabel: "Aspect ratio",
-                  className: "w-24",
-                  onChange: (value) =>
-                    StudioMsg.ChangedAspect({
-                      aspect: value === "9:16" ? "9:16" : value === "1:1" ? "1:1" : "16:9",
-                    }),
-                  options: [
-                    { label: "16:9", value: "16:9" },
-                    { label: "9:16", value: "9:16" },
-                    { label: "1:1", value: "1:1" },
-                  ],
-                  value: model.aspect,
-                }),
-                uiButton(h, {
-                  disabled: !editHasClips,
-                  onPress: StudioMsg.ClickedClearDraft(),
-                  size: "sm",
-                  variant: "outline",
-                }).children(tr.t("Studio.startOver")),
-                uiButton(h, {
-                  disabled: model.rendering || !canRender,
-                  onPress: StudioMsg.ClickedRender(),
-                  size: "sm",
-                  variant: "brand",
-                }).children(model.rendering ? tr.t("Studio.exporting") : tr.t("Studio.export")),
-              ),
-            ),
-            h.div.class("mt-3 flex flex-wrap items-end gap-2").children(
-              h.div.class("flex min-w-44 flex-1 flex-col gap-1").children(
-                h.label
-                  .attr("for", "studio-title-clip")
-                  .class(labelClasses)
-                  .children(tr.t("Studio.addText")),
-                uiInput(h, {
-                  id: "studio-title-clip",
-                  onUpdate: (value) => StudioMsg.ChangedTitleText({ value }),
-                  placeholder: tr.t("Studio.newText"),
-                  type: "text",
-                  value: model.titleText,
-                }),
-              ),
-              uiButton(h, {
-                onPress: StudioMsg.ClickedAddTitle(),
-                size: "sm",
-                variant: "outline",
-              }).children(icon(h, Plus, "size-3.5"), tr.t("Studio.addText")),
-              uiButton(h, {
-                onPress: StudioMsg.ClickedAddFigure({ kind: "rectangle" }),
-                size: "sm",
-                variant: "outline",
-              }).children(tr.t("Studio.addRectangle")),
-              uiButton(h, {
-                onPress: StudioMsg.ClickedAddFigure({ kind: "circle" }),
-                size: "sm",
-                variant: "outline",
-              }).children(tr.t("Studio.addCircle")),
-              uiButton(h, {
-                onPress: StudioMsg.ClickedAddCaptions(),
-                size: "sm",
-                variant: "outline",
-              }).children(icon(h, MessageSquare, "size-3.5"), tr.t("Studio.addCaptions")),
-            ),
-            h.div.class("mt-3 flex flex-wrap items-end gap-2").children(
-              uiNativeSelect(h, {
-                ariaLabel: "AI clip type",
-                className: "w-44",
-                onChange: (value) =>
-                  StudioMsg.ChangedAiKind({
-                    kind:
-                      value === "aiVoice" ? "aiVoice" : value === "aiFilm" ? "aiFilm" : "aiImage",
-                  }),
-                options: [
-                  { label: tr.t("Studio.generateImage"), value: "aiImage" },
-                  { label: tr.t("Studio.generateVoice"), value: "aiVoice" },
-                  { label: tr.t("Studio.generateVideo"), value: "aiFilm" },
-                ],
-                value: model.aiKind,
-              }),
-              h.div.class("flex min-w-44 flex-1 flex-col gap-1").children(
-                h.label.attr("for", "studio-ai-prompt").class(labelClasses).children(aiSubmitLabel),
-                uiInput(h, {
-                  id: "studio-ai-prompt",
-                  onUpdate: (value) => StudioMsg.ChangedAiPrompt({ value }),
-                  placeholder: aiPromptPlaceholder,
-                  type: "text",
-                  value: model.aiPrompt,
-                }),
-              ),
-              uiButton(h, {
-                disabled: model.aiPrompt.trim() === "",
-                onPress: StudioMsg.ClickedAddAiClip(),
-                size: "sm",
-                variant: "outline",
-              }).children(icon(h, Sparkles, "size-3.5"), aiSubmitLabel),
-            ),
-            h.div.class("mt-4").children(
-              !editHasClips
-                ? uiEmptyState(h, {
-                    description: tr.t("Studio.addFilesDescription"),
-                    illustration: emptyMediaIllustration(h),
-                    title: tr.t("Studio.addFiles"),
-                  })
-                : uiListFrame(
-                    h,
-                    ...model.clips.map((clip, index) => {
-                      const isAiClip = clip.prompt !== null;
-                      const needsGeneration = isAiClip && clip.mediaId === null;
-                      const matchingFiles =
-                        clip.mediaKind === null
-                          ? []
-                          : libraryFiles.filter((file) => file.kind === clip.mediaKind);
-
-                      return h.div
-                        .key(clip.id)
-                        .class(
-                          "flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs",
-                        )
-                        .children(
-                          h.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-                            StudioClipPreview(h, {
-                              key: `clip-preview-${clip.id}-${clip.mediaId ?? "none"}`,
-                              props: {
-                                clipKind: clip.kind,
-                                label: clip.label,
-                                locale: h.props.locale,
-                                mediaId: clip.mediaId,
-                                mediaKind: clip.mediaKind,
-                                origin: h.props.origin,
-                              },
-                            }),
-                            uiBadge(h, `#${String(index + 1)}`, "secondary"),
-                            h.span
-                              .class("truncate font-medium text-foreground")
-                              .children(clip.label),
-                            h.span
-                              .class("font-mono text-muted-foreground")
-                              .children(`${String(clip.lengthSeconds)}s`),
-                            needsGeneration && uiBadge(h, "AI", "warning"),
-                            clip.kind === "caption" &&
-                              clip.captionSource !== null &&
-                              uiBadge(h, clip.captionSource, "outline"),
-                          ),
-                          h.div.class("flex items-center gap-2").children(
-                            isAiClip &&
-                              matchingFiles.length > 0 &&
-                              uiNativeSelect(h, {
-                                ariaLabel: clip.label,
-                                className: "w-44",
-                                onChange: (mediaId) =>
-                                  StudioMsg.AssignedAiClipMedia({ clipId: clip.id, mediaId }),
-                                options: [
-                                  { label: tr.t("Studio.addFiles"), value: "" },
-                                  ...matchingFiles.map((file) => ({
-                                    label: file.label,
-                                    value: file.id,
-                                  })),
-                                ],
-                                value: clip.mediaId ?? "",
-                              }),
-                            uiButton(h, {
-                              ariaLabel: "Remove clip",
-                              onPress: StudioMsg.ClickedRemoveClip({ id: clip.id }),
-                              size: "xs",
-                              variant: "ghost",
-                            }).children(icon(h, Trash2, "size-3.5")),
-                          ),
-                        );
-                    }),
-                  ),
-            ),
-          ),
-          uiCard(h).children(
-            h.div.class("mb-3 flex flex-wrap items-center justify-between gap-2").children(
-              h.h2
-                .class("text-sm font-medium text-foreground")
-                .children(tr.t("Studio.addFilesTitle")),
-              selectedFiles.length > 0 &&
-                uiButton(h, {
-                  onPress: StudioMsg.ClickedAddSelectedMedia({ files: selectedFiles }),
-                  size: "xs",
-                  variant: "brand",
-                }).children(tr.t("Studio.addFilesConfirm")),
-            ),
-            AsyncResult.isFailure(h.queries.media) &&
-              readFailureAlert(h, readFailureOf(h.queries.media), {
-                fallbackKey: "Media.library.loadFailed",
+        studioEditorView(h, {
+          aiKind: model.aiKind,
+          aiPrompt: model.aiPrompt,
+          alerts: [
+            model.failure !== null &&
+              commandFailureAlert(h, model.failure, {
                 locale: h.props.locale,
-                onRetry: StudioMsg.ClickedRetryMedia(),
+                onRetry: (commandId) => StudioMsg.ClickedRetryRender({ commandId }),
                 tr,
                 workspaceId: h.props.workspaceId,
               }),
-            Option.match(AsyncResult.value(h.queries.media), {
-              onNone: () =>
-                AsyncResult.isFailure(h.queries.media) ? null : uiSkeleton(h, "h-24 w-full"),
-              onSome: (page) =>
-                page.items.length === 0
-                  ? uiEmptyState(h, {
-                      illustration: emptyMediaIllustration(h, { className: "h-20 w-22.5" }),
-                      title: tr.t("Media.library.emptyTitle"),
-                    })
-                  : h.div.class("flex flex-col gap-2").children(
-                      uiListFrame(
-                        h,
-                        ...libraryFiles.map((file) => {
-                          const isDoc = file.kind === "document";
-                          const checked = model.selectedMediaIds.includes(file.id);
-
-                          return h.div
-                            .key(file.id)
-                            .class("flex items-center justify-between gap-2 px-3 py-2 text-xs")
-                            .children(
-                              h.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-                                !isDoc &&
-                                  uiCheckbox(h, {
-                                    ariaLabel: file.label,
-                                    checked,
-                                    id: `studio-pick-${file.id}`,
-                                    onToggle: () =>
-                                      StudioMsg.ToggledLibraryMedia({ mediaId: file.id }),
-                                  }),
-                                h.span.class("truncate text-foreground").children(file.label),
-                              ),
-                              uiButton(h, {
-                                disabled: isDoc,
-                                onPress: StudioMsg.ClickedAddMedia({ file }),
-                                size: "xs",
-                                variant: "outline",
-                              }).children(tr.t("Studio.addFiles")),
-                            );
-                        }),
-                      ),
-                      page.more._tag === "Available" &&
-                        uiButton(h, {
-                          disabled: h.queries.media.waiting,
-                          onPress: StudioMsg.ClickedLoadMoreMedia(),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(tr.t("Media.library.loadMore")),
-                    ),
+            model.captionNotice !== null &&
+              uiAlert(h, { description: model.captionNotice, variant: "warning" }),
+            orphanedCaptions &&
+              uiAlert(h, { description: tr.t("Studio.captionsLackSource"), variant: "warning" }),
+            awaitingAi &&
+              uiAlert(h, { description: tr.t("Studio.generateFirst"), variant: "warning" }),
+            model.activeGenerationId !== null &&
+              StudioGenerationProgress(h, {
+                key: `studio-progress-${model.activeGenerationId}`,
+                props: { generationId: model.activeGenerationId, locale: h.props.locale },
+              }),
+          ].filter((alert) => alert !== false),
+          aspect: model.aspect,
+          canRender,
+          clips: model.clips,
+          formatOpen: model.formatOpen,
+          generateOpen: model.generateOpen,
+          library,
+          libraryAlert:
+            AsyncResult.isFailure(h.queries.media) &&
+            readFailureAlert(h, readFailureOf(h.queries.media), {
+              fallbackKey: "Media.library.loadFailed",
+              locale: h.props.locale,
+              onRetry: StudioMsg.ClickedRetryMedia(),
+              tr,
+              workspaceId: h.props.workspaceId,
             }),
-          ),
-        ),
+          libraryOpen: model.libraryOpen,
+          locale: h.props.locale,
+          media: (slot, mediaId, mediaKind, mode) =>
+            StudioMediaPreview(h, {
+              key: `studio-media-${slot}-${mediaId}`,
+              props: { mediaId, mediaKind, mode, origin: h.props.origin },
+            }),
+          on: {
+            addAiClip: () => StudioMsg.ClickedAddAiClip(),
+            addCaptions: StudioMsg.ClickedAddCaptions(),
+            addFigure: (kind) => StudioMsg.ClickedAddFigure({ kind }),
+            addMedia: (file) => StudioMsg.ClickedAddMedia({ file }),
+            addSelected: (files) => StudioMsg.ClickedAddSelectedMedia({ files }),
+            addTitle: () => StudioMsg.ClickedAddTitle(),
+            assignedPicture: (clipId, mediaId) =>
+              StudioMsg.AssignedAiClipMedia({ clipId, mediaId }),
+            changedAiKind: (kind) => StudioMsg.ChangedAiKind({ kind }),
+            changedAiPrompt: (value) => StudioMsg.ChangedAiPrompt({ value }),
+            changedAspect: (aspect) => StudioMsg.ChangedAspect({ aspect }),
+            changedTitleText: (value) => StudioMsg.ChangedTitleText({ value }),
+            clearDraft: StudioMsg.ClickedClearDraft(),
+            closedFormat: () => StudioMsg.ClosedFormat(),
+            closedGenerate: () => StudioMsg.ClosedGenerate(),
+            closedLibrary: () => StudioMsg.ClosedLibrary(),
+            closedPicture: () => StudioMsg.ClosedPicture(),
+            closedText: () => StudioMsg.ClosedText(),
+            focusLibrary: StudioMsg.ClickedFocusLibrary(),
+            loadMore: StudioMsg.ClickedLoadMoreMedia(),
+            openedFormat: () => StudioMsg.OpenedFormat(),
+            openedGenerate: () => StudioMsg.OpenedGenerate(),
+            openedLibrary: StudioMsg.OpenedLibrary(),
+            openedPicture: (clipId) => StudioMsg.OpenedPicture({ clipId }),
+            openedText: () => StudioMsg.OpenedText(),
+            removeClip: (id) => StudioMsg.ClickedRemoveClip({ id }),
+            render: StudioMsg.ClickedRender(),
+            toggledMedia: (mediaId) => StudioMsg.ToggledLibraryMedia({ mediaId }),
+          },
+          pictureOpenClipId: model.pictureOpenClipId,
+          rendering: model.rendering,
+          selectedMediaIds: model.selectedMediaIds,
+          textOpen: model.textOpen,
+          titleText: model.titleText,
+          workspaceId: h.props.workspaceId,
+        }),
       );
   },
 });
