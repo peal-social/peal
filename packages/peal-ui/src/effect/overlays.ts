@@ -445,8 +445,13 @@ const overlayCollisionPadding = 8;
 const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
 
 /** A tooltip's popup (DESIGN.md, Tooltips). */
-const tooltipPopupClass =
-  "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal whitespace-nowrap";
+const tooltipPopupBaseClass =
+  "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal";
+
+const tooltipPopupClass = cx(tooltipPopupBaseClass, "whitespace-nowrap");
+
+/** A tooltip whose text may be long (a calendar event's): it wraps within `320px`. */
+const tooltipWrapPopupClass = cx(tooltipPopupBaseClass, "max-w-80 wrap-break-word");
 
 /** A popover, menu, select or combobox list: radius 12, 1px hairline, opaque, overlay shadow. */
 const overlaySurfaceClass =
@@ -1333,6 +1338,8 @@ const uiTooltip = <Msg>(
     readonly wrapperClassName?: string;
     /** Draws the trigger as a link to `href` instead of a button. */
     readonly href?: string;
+    /** The text may be long: it wraps within `320px` rather than keeping one line. */
+    readonly wrap?: boolean;
     readonly onPress?: () => Msg | undefined;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
@@ -1393,7 +1400,7 @@ const uiTooltip = <Msg>(
                 .popup(
                   h.div
                     .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
-                    .class(tooltipPopupClass),
+                    .class(options.wrap === true ? tooltipWrapPopupClass : tooltipPopupClass),
                 )
                 .children(
                   options.label,

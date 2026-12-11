@@ -1007,6 +1007,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="copy-button"],
   [data-slot="quick-action"],
   [data-slot="property-button"],
+  [data-slot="calendar-event"],
   [data-slot="accordion-trigger"] {
     min-height: 2.75rem;
   }
@@ -1035,6 +1036,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-toggle"],
   [data-slot="data-group-create"],
   [data-slot="filter-chip-remove"],
+  [data-slot="calendar-day-open"],
+  [data-slot="calendar-new-post"],
   [data-slot="command-back"] {
     position: relative;
   }
@@ -1046,6 +1049,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-toggle"]::after,
   [data-slot="data-group-create"]::after,
   [data-slot="filter-chip-remove"]::after,
+  [data-slot="calendar-day-open"]::after,
+  [data-slot="calendar-new-post"]::after,
   [data-slot="command-back"]::after,
   [data-slot="shortcut-sheet-close"]::after {
     /* A 44px hit area centred on the control, whatever its size (DESIGN.md,

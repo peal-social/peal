@@ -486,6 +486,12 @@ const pageAt = (path: string): PageAt => {
     return { detail: "newPost", page: "posts" };
   }
 
+  // The calendar's own address shows the posts page in its calendar
+  // layout: its header is the Posts one.
+  if (path === "/calendar") {
+    return { detail: null, page: "posts" };
+  }
+
   if (path === "/channels/new") {
     return { detail: "newChannel", page: "channels" };
   }

@@ -11,6 +11,8 @@ import {
 } from "#api/staff-queries.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
+  CalendarWorkbench,
+  CalendarWorkbenchCases,
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
@@ -190,6 +192,49 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             }),
           )
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every CalendarWorkbench case: a table with seven column headers, today marked, the +N popover lists the day's posts",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(CalendarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(CalendarWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const events = Locator.attr("data-slot", "calendar-event");
+
+        for (const item of [CalendarWorkbenchCases.month, CalendarWorkbenchCases.french]) {
+          const month = yield* HtmlPlay.fromCase(item);
+
+          yield* month.expect(HtmlLocator.role("table")).toHaveCount(1);
+          yield* month.expect(HtmlLocator.role("columnheader")).toHaveCount(7);
+          yield* month.expect(Locator.attr("data-slot", "calendar-day-cell")).toHaveCount(42);
+          // Today only is the current date, and its number is the brand circle.
+          yield* month.expect(Locator.attr("aria-current", "date")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-today", "true")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-outside", "true")).toHaveCount(11);
+          // A month shows three events a day: 1 + 1 + 3 + 3 (today) + 1 outside.
+          yield* month.expect(events).toHaveCount(9);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(0);
+
+          const more = Locator.attr("data-slot", "popover-trigger");
+
+          yield* month.expect(more).toHaveCount(1);
+          yield* month.expect(more).toHaveText("+9");
+          yield* month.click(more);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-list")).toExist();
+          // The popover lists all twelve of the day's posts, with their times.
+          yield* month.expect(events).toHaveCount(9 + 12);
+        }
+
+        const rows = yield* HtmlPlay.fromCase(CalendarWorkbenchCases.events);
+
+        yield* rows.expect(events).toHaveCount(15);
+        yield* rows.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(5);
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

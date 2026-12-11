@@ -454,6 +454,41 @@ export const homePagePx = {
   wideAbove: 800,
 } as const;
 
+/**
+ * The Posts calendar (DESIGN.md, Calendar; `uiCalendarToolbar`,
+ * `uiCalendarGrid`, `uiCalendarDay`, `calendarEventClass`, `CalendarMore`
+ * in `peal-ui/effect/workspace/calendar`).
+ */
+export const calendarPx = {
+  /** The toolbar line under the view bar, as tall as the view bar. */
+  toolbarHeight: 43,
+  toolbarPaddingX: 16,
+  /** Between the toolbar's controls. */
+  controlGap: 8,
+  /** Between the previous and next buttons. */
+  shiftGap: 2,
+  weekdayHeight: 28,
+  /** A day's number sits this far from its cell's top and start. */
+  dayInset: 8,
+  /** The day number's box, and today's `--brand` circle. */
+  dayNumber: 20,
+  monthCellMinHeight: 112,
+  weekCellMinHeight: 288,
+  /** From the number's line to the first event. */
+  eventsGap: 4,
+  /** The events' inset from the cell's sides and bottom. */
+  eventInset: 4,
+  event: { dot: 6, gap: 2, height: 20, innerGap: 6, paddingX: 6, radius: 5 },
+  /** How many events a day shows before its "+N" button. */
+  eventsShown: { month: 3, week: 6 },
+  /** The grid's least width: a narrower panel scrolls it sideways. */
+  gridMinWidth: 640,
+  /** The "+N" popover: `4px` below its button, like every popover. */
+  more: { maxHeight: 320, padding: 8, width: 288 },
+  /** A tooltip that may be long (an event's) wraps within this width. */
+  tooltipMaxWidth: 320,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -845,6 +880,7 @@ export const designTokens = {
   avatarPx,
   brand,
   breakpointsPx,
+  calendarPx,
   charts,
   codeSyntax,
   commandPalettePx,

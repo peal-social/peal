@@ -181,6 +181,19 @@ describe(navigationOf, () => {
     ]);
   });
 
+  it("names the calendar's own address as Posts, the page it shows in its calendar layout", () => {
+    const calendar = navigationOf({
+      pathname: `${base}/calendar`,
+      permissions: editor,
+      workspace,
+    });
+
+    expect([calendar.current, calendar.breadcrumb]).toStrictEqual([
+      "posts",
+      { page: "posts", trail: [] },
+    ]);
+  });
+
   it("keeps the inbox open as a split view on a thread, and names nothing on a page it does not list", () => {
     const thread = navigationOf({
       pathname: `${base}/inbox/abc`,
