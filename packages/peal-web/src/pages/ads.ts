@@ -516,7 +516,7 @@ const AdAccountInsightsPanel = Html.component({
           h.div
             .class("flex min-w-0 flex-col gap-0.5")
             .children(
-              h.h3
+              h.h4
                 .class("text-ui font-medium text-foreground")
                 .children(tr.t("Ads.campaigns.title")),
               h.p
@@ -551,7 +551,7 @@ const AdAccountInsightsPanel = Html.component({
             : h.div.class("flex min-w-0 flex-col gap-2.5").children(
                 uiTable(
                   h,
-                  { className: "text-mini" },
+                  {},
                   uiTableHeader(
                     h,
                     uiTableRow(
@@ -621,7 +621,7 @@ const AdAccountInsightsPanel = Html.component({
             h.div
               .class("flex min-w-0 flex-col gap-0.5")
               .children(
-                h.h3
+                h.h4
                   .class("text-ui font-medium text-foreground")
                   .children(tr.t("Ads.insights.title")),
                 h.p
@@ -652,7 +652,7 @@ const AdAccountInsightsPanel = Html.component({
             }));
 
             return h.div.class("flex min-w-0 flex-col gap-3").children(
-              h.div.class("grid min-w-0 grid-cols-2 gap-4 sm:grid-cols-4").children(
+              h.div.class("grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4").children(
                 uiWidgetMetric(h, {
                   label: tr.t("Ads.insights.spend"),
                   value: fmtMoney(value.totals.spend),
@@ -949,8 +949,22 @@ const AdAccountCard = Html.component({
     return uiWidgetCard(
       h,
       {
-        className: "gap-4",
-        controls: [
+        headingLevel: 3,
+        title: account.name,
+      },
+      h.div.class("flex min-w-0 flex-wrap items-center justify-between gap-2").children(
+        h.div
+          .class("flex min-w-0 flex-wrap items-center gap-2")
+          .children(
+            uiStatusDot(h, account.status === "active" ? "success" : "destructive"),
+            uiBadge(h, tr.t("Ads.network", { network: account.network }), "secondary"),
+            uiBadge(
+              h,
+              tr.t("Ads.accounts.status", { status: account.status }),
+              account.status === "active" ? "outline" : "destructive",
+            ),
+          ),
+        h.div.class("flex min-w-0 flex-wrap items-center gap-1.5").children(
           account.boosts &&
             account.spendingEnabled &&
             uiButton(h, {
@@ -975,20 +989,8 @@ const AdAccountCard = Html.component({
             size: "xs",
             variant: "ghost",
           }).children(icon(h, Trash2, "size-3.5"), tr.t("Ads.accounts.disconnect")),
-        ],
-        title: account.name,
-      },
-      h.div
-        .class("flex min-w-0 flex-wrap items-center gap-2")
-        .children(
-          uiStatusDot(h, account.status === "active" ? "success" : "destructive"),
-          uiBadge(h, tr.t("Ads.network", { network: account.network }), "secondary"),
-          uiBadge(
-            h,
-            tr.t("Ads.accounts.status", { status: account.status }),
-            account.status === "active" ? "outline" : "destructive",
-          ),
         ),
+      ),
       h.dl.class("grid grid-cols-2 gap-3 text-mini sm:grid-cols-3").children(
         h.div
           .class("flex min-w-0 flex-col gap-0.5")
@@ -1069,7 +1071,7 @@ const AdAccountCard = Html.component({
             h.div
               .class("flex flex-col gap-1")
               .children(
-                h.h3
+                h.h4
                   .class("text-ui font-medium text-foreground")
                   .children(tr.t("Ads.spending.title")),
                 h.p
@@ -1647,7 +1649,13 @@ const BoostComposerDialog = Html.component({
         ),
       );
     },
-    ClickedReviewInvalid: ($) => $.evolve({ showProblems: true }),
+    ClickedReviewInvalid: ($) =>
+      $.evolve({
+        accountSelectOpen: false,
+        postSelectOpen: false,
+        showProblems: true,
+        targetSelectOpen: false,
+      }),
     ClickedReviewReady: ($, { postId, targetId }) => {
       if ($.model.boostId !== null) {
         return $.evolve({
@@ -1679,9 +1687,12 @@ const BoostComposerDialog = Html.component({
     ClosedAccountSelect: ($) => $.evolve({ accountSelectOpen: false }),
     ClosedPostSelect: ($) => $.evolve({ postSelectOpen: false }),
     ClosedTargetSelect: ($) => $.evolve({ targetSelectOpen: false }),
-    OpenedAccountSelect: ($) => $.evolve({ accountSelectOpen: true }),
-    OpenedPostSelect: ($) => $.evolve({ postSelectOpen: true }),
-    OpenedTargetSelect: ($) => $.evolve({ targetSelectOpen: true }),
+    OpenedAccountSelect: ($) =>
+      $.evolve({ accountSelectOpen: true, postSelectOpen: false, targetSelectOpen: false }),
+    OpenedPostSelect: ($) =>
+      $.evolve({ accountSelectOpen: false, postSelectOpen: true, targetSelectOpen: false }),
+    OpenedTargetSelect: ($) =>
+      $.evolve({ accountSelectOpen: false, postSelectOpen: false, targetSelectOpen: true }),
     RequestFailed: ($, { failure }) => $.evolve({ commandFailure: failure, submitting: false }),
     RequestSucceeded: ($) =>
       $.evolve({ commandFailure: null, submitting: false })
@@ -2790,7 +2801,6 @@ export const AdsPage = Html.component({
       uiWidgetCard(
         h,
         {
-          className: "border border-brand/40",
           title: tr.t("Ads.google.title"),
         },
         h.div
@@ -2829,18 +2839,21 @@ export const AdsPage = Html.component({
           model.error !== null ||
           model.commandFailure !== null ||
           model.googleDisclosureOpen) &&
-        h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 px-6 pt-6").children(
-          model.notice !== null && uiAlert(h, { description: model.notice, variant: "default" }),
-          model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
-          model.commandFailure !== null &&
-            adsCommandFailureAlert(h, model.commandFailure.error, {
-              locale: h.props.locale,
-              onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
-              tr,
-              workspaceId: h.props.workspaceId,
-            }),
-          model.googleDisclosureOpen && googleDisclosure(),
-        ),
+        h.div
+          .class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 px-4 pt-4 sm:px-6 sm:pt-6")
+          .children(
+            model.notice !== null && uiAlert(h, { description: model.notice, variant: "default" }),
+            model.error !== null &&
+              uiAlert(h, { description: model.error, variant: "destructive" }),
+            model.commandFailure !== null &&
+              adsCommandFailureAlert(h, model.commandFailure.error, {
+                locale: h.props.locale,
+                onRetry: (commandId) => AdsMsg.ClickedRetryCommand({ commandId }),
+                tr,
+                workspaceId: h.props.workspaceId,
+              }),
+            model.googleDisclosureOpen && googleDisclosure(),
+          ),
       pageEmpty &&
         uiEmptyState(h, {
           ...(enabledNetworks.length > 0 ? { action: connectButtons("sm") } : {}),
@@ -2855,7 +2868,11 @@ export const AdsPage = Html.component({
       // With the page empty state only the dialogs are left in the column,
       // so it keeps no room of its own.
       h.div
-        .class(pageEmpty ? "contents" : "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-6")
+        .class(
+          pageEmpty
+            ? "contents"
+            : "mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-4 sm:p-6",
+        )
         .children(
           !pageEmpty &&
             h.p

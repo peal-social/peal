@@ -33,7 +33,7 @@ import {
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import type { StatusTone } from "peal-ui/effect/primitives";
-import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
   uiViewBar,
   viewBarActionClass,
@@ -421,7 +421,6 @@ export const BlogChannelPage = Html.component({
             },
             props: {
               align: "end",
-              className: "w-72 p-3",
               label: tr.t("Lists.display"),
               marked: isCustomDisplay,
               open: model.displayPopoverOpen,
@@ -688,24 +687,38 @@ export const BlogChannelPage = Html.component({
 
           return h.div.class("flex min-h-0 flex-1 flex-col overflow-y-auto").children(
             failureAlert !== false && h.div.class("p-4 pb-0").children(failureAlert),
-            uiDataList(h, {
-              ariaLabel: tr.t("WorkspaceShell.pages.blogs"),
-              children:
-                model.groupBy === "status"
-                  ? statusGroups.map((group) =>
-                      uiDataGroup(h, {
-                        children: group.rows.map(renderArticleRow),
-                        header: {
+            model.groupBy === "status"
+              ? h.div.class("flex flex-col gap-(--workspace-group-gap) py-1.5").children(
+                  ...statusGroups.map((group) => {
+                    const nameId = h.id(`blog-group-${h.props.channelId}-${group.key}`);
+
+                    return h.div
+                      .key(group.key)
+                      .attr("data-slot", "data-group")
+                      .class("flex flex-col")
+                      .children(
+                        uiDataGroupHeader(h, {
                           count: group.rows.length,
+                          nameId,
                           title: group.title,
                           tone: group.tone,
-                        },
-                        id: `blog-group-${h.props.channelId}-${group.key}`,
-                      }),
-                    )
-                  : ordered.map(renderArticleRow),
-              semantics: "list",
-            }),
+                        }),
+                        h.div
+                          .attrs({
+                            "aria-labelledby": nameId,
+                            "data-slot": "data-list",
+                            role: "list",
+                          })
+                          .class("flex flex-col")
+                          .children(...group.rows.map(renderArticleRow)),
+                      );
+                  }),
+                )
+              : uiDataList(h, {
+                  ariaLabel: tr.t("WorkspaceShell.pages.blogs"),
+                  children: ordered.map(renderArticleRow),
+                  semantics: "list",
+                }),
             page.more._tag === "Available" &&
               h.div.class("flex justify-center p-3").children(
                 uiButton(h, {

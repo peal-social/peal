@@ -665,23 +665,56 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
             workspaceId: wsId,
           });
 
-          // Ad account renders in uiWidgetCard with 4 uiWidgetMetric tiles and paid-only separation.
+          // Ad account renders in uiWidgetCard with 4 uiWidgetMetric tiles, strictly nested
+          // heading outline (h2 Ad accounts -> h3 account name -> h4 Campaigns / Daily spend),
+          // and paid-only separation.
           yield* play.expect(Locator.attr("data-slot", "widget-card")).toHaveCount(1);
           yield* play.expect(Locator.attr("data-slot", "widget-metric")).toHaveCount(4);
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 2, name: tr.t("Ads.accounts.title") }))
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 3, name: "Maple Paid Media" }))
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 4, name: tr.t("Ads.campaigns.title") }))
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 4, name: tr.t("Ads.insights.title") }))
+            .toExist();
           yield* play.expect(Locator.text(tr.t("Ads.paid.note"))).toExist();
           yield* play.expect(Locator.tag("select")).toBeAbsent();
 
           // Open the Boost composer dialog and interact with all 3 uiSelect pickers.
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.boost.open") }));
+          const dialog = HtmlLocator.role("dialog");
+          yield* play.expect(dialog).toExist();
           yield* play.expect(Locator.tag("select")).toBeAbsent();
 
           const accountSelect = HtmlLocator.role("combobox", { name: tr.t("Ads.boost.account") });
-          yield* play.click(accountSelect);
-          yield* play.click(HtmlLocator.role("option", { name: /Maple Paid Media/u }));
-
           const postSelect = HtmlLocator.role("combobox", {
             name: tr.t("Ads.boost.summary.post"),
           });
+
+          // Pressing Escape while a uiSelect popup is open closes only the select popup
+          // and keeps BoostComposerDialog open.
+          yield* play.click(accountSelect);
+          yield* play.expect(HtmlLocator.role("listbox")).toExist();
+          yield* play.press("Escape");
+          yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+          yield* play.expect(accountSelect).toHaveAttribute("aria-expanded", "false");
+          yield* play.expect(dialog).toExist();
+
+          // Clicking Review with missing account and post marks both comboboxes invalid
+          // and renders role="alert" validation messages.
+          yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.boost.review") }));
+          yield* play.expect(accountSelect).toHaveAttribute("aria-invalid", "true");
+          yield* play.expect(postSelect).toHaveAttribute("aria-invalid", "true");
+          yield* play.expect(Locator.inside(dialog, HtmlLocator.role("alert"))).toExist();
+
+          yield* play.click(accountSelect);
+          yield* play.click(HtmlLocator.role("option", { name: /Maple Paid Media/u }));
+
           yield* play.click(postSelect);
           yield* play.click(HtmlLocator.role("option", { name: /Maple IG/u }));
 

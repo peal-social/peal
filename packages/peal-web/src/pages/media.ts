@@ -249,30 +249,36 @@ const MediaAssetPreview = Html.component({
           ? "size-8 text-ink-tertiary"
           : "size-6 text-ink-tertiary";
 
+    const frame = h.props.mode === "card" ? h.span : h.div;
+
     if (!needsDownload) {
-      return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
+      return frame.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
     }
 
     return Option.match(AsyncResult.value(h.queries.download), {
       onNone: () =>
-        h.div
+        frame
           .class(containerClass)
           .children(
             AsyncResult.isFailure(h.queries.download)
               ? icon(h, KindIcon, fallbackIconSize)
               : h.props.mode === "row"
                 ? icon(h, KindIcon, fallbackIconSize)
-                : uiSkeleton(h, "h-full w-full"),
+                : h.props.mode === "card"
+                  ? h.span
+                      .attr("data-slot", "skeleton")
+                      .class("bg-shimmer block h-full w-full rounded-md")
+                  : uiSkeleton(h, "h-full w-full"),
           ),
       onSome: ({ download }) => {
         const url = download.url;
 
         if (!isSafePreviewUrl(url)) {
-          return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
+          return frame.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
         }
 
         if (kind === "image") {
-          return h.div.class(containerClass).children(
+          return frame.class(containerClass).children(
             h.img
               .attrs({
                 alt: kindLabel,
@@ -288,7 +294,7 @@ const MediaAssetPreview = Html.component({
         }
 
         if (kind === "video") {
-          return h.div.class(containerClass).children(
+          return frame.class(containerClass).children(
             h.video
               .attrs({
                 ...(h.props.mode === "inspector"
@@ -332,7 +338,7 @@ const MediaAssetPreview = Html.component({
             );
         }
 
-        return h.div.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
+        return frame.class(containerClass).children(icon(h, KindIcon, fallbackIconSize));
       },
     });
   },
@@ -1443,7 +1449,7 @@ export const MediaPage = Html.component({
                         })
                         .class(
                           isActive
-                            ? "flex min-h-11 w-full cursor-pointer flex-col gap-2 rounded-card border border-brand-focus bg-card p-3 text-left shadow-panel ring-1 ring-brand-focus transition-colors duration-(--speed-control-fade) ease-control focus-visible:outline-1 focus-visible:outline-brand-focus"
+                            ? "flex min-h-11 w-full cursor-pointer flex-col gap-2 rounded-card border border-hairline bg-card p-3 text-left shadow-panel ring-1 ring-brand-focus transition-colors duration-(--speed-control-fade) ease-control focus-visible:outline-1 focus-visible:outline-brand-focus"
                             : "flex min-h-11 w-full cursor-pointer flex-col gap-2 rounded-card border border-hairline bg-card p-3 text-left shadow-panel transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover focus-visible:outline-1 focus-visible:outline-brand-focus",
                         )
                         .on("click", () => MediaMsg.InspectedAsset({ assetId: item.assetId }))
@@ -1456,7 +1462,7 @@ export const MediaPage = Html.component({
                               row: item,
                             },
                           }),
-                          h.div
+                          h.span
                             .class("flex w-full items-center justify-between gap-2 px-0.5")
                             .children(
                               h.span
@@ -1471,7 +1477,7 @@ export const MediaPage = Html.component({
                                 .class("text-mini tabular-nums text-ink-tertiary")
                                 .children(formatBytes(media.byteSize, tr)),
                             ),
-                          h.div
+                          h.span
                             .class("flex w-full items-center justify-between gap-2 px-0.5")
                             .children(
                               h.span

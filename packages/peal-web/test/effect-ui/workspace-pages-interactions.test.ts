@@ -380,10 +380,25 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           .expect(HtmlLocator.role("link", { name: /Release Notes 2026\.12/u }))
           .toExist();
 
-        // Display IconPopover switches grouping to status using uiDataGroup.
+        // Display IconPopover switches grouping to status using per-status
+        // data-group sections whose role="list" owns role="listitem" directly
+        // (never nesting role="group" inside role="list").
         yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.display") }));
         yield* channelPlay.click(HtmlLocator.role("button", { name: tr.t("Lists.groupStatus") }));
-        yield* channelPlay.expect(Locator.attr("data-slot", "data-group")).toHaveCount(1);
+        const statusGroup = Locator.attr("data-slot", "data-group");
+        yield* channelPlay.expect(statusGroup).toHaveCount(1);
+        yield* channelPlay.expect(statusGroup).toHaveAttribute("role", false);
+        yield* channelPlay
+          .expect(Locator.inside(HtmlLocator.role("list"), HtmlLocator.role("group")))
+          .toBeAbsent();
+        const groupList = Locator.inside(
+          statusGroup,
+          HtmlLocator.role("list", { name: tr.t("Articles.list.state.draft") }),
+        );
+        yield* channelPlay.expect(groupList).toHaveCount(1);
+        yield* channelPlay
+          .expect(Locator.inside(groupList, HtmlLocator.role("listitem")))
+          .toHaveCount(1);
 
         // Status filter shows active-filters-bar and clears cleanly.
         yield* channelPlay.click(

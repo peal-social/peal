@@ -563,6 +563,8 @@ describe("MediaPage wired #media/* behaviors", () => {
 
         const cards = Locator.attr("data-slot", "media-card");
         yield* play.expect(cards).toHaveCount(2);
+        // Valid HTML5 phrasing content inside <button data-slot="media-card">: no nested <div>s.
+        yield* play.expect(Locator.inside(cards, Locator.tag("div"))).toBeAbsent();
 
         const imageCard = HtmlLocator.role("button", { name: /Image · JPEG/u });
         yield* play.expect(imageCard).toHaveAttributes({ "aria-pressed": "false" });
