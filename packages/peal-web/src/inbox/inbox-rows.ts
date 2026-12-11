@@ -42,9 +42,8 @@ const rowDate = (at: DateTime.Utc | null, locale: Locale) =>
 /**
  * A post's comments in the inbox's list (DESIGN.md, Inbox): a link to the
  * thread, as a two-line entity row: the brand dot while comments wait, the
- * platform's mark, "Comments under the post on …" over "2 of 3 waiting"
- * (Geist Sans, tabular), the waiting count as a pill and the day of the
- * latest comment.
+ * platform's mark, the channel label over "2 of 3 waiting" (Geist Sans,
+ * tabular), the waiting count as a pill and the day of the latest comment.
  */
 export const inboxThreadRow = <Msg>(
   h: Html.H<Msg>,
@@ -75,7 +74,7 @@ export const inboxThreadRow = <Msg>(
       unanswered: options.unanswered,
     }),
     subtitleNumeric: true,
-    title: tr.t("Inbox.row.thread", { channel: options.channelLabel }),
+    title: options.channelLabel,
     ...rowDate(options.lastCommentAt, options.locale),
   });
 };

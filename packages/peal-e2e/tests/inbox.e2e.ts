@@ -220,6 +220,28 @@ describe("the inbox", { serial: true }, () => {
     expect(layout.headerHeight).toBe(28);
     expect(layout.rowHeight).toBe(50);
 
+    // Inbox rows in the 244px sidebar own their horizontal inset and let the
+    // date fit its text, giving the title and waiting count generous room.
+    const rowReadability = Schema.decodeUnknownSync(
+      Schema.Struct({
+        subtitleOverflows: Schema.Boolean,
+        titleWidth: Schema.Number,
+      })
+    )(
+      await browser.evaluate(`(() => {
+        const row = document.querySelector('[data-slot="context-sidebar"] [data-slot="data-row"]');
+        const subtitle = row.querySelector('[data-slot="data-row-subtitle"]');
+        const title = subtitle.previousElementSibling;
+        return {
+          subtitleOverflows: subtitle.scrollWidth > subtitle.clientWidth + 1,
+          titleWidth: Math.round(title.getBoundingClientRect().width),
+        };
+      })()`)
+    );
+
+    expect(rowReadability.titleWidth).toBeGreaterThanOrEqual(100);
+    expect(rowReadability.subtitleOverflows).toBe(false);
+
     // A short window: the rows scroll under the views, which stay 70px
     // down the sidebar (16 + 28 + 26).
     await browser.setViewport({ height: 160, width: 1440 });
@@ -261,6 +283,25 @@ describe("the inbox", { serial: true }, () => {
     await screen.getByRole("button", "Display").tap();
     await screen.getByRole("button", "Needs reply first").tap();
     await browser.keyboard.press("Escape");
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+
+    // Narrowing the viewport to <= 880px closes (unmounts) an open sidebar
+    // Filter popover so it never stays active inside a display:none aside.
+    await screen.getByRole("button", "Filters").tap();
+    const searchInput = screen.getByRole("searchbox", "Filter");
+    await expect(searchInput).toBeVisible();
+    await searchInput.fill("no-such-channel-xyz");
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(0);
+    await browser.setViewport({ height: 900, width: 800 });
+    await expect(browser.locator('input[type="search"]')).toHaveCount(0);
+    await browser.setViewport({ height: 900, width: 1440 });
+    await expect(searchInput).toBeHidden();
+
+    // Leaving Inbox and coming back via the rail resets non-URL Filter prefs.
+    const rail = screen.getByRole("navigation", "Main navigation");
+    await rail.getByRole("link", "Home").tap();
+    await expect(browser).toHaveURL(`/${workspaceId}`);
+    await rail.getByRole("link", "Inbox").tap();
     await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
   });
 

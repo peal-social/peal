@@ -26,6 +26,7 @@ import {
   LoaderCircle,
   MessageSquare,
   Music,
+  Pencil,
   PenSquare,
   Plus,
   RefreshCw,
@@ -34,6 +35,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   SquarePen,
+  Star,
+  Trash2,
   Upload,
 } from "lucide";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -3557,9 +3560,9 @@ const railContextList = (
 
   if (options.context === "agent") {
     const chats = [
-      { id: "c-launch", title: "Launch week drafts for LinkedIn and Bluesky" },
-      { id: "c-replies", title: "Answer the waiting comments" },
-      { id: "c-report", title: "Weekly report" },
+      { id: "c-launch", starred: true, title: "Launch week drafts for LinkedIn and Bluesky" },
+      { id: "c-replies", starred: false, title: "Answer the waiting comments" },
+      { id: "c-report", starred: false, title: "Weekly report" },
     ];
 
     return uiContextList(h, {
@@ -3595,14 +3598,58 @@ const railContextList = (
                 ...chats.map((chat, index) =>
                   h.div
                     .key(chat.id)
-                    .attr("role", "listitem")
+                    .attrs({ "data-slot": "agent-chat-row", role: "listitem" })
+                    .class("relative flex items-center")
                     .children(
                       uiSidebarItem(h, {
                         active: index === 0,
                         badge: "2h",
                         href: `#${chat.id}`,
+                        ...(chat.starred ? { icon: Star } : {}),
                         label: chat.title,
                       }),
+                      h.span
+                        .attr("data-slot", "agent-chat-row-menu")
+                        .class("absolute end-0.5 top-1/2 inline-flex -translate-y-1/2")
+                        .children(
+                          uiIconMenu(h, {
+                            align: "end",
+                            ariaLabel: tr.t("Agent.menu.moreActionsFor", { title: chat.title }),
+                            icon: icon(h, Ellipsis, "size-3.5"),
+                            items: [
+                              {
+                                icon: Star,
+                                label: chat.starred
+                                  ? tr.t("Agent.menu.unstar")
+                                  : tr.t("Agent.menu.star"),
+                                value: "star",
+                              },
+                              {
+                                icon: Pencil,
+                                label: tr.t("Agent.menu.rename"),
+                                value: "rename",
+                              },
+                              {
+                                destructive: true,
+                                icon: Trash2,
+                                label: tr.t("Agent.menu.delete"),
+                                separatorBefore: true,
+                                value: "delete",
+                              },
+                            ],
+                            key: `wb-chat-menu-${options.surface}-${chat.id}`,
+                            label: tr.t("PostDetail.moreActions"),
+                            onClose: () => RailWorkbenchMsg.Ignored(),
+                            onOpen: () => RailWorkbenchMsg.Ignored(),
+                            onSelect: () => RailWorkbenchMsg.Ignored(),
+                            onTooltipClose: () => RailWorkbenchMsg.Ignored(),
+                            onTooltipOpen: () => RailWorkbenchMsg.Ignored(),
+                            open: false,
+                            tooltipOpen: false,
+                            triggerClassName:
+                              "inline-grid size-6 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground aria-expanded:bg-control-pressed aria-expanded:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+                          }),
+                        ),
                     ),
                 ),
               ),
@@ -3675,6 +3722,7 @@ const railContextList = (
           .children(row),
       ),
     }),
+    bodyInset: "rows",
     menu: options.menu,
     surface: options.surface,
     title: tr.t("WorkspaceShell.pages.inbox"),

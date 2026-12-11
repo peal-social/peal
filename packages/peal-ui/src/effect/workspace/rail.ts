@@ -1,9 +1,9 @@
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
-import { uiIconMenu } from "../overlays";
+import { uiIconMenu, uiTooltip } from "../overlays";
 import type { MenuItemEntry } from "../overlays";
 import { TooltipTrigger } from "../overlays/tooltip-trigger";
 import { uiAvatar, uiSkeleton } from "../primitives";
@@ -316,10 +316,17 @@ export const uiContextList = <Msg, R = never>(
     readonly menu?: View.Input<Msg, R>;
     readonly actions?: View.Input<Msg, R>;
     readonly toolbar?: View.Input<Msg, R>;
+    /**
+     * `"rows"`: the body draws rows that own their own horizontal highlight
+     * inset (`uiDataList`), so `context-list-scroll` omits the sidebar's `px-3`
+     * instead of double-insetting them.
+     */
+    readonly bodyInset?: "default" | "rows";
     readonly body: View.Input<Msg, R>;
   },
 ) => {
   const isSidebar = options.surface === "sidebar";
+  const padScroll = isSidebar && options.bodyInset !== "rows";
 
   return h.div
     .attrs({ "data-slot": "context-list", "data-surface": options.surface })
@@ -336,18 +343,22 @@ export const uiContextList = <Msg, R = never>(
               .attr("data-slot", "context-actions")
               .class("flex h-7 shrink-0 items-center justify-end gap-1")
               .children(options.actions),
-      h.div
-        .class(cx("flex min-h-0 flex-1 flex-col gap-2", isSidebar && "px-3 pt-6.5"))
-        .children(
-          options.toolbar !== undefined &&
-            h.div.attr("data-slot", "context-toolbar").class("shrink-0").children(options.toolbar),
+      h.div.class(cx("flex min-h-0 flex-1 flex-col gap-2", isSidebar && "pt-6.5")).children(
+        options.toolbar !== undefined &&
           h.div
-            .attr("data-slot", "context-list-scroll")
-            .class("min-h-0 flex-1 overflow-y-auto")
-            .children(options.body),
-        ),
+            .attr("data-slot", "context-toolbar")
+            .class(cx("shrink-0", isSidebar && "px-3"))
+            .children(options.toolbar),
+        h.div
+          .attr("data-slot", "context-list-scroll")
+          .class(cx("min-h-0 flex-1 overflow-y-auto", padScroll && "px-3"))
+          .children(options.body),
+      ),
     );
 };
+
+const contextComposeClass =
+  "inline-grid size-7 cursor-pointer place-items-center rounded-full bg-card text-foreground shadow-control-ring outline-none transition-[background-color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:shadow-control-ring-pressed focus-visible:ring-1 focus-visible:ring-brand-focus";
 
 /**
  * The context's compose action in its header: a `28px` round icon button
@@ -362,14 +373,42 @@ export const uiContextCompose = <Msg>(
     readonly icon: IconNode;
     readonly onPress: Msg;
     readonly shortcut?: readonly string[];
+    /** When given with `tooltipOpen` / `onTooltipOpen` / `onTooltipClose`, attaches a ref so the caller can focus the button. */
+    readonly ref?: Renderer.Ref<HTMLButtonElement>;
+    readonly tooltipOpen?: boolean;
+    readonly onTooltipOpen?: () => Msg;
+    readonly onTooltipClose?: () => Msg;
   },
-) =>
-  TooltipTrigger(h, {
+) => {
+  if (
+    options.ref !== undefined &&
+    options.tooltipOpen !== undefined &&
+    options.onTooltipOpen !== undefined &&
+    options.onTooltipClose !== undefined
+  ) {
+    return uiTooltip(h, {
+      key: options.key,
+      label: options.label,
+      onClose: options.onTooltipClose,
+      onOpen: options.onTooltipOpen,
+      onPress: () => options.onPress,
+      open: options.tooltipOpen,
+      ...(options.shortcut !== undefined && options.shortcut.length > 0
+        ? { shortcut: options.shortcut }
+        : {}),
+      side: "bottom",
+      trigger: icon(h, options.icon, "size-3.5"),
+      triggerClassName: contextComposeClass,
+      triggerRef: options.ref,
+      triggerSlot: "context-compose",
+    });
+  }
+
+  return TooltipTrigger(h, {
     key: options.key,
     onEmit: { Pressed: () => options.onPress },
     props: {
-      className:
-        "inline-grid size-7 cursor-pointer place-items-center rounded-full bg-card text-foreground shadow-control-ring outline-none transition-[background-color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:shadow-control-ring-pressed focus-visible:ring-1 focus-visible:ring-brand-focus",
+      className: contextComposeClass,
       label: options.label,
       side: "bottom",
       slot: "context-compose",
@@ -379,6 +418,7 @@ export const uiContextCompose = <Msg>(
     },
     slots: { content: icon(h, options.icon, "size-3.5") },
   });
+};
 
 /** One item of the bottom tab bar. */
 export interface BottomBarItem<Msg> {

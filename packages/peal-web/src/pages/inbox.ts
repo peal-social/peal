@@ -1,6 +1,6 @@
-import { Array as Arr, DateTime, Option, Order, Schema } from "effect";
+import { Array as Arr, DateTime, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import {
@@ -94,7 +94,13 @@ import { nestComments, oldestFirst, pendingReplyOf, stateOf } from "#inbox/threa
 import { unreadNow } from "#inbox/unread.ts";
 import { isWebAddress } from "#posts/permalink.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
-import { InboxListPrefs, InboxListPrefsMsg, InboxOrderSchema } from "#shell/context-lists.ts";
+import {
+  inboxListDefaults,
+  InboxListPrefs,
+  InboxListPrefsMsg,
+  InboxOrderSchema,
+  narrowedBelowSidebarStream,
+} from "#shell/context-lists.ts";
 
 const ComposerChoiceSchema = Schema.Struct({
   id: Schema.String,
@@ -164,7 +170,14 @@ const inboxRouteOf = (
   },
   state: InboxState,
 ) => {
-  const search = inboxSearchOf(state);
+  const baseSearch = inboxSearchOf(state);
+  // While a review or conversation is open, omitting `?view=` makes
+  // `inboxAskedOf` fall back to the open item's kind; keep `view: "comments"`
+  // explicit so selecting Comments switches the list instead of snapping back.
+  const search =
+    state.view === "comments" && (props.activeKind === "review" || props.activeKind === "message")
+      ? { ...baseSearch, view: "comments" }
+      : baseSearch;
 
   if (props.activeKind === "comment" && props.activeId !== null) {
     return AppRoute.WorkspaceInboxThread({
@@ -1996,7 +2009,6 @@ export const InboxReviewDetail = Html.component({
 });
 
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
 // The inbox's context (/inbox, /inbox/:threadId, /inbox/reviews/:threadId,
 // /inbox/messages/:conversationId): its list in the contextual sidebar
 // (`InboxList`, also the drawer's at 880px and narrower) and the open item in
@@ -2132,6 +2144,7 @@ const InboxListMsg = UiSchema.TaggedEnum({
   ClickedLoadMoreThreads: {},
   ClosedDisplay: {},
   ClosedFilter: {},
+  ClosedOverlays: {},
   FollowedRow: {},
   OpenedDisplay: {},
   OpenedFilter: {},
@@ -2206,6 +2219,8 @@ export const InboxList = Html.component({
   name: "InboxList",
   props: Schema.Struct({
     ...InboxProps.fields,
+    /** Whether the contextual sidebar (`surface === "sidebar"`) is collapsed. */
+    sidebarCollapsed: Schema.optionalKey(Schema.Boolean),
     surface: Schema.Literals(["drawer", "sidebar"]),
   }),
   queries: {
@@ -2237,13 +2252,28 @@ export const InboxList = Html.component({
       query: InboxUI.UnreadCount,
     },
   },
-  reads: { prefs: InboxListPrefs },
+  reads: { prefs: { optional: true, owner: InboxListPrefs } },
   // An open popover is a moment, not a place: a restored page starts with
   // both closed (INTERACTIONS.md, State Preservation).
   restore: () => ({ displayOpen: false, filterOpen: false }),
   slots: ["menu"],
 }).make({
   init: () => ({ displayOpen: false, filterOpen: false }),
+  subscriptions: ({ model, props }) => {
+    const hasOpenOverlay = props.surface === "sidebar" && (model.displayOpen || model.filterOpen);
+
+    return [
+      hasOpenOverlay &&
+        Subscription.make("inbox-sidebar-narrowed", "open", () =>
+          narrowedBelowSidebarStream.pipe(Stream.as(InboxListMsg.ClosedOverlays())),
+        ),
+      hasOpenOverlay &&
+        props.sidebarCollapsed === true &&
+        Subscription.make("inbox-sidebar-collapsed", "collapsed", () =>
+          Stream.succeed(InboxListMsg.ClosedOverlays()),
+        ),
+    ];
+  },
   update: {
     ChangedChannel: ($, { channelId }) => {
       const asked = inboxAskedOf($.props);
@@ -2292,6 +2322,7 @@ export const InboxList = Html.component({
     ClickedLoadMoreThreads: ($) => $.loadMore("threads"),
     ClosedDisplay: ($) => $.evolve({ displayOpen: false }),
     ClosedFilter: ($) => $.evolve({ filterOpen: false }),
+    ClosedOverlays: ($) => $.evolve({ displayOpen: false, filterOpen: false }),
     FollowedRow: ($) => $.emit(InboxListEvents.Followed()),
     OpenedDisplay: ($) => $.evolve({ displayOpen: true, filterOpen: false }),
     OpenedFilter: ($) => $.evolve({ displayOpen: false, filterOpen: true }),
@@ -2317,8 +2348,9 @@ export const InboxList = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const ws = h.props.workspaceId;
-    const prefs = h.reads.prefs;
+    const prefs = h.reads.prefs ?? inboxListDefaults;
     const isSidebar = h.props.surface === "sidebar";
+    const sidebarHidden = isSidebar && h.props.sidebarCollapsed === true;
     const threadsFailure = readFailureOf(h.queries.threads);
     const conversationsFailure = readFailureOf(h.queries.conversations);
     const reviewsFailure = readFailureOf(h.queries.reviews);
@@ -2496,7 +2528,7 @@ export const InboxList = Html.component({
           className: "w-80 p-3",
           label: tr.t("Lists.filters"),
           marked: viewFiltered,
-          open: model.filterOpen,
+          open: model.filterOpen && !sidebarHidden,
         },
         slots: {
           content: filterContent,
@@ -2514,7 +2546,7 @@ export const InboxList = Html.component({
           className: "w-72 p-3",
           label: tr.t("Lists.display"),
           marked: prefs.order !== "recent",
-          open: model.displayOpen,
+          open: model.displayOpen && !sidebarHidden,
         },
         slots: {
           content: displayContent,
@@ -2540,9 +2572,11 @@ export const InboxList = Html.component({
           attrs: { "data-view": viewName },
           ...(count > 0 ? { count } : {}),
           current: view === viewName,
-          href: localizePath(
-            withInboxQuery(`/${ws}/inbox`, { filter: effectiveFilter, view: viewName }),
-            h.props.locale,
+          href: AppRoute.print(
+            localizedRouteOf(
+              inboxRouteOf(h.props, { filter: effectiveFilter, view: viewName }),
+              h.props.locale,
+            ),
           ),
           key: viewName,
           label:
@@ -2815,6 +2849,7 @@ export const InboxList = Html.component({
               ? messagesBody()
               : commentsBody()),
         ),
+      bodyInset: "rows",
       menu: h.slots.menu,
       surface: h.props.surface,
       title: tr.t("WorkspaceShell.pages.inbox"),

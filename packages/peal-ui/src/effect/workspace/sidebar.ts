@@ -1,4 +1,4 @@
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { ChevronLeft } from "lucide";
 import type { IconNode } from "lucide";
@@ -43,6 +43,10 @@ export const uiSidebarItem = <Msg>(
     readonly badge?: number | string;
     readonly shortcut?: readonly string[];
     readonly variant?: "default" | "settings";
+    /** The link element (`href !== undefined`), so a caller can move focus to it. */
+    readonly linkRef?: Renderer.Ref<HTMLAnchorElement>;
+    /** The button element (`href === undefined`), so a caller can move focus to it. */
+    readonly buttonRef?: Renderer.Ref<HTMLButtonElement>;
     readonly className?: string;
   },
 ) => {
@@ -78,6 +82,7 @@ export const uiSidebarItem = <Msg>(
       ),
     options.badge !== undefined
       ? h.span
+          .attr("data-slot", "sidebar-item-badge")
           .class("shrink-0 font-mono text-xs tabular-nums text-ink-tertiary")
           .children(String(options.badge))
       : options.shortcut !== undefined && options.shortcut.length > 0
@@ -88,7 +93,7 @@ export const uiSidebarItem = <Msg>(
   ];
 
   if (options.href !== undefined) {
-    const link = h.a
+    const baseLink = h.a
       .attrs({
         ...(isActive ? { "aria-current": "page" } : {}),
         "data-active": isActive ? "true" : "false",
@@ -97,6 +102,7 @@ export const uiSidebarItem = <Msg>(
         href: options.href,
       })
       .class(rowClass);
+    const link = options.linkRef === undefined ? baseLink : baseLink.ref(options.linkRef);
 
     if (options.onFollow !== undefined) {
       const follow = options.onFollow;
@@ -112,7 +118,13 @@ export const uiSidebarItem = <Msg>(
     }
 
     if (options.onPress !== undefined) {
-      return link.on("click", () => options.onPress).children(inner);
+      const press = options.onPress;
+
+      return link
+        .on("click", ({ alt, button, ctrl, meta, shift }) =>
+          button !== 0 || alt || ctrl || meta || shift ? undefined : press,
+        )
+        .children(inner);
     }
 
     return link.children(inner);
@@ -120,7 +132,7 @@ export const uiSidebarItem = <Msg>(
 
   // A button row that is the one in use (the More sheet's current
   // workspace) says so: it is no page, so `aria-current="true"`.
-  return h.button
+  const baseButton = h.button
     .attrs({
       ...(isActive ? { "aria-current": "true" } : {}),
       "data-active": isActive ? "true" : "false",
@@ -129,8 +141,11 @@ export const uiSidebarItem = <Msg>(
       type: "button",
     })
     .class(cx("cursor-pointer", rowClass))
-    .on("click", () => options.onPress)
-    .children(inner);
+    .on("click", () => options.onPress);
+
+  return (
+    options.buttonRef === undefined ? baseButton : baseButton.ref(options.buttonRef)
+  ).children(inner);
 };
 
 /**

@@ -105,8 +105,8 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 ### Agent Page (`/:ws/agent`, `/:ws/agent/:chatId`)
 
-- The chat list is the contextual sidebar's (`AgentChatList`; the drawer's at `880px` and narrower), the chat the panel's. Tab order in the sidebar: the context's ⋯ menu, New chat, then each chat's row (a link) and its star, rename and delete buttons. Choosing a chat keeps focus on its row; in the drawer it closes the drawer and focus goes back to the header's menu button.
-- New chat (the header's compose button, the drawer's first row) opens the new chat and clears the composer unless a message is on its way; the ⌘J panel's draft stays. Delete asks first; deleting the open chat opens the new chat.
+- The chat list is the contextual sidebar's (`AgentChatList`; the drawer's at `880px` and narrower), the chat the panel's. Tab order in the sidebar: the context's ⋯ menu, New chat, then each chat's row (a link) and its `⋯` menu (Favourite / Remove from favourites, Rename, Delete). Choosing a chat keeps focus on its row; in the drawer a plain click closes the drawer and focus goes back to the header's menu button, while modified clicks open the link without closing the drawer.
+- New chat (the header's compose button, the drawer's first row) opens the new chat and clears the composer unless a message is on its way; the ⌘J panel's draft stays. Delete asks first (Escape returns focus to the row's `⋯` button); once deleted, focus moves to the next remaining chat row (or the previous one, or "New chat" when the list is empty), and deleting the open chat opens the new chat, clears the composer, and closes the drawer when on narrow viewports.
 
 - In the composer (`uiAgentComposer`, a textarea), Enter sends the message and Shift+Enter is a new line; Enter that ends an input method's composition only confirms the text. It is an element `keydown` handler, so it never reaches the document's listeners. Enter with nothing to send does nothing (no empty line).
 - Typing `/` at the start opens the skills menu above the composer; its rows are buttons, reached with Tab.

@@ -1432,6 +1432,12 @@ export const WorkspaceArea = Html.component({
     // read the first (pages/posts/post-actions.ts); the inbox's and the
     // agent's lists in the contextual sidebar and their pages in the main
     // share the others (shell/context-lists.ts).
+    const inInbox =
+      route._tag === "WorkspaceInbox" ||
+      route._tag === "WorkspaceInboxThread" ||
+      route._tag === "WorkspaceInboxReview" ||
+      route._tag === "WorkspaceInboxMessage";
+
     const wrap = <R, RL = never>(
       inner: View.Content<typeof WorkspaceMsg.Type, R>,
       header?: {
@@ -1453,7 +1459,7 @@ export const WorkspaceArea = Html.component({
         view: () =>
           InboxListPrefs(h, {
             key: `inbox-list-prefs-${wsId}`,
-            props: {},
+            props: { active: inInbox },
             view: () =>
               AgentNewChat(h, {
                 key: `agent-new-chat-${wsId}`,
@@ -1953,7 +1959,11 @@ export const WorkspaceArea = Html.component({
               key: `inbox-list-${surface}-${wsId}`,
               onEmit: (event) =>
                 event._tag === "Followed" ? WorkspaceMsg.ClosedMobileMenu() : undefined,
-              props: { ...inboxProps, surface },
+              props: {
+                ...inboxProps,
+                sidebarCollapsed: surface === "sidebar" && model.sidebarCollapsed,
+                surface,
+              },
               slots: { menu },
             }),
         });
@@ -1992,7 +2002,14 @@ export const WorkspaceArea = Html.component({
                 key: `agent-chats-${surface}-${wsId}`,
                 onEmit: (event) =>
                   event._tag === "Followed" ? WorkspaceMsg.ClosedMobileMenu() : undefined,
-                props: { chatId, locale, surface, userId: user.id, workspaceId: wsId },
+                props: {
+                  chatId,
+                  locale,
+                  sidebarCollapsed: surface === "sidebar" && model.sidebarCollapsed,
+                  surface,
+                  userId: user.id,
+                  workspaceId: wsId,
+                },
                 slots: { menu },
               }),
           },

@@ -244,6 +244,18 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             Locator.inside(context, HtmlLocator.role("link", { name: /^Launch week drafts/u })),
           )
           .toHaveAttribute("aria-current", "page");
+        yield* agent
+          .expect(
+            Locator.inside(
+              context,
+              HtmlLocator.role("button", {
+                name: en.t("Agent.menu.moreActionsFor", {
+                  title: "Launch week drafts for LinkedIn and Bluesky",
+                }),
+              }),
+            ),
+          )
+          .toExist();
 
         // Drawer states (880px and narrower): named by the context, holding its list.
         const inboxDrawer = yield* HtmlPlay.fromCase(RailWorkbenchCases.inboxDrawer);
@@ -1238,7 +1250,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* rows.expect(HtmlLocator.role("option")).toBeAbsent();
         yield* rows.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
         yield* rows
-          .expect(HtmlLocator.role("link", { name: /^Comments under the post on @northwind/u }))
+          .expect(HtmlLocator.role("link", { name: /^@northwind@mastodon\.social on Mastodon/u }))
           .toHaveCount(2);
         yield* rows
           .expect(Locator.text(en.t("Inbox.row.counts", { comments: 2, unanswered: 2 })))
