@@ -66,6 +66,7 @@ export const CalendarEvent = Html.component({
             line !== "" &&
             h.span
               .attr("data-slot", "calendar-event-text")
+              .attr("dir", "auto")
               .class("font-medium text-foreground")
               .children(line),
           h.span.children(`${props.channels} · ${props.when}`),
