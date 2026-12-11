@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import type { ByteSize } from "effect";
-import type { View } from "effect/ui";
+import type { Renderer, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import {
   Avatar,
@@ -53,6 +53,7 @@ type ButtonSize =
   | "inline"
   | "lg"
   | "sm"
+  | "xl"
   | "xs";
 
 type ButtonCorners = "default" | "round";
@@ -114,6 +115,8 @@ const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
   inline: "gap-1 rounded-lg px-1 py-0.25 text-ui-xs font-normal",
   lg: "h-9.5 gap-1.5 rounded-full px-4 text-sm font-medium",
   sm: buttonToolbarSizeClass,
+  // The signed-out pages' 44px pill (DESIGN.md, Signed-out pages).
+  xl: "h-11 gap-1.5 rounded-full px-4.5 text-ui font-medium",
   xs: buttonToolbarSizeClass,
 };
 
@@ -222,15 +225,27 @@ const uiLinkButton = <Msg>(
 // looks like one at rest and ignores the pointer. The border fades over 150ms
 // on plain ease.
 // The surface's states, apart from the border's colour at rest.
-const fieldStateClasses =
-  "border bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+// A field's states without its fill: the text field and the search field sit
+// on a transparent fill, the raised search field on --surface-1.
+const fieldStateCoreClasses =
+  "border text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+
+const fieldStateClasses = cx("bg-transparent", fieldStateCoreClasses);
 
 const fieldSurfaceClasses = cx("border-input", fieldStateClasses);
 
-const inputBaseClasses = cx(
+// The box's radius and vertical padding come with its size, since cx()
+// concatenates.
+const inputShellClasses = cx(
   fieldSurfaceClasses,
-  "w-full min-w-0 rounded-lg px-3 py-1.5 text-ui font-[400] file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium",
+  "w-full min-w-0 px-3 text-ui font-[400] file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium",
 );
+
+const inputBaseClasses = cx(inputShellClasses, "rounded-lg py-1.5");
+
+// The signed-out pages' field (DESIGN.md, Signed-out pages): 44px tall, a
+// 10px radius, padding 0 12px.
+const inputLargeClasses = cx(inputShellClasses, "h-11 rounded-card py-0");
 
 const inputPlainClasses =
   "w-full min-w-0 border-0 bg-transparent text-foreground placeholder:text-ink-tertiary outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50";
@@ -255,6 +270,15 @@ const searchFieldClasses = cx(
   "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
 );
 
+// The raised search field, the settings sidebar's (DESIGN.md, Form controls):
+// the 28px pill on --surface-1 with a 1px --hairline border and the panel
+// shadow, so it stands off the rail's canvas; the text field's states.
+const searchFieldRaisedClasses = cx(
+  "border-hairline bg-surface-1 shadow-panel",
+  fieldStateCoreClasses,
+  "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
+);
+
 // The large search field, the keyboard shortcuts sheet's (DESIGN.md, Dialogs:
 // Keyboard shortcuts sheet): a 44px pill, padding 12 25 12 36, small text at
 // weight 500, its border --input-hover at rest, its 16px icon 12px from the
@@ -265,8 +289,22 @@ const searchFieldLargeClasses = cx(
   "h-11 w-full min-w-0 rounded-full py-3 pr-6.25 pl-9 text-ui font-medium [&::-webkit-search-cancel-button]:cursor-pointer",
 );
 
+// The catalogue search field (DESIGN.md, Form controls; catalogPagePx.search):
+// a 44px pill across a catalogue's column, its border --hairline at rest,
+// regular text at weight 400, its 16px icon 12px from the start.
+const searchFieldCatalogClasses = cx(
+  "border-hairline",
+  fieldStateClasses,
+  "h-11 w-full min-w-0 rounded-full py-3 pr-6.25 pl-9 text-ui-lg font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
+);
+
 const labelClasses =
   "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
+
+// The signed-out pages' label (DESIGN.md, Signed-out pages): mini at weight
+// 500 in --ink-muted, above a 44px field.
+const labelLargeClasses =
+  "flex items-center gap-2 text-ui-xs font-medium text-ink-muted select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
 const inputSizeClasses: Readonly<Record<"default" | "sm" | "xs", string>> = {
   default: "h-8",
@@ -297,12 +335,15 @@ const uiInput = <Msg>(
     readonly minLength?: number;
     readonly maxLength?: number;
     readonly className?: string;
-    readonly size?: "default" | "sm" | "xs";
+    /** `large`: the signed-out pages' 44px field. */
+    readonly size?: "default" | "large" | "sm" | "xs";
     readonly variant?: "default" | "plain";
   },
 ) => {
   const isPlain = options.variant === "plain";
-  const heightClass = isPlain ? undefined : inputSizeClasses[options.size ?? "default"];
+  const isLarge = !isPlain && options.size === "large";
+  const heightClass =
+    isPlain || options.size === "large" ? undefined : inputSizeClasses[options.size ?? "default"];
 
   let el = Input(h, {
     onUpdate: ({ value }) => options.onUpdate(value),
@@ -312,7 +353,13 @@ const uiInput = <Msg>(
     },
   })
     .attr("data-slot", "input")
-    .class(cx(isPlain ? inputPlainClasses : inputBaseClasses, heightClass, options.className));
+    .class(
+      cx(
+        isPlain ? inputPlainClasses : isLarge ? inputLargeClasses : inputBaseClasses,
+        heightClass,
+        options.className,
+      ),
+    );
 
   if (options.autoFocus === true) {
     el = el.attr("autofocus", "");
@@ -384,24 +431,35 @@ const uiInput = <Msg>(
 /**
  * The search field (DESIGN.md, Form controls): a 28px pill with a 14px search
  * icon inside, at the start. `size: "large"` is the keyboard shortcuts
- * sheet's 44px field. `className` sizes the field (its wrapper).
+ * sheet's 44px field, `size: "catalog"` a catalogue page's 44px field,
+ * `size: "raised"` the settings sidebar's, on `--surface-1` with the panel
+ * shadow. `className` sizes the field (its wrapper). With `clearOnEscape`,
+ * Escape in a field with text empties it (not while an input method
+ * composes, where Escape cancels the composition) and cancels the key, which
+ * the workspace's key listeners honour (`defaultPrevented`); in an empty
+ * field Escape does what it does elsewhere. It is named by `ariaLabel`, or,
+ * with none, by a visible `<label for>` its `id` names.
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
-  options: {
+  options: (
+    | { readonly ariaLabel: string; readonly id?: string }
+    | { readonly ariaLabel?: undefined; readonly id: string }
+  ) & {
     readonly value: string;
     readonly onUpdate: (value: string) => Msg;
-    readonly ariaLabel: string;
     readonly placeholder?: string;
     readonly name?: string;
-    readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
-    readonly size?: "default" | "large";
+    readonly size?: "default" | "large" | "catalog" | "raised";
+    readonly clearOnEscape?: boolean;
     readonly className?: string;
+    /** The input, for moving focus to it (after clearing the search). */
+    readonly ref?: Renderer.Ref<HTMLInputElement>;
   },
 ) => {
-  const large = options.size === "large";
+  const large = options.size === "large" || options.size === "catalog";
 
   let input = Input(h, {
     onUpdate: ({ value }) => options.onUpdate(value),
@@ -410,8 +468,29 @@ const uiSearchField = <Msg>(
       value: options.value,
     },
   })
-    .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
-    .class(large ? searchFieldLargeClasses : searchFieldClasses);
+    .attrs({
+      ...(options.ariaLabel === undefined ? {} : { "aria-label": options.ariaLabel }),
+      "data-slot": "input",
+      type: "search",
+    })
+    .class(
+      options.size === "catalog"
+        ? searchFieldCatalogClasses
+        : large
+          ? searchFieldLargeClasses
+          : options.size === "raised"
+            ? searchFieldRaisedClasses
+            : searchFieldClasses,
+    );
+
+  if (options.clearOnEscape === true) {
+    input = input.on(
+      "keydown",
+      ({ composing, key }) =>
+        key === "Escape" && !composing && options.value !== "" ? options.onUpdate("") : undefined,
+      { preventDefault: true },
+    );
+  }
 
   if (options.placeholder !== undefined) {
     input = input.attr("placeholder", options.placeholder);
@@ -427,6 +506,10 @@ const uiSearchField = <Msg>(
 
   if (options.maxLength !== undefined) {
     input = input.attr("maxlength", String(options.maxLength));
+  }
+
+  if (options.ref !== undefined) {
+    input = input.ref(options.ref);
   }
 
   return h.div
@@ -621,12 +704,27 @@ const uiField = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
+    /** The control's `id` and the label's `for`; generated when left out. */
+    readonly id?: string;
     readonly label: string;
     readonly description?: string;
     readonly error?: string | null;
     readonly disabled?: boolean;
     readonly required?: boolean;
     readonly className?: string;
+    /**
+     * `large`: the signed-out pages' field, its label `mini` at weight 500 in
+     * `--ink-muted` above a 44px input (pass the input `size: "large"`).
+     */
+    readonly size?: "default" | "large";
+    /** Shown at the end of the label's line, such as "Forgot your password?". */
+    readonly labelEnd?: View.Input<Msg, R>;
+    /**
+     * `false` drops the error's `role="alert"`, for a form that moves focus to
+     * the field when it shows an error: the field's `aria-describedby` reads
+     * it then, and an alert would read it a second time.
+     */
+    readonly announceError?: boolean;
     readonly control: (
       bind: (
         el: Html.VoidElement<Msg, R, Html.EventsOf<"input">, HTMLInputElement, "input">,
@@ -635,27 +733,38 @@ const uiField = <Msg, R = never>(
   },
 ) => {
   const hasError = options.error !== undefined && options.error !== null && options.error !== "";
+  const large = options.size === "large";
 
   return Field(h, {
     key: options.key,
     props: {
       described: options.description !== undefined,
       disabled: options.disabled,
+      ...(options.id === undefined ? {} : { id: options.id }),
       invalid: hasError,
     },
-    view: (field) =>
-      field
+    view: (field) => {
+      const label = field
+        .label(
+          h.label.attr("data-slot", "field-label").class(large ? labelLargeClasses : labelClasses),
+        )
+        .children(
+          options.label,
+          options.required === true &&
+            h.span.attr("aria-hidden", "true").class("text-destructive-text").children("*"),
+        );
+
+      return field
         .root(
           h.div.attr("data-slot", "field").class(cx("flex flex-col gap-1.5", options.className)),
         )
         .children(
-          field
-            .label(h.label.attr("data-slot", "field-label").class(labelClasses))
-            .children(
-              options.label,
-              options.required === true &&
-                h.span.attr("aria-hidden", "true").class("text-destructive-text").children("*"),
-            ),
+          options.labelEnd === undefined
+            ? label
+            : h.div
+                .attr("data-slot", "field-label-row")
+                .class("flex items-center justify-between gap-2")
+                .children(label, options.labelEnd),
           options.control((el) => field.control(el)),
           options.description !== undefined &&
             field
@@ -666,14 +775,24 @@ const uiField = <Msg, R = never>(
               )
               .children(options.description),
           hasError &&
-            field
-              .error(
-                h.p
-                  .attr("data-slot", "field-error")
-                  .class("text-ui-xs leading-copy font-medium text-destructive-text"),
-              )
-              ?.children(options.error),
-        ),
+            (options.announceError === false
+              ? field
+                  .error(
+                    h.p
+                      .attr("data-slot", "field-error")
+                      .class("text-ui-xs leading-copy font-medium text-destructive-text"),
+                  )
+                  ?.attr("role", undefined)
+                  .children(options.error)
+              : field
+                  .error(
+                    h.p
+                      .attr("data-slot", "field-error")
+                      .class("text-ui-xs leading-copy font-medium text-destructive-text"),
+                  )
+                  ?.children(options.error)),
+        );
+    },
   });
 };
 
@@ -1584,6 +1703,70 @@ const uiFileDrop = <Msg>(
         ),
   });
 
+/**
+ * DESIGN.md, Empty states: Page with a drop target. The whole area takes
+ * dropped files, drawing a `1px` dashed `--hairline-strong` outline inset
+ * `8px` while files are dragged over it; `content` gets the picker button (a
+ * `28px` pill, the drop's keyboard and screen-reader alternative) to place,
+ * as a page empty state's primary action.
+ */
+const uiFileDropArea = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly key: string;
+    readonly label: string;
+    readonly icon?: IconNode;
+    readonly accept?: readonly string[];
+    readonly multiple?: boolean;
+    readonly maxSize?: ByteSize.ByteSize;
+    readonly disabled?: boolean;
+    readonly onPick: (files: readonly File[]) => Msg;
+    readonly onReject?: (reason: string) => Msg;
+    readonly className?: string;
+    readonly content: (trigger: View.Content<Msg, R>) => View.Content<Msg, R>;
+  },
+) =>
+  FileDrop(h, {
+    key: options.key,
+    onEmit: {
+      Picked: ({ files }) => options.onPick(files),
+      Rejected: ({ reason }) =>
+        options.onReject === undefined ? undefined : options.onReject(reason),
+    },
+    props: {
+      accept: options.accept,
+      disabled: options.disabled,
+      maxSize: options.maxSize,
+      multiple: options.multiple,
+    },
+    view: (drop) =>
+      drop
+        .root(
+          h.div.attr("data-slot", "file-drop-area").class(
+            cx(
+              // The dashed line is its own box inset 8px, so its 12px
+              // corners stay 12px (an inset outline's corners shrink).
+              "relative flex min-h-0 flex-1 flex-col after:pointer-events-none after:absolute after:inset-2 after:hidden after:rounded-xl after:border after:border-dashed after:border-hairline-strong data-[drag-over]:after:block",
+              options.className,
+            ),
+          ),
+        )
+        .children(
+          options.content(
+            drop
+              .trigger(
+                h.button
+                  .attrs({ "data-size": "sm", "data-slot": "button" })
+                  .class(buttonClasses("brand", "sm")),
+              )
+              .children(
+                options.icon !== undefined && icon(h, options.icon, "size-3.5"),
+                options.label,
+              ),
+          ),
+        ),
+  });
+
 // ---------------------------------------------------------------------------
 // ThemeToggle (system | light | dark)
 // ---------------------------------------------------------------------------
@@ -1959,29 +2142,97 @@ const uiListFrame = <Msg, R = never>(h: Html.H<Msg>, ...children: readonly View.
     .children(...children);
 
 /**
- * DESIGN.md, Empty states. `panel` (the default: an empty page, nothing
- * selected in a split view) shows the illustration, then one `small` line at
+ * DESIGN.md, Empty states. `panel` (the default: nothing selected in a split
+ * view, an empty section) shows the illustration, then one `small` line at
  * weight `450` in `--muted-foreground` `16px` below it, the description as a
  * `mini` line `4px` under that, and the button `12px` below. `list` (an empty
  * or filtered list, a narrow pane) is text only: the line, the description
- * under it, and a ghost button `8px` below. The line is a heading at
+ * under it, and a ghost button `8px` below. `page` (a whole page that has
+ * nothing yet) is one left-aligned `340px` block centred in the panel: the
+ * illustration at most `80px` tall, the title `24px` below it (`regular` at
+ * `600` on a `23px` line in `--ink-muted`), the description `8px` under it, an
+ * optional second paragraph (`note`) `17px` under that, and the actions
+ * (`28px` pills `8px` apart) `24px` below. The line is a heading at
  * `headingLevel` (`2` by default) so heading navigation finds it.
  */
 const uiEmptyState = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
-    readonly description?: string;
+    readonly description?: string | View.Content<Msg, R>;
+    /**
+     * A second paragraph, drawn by the `page` variant only (`panel` and
+     * `list` have one description line): copy, inline keycaps allowed.
+     */
+    readonly note?: string | View.Content<Msg, R> | View.Children<Msg, R>;
     readonly illustration?: View.Content<Msg, R>;
-    readonly action?: View.Content<Msg, R>;
-    readonly variant?: "list" | "panel";
+    /** One button, or two (a page's primary and secondary). */
+    readonly action?: View.Content<Msg, R> | View.Children<Msg, R>;
+    readonly variant?: "list" | "page" | "panel";
     readonly headingLevel?: 2 | 3 | 4;
     readonly className?: string;
   },
 ) => {
+  const heading = options.headingLevel === 4 ? h.h4 : options.headingLevel === 3 ? h.h3 : h.h2;
+
+  if (options.variant === "page") {
+    const hasIllustration = options.illustration !== undefined;
+    const paragraphClass =
+      "text-ui leading-(--text-regular--line-height) font-normal text-pretty text-muted-foreground";
+
+    // The wrapper fills the panel under the view bar and is the size
+    // container the narrow width reads; the block centres itself in it with
+    // auto margins, so a block taller than the panel starts at its top and
+    // the panel scrolls.
+    return h.div
+      .attr("data-slot", "empty-state-page")
+      .class(cx("@container flex min-h-0 w-full flex-1 flex-col py-6", options.className))
+      .children(
+        h.div
+          .attrs({ "data-slot": "empty-state", "data-variant": "page" })
+          .class(
+            "m-auto flex w-85 flex-col items-start text-start @max-[400px]:w-[calc(100cqw-2rem)]",
+          )
+          .children(
+            hasIllustration &&
+              h.div
+                .attr("data-slot", "empty-state-illustration")
+                .class("flex max-h-20 items-end [&>svg]:h-20 [&>svg]:w-auto")
+                .children(options.illustration),
+            heading
+              .attr("data-slot", "empty-state-title")
+              .class(
+                cx(
+                  "text-regular leading-5.75 font-semibold text-pretty text-ink-muted",
+                  hasIllustration && "mt-6",
+                ),
+              )
+              .children(options.title),
+            options.description !== undefined &&
+              h.p
+                .attr("data-slot", "empty-state-description")
+                .class(cx("mt-2", paragraphClass))
+                .children(options.description),
+            options.note !== undefined &&
+              h.p
+                .attr("data-slot", "empty-state-note")
+                .class(cx("mt-4.25", paragraphClass))
+                .children(options.note),
+            options.action !== undefined &&
+              h.div
+                .attr("data-slot", "empty-state-actions")
+                // A label too long for the block wraps inside its pill,
+                // which grows, rather than overflow it.
+                .class(
+                  "mt-6 flex flex-wrap items-center gap-2 *:h-auto *:min-h-7 *:max-w-full *:py-1.5 *:text-start *:whitespace-normal",
+                )
+                .children(options.action),
+          ),
+      );
+  }
+
   const isList = options.variant === "list";
   const hasIllustration = !isList && options.illustration !== undefined;
-  const heading = options.headingLevel === 4 ? h.h4 : options.headingLevel === 3 ? h.h3 : h.h2;
 
   return h.div
     .attrs({ "data-slot": "empty-state", "data-variant": isList ? "list" : "panel" })
@@ -2024,6 +2275,7 @@ export {
   buttonClasses,
   checkboxCheck,
   inputClasses,
+  inputLargeClasses,
   labelClasses,
   searchFieldClasses,
   selectClasses,
@@ -2042,6 +2294,7 @@ export {
   uiCardTitle,
   uiCheckbox,
   uiEmptyState,
+  uiFileDropArea,
   uiField,
   uiFieldset,
   uiFileDrop,

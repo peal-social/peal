@@ -1187,6 +1187,7 @@
     "notErasedDescription": "Its address was confirmed meanwhile, or others use a workspace it alone owns. Write to whoever runs this server for help.",
     "invalidTitle": "This link no longer works",
     "invalidDescription": "A confirmation link works for an hour. Enter your email to get a new one.",
+    "expiredDescription": "A confirmation link works once, for an hour. If your address is already confirmed, sign in.",
     "resend": "Send a new link",
     "sending": "Sending…",
     "sent": "If {email} has an account waiting for confirmation, a new link is on its way.",
@@ -1217,6 +1218,7 @@
     "workspaceName": "Name",
     "create": "Create workspace",
     "creating": "Creating…",
+    "nameRequired": "Give the workspace a name.",
     "settingUp": "Setting up your workspace…",
     "defaultName": "{elided, select, other {{name}’s workspace}}",
     "defaultNameNoOne": "My workspace",
@@ -1440,6 +1442,10 @@
       "column": "{column, select, status {Status} added {Added} other {Channel}}"
     },
     "catalogue": {
+      "title": "Connect a channel",
+      "description": "Choose the platform of the account this workspace posts to.",
+      "features": "Features",
+      "section": "{category, select, social {Social networks} chat {Chats} other {Websites}}",
       "search": "Search platforms",
       "searchPlaceholder": "Search platforms…",
       "types": "Types",
@@ -1447,7 +1453,8 @@
       "connected": "{count, plural, one {# connected} other {# connected}}",
       "connect": "Connect {platform}",
       "noMatchTitle": "No matching platforms",
-      "noMatchHint": "Try another name, or clear the filters.",
+      "noMatchHint": "Try another name.",
+      "clearSearch": "Clear search",
       "unknown": "This server does not connect that platform."
     }
   },
@@ -1574,7 +1581,8 @@
       "notFound": "This link opens nothing. Check that you have the whole address, or ask for a new link.",
       "tooMany": "Too many tries from your network for now. Try again in an hour.",
       "unknown": "Something went wrong. Try again."
-    }
+    },
+    "connectedTitle": "{count, plural, one {Account connected} other {Accounts connected}}"
   },
   "MetaChannels": {
     "title": "{platform, select, facebook {Facebook Pages} instagram {Instagram} threads {Threads} other {{platform}}}",
@@ -2306,7 +2314,9 @@
       "emptyDay": "Nothing on this day: no post, and no queue slot.",
       "openSlot": "Free slot of {queue}",
       "openDay": "Open {date} in the day view",
-      "heldSlot": "Slot of {queue}, taken by a post the filters hide"
+      "heldSlot": "Slot of {queue}, taken by a post the filters hide",
+      "newPostOn": "New post on {date}",
+      "showDay": "Show the {count, plural, one {# post} other {# posts}} of {date}"
     },
     "Links": {
       "suspicious": "This does not look like a working link: {link}"
@@ -2358,7 +2368,9 @@
       "requestChangesLabel": "Request changes on “{post}”",
       "approvalChanged": "This post changed after the list loaded. Nothing was decided: open it and read it again.",
       "layoutCalendar": "Calendar",
-      "layoutList": "List"
+      "layoutList": "List",
+      "unscheduledEmpty": "Ordered by time, the list shows only the posts that have one.",
+      "orderByCreation": "Order by creation"
     },
     "Import": {
       "title": "Import posts",
@@ -2852,7 +2864,8 @@
       "use": "Use {name}",
       "picking": "Continuing…",
       "empty": "You do not belong to any workspace yet. Create one, then connect the application again.",
-      "create": "Create a workspace"
+      "create": "Create a workspace",
+      "continueWith": "Continue with {workspace}"
     },
     "consent": {
       "title": "Allow {client} to use Peal?",
@@ -2867,7 +2880,11 @@
       "publish": "Let it schedule and publish posts to your connected accounts, and answer comments in public as those accounts, where everyone can see them",
       "publishHint": "{rest, select, drafts {Without this, it can still write drafts, which you review and schedule yourself.} other {Without this, it can still read the workspace, and nothing more.}}",
       "ads": "Let it connect ad accounts and, where it may also publish, spend on ads from them, within the monthly ceiling an owner set",
-      "adsHint": "Without this, it does nothing with ads: it connects no ad account and spends nothing."
+      "adsHint": "Without this, it does nothing with ads: it connects no ad account and spends nothing.",
+      "context": "Workspace: {workspace}{client, select, none {} other { · Client {client}}}",
+      "publishToggle": "{state, select, on {Allow publishing: ON} other {Allow publishing: OFF}}",
+      "adsToggle": "{state, select, on {Allow ads: ON} other {Allow ads: OFF}}",
+      "failed": "Could not complete authorization."
     }
   },
   "Notices": {
@@ -3317,7 +3334,8 @@
       "applied": "{kind, select, cancellation {The contract ends on {effectiveAt, date, long}. Nothing more is charged.} other {The contract has ended.}} A confirmation was emailed to the members who manage billing.",
       "refunded": "{refund} is refunded to the payment method used.",
       "pending": "The request is being applied as of the date it was received. Open the link again in a moment to see when the contract ends; the members who manage billing are emailed a confirmation.",
-      "refused": "{refusal, select, nothingToCancel {There was nothing to cancel: the subscription is already set to end, or has ended.} notSubscribed {The contract has no subscription to withdraw from.} expired {The 14 days to withdraw were over when your statement came. You can cancel the contract instead.} business {The contract was concluded by a business with a verified VAT number, which has no right to withdraw. You can cancel it instead.} other {The request could not be applied.}}"
+      "refused": "{refusal, select, nothingToCancel {There was nothing to cancel: the subscription is already set to end, or has ended.} notSubscribed {The contract has no subscription to withdraw from.} expired {The 14 days to withdraw were over when your statement came. You can cancel the contract instead.} business {The contract was concluded by a business with a verified VAT number, which has no right to withdraw. You can cancel it instead.} other {The request could not be applied.}}",
+      "refusedTitle": "Request not applied"
     }
   },
   "Upgrade": {
@@ -3673,7 +3691,13 @@
     "openMenu": "Open the menu",
     "docs": "Docs",
     "support": "Support",
-    "back": "Back from {section}",
+    "back": "Back to app",
+    "settingsSearch": {
+      "label": "Search settings",
+      "placeholder": "Search…",
+      "empty": "No settings match “{query}”.",
+      "none": "No settings match."
+    },
     "modes": {
       "label": "Mode",
       "studio": "PealCreative",
@@ -3749,7 +3773,7 @@
       "account": "Profile",
       "notifications": "Notifications",
       "notificationSettings": "Email notifications",
-      "newChannel": "New channel",
+      "newChannel": "Connect a channel",
       "channelPlatform": "Platform",
       "agentSettings": "Agent",
       "newSkill": "New skill",
@@ -3952,7 +3976,7 @@
     "connect": "{count, plural, =0 {Connect} one {Connect # platform} other {Connect # platforms}}",
     "leaving": "Opening…",
     "notNow": "Skip for now",
-    "otherWays": "Websites and chats connect from <link>New channel</link>.",
+    "otherWays": "Websites and chats connect from <link>Connect a channel</link>.",
     "cost": {
       "free": "Your first {free, number} accounts are free.",
       "needsPayment": "Your first {free, number} accounts are free. Past them, Peal asks for a payment method.",
@@ -4871,7 +4895,6 @@
     "loadFailed": "The editor could not load. Refresh the page to try again.",
     "engineFailed": "The editor could not start. Refresh the page to try again, or choose Start over for a new video: your last one will be forgotten.",
     "addFiles": "Add files",
-    "addFilesTitle": "Add files from your library",
     "addFilesDescription": "Pictures and videos go on a new track on top, sounds on a new track at the bottom.",
     "addFilesConfirm": "Add these files",
     "addText": "Add text",
@@ -4887,7 +4910,25 @@
       "description": "The editor renders through your workspace's own Shotstack account. Connect it in the assistant settings and choose it for slide videos.",
       "askAnOwner": "The editor renders through your workspace's own Shotstack account. Ask an owner or an admin to connect it in the assistant settings.",
       "action": "Open the assistant settings"
-    }
+    },
+    "format": "Format",
+    "formatName": "{aspect, select, portrait {9:16 · Portrait} square {1:1 · Square} other {16:9 · Landscape}}",
+    "tools": "Tools",
+    "rectangle": "Rectangle",
+    "circle": "Circle",
+    "captions": "Captions",
+    "generate": "Generate",
+    "add": "Add",
+    "aiKindLabel": "What to generate",
+    "aiKind": "{kind, select, aiImage {Image} aiVoice {Voice-over} other {Video}}",
+    "aiTag": "AI",
+    "clips": "Clips",
+    "removeClip": "Remove “{name}”",
+    "addFile": "Add “{name}”",
+    "addFromLibrary": "Add from library",
+    "openMedia": "Go to Media",
+    "nothingChosen": "Nothing chosen yet",
+    "prompt": "Prompt"
   },
   "Tags": {
     "description": "Tags file the workspace’s posts: by campaign, by subject, by client. A tag has a name and a colour, shows on the post in the drafts and on the calendar, and filters the calendar.",

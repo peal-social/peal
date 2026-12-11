@@ -107,7 +107,7 @@ import { PostActions, PostActionsMsg, postActionItems } from "#pages/posts/post-
 import { PostTargetCountsCard } from "#pages/posts/post-counts.ts";
 import { PostReviewSection } from "#pages/posts/post-review.ts";
 import { allOf, keptTo, mayCancel, mayUnschedule } from "#posts/bulk.ts";
-import { listFilterOf, noFilter } from "#posts/calendar-filter.ts";
+import { isFiltering, listFilterOf, noFilter, withChoice } from "#posts/calendar-filter.ts";
 import { CalendarViewSchema } from "#posts/calendar-query.ts";
 import { duplicateFailureOf, mayDuplicate } from "#posts/duplicate.ts";
 import { maxImportLength, readImportFile } from "#posts/import-file.ts";
@@ -1530,6 +1530,59 @@ export const PostsPage = Html.component({
       model.sort === "createdAsc" || model.sort === "scheduledAsc" ? "asc" : "desc";
     const isCustomDisplay = model.sort !== "createdDesc" || model.groupBy !== "status";
     const channelEntries = [...accountsById.entries()];
+    // The calendar reads its own filter: several channels at once, chosen
+    // in the Filter popover (the channels it no longer has left out).
+    const inCalendar = model.layout === "calendar";
+    const calendarFilter = {
+      ...model.calendarFilter,
+      channelIds: model.calendarFilter.channelIds.filter((id) => accountsById.has(id)),
+    };
+    const calendarFilterContent = h.div.class("flex flex-col gap-3").children(
+      h.div.class("flex flex-col gap-1.5").children(
+        h.span
+          .class("text-ui-xs font-medium text-ink-tertiary")
+          .children(
+            tr.t("Posts.Calendar.filterChannels", { count: calendarFilter.channelIds.length }),
+          ),
+        channelEntries.length > 0 &&
+          h.div
+            .attrs({
+              "aria-label": tr.t("Posts.Calendar.filterChannelsLabel"),
+              "data-slot": "calendar-channel-filter",
+              role: "group",
+            })
+            .class("flex max-h-36 flex-wrap gap-1 overflow-y-auto")
+            .children(
+              ...channelEntries.map(([id, acc]) => {
+                const chosen = calendarFilter.channelIds.includes(id);
+
+                return uiButton(h, {
+                  className: "rounded-full",
+                  onPress: PostsListMsg.ChangedCalendarFilter({
+                    filter: {
+                      ...calendarFilter,
+                      channelIds: withChoice(calendarFilter.channelIds, id, !chosen),
+                    },
+                  }),
+                  pressed: chosen,
+                  size: "xs",
+                  variant: "ghost",
+                })
+                  .key(`cal-ch-${id}`)
+                  .children(platformMark(h, acc.platform, "size-3 shrink-0"), channelTitle(acc));
+              }),
+            ),
+      ),
+      isFiltering(calendarFilter) &&
+        h.div.class("hairline-t flex justify-end pt-2").children(
+          uiButton(h, {
+            className: "rounded-full",
+            onPress: PostsListMsg.ChangedCalendarFilter({ filter: noFilter }),
+            size: "xs",
+            variant: "ghost",
+          }).children(tr.t("Posts.Calendar.clearFilters")),
+        ),
+    );
     const activeChannel =
       model.channelFilter !== "" ? accountsById.get(model.channelFilter) : undefined;
     const activeChannelLabel =
@@ -1590,130 +1643,138 @@ export const PostsPage = Html.component({
               align: "start",
               className: "w-80 p-3",
               label: tr.t("Posts.List.filters"),
-              marked: activeFilterCount > 0,
+              marked: inCalendar ? isFiltering(calendarFilter) : activeFilterCount > 0,
               open: model.filterPopoverOpen,
             },
             slots: {
               icon: icon(h, ListFilter, "size-3.5"),
-              content: h.div.class("flex flex-col gap-3").children(
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Posts.List.status")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...(
-                      [
-                        { label: tr.t("Posts.List.anyStatus"), value: "" },
-                        { label: tr.t("Posts.status", { status: "draft" }), value: "draft" },
-                        {
-                          label: tr.t("Posts.status", { status: "awaitingApproval" }),
-                          value: "pendingApproval",
-                        },
-                        {
-                          label: tr.t("Posts.status", { status: "scheduled" }),
-                          value: "scheduled",
-                        },
-                        {
-                          label: tr.t("Posts.status", { status: "publishing" }),
-                          value: "publishing",
-                        },
-                        { label: tr.t("Posts.status", { status: "finished" }), value: "finished" },
-                        {
-                          label: tr.t("Posts.status", { status: "cancelled" }),
-                          value: "cancelled",
-                        },
-                      ] as const
-                    ).map((opt) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
-                        pressed: model.statusFilter === opt.value,
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`st-${opt.value || "any"}`)
-                        .children(opt.label),
-                    ),
-                  ),
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.span
-                    .class("text-ui-xs font-medium text-ink-tertiary")
-                    .children(tr.t("Posts.List.outcome")),
-                  h.div.class("flex flex-wrap gap-1").children(
-                    ...(
-                      [
-                        { label: tr.t("Posts.List.anyOutcome"), value: "" },
-                        {
-                          label: tr.t("Posts.outcome", { outcome: "published" }),
-                          value: "published",
-                        },
-                        {
-                          label: tr.t("Posts.outcome", { outcome: "partiallyPublished" }),
-                          value: "partiallyPublished",
-                        },
-                        {
-                          label: tr.t("Posts.outcome", { outcome: "unconfirmed" }),
-                          value: "unconfirmed",
-                        },
-                        { label: tr.t("Posts.outcome", { outcome: "failed" }), value: "failed" },
-                        {
-                          label: tr.t("Posts.outcome", { outcome: "cancelled" }),
-                          value: "cancelled",
-                        },
-                      ] as const
-                    ).map((opt) =>
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
-                        pressed: model.outcomeFilter === opt.value,
-                        size: "xs",
-                        variant: "ghost",
-                      })
-                        .key(`out-${opt.value || "any"}`)
-                        .children(opt.label),
-                    ),
-                  ),
-                ),
-                channelEntries.length > 0 &&
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.span
-                      .class("text-ui-xs font-medium text-ink-tertiary")
-                      .children(tr.t("Posts.List.channel")),
-                    h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
-                      uiButton(h, {
-                        className: "rounded-full",
-                        onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
-                        pressed: model.channelFilter === "",
-                        size: "xs",
-                        variant: "ghost",
-                      }).children(tr.t("Posts.List.anyChannel")),
-                      ...channelEntries.map(([id, acc]) =>
-                        uiButton(h, {
-                          className: "rounded-full",
-                          onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
-                          pressed: model.channelFilter === id,
-                          size: "xs",
-                          variant: "ghost",
-                        })
-                          .key(`ch-${id}`)
-                          .children(
-                            platformMark(h, acc.platform, "size-3 shrink-0"),
-                            channelTitle(acc),
-                          ),
+              content: inCalendar
+                ? calendarFilterContent
+                : h.div.class("flex flex-col gap-3").children(
+                    h.div.class("flex flex-col gap-1.5").children(
+                      h.span
+                        .class("text-ui-xs font-medium text-ink-tertiary")
+                        .children(tr.t("Posts.List.status")),
+                      h.div.class("flex flex-wrap gap-1").children(
+                        ...(
+                          [
+                            { label: tr.t("Posts.List.anyStatus"), value: "" },
+                            { label: tr.t("Posts.status", { status: "draft" }), value: "draft" },
+                            {
+                              label: tr.t("Posts.status", { status: "awaitingApproval" }),
+                              value: "pendingApproval",
+                            },
+                            {
+                              label: tr.t("Posts.status", { status: "scheduled" }),
+                              value: "scheduled",
+                            },
+                            {
+                              label: tr.t("Posts.status", { status: "publishing" }),
+                              value: "publishing",
+                            },
+                            {
+                              label: tr.t("Posts.status", { status: "finished" }),
+                              value: "finished",
+                            },
+                            {
+                              label: tr.t("Posts.status", { status: "cancelled" }),
+                              value: "cancelled",
+                            },
+                          ] as const
+                        ).map((opt) =>
+                          uiButton(h, {
+                            className: "rounded-full",
+                            onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
+                            pressed: model.statusFilter === opt.value,
+                            size: "xs",
+                            variant: "ghost",
+                          })
+                            .key(`st-${opt.value || "any"}`)
+                            .children(opt.label),
+                        ),
                       ),
                     ),
+                    h.div.class("flex flex-col gap-1.5").children(
+                      h.span
+                        .class("text-ui-xs font-medium text-ink-tertiary")
+                        .children(tr.t("Posts.List.outcome")),
+                      h.div.class("flex flex-wrap gap-1").children(
+                        ...(
+                          [
+                            { label: tr.t("Posts.List.anyOutcome"), value: "" },
+                            {
+                              label: tr.t("Posts.outcome", { outcome: "published" }),
+                              value: "published",
+                            },
+                            {
+                              label: tr.t("Posts.outcome", { outcome: "partiallyPublished" }),
+                              value: "partiallyPublished",
+                            },
+                            {
+                              label: tr.t("Posts.outcome", { outcome: "unconfirmed" }),
+                              value: "unconfirmed",
+                            },
+                            {
+                              label: tr.t("Posts.outcome", { outcome: "failed" }),
+                              value: "failed",
+                            },
+                            {
+                              label: tr.t("Posts.outcome", { outcome: "cancelled" }),
+                              value: "cancelled",
+                            },
+                          ] as const
+                        ).map((opt) =>
+                          uiButton(h, {
+                            className: "rounded-full",
+                            onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
+                            pressed: model.outcomeFilter === opt.value,
+                            size: "xs",
+                            variant: "ghost",
+                          })
+                            .key(`out-${opt.value || "any"}`)
+                            .children(opt.label),
+                        ),
+                      ),
+                    ),
+                    channelEntries.length > 0 &&
+                      h.div.class("flex flex-col gap-1.5").children(
+                        h.span
+                          .class("text-ui-xs font-medium text-ink-tertiary")
+                          .children(tr.t("Posts.List.channel")),
+                        h.div.class("flex max-h-36 flex-wrap gap-1 overflow-y-auto").children(
+                          uiButton(h, {
+                            className: "rounded-full",
+                            onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
+                            pressed: model.channelFilter === "",
+                            size: "xs",
+                            variant: "ghost",
+                          }).children(tr.t("Posts.List.anyChannel")),
+                          ...channelEntries.map(([id, acc]) =>
+                            uiButton(h, {
+                              className: "rounded-full",
+                              onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
+                              pressed: model.channelFilter === id,
+                              size: "xs",
+                              variant: "ghost",
+                            })
+                              .key(`ch-${id}`)
+                              .children(
+                                platformMark(h, acc.platform, "size-3 shrink-0"),
+                                channelTitle(acc),
+                              ),
+                          ),
+                        ),
+                      ),
+                    hasExtraFilter &&
+                      h.div.class("hairline-t flex justify-end pt-2").children(
+                        uiButton(h, {
+                          className: "rounded-full",
+                          onPress: PostsListMsg.ClearedFilters(),
+                          size: "xs",
+                          variant: "ghost",
+                        }).children(tr.t("Lists.clear")),
+                      ),
                   ),
-                hasExtraFilter &&
-                  h.div.class("hairline-t flex justify-end pt-2").children(
-                    uiButton(h, {
-                      className: "rounded-full",
-                      onPress: PostsListMsg.ClearedFilters(),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(tr.t("Lists.clear")),
-                  ),
-              ),
             },
           }),
         ],
@@ -1997,7 +2058,6 @@ export const PostsPage = Html.component({
               channels: calendarChannels,
               filter: model.calendarFilter,
               locale: h.props.locale,
-              onChangeFilter: (filter) => PostsListMsg.ChangedCalendarFilter({ filter }),
               onChangeView: (view) => PostsListMsg.ChangedCalendarView({ view }),
               onOpenDay: (key) => PostsListMsg.OpenedCalendarDay({ dateKey: key }),
               onShiftDate: (delta) => PostsListMsg.ShiftedCalendarDays({ delta }),
@@ -2010,6 +2070,24 @@ export const PostsPage = Html.component({
               today: todayDate,
               tr,
               workspaceId: ws,
+            });
+          }
+
+          // A workspace with no post at all is the page empty state, centred
+          // in the panel; a list that shows none of the posts there are (a
+          // filter, a view, an order by time that leaves the posts without a
+          // time out) is a list empty state (DESIGN.md, Empty states).
+          if (value.items.length === 0 && !hasExtraFilter) {
+            return uiEmptyState(h, {
+              action: uiLinkButton(h, {
+                href: newPostHref,
+                size: "sm",
+                variant: "brand",
+              }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
+              description: tr.t("Posts.List.empty"),
+              illustration: emptyPostsIllustration(h),
+              title: tr.t("Posts.List.emptyTitle"),
+              variant: "page",
             });
           }
 
@@ -2026,15 +2104,13 @@ export const PostsPage = Html.component({
                     variant: "list",
                   })
                 : uiEmptyState(h, {
-                    action: uiLinkButton(h, {
-                      className: "rounded-full",
-                      href: newPostHref,
-                      size: "sm",
-                      variant: "brand",
-                    }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
-                    description: tr.t("Posts.List.empty"),
-                    illustration: emptyPostsIllustration(h),
-                    title: tr.t("Posts.List.emptyTitle"),
+                    action: uiButton(h, {
+                      onPress: PostsListMsg.ChangedSort({ sort: "createdDesc" }),
+                      variant: "ghost",
+                    }).children(tr.t("Posts.List.orderByCreation")),
+                    description: tr.t("Posts.List.unscheduledEmpty"),
+                    title: tr.t("Posts.List.emptyView", { view: "scheduled" }),
+                    variant: "list",
                   }),
             );
           }

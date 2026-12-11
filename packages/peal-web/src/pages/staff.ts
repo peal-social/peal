@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { SessionUser } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { plainFrame } from "#pages/shell.ts";
+import { notFoundPage } from "#pages/signed-out.ts";
 import { StaffBillingAccountsPage, StaffContractRequestsPage } from "#pages/staff/billing.ts";
 import { StaffLegalPage } from "#pages/staff/legal.ts";
 import { StaffAuditPage, StaffRateLimitsPage, StaffSystemPage } from "#pages/staff/operations.ts";
@@ -53,11 +53,7 @@ export const renderStaffConsole = <Msg>(
   const tr = createTranslator(options.locale);
 
   if (!isStaffUser(options.user)) {
-    return plainFrame(
-      h,
-      { locale: options.locale, path: "/admin", title: tr.t("NotFoundPage.title") },
-      h.p.class("text-sm text-muted-foreground").children(tr.t("NotFoundPage.description")),
-    );
+    return notFoundPage(h, { locale: options.locale, path: "/", tr });
   }
 
   const { locale, onSignOut, section, user } = options;

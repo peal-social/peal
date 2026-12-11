@@ -31,6 +31,8 @@ const noticeReadId = NoticeId.make("ntc_00000000000000000000000000000002");
 const noopToast = ShowToastCommand.toLayer(Effect.succeed(() => Effect.void));
 const fixedSuffix = Layer.succeed(NewEntitySuffix, Effect.succeed("0000000000000001"));
 const unexpected = () => Effect.die(new Error("unexpected command call in test"));
+/** A translated string read literally inside a regular expression. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /** Runs `effect` with a clipboard whose `writeText` is this one. */
 const withClipboard = <A, E, R>(
@@ -395,10 +397,73 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
             workspaceId: wsId,
           });
 
-          const search = HtmlLocator.placeholder(tr.t("ChannelsPage.catalogue.searchPlaceholder"));
+          // Each card is one link named "Connect <platform>", in a section
+          // headed by its kind of channel.
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("heading", { name: tr.t("ChannelsPage.catalogue.title") }))
+            .toExist();
+          yield* cataloguePlay
+            .expect(
+              HtmlLocator.role("heading", {
+                name: tr.t("ChannelsPage.catalogue.section", { category: "chat" }),
+              }),
+            )
+            .toExist();
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("link", { name: "Connect Bluesky" }))
+            .toHaveAttribute("href", `/${wsId}/channels/new/bluesky`);
+
+          const search = HtmlLocator.role("searchbox", {
+            name: tr.t("ChannelsPage.catalogue.search"),
+          });
           yield* cataloguePlay.type(search, "mastodon");
-          yield* cataloguePlay.expect(Locator.text("Mastodon")).toExist();
-          yield* cataloguePlay.expect(Locator.text("Bluesky")).toBeAbsent();
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toExist();
+          yield* cataloguePlay
+            .expect(HtmlLocator.role("link", { name: "Connect Bluesky" }))
+            .toBeAbsent();
+          // A kind with no match hides.
+          yield* cataloguePlay
+            .expect(
+              HtmlLocator.role("heading", {
+                name: tr.t("ChannelsPage.catalogue.section", { category: "chat" }),
+              }),
+            )
+            .toBeAbsent();
+
+          // A search that matches nothing shows the list empty state.
+          const emptyPlay = yield* HtmlPlay.make(NewChannelPage, {
+            locale: "en",
+            platform: null,
+            reconnectAccountId: null,
+            workspaceId: wsId,
+          });
+          yield* emptyPlay.type(search, "zzz-nothing");
+          yield* emptyPlay
+            .expect(
+              HtmlLocator.role("heading", { name: tr.t("ChannelsPage.catalogue.noMatchTitle") }),
+            )
+            .toExist();
+          yield* emptyPlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toBeAbsent();
+          // The miss is said in the page's polite live region.
+          yield* emptyPlay
+            .expect(HtmlLocator.role("status"))
+            .toHaveText(new RegExp(tr.t("ChannelsPage.catalogue.noMatchTitle"), "u"));
+          // Clear search brings every card back.
+          yield* emptyPlay.click(
+            HtmlLocator.role("button", { name: tr.t("ChannelsPage.catalogue.clearSearch") }),
+          );
+          yield* emptyPlay.expect(HtmlLocator.role("link", { name: "Connect Mastodon" })).toExist();
+          yield* emptyPlay.expect(HtmlLocator.role("status")).toHaveText("");
+          // Accents and case aside, a kind of channel finds its platforms.
+          yield* emptyPlay.type(search, "CHÂTS");
+          yield* emptyPlay.expect(HtmlLocator.role("link", { name: "Connect Slack" })).toExist();
+          yield* emptyPlay
+            .expect(HtmlLocator.role("link", { name: "Connect Mastodon" }))
+            .toBeAbsent();
 
           // Unknown platform shows refusal alert instead of crashing.
           const unknownPlay = yield* HtmlPlay.make(NewChannelPage, {
@@ -509,64 +574,68 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
       }).pipe(Effect.scoped),
   );
 
+  const agentPageLayers = (
+    startedIds: string[],
+    sentMessages: Array<{ readonly conversationId: string; readonly text: string }>,
+  ) =>
+    Layer.mergeAll(
+      TestHost.layer(),
+      Query.layer(),
+      Router.memory({ routes: AppRoute, url: `/${wsId}/agent` }),
+      noopToast,
+      fixedSuffix,
+      AgentUI.History.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.PersonalSkills.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.WorkspaceSkills.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.Details.toLayer(
+        Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+      ),
+      AgentUI.ApproveChange.toLayer(Effect.succeed(unexpected)),
+      AgentUI.DeleteConversation.toLayer(Effect.succeed(unexpected)),
+      AgentUI.RejectChange.toLayer(Effect.succeed(unexpected)),
+      AgentUI.RenameConversation.toLayer(Effect.succeed(unexpected)),
+      AgentUI.StarConversation.toLayer(Effect.succeed(unexpected)),
+      AgentUI.StartConversation.toLayer(
+        Effect.succeed(({ input }) => {
+          startedIds.push(input.conversationId);
+
+          return Effect.succeed({
+            commandId: "cmd-agent-start-1",
+            commits: [],
+            receipt: { stream: "agent", version: 1 },
+            reply: { messages: 0, starred: false, title: null },
+          });
+        }),
+      ),
+      AgentUI.SendMessage.toLayer(
+        Effect.succeed(({ input }) => {
+          sentMessages.push({
+            conversationId: input.conversationId,
+            text: input.text,
+          });
+
+          return Effect.succeed({
+            commandId: "cmd-agent-msg-1",
+            commits: [],
+            receipt: { stream: "agent", version: 2 },
+            reply: { messages: 1, starred: false, title: null },
+          });
+        }),
+      ),
+    );
+
   it.effect(
     "AgentPage mounts desk history, starts a conversation, and sends the initial prompt",
     () =>
       Effect.gen(function* () {
         const startedIds: string[] = [];
         const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
-
-        const layers = Layer.mergeAll(
-          TestHost.layer(),
-          Query.layer(),
-          Router.memory({ routes: AppRoute, url: `/${wsId}/agent` }),
-          noopToast,
-          fixedSuffix,
-          AgentUI.History.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.PersonalSkills.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.WorkspaceSkills.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.Details.toLayer(
-            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-          ),
-          AgentUI.ApproveChange.toLayer(Effect.succeed(unexpected)),
-          AgentUI.DeleteConversation.toLayer(Effect.succeed(unexpected)),
-          AgentUI.RejectChange.toLayer(Effect.succeed(unexpected)),
-          AgentUI.RenameConversation.toLayer(Effect.succeed(unexpected)),
-          AgentUI.StarConversation.toLayer(Effect.succeed(unexpected)),
-          AgentUI.StartConversation.toLayer(
-            Effect.succeed(({ input }) => {
-              startedIds.push(input.conversationId);
-
-              return Effect.succeed({
-                commandId: "cmd-agent-start-1",
-                commits: [],
-                receipt: { stream: "agent", version: 1 },
-                reply: { messages: 0, starred: false, title: null },
-              });
-            }),
-          ),
-          AgentUI.SendMessage.toLayer(
-            Effect.succeed(({ input }) => {
-              sentMessages.push({
-                conversationId: input.conversationId,
-                text: input.text,
-              });
-
-              return Effect.succeed({
-                commandId: "cmd-agent-msg-1",
-                commits: [],
-                receipt: { stream: "agent", version: 2 },
-                reply: { messages: 1, starred: false, title: null },
-              });
-            }),
-          ),
-        );
 
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(AgentPage, {
@@ -587,8 +656,90 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
               text: "Draft three LinkedIn launch posts.",
             },
           ]);
-        }).pipe(Effect.provide(layers));
+        }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "AgentPage: a suggestion row fills the composer and never sends; Send stays disabled until there is text",
+    () =>
+      Effect.gen(function* () {
+        const startedIds: string[] = [];
+        const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
+        const tr = createTranslator("fr");
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(AgentPage, {
+            chatId: null,
+            locale: "fr",
+            userId,
+            workspaceId: wsId,
+          });
+
+          const composer = HtmlLocator.role("textbox", { name: tr.t("Agent.composerLabel") });
+          const send = HtmlLocator.role("button", { name: tr.t("Agent.send") });
+
+          yield* play.expect(send).toBeDisabled();
+          yield* play
+            .expect(HtmlLocator.role("list", { name: tr.t("Agent.examples.title") }))
+            .toExist();
+
+          // The row's name is its whole text: the title and the description.
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: new RegExp(`^${literally(tr.t("Agent.examples.comments.title"))}`, "u"),
+            }),
+          );
+
+          yield* play.expect(composer).toHaveValue(tr.t("Agent.examples.comments.prompt"));
+          expect(startedIds).toEqual([]);
+          expect(sentMessages).toEqual([]);
+          yield* play.expect(send).toBeDisabled(false);
+
+          yield* play.click(send);
+
+          expect(sentMessages).toEqual([
+            {
+              conversationId: startedIds[0]!,
+              text: tr.t("Agent.examples.comments.prompt"),
+            },
+          ]);
+        }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("AgentPage composer: Enter sends, Shift+Enter and an input method's Enter don't", () =>
+    Effect.gen(function* () {
+      const startedIds: string[] = [];
+      const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
+      const tr = createTranslator("en");
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(AgentPage, {
+          chatId: null,
+          locale: "en",
+          userId,
+          workspaceId: wsId,
+        });
+
+        const composer = HtmlLocator.role("textbox", { name: tr.t("Agent.composerLabel") });
+
+        yield* play.type(composer, "Plan next week's posts.");
+        // Shift+Enter is a new line; Enter that ends a composition only
+        // confirms the text. Neither sends.
+        yield* play.keydown(composer, "Enter", { shift: true });
+        yield* play.expectIgnored();
+        yield* play.keydown(composer, "Enter", { composing: true });
+        yield* play.expectIgnored();
+        expect(startedIds).toEqual([]);
+        expect(sentMessages).toEqual([]);
+
+        yield* play.keydown(composer, "Enter");
+        expect(sentMessages).toEqual([
+          { conversationId: startedIds[0]!, text: "Plan next week's posts." },
+        ]);
+      }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

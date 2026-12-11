@@ -44,6 +44,19 @@ describe("Blogs", () => {
       screen.getByRole("heading", "No website connected")
     ).toBeVisible();
 
+    // Its action, the page empty state's own link (the view bar keeps
+    // another), opens Channels' connect page.
+    const emptyPage = browser.locator(
+      '[data-slot="empty-state"][data-variant="page"]'
+    );
+
+    await emptyPage.getByRole("link", { name: "Go to Channels" }).click();
+    await expect(browser).toHaveURL(`/${workspaceId}/channels/new`);
+    await app.open(`/${workspaceId}/blogs`);
+    await expect(
+      screen.getByRole("heading", "No website connected")
+    ).toBeVisible();
+
     const site = await seedChannel(
       browser,
       app.baseUrl,

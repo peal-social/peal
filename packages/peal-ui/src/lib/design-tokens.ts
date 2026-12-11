@@ -267,6 +267,8 @@ export const radiiPx = {
   lg: 12,
   md: 8,
   overlay: 12,
+  /** The agent's composer card and the person's messages (DESIGN.md, Agent). */
+  prompt: 15,
   /** The segmented control and its items (DESIGN.md, Tabs and segmented controls). */
   segmented: 5,
   sm: 6,
@@ -347,6 +349,10 @@ export const formControlPx = {
   inlineLink: { paddingX: 4, paddingY: 1, radius: 8 },
   /** Text inputs and textareas. */
   input: { border: 1, height: 32, paddingX: 12, paddingY: 6, radius: 8 },
+  /** The 44px pill (`uiButton` size `xl`): the signed-out pages' actions. */
+  largeButton: { gap: 6, height: 44, paddingX: 18 },
+  /** The 44px text input (`uiInput` size `large`): the signed-out pages' fields. */
+  largeInput: { border: 1, height: 44, paddingX: 12, radius: 10 },
   /** The search field: a 28px pill with its icon inside, at the start. */
   searchField: {
     height: 28,
@@ -464,6 +470,83 @@ export const homePagePx = {
 } as const;
 
 /**
+ * A catalogue page, such as Connect a channel (DESIGN.md, Catalogue pages):
+ * one column `columnWidth` wide, centred, `top` under the location header,
+ * the title, its description `descriptionGap` under it, the search field
+ * `searchGap` below that, then the sections, the first `firstSectionGap`
+ * under the search and each next one `sectionGap` under the last card of the
+ * one before; a section's label sits `labelGap` above its grid. The grid has
+ * three columns `gridGap` apart; two once the page (a size container) is
+ * `twoColumnsAtMost` wide or narrower, one at `oneColumnAtMost`. `item` is
+ * a catalogue entry's page: its header, its meta row and its form.
+ */
+export const catalogPagePx = {
+  card: {
+    descriptionGap: 12,
+    descriptionLineHeight: 15,
+    descriptionLines: 4,
+    icon: 20,
+    minHeight: 156,
+    nameGap: 8,
+    padding: 16,
+    radius: 10,
+    tile: 36,
+    tileRadius: 8,
+  },
+  columnWidth: 640,
+  descriptionGap: 4,
+  firstSectionGap: 48,
+  gridGap: 16,
+  item: {
+    descriptionLineHeight: 23,
+    formGap: 32,
+    icon: 28,
+    meta: {
+      gap: 41,
+      inset: 17,
+      labelLineHeight: 18,
+      pairGap: 32,
+      valueLineHeight: 19.5,
+    },
+    nameGap: 16,
+    tile: 48,
+    top: 76,
+  },
+  labelGap: 15,
+  oneColumnAtMost: 400,
+  search: { height: 44, icon: 16, iconStart: 12, paddingEnd: 25, paddingStart: 36 },
+  searchGap: 31,
+  sectionGap: 64,
+  top: 64,
+  twoColumnsAtMost: 640,
+} as const;
+
+/**
+ * The Studio editor, `/:ws/editor` (DESIGN.md, Studio editor): the view bar,
+ * then a `toolRow`-tall tool row padded `toolRowPaddingX` at the sides, its
+ * pills `toolGap` apart; under it the canvas column and, once the page (a
+ * size container) is wider than `wideAbove`, the library pane beside it,
+ * as wide as a detail page's properties column. The stage sits
+ * `stagePadding` inside the canvas column, its corners `stageRadius`, at
+ * most `stageMaxHeight` tall whatever the format; its clips follow as
+ * `44px` list rows. The library's files are a grid of `libraryColumns`
+ * square thumbnails `libraryGap` apart with `thumbnailRadius` corners.
+ */
+export const studioEditorPx = {
+  libraryColumns: 2,
+  libraryGap: 8,
+  libraryWidth: 363,
+  stageMaxHeight: 360,
+  stagePadding: 24,
+  stageRadius: 16,
+  thumbnailRadius: 8,
+  toolGap: 8,
+  toolRow: 43,
+  toolRowPaddingX: 16,
+  wideAbove: 800,
+} as const;
+
+/**
  * An analytics widget (DESIGN.md, Analytics widgets): a card with the settings
  * card's surface, `cardRadius` corners and `cardPadding`, its header and body
  * `sectionGap` apart, on a grid `gridGap` apart. From a `wideFrom` card (a size
@@ -490,6 +573,146 @@ export const analyticsWidgetPx = {
   titleGap: 8,
   titleMinWidth: 84,
   wideFrom: 480,
+} as const;
+
+/**
+ * The agent's page (DESIGN.md, Agent): one column at most `columnWidth`
+ * wide, the composer card's `prompt` radius and insets, the suggestion rows
+ * under it and the chat list's width, the sidebar's.
+ */
+export const agentPagePx = {
+  /** The composer, the suggestions and a chat's messages, at most. */
+  columnWidth: 700,
+  composer: {
+    minHeight: 110,
+    /** The field's text and placeholder: `regular` on this line. */
+    lineHeight: 24,
+    /** The card's padding, around the field and the toolbar. */
+    padding: 15,
+    /** The field's text from the card's side, `4px` inside the padding. */
+    textInsetX: 19,
+    /** A picked skill: a pill this tall, padded `0 6px`, its `14px` icon. */
+    pill: 24,
+    pillPaddingX: 6,
+    pillIcon: 14,
+    sendButton: 28,
+  },
+  /** From a chat's composer to the panel's bottom. */
+  bottom: 16,
+  /** From the title and its description to the composer card. */
+  headerGap: 24,
+  /** The chat list beside the chat: the sidebar's width. */
+  listWidth: 244,
+  /** The agent's text in a chat, a detail page's body line. */
+  replyLineHeight: 25.5,
+  suggestion: { icon: 16, paddingX: 8, radius: 8, row: 44 },
+  /** From the composer card to the suggestion rows. */
+  suggestionsGap: 18,
+  /** An approval in a chat: a card padded this much. */
+  widgetPadding: 16,
+} as const;
+
+/**
+ * The signed-out pages (`/login`, `/signup`, password reset, email
+ * confirmation, invitations, `/device`) and the workspace creation form: one
+ * centred column, no card (DESIGN.md, Signed-out pages).
+ */
+export const signedOutPx = {
+  column: 288,
+  /** Peal's mark at the top of the column. */
+  mark: 48,
+  /** From the mark to the title's line box. */
+  markGap: 32,
+  /** From the title (or the line under it) to the first control. */
+  contentGap: 24,
+  /** Between controls: 44px tall, so one starts every 60px. */
+  controlGap: 16,
+  controlPitch: 60,
+  /** From a field's label to its input. */
+  labelGap: 6,
+  /** From the last control to the footer line, and from it to the language switch. */
+  footerGap: 32,
+  /** The column keeps this much of the viewport free on each side. */
+  inset: 16,
+  /** A list or a document (consent scopes, a contract request, a review link): the settings card's width. */
+  documentColumn: 640,
+  /** A partner's logo, in the mark's place on its hosted pages: 48px tall, at most this wide. */
+  brandLogoMaxWidth: 176,
+  /** A partner's accent, a line above its logo: width, height, gap to the logo. */
+  brandAccent: { gap: 16, height: 4, width: 64 },
+} as const;
+
+/**
+ * The Posts calendar (DESIGN.md, Calendar; `uiCalendarToolbar`,
+ * `uiCalendarGrid`, `uiCalendarDay`, `calendarEventClass`, `CalendarMore`
+ * in `peal-ui/effect/workspace/calendar`).
+ */
+export const calendarPx = {
+  /** The toolbar line under the view bar, as tall as the view bar. */
+  toolbarHeight: 43,
+  toolbarPaddingX: 16,
+  /** Above and below the toolbar's line, and between its lines when it wraps. */
+  toolbarPaddingY: 6,
+  /** Between the toolbar's controls. */
+  controlGap: 8,
+  /** Between the previous and next buttons. */
+  shiftGap: 2,
+  weekdayHeight: 28,
+  /** A day's number sits this far from its cell's top and start. */
+  dayInset: 8,
+  /** The day number's box, and today's `--brand` circle. */
+  dayNumber: 20,
+  /** Inside the day number's box: a wider number widens it. */
+  dayNumberPaddingX: 4,
+  monthCellMinHeight: 112,
+  weekCellMinHeight: 288,
+  /** From the number's line to the first event. */
+  eventsGap: 4,
+  /** The events' inset from the cell's sides and bottom. */
+  eventInset: 4,
+  event: { dot: 6, gap: 2, height: 20, innerGap: 6, paddingX: 6, radius: 5 },
+  /** How many events a day shows before its "+N" button. */
+  eventsShown: { month: 3, week: 6 },
+  /** The grid's least width: a narrower panel scrolls it sideways. */
+  gridMinWidth: 640,
+  /** The "+N" popover: `4px` below its button, like every popover. */
+  more: { headingGap: 6, headingPaddingX: 6, maxHeight: 320, padding: 8, width: 288 },
+  /** A tooltip that may be long (an event's) wraps within this width. */
+  tooltipMaxWidth: 320,
+} as const;
+
+/**
+ * The staff console (DESIGN.md, Staff console): the settings column
+ * (`column`, the settings card's width), its blocks `blockGap` apart. A
+ * search row's label sits `labelGap` above the `28px` search field, the
+ * "Search" pill `searchButtonGap` after it; fields side by side are
+ * `fieldGap` apart. A result row is at least `row.height` tall
+ * (`row.twoLineHeight` with a sub-line), padded `row.paddingStart` and
+ * `row.paddingEnd` across and `row.paddingY` above and below, its title and
+ * its actions `row.gap` apart, the actions `row.actionGap` apart (Apply and
+ * Close `row.pairGap`, Ban `row.dangerGap` after the others). The actions
+ * wrap `row.wrapGap` under the title once it would be narrower than
+ * `row.titleMinWidth`.
+ */
+export const staffConsolePx = {
+  blockGap: 16,
+  column: 640,
+  fieldGap: 12,
+  labelGap: 6,
+  row: {
+    actionGap: 6,
+    dangerGap: 16,
+    gap: 8,
+    height: 44,
+    pairGap: 8,
+    paddingEnd: 12,
+    paddingStart: 16,
+    paddingY: 6,
+    titleMinWidth: 192,
+    twoLineHeight: 50,
+    wrapGap: 6,
+  },
+  searchButtonGap: 8,
 } as const;
 
 export const keycapPx = {
@@ -627,6 +850,25 @@ export const sidebarPx = {
 } as const;
 
 /**
+ * The settings sidebar (DESIGN.md, Workspace Geometry: Settings sidebar), on
+ * every settings page in place of the workspace's own: a `28px` "Back to
+ * app" pill `16px` from the rail's top and start, padded `0 12px 0 6px` with
+ * a `6px` gap after its `14px` chevron; `12px` under it the raised `28px`
+ * search field across the rail; then the groups, each `14px` below what comes
+ * before it, a `22px` heading (its `small` line at the top, padded `0 10px`)
+ * over rows on the main sidebar's `29px` pitch across the rail's `220px`,
+ * padded `0 9px 0 11px` with an `8px` gap after the `14px` icon.
+ */
+export const settingsSidebarPx = {
+  back: { gap: 6, height: 28, icon: 14, inset: 16, paddingEnd: 12, paddingStart: 6 },
+  groupGapAbove: 14,
+  heading: { height: 22, paddingX: 10 },
+  row: { gap: 8, icon: 14, paddingEnd: 9, paddingStart: 11 },
+  searchGap: 12,
+  searchHeight: 28,
+} as const;
+
+/**
  * Window widths the workspace shell changes at (DESIGN.md, Breakpoints):
  * at `880px` and narrower the sidebar hides (the header's menu button opens
  * it as a drawer) and the panel goes full-bleed. The `sidebar:` variant in
@@ -708,6 +950,37 @@ export const emptyStatePx = {
   narrowPane: 480,
   /** The text wraps, centred, within this width. */
   textMaxWidth: 320,
+  /**
+   * A whole page with nothing yet (DESIGN.md, Empty states: Page): one
+   * left-aligned block, centred in the panel under the header and view bar.
+   */
+  page: {
+    /** Between the last paragraph and the actions. */
+    actionsGap: 24,
+    /** Between two actions. */
+    actionGap: 8,
+    /** Above and below an action's label once it wraps. */
+    actionWrapPaddingY: 6,
+    /** Between the title and the description. */
+    descriptionGap: 8,
+    /** The drop target's dashed outline sits this far inside its area. */
+    dropOutlineInset: 8,
+    /** The illustration's box at most. */
+    illustrationMaxHeight: 80,
+    /** In a panel narrower than this, the block is the panel less `narrowInset` on each side. */
+    narrowPanel: 400,
+    narrowInset: 16,
+    /** At least this much above and below the block. */
+    paddingY: 24,
+    /** Between the description and the second paragraph. */
+    paragraphGap: 17,
+    /** Between the illustration and the title. */
+    titleGap: 24,
+    /** The title's line box. */
+    titleLineHeight: 23,
+    /** The block's width. */
+    width: 340,
+  },
 } as const;
 
 /** Where overlays open relative to their trigger (DESIGN.md, Overlay placement). */
@@ -918,10 +1191,13 @@ export const darkShadows = {
 } as const;
 
 export const designTokens = {
+  agentPagePx,
   analyticsWidgetPx,
   avatarPx,
   brand,
   breakpointsPx,
+  calendarPx,
+  catalogPagePx,
   charts,
   codeSyntax,
   commandPalettePx,
@@ -961,10 +1237,14 @@ export const designTokens = {
   selectPx,
   semantic,
   settingsPx,
+  settingsSidebarPx,
   shadows,
+  signedOutPx,
   shortcutSheetPx,
   sidebarPx,
+  staffConsolePx,
   stateDots,
+  studioEditorPx,
   tagPillPx,
   textUtilitiesScale,
   toastPx,

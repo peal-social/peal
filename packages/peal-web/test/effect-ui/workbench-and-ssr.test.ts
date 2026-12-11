@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
+import { Case, Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
 import {
   StaffHealthQuery,
   StaffRateLimitsQuery,
@@ -11,10 +11,17 @@ import {
 } from "#api/staff-queries.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import {
-  ChannelsWorkbench,
-  ChannelsWorkbenchCases,
+  AgentWorkbench,
+  AgentWorkbenchCases,
   AnalyticsWidgetWorkbench,
   AnalyticsWidgetWorkbenchCases,
+  CalendarWorkbench,
+  CalendarWorkbenchCases,
+  calendarWorkbenchDetails,
+  ChannelsWorkbench,
+  ChannelsWorkbenchCases,
+  ConnectWorkbench,
+  ConnectWorkbenchCases,
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
@@ -29,11 +36,20 @@ import {
   OverlaysWorkbenchCases,
   PrimitivesWorkbench,
   PrimitivesWorkbenchCases,
+  SettingsSidebarWorkbench,
+  SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
+  StaffConsoleWorkbench,
+  StaffConsoleWorkbenchCases,
+  StudioEditorWorkbench,
+  StudioEditorWorkbenchCases,
   WorkspaceWorkbench,
   WorkspaceWorkbenchCases,
 } from "#workbench.cases.ts";
+
+/** A translated string read literally inside a regular expression. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQuery", () => {
   it.effect("mounts every PrimitivesWorkbench case cleanly and replays purely", () =>
@@ -130,6 +146,92 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             }),
           )
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every SettingsSidebarWorkbench case: the back link, the search filters the pages and says when none matches, a viewer sees only the pages their role opens",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(SettingsSidebarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(
+            Story.fromLog(SettingsSidebarWorkbench, play.root.log()).divergence,
+          ).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const search = HtmlLocator.role("searchbox", {
+          name: en.t("WorkspaceShell.settingsSearch.label"),
+        });
+        const status = Locator.attr("data-slot", "settings-sidebar-status");
+
+        // Every page an owner may open, the one open marked as the page.
+        const full = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.default);
+        yield* full
+          .expect(HtmlLocator.role("link", { name: en.t("WorkspaceShell.back") }))
+          .toExist();
+        yield* full.expect(search).toExist();
+        yield* full.expect(status).toHaveText("");
+        yield* full.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
+        yield* full.expect(HtmlLocator.role("link", { name: "Billing" })).toExist();
+        yield* full
+          .expect(HtmlLocator.role("link", { name: /^Notifications/u }))
+          .toHaveAttribute("aria-current", "page");
+
+        // Typing filters by label, case and accents aside; a group left
+        // empty goes with its heading. Escape clears the query.
+        yield* full.type(search, "MEMB");
+        yield* full.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
+        yield* full.expect(HtmlLocator.role("link", { name: "Tags" })).toBeAbsent();
+        yield* full.expect(Locator.text("Publishing")).toBeAbsent();
+        yield* full.keydown(search, "Escape");
+        yield* full.expect(HtmlLocator.role("link", { name: "Tags" })).toExist();
+
+        const filtered = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.filtered);
+        yield* filtered.expect(HtmlLocator.role("link", { name: "Repeating posts" })).toExist();
+        yield* filtered.expect(HtmlLocator.role("link", { name: "Comment replies" })).toExist();
+        yield* filtered.expect(HtmlLocator.role("link", { name: "Members" })).toBeAbsent();
+
+        // Nothing matches: the line shows the query; the polite live region
+        // says a fixed line, without the query, so typing on doesn't repeat
+        // it; the line is a paragraph, not a heading.
+        const none = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.noMatch);
+        yield* none.expect(status).toHaveAttribute("aria-live", "polite");
+        yield* none.expect(status).toHaveText(en.t("WorkspaceShell.settingsSearch.none"));
+        yield* none
+          .expect(Locator.attr("data-slot", "settings-sidebar-empty"))
+          .toHaveText(en.t("WorkspaceShell.settingsSearch.empty", { query: "invoices 2019" }));
+        yield* none
+          .expect(Locator.attr("data-slot", "settings-sidebar-empty"))
+          .toHaveAttribute("aria-hidden", "true");
+        yield* none.expect(HtmlLocator.role("heading")).toBeAbsent();
+        yield* none.expect(Locator.attr("data-slot", "sidebar-item")).toBeAbsent();
+
+        // French: the same pages, their French labels, accents folded.
+        const fr = createTranslator("fr");
+        const french = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.french);
+        const frenchSearch = HtmlLocator.role("searchbox", {
+          name: fr.t("WorkspaceShell.settingsSearch.label"),
+        });
+        yield* french
+          .expect(HtmlLocator.role("link", { name: fr.t("WorkspaceShell.back") }))
+          .toExist();
+        yield* french.type(frenchSearch, "securite");
+        yield* french
+          .expect(HtmlLocator.role("link", { name: fr.t("WorkspaceShell.pages.security") }))
+          .toExist();
+
+        // A viewer's role opens no billing, direct messages, assistant or
+        // agent settings: the sidebar leaves them out, and keeps the rest.
+        const member = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.member);
+        yield* member.expect(HtmlLocator.role("link", { name: "Tags" })).toExist();
+        yield* member.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
+        yield* member.expect(HtmlLocator.role("link", { name: "Billing" })).toBeAbsent();
+        yield* member.expect(HtmlLocator.role("link", { name: "Direct messages" })).toBeAbsent();
+        yield* member.expect(HtmlLocator.role("link", { name: "Assistant" })).toBeAbsent();
+        yield* member.expect(HtmlLocator.role("link", { name: "Agent" })).toBeAbsent();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
@@ -273,6 +375,349 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const french = yield* HtmlPlay.fromCase(AnalyticsWidgetWorkbenchCases.french);
         yield* french.expect(named(fr, "engagement").period).toExist();
         yield* french.expect(named(fr, "activity").more).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every ConnectWorkbench case: cards are links named Connect <platform> under their kind, a miss shows the empty state, a platform's page says what it does",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(ConnectWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(ConnectWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const catalog = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.catalog);
+        yield* catalog
+          .expect(HtmlLocator.role("searchbox", { name: en.t("ChannelsPage.catalogue.search") }))
+          .toExist();
+        for (const category of ["social", "chat", "website"] as const) {
+          yield* catalog
+            .expect(
+              HtmlLocator.role("region", {
+                name: en.t("ChannelsPage.catalogue.section", { category }),
+              }),
+            )
+            .toExist();
+        }
+        yield* catalog.expect(HtmlLocator.role("link", { name: "Connect Mastodon" })).toExist();
+        yield* catalog.expect(HtmlLocator.role("link", { name: "Connect Telegram" })).toExist();
+
+        const noMatch = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.noMatch);
+        yield* noMatch
+          .expect(
+            HtmlLocator.role("heading", { name: en.t("ChannelsPage.catalogue.noMatchTitle") }),
+          )
+          .toExist();
+        yield* noMatch.expect(HtmlLocator.role("link")).toHaveCount(0);
+
+        const french = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("heading", { name: fr.t("ChannelsPage.catalogue.title") }))
+          .toExist();
+        yield* french.expect(HtmlLocator.role("link", { name: "Connecter Mastodon" })).toExist();
+
+        const oauth = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.oauth);
+        yield* oauth.expect(HtmlLocator.role("heading", { name: "Bluesky", level: 2 })).toExist();
+        yield* oauth.expect(HtmlLocator.role("button", { name: "Connect Bluesky" })).toExist();
+
+        const form = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.form);
+        yield* form
+          .expect(HtmlLocator.role("textbox", { name: en.t("ChannelsPage.instance") }))
+          .toExist();
+
+        const notConfigured = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.notConfigured);
+        yield* notConfigured
+          .expect(Locator.text(en.t("ChannelsPage.errors.notConfigured")))
+          .toExist();
+
+        const unknown = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.unknown);
+        yield* unknown.expect(Locator.text(en.t("ChannelsPage.catalogue.unknown"))).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StudioEditorWorkbench case: one tools toolbar, the library beside the canvas, popovers with their field, a failed export's retry",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StudioEditorWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StudioEditorWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const empty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.empty);
+        yield* empty.expect(HtmlLocator.role("toolbar", { name: en.t("Studio.tools") })).toExist();
+        yield* empty
+          .expect(HtmlLocator.role("heading", { name: en.t("Studio.addFiles") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("complementary", { name: en.t("Media.library.title") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.export") }))
+          .toBeDisabled();
+
+        const tracks = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.tracks);
+        yield* tracks.expect(HtmlLocator.role("list", { name: en.t("Studio.clips") })).toExist();
+        yield* tracks.expect(HtmlLocator.role("listitem")).toHaveCount(5 + 5);
+        yield* tracks
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.export") }))
+          .toBeDisabled(false);
+
+        const generating = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.generating);
+        yield* generating
+          .expect(HtmlLocator.role("textbox", { name: en.t("Studio.prompt") }))
+          .toExist();
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.generateImage") }))
+          .toExist();
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.exporting") }))
+          .toBeDisabled();
+
+        // The Generate popover is a dialog named as its pill; its kinds are
+        // a radio group with arrow keys of its own, not the tool row's.
+        yield* generating
+          .expect(HtmlLocator.role("dialog", { name: en.t("Studio.generate") }))
+          .toExist();
+        const imageKind = HtmlLocator.role("radio", {
+          name: en.t("Studio.aiKind", { kind: "aiImage" }),
+        });
+        const voiceKind = HtmlLocator.role("radio", {
+          name: en.t("Studio.aiKind", { kind: "aiVoice" }),
+        });
+        yield* generating.expect(imageKind).toHaveAttribute("aria-checked", "true");
+        yield* generating.keydown(imageKind, "ArrowRight");
+        yield* generating.expect(voiceKind).toHaveAttribute("aria-checked", "true");
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.generateVoice") }))
+          .toExist();
+
+        const failed = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.exportFailed);
+        yield* failed
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+
+        const french = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.french);
+        yield* french.expect(HtmlLocator.role("toolbar", { name: fr.t("Studio.tools") })).toExist();
+        yield* french
+          .expect(HtmlLocator.role("button", { name: fr.t("Studio.addFromLibrary") }))
+          .toHaveCount(2);
+
+        const libraryEmpty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryEmpty);
+        yield* libraryEmpty
+          .expect(HtmlLocator.role("link", { name: en.t("Studio.openMedia") }))
+          .toExist();
+
+        const libraryFiles = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryFiles);
+        yield* libraryFiles
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.addFilesConfirm") }))
+          .toExist();
+        yield* libraryFiles
+          .expect(HtmlLocator.role("button", { name: en.t("Media.library.loadMore") }))
+          .toExist();
+        yield* libraryFiles
+          .expect(
+            HtmlLocator.role("button", {
+              name: en.t("Studio.addFile", { name: "PDF document · med_wb_menu" }),
+            }),
+          )
+          .toBeDisabled();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every AgentWorkbench case: the composer is named, a suggestion fills it without sending, a long French suggestion is all in its row",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(AgentWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(AgentWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const newChat = yield* HtmlPlay.fromCase(AgentWorkbenchCases.newChat);
+        const composer = HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") });
+        const send = HtmlLocator.role("button", { name: en.t("Agent.send") });
+        yield* newChat.expect(send).toBeDisabled();
+        yield* newChat.click(
+          HtmlLocator.role("button", {
+            name: new RegExp(`^${literally(en.t("Agent.examples.plan.title"))}`, "u"),
+          }),
+        );
+        yield* newChat.expect(composer).toHaveValue(en.t("Agent.examples.plan.prompt"));
+        // Filling the composer sends nothing: the button only becomes ready.
+        yield* newChat.expect(send).toBeDisabled(false);
+
+        const french = yield* HtmlPlay.fromCase(AgentWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("list", { name: fr.t("Agent.examples.title") }))
+          .toExist();
+        yield* french
+          .expect(HtmlLocator.role("textbox", { name: fr.t("Agent.composerLabel") }))
+          .toExist();
+
+        // The row's name holds its whole description, so nothing is cut.
+        const long = yield* HtmlPlay.fromCase(AgentWorkbenchCases.longSuggestion);
+        yield* long
+          .expect(
+            HtmlLocator.role("button", {
+              name: /du plus ancien au plus récent$/u,
+            }),
+          )
+          .toExist();
+
+        // The ⌘J panel shares the suggestion rows.
+        const panel = yield* HtmlPlay.fromCase(AgentWorkbenchCases.panel);
+        yield* panel
+          .expect(HtmlLocator.role("list", { name: fr.t("Agent.examples.title") }))
+          .toExist();
+        yield* panel
+          .expect(HtmlLocator.role("button", { name: /du plus ancien au plus récent$/u }))
+          .toExist();
+
+        const thread = yield* HtmlPlay.fromCase(AgentWorkbenchCases.thread);
+        yield* thread
+          .expect(HtmlLocator.role("button", { name: en.t("Agent.approval.approve") }))
+          .toExist();
+        yield* thread
+          .expect(HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") }))
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every CalendarWorkbench case: a table with seven column headers, today marked, the +N popover lists the day's posts, no post read until one tooltip opens one",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(CalendarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(CalendarWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const events = Locator.attr("data-slot", "calendar-event");
+
+        for (const item of [CalendarWorkbenchCases.month, CalendarWorkbenchCases.french]) {
+          const month = yield* HtmlPlay.fromCase(item);
+
+          yield* month.expect(HtmlLocator.role("table")).toHaveCount(1);
+          yield* month.expect(HtmlLocator.role("columnheader")).toHaveCount(7);
+          yield* month.expect(Locator.attr("data-slot", "calendar-day-cell")).toHaveCount(42);
+          // Today only is the current date, and its number is the brand circle.
+          yield* month.expect(Locator.attr("aria-current", "date")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-today", "true")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-outside", "true")).toHaveCount(11);
+          // A month shows three events a day: 1 + 1 + 3 + 3 (today) + 1 outside.
+          yield* month.expect(events).toHaveCount(9);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(0);
+
+          const more = Locator.attr("data-slot", "popover-trigger");
+
+          yield* month.expect(more).toHaveCount(1);
+          yield* month.expect(more).toHaveText("+9");
+          yield* month.click(more);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-list")).toExist();
+          // The popover lists all twelve of the day's posts, with their times.
+          yield* month.expect(events).toHaveCount(9 + 12);
+        }
+
+        // A month of events, the "+9" popover's twelve included, reads no
+        // post; focus on one event opens its tooltip, which reads that
+        // post's text, once, and shows its first line.
+        const reads: string[] = [];
+        const counted = Case.make(CalendarWorkbench, {
+          month: {
+            layer: calendarWorkbenchDetails((postId) => reads.push(postId)),
+            props: { state: "month" as const },
+          },
+        });
+        const month = yield* HtmlPlay.fromCase(counted.month);
+
+        yield* month.click(Locator.attr("data-slot", "popover-trigger"));
+        yield* month.expect(events).toHaveCount(9 + 12);
+        expect(reads).toStrictEqual([]);
+
+        yield* month.fire(Locator.attr("href", "#wb-failed"), "focus", { focusVisible: true });
+        yield* month
+          .expect(Locator.attr("data-slot", "calendar-event-text"))
+          .toHaveText("Our end-of-year opening hours");
+        expect(reads).toStrictEqual(["wb-failed"]);
+
+        const rows = yield* HtmlPlay.fromCase(CalendarWorkbenchCases.events);
+
+        yield* rows.expect(events).toHaveCount(15);
+        yield* rows.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(5);
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StaffConsoleWorkbench case: Try again in the view bar, the search named by its label, results as a list",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StaffConsoleWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StaffConsoleWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const system = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.system);
+
+        yield* system
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Server status" })).toExist();
+        yield* system.expect(HtmlLocator.role("heading", { name: "Publishing queue" })).toExist();
+        yield* system.expect(HtmlLocator.role("list", { name: "Overdue: 2" })).toExist();
+
+        const search = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.searchNarrow);
+        const field = HtmlLocator.label(en.t("Staff.users.searchLabel"));
+
+        yield* search.expect(HtmlLocator.role("search")).toExist();
+        yield* search.expect(HtmlLocator.role("list", { name: en.t("Staff.nav.users") })).toExist();
+        yield* search.type(field, "alex");
+        yield* search.click(HtmlLocator.role("button", { name: en.t("Staff.search.submit") }));
+        expect(search.root.model()?.submitted).toBe("alex");
+
+        // Every row action is described by its row's title; Ban acts on its own row.
+        const firstRow = "staff-account-usr_0001";
+
+        yield* search
+          .expect(
+            Locator.and(Locator.attr("id", firstRow), Locator.text("alex.martin@example.invalid")),
+          )
+          .toExist();
+        yield* search
+          .expect(
+            Locator.and(
+              HtmlLocator.role("button", { name: en.t("Staff.accountActions.ban.open") }),
+              Locator.attr("aria-describedby", firstRow),
+            ),
+          )
+          .toExist();
+        yield* search.click(
+          Locator.and(
+            HtmlLocator.role("button", { name: "Reset 2FA" }),
+            Locator.attr("aria-describedby", firstRow),
+          ),
+        );
+        expect(search.root.model()?.pressed).toBe("reset-two-step:usr_0001");
+        yield* search.click(
+          HtmlLocator.role("button", { name: en.t("Staff.accountActions.ban.open") }),
+        );
+        expect(search.root.model()?.pressed).toBe("ban:usr_0001");
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
