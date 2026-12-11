@@ -3870,7 +3870,7 @@
     "search": "Search"
   },
   "Toasts": {
-    "region": "Notifications",
+    "region": "Notifications (F6)",
     "close": "Close the notification",
     "undo": "Undo",
     "pending": "Working on it…"

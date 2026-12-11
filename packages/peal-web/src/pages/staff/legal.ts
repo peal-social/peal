@@ -6,14 +6,8 @@ import { RequestId } from "peal-domain-legal/Request/Request.id";
 import { Cover, Covers, Subject } from "peal-domain-legal/Request/Scope";
 import { retention } from "peal-domain-legal/Retention";
 import { emptyAuditIllustration } from "peal-ui/effect/empty-illustrations";
-import {
-  uiAlert,
-  uiBadge,
-  uiButton,
-  uiEmptyState,
-  uiNativeSelect,
-  uiSkeleton,
-} from "peal-ui/effect/primitives";
+import { uiSelect } from "peal-ui/effect/overlays";
+import { uiAlert, uiBadge, uiButton, uiEmptyState, uiSkeleton } from "peal-ui/effect/primitives";
 import { uiWidgetCard } from "peal-ui/effect/workspace/widget-card";
 import { LegalStaffUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
@@ -64,6 +58,8 @@ const StaffLegalMsg = UiSchema.TaggedEnum({
   ClickedLoadMore: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedKind: {},
+  OpenedKind: {},
   Submitted: {},
   ToggledCover: { cover: Cover },
 });
@@ -86,6 +82,7 @@ export const StaffLegalPage = Html.component({
     failure: Schema.NullOr(LegalStaffUI.AnswerRequest.error),
     identifier: Schema.String,
     kind: Schema.Literals(subjectKinds),
+    kindOpen: Schema.Boolean,
     legalBasis: Schema.String,
     pendingRequestId: Schema.NullOr(Schema.String),
     reference: Schema.String,
@@ -108,6 +105,7 @@ export const StaffLegalPage = Html.component({
       query: LegalStaffUI.Standing,
     },
   },
+  restore: (model) => ({ ...model, kindOpen: false, submitting: false }),
 }).make({
   init: () => ({
     authority: "",
@@ -115,6 +113,7 @@ export const StaffLegalPage = Html.component({
     failure: null,
     identifier: "",
     kind: "email" as const,
+    kindOpen: false,
     legalBasis: "",
     pendingRequestId: null,
     reference: "",
@@ -180,7 +179,7 @@ export const StaffLegalPage = Html.component({
       ),
     ChangedAuthority: ($, { value }) => $.evolve({ authority: value, validationError: null }),
     ChangedIdentifier: ($, { value }) => $.evolve({ identifier: value, validationError: null }),
-    ChangedKind: ($, { kind }) => $.evolve({ kind, validationError: null }),
+    ChangedKind: ($, { kind }) => $.evolve({ kind, kindOpen: false, validationError: null }),
     ChangedLegalBasis: ($, { value }) => $.evolve({ legalBasis: value, validationError: null }),
     ChangedReference: ($, { value }) => $.evolve({ reference: value, validationError: null }),
     ChangedSince: ($, { value }) => $.evolve({ since: value, validationError: null }),
@@ -219,6 +218,8 @@ export const StaffLegalPage = Html.component({
       );
     },
     ClickedRetryRead: ($) => $.run(retryLegalReadCmd.make().pipe(Command.asNoop)),
+    ClosedKind: ($) => $.evolve({ kindOpen: false }),
+    OpenedKind: ($) => $.evolve({ kindOpen: true }),
     Submitted: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -319,8 +320,15 @@ export const StaffLegalPage = Html.component({
                 2,
                 h.div.class("flex min-w-0 flex-col gap-1.5").children(
                   staffLabel(h, "legal-kind", "Subject kind"),
-                  uiNativeSelect(h, {
+                  uiSelect(h, {
+                    ariaLabel: "Subject kind",
                     id: "legal-kind",
+                    items: [
+                      { label: "Email", value: "email" },
+                      { label: "User ID", value: "userId" },
+                      { label: "Workspace ID", value: "workspaceId" },
+                    ],
+                    key: "staff-legal-kind",
                     onChange: (value) =>
                       StaffLegalMsg.ChangedKind({
                         kind:
@@ -330,11 +338,10 @@ export const StaffLegalPage = Html.component({
                               ? "workspaceId"
                               : "email",
                       }),
-                    options: [
-                      { label: "Email", value: "email" },
-                      { label: "User ID", value: "userId" },
-                      { label: "Workspace ID", value: "workspaceId" },
-                    ],
+                    onClose: () => StaffLegalMsg.ClosedKind(),
+                    onOpen: () => StaffLegalMsg.OpenedKind(),
+                    open: model.kindOpen,
+                    size: "sm",
                     value: model.kind,
                   }),
                 ),

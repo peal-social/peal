@@ -19,6 +19,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { emptyAutomationsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiBadge,
@@ -28,7 +29,6 @@ import {
   uiInput,
   uiLinkButton,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -132,8 +132,10 @@ const QueueRowMsg = UiSchema.TaggedEnum({
     slots: Schema.Array(QueueSlotSchema),
     timeZone: Schema.String,
   },
+  ClosedNewDay: {},
   Done: { toastKey: Schema.Literals(["Queues.saved", "Queues.deleted"]) },
   Failed: { error: QueueRowError },
+  OpenedNewDay: {},
   Reshuffled: { moved: Schema.Finite },
   SubmittedEdit: {},
   ToggledChannel: { channelIds: Schema.Array(Schema.String) },
@@ -152,6 +154,7 @@ const QueueCardRow = Html.component({
     failure: Schema.NullOr(QueueRowError),
     lastAction: Schema.NullOr(Schema.Literals(["change", "remove", "reshuffle"])),
     newDay: Weekday,
+    newDayOpen: Schema.Boolean,
     newTime: Schema.String,
     submitting: Schema.Boolean,
   }),
@@ -172,6 +175,7 @@ const QueueCardRow = Html.component({
       query: SocialAccountsUI.Roster,
     },
   },
+  restore: (model) => ({ ...model, newDayOpen: false, submitting: false }),
 }).make({
   init: () => ({
     editChannelIds: [],
@@ -183,12 +187,13 @@ const QueueCardRow = Html.component({
     failure: null,
     lastAction: null,
     newDay: "monday" as const,
+    newDayOpen: false,
     newTime: "09:00",
     submitting: false,
   }),
   update: {
     ChangedName: ($, { value }) => $.evolve({ editName: value, failure: null }),
-    ChangedNewDay: ($, { day }) => $.evolve({ newDay: day }),
+    ChangedNewDay: ($, { day }) => $.evolve({ newDay: day, newDayOpen: false }),
     ChangedNewTime: ($, { value }) => $.evolve({ newTime: value }),
     ChangedTimeZone: ($, { value }) => $.evolve({ editTimeZone: value, failure: null }),
     ClickedAddSlot: ($) =>
@@ -200,7 +205,7 @@ const QueueCardRow = Html.component({
             failure: null,
           })
         : $.model,
-    ClickedCancelEdit: ($) => $.evolve({ editing: false, failure: null }),
+    ClickedCancelEdit: ($) => $.evolve({ editing: false, failure: null, newDayOpen: false }),
     ClickedRemove: ($) =>
       $.model.submitting
         ? $.model
@@ -306,7 +311,9 @@ const QueueCardRow = Html.component({
         editSlots: [...slots],
         editTimeZone: timeZone,
         failure: null,
+        newDayOpen: false,
       }),
+    ClosedNewDay: ($) => $.evolve({ newDayOpen: false }),
     Done: ($, { toastKey }) => {
       const tr = createTranslator($.props.locale);
 
@@ -314,6 +321,7 @@ const QueueCardRow = Html.component({
         editing: false,
         failure: null,
         lastAction: null,
+        newDayOpen: false,
         submitting: false,
       }).run(
         ShowToastCommand.make({
@@ -324,6 +332,7 @@ const QueueCardRow = Html.component({
       );
     },
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
+    OpenedNewDay: ($) => $.evolve({ newDayOpen: true }),
     Reshuffled: ($, { moved }) => {
       const tr = createTranslator($.props.locale);
 
@@ -452,14 +461,19 @@ const QueueCardRow = Html.component({
                       ),
                       h.div.class("flex flex-col gap-2").children(
                         h.div.class("flex flex-wrap items-center gap-2").children(
-                          uiNativeSelect(h, {
+                          uiSelect(h, {
                             ariaLabel: tr.t("Queues.slotDay"),
                             className: "w-36",
+                            items: weekdayOptions,
+                            key: `queue-row-day-${h.props.queueId}`,
                             onChange: (value) =>
                               QueueRowMsg.ChangedNewDay({
                                 day: Option.getOrElse(decodeWeekday(value), () => model.newDay),
                               }),
-                            options: weekdayOptions,
+                            onClose: () => QueueRowMsg.ClosedNewDay(),
+                            onOpen: () => QueueRowMsg.OpenedNewDay(),
+                            open: model.newDayOpen,
+                            size: "sm",
                             value: model.newDay,
                           }),
                           uiInput(h, {
@@ -698,7 +712,9 @@ const QueuesPageMsg = UiSchema.TaggedEnum({
   ClickedRemoveSlot: { day: Weekday, time: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedNewDay: {},
   Failed: { error: PublishingUI.CreateQueue.error },
+  OpenedNewDay: {},
   Submitted: {},
   Succeeded: {},
   ToggledChannel: { channelIds: Schema.Array(Schema.String) },
@@ -713,6 +729,7 @@ export const QueuesSettingsPage = Html.component({
     isDefault: Schema.Boolean,
     name: Schema.String,
     newDay: Weekday,
+    newDayOpen: Schema.Boolean,
     newTime: Schema.String,
     pendingId: Schema.NullOr(Schema.String),
     slots: Schema.Array(QueueSlotSchema),
@@ -731,6 +748,7 @@ export const QueuesSettingsPage = Html.component({
       query: PublishingUI.Shelf,
     },
   },
+  restore: (model) => ({ ...model, newDayOpen: false, submitting: false }),
 }).make({
   init: () => ({
     channelIds: [],
@@ -738,6 +756,7 @@ export const QueuesSettingsPage = Html.component({
     isDefault: false,
     name: "",
     newDay: "monday" as const,
+    newDayOpen: false,
     newTime: "09:00",
     pendingId: null,
     slots: [],
@@ -778,7 +797,7 @@ export const QueuesSettingsPage = Html.component({
       );
     },
     ChangedName: ($, { value }) => $.evolve({ failure: null, name: value }),
-    ChangedNewDay: ($, { day }) => $.evolve({ newDay: day }),
+    ChangedNewDay: ($, { day }) => $.evolve({ newDay: day, newDayOpen: false }),
     ChangedNewTime: ($, { value }) => $.evolve({ newTime: value }),
     ChangedTimeZone: ($, { value }) => $.evolve({ failure: null, timeZone: value }),
     ClickedAddSlot: ($) =>
@@ -832,7 +851,9 @@ export const QueuesSettingsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    ClosedNewDay: ($) => $.evolve({ newDayOpen: false }),
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
+    OpenedNewDay: ($) => $.evolve({ newDayOpen: true }),
     Submitted: ($) => {
       const valid = Option.isSome(
         queueDetailsOf({
@@ -959,14 +980,19 @@ export const QueuesSettingsPage = Html.component({
                     }),
                   ),
                   h.div.class("flex flex-wrap items-center gap-2").children(
-                    uiNativeSelect(h, {
+                    uiSelect(h, {
                       ariaLabel: tr.t("Queues.slotDay"),
                       className: "w-36",
+                      items: weekdayOptions,
+                      key: "queue-create-day",
                       onChange: (value) =>
                         QueuesPageMsg.ChangedNewDay({
                           day: Option.getOrElse(decodeWeekday(value), () => model.newDay),
                         }),
-                      options: weekdayOptions,
+                      onClose: () => QueuesPageMsg.ClosedNewDay(),
+                      onOpen: () => QueuesPageMsg.OpenedNewDay(),
+                      open: model.newDayOpen,
+                      size: "sm",
                       value: model.newDay,
                     }),
                     uiInput(h, {
@@ -1549,7 +1575,9 @@ const FollowUpsPageMsg = UiSchema.TaggedEnum({
   ChangedLikes: { value: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedChannel: {},
   Failed: { error: PublishingUI.StartFollowUpRule.error },
+  OpenedChannel: {},
   Submitted: {},
   Succeeded: {},
   ToggledRepost: { checked: Schema.Boolean },
@@ -1577,6 +1605,7 @@ export const FollowUpsSettingsPage = Html.component({
   message: FollowUpsPageMsg,
   model: Schema.Struct({
     channelId: Schema.String,
+    channelOpen: Schema.Boolean,
     comment: Schema.String,
     failure: Schema.NullOr(PublishingUI.StartFollowUpRule.error),
     likes: Schema.String,
@@ -1596,9 +1625,11 @@ export const FollowUpsSettingsPage = Html.component({
       query: PublishingUI.Shelf,
     },
   },
+  restore: (model) => ({ ...model, channelOpen: false, submitting: false }),
 }).make({
   init: () => ({
     channelId: "",
+    channelOpen: false,
     comment: freshFollowUp.comment,
     failure: null,
     likes: freshFollowUp.likes,
@@ -1636,7 +1667,8 @@ export const FollowUpsSettingsPage = Html.component({
         ),
       );
     },
-    ChangedChannelId: ($, { value }) => $.evolve({ channelId: value, failure: null }),
+    ChangedChannelId: ($, { value }) =>
+      $.evolve({ channelId: value, channelOpen: false, failure: null }),
     ChangedComment: ($, { value }) => $.evolve({ comment: value, failure: null }),
     ChangedLikes: ($, { value }) => $.evolve({ failure: null, likes: value }),
     ClickedRetryCommand: ($, { commandId }) => {
@@ -1675,7 +1707,9 @@ export const FollowUpsSettingsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    ClosedChannel: ($) => $.evolve({ channelOpen: false }),
     Failed: ($, { error }) => $.evolve({ failure: error, submitting: false }),
+    OpenedChannel: ($) => $.evolve({ channelOpen: true }),
     Submitted: ($) => {
       const request = followUpRequestOf({
         comment: $.model.comment,
@@ -1776,10 +1810,17 @@ export const FollowUpsSettingsPage = Html.component({
                       .attr("for", "follow-up-channel")
                       .class(labelClasses)
                       .children(tr.t("Signatures.channel")),
-                    uiNativeSelect(h, {
+                    uiSelect(h, {
+                      ariaLabel: tr.t("Signatures.channel"),
                       id: "follow-up-channel",
+                      items: channelOptions,
+                      key: "follow-up-channel",
                       onChange: (value) => FollowUpsPageMsg.ChangedChannelId({ value }),
-                      options: channelOptions,
+                      onClose: () => FollowUpsPageMsg.ClosedChannel(),
+                      onOpen: () => FollowUpsPageMsg.OpenedChannel(),
+                      open: model.channelOpen,
+                      placeholder: tr.t("Signatures.chooseChannel"),
+                      size: "sm",
                       value: model.channelId,
                     }),
                   ),

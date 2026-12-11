@@ -159,7 +159,7 @@ export const inboxConversationRow = <Msg>(
  */
 export const inboxListSkeleton = <Msg>(h: Html.H<Msg>) =>
   h.div
-    .attr("data-slot", "inbox-skeleton")
+    .attrs({ "aria-busy": "true", "data-slot": "inbox-skeleton" })
     .class("flex flex-col py-1.5")
     .children(
       ...[0, 1, 2].map((index) =>

@@ -687,6 +687,9 @@ export const PostsPage = Html.component({
     focusedPostId: Schema.NullOr(Schema.String),
     groupBy: PostsGroupBySchema,
     inspectedPostId: Schema.NullOr(Schema.String),
+    // Kept after `bulkConfirm` clears so the alert dialog's title, body, and
+    // buttons stay stable while fading out.
+    lastBulkConfirm: Schema.NullOr(BulkConfirmSchema),
     layout: Schema.Literals(["calendar", "list"]),
     modality: ModalityState,
     outcomeFilter: Schema.String,
@@ -809,6 +812,7 @@ export const PostsPage = Html.component({
     filterPopoverOpen: false,
     focusAfterDiscard: null,
     focusedPostId: null,
+    lastBulkConfirm: null,
     modality: initialModality,
   }),
 }).make({
@@ -843,6 +847,7 @@ export const PostsPage = Html.component({
       focusedPostId: null,
       groupBy: normalizeInitialGroupBy($.props.initialGroupBy),
       inspectedPostId: null,
+      lastBulkConfirm: null,
       layout: $.props.initialLayout,
       modality: initialModality,
       outcomeFilter: view.outcome,
@@ -1297,19 +1302,25 @@ export const PostsPage = Html.component({
       }
 
       if (action === "cancel") {
+        const nextConfirm = { ids: [postId], kind: "cancel" as const };
+
         return $.evolve({
-          bulkConfirm: { ids: [postId], kind: "cancel" as const },
+          bulkConfirm: nextConfirm,
           confirmFromRow: postId,
           contextMenuPostId: null,
+          lastBulkConfirm: nextConfirm,
         });
       }
 
       if (action === "delete") {
+        const nextConfirm = { ids: [postId], kind: "delete" as const };
+
         return $.evolve({
-          bulkConfirm: { ids: [postId], kind: "delete" as const },
+          bulkConfirm: nextConfirm,
           confirmFromRow: postId,
           contextMenuPostId: null,
           focusAfterDiscard: neighbourOf(keys, postId),
+          lastBulkConfirm: nextConfirm,
         });
       }
 
@@ -1406,8 +1417,19 @@ export const PostsPage = Html.component({
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true, filterPopoverOpen: false }),
     OpenedFilterPopover: ($) => $.evolve({ displayPopoverOpen: false, filterPopoverOpen: true }),
     PressedPointer: ($) => $.evolve({ modality: () => onPointerPress() }),
-    RequestedBulkConfirm: ($, { ids, kind }) =>
-      ids.length === 0 ? $.model : $.evolve({ bulkConfirm: { ids, kind }, confirmFromRow: null }),
+    RequestedBulkConfirm: ($, { ids, kind }) => {
+      if (ids.length === 0) {
+        return $.model;
+      }
+
+      const nextConfirm = { ids, kind };
+
+      return $.evolve({
+        bulkConfirm: nextConfirm,
+        confirmFromRow: null,
+        lastBulkConfirm: nextConfirm,
+      });
+    },
     SelectedAllPosts: ($, { keys }) => {
       const bulkAll = allOf(keys);
 
@@ -2494,32 +2516,36 @@ export const PostsPage = Html.component({
             );
         },
       }),
-      uiAlertDialog(h, {
-        id: bulkConfirmId,
-        cancelLabel:
-          model.bulkConfirm?.kind === "delete"
-            ? tr.t("Posts.Composer.keepDraft")
-            : tr.t("Posts.Selection.keep", { count: model.bulkConfirm?.ids.length ?? 1 }),
-        confirmLabel:
-          model.bulkConfirm?.kind === "delete"
-            ? tr.t("Posts.Composer.confirmDiscard")
-            : tr.t("Posts.Selection.cancelConfirm", { count: model.bulkConfirm?.ids.length ?? 1 }),
-        description:
-          model.bulkConfirm?.kind === "delete"
-            ? tr.t("Posts.Composer.discardDescription")
-            : tr.t("Posts.Selection.cancelDescription", {
-                count: model.bulkConfirm?.ids.length ?? 1,
-              }),
-        destructive: true,
-        key: "posts-bulk-confirm",
-        onCancel: () => PostsListMsg.ClosedBulkConfirm(),
-        onConfirm: () => PostsListMsg.ClickedConfirmBulk(),
-        open: model.bulkConfirm !== null,
-        title:
-          model.bulkConfirm?.kind === "delete"
-            ? tr.t("Posts.Composer.discardTitle")
-            : tr.t("Posts.Selection.cancelTitle", { count: model.bulkConfirm?.ids.length ?? 1 }),
-      }),
+      (() => {
+        const shownConfirm = model.bulkConfirm ?? model.lastBulkConfirm;
+
+        return uiAlertDialog(h, {
+          id: bulkConfirmId,
+          cancelLabel:
+            shownConfirm?.kind === "delete"
+              ? tr.t("Posts.Composer.keepDraft")
+              : tr.t("Posts.Selection.keep", { count: shownConfirm?.ids.length ?? 1 }),
+          confirmLabel:
+            shownConfirm?.kind === "delete"
+              ? tr.t("Posts.Composer.confirmDiscard")
+              : tr.t("Posts.Selection.cancelConfirm", { count: shownConfirm?.ids.length ?? 1 }),
+          description:
+            shownConfirm?.kind === "delete"
+              ? tr.t("Posts.Composer.discardDescription")
+              : tr.t("Posts.Selection.cancelDescription", {
+                  count: shownConfirm?.ids.length ?? 1,
+                }),
+          destructive: true,
+          key: "posts-bulk-confirm",
+          onCancel: () => PostsListMsg.ClosedBulkConfirm(),
+          onConfirm: () => PostsListMsg.ClickedConfirmBulk(),
+          open: model.bulkConfirm !== null,
+          title:
+            shownConfirm?.kind === "delete"
+              ? tr.t("Posts.Composer.discardTitle")
+              : tr.t("Posts.Selection.cancelTitle", { count: shownConfirm?.ids.length ?? 1 }),
+        });
+      })(),
     );
   },
 });

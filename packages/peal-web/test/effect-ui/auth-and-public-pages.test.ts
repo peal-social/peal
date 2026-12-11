@@ -494,7 +494,15 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
         });
 
         const setupPlay = yield* HtmlPlay.make(SetupHost, {});
-        yield* setupPlay.expect(Locator.text(tr.t("SetupCard.title"))).toExist();
+        yield* setupPlay
+          .expect(HtmlLocator.role("heading", { level: 1, name: tr.t("SetupCard.title") }))
+          .toExist();
+        yield* setupPlay
+          .expect(HtmlLocator.role("group", { name: tr.t("SetupCard.listLabel") }))
+          .toExist();
+        yield* setupPlay
+          .expect(Locator.attr("data-setup-skip", "true"))
+          .toHaveAttribute("href", `/${wsId}`);
         yield* setupPlay.click(HtmlLocator.role("button", { name: "Sign out" }));
         yield* setupPlay.expect(Locator.text("signed-out-flag")).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),

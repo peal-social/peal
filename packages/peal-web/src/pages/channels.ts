@@ -970,7 +970,7 @@ export const ChannelsPage = Html.component({
             : // Three rows on the entity rows' 50px pitch, each a 44px block
               // inset like their highlight (DESIGN.md, Data lists).
               h.div
-                .attr("data-slot", "channels-skeleton")
+                .attrs({ "aria-busy": "true", "data-slot": "channels-skeleton" })
                 .class("flex flex-col py-1.5")
                 .children(
                   ...[0, 1, 2].map((index) =>

@@ -18,6 +18,7 @@ import {
   emptyMembersIllustration,
 } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -26,7 +27,6 @@ import {
   uiEmptyState,
   uiInput,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -216,10 +216,14 @@ const MembersSettingsMsg = UiSchema.TaggedEnum({
   ClickedRemoveMember: { userId: UserId },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedInviteRole: {},
+  ClosedMemberRole: {},
   CommandDone: { toastKey: Schema.String, toastParam: Schema.NullOr(Schema.String) },
   CommandFailed: { failure: MemberCommandError },
   CopiedInviteLink: { copied: Schema.Boolean, email: Schema.String },
   DirectoryLoaded: { items: Schema.Array(DirectoryMemberSchema) },
+  OpenedInviteRole: {},
+  OpenedMemberRole: { userId: Schema.String },
   SubmittedInvite: {},
 });
 
@@ -278,6 +282,8 @@ export const MembersSettingsPage = Html.component({
     failure: Schema.NullOr(MemberCommandError),
     inviteEmail: Schema.String,
     inviteRole: Role,
+    inviteRoleOpen: Schema.Boolean,
+    memberRoleOpenUserId: Schema.NullOr(Schema.String),
     notice: Schema.NullOr(Schema.String),
     pendingAction: Schema.NullOr(PendingMemberActionSchema),
     submitting: Schema.Boolean,
@@ -301,6 +307,12 @@ export const MembersSettingsPage = Html.component({
       query: AccessUI.Members,
     },
   },
+  restore: (model) => ({
+    ...model,
+    inviteRoleOpen: false,
+    memberRoleOpenUserId: null,
+    submitting: false,
+  }),
 }).make({
   init: ($) =>
     $.set({
@@ -308,6 +320,8 @@ export const MembersSettingsPage = Html.component({
       failure: null,
       inviteEmail: "",
       inviteRole: "editor" as const,
+      inviteRoleOpen: false,
+      memberRoleOpenUserId: null,
       notice: null,
       pendingAction: null,
       submitting: false,
@@ -356,12 +370,13 @@ export const MembersSettingsPage = Html.component({
     },
     ChangedInviteEmail: ($, { value }) =>
       $.evolve({ failure: null, inviteEmail: value, validationError: null }),
-    ChangedInviteRole: ($, { role }) => $.evolve({ inviteRole: role }),
+    ChangedInviteRole: ($, { role }) => $.evolve({ inviteRole: role, inviteRoleOpen: false }),
     ChangedMemberRole: ($, { role, userId }) =>
       $.model.submitting
-        ? $.model
+        ? $.evolve({ memberRoleOpenUserId: null })
         : $.evolve({
             failure: null,
+            memberRoleOpenUserId: null,
             pendingAction: { _tag: "ChangeRole" as const, role, userId },
             submitting: true,
           }).run(
@@ -536,6 +551,8 @@ export const MembersSettingsPage = Html.component({
         retryMembersCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop),
         loadMemberDirectoryCmd.make({ workspaceId: $.props.workspaceId }),
       ),
+    ClosedInviteRole: ($) => $.evolve({ inviteRoleOpen: false }),
+    ClosedMemberRole: ($) => $.evolve({ memberRoleOpenUserId: null }),
     CommandDone: ($, { toastKey, toastParam }) => {
       const tr = createTranslator($.props.locale);
       const isInvite = $.model.pendingAction?._tag === "Invite";
@@ -570,6 +587,9 @@ export const MembersSettingsPage = Html.component({
           });
     },
     DirectoryLoaded: ($, { items }) => $.evolve({ directory: items }),
+    OpenedInviteRole: ($) => $.evolve({ inviteRoleOpen: true, memberRoleOpenUserId: null }),
+    OpenedMemberRole: ($, { userId }) =>
+      $.evolve({ inviteRoleOpen: false, memberRoleOpenUserId: userId }),
     SubmittedInvite: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -694,13 +714,20 @@ export const MembersSettingsPage = Html.component({
                       .attr("for", "invite-role")
                       .class(labelClasses)
                       .children(tr.t("WorkspaceSettings.invitations.role")),
-                    uiNativeSelect(h, {
+                    uiSelect(h, {
+                      ariaLabel: tr.t("WorkspaceSettings.invitations.role"),
+                      disabled: inviteRoleOptions.length === 0,
                       id: "invite-role",
+                      items: inviteRoleOptions,
+                      key: "members-invite-role",
                       onChange: (value) =>
                         MembersSettingsMsg.ChangedInviteRole({
                           role: Option.getOrElse(decodeRole(value), () => "editor" as const),
                         }),
-                      options: inviteRoleOptions,
+                      onClose: () => MembersSettingsMsg.ClosedInviteRole(),
+                      onOpen: () => MembersSettingsMsg.OpenedInviteRole(),
+                      open: model.inviteRoleOpen,
+                      size: "sm",
                       value: selectedInviteRole,
                     }),
                   ),
@@ -789,21 +816,27 @@ export const MembersSettingsPage = Html.component({
                             ),
                           h.div.class("flex shrink-0 items-center gap-2").children(
                             allowedRoles.length > 0
-                              ? uiNativeSelect(h, {
+                              ? uiSelect(h, {
                                   ariaLabel: tr.t("WorkspaceSettings.members.roleOf", {
                                     name: m.displayName,
                                   }),
                                   className: "w-32",
                                   disabled: model.submitting,
+                                  items: allowedRoles.map((role) => ({
+                                    label: tr.t("WorkspaceSettings.role", { role }),
+                                    value: role,
+                                  })),
+                                  key: `member-role-${m.userId}`,
                                   onChange: (value) =>
                                     MembersSettingsMsg.ChangedMemberRole({
                                       role: Option.getOrElse(decodeRole(value), () => m.role),
                                       userId: UserId.make(m.userId),
                                     }),
-                                  options: allowedRoles.map((role) => ({
-                                    label: tr.t("WorkspaceSettings.role", { role }),
-                                    value: role,
-                                  })),
+                                  onClose: () => MembersSettingsMsg.ClosedMemberRole(),
+                                  onOpen: () =>
+                                    MembersSettingsMsg.OpenedMemberRole({ userId: m.userId }),
+                                  open: model.memberRoleOpenUserId === m.userId,
+                                  size: "sm",
                                   value: m.role,
                                 })
                               : uiBadge(

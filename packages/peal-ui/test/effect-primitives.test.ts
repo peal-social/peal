@@ -1044,6 +1044,34 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     ),
   );
 
+  it.effect("withToasts accepts a localized regionLabel for the toast region", () =>
+    Effect.gen(function* () {
+      const CustomToastDemo = Html.component({
+        message: ToastMsg,
+        model: Schema.Struct({}),
+        name: "CustomToastDemo",
+      }).make({
+        init: () => ({}),
+        update: {
+          Fail: ($) => $.model,
+          Trigger: ($) => $.model,
+        },
+        view: (h) =>
+          withToasts(h, h.div.children("Body"), {
+            closeLabel: "Fermer la notification",
+            regionLabel: "Alertes (F6)",
+          }),
+      });
+
+      const play = yield* HtmlPlay.make(CustomToastDemo, {});
+
+      yield* play.expect(HtmlLocator.role("region", { name: "Alertes (F6)" })).toExist();
+    }).pipe(
+      Effect.provide([TestHost.layer(), Layer.provideMerge(PushToastLayer, Toaster.layer)]),
+      Effect.scoped,
+    ),
+  );
+
   const SheetMsg = UiSchema.TaggedEnum({
     ChangedQuery: { query: Schema.String },
     Close: {},

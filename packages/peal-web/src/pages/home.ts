@@ -12,11 +12,11 @@ import {
   uiBadge,
   uiEmptyState,
   uiLinkButton,
-  uiListFrame,
   uiSearchField,
   uiSkeleton,
-  uiStatusDot,
 } from "peal-ui/effect/primitives";
+import { dataColumnsClass, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
@@ -209,38 +209,54 @@ export const PlatformsPage = Html.component({
     const href = (rest: string) => localizePath(`/${ws}${rest}`, h.props.locale);
     const failure = readFailureOf(h.queries.roster);
 
-    return h.div.class("mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 p-4 sm:p-6").children(
-      h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-        h.p
-          .class("min-w-0 flex-1 text-xs leading-relaxed text-ink-tertiary")
-          .children(tr.t("Platforms.description")),
-        uiLinkButton(h, {
-          href: href("/channels/new"),
-          size: "xs",
-          variant: "brand",
-        }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
-      ),
-      uiSearchField(h, {
-        ariaLabel: tr.t("Platforms.search"),
-        id: "platforms-search",
-        name: "search",
-        onUpdate: (query) => PlatformsMsg.ChangedSearch({ query }),
-        placeholder: tr.t("Platforms.searchPlaceholder"),
-        value: model.search,
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      uiViewBar(h, {
+        left: [
+          uiSearchField(h, {
+            ariaLabel: tr.t("Platforms.search"),
+            className: viewBarSearchClass(model.search.trim() !== ""),
+            clearOnEscape: true,
+            id: "platforms-search",
+            name: "search",
+            onUpdate: (query) => PlatformsMsg.ChangedSearch({ query }),
+            placeholder: tr.t("Platforms.searchPlaceholder"),
+            value: model.search,
+          }),
+        ],
+        right: [
+          uiLinkButton(h, {
+            href: href("/channels/new"),
+            size: "xs",
+            variant: "brand",
+          }).children(icon(h, Plus, "size-3.5"), tr.t("WorkspaceHome.channels.connect")),
+        ],
       }),
+      h.p
+        .class("border-b border-hairline px-4 py-2.5 text-ui leading-copy text-ink-muted")
+        .children(tr.t("Platforms.description")),
       Option.match(AsyncResult.value(h.queries.roster), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.roster)
-            ? readFailureAlert(h, failure, {
-                fallbackKey: "Platforms.loadFailed",
-                locale: h.props.locale,
-                onRetry: PlatformsMsg.ClickedRetry(),
-                tr,
-                workspaceId: ws,
-              })
+            ? h.div.class("p-4").children(
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Platforms.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: PlatformsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: ws,
+                }),
+              )
             : h.div
-                .class("flex flex-col gap-2")
-                .children(uiSkeleton(h, "h-12 w-full"), uiSkeleton(h, "h-12 w-full")),
+                .attrs({ "aria-busy": "true", "data-slot": "platforms-skeleton" })
+                .class("flex flex-col py-1.5")
+                .children(
+                  ...[0, 1, 2].map((index) =>
+                    h.div
+                      .key(`skeleton-${String(index)}`)
+                      .class("flex h-12.5 items-center px-(--workspace-row-inset)")
+                      .children(uiSkeleton(h, "h-11 w-full")),
+                  ),
+                ),
         onSome: (snapshot) => {
           const list = Option.match(snapshot.state, {
             onNone: () => [],
@@ -267,23 +283,25 @@ export const PlatformsPage = Html.component({
             return rowMatches(row, model.search, { capabilities, name });
           });
 
-          return h.div.class("flex min-w-0 flex-col gap-3").children(
+          return h.div.class(`flex min-w-0 flex-col ${dataColumnsClass}`).children(
             AsyncResult.isFailure(h.queries.roster) &&
-              readFailureAlert(h, failure, {
-                fallbackKey: "Platforms.loadFailed",
-                locale: h.props.locale,
-                onRetry: PlatformsMsg.ClickedRetry(),
-                tr,
-                workspaceId: ws,
-              }),
+              h.div.class("p-4 pb-0").children(
+                readFailureAlert(h, failure, {
+                  fallbackKey: "Platforms.loadFailed",
+                  locale: h.props.locale,
+                  onRetry: PlatformsMsg.ClickedRetry(),
+                  tr,
+                  workspaceId: ws,
+                }),
+              ),
             filtered.length === 0
               ? uiEmptyState(h, {
                   title: tr.t("Platforms.noMatch", { query: model.search }),
                   variant: "list",
                 })
-              : uiListFrame(
-                  h,
-                  ...filtered.map((row) => {
+              : uiDataList(h, {
+                  ariaLabel: tr.t("WorkspaceShell.pages.platforms"),
+                  children: filtered.map((row) => {
                     const platformLabel = tr.t("ChannelsPage.platform", {
                       platform: row.platform,
                     });
@@ -301,60 +319,59 @@ export const PlatformsPage = Html.component({
 
                     return h.div
                       .key(row.platform)
-                      .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-ui")
+                      .attr("role", "listitem")
                       .children(
-                        h.div
-                          .class("flex min-w-0 flex-col gap-1")
-                          .children(
-                            h.span
+                        uiDataRow(h, {
+                          density: "entity",
+                          leading: platformMark(h, row.platform, "size-4 shrink-0"),
+                          rowKey: row.platform,
+                          semantics: "list",
+                          ...(row.channels > 0
+                            ? {
+                                status: {
+                                  label: tr.t("ChannelsPage.catalogue.connected", {
+                                    count: row.channels,
+                                  }),
+                                  tone: "success" as const,
+                                },
+                              }
+                            : {}),
+                          subtitle: `${tr.t("Platforms.columns.text")}: ${textLimitLabel} · ${tr.t("Platforms.columns.media")}: ${mediaLabel}`,
+                          subtitleNumeric: true,
+                          title: platformLabel,
+                          trailing: [
+                            h.code
                               .class(
-                                "inline-flex min-w-0 items-center gap-2 font-medium text-foreground",
+                                "hidden rounded-sm bg-surface-2 px-1.5 py-0.5 font-mono text-micro text-ink-tertiary columns-wide:inline-block",
                               )
-                              .children(
-                                row.channels > 0 &&
-                                  uiStatusDot(h, "success", { className: "size-1.5" }),
-                                platformMark(h, row.platform, "size-4 shrink-0"),
-                                h.span.class("truncate").children(platformLabel),
-                                h.code
-                                  .class(
-                                    "rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-tertiary",
-                                  )
-                                  .children(row.platform),
-                              ),
-                            h.div
-                              .class(
-                                "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-tertiary",
-                              )
-                              .children(
-                                h.span.children(
-                                  `${tr.t("Platforms.columns.text")}: ${textLimitLabel}`,
+                              .children(row.platform),
+                            row.followUps !== null &&
+                              h.span
+                                .class("hidden columns-wide:inline-flex")
+                                .children(
+                                  uiBadge(
+                                    h,
+                                    tr.t(`Platforms.followUps.${row.followUps}`),
+                                    "outline",
+                                  ),
                                 ),
-                                h.span.children(
-                                  `${tr.t("Platforms.columns.media")}: ${mediaLabel}`,
-                                ),
-                              ),
-                          ),
-                        h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(
-                          row.followUps !== null &&
-                            uiBadge(h, tr.t(`Platforms.followUps.${row.followUps}`), "outline"),
-                          row.analytics && uiBadge(h, tr.t("Platforms.analytics"), "outline"),
-                          row.channels > 0 &&
-                            uiBadge(
-                              h,
-                              tr.t("ChannelsPage.catalogue.connected", { count: row.channels }),
-                              "secondary",
+                            row.analytics &&
+                              h.span
+                                .class("hidden columns-wide:inline-flex")
+                                .children(uiBadge(h, tr.t("Platforms.analytics"), "outline")),
+                            uiLinkButton(h, {
+                              href: href(`/channels/new/${row.platform}`),
+                              size: "2xs",
+                              variant: "outline",
+                            }).children(
+                              tr.t("ChannelsPage.catalogue.connect", { platform: platformLabel }),
                             ),
-                          uiLinkButton(h, {
-                            href: href(`/channels/new/${row.platform}`),
-                            size: "xs",
-                            variant: "outline",
-                          }).children(
-                            tr.t("ChannelsPage.catalogue.connect", { platform: platformLabel }),
-                          ),
-                        ),
+                          ],
+                        }),
                       );
                   }),
-                ),
+                  semantics: "list",
+                }),
           );
         },
       }),

@@ -453,53 +453,46 @@ export const renderSetupChannelsPage = <Msg>(
       tr,
       user: options.user,
     },
-    h.div
-      .class("hairline flex flex-col gap-5 rounded-card bg-surface-2/45 p-6 shadow-card")
-      .children(
-        h.div
-          .class("flex flex-col gap-1")
-          .children(
-            h.h1.class("text-lg font-semibold text-foreground").children(tr.t("SetupCard.title")),
-            h.p.class("text-xs text-muted-foreground").children(tr.t("SetupCard.description")),
-          ),
-        h.div
-          .attrs({
-            "aria-label": tr.t("SetupCard.listLabel"),
-            role: "group",
-          })
-          .class("hairline rounded-card bg-surface-2/45 p-4 text-xs text-muted-foreground")
-          .children(
-            (() => {
-              const raw = tr.t("SetupCard.otherWays");
-              const match = /^(?<before>.*?)<link>(?<label>.*?)<\/link>(?<after>.*)$/u.exec(raw);
-
-              return h.p.children(
-                match?.groups?.["before"] ?? raw,
-                h.a
-                  .attr(
-                    "href",
-                    localizePath(`/${options.workspaceId}/channels/new`, options.locale),
-                  )
-                  .class("font-medium text-brand underline underline-offset-4")
-                  .children(match?.groups?.["label"] ?? tr.t("WorkspaceShell.pages.newChannel")),
-                match?.groups?.["after"] ?? "",
-              );
-            })(),
-          ),
-        h.div.class("flex items-center justify-between gap-2 pt-2").children(
-          h.a
-            .attr("href", localizePath(`/${options.workspaceId}`, options.locale))
-            .attrs({ "data-setup-skip": "true", role: "button" })
-            .class(
-              "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
-            )
-            .children(tr.t("SetupCard.notNow")),
-          uiButton(h, {
-            disabled: true,
-            variant: "brand",
-          }).children(tr.t("SetupCard.connect", { count: 0 })),
+    h.div.class("mx-auto flex w-full max-w-md flex-col gap-5").children(
+      h.div
+        .class("flex flex-col gap-2 text-center")
+        .children(
+          h.h1.class("text-large font-medium text-foreground").children(tr.t("SetupCard.title")),
+          h.p.class("text-ui leading-copy text-ink-muted").children(tr.t("SetupCard.description")),
         ),
+      h.div
+        .attrs({
+          "aria-label": tr.t("SetupCard.listLabel"),
+          role: "group",
+        })
+        .class("hairline rounded-card bg-card p-4 text-ui leading-copy text-ink-muted")
+        .children(
+          (() => {
+            const raw = tr.t("SetupCard.otherWays");
+            const match = /^(?<before>.*?)<link>(?<label>.*?)<\/link>(?<after>.*)$/u.exec(raw);
+
+            return h.p.children(
+              match?.groups?.["before"] ?? raw,
+              h.a
+                .attr("href", localizePath(`/${options.workspaceId}/channels/new`, options.locale))
+                .class("font-medium text-brand-text underline underline-offset-4")
+                .children(match?.groups?.["label"] ?? tr.t("WorkspaceShell.pages.newChannel")),
+              match?.groups?.["after"] ?? "",
+            );
+          })(),
+        ),
+      h.div.class("flex items-center justify-between gap-2 pt-2").children(
+        h.a
+          .attr("href", localizePath(`/${options.workspaceId}`, options.locale))
+          .attrs({ "data-setup-skip": "true", role: "button" })
+          .class("text-ui text-ink-muted underline-offset-4 hover:text-foreground hover:underline")
+          .children(tr.t("SetupCard.notNow")),
+        uiButton(h, {
+          disabled: true,
+          variant: "brand",
+        }).children(tr.t("SetupCard.connect", { count: 0 })),
       ),
+    ),
   );
 };
 

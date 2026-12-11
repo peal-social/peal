@@ -1020,6 +1020,7 @@ export const InboxThreadDetail = Html.component({
           AsyncResult.isFailure(h.queries.comments)
             ? null
             : h.div
+                .attr("aria-busy", "true")
                 .class("flex flex-col gap-3")
                 .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
         onSome: (value) => {
@@ -1405,6 +1406,7 @@ export const InboxConversationDetail = Html.component({
           AsyncResult.isFailure(h.queries.messages)
             ? null
             : h.div
+                .attr("aria-busy", "true")
                 .class("flex flex-col gap-3")
                 .children(uiSkeleton(h, "h-16 w-full"), uiSkeleton(h, "h-16 w-full")),
         onSome: (value) => {

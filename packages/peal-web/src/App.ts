@@ -2982,6 +2982,7 @@ export const App = Html.component({
       h,
       withToasts(h, h.div.class("contents").children(renderRoute()), {
         closeLabel: tr.t("Toasts.close"),
+        regionLabel: tr.t("Toasts.region"),
       }),
     );
   },

@@ -10,13 +10,13 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { emptyTagsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiButton,
   uiEmptyState,
   uiInput,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -52,8 +52,10 @@ const TagRowMsg = UiSchema.TaggedEnum({
   ClickedDelete: {},
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedStartEdit: { colour: Colour, name: Schema.String },
+  ClosedColour: {},
   Done: { toastKey: Schema.String },
   Failed: { failure: TagRowError },
+  OpenedColour: {},
   SubmittedEdit: {},
 });
 
@@ -76,6 +78,7 @@ const validTagColour = (value: string): TagColour => {
 const TagCardRow = Html.component({
   message: TagRowMsg,
   model: Schema.Struct({
+    colourOpen: Schema.Boolean,
     editColour: Colour,
     editing: Schema.Boolean,
     editName: Schema.String,
@@ -95,8 +98,10 @@ const TagCardRow = Html.component({
       query: PublishingUI.TagCard,
     },
   },
+  restore: (model) => ({ ...model, colourOpen: false, submitting: false }),
 }).make({
   init: () => ({
+    colourOpen: false,
     editColour: emptyTagDraft.colour,
     editing: false,
     editName: emptyTagDraft.name,
@@ -105,9 +110,10 @@ const TagCardRow = Html.component({
     submitting: false,
   }),
   update: {
-    ChangedColour: ($, { colour }) => $.evolve({ editColour: colour, failure: null }),
+    ChangedColour: ($, { colour }) =>
+      $.evolve({ colourOpen: false, editColour: colour, failure: null }),
     ChangedName: ($, { value }) => $.evolve({ editName: value, failure: null }),
-    ClickedCancelEdit: ($) => $.evolve({ editing: false, failure: null }),
+    ClickedCancelEdit: ($) => $.evolve({ colourOpen: false, editing: false, failure: null }),
     ClickedDelete: ($) =>
       $.model.submitting
         ? $.model
@@ -164,11 +170,19 @@ const TagCardRow = Html.component({
       );
     },
     ClickedStartEdit: ($, { colour, name }) =>
-      $.evolve({ editColour: colour, editing: true, editName: name, failure: null }),
+      $.evolve({
+        colourOpen: false,
+        editColour: colour,
+        editing: true,
+        editName: name,
+        failure: null,
+      }),
+    ClosedColour: ($) => $.evolve({ colourOpen: false }),
     Done: ($, { toastKey }) => {
       const tr = createTranslator($.props.locale);
 
       return $.evolve({
+        colourOpen: false,
         editing: false,
         failure: null,
         lastAction: null,
@@ -182,6 +196,7 @@ const TagCardRow = Html.component({
       );
     },
     Failed: ($, { failure }) => $.evolve({ failure, submitting: false }),
+    OpenedColour: ($) => $.evolve({ colourOpen: true }),
     SubmittedEdit: ($) => {
       if ($.model.submitting) {
         return $.model;
@@ -248,14 +263,19 @@ const TagCardRow = Html.component({
                 type: "text",
                 value: model.editName,
               }),
-              uiNativeSelect(h, {
+              uiSelect(h, {
                 ariaLabel: tr.t("Tags.colour"),
                 className: "w-32",
+                items: colourOptions,
+                key: `tag-edit-colour-${h.props.tagId}`,
                 onChange: (value) =>
                   TagRowMsg.ChangedColour({
                     colour: Option.getOrElse(decodeColour(value), () => model.editColour),
                   }),
-                options: colourOptions,
+                onClose: () => TagRowMsg.ClosedColour(),
+                onOpen: () => TagRowMsg.OpenedColour(),
+                open: model.colourOpen,
+                size: "sm",
                 value: model.editColour,
               }),
               uiButton(h, {
@@ -302,8 +322,10 @@ const TagsSettingsMsg = UiSchema.TaggedEnum({
   ChangedName: { value: Schema.String },
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedColour: {},
   Created: {},
   CreateFailed: { failure: PublishingUI.CreateTag.error },
+  OpenedColour: {},
   SubmittedCreate: {},
 });
 
@@ -311,6 +333,7 @@ export const TagsSettingsPage = Html.component({
   message: TagsSettingsMsg,
   model: Schema.Struct({
     colour: Colour,
+    colourOpen: Schema.Boolean,
     failure: Schema.NullOr(PublishingUI.CreateTag.error),
     name: Schema.String,
     pendingTagId: Schema.NullOr(Schema.String),
@@ -327,9 +350,11 @@ export const TagsSettingsPage = Html.component({
       query: PublishingUI.Shelf,
     },
   },
+  restore: (model) => ({ ...model, colourOpen: false, submitting: false }),
 }).make({
   init: () => ({
     colour: emptyTagDraft.colour,
+    colourOpen: false,
     failure: null,
     name: emptyTagDraft.name,
     pendingTagId: null,
@@ -359,7 +384,7 @@ export const TagsSettingsPage = Html.component({
         ),
       );
     },
-    ChangedColour: ($, { colour }) => $.evolve({ colour, failure: null }),
+    ChangedColour: ($, { colour }) => $.evolve({ colour, colourOpen: false, failure: null }),
     ChangedName: ($, { value }) => $.evolve({ failure: null, name: value }),
     ClickedRetryCommand: ($, { commandId }) => {
       if ($.model.submitting || $.model.pendingTagId === null) {
@@ -391,11 +416,13 @@ export const TagsSettingsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryShelfCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
+    ClosedColour: ($) => $.evolve({ colourOpen: false }),
     Created: ($) => {
       const tr = createTranslator($.props.locale);
 
       return $.evolve({
         colour: emptyTagDraft.colour,
+        colourOpen: false,
         failure: null,
         name: emptyTagDraft.name,
         pendingTagId: null,
@@ -409,6 +436,7 @@ export const TagsSettingsPage = Html.component({
       );
     },
     CreateFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
+    OpenedColour: ($) => $.evolve({ colourOpen: true }),
     SubmittedCreate: ($) => {
       if (
         $.model.submitting ||
@@ -473,13 +501,19 @@ export const TagsSettingsPage = Html.component({
                     .attr("for", "tag-colour")
                     .class(labelClasses)
                     .children(tr.t("Tags.colour")),
-                  uiNativeSelect(h, {
+                  uiSelect(h, {
+                    ariaLabel: tr.t("Tags.colour"),
                     id: "tag-colour",
+                    items: colourOptions,
+                    key: "tag-create-colour",
                     onChange: (value) =>
                       TagsSettingsMsg.ChangedColour({
                         colour: Option.getOrElse(decodeColour(value), () => emptyTagDraft.colour),
                       }),
-                    options: colourOptions,
+                    onClose: () => TagsSettingsMsg.ClosedColour(),
+                    onOpen: () => TagsSettingsMsg.OpenedColour(),
+                    open: model.colourOpen,
+                    size: "sm",
                     value: model.colour,
                   }),
                 ),

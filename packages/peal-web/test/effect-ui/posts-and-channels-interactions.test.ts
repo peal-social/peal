@@ -3,7 +3,14 @@ import { DateTime, Effect, Option } from "effect";
 import { Command, Router } from "effect/ui";
 import { HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Menu, MenuEvents, ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
+import {
+  Dialog,
+  DialogEvents,
+  Menu,
+  MenuEvents,
+  ToggleGroup,
+  ToggleGroupEvents,
+} from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -1398,5 +1405,65 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
         .expect(atIndex(rows, 0))
         .toHaveText(/Active Channel/u);
     }),
+  );
+
+  it.effect("ChannelsPage sets aria-busy on its loading skeleton wrapper", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ChannelsPage, {
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      scene
+        .keepPending("roster")
+        .expect(Locator.attr("data-slot", "channels-skeleton"))
+        .toHaveAttribute("aria-busy", "true");
+    }),
+  );
+
+  it.effect(
+    "PostsPage preserves the delete-confirm dialog title while closing so it never flips mid-fade",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(PostsPage, {
+          initialLayout: "list",
+          initialTab: "all",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
+          .keepPending("today");
+
+        // Open delete confirm for a draft via row context menu.
+        scene
+          .childEmit(Menu, `post-ctx-${postDraftId}`, MenuEvents.Picked({ value: "delete" }))
+          .expect(HtmlLocator.role("alertdialog", { name: tr.t("Posts.Composer.discardTitle") }))
+          .toExist();
+
+        // Dismissing clears `bulkConfirm`, while `lastBulkConfirm` preserves the discard title while Dialog stays mounted during fade-out.
+        scene
+          .childEmit(
+            Dialog,
+            "posts-bulk-confirm",
+            DialogEvents.RequestedClose({ reason: "close-press" }),
+          )
+          .givenChild(Dialog, "posts-bulk-confirm", {
+            closeMethod: null,
+            mounted: true,
+            nestedOpen: 0,
+            openMethod: null,
+            reason: null,
+            started: true,
+            trigger: null,
+          })
+          .expect(Locator.text(tr.t("Posts.Composer.discardTitle")))
+          .toExist()
+          .expect(Locator.text(tr.t("Posts.Selection.cancelTitle", { count: 1 })))
+          .toBeAbsent();
+      }),
   );
 });

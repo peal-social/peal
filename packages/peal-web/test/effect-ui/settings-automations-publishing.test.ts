@@ -2,7 +2,7 @@ import { describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { Command } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Checkbox, CheckboxEvents, Menu, MenuEvents } from "effect/ui/kit";
+import { Checkbox, CheckboxEvents, Menu, MenuEvents, Select, SelectEvents } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { FollowUpRuleId } from "peal-domain-publishing/FollowUps/FollowUpRule.id";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
@@ -165,13 +165,21 @@ describe("SignaturesSettingsPage via signatureDetailsOf and savedItemErrorOf", (
         scene
           .type(HtmlLocator.label("Name"), "  Team sign-off  ")
           .type(HtmlLocator.label("Text"), "  The Peal team  ")
-          .change(HtmlLocator.label("What it is for"), "platform")
+          .childEmit(
+            Select,
+            "signature-create-scope",
+            SelectEvents.Picked({ reason: "item-press", value: "platform" }),
+          )
           .expect(submitBtn)
           .toBeDisabled();
 
         // Choosing a platform and marking default enables submit and dispatches trimmed details.
         scene
-          .change(HtmlLocator.label("Platform"), "bluesky")
+          .childEmit(
+            Select,
+            "signature-create-platform",
+            SelectEvents.Picked({ reason: "item-press", value: "bluesky" }),
+          )
           .childEmit(Checkbox, "signature-default", CheckboxEvents.Toggled({ checked: true }))
           .expect(submitBtn)
           .toBeDisabled(false)
@@ -284,10 +292,18 @@ describe("QueuesSettingsPage via slots.ts and savedItemErrorOf", () => {
         // Add Friday 14:30 then Monday 09:00 twice (deduplicated + sorted Monday before Friday).
         scene
           .type(HtmlLocator.label("Time zone"), "Europe/Paris")
-          .change(HtmlLocator.label("Day"), "friday")
+          .childEmit(
+            Select,
+            "queue-create-day",
+            SelectEvents.Picked({ reason: "item-press", value: "friday" }),
+          )
           .type(HtmlLocator.label("Time"), "14:30")
           .click(addSlotBtn)
-          .change(HtmlLocator.label("Day"), "monday")
+          .childEmit(
+            Select,
+            "queue-create-day",
+            SelectEvents.Picked({ reason: "item-press", value: "monday" }),
+          )
           .type(HtmlLocator.label("Time"), "09:00")
           .click(addSlotBtn)
           .click(addSlotBtn)
@@ -360,7 +376,11 @@ describe("FollowUpsSettingsPage via follow-ups/rules.ts", () => {
 
         // X supports comment only (no repost checkbox).
         scene
-          .change(HtmlLocator.label("Channel"), xId)
+          .childEmit(
+            Select,
+            "follow-up-channel",
+            SelectEvents.Picked({ reason: "item-press", value: xId }),
+          )
           .expect(HtmlLocator.label("Comment"))
           .toExist()
           .expect(Locator.attr("id", "follow-up-repost"))
@@ -370,7 +390,11 @@ describe("FollowUpsSettingsPage via follow-ups/rules.ts", () => {
 
         // Bluesky supports both comment and repost; invalid likes ("0") shows validation message.
         scene
-          .change(HtmlLocator.label("Channel"), blueskyId)
+          .childEmit(
+            Select,
+            "follow-up-channel",
+            SelectEvents.Picked({ reason: "item-press", value: blueskyId }),
+          )
           .expect(Locator.attr("id", "follow-up-repost"))
           .toExist()
           .type(HtmlLocator.label("Likes"), "0")
@@ -423,9 +447,14 @@ describe("TagsSettingsPage via tagDetailsOf and savedItemErrorOf", () => {
       // Multiline name is refused by tagDetailsOf.
       scene.type(HtmlLocator.label("Name"), "Launch\nweek").expect(createBtn).toBeDisabled();
 
-      // Valid name is trimmed and dispatched with default colour from emptyTagDraft ("gray").
+      // Valid name is trimmed and colour picked via uiSelect is dispatched.
       scene
         .type(HtmlLocator.label("Name"), "  Launch  ")
+        .childEmit(
+          Select,
+          "tag-create-colour",
+          SelectEvents.Picked({ reason: "item-press", value: "blue" }),
+        )
         .expect(createBtn)
         .toBeDisabled(false)
         .click(createBtn)
@@ -434,7 +463,7 @@ describe("TagsSettingsPage via tagDetailsOf and savedItemErrorOf", () => {
           Command.match(
             PublishingUI.CreateTag.make({
               input: {
-                colour: "gray",
+                colour: "blue",
                 name: "Launch",
                 tagId: TagId.make("tag_01"),
                 workspaceId: wsId,
