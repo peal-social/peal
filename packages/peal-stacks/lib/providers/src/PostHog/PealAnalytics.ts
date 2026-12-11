@@ -266,7 +266,7 @@ export const pealDashboardSpecs = (stage: PealPostHogStage): ReadonlyArray<PealD
           hogql: [
             "SELECT",
             "  coalesce(toString(properties.domain), 'other') AS domain,",
-            "  coalesce(toString(properties.plan), 'unknown') AS plan,",
+            "  coalesce(nullIf(toString(properties.plan), ''), nullIf(toString(workspace.properties.plan), ''), 'unknown') AS plan,",
             "  count() AS commands,",
             "  uniqExactIf(properties.workspace_id, properties.workspace_id IS NOT NULL) AS workspaces",
             "FROM events",

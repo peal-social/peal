@@ -101,6 +101,18 @@ export const clientAddressAttributes: ReadonlyArray<string> = [
   ].map((header) => `http.request.header.${header}`),
 ];
 
+/**
+ * HTTP header attributes that carry credentials or session cookies, deleted
+ * from every span, log record, and metric data point before export.
+ */
+export const sensitiveHeaderAttributes: ReadonlyArray<string> = [
+  "http.request.header.authorization",
+  "http.request.header.proxy-authorization",
+  "http.request.header.cookie",
+  "http.request.header.x-api-key",
+  "http.response.header.set-cookie",
+];
+
 /** A header of `PEAL_TELEMETRY_OTLP_HEADERS`: its name, and its value, which only the collector's environment holds. */
 export interface OperatorHeader {
   readonly name: string;
@@ -205,12 +217,13 @@ export const collectorRedactionRules: ReadonlyArray<{
   },
   {
     name: "provider_secret",
-    pattern: "(?:sk|rk)_(?:test|live)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+",
+    pattern:
+      "(?:sk|rk)_(?:test|live)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|ph[cx]_[A-Za-z0-9]{16,}|xaa[t]-[A-Za-z0-9_-]{8,}|gh[pos]_[A-Za-z0-9]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}",
     replacement: "[key]",
   },
   {
     name: "auth_header",
-    pattern: "(?:Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+",
+    pattern: "(?:Bearer|Basic|Token)\\s+[A-Za-z0-9._~+/=-]+",
     replacement: "[token]",
   },
 ];
@@ -226,11 +239,12 @@ const normalizeRouteStatements: ReadonlyArray<string> = [
   'set(attributes["http.route"], attributes["url.path"]) where attributes["http.route"] == nil and attributes["url.path"] != nil',
   'replace_pattern(attributes["http.route"], "/w/[^/]+", "/w/:workspace") where attributes["http.route"] != nil',
   'replace_pattern(attributes["http.route"], "/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "/:id") where attributes["http.route"] != nil',
-  'replace_pattern(attributes["http.route"], "/(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv)_[A-Za-z0-9_-]{6,}", "/:id") where attributes["http.route"] != nil',
+  'replace_pattern(attributes["http.route"], "/(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv|cus|in|ch|pi|cs|si|re)_[A-Za-z0-9_-]{6,}", "/:id") where attributes["http.route"] != nil',
   'replace_pattern(attributes["http.route"], "/[0-9]{4,}", "/:id") where attributes["http.route"] != nil',
   'replace_pattern(attributes["url.path"], "/w/[^/]+", "/w/:workspace") where attributes["url.path"] != nil',
   'replace_pattern(attributes["url.path"], "/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "/:id") where attributes["url.path"] != nil',
-  'replace_pattern(attributes["url.path"], "/(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv)_[A-Za-z0-9_-]{6,}", "/:id") where attributes["url.path"] != nil',
+  'replace_pattern(attributes["url.path"], "/(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv|cus|in|ch|pi|cs|si|re)_[A-Za-z0-9_-]{6,}", "/:id") where attributes["url.path"] != nil',
+  'replace_pattern(attributes["url.path"], "/[0-9]{4,}", "/:id") where attributes["url.path"] != nil',
 ];
 
 /** OTTL statements stripping query strings, redacting PII/secrets, and normalizing routes. */
@@ -291,8 +305,16 @@ export const tailSamplingOf = (samplePercent: number) => ({
       name: "publishing-critical",
       type: "string_attribute",
       string_attribute: {
-        key: "domain.consumer",
-        values: ["Dispatch", "SendTarget"],
+        key: "domain.policy",
+        values: ["Dispatch"],
+      },
+    },
+    {
+      name: "publishing-send-target",
+      type: "string_attribute",
+      string_attribute: {
+        key: "domain.saga",
+        values: ["SendTarget"],
       },
     },
     {
@@ -301,11 +323,14 @@ export const tailSamplingOf = (samplePercent: number) => ({
       string_attribute: {
         key: "http.route",
         values: [
-          "/api/billing/webhooks/stripe",
+          "/api/stripe/events",
+          "/api/stripe/events/thin",
           "/api/billing/checkout",
           "/api/billing/portal",
           "/rpc/billing",
+          "/rpc/billing/w/:workspace",
           "/api/rpc/billing",
+          "/api/rpc/billing/w/:workspace",
         ],
       },
     },
@@ -334,7 +359,12 @@ export const collectorConfig = (options: CollectorOptions) => {
   const server = options.telemetry === "production";
   const samplePercent = options.traceSamplePercent ?? defaultTraceSamplePercent;
   const exporters: Record<string, unknown> = {};
-  const first = ["memory_limiter", "attributes/client_address", "resource/stage"];
+  const first = [
+    "memory_limiter",
+    "attributes/client_address",
+    "attributes/sensitive_headers",
+    "resource/stage",
+  ];
   const traces: Pipeline = {
     receivers: ["otlp"],
     processors: [...first, "filter/untraced", "transform/redact", "tail_sampling", "batch"],
@@ -456,6 +486,10 @@ export const collectorConfig = (options: CollectorOptions) => {
       "attributes/client_address": {
         actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })),
       },
+      // Credentials and cookies never leave the collector on any pipeline.
+      "attributes/sensitive_headers": {
+        actions: sensitiveHeaderAttributes.map((key) => ({ key, action: "delete" })),
+      },
       // Every record names its stage, wherever it is sent.
       "resource/stage": {
         attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }],
@@ -478,9 +512,22 @@ export const collectorConfig = (options: CollectorOptions) => {
             statements: [
               ...stripQueryStringStatements,
               ...normalizeRouteStatements,
+              ...redactTargetStatements('attributes["url.full"]'),
+              ...redactTargetStatements('attributes["url.path"]'),
+              ...redactTargetStatements('attributes["http.route"]'),
+              ...redactTargetStatements('attributes["db.query.text"]'),
               ...redactTargetStatements('attributes["exception.message"]'),
               ...redactTargetStatements('attributes["exception.stacktrace"]'),
               ...redactTargetStatements("status.message"),
+            ],
+          },
+          // Effect OTel records exceptions as span events (`name: "exception"`),
+          // so exception attributes must be scrubbed in `spanevent` context too.
+          {
+            context: "spanevent",
+            statements: [
+              ...redactTargetStatements('attributes["exception.message"]'),
+              ...redactTargetStatements('attributes["exception.stacktrace"]'),
             ],
           },
         ],
@@ -491,6 +538,9 @@ export const collectorConfig = (options: CollectorOptions) => {
               ...stripQueryStringStatements,
               ...normalizeRouteStatements,
               ...redactTargetStatements("body"),
+              ...redactTargetStatements('attributes["url.path"]'),
+              ...redactTargetStatements('attributes["http.route"]'),
+              ...redactTargetStatements('attributes["stderr"]'),
               ...redactTargetStatements('attributes["exception.message"]'),
               ...redactTargetStatements('attributes["exception.stacktrace"]'),
             ],

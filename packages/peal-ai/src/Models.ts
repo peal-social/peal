@@ -318,12 +318,20 @@ export const illustratorOf = (endpoint: Endpoint): Layer.Layer<Illustrator> =>
               ),
           );
           const ended = yield* Clock.currentTimeMillis;
+          const errorType = Exit.isFailure(exit) ? "DrawingFailed" : undefined;
+          yield* Effect.annotateCurrentSpan({
+            "gen_ai.system": endpoint.provider,
+            "gen_ai.request.model": endpoint.model,
+            "gen_ai.operation.name": "generate_image",
+            "peal.ai.task": "image",
+            ...(errorType === undefined ? {} : { "error.type": errorType }),
+          });
           yield* recordGenAiOutcome({
             system: endpoint.provider,
             model: endpoint.model,
             task: "image",
             durationMs: Math.max(0, ended - started),
-            ...(Exit.isFailure(exit) ? { errorType: "DrawingFailed" } : {}),
+            ...(errorType === undefined ? {} : { errorType }),
           });
           return yield* exit;
         }),

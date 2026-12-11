@@ -284,6 +284,11 @@ describe("PostHog observability as code", () => {
 
         const dashboards = pealDashboardSpecs(stage);
         assert.strictEqual(dashboards.length, 4);
+        const adoption = dashboards
+          .flatMap((d) => d.insights)
+          .find((i) => i.id === "DomainAdoptionBreakdown");
+        assert.isDefined(adoption);
+        assert.include(adoption?.hogql ?? "", "workspace.properties.plan");
         for (const dash of dashboards) {
           for (const insight of dash.insights) {
             const lower = insight.hogql.toLowerCase();

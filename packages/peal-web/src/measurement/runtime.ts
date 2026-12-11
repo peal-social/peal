@@ -11,7 +11,7 @@ import { modeOf } from "#measurement/mode.ts";
 import type { PrivacySignals } from "#measurement/mode.ts";
 import { placeOf } from "#measurement/place.ts";
 import { loadSdk } from "#measurement/sdk.ts";
-import { nameSessionWith } from "#measurement/session-header.ts";
+import { namedSession, nameSessionWith, sessionHeader } from "#measurement/session-header.ts";
 import type { MeasurementSettings } from "#measurement/settings.ts";
 import type { WorkspaceAddress } from "#shell/workspace-path.ts";
 
@@ -20,18 +20,23 @@ let mounted = false;
 
 /**
  * Posts a report to `/api/client-errors` with `keepalive`, so it outlives a
- * page being left. A failure is dropped: reporting never cascades into
- * further errors.
+ * page being left. Attaches the consented `x-posthog-session-id` header when
+ * measurement is active so server logs and PostHog correlation keep the
+ * session spine. A failure is dropped: reporting never cascades into further
+ * errors.
  */
-const postClientError = (body: string): Effect.Effect<void> =>
+const postClientError = (body: string, sessionId: string | null): Effect.Effect<void> =>
   Effect.gen(function* post() {
     const client = yield* HttpClient.HttpClient;
-
-    yield* client.execute(
-      HttpClientRequest.post(`${globalThis.location.origin}/api/client-errors`).pipe(
-        HttpClientRequest.bodyText(body, "application/json"),
-      ),
+    let request = HttpClientRequest.post(`${globalThis.location.origin}/api/client-errors`).pipe(
+      HttpClientRequest.bodyText(body, "application/json"),
     );
+
+    if (sessionId !== null) {
+      request = HttpClientRequest.setHeader(request, sessionHeader, sessionId);
+    }
+
+    yield* client.execute(request);
   }).pipe(
     Effect.ignore,
     Effect.provide(FetchHttpClient.layer),
@@ -48,6 +53,15 @@ const sendClientError = (report: ClientErrorReport): void => {
   }
 
   const body = JSON.stringify(report);
+  const sessionId = namedSession();
+
+  // `sendBeacon` cannot attach custom headers; when measurement is active,
+  // use keepalive `fetch` so `x-posthog-session-id` reaches `/api/client-errors`.
+  if (sessionId !== null) {
+    Effect.runFork(postClientError(body, sessionId));
+
+    return;
+  }
 
   try {
     if (typeof globalThis.navigator?.sendBeacon === "function") {
@@ -61,7 +75,7 @@ const sendClientError = (report: ClientErrorReport): void => {
     // Fall back to keepalive fetch below.
   }
 
-  Effect.runFork(postClientError(body));
+  Effect.runFork(postClientError(body, null));
 };
 
 const errorChannel = makeReportChannel(sendClientError);

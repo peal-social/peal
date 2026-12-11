@@ -17,6 +17,14 @@ export const ProductAnalyticsToken = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9_.:/-]+$/u),
 );
 
+/**
+ * An internal deduplication seed hashed into an RFC 4122 UUID before anything
+ * leaves the server (`deterministicEventUuid`): never transmitted on the wire,
+ * so long or `#`-delimited domain event keys (such as Meta inbox delivery ids)
+ * deduplicate cleanly instead of dropping the event.
+ */
+export const EventDeduplicationKey = Schema.String.check(Schema.isBetweenLength(1, 512));
+
 /** An event's name: lowercase snake case, such as `post_published`. */
 export const EventName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,63}$/u));
 
@@ -81,7 +89,7 @@ export const ProductEvent = Schema.Struct({
   name: EventName,
   properties: Properties,
   groups: Schema.optionalKey(Groups),
-  eventId: Schema.optionalKey(ProductAnalyticsToken),
+  eventId: Schema.optionalKey(EventDeduplicationKey),
   sessionId: Schema.optionalKey(PostHogSessionId),
   traceId: Schema.optionalKey(TraceId),
   commandId: Schema.optionalKey(ProductAnalyticsToken),
@@ -99,7 +107,7 @@ export const GroupIdentifyEvent = Schema.Struct({
   groupType: GroupType,
   groupKey: ProductAnalyticsToken,
   properties: Properties,
-  eventId: Schema.optionalKey(ProductAnalyticsToken),
+  eventId: Schema.optionalKey(EventDeduplicationKey),
   traceId: Schema.optionalKey(TraceId),
 });
 

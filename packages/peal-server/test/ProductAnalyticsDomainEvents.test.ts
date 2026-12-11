@@ -97,6 +97,30 @@ describe("Domain product analytics instrumentation", () => {
     );
     assert.strictEqual(rejected.events[0]?.distinctId, workspaceSubject(wsId));
     assert.strictEqual(rejected.events[0]?.properties["reason"], "NoPlace");
+
+    // Actual MemberApi action names map to canonical lifecycle events (not generic domain_command_executed).
+    const lifecycleCases = [
+      ["access.invite", "member_invited"],
+      ["access.createKey", "api_key_created"],
+      ["access.revokeKey", "api_key_revoked"],
+      ["publishing.sendPost", "post_created"],
+      ["assistant.requestGeneration", "assistant_generation_completed"],
+    ] as const;
+    for (const [action, expected] of lifecycleCases) {
+      const result = eventsForAuditedCommand({
+        action,
+        succeeded: true,
+        reason: null,
+        workspaceId: wsId,
+        actorKind: "user",
+        userId: usrId,
+        surface: "web",
+        sessionId: undefined,
+        commandId: `cmd-${action}`,
+        eventId: `entry-${action}`,
+      });
+      assert.strictEqual(result.events[0]?.name, expected, action);
+    }
   });
 
   it("maps cross-domain webhook facts, settled rounds, and notices without leaking free text", () => {
@@ -120,6 +144,17 @@ describe("Domain product analytics instrumentation", () => {
     });
     assert.strictEqual(mediaReady[0]?.name, "media_uploaded");
     assert.strictEqual(mediaReady[0]?.properties["media_kind"], "image");
+
+    const inboxReply = eventsForWebhookFact({
+      // Real Meta/Instagram delivery keys exceed 120 chars and include `#`; hashed into uuid, never sent raw.
+      eventId: `Inbox/MessageDelivery/acc_synthetic_01/${"aWdfZAG06synthetic".repeat(8)}#2/end/1`,
+      workspaceId: wsId,
+      type: "message.sent",
+      data: {},
+    });
+    assert.strictEqual(inboxReply.length, 1);
+    assert.strictEqual(inboxReply[0]?.name, "inbox_reply_sent");
+    assert.strictEqual(inboxReply[0]?.properties["kind"], "message_sent");
 
     const notice = eventForNotice({
       noticeId: "billing:AllowanceReached:evt-1:ws_synthetic_02",
@@ -303,10 +338,14 @@ describe("Domain product analytics instrumentation", () => {
         assert.strictEqual(wsProps["surface"], "web");
         assert.strictEqual(wsProps["$geoip_disable"], true);
 
-        // Verify user_signed_up uses deterministic UUID.
+        // Verify user_signed_up uses deterministic UUID and carries surface.
         const signedUp = captured.find((e) => e["event"] === "user_signed_up");
         assert.isDefined(signedUp);
         assert.strictEqual(signedUp?.["distinct_id"], userId);
+        assert.strictEqual(
+          (signedUp?.["properties"] as Record<string, unknown> | undefined)?.["surface"],
+          "web",
+        );
         assert.strictEqual(signedUp?.["uuid"], yield* deterministicEventUuid(`signup:${userId}`));
 
         // Zero PII / user content anywhere across all captured PostHog payloads!

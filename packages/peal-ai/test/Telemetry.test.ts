@@ -2,7 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import type { LanguageModel } from "effect/ai";
 import * as Effect from "effect/Effect";
 import * as Metric from "effect/Metric";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Tracer from "effect/Tracer";
 import {
   CurrentAiTask,
   genAiErrors,
@@ -117,5 +119,72 @@ describe("peal-ai Telemetry", () => {
       );
       assert.strictEqual(errAfter.count - errBefore.count, 1);
     }),
+  );
+
+  it.effect(
+    "emits gen_ai.stream_text spans with token usage and extracts error tags via Cause.squash without capturing prompts",
+    () =>
+      Effect.gen(function* () {
+        const spans: Array<Tracer.Span> = [];
+        const tracer = Tracer.make({
+          span(options) {
+            const span = Tracer.nativeTracer.span(options);
+            spans.push(span);
+            return span;
+          },
+        });
+
+        const fake = {
+          generateText: () =>
+            Effect.succeed({
+              text: "SECRET_COMPLETION_BODY",
+              usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } },
+            }),
+          generateObject: () =>
+            Effect.fail({ _tag: "ProviderRateLimited", message: "SECRET_PROMPT_TEXT" }),
+          streamText: () =>
+            Stream.succeed({
+              text: "SECRET_STREAM_CHUNK",
+              usage: { inputTokens: 25, outputTokens: 12 },
+            }),
+        } as unknown as LanguageModel.LanguageModel;
+
+        const wrapped = instrumentLanguageModel(fake, {
+          system: "openai",
+          model: "gpt-4.1-mini",
+        });
+
+        yield* Stream.runDrain(wrapped.streamText({ prompt: "SECRET_STREAM_PROMPT" })).pipe(
+          Effect.provideService(CurrentAiTask, "agent"),
+          Effect.provideService(Tracer.Tracer, tracer),
+        );
+
+        const streamSpan = spans.find((s) => s.name === "gen_ai.stream_text");
+        assert.isDefined(streamSpan);
+        assert.strictEqual(streamSpan?.attributes.get("gen_ai.system"), "openai");
+        assert.strictEqual(streamSpan?.attributes.get("gen_ai.request.model"), "gpt-4.1-mini");
+        assert.strictEqual(streamSpan?.attributes.get("gen_ai.operation.name"), "stream_text");
+        assert.strictEqual(streamSpan?.attributes.get("peal.ai.task"), "agent");
+        assert.strictEqual(streamSpan?.attributes.get("gen_ai.usage.input_tokens"), 25);
+        assert.strictEqual(streamSpan?.attributes.get("gen_ai.usage.output_tokens"), 12);
+        const serialized = JSON.stringify(Object.fromEntries(streamSpan?.attributes ?? []));
+        assert.notInclude(serialized, "SECRET_STREAM_PROMPT");
+        assert.notInclude(serialized, "SECRET_STREAM_CHUNK");
+
+        const exit = yield* wrapped
+          .generateObject({
+            prompt: "SECRET_PROMPT_TEXT",
+            schema: Schema.Struct({ ok: Schema.Boolean }),
+          })
+          .pipe(
+            Effect.provideService(CurrentAiTask, "hashtags"),
+            Effect.provideService(Tracer.Tracer, tracer),
+            Effect.exit,
+          );
+        assert.strictEqual(exit._tag, "Failure");
+        const failedSpan = spans.find((s) => s.name === "gen_ai.generate_object");
+        assert.isDefined(failedSpan);
+        assert.strictEqual(failedSpan?.attributes.get("error.type"), "ProviderRateLimited");
+      }),
   );
 });

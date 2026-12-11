@@ -23,7 +23,11 @@ export const startWelcome = Effect.fn("Notifications.startWelcome")(function* (u
     .StartWelcome({ userId: UserId.make(userId) }, { commandId: startWelcomeCommandId(userId) })
     .pipe(Effect.orDie);
   yield* emitProductEvents([
-    makeEvent("user_signed_up", { distinctId: userId, eventId: `signup:${userId}` }, {}),
+    makeEvent(
+      "user_signed_up",
+      { distinctId: userId, eventId: `signup:${userId}`, surface: "web" },
+      {},
+    ),
   ]);
 });
 

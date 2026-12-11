@@ -46,12 +46,13 @@ export const surfaceOfPath = (rawPath: string): HttpSurface => {
 
 const uuidSegment = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const prefixedIdSegment =
-  /^(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv|tpl|rule|feed|art|ad|msg|thr|rev|tgt|ch|pl|job|sess)_[A-Za-z0-9_-]{6,}$/u;
+  /^(?:ws|post|acc|usr|evt|del|key|lnk|med|wh|conv|run|org|sub|inv|cus|in|pi|cs|si|re|tpl|rule|feed|art|ad|msg|thr|rev|tgt|ch|pl|job|sess)_[A-Za-z0-9_-]{6,}$/u;
 const numericIdSegment = /^\d{4,}$/u;
 const opaqueTokenSegment = /^[A-Za-z0-9_-]{20,}$/u;
 const hexIdSegment = /^[0-9a-f]{16,}$/iu;
 
 const isDynamicSegment = (segment: string): boolean =>
+  segment.includes("@") ||
   uuidSegment.test(segment) ||
   prefixedIdSegment.test(segment) ||
   numericIdSegment.test(segment) ||

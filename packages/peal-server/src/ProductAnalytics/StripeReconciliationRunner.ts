@@ -82,6 +82,32 @@ const paginateStripe = <T extends { readonly id?: string | undefined }, E>(
     return items;
   });
 
+/**
+ * Stripe-backed PostHog billing events whose `billing_account_id` must link to
+ * a Stripe customer (`peal_customer` metadata). Free-tier workspace events also
+ * carry `billing_account_id = workspaceId` without a Stripe customer and must
+ * not trigger false-positive orphan drift.
+ */
+export const stripeBackedBillingEvents: ReadonlyArray<string> = [
+  "billing_invoice_paid",
+  "billing_subscription_changed",
+  "billing_refund_recorded",
+  "billing_payment_failed",
+  "billing_meter_reported",
+];
+
+/** Builds the HogQL query listing Stripe-backed PostHog billing accounts in a window. */
+export const posthogStripeBillingAccountsQuery = (sinceSql: string, untilSql: string): string =>
+  [
+    "SELECT DISTINCT toString(properties.billing_account_id)",
+    "FROM events",
+    `WHERE event IN (${stripeBackedBillingEvents.map((name) => `'${name}'`).join(", ")})`,
+    `  AND timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
+    "  AND properties.billing_account_id IS NOT NULL",
+    "  AND toString(properties.billing_account_id) != ''",
+    "LIMIT 10000",
+  ].join("\n");
+
 const hogqlRows = (
   projectId: string,
   sql: string,
@@ -292,14 +318,7 @@ export const liveReconciliationSources = (
           [
             hogqlRows(
               posthog.projectId,
-              [
-                "SELECT DISTINCT toString(properties.billing_account_id)",
-                "FROM events",
-                `WHERE timestamp >= toDateTime('${sinceSql}') AND timestamp < toDateTime('${untilSql}')`,
-                "  AND properties.billing_account_id IS NOT NULL",
-                "  AND toString(properties.billing_account_id) != ''",
-                "LIMIT 10000",
-              ].join("\n"),
+              posthogStripeBillingAccountsQuery(sinceSql, untilSql),
             ).pipe(runPosthog),
             hogqlRows(
               posthog.projectId,
@@ -452,7 +471,7 @@ export const runReconciliationWith = (
   }).pipe(
     Effect.catchCause((cause) =>
       Metric.update(Metric.withAttributes(billingReconciliationRuns, { outcome: "error" }), 1).pipe(
-        Effect.andThen(Effect.logWarning("Stripe billing reconciliation failed", cause)),
+        Effect.andThen(Effect.logError("Stripe billing reconciliation failed", cause)),
         Effect.as(null),
       ),
     ),

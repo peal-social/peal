@@ -1,6 +1,7 @@
 import { Config, DateTime, Effect, Fiber, Schedule } from "effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { redactText } from "#errors/report.ts";
 import { parseTraceId } from "#errors/trace-context.ts";
 
 const histogramBounds = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const;
@@ -320,9 +321,10 @@ export const stopWebTelemetry = async (): Promise<void> => {
   await flushWebTelemetry();
 };
 
-const safeErrorMessage = (error: unknown): string => {
+/** Formats and redacts a web server error before emitting it to OTLP spans or logs. */
+export const safeErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
-    return `${error.name}: ${error.message}`.slice(0, 300);
+    return redactText(`${error.name}: ${error.message}`).slice(0, 300);
   }
 
   return "Unhandled web server error";

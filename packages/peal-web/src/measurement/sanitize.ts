@@ -91,6 +91,7 @@ export const sentProperties: ReadonlySet<string> = new Set([
   "error_kind",
   "release",
   "source",
+  "trace_id",
   "workspace_id",
   // An error, built from the report the server's intake was sent, already
   // redacted.

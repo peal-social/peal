@@ -185,7 +185,10 @@ export const openCheckout = (
       ),
     ]);
     return { url: session.url };
-  }).pipe(Effect.provide(stripeClient(settings)), Effect.withSpan("Peal.Billing.openCheckout"));
+  }).pipe(
+    Effect.provide(stripeClient(settings)),
+    Effect.withSpan("Peal.Billing.openCheckout", { attributes: { "peal.critical": "true" } }),
+  );
 
 /**
  * Opens the provider's portal on the customer: its invoices, payment
@@ -245,4 +248,7 @@ export const openPortal = (
       ),
     ]);
     return { url: session.url };
-  }).pipe(Effect.provide(stripeClient(settings)), Effect.withSpan("Peal.Billing.openPortal"));
+  }).pipe(
+    Effect.provide(stripeClient(settings)),
+    Effect.withSpan("Peal.Billing.openPortal", { attributes: { "peal.critical": "true" } }),
+  );

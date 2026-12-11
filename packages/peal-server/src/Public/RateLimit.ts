@@ -192,7 +192,7 @@ export const RateCounterLive = Layer.effect(
                       ? actor.userId
                       : undefined,
                 }),
-                { actor_kind: safeToken(actorKind), limit },
+                { actor_kind: safeToken(actorKind), limit, reason: "rate_limited" },
               );
               yield* emitProductEvents([event]).pipe(
                 Effect.provideService(ProductAnalytics, analytics.value),

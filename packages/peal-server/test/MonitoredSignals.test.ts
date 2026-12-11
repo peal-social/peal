@@ -121,6 +121,8 @@ describe("the signals the monitors read", () => {
     expect(correlation).toContain('Metric.counter("peal.product_analytics.correlation"');
     expect(domainMetrics).toContain('Metric.counter("peal.billing.webhooks"');
     expect(domainMetrics).toContain('Metric.counter("peal.billing.metering"');
+    expect(domainMetrics).toContain('Metric.counter("peal.billing.reconciliation.runs"');
+    expect(domainMetrics).toContain('Metric.gauge("peal.billing.reconciliation.drift"');
 
     expect(monitors).toContain('metric("peal.client_errors")');
     expect(monitors).toContain('metric("peal.client_errors.dropped")');
@@ -128,8 +130,18 @@ describe("the signals the monitors read", () => {
     expect(monitors).toContain('metric("peal.product_analytics.correlation")');
     expect(monitors).toContain('metric("peal.billing.webhooks")');
     expect(monitors).toContain('metric("peal.billing.metering")');
+    expect(monitors).toContain('metric("peal.billing.reconciliation.runs")');
+    expect(monitors).toContain('metric("peal.billing.reconciliation.drift")');
     expect(monitors).toContain('startswith "/pulse"');
     expect(monitors).toContain('body != "The web app reported an error"');
+
+    // Trace queries must use real Alchemy Domain span attributes (`domain.policy`/`domain.saga`),
+    // never the metric-only label `domain.consumer`.
+    const dashboards = read("../peal-stacks/stages/telemetry/src/Dashboards.ts");
+    expect(monitors).not.toContain("['attributes.custom']['domain.consumer']");
+    expect(dashboards).not.toContain("['attributes.custom']['domain.consumer']");
+    // Outbound webhook monitor outcomes must match what ReceiversLive actually emits.
+    expect(monitors).toContain('["failed", "timeout", "connection", "refused"]');
   });
 
   it("read the backups' gauges under the names the scheduler posts, in seconds", () => {

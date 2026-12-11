@@ -157,6 +157,41 @@ describe("PostHogProductAnalytics", () => {
   );
 
   it.live(
+    "hashes long or #-delimited domain eventIds into deterministic UUIDs without dropping the event or leaking eventId",
+    () =>
+      Effect.gen(function* () {
+        const api = yield* fakeHttp(fakePostHog);
+        const longDomainKey = `fact:Inbox/MessageDelivery/acc_synthetic_01/${"aWdfZAG06synthetic".repeat(8)}#2/end/1`;
+        yield* run(
+          api.url,
+          false,
+          Effect.gen(function* () {
+            const analytics = yield* ProductAnalytics;
+            yield* analytics.capture({
+              distinctId: workspaceSubject(workspaceId),
+              name: "inbox_reply_sent",
+              eventId: longDomainKey,
+              groups: { workspace: workspaceId },
+              properties: { kind: "message_sent" },
+            });
+            yield* analytics.capture({
+              distinctId: workspaceSubject(workspaceId),
+              name: "inbox_reply_sent",
+              eventId: longDomainKey,
+              groups: { workspace: workspaceId },
+              properties: { kind: "message_sent" },
+            });
+          }),
+        );
+        const events = capturedEvents(api.received);
+        assert.strictEqual(events.length, 2);
+        assert.strictEqual(events[0]?.["event"], "inbox_reply_sent");
+        assert.strictEqual(events[0]?.["uuid"], events[1]?.["uuid"]);
+        assert.isFalse(JSON.stringify(events).includes("aWdfZAG06synthetic"));
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
     "forgets an erasure's persons: nothing more of them is sent, and PostHog deletes them",
     () =>
       Effect.gen(function* () {
