@@ -5,7 +5,7 @@ import { Customer } from "../Customer/Customer.aggregate.ts";
 import { billedAsOf, billsMeter } from "../Customer/Entitlements.ts";
 import { Period } from "./Period.aggregate.ts";
 import { periodId } from "./Period.id.ts";
-import { countAfter } from "./Report.ts";
+import { countAfterReturn } from "./Report.ts";
 import { ReturnUsage, UsageReturned } from "./ReturnUsage.command.ts";
 
 /**
@@ -30,11 +30,11 @@ export class Return extends Domain.Decision(ReturnUsage, {
           workspaceId: cmd.workspaceId,
           meter: cmd.meter,
           units,
-          ...countAfter(
+          ...countAfterReturn(
             terms.card,
             cmd.meter,
             count,
-            count.used - units,
+            units,
             billsMeter(customer.state, cmd.meter),
             billedAsOf(customer.state),
             cmd.customerId,

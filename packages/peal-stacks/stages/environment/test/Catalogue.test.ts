@@ -28,6 +28,7 @@ import {
 } from "peal-contract/rate-card";
 import {
   catalogue,
+  descriptionOf,
   lines,
   lookupKeyPrefix,
   meterErrorEvents,
@@ -126,7 +127,7 @@ describe("the payment provider's catalogue", () => {
     () =>
       Effect.gen(function* () {
         const { recorded } = yield* record("sandbox");
-        for (const { line, name } of lines) {
+        for (const { line, name, unitLabel } of lines) {
           const id = `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
           const meter = find(recorded, `Meter${id}`);
           assert.strictEqual(meter["eventName"], keys[line]);
@@ -138,6 +139,9 @@ describe("the payment provider's catalogue", () => {
           assert.deepStrictEqual(meter["valueSettings"], { eventPayloadKey: "value" });
           const product = find(recorded, `Product${id}`);
           assert.strictEqual(product["name"], name);
+          assert.strictEqual(product["unitLabel"], unitLabel);
+          assert.isAtMost(unitLabel.length, 12);
+          assert.strictEqual(product["description"], descriptionOf(rateCard, line));
           assert.strictEqual(product["taxCode"], taxCode);
           const price = find(recorded, `Price${id}`);
           assert.strictEqual(price["lookupKey"], keys[line]);
@@ -201,6 +205,13 @@ describe("the payment provider's catalogue", () => {
       );
       assert.strictEqual(find(recorded, "PriceXApi")["unitAmountDecimal"], "0.1");
       assert.strictEqual(find(recorded, "PriceManagedAds")["unitAmountDecimal"], "1");
+      assert.strictEqual(find(recorded, "PriceAssistantRequests")["unitAmountDecimal"], "1");
+      assert.strictEqual(find(recorded, "PriceAssistantImages")["unitAmountDecimal"], "8");
+      assert.strictEqual(find(recorded, "PriceAutomationRuns")["unitAmountDecimal"], "0.2");
+      assert.strictEqual(
+        Math.round(5_000 * Number(find(recorded, "PriceAutomationRuns")["unitAmountDecimal"])),
+        meterCharge("automationRuns", 5_000),
+      );
     }),
   );
 

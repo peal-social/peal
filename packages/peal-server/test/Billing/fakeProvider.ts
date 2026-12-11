@@ -17,7 +17,15 @@ export interface Taken {
  * leaves the machine.
  */
 export const fakeProvider = async (
-  mode: { readonly failWith?: number; readonly code?: string } = {},
+  mode: {
+    readonly failWith?: number;
+    readonly code?: string;
+    readonly lookupKeys?: ReadonlyArray<string>;
+    readonly existingActiveSubscriptions?: ReadonlyArray<{
+      readonly id: string;
+      readonly lookupKey: string;
+    }>;
+  } = {},
 ) => {
   const taken: Array<Taken> = [];
   const server: Server = createServer((request, response) => {
@@ -26,9 +34,10 @@ export const fakeProvider = async (
     request.on("end", () => {
       const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
       const key = request.headers["idempotency-key"];
+      const path = (request.url ?? "").split("?")[0] ?? "";
       taken.push({
         method: request.method ?? "",
-        path: (request.url ?? "").split("?")[0] ?? "",
+        path,
         idempotencyKey: typeof key === "string" ? key : undefined,
         form,
       });
@@ -45,7 +54,7 @@ export const fakeProvider = async (
         );
         return;
       }
-      if (request.method === "POST" && request.url === "/v1/billing/meter_events") {
+      if (request.method === "POST" && path === "/v1/billing/meter_events") {
         response.end(
           JSON.stringify({
             object: "billing.meter_event",
@@ -58,6 +67,190 @@ export const fakeProvider = async (
               value: form.get("payload[value]"),
             },
             timestamp: Number(form.get("timestamp")),
+          }),
+        );
+        return;
+      }
+      if (request.method === "POST" && path === "/v1/customers") {
+        response.end(
+          JSON.stringify({
+            id: "cus_synthetic_1",
+            object: "customer",
+            created: 1_795_000_000,
+            livemode: false,
+          }),
+        );
+        return;
+      }
+      if (request.method === "POST" && path.startsWith("/v1/customers/")) {
+        response.end(
+          JSON.stringify({
+            id: path.slice("/v1/customers/".length),
+            object: "customer",
+            created: 1_795_000_000,
+            livemode: false,
+          }),
+        );
+        return;
+      }
+      if (request.method === "POST" && path === "/v1/checkout/sessions") {
+        response.end(
+          JSON.stringify({
+            id: "cs_synthetic_1",
+            object: "checkout.session",
+            created: 1_795_000_000,
+            expires_at: 1_795_086_400,
+            livemode: false,
+            mode: form.get("mode") ?? "setup",
+            payment_method_types: ["card"],
+            payment_status: "no_payment_required",
+            url: "https://checkout.stripe.test/c/pay/cs_synthetic_1",
+          }),
+        );
+        return;
+      }
+      if (request.method === "GET" && path.startsWith("/v1/setup_intents/")) {
+        response.end(
+          JSON.stringify({
+            id: path.slice("/v1/setup_intents/".length),
+            object: "setup_intent",
+            created: 1_795_000_000,
+            livemode: false,
+            payment_method: "pm_synthetic_1",
+            payment_method_types: ["card"],
+            status: "succeeded",
+          }),
+        );
+        return;
+      }
+      if (request.method === "GET" && path === "/v1/prices") {
+        const keys = mode.lookupKeys ?? [];
+        response.end(
+          JSON.stringify({
+            object: "list",
+            has_more: false,
+            url: "/v1/prices",
+            data: keys.map((lookupKey) => ({
+              id: `price_${lookupKey}`,
+              object: "price",
+              active: true,
+              billing_scheme: "per_unit",
+              created: 1_795_000_000,
+              currency: "usd",
+              livemode: false,
+              lookup_key: lookupKey,
+              metadata: {},
+              product: `prod_${lookupKey}`,
+              type: "recurring",
+            })),
+          }),
+        );
+        return;
+      }
+      if (request.method === "GET" && path === "/v1/subscriptions") {
+        const subs = mode.existingActiveSubscriptions ?? [];
+        response.end(
+          JSON.stringify({
+            object: "list",
+            has_more: false,
+            url: "/v1/subscriptions",
+            data: subs.map((sub) => ({
+              id: sub.id,
+              object: "subscription",
+              automatic_tax: { enabled: true },
+              billing_cycle_anchor: 1_796_083_200,
+              cancel_at_period_end: false,
+              collection_method: "charge_automatically",
+              created: 1_795_000_000,
+              currency: "usd",
+              customer: "cus_synthetic_1",
+              invoice_settings: { issuer: { type: "self" } },
+              items: {
+                object: "list",
+                has_more: false,
+                url: `/v1/subscription_items?subscription=${sub.id}`,
+                data: [
+                  {
+                    id: `si_${sub.id}`,
+                    object: "subscription_item",
+                    created: 1_795_000_000,
+                    current_period_end: 1_798_761_600,
+                    current_period_start: 1_796_083_200,
+                    metadata: {},
+                    price: {
+                      id: `price_${sub.lookupKey}`,
+                      object: "price",
+                      active: true,
+                      billing_scheme: "per_unit",
+                      created: 1_795_000_000,
+                      currency: "usd",
+                      livemode: false,
+                      lookup_key: sub.lookupKey,
+                      metadata: {},
+                      product: `prod_${sub.lookupKey}`,
+                      type: "recurring",
+                    },
+                    subscription: sub.id,
+                  },
+                ],
+              },
+              livemode: false,
+              metadata: {},
+              start_date: 1_795_000_000,
+              status: "active",
+            })),
+          }),
+        );
+        return;
+      }
+      if (request.method === "POST" && path === "/v1/subscriptions") {
+        response.end(
+          JSON.stringify({
+            id: "sub_synthetic_setup",
+            object: "subscription",
+            automatic_tax: { enabled: true },
+            billing_cycle_anchor: Number(form.get("billing_cycle_anchor") ?? 1_796_083_200),
+            cancel_at_period_end: false,
+            collection_method: "charge_automatically",
+            created: 1_795_000_000,
+            currency: "usd",
+            customer: form.get("customer") ?? "cus_synthetic_1",
+            invoice_settings: { issuer: { type: "self" } },
+            items: {
+              object: "list",
+              has_more: false,
+              url: "/v1/subscription_items?subscription=sub_synthetic_setup",
+              data: [
+                {
+                  id: "si_synthetic_accounts",
+                  object: "subscription_item",
+                  created: 1_795_000_000,
+                  current_period_end: 1_798_761_600,
+                  current_period_start: 1_796_083_200,
+                  metadata: {},
+                  price: {
+                    id: "price_peal_accounts",
+                    object: "price",
+                    active: true,
+                    billing_scheme: "per_unit",
+                    created: 1_795_000_000,
+                    currency: "usd",
+                    livemode: false,
+                    lookup_key: "peal_accounts",
+                    metadata: {},
+                    product: "prod_peal_accounts",
+                    type: "recurring",
+                  },
+                  subscription: "sub_synthetic_setup",
+                },
+              ],
+            },
+            livemode: false,
+            metadata: {
+              peal_customer: form.get("metadata[peal_customer]") ?? "",
+            },
+            start_date: 1_795_000_000,
+            status: "active",
           }),
         );
         return;

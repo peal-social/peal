@@ -2,12 +2,16 @@ import {
   CreateBillingPortalSession,
   CreateCheckoutSession,
   CreateCustomer,
+  CreateSubscription,
   GetPrices,
+  GetSubscriptions,
+  UpdateCustomer,
 } from "@distilled.cloud/stripe/stripe";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
+import { freeAccountsOf, rateCard, type RateCard } from "peal-contract/rate-card";
 import type { PortalFlow } from "peal-domain-billing/Customer/OpenPortal.command";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
@@ -97,14 +101,99 @@ const providerCustomerOf = (customerId: WorkspaceId, kept: string | null) =>
     return recorded.reply.providerCustomerId;
   });
 
+const formatUsd = (cents: number): string =>
+  cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+
 /**
- * Opens the hosted checkout of per-social-account pricing: the member's
+ * Plain-English summary shown above the confirm button on Stripe's setup
+ * checkout page, derived from the rate card so it cannot drift from the site.
+ */
+export const checkoutSummary = (
+  locale: "en" | "fr" | undefined,
+  card: RateCard = rateCard,
+): string => {
+  const free = freeAccountsOf(card);
+  const paidBands = card.prices.usd.accounts.bands
+    .map((band, index) => ({
+      band,
+      from: (card.prices.usd.accounts.bands[index - 1]?.upTo ?? 0) + 1,
+    }))
+    .filter(({ band }) => band.monthly > 0);
+  if (locale === "fr") {
+    const ladder = paidBands
+      .map(({ band, from }) =>
+        band.upTo === null
+          ? `${formatUsd(band.monthly)}/mois (${from}+)`
+          : `${formatUsd(band.monthly)}/mois (${from}-${band.upTo})`,
+      )
+      .join(", ");
+    return `$0 dus aujourd'hui. Les ${free} premiers comptes connectés sont gratuits, puis ${ladder} HT, facturés mensuellement à terme échu le 1er du mois. Tarifs complets : https://peal.social/fr/pricing`;
+  }
+  const ladder = paidBands
+    .map(({ band, from }) =>
+      band.upTo === null
+        ? `${formatUsd(band.monthly)}/mo (${from}+)`
+        : `${formatUsd(band.monthly)}/mo (${from}-${band.upTo})`,
+    )
+    .join(", ");
+  return `$0 due today. First ${free} connected accounts are free, then ${ladder} excl. VAT, billed monthly in arrears on the 1st. Full pricing: https://peal.social/pricing`;
+};
+
+/**
+ * Sets the customer's saved payment method as default and ensures an active
+ * per-social-account metered subscription exists, anchored on the 1st of next
+ * month without proration and with automatic tax enabled. Reused by both
+ * hosted setup-mode Checkout completion and future in-app SetupIntent flows.
+ */
+export const activatePayAsYouGoSubscription = Effect.fn("Peal.Billing.activateSubscription")(
+  function* (
+    settings: StripeSettings,
+    input: {
+      readonly customerId: WorkspaceId;
+      readonly providerCustomerId: string;
+      readonly paymentMethodId: string;
+      readonly orderId: string;
+      readonly occurredAtMs: number;
+    },
+    prices: (settings: StripeSettings) => ReturnType<typeof lineItems> = lineItems,
+  ) {
+    yield* UpdateCustomer({
+      customer: input.providerCustomerId,
+      invoice_settings: { default_payment_method: input.paymentMethodId },
+    });
+    const existing = yield* GetSubscriptions({
+      customer: input.providerCustomerId,
+      status: "active",
+      limit: 10,
+    });
+    const active = existing.data.find((sub) =>
+      sub.items.data.some((item) => item.price.lookup_key === settings.lookupKeys.accounts),
+    );
+    if (active !== undefined) return active;
+    const items = yield* prices(settings);
+    if (Option.isNone(items)) return yield* Effect.fail<Unopened>({ _tag: "CatalogueIncomplete" });
+    const metadata = { [customerKey]: input.customerId, orderId: input.orderId };
+    return yield* CreateSubscription({
+      customer: input.providerCustomerId,
+      items: items.value,
+      default_payment_method: input.paymentMethodId,
+      automatic_tax: { enabled: true },
+      billing_cycle_anchor: firstOfNextMonth(input.occurredAtMs),
+      proration_behavior: "none",
+      metadata,
+      idempotencyKey: `subscription-${input.orderId}`,
+    });
+  },
+);
+
+/**
+ * Opens the hosted setup checkout for per-social-account pricing: the member's
  * order first (`PlaceOrder`, judged by the model with the caller's own
- * session), then the customer's record at the provider, then a session
- * under `checkout-<orderId>`: a card always, Stripe Tax with the address
- * and VAT number kept on the customer, calendar months anchored on the
- * first of next month without proration, and the customer named in the
- * subscription's metadata so its events find it. The old server's flow.
+ * session), then the customer's record at the provider, then a `mode: "setup"`
+ * session under `checkout-<orderId>` so the customer sees a clean card-setup
+ * screen with plain-English pricing copy instead of raw metered unit decimals.
+ * On `checkout.session.completed`, the webhook attaches the saved payment
+ * method and creates the metered subscription anchored on the 1st of next month.
  */
 export const openCheckout = (
   settings: StripeSettings,
@@ -135,21 +224,15 @@ export const openCheckout = (
     if (Option.isNone(items)) return yield* Effect.fail<Unopened>({ _tag: "CatalogueIncomplete" });
     const metadata = { [customerKey]: request.customerId, orderId: order.orderId };
     const session = yield* CreateCheckoutSession({
-      mode: "subscription",
+      mode: "setup",
+      currency: "usd",
       customer,
       client_reference_id: request.customerId,
-      line_items: items.value,
       metadata,
-      subscription_data: {
-        metadata,
-        billing_cycle_anchor: firstOfNextMonth(request.nowMs),
-        proration_behavior: "none",
-      },
-      payment_method_collection: "always",
-      automatic_tax: { enabled: true },
+      setup_intent_data: { metadata },
       billing_address_collection: "required",
       customer_update: { address: "auto", name: "auto" },
-      tax_id_collection: { enabled: true },
+      custom_text: { submit: { message: checkoutSummary(request.locale) } },
       expires_at: expiresAt(request.nowMs),
       success_url: request.successUrl,
       cancel_url: request.cancelUrl,

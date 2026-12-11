@@ -39,6 +39,10 @@ import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import {
+  AiQuotaExhaustedDialog,
+  UsageRefusedReasonSchema,
+} from "#assistant/quota-exhausted-dialog.ts";
+import {
   AssistantToneSchema,
   SuggestionSchema,
   TranslationLanguageSchema,
@@ -374,7 +378,12 @@ const ComposerMsg = UiSchema.TaggedEnum({
   },
   AppliedDatePhrase: { value: Schema.String },
   AppliedSignatureText: { signature: Schema.String },
-  AssistantFailed: { reason: Schema.String },
+  AssistantFailed: {
+    reason: Schema.String,
+    usageRefusal: Schema.NullOr(UsageRefusedReasonSchema),
+  },
+  AssistantQuotaCapSavedAndRetry: {},
+  AssistantQuotaDialogClosed: {},
   AssistantSuggested: { suggestion: SuggestionSchema },
   ChangedAssistantLanguage: { language: TranslationLanguageSchema },
   ChangedAssistantMode: { mode: AssistantModeSchema },
@@ -684,6 +693,7 @@ export const PostComposerPage = Html.component({
     assistantMode: AssistantModeSchema,
     assistantOpen: Schema.Boolean,
     assistantPlatform: Schema.NullOr(PlatformName),
+    assistantQuotaRefusal: Schema.NullOr(UsageRefusedReasonSchema),
     assistantSubject: Schema.String,
     assistantSuggestion: Schema.NullOr(SuggestionSchema),
     assistantTone: AssistantToneSchema,
@@ -731,6 +741,7 @@ export const PostComposerPage = Html.component({
   restore: (model) => ({
     ...model,
     assistantBusy: false,
+    assistantQuotaRefusal: null,
     openSelect: null,
     submitting: false,
     uploads: model.uploads.filter((att) => att.status !== "uploading"),
@@ -749,6 +760,7 @@ export const PostComposerPage = Html.component({
       assistantMode: "rewrite" as const,
       assistantOpen: false,
       assistantPlatform: null,
+      assistantQuotaRefusal: null,
       assistantSubject: "",
       assistantSuggestion: null,
       assistantTone: "professional" as const,
@@ -928,7 +940,42 @@ export const PostComposerPage = Html.component({
         ? next
         : next.emit(PostComposerEvent.DirtyChanged({ dirty: nowDirty }));
     },
-    AssistantFailed: ($, { reason }) => $.evolve({ assistantBusy: false, assistantError: reason }),
+    AssistantFailed: ($, { reason, usageRefusal }) =>
+      $.evolve({
+        assistantBusy: false,
+        assistantError: usageRefusal === null ? reason : null,
+        assistantQuotaRefusal: usageRefusal,
+      }),
+    AssistantQuotaCapSavedAndRetry: ($) => {
+      const inputText = $.model.assistantMode === "write" ? $.model.assistantSubject : $.model.text;
+
+      return $.evolve({
+        assistantBusy: true,
+        assistantError: null,
+        assistantQuotaRefusal: null,
+        assistantSuggestion: null,
+      }).run(
+        RequestAssistantSuggestionCmd.make({
+          language: $.model.assistantLanguage,
+          mode: $.model.assistantMode,
+          platform: $.model.assistantPlatform,
+          showsMedia: $.model.mainMedia.length > 0,
+          text: inputText,
+          tone: $.model.assistantTone,
+          workspaceId: $.props.workspaceId,
+        }).pipe(
+          Command.map((res) =>
+            res._tag === "Suggested"
+              ? ComposerMsg.AssistantSuggested({ suggestion: res.suggestion })
+              : ComposerMsg.AssistantFailed({
+                  reason: res.reason,
+                  usageRefusal: res.usageRefusal,
+                }),
+          ),
+        ),
+      );
+    },
+    AssistantQuotaDialogClosed: ($) => $.evolve({ assistantQuotaRefusal: null }),
     AssistantSuggested: ($, { suggestion }) =>
       $.evolve({ assistantBusy: false, assistantError: null, assistantSuggestion: suggestion }),
     ChangedAssistantLanguage: ($, { language }) =>
@@ -1334,7 +1381,10 @@ export const PostComposerPage = Html.component({
           Command.map((res) =>
             res._tag === "Suggested"
               ? ComposerMsg.AssistantSuggested({ suggestion: res.suggestion })
-              : ComposerMsg.AssistantFailed({ reason: res.reason }),
+              : ComposerMsg.AssistantFailed({
+                  reason: res.reason,
+                  usageRefusal: res.usageRefusal,
+                }),
           ),
         ),
       );
@@ -2926,6 +2976,22 @@ export const PostComposerPage = Html.component({
                 text: model.text,
                 tone: model.assistantTone,
                 tr,
+                workspaceId: h.props.workspaceId,
+              }),
+            model.assistantQuotaRefusal !== null &&
+              AiQuotaExhaustedDialog(h, {
+                key: `composer-ai-exhausted-${h.props.workspaceId}`,
+                onEmit: (event) =>
+                  event._tag === "CapSavedAndRetry"
+                    ? ComposerMsg.AssistantQuotaCapSavedAndRetry()
+                    : ComposerMsg.AssistantQuotaDialogClosed(),
+                props: {
+                  locale: h.props.locale,
+                  meter: "assistantRequests",
+                  open: true,
+                  reason: model.assistantQuotaRefusal,
+                  workspaceId: h.props.workspaceId,
+                },
               }),
             // Short links & default signatures + natural-language date phrase bar
             h.div.class("hairline-t flex flex-col gap-2 px-6 py-2.5 text-ui-xs").children(

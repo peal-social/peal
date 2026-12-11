@@ -42,6 +42,7 @@ import type { AppRouteValue } from "#routes.ts";
 import { SettingsDialogPropsSchema } from "#shell/settings-dialog.ts";
 import { workspaceCommandItems } from "#shell/workspace-commands.ts";
 import { ComposerDialogWorkbench } from "#workbench.cases.ts";
+import { unmeteredBillingLayer } from "../unmetered-billing-layer.ts";
 
 const wsId = "ws_synthetic_composer";
 const mastodonId = "acc_mastodon_01";
@@ -335,6 +336,7 @@ describe("composer dialog & uiSelect migrations", () => {
 
         const layer = Layer.mergeAll(
           Query.layer(),
+          unmeteredBillingLayer,
           Router.static({ routes: AppRoute, url: `/${wsId}/posts` }),
           Layer.succeed(NewEntitySuffix, Effect.succeed("modal_0001")),
           ShowToastCommand.toLayer(
@@ -440,6 +442,7 @@ describe("composer dialog & uiSelect migrations", () => {
         const tr = createTranslator("en");
         const layer = Layer.mergeAll(
           Query.layer(),
+          unmeteredBillingLayer,
           Router.static({ routes: AppRoute, url: `/${wsId}/posts/new` }),
           Layer.succeed(NewEntitySuffix, Effect.succeed("sel_01")),
           ShowToastCommand.toLayer(Effect.succeed(() => Effect.succeed(Component.noop))),

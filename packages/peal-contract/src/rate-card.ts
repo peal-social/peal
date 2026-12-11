@@ -90,7 +90,10 @@ export const PricesSchema = Schema.Struct({
 export type Prices = typeof PricesSchema.Type;
 
 export const MeterTermsSchema = Schema.Struct({
-  allowance: describe(Schema.Int, "The units included with a payment method."),
+  allowance: describe(
+    Schema.Int,
+    "The units included with a payment method (per connected account when `perAccountCap` is set, with a 1-account minimum).",
+  ),
   allowanceWithout: describe(
     Schema.Int,
     "The units included without a payment method: past them, the meter pauses.",
@@ -98,6 +101,10 @@ export const MeterTermsSchema = Schema.Struct({
   ceiling: describe(
     Schema.NullOr(Schema.Int),
     "What may be spent past the allowance unless the account changes it, in cents. Null where there is no ceiling.",
+  ),
+  perAccountCap: describe(
+    Schema.optionalKey(Schema.Int),
+    "When set, `allowance` scales per connected account (using the month's peak, at least 1) up to this many accounts.",
   ),
 }).annotate({
   description: "A meter's terms, per billing account and calendar month (UTC).",
@@ -221,32 +228,21 @@ const gigabytes = (count: number): number => count * 1_000_000_000;
 export const defaultApiRequestsPerMinute = 600;
 
 /**
- * Not decided yet, as the server marks them. Placeholders, to be replaced
- * with the owner's figures before a pricing page shows them: the
- * assistant's allowances with a payment method, its two prices and its
- * margin. Recommended defaults awaiting confirmation: the X ceiling, the
+ * Recommended defaults awaiting confirmation: the X ceiling, the
  * account ceiling before a first paid invoice and the API's rate limits.
  */
 const awaitingDecision = {
   apiRequestsPerMinute: { onRequest: 1200, withoutPaymentMethod: 60 },
-  assistantImages: { allowance: 10, cents: 5 },
   assistantMargin: 30,
-  assistantRequests: { allowance: 100, cents: 1 },
-  automationRuns: { allowance: 10_000, allowanceWithout: 500, cents: 100, per: 10_000 },
   unverifiedCeiling: 100,
   xCeiling: 2500,
 } as const;
 
 /**
  * The meters whose allowance and price are placeholders until the owner
- * confirms them (`awaitingDecision`): pages show them as coming, never as
- * a price.
+ * confirms them: none remain unconfirmed.
  */
-export const unconfirmedMeters: readonly Meter[] = [
-  "assistantImages",
-  "assistantRequests",
-  "automationRuns",
-];
+export const unconfirmedMeters: readonly Meter[] = [];
 
 /** Peal Cloud's rate card. */
 export const rateCard: RateCard = {
@@ -255,21 +251,23 @@ export const rateCard: RateCard = {
   daysPerMonth: 30,
   displayVatRate,
   meters: {
-    // Peal's own provider needs a payment method, and stops at the
-    // allowance unless the account sets a ceiling.
+    // Peal's own provider needs a payment method, scales per connected account
+    // (capped at 100 accounts), and stops at the allowance unless the account sets a ceiling.
     assistantImages: {
-      allowance: awaitingDecision.assistantImages.allowance,
+      allowance: 6,
       allowanceWithout: 0,
       ceiling: 0,
+      perAccountCap: 100,
     },
     assistantRequests: {
-      allowance: awaitingDecision.assistantRequests.allowance,
+      allowance: 100,
       allowanceWithout: 0,
       ceiling: 0,
+      perAccountCap: 100,
     },
     automationRuns: {
-      allowance: awaitingDecision.automationRuns.allowance,
-      allowanceWithout: awaitingDecision.automationRuns.allowanceWithout,
+      allowance: 2_000,
+      allowanceWithout: 2_000,
       ceiling: null,
     },
     managedAds: { allowance: 500, allowanceWithout: 500, ceiling: null },
@@ -297,16 +295,16 @@ export const rateCard: RateCard = {
       },
       meters: {
         assistantImages: {
-          cents: awaitingDecision.assistantImages.cents,
+          cents: 8,
           per: 1,
         },
         assistantRequests: {
-          cents: awaitingDecision.assistantRequests.cents,
+          cents: 1,
           per: 1,
         },
         automationRuns: {
-          cents: awaitingDecision.automationRuns.cents,
-          per: awaitingDecision.automationRuns.per,
+          cents: 200,
+          per: 1_000,
         },
         managedAds: { cents: 1, per: 1 },
         outboundMessages: { cents: 100, per: 10_000 },
@@ -439,6 +437,45 @@ export const accountsCharge = (
     (sum, { band, units }) => sum + roundedHalfUp(units * band.monthly, card.daysPerMonth),
     0,
   );
+
+/**
+ * The monthly allowance of `meter` for a billing account with `peakAccounts`
+ * peak connected accounts in the current UTC month. Without a payment method,
+ * returns `allowanceWithout`; with one, scales by `clamp(peakAccounts, 1, perAccountCap)`
+ * when `perAccountCap` is set, else returns the flat `allowance`.
+ */
+export const meterAllowanceOf = (
+  meter: Meter,
+  peakAccounts: number,
+  withPaymentMethod: boolean,
+  card: RateCard = rateCard,
+): number => {
+  const terms = card.meters[meter];
+
+  if (!withPaymentMethod) {
+    return terms.allowanceWithout;
+  }
+
+  if (terms.perAccountCap === undefined) {
+    return terms.allowance;
+  }
+
+  const accounts = Math.min(terms.perAccountCap, Math.max(1, counted(peakAccounts)));
+
+  return terms.allowance * accounts;
+};
+
+/**
+ * The maximum monthly allowance of `meter` with a payment method:
+ * `allowance * perAccountCap` for per-account meters, or `allowance` for flat meters.
+ */
+export const maxMeterAllowanceOf = (meter: Meter, card: RateCard = rateCard): number => {
+  const terms = card.meters[meter];
+
+  return terms.perAccountCap === undefined
+    ? terms.allowance
+    : terms.allowance * terms.perAccountCap;
+};
 
 /**
  * What `billable` units of `meter` cost, in cents, rounded half up, as

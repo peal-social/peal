@@ -3,6 +3,7 @@ import {
   accountsMonthly,
   defaultApiRequestsPerMinute,
   freeAccountsOf,
+  maxMeterAllowanceOf,
   partMonthAccountDays,
   pricingExamples,
   rateCard,
@@ -26,6 +27,9 @@ import type { Messages } from "./i18n/messages.ts";
 export const pricedMeters: readonly Meter[] = [
   "outboundMessages",
   "managedAds",
+  "automationRuns",
+  "assistantRequests",
+  "assistantImages",
 ];
 
 /**
@@ -264,10 +268,30 @@ const meterRow = (
     };
   }
 
-  const { allowance, allowanceWithout } = rateCard.meters[meter];
+  const { allowance, allowanceWithout, perAccountCap } = rateCard.meters[meter];
+
+  if (perAccountCap !== undefined) {
+    const price = amountOf(locale, t, cents);
+
+    return {
+      allowance: fill(t.meters.allowancePerAccount, {
+        count: count(locale, allowance),
+        max: count(locale, maxMeterAllowanceOf(meter)),
+      }),
+      meter,
+      name,
+      note,
+      per,
+      price,
+      priceText: fill(t.meters.prices[meter], {
+        per: count(locale, per),
+        price: price.excluded,
+      }),
+    };
+  }
 
   // The page states one allowance, the same with or without a payment
-  // method, as every priced meter has.
+  // method, for flat meters.
   if (allowance !== allowanceWithout) {
     throw new RangeError(`The page states one allowance for ${meter}`);
   }

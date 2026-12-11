@@ -9,6 +9,11 @@ import { uiSelect } from "peal-ui/effect/overlays";
 import { uiAlert, uiButton, uiInput } from "peal-ui/effect/primitives";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import {
+  AssistantQuotaIndicator,
+  usageRefusalReasonOf,
+  UsageRefusedReasonSchema,
+} from "#assistant/quota-exhausted-dialog.ts";
+import {
   acceptedText,
   assistantBlockedBy,
   AssistantToneSchema,
@@ -43,7 +48,10 @@ export type AssistantMode = typeof AssistantModeSchema.Type;
 
 export const AssistantRequestResultSchema = Schema.Union([
   Schema.TaggedStruct("Suggested", { suggestion: SuggestionSchema }),
-  Schema.TaggedStruct("Failed", { reason: Schema.String }),
+  Schema.TaggedStruct("Failed", {
+    reason: Schema.String,
+    usageRefusal: Schema.NullOr(UsageRefusedReasonSchema),
+  }),
 ]);
 
 const decodeSuggestion = Schema.decodeUnknownOption(SuggestionSchema);
@@ -99,18 +107,26 @@ export const RequestAssistantSuggestionCmd = Command.make(
               ? raw._tag
               : "Unexpected";
 
-          return { _tag: "Failed" as const, reason: tag };
+          return {
+            _tag: "Failed" as const,
+            reason: tag,
+            usageRefusal: usageRefusalReasonOf(raw),
+          };
         }
 
         const parsed = decodeSuggestion(raw);
 
         return Option.isSome(parsed)
           ? { _tag: "Suggested" as const, suggestion: parsed.value }
-          : { _tag: "Failed" as const, reason: "AnswerRejected" };
+          : { _tag: "Failed" as const, reason: "AnswerRejected", usageRefusal: null };
       }).pipe(
         Effect.scoped,
         Effect.provide(FetchHttpClient.layer),
-        Effect.orElseSucceed(() => ({ _tag: "Failed" as const, reason: "Unexpected" })),
+        Effect.orElseSucceed(() => ({
+          _tag: "Failed" as const,
+          reason: "Unexpected",
+          usageRefusal: null,
+        })),
       );
     }),
 );
@@ -155,6 +171,7 @@ export const renderAssistantPanel = <Msg>(
     readonly text: string;
     readonly tone: AssistantTone;
     readonly tr: Translator;
+    readonly workspaceId: string;
   },
 ) => {
   const { tr } = options;
@@ -170,14 +187,22 @@ export const renderAssistantPanel = <Msg>(
   return h.div
     .class("hairline-t flex flex-col gap-2.5 bg-surface-1/60 px-6 py-3 text-ui-xs")
     .children(
-      h.div
-        .class("flex flex-wrap items-center justify-between gap-2")
-        .children(
-          h.div
-            .class("flex items-center gap-1.5 font-medium text-foreground")
-            .children(icon(h, Sparkles, "size-3.5 text-brand"), h.span(tr.t("Assistant.trigger"))),
+      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+        h.div
+          .class("flex items-center gap-1.5 font-medium text-foreground")
+          .children(icon(h, Sparkles, "size-3.5 text-brand"), h.span(tr.t("Assistant.trigger"))),
+        h.div.class("flex flex-wrap items-center gap-2").children(
+          AssistantQuotaIndicator(h, {
+            key: `composer-ai-quota-${options.workspaceId}`,
+            props: {
+              locale: options.locale,
+              meter: "assistantRequests",
+              workspaceId: options.workspaceId,
+            },
+          }),
           h.span.class("text-ink-tertiary").children(tr.t("Assistant.worksOn")),
         ),
+      ),
       h.div.class("flex flex-wrap items-center gap-2").children(
         uiSelect(h, {
           ariaLabel: tr.t("Assistant.trigger"),

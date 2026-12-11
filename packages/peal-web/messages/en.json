@@ -466,6 +466,33 @@
     "retry": "Try again",
     "close": "Close",
     "accepted": "Suggestion applied.",
+    "quota": {
+      "byokBadge": "BYOK · no Peal fee",
+      "freeIndicator": "Add payment method or BYOK",
+      "requestsLeft": "{remaining} / {included} AI requests left",
+      "imagesLeft": "{remaining} / {included} AI images left"
+    },
+    "exhausted": {
+      "dialogTitle": "Monthly AI allowance reached",
+      "dialogSubtitle": "Peal paused automatically to prevent surprise bills.",
+      "requestsTitle": "You’ve used all {included} included AI requests this month — nothing extra charged",
+      "imagesTitle": "You’ve used all {included} included AI images this month — nothing extra charged",
+      "pausedDescription": "Your included allowance resets on {resetDate} (UTC). Because your monthly AI spend cap is off by default, Peal paused automatically instead of billing you.",
+      "paymentTitle": "Add a payment method to use Peal’s hosted AI",
+      "paymentDescription": "Adding a payment method unlocks {requestsPerAccount} AI requests and {imagesPerAccount} AI images per connected account each month (with a zero-overage default cap).",
+      "paymentCtaDescription": "Add a payment method on Billing to unlock included monthly AI quotas, or connect your own API key below for zero Peal cost.",
+      "thresholdDescription": "Your billing account has reached its initial unpaid threshold. Settle your invoice on Billing to continue.",
+      "optionCapTitle": "Set a monthly AI spend cap",
+      "optionCapBadge": "Optional",
+      "ratesNote": "Pay only for what you use past your included allowance ({requestPrice}/request · {imagePrice}/image). Alerts at 80%, pauses automatically at 100% — never charged past your cap.",
+      "customCapLabel": "Monthly AI spend cap in US dollars",
+      "saveAndRetry": "Save cap & retry",
+      "savingCap": "Saving cap…",
+      "capSavedToast": "AI spend cap saved — retrying now.",
+      "optionByokTitle": "Connect your own API key (BYOK)",
+      "optionByokAction": "Configure BYOK",
+      "addPaymentMethod": "Add payment method"
+    },
     "images": {
       "noImagesOnPlan": "Your workspace's plan makes no image today: an image costs more of the day's assistant requests than the plan holds for images (none during a trial).",
       "open": "Generate an image",
@@ -3231,6 +3258,76 @@
       "title": "Move to per-account pricing",
       "description": "{plan} is priced by tiers of channels and no longer sold. Ordering per-account pricing opens its own checkout: once per-account pricing starts, the {plan} plan ends at once, and its unused time is refunded to the payment method it was paid with. The accounts are then billed by the day, at the rates below.",
       "trial": "{plan} is priced by tiers of channels and no longer sold. Ordering per-account pricing opens its own checkout, and ends the trial once per-account pricing starts: nothing is charged for the trial."
+    },
+    "usageLink": {
+      "summary": "{month} · {charge} metered overage so far",
+      "open": "View usage"
+    },
+    "spendCaps": {
+      "title": "Monthly spend caps",
+      "description": "Control overage spending past your included monthly allowances. Both AI meters default to zero extra spend so you never get a surprise bill.",
+      "aiTitle": "AI monthly spend cap",
+      "zeroBadge": "Pauses at 100%",
+      "activeBadge": "{cap}/mo cap",
+      "aiRates": "{requestsPerAccount, number} requests & {imagesPerAccount, number} images included per connected account · then {requestPrice}/request and {imagePrice}/image",
+      "aiTransparency": "Alerts at 80%, pauses automatically at 100% — never charged past your cap.",
+      "xTransparency": "X API calls are passed through at X’s published rates with zero markup. Alerts at 80%, pauses automatically at 100%."
+    },
+    "byok": {
+      "title": "Bring your own API key (BYOK)",
+      "description": "Use your own provider API key for zero Peal cost.",
+      "action": "Provider settings"
+    }
+  },
+  "Usage": {
+    "description": "Current UTC calendar month usage, included per-account allowances, and spend caps across your billing account.",
+    "period": {
+      "title": "Billing period · {month} (UTC)",
+      "resetsIn": "{days, plural, one {Resets on the 1st (UTC) · in # day} other {Resets on the 1st (UTC) · in # days}}",
+      "manageBilling": "Billing settings"
+    },
+    "badges": {
+      "remaining": "{count} left",
+      "paused": "Paused at 100%",
+      "paymentRequired": "Payment method needed"
+    },
+    "accounts": {
+      "title": "Connected accounts & account-days",
+      "description": "First {free, number} connected accounts are free; each UTC day counts your peak connected accounts and divides by {days, number} at month end.",
+      "current": "Connected now",
+      "peak": "Month peak",
+      "accountDays": "Account-days",
+      "estimatedCharge": "Est. account charge",
+      "monotonicNote": "Monthly AI allowances scale with your month’s peak connected accounts (capped at {cap, number} accounts), so disconnecting an account mid-month never shrinks your allowance."
+    },
+    "ai": {
+      "title": "AI Copilot & images",
+      "description": "Includes {requestsPerAccount, number} AI requests and {imagesPerAccount, number} AI images per connected account each month with a payment method (capped at {cap, number} accounts). No AI packs — optional spend cap or free BYOK.",
+      "perAccountFormula": "{perAccount, number}/account × {accounts, number} peak accounts · then {rate} each",
+      "freeHint": "Add a payment method to include {perAccount, number}/account each month, or use BYOK.",
+      "zeroIncluded": "0 included",
+      "pausedAtCap": "Pauses automatically at 100% — zero extra charged unless you set a spend cap.",
+      "spendVsCap": "{spent} of {cap} monthly AI spend cap used",
+      "requiresPaymentMethod": "Requires a payment method on Billing, or connect your own API key (BYOK).",
+      "adjustSpendCap": "Adjust spend cap"
+    },
+    "platform": {
+      "title": "Workspace & platform meters",
+      "description": "Monthly allowances shared across all workspaces in this billing account, resetting on the 1st (UTC).",
+      "overagePer": "Then {price} per {per} past allowance",
+      "overageEach": "Then {price} each past allowance",
+      "xApiSubtitle": "Passed through at X’s published API rates with zero markup.",
+      "storagePaying": "Fair use: {perAccount} per connected account (minimum {minimum}).",
+      "storageFree": "Fair use: {limit} included without a payment method."
+    },
+    "meters": {
+      "assistantRequests": "AI Copilot requests",
+      "assistantImages": "AI Images",
+      "automationRuns": "Automation runs",
+      "outboundMessages": "Inbox messages sent",
+      "managedAds": "Managed ads",
+      "xApi": "X API spend",
+      "mediaStorage": "Media storage"
     }
   },
   "BillingAccount": {
@@ -3755,6 +3852,7 @@
       "members": "Members",
       "security": "Security",
       "billing": "Billing",
+      "usage": "Usage",
       "tags": "Tags",
       "signatures": "Signatures",
       "channelSets": "Channel sets",

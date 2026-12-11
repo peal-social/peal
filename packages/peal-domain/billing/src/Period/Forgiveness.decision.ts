@@ -2,12 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
-import { billedAsOf, billsMeter, standingOf } from "../Customer/Entitlements.ts";
-import { includedOf } from "./Bound.ts";
+import { billedAsOf, billsMeter, includedFor } from "../Customer/Entitlements.ts";
 import { ForgiveUsage, UsageForgiven } from "./ForgiveUsage.command.ts";
 import { Period } from "./Period.aggregate.ts";
 import { periodId } from "./Period.id.ts";
-import { countAfter } from "./Report.ts";
+import { countAfterReturn } from "./Report.ts";
 
 /** Forgive failed units against what the meter includes for the customer's standing, on the claim's book. */
 export class Forgiveness extends Domain.Decision(ForgiveUsage, {
@@ -19,8 +18,7 @@ export class Forgiveness extends Domain.Decision(ForgiveUsage, {
     if (terms._tag === "Unmetered" || period.state.closed) return [];
     const count = period.state.meters[cmd.meter];
     const units = Math.min(cmd.units, count.used);
-    const standing = standingOf(customer.state);
-    const free = includedOf(terms.card, cmd.meter, standing, customer.state.freeTier);
+    const free = includedFor(terms.card, customer.state, cmd.month, cmd.meter);
     if (units === 0 || count.forgiven + units > free) return [];
     return [
       period.record(
@@ -29,11 +27,11 @@ export class Forgiveness extends Domain.Decision(ForgiveUsage, {
           meter: cmd.meter,
           units,
           forgivenAfter: count.forgiven + units,
-          ...countAfter(
+          ...countAfterReturn(
             terms.card,
             cmd.meter,
             count,
-            count.used - units,
+            units,
             billsMeter(customer.state, cmd.meter),
             billedAsOf(customer.state),
             cmd.customerId,

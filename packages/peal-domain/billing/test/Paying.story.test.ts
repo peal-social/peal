@@ -1,10 +1,14 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
+import { CalendarDay } from "../src/Customer/CalendarDay.ts";
 import { ChargeCarried } from "../src/Customer/CarryCharge.command.ts";
 import { LimitOverrideGranted } from "../src/Customer/GrantLimitOverride.command.ts";
 import { FirstInvoicePaid } from "../src/Customer/RecordPayment.command.ts";
+import { PlaceReleased } from "../src/Customer/ReleasePlace.command.ts";
+import { PlaceReserved } from "../src/Customer/ReservePlace.command.ts";
 import { SpendCapSet } from "../src/Customer/SetSpendCap.command.ts";
+import { PeakRaised } from "../src/Customer/StartDay.command.ts";
 import type { Meter } from "../src/Meter.ts";
 import { Payments, UsageRefused } from "../src/Payments.external.ts";
 import {
@@ -299,15 +303,54 @@ describe("per-social-account pricing", () => {
       ),
   );
 
-  it.effect("the assistant's unconfirmed price bills nothing past what is included", () =>
-    story(
-      ...paying,
-      Story.given(book, PeriodOpened.make(), used("assistantRequests", 100)),
-      Story.clock("2026-11-20T09:00:00Z"),
-      Story.provide(CurrentTerms, metered),
-      Story.when(claim("assistantRequests", 1)),
-      Story.rejected(refused("assistantRequests", 100, 100, "spendCapReached")),
-    ),
+  it.effect(
+    "the assistant pauses at its per-account allowance by default ($0 cap), stays monotonic after disconnects, caps at 100 accounts, and bills past it when a spend cap is set",
+    () =>
+      story(
+        ...paying,
+        Story.given(
+          customer,
+          PlaceReserved.make({ reservation: "social-account:1" }),
+          PlaceReserved.make({ reservation: "social-account:2" }),
+          PlaceReserved.make({ reservation: "social-account:3" }),
+          PeakRaised.make({ day: CalendarDay.make("2026-11-05"), peak: 3, report: null }),
+          // Disconnecting two accounts later in the month never shrinks November's peak of 3.
+          PlaceReleased.make({ reservation: "social-account:2" }),
+          PlaceReleased.make({ reservation: "social-account:3" }),
+        ),
+        Story.given(book, PeriodOpened.make()),
+        Story.clock("2026-11-20T09:00:00Z"),
+        Story.provide(CurrentTerms, metered),
+        // 3 peak accounts => 300 included requests and 18 included images, hard-stopped at $0 cap.
+        Story.when(claim("assistantRequests", 300)),
+        Story.then(book, counted("assistantRequests", 300, 300, 0, 0, 0)),
+        Story.when(claim("assistantRequests", 1)),
+        Story.rejected(refused("assistantRequests", 300, 300, "spendCapReached")),
+        Story.when(claim("assistantImages", 18)),
+        Story.then(book, counted("assistantImages", 18, 18, 0, 0, 0)),
+        Story.when(claim("assistantImages", 1)),
+        Story.rejected(refused("assistantImages", 18, 18, "spendCapReached")),
+        // Opting into a $1.00 AI cap buys 100 extra requests ($0.01) or 12 extra images ($0.08).
+        Story.given(customer, SpendCapSet.make({ group: "assistant", cents: 100 })),
+        Story.when(claim("assistantImages", 5)),
+        Story.then(book, counted("assistantImages", 5, 23, 5, 40, 5)),
+        Story.call(Payments.reportUsage, {
+          identifier: "assistantImages:ws-pays:2026-11:1",
+          value: 5,
+        }),
+        Story.succeed(Payments.reportUsage, {}),
+        Story.then(book, UsageReported.make({ identifier: "assistantImages:ws-pays:2026-11:1" })),
+        // $0.60 left in the shared assistant cap buys 60 extra requests.
+        Story.when(claim("assistantRequests", 61)),
+        Story.rejected(refused("assistantRequests", 360, 300, "spendCapReached")),
+        // Peak above 100 accounts still caps included allowance at 100 accounts (10,000 requests / 600 images).
+        Story.given(
+          customer,
+          PeakRaised.make({ day: CalendarDay.make("2026-11-21"), peak: 250, report: null }),
+        ),
+        Story.when(claim("assistantRequests", 9_700)),
+        Story.then(book, counted("assistantRequests", 9_700, 10_000, 0, 0, 0)),
+      ),
   );
 
   it.effect(

@@ -9,6 +9,7 @@ import {
   accountsMonthly,
   defaultApiRequestsPerMinute,
   freeAccountsOf,
+  maxMeterAllowanceOf,
   partMonthAccountDays,
   pricingExamples,
   rateCard,
@@ -202,6 +203,43 @@ const rateCardVariables = (locale: Locale): [string, string][] => {
       count(locale, meters.managedAds.allowanceWithout),
     ],
     [`ads-price-${locale}`, amount(locale, prices.managedAds.cents)],
+    [
+      `automations-allowance-${locale}`,
+      count(locale, meters.automationRuns.allowanceWithout),
+    ],
+    [
+      `automations-price-${locale}`,
+      amount(locale, prices.automationRuns.cents),
+    ],
+    [`automations-per-${locale}`, count(locale, prices.automationRuns.per)],
+    [
+      `assistant-requests-per-account-${locale}`,
+      count(locale, meters.assistantRequests.allowance),
+    ],
+    [
+      `assistant-requests-max-${locale}`,
+      count(locale, maxMeterAllowanceOf("assistantRequests")),
+    ],
+    [
+      `assistant-requests-price-${locale}`,
+      amount(locale, prices.assistantRequests.cents),
+    ],
+    [
+      `assistant-images-per-account-${locale}`,
+      count(locale, meters.assistantImages.allowance),
+    ],
+    [
+      `assistant-images-max-${locale}`,
+      count(locale, maxMeterAllowanceOf("assistantImages")),
+    ],
+    [
+      `assistant-images-price-${locale}`,
+      amount(locale, prices.assistantImages.cents),
+    ],
+    [
+      `assistant-account-cap-${locale}`,
+      count(locale, meters.assistantRequests.perAccountCap ?? 1),
+    ],
     // X's rates, passed on with nothing added: thousandths of a dollar,
     // tenths of a cent.
     [`x-post-${locale}`, amount(locale, rateCard.x.rates.postCreate / 10)],

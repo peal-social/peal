@@ -37,7 +37,7 @@ export const allowanceReached = (
     (customer.limitOverride === true && !isExternalPartnerMeter(meter))
   )
     return undefined;
-  const included = includedOf(card, meter, standing, customer.freeTier);
+  const included = includedOf(card, meter, standing, customer.freeTier, 0);
   return included > 0 && usedBefore < included && usedAfter >= included ? included : undefined;
 };
 

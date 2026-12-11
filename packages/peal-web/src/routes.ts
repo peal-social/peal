@@ -414,6 +414,9 @@ export const AppRoute = Route.union({
   WorkspaceBilling: Route.make("/:workspaceId/billing", {
     params: { workspaceId: Schema.String },
   }),
+  WorkspaceUsage: Route.make("/:workspaceId/usage", {
+    params: { workspaceId: Schema.String },
+  }),
   WorkspaceNotifications: Route.make("/:workspaceId/notifications", {
     params: { workspaceId: Schema.String },
   }),

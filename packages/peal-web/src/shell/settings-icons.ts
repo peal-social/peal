@@ -3,6 +3,7 @@ import {
   Bot,
   Building,
   CreditCard,
+  Gauge,
   Layers,
   Link,
   ListOrdered,
@@ -52,4 +53,5 @@ export const settingsPageIcons: Partial<Readonly<Record<Page, IconNode>>> = {
   shortLinks: Link,
   signatures: PenLine,
   tags: Tag,
+  usage: Gauge,
 };

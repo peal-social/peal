@@ -6,12 +6,14 @@ import { InternalApi } from "peal-domain-billing/InternalApi.api";
 import { member } from "peal-domain-shared/Actor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
+  checkoutSummary,
   expiresAt,
   firstOfNextMonth,
   openCheckout,
   openPortal,
 } from "../../src/Billing/Checkout.ts";
 import { MemoryPayments } from "../../src/Billing/MemoryPayments.ts";
+import { fakeProvider } from "./fakeProvider.ts";
 import { asMember, billingWorld, ready, settingsAt, startStripeMock } from "./support.ts";
 
 const ws = WorkspaceId.make("ws-checkout-synthetic");
@@ -67,6 +69,45 @@ describe("when a checkout closes", () => {
     const late = Date.parse("2026-11-30T23:50:00Z");
     assert.strictEqual(expiresAt(late), late / 1000 + 31 * 60);
   });
+
+  it("summarizes the account ladder in English and French for setup checkout copy", () => {
+    const en = checkoutSummary("en");
+    assert.include(en, "First 2 connected accounts are free");
+    assert.include(en, "$4/mo (3-10)");
+    assert.include(en, "https://peal.social/pricing");
+    const fr = checkoutSummary("fr");
+    assert.include(fr, "2 premiers comptes");
+    assert.include(fr, "$4/mois (3-10)");
+    assert.include(fr, "https://peal.social/fr/pricing");
+  });
+
+  it.effect("opens checkout in setup mode with custom text and no raw metered line items", () =>
+    run(
+      manager,
+      Effect.acquireUseRelease(
+        Effect.promise(() => fakeProvider()),
+        (provider) =>
+          Effect.gen(function* () {
+            yield* enrolled;
+            const session = yield* openCheckout(settingsAt(provider.url), order, listed);
+            assert.strictEqual(session.url, "https://checkout.stripe.test/c/pay/cs_synthetic_1");
+            const create = provider.taken.find((req) => req.path === "/v1/checkout/sessions");
+            assert.isDefined(create);
+            assert.strictEqual(create.form.get("mode"), "setup");
+            assert.strictEqual(create.form.get("currency"), "usd");
+            assert.strictEqual(create.form.get("billing_address_collection"), "required");
+            assert.strictEqual(
+              create.form.get("custom_text[submit][message]"),
+              checkoutSummary("fr"),
+            );
+            assert.isNull(create.form.get("line_items[0][price]"));
+            assert.isNull(create.form.get("automatic_tax[enabled]"));
+            assert.isNull(create.form.get("tax_id_collection[enabled]"));
+          }),
+        (provider) => Effect.promise(() => provider.close()),
+      ),
+    ),
+  );
 });
 
 const mock = startStripeMock();

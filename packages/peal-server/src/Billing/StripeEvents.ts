@@ -1,5 +1,5 @@
 import { Retry, Webhooks } from "@distilled.cloud/stripe";
-import { GetCoreEvent, GetCustomer } from "@distilled.cloud/stripe/stripe";
+import { GetCoreEvent, GetCustomer, GetSetupIntent } from "@distilled.cloud/stripe/stripe";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,12 +22,15 @@ import {
 } from "../ProductAnalytics/Catalogue.ts";
 import { telemetryAttributesOf } from "../ProductAnalytics/Correlation.ts";
 import { emitProductEvents } from "../ProductAnalytics/DomainEvents.ts";
+import { activatePayAsYouGoSubscription } from "./Checkout.ts";
 import {
   ChargeRefundedObject,
+  CheckoutSessionObject,
   CustomerObject,
   InvoiceObject,
   MeterErrorReport,
   RefundObject,
+  SetupIntentObject,
   SnapshotEvent,
   SubscriptionObject,
   ThinNotification,
@@ -43,6 +46,7 @@ const handled = (outcome: string): Delivery => ({ status: 200, outcome });
 
 /** The snapshot events the server reads. Every other type it is sent is answered 200 and left alone. */
 export const snapshotEvents = [
+  "checkout.session.completed",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -127,6 +131,68 @@ const dispatch = (settings: StripeSettings, event: typeof SnapshotEvent.Type) =>
     yield* Effect.annotateCurrentSpan(
       telemetryAttributesOf({ stripeEventId: event.id, surface: "webhook" }),
     );
+    if (event.type === "checkout.session.completed") {
+      const decoded = Schema.decodeUnknownOption(CheckoutSessionObject)(event.data.object);
+      if (Option.isNone(decoded)) return handled("unreadable");
+      const session = decoded.value;
+      if (session.mode !== "setup") return handled("ignored");
+      if (session.customer === undefined || session.customer === null) return handled("noCustomer");
+      const providerCustomerId = idOf(session.customer);
+      const customerId = yield* customerOf(settings, providerCustomerId, session.metadata);
+      if (Option.isNone(customerId)) return handled("noCustomer");
+      if (session.setup_intent === undefined || session.setup_intent === null)
+        return handled("unreadable");
+      const setupRaw = yield* GetSetupIntent({ intent: idOf(session.setup_intent) }).pipe(
+        read(settings),
+      );
+      const setupIntent = Schema.decodeOption(SetupIntentObject)(setupRaw);
+      if (
+        Option.isNone(setupIntent) ||
+        setupIntent.value.payment_method === undefined ||
+        setupIntent.value.payment_method === null
+      )
+        return handled("unreadable");
+      const created = yield* activatePayAsYouGoSubscription(settings, {
+        customerId: customerId.value,
+        providerCustomerId,
+        paymentMethodId: idOf(setupIntent.value.payment_method),
+        orderId: session.metadata?.["orderId"] ?? session.id,
+        occurredAtMs: event.created * 1000,
+      }).pipe(read(settings));
+      const subscription = Schema.decodeUnknownOption(SubscriptionObject)(created);
+      const status = Option.flatMap(subscription, (s) => decodeStatus(s.status));
+      if (Option.isSome(subscription) && Option.isSome(status)) {
+        const plan = planOf(
+          settings,
+          subscription.value.items.data.map(({ price }) => price.lookup_key),
+        );
+        yield* Effect.annotateCurrentSpan(
+          telemetryAttributesOf({
+            workspaceId: customerId.value,
+            billingAccountId: customerId.value,
+            plan: plan ?? undefined,
+            stripeCustomerId: providerCustomerId,
+            stripeSubscriptionId: subscription.value.id,
+          }),
+        );
+        yield* billing.RecordSubscription(
+          {
+            customerId: customerId.value,
+            subscriptionId: subscription.value.id,
+            plan,
+            status: status.value,
+            occurredAt: instant(event.created),
+            providerCustomerId,
+            startedAt:
+              subscription.value.start_date === undefined || subscription.value.start_date === null
+                ? null
+                : instant(subscription.value.start_date),
+          },
+          options,
+        );
+      }
+      return handled("checkoutSetup");
+    }
     if (event.type.startsWith("customer.subscription.")) {
       const decoded = Schema.decodeUnknownOption(SubscriptionObject)(event.data.object);
       if (Option.isNone(decoded)) return handled("unreadable");

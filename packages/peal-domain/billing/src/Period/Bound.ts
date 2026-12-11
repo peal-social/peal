@@ -12,18 +12,15 @@ import { type RateCard, defaultSpendCap, termsOf, unitsWithin } from "../RateCar
 import type { LimitReason } from "./LimitReached.rejection.ts";
 import type { PeriodState } from "./PeriodState.ts";
 
-/** Units of `meter` included this period: with a payment method, without one, or none once staff required one. */
+/** Units of `meter` included this period: with a payment method (`payingIncluded`), without one, or none once staff required one. */
 export const includedOf = (
   card: RateCard,
   meter: Meter,
   standing: Standing,
   freeTier: boolean,
+  payingIncluded: number,
 ): number =>
-  standing !== "free"
-    ? termsOf(card, meter).included
-    : freeTier
-      ? termsOf(card, meter).includedWithout
-      : 0;
+  standing !== "free" ? payingIncluded : freeTier ? termsOf(card, meter).includedWithout : 0;
 
 /** The most units of a meter this period, and what set it. */
 export interface Bound {
@@ -45,6 +42,7 @@ export const boundOf = (
   standing: Standing,
   customer: CustomerState,
   period: PeriodState,
+  payingIncluded: number,
 ): Bound | undefined => {
   if (!isBilled(meter)) {
     // Posts are bounded by the plan's posts a month alone, never by money.
@@ -59,7 +57,7 @@ export const boundOf = (
   }
   // A staff limit override lifts Peal's own meters, never external-partner meters (X, Peal AI).
   if (customer.limitOverride === true && !isExternalPartnerMeter(meter)) return undefined;
-  const included = includedOf(card, meter, standing, customer.freeTier);
+  const included = includedOf(card, meter, standing, customer.freeTier, payingIncluded);
   if (standing !== "payAsYouGo" || !card.meters[meter].confirmed)
     return { most: included, by: "included" };
   const others = MeterSchema.literals.filter((other) => other !== meter);
@@ -87,7 +85,7 @@ export const boundOf = (
   return tightest === undefined
     ? undefined
     : {
-        most: card.meters[meter].included + unitsWithin(card.meters[meter], tightest.room),
+        most: included + unitsWithin(card.meters[meter], tightest.room),
         by: tightest.by,
       };
 };
@@ -105,5 +103,5 @@ export const reasonOf = (bound: Bound, standing: Standing): LimitReason =>
           : "spendCapReached";
 
 /** Units past what is included with a payment method: what per-social-account pricing bills. */
-export const billableOf = (card: RateCard, meter: Meter, used: number): number =>
-  isBilled(meter) ? Math.max(0, used - card.meters[meter].included) : 0;
+export const billableOf = (meter: Meter, used: number, payingIncluded: number): number =>
+  isBilled(meter) ? Math.max(0, used - payingIncluded) : 0;

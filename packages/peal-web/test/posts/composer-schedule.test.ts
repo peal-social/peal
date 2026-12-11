@@ -16,6 +16,7 @@ import { PostComposerPage } from "#pages/posts.ts";
 import { scheduledLabelOf, scheduledWhenOf } from "#posts/scheduled-at.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
 import { AppRoute } from "#routes.ts";
+import { unmeteredBillingLayer } from "../unmetered-billing-layer.ts";
 
 const wsId = WorkspaceId.make("ws_00000000000000000000000000000002");
 const accountId = SocialAccountId.make("sa_00000000000000000000000000000002");
@@ -100,6 +101,7 @@ const composerWith = (
     ),
     Router.static({ routes: AppRoute, url: `/${wsId}/posts/new` }),
     Layer.provideMerge(ShowToastCommand.layer, Toaster.layer),
+    unmeteredBillingLayer,
   ).pipe(Layer.provideMerge(Query.layer()));
 
   const { toasts } = options;

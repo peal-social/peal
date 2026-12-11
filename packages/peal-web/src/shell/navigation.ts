@@ -52,6 +52,7 @@ export type Page =
   | "shortLinks"
   | "signatures"
   | "tags"
+  | "usage"
   | "webhooks";
 
 /** Pages that are not in the sidebar, which the breadcrumb still names. */
@@ -193,6 +194,12 @@ const pages: Readonly<Record<Page, PageRule>> = {
     may: needs("billing:read"),
     mode: "studio",
     path: "/billing",
+    section: "settings",
+  },
+  usage: {
+    may: needs("billing:read"),
+    mode: "studio",
+    path: "/usage",
     section: "settings",
   },
   // The workspace's websites, each opening its articles.
@@ -402,7 +409,7 @@ const sectionLayout: Readonly<
     },
     {
       group: "administration",
-      pages: ["general", "members", "security", "auditLog", "billing"],
+      pages: ["general", "members", "security", "auditLog", "billing", "usage"],
     },
   ],
 };

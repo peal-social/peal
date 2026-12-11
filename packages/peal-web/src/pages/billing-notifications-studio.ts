@@ -3,7 +3,16 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { CheckCheck, ExternalLink, Film, Image, Music, SlidersHorizontal } from "lucide";
+import {
+  CheckCheck,
+  ChevronRight,
+  ExternalLink,
+  Film,
+  Image,
+  KeyRound,
+  Music,
+  SlidersHorizontal,
+} from "lucide";
 import { orderConsentVersion } from "peal-contract/billing-plans";
 import { freeAccountsOf, rateCard } from "peal-contract/rate-card";
 import { Aspect } from "peal-domain-assistant/Generation/Brief";
@@ -56,6 +65,12 @@ import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { CurrentCalendarDayQuery, loadAnew, ShowToastCommand } from "#app-context.ts";
 import { ladderOf, nextAccountOf, priced } from "#billing/ladder.ts";
+import {
+  dollarsInputOfCents,
+  formatUsdCents as formatCapUsdCents,
+  formatUsdExactCents,
+  spendCapPresetsCents,
+} from "#billing/usage-summary.ts";
 import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage-commands.ts";
 import { channelsOf } from "#channels/accounts.ts";
 import { channelTitle } from "#channels/channel-name.ts";
@@ -117,6 +132,7 @@ const BillingCustomerMsg = UiSchema.TaggedEnum({
   ClickedRetryViews: {},
   RedirectFailed: { message: Schema.String },
   RedirectReady: { url: Schema.String },
+  SelectedSpendCapPreset: { cents: Schema.Int, group: SpendGroup },
   SpendCapFailed: { failure: BillingUI.SetSpendCap.error },
   SpendCapSaved: {},
   SubmittedSpendCap: { group: SpendGroup },
@@ -373,6 +389,36 @@ export const BillingCustomerPanel = Html.component({
     RedirectFailed: ($, { message }) => $.evolve({ opening: false, redirectError: message }),
     RedirectReady: ($, { url }) =>
       $.evolve({ opening: false }).run(navigateBillingUrlCmd.make({ url }).pipe(Command.asNoop)),
+    SelectedSpendCapPreset: ($, { cents, group }) => {
+      if ($.model.savingCap || cents < 0) {
+        return $.model;
+      }
+
+      const nextInput = dollarsInputOfCents(cents);
+
+      return $.evolve({
+        ...(group === "assistant"
+          ? { assistantCapDollars: nextInput }
+          : { xCapDollars: nextInput }),
+        capFailure: null,
+        lastCapCents: cents,
+        lastCapGroup: group,
+        savingCap: true,
+      }).run(
+        BillingUI.SetSpendCap.make({
+          input: {
+            cents,
+            customerId: $.props.customerId,
+            group,
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (failure) => BillingCustomerMsg.SpendCapFailed({ failure }),
+            onSuccess: () => BillingCustomerMsg.SpendCapSaved(),
+          }),
+        ),
+      );
+    },
     SpendCapFailed: ($, { failure }) => $.evolve({ capFailure: failure, savingCap: false }),
     SpendCapSaved: ($) => {
       const tr = createTranslator($.props.locale);
@@ -454,7 +500,17 @@ export const BillingCustomerPanel = Html.component({
     const ladderRows = ladderOf();
     const nextAccount = nextAccountOf(connected);
     const freeAccounts = freeAccountsOf();
-    const xCapCurrent = Option.isSome(standingState) ? standingState.value.spendCaps.x : null;
+    const assistantCapCurrent = Option.isSome(standingState)
+      ? (standingState.value.spendCaps.assistant ?? rateCard.meters.assistantRequests.ceiling ?? 0)
+      : (rateCard.meters.assistantRequests.ceiling ?? 0);
+    const xCapCurrent = Option.isSome(standingState)
+      ? (standingState.value.spendCaps.x ?? rateCard.x.defaultCeiling)
+      : rateCard.x.defaultCeiling;
+    const usageHref = localizePath(`/${h.props.workspaceId}/usage`, h.props.locale);
+    const assistantSettingsHref = localizePath(
+      `/${h.props.workspaceId}/settings/assistant`,
+      h.props.locale,
+    );
     const requestEntries = Option.isSome(requestsState)
       ? Object.entries(requestsState.value.requests)
       : [];
@@ -517,7 +573,10 @@ export const BillingCustomerPanel = Html.component({
         uiMetricTile(h, {
           label: tr.t("Billing.usage.limit", { limit: "channels" }),
           tone: "brand",
-          value: `${String(connected)} / ${String(freeAccounts)}`,
+          value:
+            standing === "payAsYouGo" || standing === "pastDue"
+              ? String(connected)
+              : `${String(connected)} / ${String(freeAccounts)}`,
         }),
         uiMetricTile(h, {
           label: `${tr.t("Billing.usage.title")} (${h.props.month})`,
@@ -565,37 +624,194 @@ export const BillingCustomerPanel = Html.component({
                 ),
             ),
           ),
-          uiSettingsRow(
-            h,
-            {
-              description:
-                xCapCurrent !== null
-                  ? formatUsdCents(h.props.locale, xCapCurrent)
-                  : tr.t("Billing.meters.xIncluded"),
-              htmlFor: "billing-x-cap",
-              label: tr.t("Billing.meters.ceiling.x"),
-            },
-            h.form
-              .on("submit", () => BillingCustomerMsg.SubmittedSpendCap({ group: "x" }), {
-                preventDefault: true,
-              })
-              .class("flex items-center gap-2")
-              .children(
-                uiInput(h, {
-                  className: "w-28",
-                  id: "billing-x-cap",
-                  onUpdate: (value) => BillingCustomerMsg.ChangedXCap({ value }),
-                  placeholder: xCapCurrent === null ? "0" : String(xCapCurrent / 100),
-                  type: "number",
-                  value: model.xCapDollars,
-                }),
-                uiButton(h, {
-                  disabled: model.savingCap || model.xCapDollars.trim() === "",
-                  size: "xs",
-                  type: "submit",
-                  variant: "outline",
-                }).children(tr.t("Billing.meters.ceiling.save")),
+          h.a
+            .attr("href", usageHref)
+            .class(
+              "flex items-center justify-between gap-3 border-t border-border px-4 py-3.5 text-ui transition-colors hover:bg-surface-2/60",
+            )
+            .children(
+              h.div.class("flex flex-col gap-0.5").children(
+                h.span
+                  .class("font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.usage")),
+                h.span.class("text-ui-xs text-ink-tertiary").children(
+                  tr.t("Billing.usageLink.summary", {
+                    charge: formatUsdExactCents(h.props.locale, currentChargePrice.excluded),
+                    month: h.props.month,
+                  }),
+                ),
               ),
+              h.span
+                .class("inline-flex items-center gap-1 text-ui-xs font-medium text-ink-secondary")
+                .children(tr.t("Billing.usageLink.open"), icon(h, ChevronRight, "size-3.5")),
+            ),
+        ),
+      ),
+      h.div.attr("id", "spend-caps").children(
+        uiSettingsGroup(
+          h,
+          {
+            description: tr.t("Billing.spendCaps.description"),
+            title: tr.t("Billing.spendCaps.title"),
+          },
+          uiSettingsCard(
+            h,
+            h.div.class("flex flex-col gap-3 border-b border-border px-4 py-4").children(
+              h.div.class("flex flex-wrap items-start justify-between gap-2").children(
+                h.div.class("flex min-w-0 flex-col gap-1").children(
+                  h.div.class("flex flex-wrap items-center gap-2").children(
+                    h.label
+                      .attr("for", "billing-assistant-cap")
+                      .class("text-ui font-medium text-foreground")
+                      .children(tr.t("Billing.spendCaps.aiTitle")),
+                    uiBadge(
+                      h,
+                      assistantCapCurrent === 0
+                        ? tr.t("Billing.spendCaps.zeroBadge")
+                        : tr.t("Billing.spendCaps.activeBadge", {
+                            cap: formatCapUsdCents(h.props.locale, assistantCapCurrent),
+                          }),
+                      assistantCapCurrent === 0 ? "secondary" : "brand",
+                    ),
+                  ),
+                  h.p.class("text-ui-xs text-ink-tertiary").children(
+                    tr.t("Billing.spendCaps.aiRates", {
+                      imagePrice: formatUsdExactCents(
+                        h.props.locale,
+                        rateCard.prices.usd.meters.assistantImages.cents,
+                      ),
+                      imagesPerAccount: rateCard.meters.assistantImages.allowance,
+                      requestPrice: formatUsdExactCents(
+                        h.props.locale,
+                        rateCard.prices.usd.meters.assistantRequests.cents,
+                      ),
+                      requestsPerAccount: rateCard.meters.assistantRequests.allowance,
+                    }),
+                  ),
+                  h.p
+                    .class("text-ui-xs text-ink-secondary")
+                    .children(tr.t("Billing.spendCaps.aiTransparency")),
+                ),
+              ),
+              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                h.div.class("flex flex-wrap items-center gap-1.5").children(
+                  ...spendCapPresetsCents.map((presetCents) =>
+                    uiButton(h, {
+                      disabled: model.savingCap,
+                      onPress: BillingCustomerMsg.SelectedSpendCapPreset({
+                        cents: presetCents,
+                        group: "assistant",
+                      }),
+                      size: "xs",
+                      variant: assistantCapCurrent === presetCents ? "brand" : "outline",
+                    })
+                      .attr("data-cap-preset", `assistant-${String(presetCents)}`)
+                      .key(`ai-cap-preset-${String(presetCents)}`)
+                      .children(formatCapUsdCents(h.props.locale, presetCents)),
+                  ),
+                ),
+                h.form
+                  .on(
+                    "submit",
+                    () => BillingCustomerMsg.SubmittedSpendCap({ group: "assistant" }),
+                    { preventDefault: true },
+                  )
+                  .class("flex items-center gap-2")
+                  .children(
+                    h.div.class("w-24 shrink-0").children(
+                      uiInput(h, {
+                        id: "billing-assistant-cap",
+                        onUpdate: (value) => BillingCustomerMsg.ChangedAssistantCap({ value }),
+                        placeholder: dollarsInputOfCents(assistantCapCurrent),
+                        size: "xs",
+                        type: "number",
+                        value: model.assistantCapDollars,
+                      }),
+                    ),
+                    uiButton(h, {
+                      disabled: model.savingCap || model.assistantCapDollars.trim() === "",
+                      size: "xs",
+                      type: "submit",
+                      variant: "outline",
+                    }).children(tr.t("Billing.meters.ceiling.save")),
+                  ),
+              ),
+            ),
+            uiSettingsRow(
+              h,
+              {
+                description: tr.t("Billing.byok.description"),
+                label: tr.t("Billing.byok.title"),
+              },
+              uiLinkButton(h, {
+                href: assistantSettingsHref,
+                size: "xs",
+                variant: "outline",
+              }).children(icon(h, KeyRound, "size-3.5"), tr.t("Billing.byok.action")),
+            ),
+            h.div.class("flex flex-col gap-3 border-t border-border px-4 py-4").children(
+              h.div.class("flex flex-wrap items-start justify-between gap-2").children(
+                h.div.class("flex min-w-0 flex-col gap-1").children(
+                  h.div.class("flex flex-wrap items-center gap-2").children(
+                    h.label
+                      .attr("for", "billing-x-cap")
+                      .class("text-ui font-medium text-foreground")
+                      .children(tr.t("Billing.meters.ceiling.x")),
+                    uiBadge(
+                      h,
+                      tr.t("Billing.spendCaps.activeBadge", {
+                        cap: formatCapUsdCents(h.props.locale, xCapCurrent),
+                      }),
+                      "secondary",
+                    ),
+                  ),
+                  h.p
+                    .class("text-ui-xs text-ink-tertiary")
+                    .children(tr.t("Billing.spendCaps.xTransparency")),
+                ),
+              ),
+              h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                h.div.class("flex flex-wrap items-center gap-1.5").children(
+                  ...spendCapPresetsCents.map((presetCents) =>
+                    uiButton(h, {
+                      disabled: model.savingCap,
+                      onPress: BillingCustomerMsg.SelectedSpendCapPreset({
+                        cents: presetCents,
+                        group: "x",
+                      }),
+                      size: "xs",
+                      variant: xCapCurrent === presetCents ? "brand" : "outline",
+                    })
+                      .attr("data-cap-preset", `x-${String(presetCents)}`)
+                      .key(`x-cap-preset-${String(presetCents)}`)
+                      .children(formatCapUsdCents(h.props.locale, presetCents)),
+                  ),
+                ),
+                h.form
+                  .on("submit", () => BillingCustomerMsg.SubmittedSpendCap({ group: "x" }), {
+                    preventDefault: true,
+                  })
+                  .class("flex items-center gap-2")
+                  .children(
+                    h.div.class("w-24 shrink-0").children(
+                      uiInput(h, {
+                        id: "billing-x-cap",
+                        onUpdate: (value) => BillingCustomerMsg.ChangedXCap({ value }),
+                        placeholder: dollarsInputOfCents(xCapCurrent),
+                        size: "xs",
+                        type: "number",
+                        value: model.xCapDollars,
+                      }),
+                    ),
+                    uiButton(h, {
+                      disabled: model.savingCap || model.xCapDollars.trim() === "",
+                      size: "xs",
+                      type: "submit",
+                      variant: "outline",
+                    }).children(tr.t("Billing.meters.ceiling.save")),
+                  ),
+              ),
+            ),
           ),
         ),
       ),

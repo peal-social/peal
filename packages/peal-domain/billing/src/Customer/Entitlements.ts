@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
-import { type Meter, isExternalPartnerMeter } from "../Meter.ts";
+import { type Meter, isExternalPartnerMeter, isPerAccountMeter } from "../Meter.ts";
+import type { CalendarMonth } from "../Period/Period.id.ts";
 import { type PaidPlan, type Plan, largerPlan } from "../Plan.ts";
+import { type RateCard, effectiveIncluded, termsOf } from "../RateCard.ts";
 import type { CustomerState } from "./CustomerState.ts";
 import { type Subscription, entitles } from "./Subscription.ts";
 
@@ -81,6 +83,58 @@ export const billsMeter = (customer: CustomerState, meter: Meter): boolean =>
 /** The customer's id at the payment provider, for one that `billsUsage`; empty otherwise. */
 export const billedAsOf = (customer: CustomerState): string =>
   entitlementOf(customer).billedAs ?? "";
+
+/**
+ * The monotonic peak of connected social accounts for `customer` in `month`
+ * (UTC), so disconnecting an account mid-month never shrinks per-account
+ * monthly allowances retroactively. Pure integer expression so `@alchemy.run/domain/Prove`
+ * keeps `Int` sort intact across `Claim`, `Return`, and `Forgiveness`.
+ */
+export const monthlyPeakOf = (customer: CustomerState, month: CalendarMonth): number => {
+  const savedPeak =
+    customer.monthPeak !== undefined && customer.monthPeak.month === month
+      ? customer.monthPeak.peak
+      : 0;
+  return Math.max(customer.places.length, savedPeak);
+};
+
+/**
+ * Units of `meter` included with a payment method for `customer` in `month`.
+ * Only per-account AI meters inspect `customer.monthPeak` / `perAccountCap`,
+ * keeping all other meters branch-free for `@alchemy.run/domain/Prove`.
+ */
+/**
+ * Units of `meter` included with a payment method for `customer` in `month`.
+ * Per-account AI meters scale with the month's monotonic peak connected
+ * accounts (min 1, capped at `perAccountCap`).
+ */
+export const payingIncludedOf = (
+  card: RateCard,
+  customer: CustomerState,
+  month: CalendarMonth,
+  meter: Meter,
+): number => {
+  const terms = termsOf(card, meter);
+  return isPerAccountMeter(meter)
+    ? effectiveIncluded(terms, monthlyPeakOf(customer, month))
+    : terms.included;
+};
+
+/**
+ * Units of `meter` included for `customer` in `month` given its current
+ * standing and free-tier flag. Calls `entitlementOf` directly so the prover
+ * treats it as one pure value (tested in `test/Entitlements.test.ts`).
+ */
+export const includedFor = (
+  card: RateCard,
+  customer: CustomerState,
+  month: CalendarMonth,
+  meter: Meter,
+): number => {
+  const { standing } = entitlementOf(customer);
+  if (standing !== "free") return payingIncludedOf(card, customer, month, meter);
+  return customer.freeTier ? termsOf(card, meter).includedWithout : 0;
+};
 
 /**
  * Whether the customer was closed with its paying workspace: it had

@@ -30,21 +30,23 @@ const terms = (
   per: number,
   spendCap: number | null,
   confirmed = true,
+  perAccountCap?: number,
 ) => ({
   included,
   includedWithout,
   price: { cents, per },
   spendCap,
   confirmed,
+  ...(perAccountCap === undefined ? {} : { perAccountCap }),
 });
 
 export const card: RateCard = {
   meters: {
-    assistantRequests: terms(100, 0, 1, 1, 0, false),
-    assistantImages: terms(10, 0, 5, 1, 0, false),
+    assistantRequests: terms(100, 0, 1, 1, 0, true, 100),
+    assistantImages: terms(6, 0, 8, 1, 0, true, 100),
     outboundMessages: terms(10_000, 10_000, 100, 10_000, null),
     managedAds: terms(500, 500, 1, 1, null),
-    automationRuns: terms(10_000, 500, 100, 10_000, null, false),
+    automationRuns: terms(2_000, 2_000, 200, 1_000, null),
     xApi: terms(0, 0, 1, 10, 2_500),
   },
   freeSocialAccounts: 2,

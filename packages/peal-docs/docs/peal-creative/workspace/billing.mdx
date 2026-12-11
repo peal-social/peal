@@ -42,12 +42,16 @@ Part-month example: {{part-month-all-en}} accounts all month plus {{part-month-e
 
 Monthly allowances reset on the 1st of each UTC month across all workspaces in a billing account. Without a payment method (or during a failed payment), meters pause at their allowance (`402 UsageAllowanceReached`); with a payment method, overage is billed on the monthly invoice.
 
-| Meter                                                                    | Monthly allowance                                                       | Beyond allowance                              |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------- |
-| Outbound [inbox](/peal-creative/engage/inbox) messages & comment replies | {{messages-allowance-en}}                                               | {{messages-price-en}} per {{messages-per-en}} |
-| Active [managed ads](/peal-creative/engage/ads)                          | {{ads-allowance-en}}                                                    | {{ads-price-en}} per ad                       |
-| Instance AI writing assistant / images                                   | Monthly allowance with payment method (BYO providers are never metered) | Pauses at allowance until priced              |
-| [X](/peal-creative/channels/platforms/x) API pass-through                | None                                                                    | Passed through at X's rates below             |
+| Meter                                                                    | Monthly allowance                                                                                                              | Beyond allowance                                                      |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Outbound [inbox](/peal-creative/engage/inbox) messages & comment replies | {{messages-allowance-en}}                                                                                                      | {{messages-price-en}} per {{messages-per-en}}                         |
+| Active [managed ads](/peal-creative/engage/ads)                          | {{ads-allowance-en}}                                                                                                           | {{ads-price-en}} per ad                                               |
+| Automation runs (workflows, sequences, ad rules)                         | {{automations-allowance-en}}                                                                                                   | {{automations-price-en}} per {{automations-per-en}}                   |
+| Instance AI writing assistant requests                                   | {{assistant-requests-per-account-en}}/account with payment method (up to {{assistant-requests-max-en}}/mo; BYO keys unlimited) | {{assistant-requests-price-en}}/request (pauses at $0 cap by default) |
+| Instance AI generated images                                             | {{assistant-images-per-account-en}}/account with payment method (up to {{assistant-images-max-en}}/mo; BYO keys unlimited)     | {{assistant-images-price-en}}/image (pauses at $0 cap by default)     |
+| [X](/peal-creative/channels/platforms/x) API pass-through                | None                                                                                                                           | Passed through at X's rates below                                     |
+
+AI allowances scale with the calendar month's peak connected accounts (minimum 1, capped at {{assistant-account-cap-en}} accounts), so disconnecting an account mid-month never shrinks that month's included AI allowance. Both AI meters default to a **$0 monthly spend cap** so Peal pauses automatically at 100% of your included allowance unless you opt in to a spend cap (alerts at 80% and 100%) or connect your own provider API key (BYOK, $0 Peal cost).
 
 ### X API pass-through [#x]
 
@@ -64,12 +68,12 @@ At the ceiling, X posts fail cleanly (`xCeilingReached`) without affecting other
 
 ## Free tier vs payment method [#payment-method]
 
-| Allowance                            | Without payment method     | With payment method                                             |
-| ------------------------------------ | -------------------------- | --------------------------------------------------------------- |
-| Connected accounts                   | Up to {{free-accounts}}    | Unlimited (graduated ladder)                                    |
-| Media storage (fair use)             | {{free-storage-en}}        | {{storage-per-account-en}}/account (min {{storage-minimum-en}}) |
-| API rate limit (`/api/v1`, CLI, MCP) | {{api-without-en}} req/min | {{api-with-en}} req/min ({{api-on-request-en}} on request)      |
-| Instance AI assistant                | Off                        | Monthly allowance                                               |
+| Allowance                            | Without payment method     | With payment method                                                                                                                                             |
+| ------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connected accounts                   | Up to {{free-accounts}}    | Unlimited (graduated ladder)                                                                                                                                    |
+| Media storage (fair use)             | {{free-storage-en}}        | {{storage-per-account-en}}/account (min {{storage-minimum-en}})                                                                                                 |
+| API rate limit (`/api/v1`, CLI, MCP) | {{api-without-en}} req/min | {{api-with-en}} req/min ({{api-on-request-en}} on request)                                                                                                      |
+| Instance AI assistant                | Off                        | {{assistant-requests-per-account-en}} requests & {{assistant-images-per-account-en}} images/account (max {{assistant-account-cap-en}} accounts; $0 default cap) |
 
 ## Billing accounts, usage & standing [#accounts]
 

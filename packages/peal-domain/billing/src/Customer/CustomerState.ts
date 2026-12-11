@@ -39,6 +39,8 @@ export const CustomerState = Schema.Struct({
   lastOrderId: Schema.NullOr(Schema.String),
   /** The latest day's peak of social accounts held at once, and the account-days reported for it. */
   today: Schema.NullOr(Schema.Struct({ day: CalendarDay, peak: Units, reported: Units })),
+  /** The calendar month's peak of social accounts held at once (UTC), for monotonic per-account allowances. */
+  monthPeak: Schema.optionalKey(Schema.Struct({ month: CalendarMonth, peak: Units })),
 });
 export type CustomerState = typeof CustomerState.Type;
 

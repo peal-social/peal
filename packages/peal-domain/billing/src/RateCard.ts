@@ -28,6 +28,8 @@ export const MeterTerms = Schema.Struct({
   spendCap: Schema.NullOr(Cents),
   /** Whether the owner confirmed its price. One not confirmed bills nothing past what is included. */
   confirmed: Schema.Boolean,
+  /** When set, `included` scales per connected account (month's peak, min 1) up to this many accounts. */
+  perAccountCap: Schema.optionalKey(Units),
 });
 export type MeterTerms = typeof MeterTerms.Type;
 
@@ -123,6 +125,12 @@ const countedOnly: MeterTerms = {
   spendCap: null,
   confirmed: false,
 };
+
+/** Effective units included with a payment method for `peakAccounts` peak connected accounts in the period. */
+export const effectiveIncluded = (terms: MeterTerms, peakAccounts: number): number =>
+  terms.perAccountCap === undefined
+    ? terms.included
+    : terms.included * Math.min(terms.perAccountCap, Math.max(1, peakAccounts));
 
 /** A meter's terms on the card; `posts`, which is never priced, has the terms of a meter counted only. */
 export const termsOf = (card: RateCard, meter: Meter): MeterTerms =>

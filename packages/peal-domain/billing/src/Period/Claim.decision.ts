@@ -2,7 +2,13 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { Customer } from "../Customer/Customer.aggregate.ts";
-import { billedAsOf, billsMeter, isClosed, standingOf } from "../Customer/Entitlements.ts";
+import {
+  billedAsOf,
+  billsMeter,
+  isClosed,
+  payingIncludedOf,
+  standingOf,
+} from "../Customer/Entitlements.ts";
 import { isBilled } from "../Meter.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { AllowanceReached } from "./AllowanceReached.event.ts";
@@ -58,7 +64,15 @@ export class Claim extends Domain.Decision(ClaimUsage, {
         resetsAt: endOf(cmd.month),
       });
     }
-    const bound = boundOf(terms.card, cmd.meter, standing, customer.state, period.state);
+    const payingIncluded = payingIncludedOf(terms.card, customer.state, cmd.month, cmd.meter);
+    const bound = boundOf(
+      terms.card,
+      cmd.meter,
+      standing,
+      customer.state,
+      period.state,
+      payingIncluded,
+    );
     if (bound !== undefined && count.used + cmd.units > bound.most) {
       return yield* LimitReached.make({
         meter: cmd.meter,
@@ -77,6 +91,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
       billedAsOf(customer.state),
       cmd.customerId,
       cmd.month,
+      payingIncluded,
     );
     const claimed = period.record(
       UsageClaimed.make({
@@ -134,6 +149,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
         standingOf(before.customer),
         before.customer,
         before.period,
+        payingIncludedOf(terms.card, before.customer, command.month, command.meter),
       );
       return bound === undefined || used <= bound.most;
     }),
