@@ -53,6 +53,35 @@ export const reconcileKeys = (
   return { activeKey, anchorKey, selectedKeys };
 };
 
+/**
+ * Hides `hiddenKeys` from the list (a group folded under its header): they
+ * leave the selection and stop being the range's anchor, and when the active
+ * row is among them the cursor moves to the next row still shown in
+ * `orderedKeys` (the list's order before hiding), or the one before it, or
+ * none. Showing them again selects nothing.
+ */
+export const hideKeys = (
+  state: ListSelectionState,
+  orderedKeys: readonly string[],
+  hiddenKeys: readonly string[],
+): ListSelectionState => {
+  const hidden = new Set(hiddenKeys);
+  const shown = (key: string | undefined): key is string => key !== undefined && !hidden.has(key);
+  const at = state.activeKey === null ? -1 : orderedKeys.indexOf(state.activeKey);
+  const activeKey =
+    state.activeKey === null || !hidden.has(state.activeKey)
+      ? state.activeKey
+      : (orderedKeys.slice(at + 1).find(shown) ??
+        orderedKeys.slice(0, Math.max(0, at)).findLast(shown) ??
+        null);
+
+  return {
+    activeKey,
+    anchorKey: state.anchorKey !== null && hidden.has(state.anchorKey) ? null : state.anchorKey,
+    selectedKeys: state.selectedKeys.filter((key) => !hidden.has(key)),
+  };
+};
+
 /** Steps the active cursor via `effect/ui/kit` `ListNavigation.step`. */
 export const moveCursor = (
   state: ListSelectionState,

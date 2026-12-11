@@ -137,7 +137,7 @@ import {
 import { uiToggle, uiToggleGroup } from "peal-ui/effect/primitives/toggle";
 import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { withToasts } from "peal-ui/effect/toast";
-import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiAccountMenu,
@@ -2824,25 +2824,28 @@ export const WorkspaceWorkbench = Html.component({
                 uiDataList(h, {
                   ariaLabel: "Posts",
                   children: [
-                    uiDataGroupHeader(h, {
-                      count: workspaceRows.length,
-                      title: "Scheduled",
-                      tone: "brand",
+                    uiDataGroup(h, {
+                      header: {
+                        count: workspaceRows.length,
+                        title: "Scheduled",
+                        tone: "brand",
+                      },
+                      id: "wb-workspace-scheduled",
+                      children: workspaceRows.map((row) =>
+                        uiDataRow(h, {
+                          active: model.selection.activeKey === row.key,
+                          identifier: row.id,
+                          onOpen: WorkspaceMsg.OpenedInspector({ key: row.key }),
+                          onToggleSelect: WorkspaceMsg.SelectedRow({ key: row.key }),
+                          rowKey: row.key,
+                          selectable: true,
+                          selected: model.selection.selectedKeys.includes(row.key),
+                          timestamp: row.date,
+                          title: row.title,
+                          tone: row.tone,
+                        }),
+                      ),
                     }),
-                    ...workspaceRows.map((row) =>
-                      uiDataRow(h, {
-                        active: model.selection.activeKey === row.key,
-                        identifier: row.id,
-                        onOpen: WorkspaceMsg.OpenedInspector({ key: row.key }),
-                        onToggleSelect: WorkspaceMsg.SelectedRow({ key: row.key }),
-                        rowKey: row.key,
-                        selectable: true,
-                        selected: model.selection.selectedKeys.includes(row.key),
-                        timestamp: row.date,
-                        title: row.title,
-                        tone: row.tone,
-                      }),
-                    ),
                   ],
                   multiselectable: true,
                 }),
@@ -3176,6 +3179,7 @@ const ListRowsStateSchema = Schema.Literals([
   "selected",
   "selectedCursor",
   "longTitle",
+  "longDate",
   "french",
   "groupExpanded",
   "groupCollapsed",
@@ -3189,10 +3193,12 @@ type ListRowsState = typeof ListRowsStateSchema.Type;
  * A data list's rows and group headers, one panel per state, each list
  * `720px` wide on a `--card` panel as in the workspace: three rows, the middle
  * one at rest, under the pointer (drawn `highlighted`), under the keyboard
- * cursor (the active row of a keyboard-driven list; keyboard focus draws the
- * same), selected, selected with the cursor, with a long title that
- * truncates, and in French. The group headers: expanded, collapsed (its rows
- * hidden), with a count only (no chevron) and with a "+" button.
+ * cursor (the active row of a keyboard-driven list; keyboard focus on the
+ * active row draws the same), selected, selected with the cursor, with a long
+ * title that truncates, its date on one line in a `390px` list, and in
+ * French. The dates are the Posts list's real labels (date and time). The
+ * group headers: expanded, collapsed (its rows hidden), with a count only
+ * (no chevron) and with a "+" button.
  */
 export const ListRowsWorkbench = Html.component({
   message: ListRowsMsg,
@@ -3211,13 +3217,26 @@ export const ListRowsWorkbench = Html.component({
     const shown = h.props.state ?? "all";
     const rows = [
       {
-        date: "Dec 22",
+        date: "Dec 11, 09:41 AM",
+        frenchDate: "11 déc., 09:41",
         id: "POST-1A2B",
         title: "Spring collection teaser",
         tone: "brand" as const,
       },
-      { date: "Dec 24", id: "POST-3C4D", title: "Holiday opening hours", tone: "warning" as const },
-      { date: "Dec 26", id: "POST-5E6F", title: "Year in review thread", tone: "neutral" as const },
+      {
+        date: "Dec 24, 12:30 PM",
+        frenchDate: "24 déc., 12:30",
+        id: "POST-WMWM",
+        title: "Holiday opening hours",
+        tone: "warning" as const,
+      },
+      {
+        date: "Dec 26, 08:05 AM",
+        frenchDate: "26 déc., 08:05",
+        id: "POST-5E6F",
+        title: "Year in review thread",
+        tone: "neutral" as const,
+      },
     ];
 
     const rowList = (state: ListRowsState, title: string) => {
@@ -3240,9 +3259,9 @@ export const ListRowsWorkbench = Html.component({
             rowKey: `wb-rows-${state}-${String(index)}`,
             selectable: true,
             selected: middle && (state === "selected" || state === "selectedCursor"),
-            timestamp: french ? "24 déc." : row.date,
+            timestamp: french ? row.frenchDate : row.date,
             title:
-              middle && state === "longTitle"
+              middle && (state === "longTitle" || state === "longDate")
                 ? "A very long post title that runs past the row's width and truncates before the labels, the avatar and the date"
                 : middle && french
                   ? "Horaires d’ouverture pendant les fêtes de fin d’année pour toutes les boutiques"
@@ -3272,30 +3291,46 @@ export const ListRowsWorkbench = Html.component({
       return uiDataList(h, {
         ariaLabel: title,
         children: [
-          uiDataGroupHeader(h, {
-            count: 3,
-            title: "Scheduled",
-            tone: "brand",
-            ...(state === "groupWithCount"
-              ? {}
-              : { collapsed, onToggle: ListRowsMsg.ToggledGroup() }),
-            ...(state === "groupWithCreate"
-              ? { createLabel: "New post in Scheduled", onCreate: ListRowsMsg.Created() }
-              : {}),
+          uiDataGroup(h, {
+            header: {
+              count: 3,
+              title: "Scheduled",
+              tone: "brand",
+              ...(state === "groupWithCount"
+                ? {}
+                : { collapsed, onToggle: ListRowsMsg.ToggledGroup() }),
+              ...(state === "groupWithCreate"
+                ? { createLabel: "New post in Scheduled", onCreate: ListRowsMsg.Created() }
+                : {}),
+            },
+            id: `wb-group-${state}-scheduled`,
+            children: collapsed
+              ? []
+              : rows.map((row, index) =>
+                  uiDataRow(h, {
+                    identifier: row.id,
+                    onOpen: ListRowsMsg.Opened(),
+                    rowKey: `wb-group-${state}-${String(index)}`,
+                    timestamp: row.date,
+                    title: row.title,
+                    tone: "brand",
+                  }),
+                ),
           }),
-          ...(collapsed
-            ? []
-            : rows.map((row, index) =>
-                uiDataRow(h, {
-                  identifier: row.id,
-                  onOpen: ListRowsMsg.Opened(),
-                  rowKey: `wb-group-${state}-${String(index)}`,
-                  timestamp: row.date,
-                  title: row.title,
-                  tone: "brand",
-                }),
-              )),
-          uiDataGroupHeader(h, { count: 1, title: "Drafts", tone: "neutral" }),
+          uiDataGroup(h, {
+            children: [
+              uiDataRow(h, {
+                identifier: "POST-7G8H",
+                onOpen: ListRowsMsg.Opened(),
+                rowKey: `wb-group-${state}-draft`,
+                timestamp: "Dec 27, 04:15 PM",
+                title: "Draft for the new year",
+                tone: "neutral",
+              }),
+            ],
+            header: { count: 1, title: "Drafts", tone: "neutral" },
+            id: `wb-group-${state}-drafts`,
+          }),
         ],
       });
     };
@@ -3307,6 +3342,7 @@ export const ListRowsWorkbench = Html.component({
       ["selected", "Selected"],
       ["selectedCursor", "Selected with the cursor"],
       ["longTitle", "Long title"],
+      ["longDate", "Long date in a narrow list"],
       ["french", "French"],
       ["groupExpanded", "Group header, expanded"],
       ["groupCollapsed", "Group header, collapsed"],
@@ -3323,7 +3359,12 @@ export const ListRowsWorkbench = Html.component({
           .map(([state, title]) =>
             h.section
               .key(state)
-              .class("hairline flex w-180 max-w-full flex-col gap-1 rounded-card bg-card py-2")
+              .class(
+                Html.classNames(
+                  "hairline flex max-w-full flex-col gap-1 rounded-card bg-card py-2",
+                  state === "longDate" ? "w-97.5" : "w-180",
+                ),
+              )
               .children(
                 h.h2.class("px-4 text-ui-xs text-ink-tertiary").children(title),
                 state.startsWith("group") ? groupList(state, title) : rowList(state, title),
@@ -3342,6 +3383,7 @@ export const ListRowsWorkbenchCases = Case.make(ListRowsWorkbench, {
   groupWithCount: { props: { state: "groupWithCount" as const } },
   groupWithCreate: { props: { state: "groupWithCreate" as const } },
   hover: { props: { state: "hover" as const } },
+  longDate: { props: { state: "longDate" as const } },
   longTitle: { props: { state: "longTitle" as const } },
   rest: { props: { state: "rest" as const } },
   selected: { props: { state: "selected" as const } },

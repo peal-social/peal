@@ -638,14 +638,16 @@
   }
 }
 
-/* A data list's row (DESIGN.md, Grouped data lists): its highlight is a
+/* A data list's row (DESIGN.md, Data lists): its highlight is a
    ::before inset --workspace-row-inset on each side, so the row keeps its
    height and nothing shifts. A neutral fill under the pointer, while
    highlighted or open in the inspector (aria-current), shown at once and
    fading out over --speed-highlight-out; while the keyboard drives the list
    the pointer's hover draws nothing. The keyboard cursor (keyboard focus on
-   the row, or the active row of a keyboard-driven list) adds a 1px ring in
-   the focus colour; a selected row takes the brand tint and a lighter brand
+   the active row, or the active row of a keyboard-driven list) adds a 1px
+   ring in the focus colour. Only the active row draws it, so the row with the
+   ring is always the row x and o act on, even when the pointer has made
+   another row active while focus stayed behind; a selected row takes the brand tint and a lighter brand
    ring, and the cursor's ring over it. In forced colours the cursor keeps a
    system-coloured outline, as box-shadows are dropped there. The row's
    checkbox is revealed here too. */
@@ -680,7 +682,7 @@
     transition-duration: var(--speed-highlight-in);
   }
 
-  &:focus-visible::before,
+  &[data-active="true"]:focus-visible::before,
   [data-modality="keyboard"] &[data-active="true"]::before {
     background-color: var(--workspace-row-fill);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
@@ -695,7 +697,7 @@
     transition-duration: var(--speed-highlight-in);
   }
 
-  &[data-selected="true"]:focus-visible::before,
+  &[data-selected="true"][data-active="true"]:focus-visible::before,
   [data-modality="keyboard"] &[data-selected="true"][data-active="true"]::before {
     background-color: var(--brand-tint);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
@@ -732,6 +734,25 @@
       opacity: 1;
     }
   }
+}
+
+/* A data list's groups sit --workspace-group-gap apart, so a group header
+   keeps its distance from the last row of the group above (DESIGN.md, Data
+   lists). */
+[data-slot="data-group"] + [data-slot="data-group"] {
+  margin-top: var(--workspace-group-gap);
+}
+
+/* While the selection bar shows, the panes a data list scrolls in keep
+   --selection-bar-clearance of scroll padding at the bottom, and the list as
+   much room after its last row, so a row that takes focus scrolls clear of
+   the bar (DESIGN.md, Data lists; WCAG 2.4.11). */
+html:has([data-slot="selection-bar"]) :is([data-slot="workspace-main"], [data-slot="data-list-scroller"]) {
+  scroll-padding-bottom: var(--selection-bar-clearance);
+}
+
+html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
+  padding-bottom: var(--selection-bar-clearance);
 }
 
 /* A sidebar row (DESIGN.md, Workspace Geometry): its fill comes at once
@@ -995,6 +1016,7 @@
   [data-slot="radio-group-item"],
   [data-slot="data-row-checkbox"],
   [data-slot="data-group-toggle"],
+  [data-slot="data-group-create"],
   [data-slot="filter-chip-remove"],
   [data-slot="command-back"] {
     position: relative;
@@ -1005,6 +1027,7 @@
   [data-slot="radio-group-item"]::after,
   [data-slot="data-row-checkbox"]::after,
   [data-slot="data-group-toggle"]::after,
+  [data-slot="data-group-create"]::after,
   [data-slot="filter-chip-remove"]::after,
   [data-slot="command-back"]::after,
   [data-slot="shortcut-sheet-close"]::after {
@@ -1019,6 +1042,18 @@
     width: max(100%, 2.75rem);
     height: max(100%, 2.75rem);
     translate: -50% -50%;
+  }
+
+  /* A group header's chevron and "+" sit centred in the 36px header: their
+     hit area is 44px wide and as tall as the header, so it never reaches the
+     rows above and below it. */
+  [data-slot="data-group-header"] :is([data-slot="data-group-toggle"], [data-slot="data-group-create"])::after {
+    height: var(--workspace-group-header-height);
+  }
+
+  /* The selection bar's buttons are 44px here, so it stands taller. */
+  :root {
+    --selection-bar-clearance: 88px;
   }
 
   [data-slot="tabs-list"],

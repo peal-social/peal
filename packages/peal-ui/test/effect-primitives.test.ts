@@ -35,7 +35,7 @@ import {
   uiToolbar,
 } from "../src/effect/primitives.ts";
 import { withToasts } from "../src/effect/toast.ts";
-import { uiDataGroupHeader, uiDataList, uiDataRow } from "../src/effect/workspace/data-list.ts";
+import { uiDataGroup, uiDataList, uiDataRow } from "../src/effect/workspace/data-list.ts";
 import { uiSidebarItem } from "../src/effect/workspace/sidebar.ts";
 
 describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.fromLog)", () => {
@@ -1262,32 +1262,43 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
         uiDataList(h, {
           ariaLabel: "Posts",
           children: [
-            uiDataGroupHeader(h, {
-              collapsed: model.collapsed,
-              count: 2,
-              createLabel: "New post in Scheduled",
-              onCreate: GroupHeaderMsg.Created(),
-              onToggle: GroupHeaderMsg.Toggled(),
-              title: "Scheduled",
-              tone: "brand",
+            uiDataGroup(h, {
+              children: model.collapsed
+                ? []
+                : [
+                    uiDataRow(h, { rowKey: "g-1", title: "Launch thread" }),
+                    uiDataRow(h, { rowKey: "g-2", title: "Holiday hours" }),
+                  ],
+              header: {
+                collapsed: model.collapsed,
+                count: 2,
+                createLabel: "New post in Scheduled",
+                onCreate: GroupHeaderMsg.Created(),
+                onToggle: GroupHeaderMsg.Toggled(),
+                title: "Scheduled",
+                tone: "brand",
+              },
+              id: "demo-scheduled",
             }),
-            ...(model.collapsed
-              ? []
-              : [
-                  uiDataRow(h, { rowKey: "g-1", title: "Launch thread" }),
-                  uiDataRow(h, { rowKey: "g-2", title: "Holiday hours" }),
-                ]),
           ],
         }),
       ),
   });
 
   it.effect(
-    "uiDataGroupHeader's chevron reports collapse with aria-expanded and its + button creates in the group",
+    "uiDataGroup is a group named by its header, whose chevron reports collapse with aria-expanded and whose + button creates in the group",
     () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(GroupHeaderDemo, {});
         const chevron = HtmlLocator.role("button", { name: "Scheduled" });
+        const group = HtmlLocator.role("group", { name: "Scheduled" });
+
+        // The listbox owns the group, the group the options; the header's
+        // buttons sit in the group, outside every option.
+        yield* play.expect(group).toHaveAttribute("aria-labelledby", "demo-scheduled-name");
+        yield* play
+          .expect(Locator.inside(HtmlLocator.role("option"), HtmlLocator.role("button")))
+          .toBeAbsent();
 
         yield* play.expect(chevron).toHaveAttribute("aria-expanded", "true");
         yield* play.expect(HtmlLocator.role("option")).toHaveCount(2);

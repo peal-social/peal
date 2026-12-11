@@ -4,7 +4,7 @@ import { ChevronRight, Plus } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
 import type { InputModality } from "../keyboard/modality";
-import { checkboxCheck, uiButton } from "../primitives";
+import { checkboxCheck } from "../primitives";
 import { uiStatusDot } from "../primitives/display";
 import type { StatusTone } from "../primitives/display";
 
@@ -16,30 +16,33 @@ const stateSlot = <Msg>(h: Html.H<Msg>, tone: StatusTone) =>
     .class("inline-grid size-3.5 shrink-0 place-items-center")
     .children(uiStatusDot(h, tone, { className: "size-2" }));
 
+/** What a data list's group header shows (`uiDataGroupHeader`). */
+export interface DataGroupHeaderOptions<Msg> {
+  readonly title: string;
+  readonly count?: number | string;
+  readonly tone?: StatusTone;
+  /** Collapsed: the chevron points to the name, and the page hides the group's rows. */
+  readonly collapsed?: boolean;
+  readonly onToggle?: Msg;
+  readonly onCreate?: Msg;
+  /** The "+" button's name, as it has no text: "New post in Scheduled". */
+  readonly createLabel?: string;
+  /** The name's `id`, so a group (`uiDataGroup`) can take it as its label. */
+  readonly nameId?: string;
+  readonly className?: string;
+}
+
 /**
- * A `36px` group header of a data list (DESIGN.md, Grouped data lists): inset
- * `8px` from the panel's edges like the rows' highlight, `rounded-highlight`,
- * a `--surface-2` fill, padding `0 8px`, its parts `8px` apart: a collapse
+ * A `36px` group header of a data list (DESIGN.md, Data lists): inset `8px`
+ * from the panel's edges like the rows' highlight, `rounded-highlight`, a
+ * `--surface-2` fill, padding `0 8px`, its parts `8px` apart: a collapse
  * chevron (a `20px` button, `16px` icon) when `onToggle` is given, the `14px`
  * state icon, the name (`small` 500) and the count (`small` 450,
  * `--ink-muted`, `tabular-nums`), and at the end a `24px` "+" button when
- * `onCreate` is given (create in this group).
+ * `onCreate` is given (create in this group). In a listbox it goes inside its
+ * `uiDataGroup`, never between options.
  */
-export const uiDataGroupHeader = <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly title: string;
-    readonly count?: number | string;
-    readonly tone?: StatusTone;
-    /** Collapsed: the chevron points to the name, and the page hides the group's rows. */
-    readonly collapsed?: boolean;
-    readonly onToggle?: Msg;
-    readonly onCreate?: Msg;
-    /** The "+" button's name, as it has no text: "New post in Scheduled". */
-    readonly createLabel?: string;
-    readonly className?: string;
-  },
-) => {
+export const uiDataGroupHeader = <Msg>(h: Html.H<Msg>, options: DataGroupHeaderOptions<Msg>) => {
   const collapsed = options.collapsed === true;
 
   return h.div
@@ -63,7 +66,7 @@ export const uiDataGroupHeader = <Msg>(
             type: "button",
           })
           .class(
-            "-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-ink-tertiary outline-none transition-colors duration-(--speed-control-fade) ease-control hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+            "inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-ink-tertiary outline-none transition-colors duration-(--speed-control-fade) ease-control hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
           )
           .on("click", () => options.onToggle)
           .children(
@@ -77,30 +80,64 @@ export const uiDataGroupHeader = <Msg>(
             ),
           ),
       options.tone !== undefined && stateSlot(h, options.tone),
-      h.span.class("min-w-0 truncate font-medium text-foreground").children(options.title),
+      h.span
+        .attrs(options.nameId === undefined ? {} : { id: options.nameId })
+        .class("min-w-0 truncate font-medium text-foreground")
+        .children(options.title),
       options.count !== undefined &&
         h.span
           .class("shrink-0 font-normal tabular-nums text-ink-muted")
           .children(String(options.count)),
+      // A plain button, not `uiButton`: an icon button's coarse 44px
+      // minimum would outgrow the 36px header, so it takes the hit area
+      // around it instead (globals.css, coarse pointers).
       options.onCreate !== undefined &&
-        uiButton(h, {
-          ariaLabel: options.createLabel ?? options.title,
-          className: "ml-auto size-6",
-          onPress: options.onCreate,
-          size: "icon-xs",
-          variant: "ghost",
-        }).children(icon(h, Plus, "size-3.5")),
+        h.button
+          .attrs({
+            "aria-label": options.createLabel ?? options.title,
+            "data-slot": "data-group-create",
+            type: "button",
+          })
+          .class(
+            "ml-auto inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-ink-tertiary outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+          )
+          .on("click", () => options.onCreate)
+          .children(icon(h, Plus, "size-3.5")),
     );
 };
 
 /**
+ * A group of a data list (DESIGN.md, Data lists): `role="group"`, named by
+ * its header's name, holding the header and then its rows, so the listbox
+ * owns only groups and options and the header's buttons sit outside every
+ * option. `id` must be unique in the page; the header's name takes
+ * `${id}-name`. Groups sit `4px` apart (`--workspace-group-gap`).
+ */
+export const uiDataGroup = <Msg, R = never>(
+  h: Html.H<Msg>,
+  options: {
+    readonly id: string;
+    readonly header: DataGroupHeaderOptions<Msg>;
+    readonly children?: readonly View.Input<Msg, R>[];
+  },
+) => {
+  const nameId = `${options.id}-name`;
+
+  return h.div
+    .key(options.id)
+    .attrs({ "aria-labelledby": nameId, "data-slot": "data-group", role: "group" })
+    .class("flex flex-col")
+    .children(uiDataGroupHeader(h, { ...options.header, nameId }), ...(options.children ?? []));
+};
+
+/**
  * A `44px` row of a data list (or `55px` at `"inbox"` density), edge to edge
- * with the next (DESIGN.md, Grouped data lists). Its state is drawn on its
+ * with the next (DESIGN.md, Data lists). Its state is drawn on its
  * `::before` (`list-row` in globals.css), inset `8px` on each side, so it
  * never shifts the layout: a neutral fill under the pointer, while
  * `highlighted` (the workbench's hover) or `current` (open in the
  * inspector); the keyboard cursor (`active` in a keyboard-driven list, or
- * keyboard focus on the row) adds a `1px` ring in the focus colour;
+ * keyboard focus on the active row) adds a `1px` ring in the focus colour;
  * `selected` takes the brand tint and a lighter brand ring.
  *
  * Its columns, `8px` apart from `16px` in: the checkbox when `selectable`
@@ -108,10 +145,13 @@ export const uiDataGroupHeader = <Msg>(
  * while any row of the list is selected), the `14px` state icon, the
  * identifier in a fixed column, `leading`, the title (`small` 500,
  * truncating), then at the end `trailing` (tag pills, an avatar, row
- * actions) and the date in a `60px` column (`mini` 450, `--ink-muted`).
+ * actions) and the date on one line, right-aligned in a column as wide as
+ * it is and at least `60px` (`mini` 450, `--ink-muted`).
  *
- * `active` is the roving tab stop (`tabindex="0"`); give `ref` (`Row.at(key)`)
- * to move focus to it from the keyboard.
+ * `active` is the roving tab stop (`tabindex="0"`), and only its checkbox is
+ * in the tab order; give `ref` (`Row.at(key)`) to move focus to it from the
+ * keyboard. The ring is drawn on the active row only, so the row showing it
+ * is always the one `x` and `o` act on.
  */
 export const uiDataRow = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -180,6 +220,9 @@ export const uiDataRow = <Msg, R = never>(
           "data-checked": isSelected ? "" : undefined,
           "data-slot": "data-row-checkbox",
           role: "checkbox",
+          // Only the active row's checkbox is a tab stop: the others are
+          // reached through their row (`x`, or the pointer).
+          tabindex: isActive ? "0" : "-1",
           type: "button",
         })
         // DESIGN.md, Switches and checkboxes: the checkbox changes state at
@@ -201,6 +244,7 @@ export const uiDataRow = <Msg, R = never>(
         options.tone !== undefined && stateSlot(h, options.tone),
         options.identifier !== undefined &&
           h.span
+            .attr("data-slot", "data-row-id")
             .class(
               cx(
                 "w-(--workspace-row-id-width) shrink-0 truncate text-ui-id",
@@ -215,8 +259,9 @@ export const uiDataRow = <Msg, R = never>(
       h.div.class("flex shrink-0 items-center gap-1.5").children(options.trailing),
     options.timestamp !== undefined &&
       h.span
+        .attr("data-slot", "data-row-date")
         .class(
-          "flex h-full w-15 shrink-0 cursor-pointer items-center justify-end text-ui-xs font-normal tabular-nums text-ink-muted",
+          "flex h-full min-w-15 shrink-0 cursor-pointer items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted",
         )
         .on("click", () => onOpen)
         .children(options.timestamp),

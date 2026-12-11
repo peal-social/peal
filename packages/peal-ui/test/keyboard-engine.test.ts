@@ -15,6 +15,7 @@ import type { KeyBindingSpec, ScopeReport } from "../src/effect/keyboard/keymap-
 import {
   clearSelection,
   extendSelection,
+  hideKeys,
   initialListSelection,
   ListSelectionState,
   moveCursor,
@@ -162,6 +163,31 @@ describe("peal-ui keyboard engine (Story, Story.explore, HtmlScene)", () => {
     expect(stale.activeKey).toBe("pst-1");
     expect(stale.anchorKey).toBe("pst-1");
     expect(stale.selectedKeys).toEqual(["pst-1"]);
+  });
+
+  it("hides a folded group's rows: they leave the selection and the anchor, and the cursor moves to the next row shown", () => {
+    const order = ["a", "b", "c", "d", "e"];
+    const group = ["b", "c"];
+
+    // A row of the group selected, the anchor and the cursor in it.
+    expect(
+      hideKeys({ activeKey: "c", anchorKey: "b", selectedKeys: ["a", "b"] }, order, group),
+    ).toEqual({ activeKey: "d", anchorKey: null, selectedKeys: ["a"] });
+
+    // The last group: the cursor goes to the row before it.
+    expect(
+      hideKeys({ activeKey: "e", anchorKey: "a", selectedKeys: [] }, order, ["d", "e"]),
+    ).toEqual({ activeKey: "c", anchorKey: "a", selectedKeys: [] });
+
+    // Every row hidden: no cursor.
+    expect(hideKeys({ activeKey: "a", anchorKey: "a", selectedKeys: ["a"] }, ["a"], ["a"])).toEqual(
+      initialListSelection,
+    );
+
+    // A cursor outside the group stays put.
+    expect(hideKeys({ activeKey: "a", anchorKey: "a", selectedKeys: ["c"] }, order, group)).toEqual(
+      { activeKey: "a", anchorKey: "a", selectedKeys: [] },
+    );
   });
 
   it("blocks stationary pointer hover during keyboard navigation until movement >= threshold", () => {

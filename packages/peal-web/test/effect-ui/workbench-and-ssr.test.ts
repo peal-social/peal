@@ -147,6 +147,10 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* cursor
           .expect(Locator.and(rows, Locator.attr("data-active", "true")))
           .toHaveAttribute("tabindex", "0");
+        // Only the active row's checkbox is a tab stop.
+        yield* cursor
+          .expect(Locator.and(HtmlLocator.role("checkbox"), Locator.attr("tabindex", "0")))
+          .toHaveCount(1);
 
         // Selected with the cursor: one row both, its checkbox checked.
         const both = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.selectedCursor);
@@ -164,15 +168,20 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           .expect(HtmlLocator.role("checkbox", { name: /^A very long post title/u }))
           .toExist();
 
-        // Collapsed, the group's rows go and its chevron says so.
+        // Collapsed, the group's rows go and its chevron says so; the group
+        // is named by its header.
+        const scheduledRows = Locator.inside(
+          HtmlLocator.role("group", { name: "Scheduled" }),
+          rows,
+        );
         const collapsed = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.groupCollapsed);
-        yield* collapsed.expect(rows).toBeAbsent();
+        yield* collapsed.expect(scheduledRows).toBeAbsent();
         yield* collapsed
           .expect(HtmlLocator.role("button", { name: "Scheduled" }))
           .toHaveAttribute("aria-expanded", "false");
 
         const expanded = yield* HtmlPlay.fromCase(ListRowsWorkbenchCases.groupExpanded);
-        yield* expanded.expect(rows).toHaveCount(3);
+        yield* expanded.expect(scheduledRows).toHaveCount(3);
         yield* expanded
           .expect(HtmlLocator.role("button", { name: "Scheduled" }))
           .toHaveAttribute("aria-expanded", "true");

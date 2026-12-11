@@ -434,15 +434,20 @@ export const workspaceGeometryPx = {
 
 /**
  * A data list's rows and group headers (`uiDataList`, `uiDataRow`,
- * `uiDataGroupHeader`; DESIGN.md, Grouped data lists). Rows sit edge to edge,
+ * `uiDataGroupHeader`; DESIGN.md, Data lists). Rows sit edge to edge,
  * so one starts every `rowHeight`; their highlight is a `::before` inset
  * `rowInset` on each side, and its ring is `ring` wide, drawn inside it.
  */
 export const dataListPx = {
-  /** The right column the date sits in, right-aligned. */
-  dateColumn: 60,
+  /**
+   * The right column the date sits in, right-aligned on one line: as wide as
+   * the date, and at least this.
+   */
+  dateColumnMin: 60,
   /** Between a row's columns, and between a group header's parts. */
   gap: 8,
+  /** Between two groups: under the last row of one, above the next header. */
+  groupGap: 4,
   groupHeader: {
     chevronHit: 20,
     chevronIcon: 16,
@@ -453,13 +458,22 @@ export const dataListPx = {
     paddingStart: 8,
     stateIcon: 14,
   },
-  /** The identifier's column, in `ch` of `text-ui-id` ("POST-XXXX" fits). */
-  idColumnCh: 9,
+  /**
+   * The identifier's column, in `ch` of `text-ui-id`: the widest real
+   * identifier, "POST-WMWM", is `84.4px` and `10ch` is `88.8px`.
+   */
+  idColumnCh: 10,
   /** From the row's edge to its first column (the checkbox's start). */
   paddingX: 16,
   ring: 1,
   /** The state icon's box (a status dot centred in it). */
   stateIcon: 14,
+  /**
+   * While the selection bar shows, the scroll padding (and the list's room
+   * after its last row) that keeps a focused row clear of it; `coarse` on
+   * coarse pointers, where its buttons are `44px`.
+   */
+  selectionBarClearance: { coarse: 88, fine: 72 },
 } as const;
 
 /**
