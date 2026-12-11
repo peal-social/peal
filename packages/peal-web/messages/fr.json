@@ -3754,7 +3754,7 @@
       "account": "Profil",
       "notifications": "Notifications",
       "notificationSettings": "Notifications par e-mail",
-      "newChannel": "Nouveau canal",
+      "newChannel": "Connecter un canal",
       "channelPlatform": "Plateforme",
       "agentSettings": "Agent",
       "newSkill": "Nouvelle compétence",
@@ -3957,7 +3957,7 @@
     "connect": "{count, plural, =0 {Connecter} one {Connecter # plateforme} other {Connecter # plateformes}}",
     "leaving": "Ouverture…",
     "notNow": "Passer pour l’instant",
-    "otherWays": "Les sites web et les messageries se connectent depuis <link>Nouveau canal</link>.",
+    "otherWays": "Les sites web et les messageries se connectent depuis <link>Connecter un canal</link>.",
     "cost": {
       "free": "Vos {free, number} premiers comptes sont gratuits.",
       "needsPayment": "Vos {free, number} premiers comptes sont gratuits. Au-delà, Peal demande un moyen de paiement.",
