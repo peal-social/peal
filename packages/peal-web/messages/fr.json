@@ -3766,6 +3766,7 @@
     "placeholder": "Tapez une page ou une action…",
     "empty": "Rien ne correspond à « {query} ».",
     "then": "puis",
+    "backToAll": "Retour à toutes les commandes",
     "groups": {
       "create": "Créer",
       "goTo": "Aller à",
@@ -3815,6 +3816,13 @@
       "reschedulePast": "{at} est passé"
     },
     "shortcuts": "Raccourcis clavier",
+    "help": {
+      "open": "Aide…",
+      "docs": "Documentation",
+      "support": "Contacter l’assistance",
+      "changelog": "Nouveautés",
+      "status": "Page d’état"
+    },
     "search": "Rechercher"
   },
   "Toasts": {
@@ -5802,7 +5810,6 @@
   },
   "Shortcuts": {
     "title": "Raccourcis clavier",
-    "description": "Appuyez sur n’importe quel raccourci hors d’un champ de saisie.",
     "search": "Chercher un raccourci",
     "empty": "Aucun raccourci ne correspond à « {query} ».",
     "close": "Fermer",
@@ -5816,6 +5823,7 @@
     "rows": {
       "openMenu": "Ouvrir le menu de commandes",
       "showShortcuts": "Afficher les raccourcis clavier",
+      "openHelp": "Ouvrir l’aide",
       "newPost": "Nouvelle publication",
       "undo": "Annuler le dernier changement",
       "goTo": "Aller à {page}",

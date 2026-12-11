@@ -133,9 +133,13 @@
   --speed-backdrop-in: 400ms;
   --speed-backdrop-out: 280ms;
   --tooltip-delay: 500ms;
-  /* Dialogs and toasts (DESIGN.md, Dialogs; Toasts) */
+  /* Dialogs, the shortcut sheet and toasts (DESIGN.md, Dialogs; Toasts) */
   --dialog-width: 480px;
   --dialog-top: 21vh;
+  --shortcut-sheet-width: 360px;
+  --shortcut-sheet-inset: 12px;
+  /* Below sm the shortcut sheet is a bottom drawer, as tall as uiDrawer's at most. */
+  --shortcut-sheet-drawer-max-height: 85dvh;
   --toast-width: 384px;
   --toast-inset: 24px;
   --toast-raised-bottom: 72px;

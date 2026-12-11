@@ -3766,6 +3766,7 @@
     "placeholder": "Type a page or an action…",
     "empty": "Nothing matches “{query}”.",
     "then": "then",
+    "backToAll": "Back to all commands",
     "groups": {
       "create": "Create",
       "goTo": "Go to",
@@ -3815,6 +3816,13 @@
       "reschedulePast": "{at} has passed"
     },
     "shortcuts": "Keyboard shortcuts",
+    "help": {
+      "open": "Help…",
+      "docs": "Docs",
+      "support": "Contact support",
+      "changelog": "What’s new",
+      "status": "Status page"
+    },
     "search": "Search"
   },
   "Toasts": {
@@ -5802,7 +5810,6 @@
   },
   "Shortcuts": {
     "title": "Keyboard shortcuts",
-    "description": "Press any shortcut while not typing in a field.",
     "search": "Search shortcuts",
     "empty": "No shortcut matches “{query}”.",
     "close": "Close",
@@ -5816,6 +5823,7 @@
     "rows": {
       "openMenu": "Open the command menu",
       "showShortcuts": "Show keyboard shortcuts",
+      "openHelp": "Open help",
       "newPost": "New post",
       "undo": "Undo the last change",
       "goTo": "Go to {page}",

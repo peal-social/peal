@@ -22,8 +22,8 @@ const general = (canAskAgent: boolean) =>
 describe(shortcutGroupsOf, () => {
   it("lists the agent's panel only for those who may talk to it", () => {
     expect([general(true), general(false)]).toStrictEqual([
-      ["openMenu", "showShortcuts", "openAgent", "undo"],
-      ["openMenu", "showShortcuts", "undo"],
+      ["openMenu", "showShortcuts", "openHelp", "openAgent", "undo"],
+      ["openMenu", "showShortcuts", "openHelp", "undo"],
     ]);
   });
 

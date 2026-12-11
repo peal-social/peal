@@ -5,15 +5,19 @@ import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
 import {
+  Activity,
   ArrowRightLeft,
   ArrowUpRight,
   Bell,
+  BookOpen,
   Calendar as CalendarIcon,
   Box,
   Copy,
   HelpCircle,
   Inbox,
+  Keyboard,
   LayoutList,
+  LifeBuoy,
   LoaderCircle,
   MessageSquare,
   Plus,
@@ -1707,6 +1711,7 @@ const OverlaysMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
   ChangedDisplaySort: { value: Schema.String },
   ChangedSelect: { value: Schema.String },
+  ChangedShortcutSheetQuery: { query: Schema.String },
   ChangedTab: { value: Schema.String },
   ClosedAll: {},
   ClosedDropdownSubmenu: {},
@@ -1765,6 +1770,7 @@ const OverlaysModel = Schema.Struct({
   selectOpen: Schema.Boolean,
   selectValue: Schema.String,
   shortcutSheetOpen: Schema.Boolean,
+  shortcutSheetQuery: Schema.String,
   tab: Schema.String,
   tooltipOpen: Schema.Boolean,
   tooltipPlainOpen: Schema.Boolean,
@@ -1781,11 +1787,83 @@ const overlayCommands: readonly CommandItem[] = [
   { group: "Navigation", icon: Inbox, id: "nav:inbox", label: "Go to Inbox", shortcut: ["G", "I"] },
   { group: "Actions", icon: Plus, id: "act:new-post", label: "Create new post", shortcut: ["C"] },
   { group: "Workspace", hasSubpage: true, icon: Settings, id: "sub:theme", label: "Switch theme…" },
+  {
+    group: "Help",
+    hasSubpage: true,
+    icon: HelpCircle,
+    id: "sub:help",
+    label: "Help…",
+    shortcut: ["?"],
+  },
 ];
 
 const overlayThemeSubCommands: readonly CommandItem[] = [
   { group: "Theme", id: "theme:dark", label: "Dark mode" },
   { group: "Theme", id: "theme:light", label: "Light mode" },
+];
+
+// The command menu's Help page (INTERACTIONS.md, Command Palette).
+const overlayHelpSubCommands: readonly CommandItem[] = [
+  {
+    group: "Help",
+    icon: Keyboard,
+    id: "act:shortcuts",
+    label: "Keyboard shortcuts",
+    shortcut: ["⌘", "/"],
+  },
+  { group: "Help", icon: BookOpen, id: "ext:docs", label: "Docs" },
+  { group: "Help", icon: LifeBuoy, id: "act:support", label: "Contact support" },
+  { group: "Help", icon: Sparkles, id: "ext:changelog", label: "What’s new" },
+  { group: "Help", icon: Activity, id: "ext:status", label: "Status page" },
+];
+
+const overlaySubCommandsOf = (subpage: { readonly id: string } | null): readonly CommandItem[] =>
+  subpage === null
+    ? overlayCommands
+    : subpage.id === "help"
+      ? overlayHelpSubCommands
+      : overlayThemeSubCommands;
+
+// The keyboard shortcuts sheet's synthetic groups, in the workspace's order.
+const overlayShortcutGroups = [
+  {
+    id: "general",
+    rows: [
+      { keys: ["⌘", "K"], label: "Open the command menu" },
+      { keys: ["⌘", "/"], label: "Show keyboard shortcuts" },
+      { keys: ["C"], label: "New post" },
+      { keys: ["⌘", "Z"], label: "Undo the last change" },
+    ],
+    title: "General",
+  },
+  {
+    id: "goTo",
+    rows: [
+      { keys: ["G", "H"], label: "Go to Home" },
+      { keys: ["G", "P"], label: "Go to Posts" },
+      { keys: ["G", "D"], label: "Go to Drafts" },
+      { keys: ["G", "I"], label: "Go to Inbox" },
+    ],
+    title: "Go to",
+  },
+  {
+    id: "lists",
+    rows: [
+      { keys: ["J"], label: "Next row" },
+      { keys: ["K"], label: "Previous row" },
+      { keys: ["X"], label: "Select the row" },
+      { keys: ["O"], label: "Open the row" },
+    ],
+    title: "Lists",
+  },
+  {
+    id: "selection",
+    rows: [
+      { keys: ["V"], label: "Approve the posts" },
+      { keys: ["L"], label: "Change or add tags" },
+    ],
+    title: "Selected posts",
+  },
 ];
 
 export const OverlaysWorkbench = Html.component({
@@ -1821,6 +1899,7 @@ export const OverlaysWorkbench = Html.component({
     selectOpen: false,
     selectValue: "weekly",
     shortcutSheetOpen: false,
+    shortcutSheetQuery: "",
     tab: "overview",
     tooltipOpen: false,
     tooltipPlainOpen: false,
@@ -1833,6 +1912,7 @@ export const OverlaysWorkbench = Html.component({
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
     ChangedDisplaySort: ($, { value }) => $.evolve({ displaySort: value, displaySortOpen: false }),
     ChangedSelect: ($, { value }) => $.evolve({ selectOpen: false, selectValue: value }),
+    ChangedShortcutSheetQuery: ($, { query }) => $.evolve({ shortcutSheetQuery: query }),
     ChangedTab: ($, { value }) => $.evolve({ tab: value }),
     ClosedAll: ($) =>
       $.evolve({
@@ -1852,6 +1932,7 @@ export const OverlaysWorkbench = Html.component({
         popoverOpen: false,
         selectOpen: false,
         shortcutSheetOpen: false,
+        shortcutSheetQuery: "",
         tooltipOpen: false,
         tooltipPlainOpen: false,
       }),
@@ -1879,7 +1960,17 @@ export const OverlaysWorkbench = Html.component({
     SelectedCommand: ($, { id }) =>
       id === "sub:theme"
         ? $.evolve({ commandQuery: "", commandSubpage: { id: "theme", title: "Theme" } })
-        : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
+        : id === "sub:help"
+          ? $.evolve({ commandQuery: "", commandSubpage: { id: "help", title: "Help" } })
+          : id === "act:shortcuts"
+            ? $.evolve({
+                commandOpen: false,
+                commandQuery: "",
+                commandSubpage: null,
+                shortcutSheetOpen: true,
+                shortcutSheetQuery: "",
+              })
+            : $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     SelectedMenuItem: ($) =>
       $.evolve({
         contextMenuOpen: false,
@@ -1920,7 +2011,7 @@ export const OverlaysWorkbench = Html.component({
   view: (h, model) => {
     const selectedDate = model.dateIso === null ? null : DateTime.makeUnsafe(model.dateIso);
     const activeMonth = DateTime.makeUnsafe(model.monthIso);
-    const commandItems = model.commandSubpage === null ? overlayCommands : overlayThemeSubCommands;
+    const commandItems = overlaySubCommandsOf(model.commandSubpage);
 
     return withToasts(
       h,
@@ -2342,29 +2433,14 @@ export const OverlaysWorkbench = Html.component({
               title: "Command menu",
             }),
             uiShortcutSheet(h, {
-              groups: [
-                {
-                  id: "navigation",
-                  rows: [
-                    { keys: ["G", "P"], label: "Go to Posts" },
-                    { keys: ["G", "I"], label: "Go to Inbox" },
-                    { keys: ["⌘", "K"], label: "Command menu" },
-                  ],
-                  title: "Navigation",
-                },
-                {
-                  id: "actions",
-                  rows: [
-                    { keys: ["C"], label: "Compose post" },
-                    { keys: ["["], label: "Toggle sidebar" },
-                    { keys: ["?"], label: "Keyboard shortcuts" },
-                  ],
-                  title: "Actions",
-                },
-              ],
+              emptyText: `No shortcut matches “${model.shortcutSheetQuery.trim()}”.`,
+              groups: overlayShortcutGroups,
               key: "wb-shortcuts",
               onClose: () => OverlaysMsg.ClosedAll(),
+              onQueryChange: (query) => OverlaysMsg.ChangedShortcutSheetQuery({ query }),
               open: model.shortcutSheetOpen,
+              query: model.shortcutSheetQuery,
+              searchLabel: "Search shortcuts",
               title: "Keyboard shortcuts",
             }),
           ),
@@ -2392,6 +2468,11 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
   commandNoResults: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedCommand(), OverlaysMsg.ChangedCommandQuery({ query: "zzz" })],
+    props: {},
+  },
+  commandHelpPage: {
+    layer: WorkbenchServicesLayer,
+    messages: [OverlaysMsg.OpenedCommand(), OverlaysMsg.SelectedCommand({ id: "sub:help" })],
     props: {},
   },
   commandOpen: {
@@ -2467,6 +2548,22 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
     messages: [OverlaysMsg.ChangedSelect({ value: "monthly" })],
     props: {},
   },
+  shortcutSheetFiltered: {
+    layer: WorkbenchServicesLayer,
+    messages: [
+      OverlaysMsg.OpenedShortcutSheet(),
+      OverlaysMsg.ChangedShortcutSheetQuery({ query: "go to" }),
+    ],
+    props: {},
+  },
+  shortcutSheetNoMatch: {
+    layer: WorkbenchServicesLayer,
+    messages: [
+      OverlaysMsg.OpenedShortcutSheet(),
+      OverlaysMsg.ChangedShortcutSheetQuery({ query: "zzz" }),
+    ],
+    props: {},
+  },
   shortcutSheetOpen: {
     layer: WorkbenchServicesLayer,
     messages: [OverlaysMsg.OpenedShortcutSheet()],
@@ -2510,6 +2607,7 @@ export const OverlaysWorkbenchCases = Case.make(OverlaysWorkbench, {
 
 const WorkspaceMsg = UiSchema.TaggedEnum({
   ChangedCommandQuery: { query: Schema.String },
+  ChangedShortcutsQuery: { query: Schema.String },
   ChangedLayout: { value: Schema.Array(Schema.String) },
   ChangedTheme: { preference: Schema.Literals(["system", "light", "dark"]) },
   ClosedAccountMenu: {},
@@ -2543,6 +2641,7 @@ const WorkspaceModel = Schema.Struct({
   sectionOpen: Schema.Boolean,
   selection: ListSelectionState,
   shortcutsOpen: Schema.Boolean,
+  shortcutsQuery: Schema.String,
   switcherOpen: Schema.Boolean,
   theme: Schema.Literals(["system", "light", "dark"]),
 });
@@ -2590,6 +2689,7 @@ export const WorkspaceWorkbench = Html.component({
     sectionOpen: true,
     selection: { ...initialListSelection, activeKey: "pst-104" },
     shortcutsOpen: false,
+    shortcutsQuery: "",
     switcherOpen: false,
     theme: "system" as ThemePreference,
   }),
@@ -2605,7 +2705,8 @@ export const WorkspaceWorkbench = Html.component({
     ClosedCommand: ($) => $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     ClosedInspector: ($) => $.evolve({ inspectorKey: null }),
     ClosedMobile: ($) => $.evolve({ mobileOpen: false }),
-    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+    ChangedShortcutsQuery: ($, { query }) => $.evolve({ shortcutsQuery: query }),
+    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false, shortcutsQuery: "" }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     OpenedAccountMenu: ($) => $.evolve({ accountOpen: true }),
     OpenedCommand: ($) => $.evolve({ commandOpen: true, commandQuery: "", commandSubpage: null }),
@@ -2626,7 +2727,7 @@ export const WorkspaceWorkbench = Html.component({
   view: (h, model) => {
     const activeLayout = model.layout[0] ?? "list";
     const inspected = workspaceRows.find((row) => row.key === model.inspectorKey);
-    const commandItems = model.commandSubpage === null ? overlayCommands : overlayThemeSubCommands;
+    const commandItems = overlaySubCommandsOf(model.commandSubpage);
 
     return uiWorkspaceShell(h, {
       actions: uiToolbar(h, {
@@ -2780,20 +2881,14 @@ export const WorkspaceWorkbench = Html.component({
           title: "Command menu",
         }),
         uiShortcutSheet(h, {
-          groups: [
-            {
-              id: "general",
-              rows: [
-                { keys: ["⌘", "K"], label: "Command menu" },
-                { keys: ["G", "P"], label: "Go to Posts" },
-                { keys: ["["], label: "Toggle sidebar" },
-              ],
-              title: "General",
-            },
-          ],
+          emptyText: `No shortcut matches “${model.shortcutsQuery.trim()}”.`,
+          groups: overlayShortcutGroups,
           key: "wb-shell-shortcuts",
           onClose: () => WorkspaceMsg.ClosedShortcuts(),
+          onQueryChange: (query) => WorkspaceMsg.ChangedShortcutsQuery({ query }),
           open: model.shortcutsOpen,
+          query: model.shortcutsQuery,
+          searchLabel: "Search shortcuts",
           title: "Keyboard shortcuts",
         }),
       ],

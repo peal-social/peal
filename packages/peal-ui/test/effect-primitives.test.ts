@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { uiBarChart, uiLineChart } from "../src/effect/chart.ts";
-import { uiShortcutSheet } from "../src/effect/keyboard/shortcut-sheet.ts";
+import { filterShortcutGroups, uiShortcutSheet } from "../src/effect/keyboard/shortcut-sheet.ts";
 import {
   uiAccordion,
   uiAlertDialog,
@@ -977,48 +977,130 @@ describe("peal-ui Effect UI primitives, overlays & widgets (HtmlPlay, Story.from
     ),
   );
 
-  const SheetMsg = UiSchema.TaggedEnum({ Close: {}, Open: {} });
+  const SheetMsg = UiSchema.TaggedEnum({
+    ChangedQuery: { query: Schema.String },
+    Close: {},
+    Open: {},
+  });
 
   const SheetDemo = Html.component({
     message: SheetMsg,
-    model: Schema.Struct({ open: Schema.Boolean }),
+    model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
     name: "SheetDemo",
   }).make({
-    init: () => ({ open: true }),
+    init: () => ({ open: true, query: "" }),
     update: {
-      Close: ($) => $.evolve({ open: false }),
+      ChangedQuery: ($, { query }) => $.evolve({ query }),
+      Close: ($) => $.evolve({ open: false, query: "" }),
       Open: ($) => $.evolve({ open: true }),
     },
     view: (h, model) =>
       uiShortcutSheet(h, {
+        emptyText: `No shortcut matches “${model.query}”.`,
         groups: [
           { id: "empty", rows: [], title: "Hidden empty group" },
           {
+            id: "general",
+            rows: [
+              { keys: ["⌘", "K"], label: "Open the command menu" },
+              { keys: ["C"], label: "New post" },
+            ],
+            title: "General",
+          },
+          {
             id: "nav",
-            rows: [{ keys: ["g", "p"], label: "Go to Posts" }],
-            title: "Navigation",
+            rows: [
+              { keys: ["G", "P"], label: "Go to Posts" },
+              { keys: ["G", "I"], label: "Go to Inbox" },
+            ],
+            title: "Go to",
           },
         ],
         key: "demo-shortcuts",
         onClose: () => SheetMsg.Close(),
+        onQueryChange: (query) => SheetMsg.ChangedQuery({ query }),
         open: model.open,
+        query: model.query,
+        searchLabel: "Search shortcuts",
+        thenLabel: "puis",
         title: "Keyboard shortcuts",
       }),
   });
 
-  it.effect("uiShortcutSheet omits empty groups, renders key sequences, and closes cleanly", () =>
+  it.effect(
+    "uiShortcutSheet omits empty groups, lists rows as terms and keys, and closes cleanly",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(SheetDemo, {});
+        const sheet = HtmlLocator.role("dialog", { name: "Keyboard shortcuts" });
+
+        yield* play.expect(sheet).toExist();
+        yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toExist();
+        yield* play.expect(HtmlLocator.role("heading", { name: "Go to" })).toExist();
+        yield* play.expect(Locator.text("Hidden empty group")).toBeAbsent();
+        // Each row is a term (its label) and its keys, two groups of two.
+        yield* play.expect(HtmlLocator.role("term")).toHaveCount(4);
+        yield* play.expect(HtmlLocator.role("definition")).toHaveCount(4);
+        // A sequence says "then" in the page's language between its keys.
+        yield* play.expect(Locator.text("puis")).toExist();
+
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
+        yield* play.expect(sheet).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect("uiShortcutSheet filters its rows by label or keys and says when none matches", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(SheetDemo, {});
+      const search = HtmlLocator.role("searchbox", { name: "Search shortcuts" });
 
-      yield* play.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toExist();
-      yield* play.expect(Locator.text("Navigation")).toExist();
+      yield* play.type(search, "inbox");
+      yield* play.expect(Locator.text("Go to Inbox")).toExist();
+      yield* play.expect(Locator.text("Go to Posts")).toBeAbsent();
+      // A group left with no matching row goes, heading and all.
+      yield* play.expect(HtmlLocator.role("heading", { name: "General" })).toBeAbsent();
+
+      yield* play.type(search, "g p");
       yield* play.expect(Locator.text("Go to Posts")).toExist();
-      yield* play.expect(Locator.text("Hidden empty group")).toBeAbsent();
+      yield* play.expect(Locator.text("Go to Inbox")).toBeAbsent();
 
-      yield* play.click(HtmlLocator.role("button", { name: "Close" }));
-      yield* play.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toBeAbsent();
+      yield* play.type(search, "zzz");
+      yield* play.expect(Locator.text("No shortcut matches “zzz”.")).toExist();
+      yield* play.expect(HtmlLocator.role("term")).toHaveCount(0);
+
+      yield* play.type(search, "");
+      yield* play.expect(Locator.text("Go to Posts")).toExist();
+      yield* play.expect(Locator.text("New post")).toExist();
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
+
+  it("filterShortcutGroups reads a modifier by its name and skips the word between sequence keys", () => {
+    const groups = [
+      {
+        id: "general",
+        rows: [
+          { keys: ["⌘", "K"], label: "Open the command menu" },
+          { keys: ["⇧", "↓"], label: "Select down" },
+          { keys: ["⌥", "1"], label: "First view" },
+          { keys: ["G", "P"], label: "Go to Posts" },
+        ],
+        title: "General",
+      },
+    ];
+    const labelsFor = (query: string) =>
+      filterShortcutGroups(groups, query).flatMap((group) => group.rows.map((row) => row.label));
+
+    for (const query of ["cmd k", "Command K", "ctrl+k", "control k", "mod k", "⌘k"]) {
+      expect(labelsFor(query)).toEqual(["Open the command menu"]);
+    }
+
+    expect(labelsFor("shift")).toEqual(["Select down"]);
+    expect(labelsFor("alt 1")).toEqual(["First view"]);
+    expect(labelsFor("option+1")).toEqual(["First view"]);
+    expect(labelsFor("g then p")).toEqual(["Go to Posts"]);
+    expect(labelsFor("g puis p")).toEqual(["Go to Posts"]);
+    expect(labelsFor("then")).toEqual([]);
+  });
 
   const MixedMsg = UiSchema.TaggedEnum({ Toggle: { checked: Schema.Boolean } });
 

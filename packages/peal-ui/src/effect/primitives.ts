@@ -216,8 +216,11 @@ const uiLinkButton = <Msg>(
 // sets the border only, so the focus outline always wins. A read-only field
 // looks like one at rest and ignores the pointer. The border fades over 150ms
 // on plain ease.
-const fieldSurfaceClasses =
-  "border border-input bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+// The surface's states, apart from the border's colour at rest.
+const fieldStateClasses =
+  "border bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+
+const fieldSurfaceClasses = cx("border-input", fieldStateClasses);
 
 const inputBaseClasses = cx(
   fieldSurfaceClasses,
@@ -245,6 +248,16 @@ const selectClasses = cx(fieldSurfaceClasses, "h-8 w-full rounded-lg px-3 text-u
 const searchFieldClasses = cx(
   fieldSurfaceClasses,
   "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
+);
+
+// The large search field, the keyboard shortcuts sheet's (DESIGN.md, Dialogs:
+// Keyboard shortcuts sheet): a 44px pill, padding 12 25 12 36, small text at
+// weight 500, its border --input-hover at rest, its 16px icon 12px from the
+// start.
+const searchFieldLargeClasses = cx(
+  "border-input-hover",
+  fieldStateClasses,
+  "h-11 w-full min-w-0 rounded-full py-3 pr-6.25 pl-9 text-ui font-medium [&::-webkit-search-cancel-button]:cursor-pointer",
 );
 
 const labelClasses =
@@ -365,7 +378,8 @@ const uiInput = <Msg>(
 
 /**
  * The search field (DESIGN.md, Form controls): a 28px pill with a 14px search
- * icon inside, at the start. `className` sizes the field (its wrapper).
+ * icon inside, at the start. `size: "large"` is the keyboard shortcuts
+ * sheet's 44px field. `className` sizes the field (its wrapper).
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
@@ -378,9 +392,12 @@ const uiSearchField = <Msg>(
     readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
+    readonly size?: "default" | "large";
     readonly className?: string;
   },
 ) => {
+  const large = options.size === "large";
+
   let input = Input(h, {
     onUpdate: ({ value }) => options.onUpdate(value),
     props: {
@@ -389,7 +406,7 @@ const uiSearchField = <Msg>(
     },
   })
     .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
-    .class(searchFieldClasses);
+    .class(large ? searchFieldLargeClasses : searchFieldClasses);
 
   if (options.placeholder !== undefined) {
     input = input.attr("placeholder", options.placeholder);
@@ -415,7 +432,8 @@ const uiSearchField = <Msg>(
         h,
         Search,
         cx(
-          "pointer-events-none absolute left-3 size-3.5 text-ink-tertiary",
+          "pointer-events-none absolute left-3 text-ink-tertiary",
+          large ? "size-4" : "size-3.5",
           options.disabled === true && "opacity-50",
         ),
       ),
@@ -994,13 +1012,15 @@ const ariaKeyShortcutsOf = (keys: readonly string[]): string | undefined => {
 
 /**
  * Keycaps for a shortcut: modifiers sit next to their key, and "then" goes
- * between the keys of a sequence (`G` then `P`).
+ * between the keys of a sequence (`G` then `P`); `thenLabel` is that word in
+ * the page's language.
  */
 const uiKbdSequence = <Msg>(
   h: Html.H<Msg>,
   keys: readonly string[],
   className?: string,
   size: KbdSize = "default",
+  thenLabel = "then",
 ) =>
   h.span
     .attr("data-slot", "kbd-group")
@@ -1008,7 +1028,7 @@ const uiKbdSequence = <Msg>(
     .children(
       ...keys.flatMap((key, index) => [
         index > 0 && !modifierKeySymbols.has(keys[index - 1] ?? "")
-          ? h.span.class("text-ui-xs text-ink-tertiary").children("then")
+          ? h.span.class("text-ui-xs text-ink-tertiary").children(thenLabel)
           : undefined,
         uiKbd(h, key, undefined, size),
       ]),

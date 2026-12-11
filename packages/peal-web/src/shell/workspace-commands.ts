@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowRightLeft,
   BarChart3,
   Bell,
@@ -9,10 +10,12 @@ import {
   Film,
   Filter,
   FolderOpen,
+  HelpCircle,
   Home,
   Inbox,
   Keyboard,
   KeyRound,
+  LifeBuoy,
   Megaphone,
   Palette,
   PenSquare,
@@ -34,8 +37,8 @@ import {
   goKeys,
   goViewKeys,
   newPostKey,
+  helpPageKey,
   shortcutSheetKey,
-  shortcutSheetPlainKey,
   shortcutSheetShiftedKey,
 } from "#shell/keys.ts";
 import { pageLinksOf } from "#shell/navigation.ts";
@@ -44,7 +47,7 @@ import { postFilterCommands, postFilterHref, postFilterKey } from "#shell/post-f
 import { shortcutGroupsOf } from "#shell/shortcut-sheet.ts";
 import type { ShortcutRow } from "#shell/shortcut-sheet.ts";
 
-export type WorkspaceCommandSubpageId = "post-filters" | "theme" | "workspaces";
+export type WorkspaceCommandSubpageId = "help" | "post-filters" | "theme" | "workspaces";
 
 export interface WorkspaceSummary {
   readonly workspaceId: string;
@@ -154,21 +157,43 @@ const parseCombo = (
 };
 
 /**
+ * Where the command menu's Help page and the account menu send a member
+ * outside the app: the docs, the changelog in their language, and the
+ * status page.
+ */
+export const helpLinkOf = (link: "changelog" | "docs" | "status", locale: "en" | "fr"): string => {
+  if (link === "docs") {
+    return "https://peal.social/docs";
+  }
+
+  if (link === "status") {
+    return "https://status.peal.social";
+  }
+
+  return locale === "fr" ? "https://peal.social/fr/changelog" : "https://peal.social/changelog";
+};
+
+/**
  * Builds the canonical `KeymapProvider` bindings for a workspace directly from
- * `#shell/keys.ts` and permission-filtered `#shell/navigation.ts`.
+ * `#shell/keys.ts` and permission-filtered `#shell/navigation.ts`. While the
+ * shortcut sheet is open, ⌘/ also runs from inside it, its search field
+ * included, so the keys that opened it close it.
  */
 export const workspaceKeymapBindings = ({
   canAskAgent,
   canCreate,
   permissions,
+  shortcutsOpen = false,
   workspaceId,
 }: {
   readonly workspaceId: string;
   readonly permissions: readonly string[];
   readonly canCreate: boolean;
   readonly canAskAgent: boolean;
+  readonly shortcutsOpen?: boolean;
 }): readonly KeyBindingSpec[] => {
   const allowedPages = pageLinksOf({ permissions, workspace: workspaceId });
+  const insideSheet = shortcutsOpen ? { whileModal: true, whileTyping: true } : {};
   const bindings: KeyBindingSpec[] = [
     {
       ...parseCombo(commandMenuKey),
@@ -179,17 +204,19 @@ export const workspaceKeymapBindings = ({
     },
     {
       ...parseCombo(shortcutSheetShiftedKey),
+      ...insideSheet,
       id: "shortcuts",
       scope: "global",
     },
     {
       ...parseCombo(shortcutSheetKey),
+      ...insideSheet,
       id: "shortcuts",
       scope: "global",
     },
     {
-      id: "shortcuts",
-      keys: [shortcutSheetPlainKey],
+      id: "help",
+      keys: [helpPageKey],
       scope: "global",
     },
     {
@@ -251,9 +278,10 @@ export const workspaceKeymapBindings = ({
 
 /**
  * Builds localized `uiCommand` items for either the root palette or a nested
- * sub-page (`workspaces`, `post-filters`, `theme`).
+ * sub-page (`help`, `workspaces`, `post-filters`, `theme`).
  */
 export const workspaceCommandItems = ({
+  canContactSupport = false,
   canCreate,
   permissions,
   subpage,
@@ -266,8 +294,57 @@ export const workspaceCommandItems = ({
   readonly workspaces: readonly WorkspaceSummary[];
   readonly subpage: WorkspaceCommandSubpageId | null;
   readonly canCreate: boolean;
+  /** Support chat is offered (a chat is set up, and no one is impersonating). */
+  readonly canContactSupport?: boolean;
   readonly tr: Translator;
 }): readonly CommandItem[] => {
+  if (subpage === "help") {
+    const group = tr.t("CommandMenu.groups.help");
+
+    return [
+      {
+        group,
+        icon: Keyboard,
+        id: "action:shortcuts",
+        keywords: "keys hotkeys keyboard shortcuts",
+        label: tr.t("CommandMenu.shortcuts"),
+        shortcut: shortcutKeysOf(shortcutSheetKey),
+      },
+      {
+        group,
+        icon: BookOpen,
+        id: "external:docs",
+        keywords: "documentation guide api",
+        label: tr.t("CommandMenu.help.docs"),
+      },
+      ...(canContactSupport
+        ? [
+            {
+              group,
+              icon: LifeBuoy,
+              id: "action:support",
+              keywords: "support chat contact help",
+              label: tr.t("CommandMenu.help.support"),
+            },
+          ]
+        : []),
+      {
+        group,
+        icon: Sparkles,
+        id: "external:changelog",
+        keywords: "changelog release new updates",
+        label: tr.t("CommandMenu.help.changelog"),
+      },
+      {
+        group,
+        icon: Activity,
+        id: "external:status",
+        keywords: "status uptime incident outage",
+        label: tr.t("CommandMenu.help.status"),
+      },
+    ];
+  }
+
   if (subpage === "theme") {
     const group = tr.t("CommandMenu.groups.appearance");
 
@@ -403,11 +480,21 @@ export const workspaceCommandItems = ({
 
   items.push({
     group: helpGroup,
+    hasSubpage: true,
+    icon: HelpCircle,
+    id: "sub:help",
+    keywords: "help docs support changelog status",
+    label: tr.t("CommandMenu.help.open"),
+    shortcut: [helpPageKey],
+  });
+
+  items.push({
+    group: helpGroup,
     icon: Keyboard,
     id: "action:shortcuts",
     keywords: "keys hotkeys keyboard shortcuts",
     label: tr.t("CommandMenu.shortcuts"),
-    shortcut: shortcutKeysOf(shortcutSheetPlainKey),
+    shortcut: shortcutKeysOf(shortcutSheetKey),
   });
 
   return items;

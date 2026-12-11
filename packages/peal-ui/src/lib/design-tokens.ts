@@ -553,6 +553,37 @@ export const dialogPx = {
   width: 480,
 } as const;
 
+/**
+ * The keyboard shortcuts sheet (DESIGN.md, Dialogs: Keyboard shortcuts
+ * sheet): a right-side sheet `inset` from the viewport's top, end and
+ * bottom, its content `paddingX` inside its `1px` border (so `21px` from its
+ * outer edge); below `sm` a bottom drawer at most `drawerMaxHeightDvh` tall,
+ * padded `drawerPadding` as `uiDrawer`.
+ */
+export const shortcutSheetPx = {
+  close: 28,
+  drawerMaxHeightDvh: 85,
+  drawerPadding: 16,
+  inset: 12,
+  paddingX: 20,
+  paddingY: 20,
+  /** A section's heading sits this far above its first row's top. */
+  headingToRow: 24,
+  row: 35,
+  search: { height: 44, icon: 16, paddingEnd: 25, paddingStart: 36, paddingY: 12 },
+  /** Between the title's line and the search field. */
+  searchGap: 15,
+  /** Above each section, from the search field or the section before. */
+  sectionGap: 24,
+  width: 360,
+} as const;
+
+/** The scope chip a command palette sub-page shows above its input (DESIGN.md, Command palette). */
+export const commandScopeChipPx = {
+  height: 22,
+  paddingX: 6,
+} as const;
+
 /** Toasts (DESIGN.md, Toasts). */
 export const toastPx = {
   gap: 8,
@@ -676,6 +707,7 @@ export const designTokens = {
   charts,
   codeSyntax,
   commandPalettePx,
+  commandScopeChipPx,
   controlHeightsPx,
   darkBrand,
   darkCharts,
@@ -709,6 +741,7 @@ export const designTokens = {
   semantic,
   settingsPx,
   shadows,
+  shortcutSheetPx,
   stateDots,
   tagPillPx,
   textUtilitiesScale,

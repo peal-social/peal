@@ -60,7 +60,7 @@ import {
   commandMenuKey,
   goKeys,
   newPostKey,
-  shortcutSheetPlainKey,
+  shortcutSheetKey,
 } from "#shell/keys.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
@@ -558,7 +558,7 @@ export const workspaceFrame = <Msg, R = never>(
             "rounded-lg text-ink-tertiary hover:text-foreground",
           ),
           label: options.tr.t("WorkspaceShell.shortcuts"),
-          shortcut: shortcutKeysOf(shortcutSheetPlainKey),
+          shortcut: shortcutKeysOf(shortcutSheetKey),
           side: "top",
         },
         slots: { content: icon(h, HelpCircle, "size-3.5") },

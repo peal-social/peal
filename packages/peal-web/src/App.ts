@@ -30,6 +30,7 @@ import {
   fetchSignedInUserId,
   loadAnew,
   MeasurementSettingsSchema,
+  openInNewTab,
   SaveMeasurementChoiceCommand,
   SessionUserSchema,
   ShowToastCommand,
@@ -123,6 +124,7 @@ import { renderStaffConsole } from "#pages/staff.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import type { AppRouteValue, Locale } from "#routes.ts";
 import {
+  helpLinkOf,
   workspaceCommandItems,
   workspaceKeymapBindings,
   workspaceShortcutGroups,
@@ -138,11 +140,12 @@ import { permissionsFor } from "#workspaces/permissions.ts";
 // ---------------------------------------------------------------------------
 
 const ThemePrefSchema = Schema.Literals(["system", "light", "dark"]);
-const CommandSubpageSchema = Schema.Literals(["post-filters", "theme", "workspaces"]);
+const CommandSubpageSchema = Schema.Literals(["help", "post-filters", "theme", "workspaces"]);
 
 const WorkspaceMsg = UiSchema.TaggedEnum({
   AdoptedAgentChat: { chatId: Schema.String },
   ChangedCommandQuery: { query: Schema.String },
+  ChangedShortcutsQuery: { query: Schema.String },
   ChangedTheme: { preference: ThemePrefSchema },
   ChosenMeasurement: { choice: Schema.Literals(["granted", "refused"]) },
   ClickedStopImpersonating: {},
@@ -171,6 +174,7 @@ const WorkspaceMsg = UiSchema.TaggedEnum({
   PressedAgentTab: { chatId: Schema.String },
   RanAccountAction: { action: Schema.String },
   RanCommandItem: { value: Schema.String },
+  SettledCommandMenu: { open: Schema.Boolean },
   StopImpersonatingFailed: {},
   SyncedTheme: { preference: ThemePrefSchema },
   ToggledAgentPanel: {},
@@ -190,12 +194,14 @@ const ApplyWorkspaceThemeCmd = Command.make(
     }),
 );
 
+// Help links (Docs, What's new, Status page) open in a new tab, so the app
+// stays open (INTERACTIONS.md, Command Palette).
 const OpenExternalUrlCmd = Command.make(
   "WorkspaceOpenExternalUrl",
   { args: { url: Schema.String } },
   ({ url }) =>
     Effect.sync(() => {
-      loadAnew(url);
+      openInNewTab(url);
 
       return Component.noop;
     }),
@@ -330,6 +336,9 @@ export const WorkspaceArea = Html.component({
     measurementSaving: Schema.Boolean,
     mobileMenuOpen: Schema.Boolean,
     shortcutsOpen: Schema.Boolean,
+    /** The palette's Keyboard shortcuts ran: the sheet opens once the palette has settled closed. */
+    shortcutsPending: Schema.Boolean,
+    shortcutsQuery: Schema.String,
     sidebarCollapsed: Schema.Boolean,
     stoppingImpersonation: Schema.Boolean,
     supportUnread: Schema.Finite,
@@ -369,6 +378,8 @@ export const WorkspaceArea = Html.component({
     commandSubpage: null,
     mobileMenuOpen: false,
     shortcutsOpen: false,
+    shortcutsPending: false,
+    shortcutsQuery: "",
     stoppingImpersonation: false,
     switcherOpen: false,
   }),
@@ -385,6 +396,8 @@ export const WorkspaceArea = Html.component({
       measurementSaving: false,
       mobileMenuOpen: false,
       shortcutsOpen: false,
+      shortcutsPending: false,
+      shortcutsQuery: "",
       sidebarCollapsed: false,
       stoppingImpersonation: false,
       supportUnread: 0,
@@ -484,6 +497,7 @@ export const WorkspaceArea = Html.component({
       );
     },
     ChangedCommandQuery: ($, { query }) => $.evolve({ commandQuery: query }),
+    ChangedShortcutsQuery: ($, { query }) => $.evolve({ shortcutsQuery: query }),
     ChangedTheme: ($, { preference }) =>
       $.evolve({ theme: preference }).run(ApplyWorkspaceThemeCmd.make({ preference })),
     ChosenMeasurement: ($, { choice }) =>
@@ -536,7 +550,7 @@ export const WorkspaceArea = Html.component({
       $.evolve({ commandOpen: false, commandQuery: "", commandSubpage: null }),
     ClosedMobileMenu: ($) =>
       $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }),
-    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false }),
+    ClosedShortcuts: ($) => $.evolve({ shortcutsOpen: false, shortcutsQuery: "" }),
     ClosedSwitcher: ($) => $.evolve({ switcherOpen: false }),
     DismissedTwoStepBanner: ($) => $.evolve({ twoStepRequired: false }),
     HeardSupportUnread: ($, { count }) => $.evolve({ supportUnread: count }),
@@ -577,6 +591,7 @@ export const WorkspaceArea = Html.component({
         commandSubpage: null,
         mobileMenuOpen: false,
         shortcutsOpen: false,
+        shortcutsPending: false,
         switcherOpen: false,
       }),
     OpenedMobileMenu: ($) =>
@@ -588,6 +603,8 @@ export const WorkspaceArea = Html.component({
         commandSubpage: null,
         mobileMenuOpen: false,
         shortcutsOpen: true,
+        shortcutsPending: false,
+        shortcutsQuery: "",
         switcherOpen: false,
       }),
     OpenedSwitcher: ($) => $.evolve({ accountMenuOpen: false, switcherOpen: true }),
@@ -618,7 +635,7 @@ export const WorkspaceArea = Html.component({
 
       if (action === "external:docs") {
         return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false }).run(
-          OpenExternalUrlCmd.make({ url: "https://peal.social/docs" }),
+          OpenExternalUrlCmd.make({ url: helpLinkOf("docs", $.props.locale) }),
         );
       }
 
@@ -635,15 +652,47 @@ export const WorkspaceArea = Html.component({
       return $.evolve({ accountMenuOpen: false, mobileMenuOpen: false, switcherOpen: false });
     },
     RanCommandItem: ($, { value }) => {
-      if (value === "sub:theme" || value === "sub:workspaces" || value === "sub:post-filters") {
+      if (
+        value === "sub:help" ||
+        value === "sub:theme" ||
+        value === "sub:workspaces" ||
+        value === "sub:post-filters"
+      ) {
         const nextSubpage: WorkspaceCommandSubpageId =
-          value === "sub:theme"
-            ? "theme"
-            : value === "sub:workspaces"
-              ? "workspaces"
-              : "post-filters";
+          value === "sub:help"
+            ? "help"
+            : value === "sub:theme"
+              ? "theme"
+              : value === "sub:workspaces"
+                ? "workspaces"
+                : "post-filters";
 
         return $.evolve({ commandQuery: "", commandSubpage: nextSubpage });
+      }
+
+      if (value === "action:support") {
+        return $.evolve({
+          commandOpen: false,
+          commandQuery: "",
+          commandSubpage: null,
+          mobileMenuOpen: false,
+        }).run(OpenSupportChatCmd.make({}));
+      }
+
+      if (
+        value === "external:docs" ||
+        value === "external:changelog" ||
+        value === "external:status"
+      ) {
+        const link =
+          value === "external:docs" ? "docs" : value === "external:status" ? "status" : "changelog";
+
+        return $.evolve({
+          commandOpen: false,
+          commandQuery: "",
+          commandSubpage: null,
+          mobileMenuOpen: false,
+        }).run(OpenExternalUrlCmd.make({ url: helpLinkOf(link, $.props.locale) }));
       }
 
       if (value === "theme:system" || value === "theme:light" || value === "theme:dark") {
@@ -665,7 +714,7 @@ export const WorkspaceArea = Html.component({
           commandQuery: "",
           commandSubpage: null,
           mobileMenuOpen: false,
-          shortcutsOpen: true,
+          shortcutsPending: true,
         });
       }
 
@@ -696,6 +745,21 @@ export const WorkspaceArea = Html.component({
         mobileMenuOpen: false,
       });
     },
+    // The palette's Keyboard shortcuts opens the sheet once the palette has
+    // settled closed: its popup is gone and the kit has given focus back to
+    // what had it before the palette, so the sheet gives focus back there
+    // too (INTERACTIONS.md, Command Palette).
+    SettledCommandMenu: ($, { open }) =>
+      !open && $.model.shortcutsPending && !$.model.commandOpen
+        ? $.evolve({
+            accountMenuOpen: false,
+            mobileMenuOpen: false,
+            shortcutsOpen: true,
+            shortcutsPending: false,
+            shortcutsQuery: "",
+            switcherOpen: false,
+          })
+        : $.model,
     StopImpersonatingFailed: ($) => {
       const tr = createTranslator($.props.locale);
 
@@ -739,6 +803,7 @@ export const WorkspaceArea = Html.component({
           commandQuery: "",
           commandSubpage: null,
           shortcutsOpen: false,
+          shortcutsPending: false,
         });
       }
 
@@ -747,6 +812,18 @@ export const WorkspaceArea = Html.component({
           commandOpen: false,
           commandSubpage: null,
           shortcutsOpen: (open) => !open,
+          shortcutsPending: false,
+          shortcutsQuery: "",
+        });
+      }
+
+      if (id === "help") {
+        return $.evolve({
+          commandOpen: true,
+          commandQuery: "",
+          commandSubpage: "help",
+          shortcutsOpen: false,
+          shortcutsPending: false,
         });
       }
 
@@ -861,6 +938,7 @@ export const WorkspaceArea = Html.component({
         canAskAgent,
         canCreate,
         permissions,
+        shortcutsOpen: model.shortcutsOpen,
         workspaceId: wsId,
       }),
       {
@@ -881,6 +959,8 @@ export const WorkspaceArea = Html.component({
     ];
 
     const commandItems = workspaceCommandItems({
+      canContactSupport:
+        (h.props.supportWebsiteId ?? null) !== null && user.impersonatedBy === null,
       canCreate,
       permissions,
       subpage: model.commandSubpage,
@@ -895,11 +975,13 @@ export const WorkspaceArea = Html.component({
         : {
             id: model.commandSubpage,
             title:
-              model.commandSubpage === "theme"
-                ? tr.t("CommandMenu.groups.appearance")
-                : model.commandSubpage === "workspaces"
-                  ? tr.t("CommandMenu.groups.workspaces")
-                  : tr.t("WorkspaceShell.pages.posts"),
+              model.commandSubpage === "help"
+                ? tr.t("CommandMenu.groups.help")
+                : model.commandSubpage === "theme"
+                  ? tr.t("CommandMenu.groups.appearance")
+                  : model.commandSubpage === "workspaces"
+                    ? tr.t("CommandMenu.groups.workspaces")
+                    : tr.t("WorkspaceShell.pages.posts"),
           };
 
     const shortcutGroups = workspaceShortcutGroups({
@@ -1037,19 +1119,25 @@ export const WorkspaceArea = Html.component({
                     onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
                     onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
                     onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
+                    onSettled: (open) => WorkspaceMsg.SettledCommandMenu({ open }),
                     open: model.commandOpen,
                     placeholder: tr.t("CommandMenu.placeholder"),
                     query: model.commandQuery,
+                    scopeBackLabel: tr.t("CommandMenu.backToAll"),
                     subpage: commandSubpageMeta,
                     title: tr.t("CommandMenu.title"),
                   }),
                   uiShortcutSheet(h, {
                     closeLabel: tr.t("Shortcuts.close"),
-                    description: tr.t("Shortcuts.description"),
+                    emptyText: tr.t("Shortcuts.empty", { query: model.shortcutsQuery.trim() }),
                     groups: shortcutGroups,
                     key: `workspace-shortcuts-${wsId}`,
                     onClose: () => WorkspaceMsg.ClosedShortcuts(),
+                    onQueryChange: (query) => WorkspaceMsg.ChangedShortcutsQuery({ query }),
                     open: model.shortcutsOpen,
+                    query: model.shortcutsQuery,
+                    searchLabel: tr.t("Shortcuts.search"),
+                    thenLabel: tr.t("Shortcuts.then"),
                     title: tr.t("Shortcuts.title"),
                   }),
                 ],
