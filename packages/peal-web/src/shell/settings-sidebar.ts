@@ -80,7 +80,7 @@ export const SettingsSidebar = Html.component({
     permissions: Schema.Array(Schema.String),
     /** The member's permissions are still loading: skeleton rows stand in for the pages. */
     pending: Schema.Boolean,
-    unreadNotifications: Schema.Number,
+    unreadNotifications: Schema.Finite,
     /** The workspace's slug. */
     workspaceId: Schema.String,
   }),
