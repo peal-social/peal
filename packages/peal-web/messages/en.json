@@ -3680,7 +3680,13 @@
     "openMenu": "Open the menu",
     "docs": "Docs",
     "support": "Support",
-    "back": "Back from {section}",
+    "back": "Back to app",
+    "settingsSearch": {
+      "label": "Search settings",
+      "placeholder": "Search…",
+      "empty": "No settings match “{query}”.",
+      "none": "No settings match."
+    },
     "modes": {
       "label": "Mode",
       "studio": "PealCreative",

@@ -687,6 +687,25 @@ export const sidebarPx = {
 } as const;
 
 /**
+ * The settings sidebar (DESIGN.md, Workspace Geometry: Settings sidebar), on
+ * every settings page in place of the workspace's own: a `28px` "Back to
+ * app" pill `16px` from the rail's top and start, padded `0 12px 0 6px` with
+ * a `6px` gap after its `14px` chevron; `12px` under it the raised `28px`
+ * search field across the rail; then the groups, each `14px` below what comes
+ * before it, a `22px` heading (its `small` line at the top, padded `0 10px`)
+ * over rows on the main sidebar's `29px` pitch across the rail's `220px`,
+ * padded `0 9px 0 11px` with an `8px` gap after the `14px` icon.
+ */
+export const settingsSidebarPx = {
+  back: { gap: 6, height: 28, icon: 14, inset: 16, paddingEnd: 12, paddingStart: 6 },
+  groupGapAbove: 14,
+  heading: { height: 22, paddingX: 10 },
+  row: { gap: 8, icon: 14, paddingEnd: 9, paddingStart: 11 },
+  searchGap: 12,
+  searchHeight: 28,
+} as const;
+
+/**
  * Window widths the workspace shell changes at (DESIGN.md, Breakpoints):
  * at `880px` and narrower the sidebar hides (the header's menu button opens
  * it as a drawer) and the panel goes full-bleed. The `sidebar:` variant in
@@ -1053,6 +1072,7 @@ export const designTokens = {
   selectPx,
   semantic,
   settingsPx,
+  settingsSidebarPx,
   shadows,
   shortcutSheetPx,
   sidebarPx,

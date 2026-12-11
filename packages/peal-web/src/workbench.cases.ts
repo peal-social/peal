@@ -158,6 +158,7 @@ import {
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiAccountMenu,
+  uiSettingsSidebar,
   uiSidebarItem,
   uiSidebarSection,
   uiWorkspaceSwitcher,
@@ -184,8 +185,10 @@ import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
 import { AppRoute } from "#routes.ts";
+import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
 import { studioEditorView } from "#studio/editor-view.ts";
 import type { StudioEditorClip, StudioLibraryFile } from "#studio/editor-view.ts";
+import { permissionsOf } from "#workspaces/permissions.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -3362,6 +3365,90 @@ export const SidebarWorkbenchCases = Case.make(SidebarWorkbench, {
   iconRail: { props: { state: "iconRail" as const } },
   longFrenchLabels: { props: { state: "longFrenchLabels" as const } },
   rest: { props: { state: "rest" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 5b. Settings sidebar (DESIGN.md, Workspace Geometry: Settings sidebar)
+// ---------------------------------------------------------------------------
+
+const SettingsSidebarWorkbenchMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { query: Schema.String },
+});
+
+const SettingsSidebarStateSchema = Schema.Literals([
+  "full",
+  "filtered",
+  "noMatch",
+  "french",
+  "member",
+]);
+
+/**
+ * The settings sidebar on a `244px` rail of the canvas, with the pages an
+ * owner may open from the Notifications page: all of them; filtered by a
+ * query ("rep", which finds Repeating posts and Comment replies); with a
+ * query that matches nothing; in French; and for a viewer, whose role opens
+ * no billing, direct messages, assistant or agent settings, which stay out
+ * of the sidebar. The search works: typing filters, Escape clears.
+ */
+export const SettingsSidebarWorkbench = Html.component({
+  message: SettingsSidebarWorkbenchMsg,
+  model: Schema.Struct({ query: Schema.String }),
+  name: "SettingsSidebarWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(SettingsSidebarStateSchema) }),
+}).make({
+  init: ($) => ({
+    query:
+      $.props.state === "filtered" ? "rep" : $.props.state === "noMatch" ? "invoices 2019" : "",
+  }),
+  update: {
+    ChangedQuery: ($, { query }) => $.evolve({ query }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "full";
+    const locale = state === "french" ? "fr" : "en";
+    const tr = createTranslator(locale);
+    const workspaceId = "northwind-studio";
+    const groups = settingsSidebarGroupsOf({
+      locale,
+      pathname: `/${workspaceId}/notifications`,
+      permissions: permissionsOf(state === "member" ? "viewer" : "owner"),
+      unreadNotifications: 3,
+      workspaceId,
+    });
+
+    return h.div
+      .attr("data-slot", "workbench-settings-sidebar")
+      .class("flex min-h-dvh bg-canvas text-foreground")
+      .children(
+        h.nav
+          .attr("aria-label", tr.t("WorkspaceShell.sections.settings"))
+          .class("flex w-61 shrink-0 flex-col px-3 pb-2")
+          .children(
+            uiSettingsSidebar(h, {
+              backHref: `#${workspaceId}`,
+              backLabel: tr.t("WorkspaceShell.back"),
+              emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
+              emptyText: tr.t("WorkspaceShell.settingsSearch.empty", {
+                query: model.query.trim(),
+              }),
+              groups,
+              onQueryChange: (query) => SettingsSidebarWorkbenchMsg.ChangedQuery({ query }),
+              query: model.query,
+              searchLabel: tr.t("WorkspaceShell.settingsSearch.label"),
+              searchPlaceholder: tr.t("WorkspaceShell.settingsSearch.placeholder"),
+            }),
+          ),
+      );
+  },
+});
+
+export const SettingsSidebarWorkbenchCases = Case.make(SettingsSidebarWorkbench, {
+  default: { props: {} },
+  filtered: { props: { state: "filtered" as const } },
+  french: { props: { state: "french" as const } },
+  member: { props: { state: "member" as const } },
+  noMatch: { props: { state: "noMatch" as const } },
 });
 
 // ---------------------------------------------------------------------------

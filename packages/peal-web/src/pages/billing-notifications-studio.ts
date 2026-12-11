@@ -3,7 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { CheckCheck, ExternalLink, Film, Image, Music } from "lucide";
+import { CheckCheck, ExternalLink, Film, Image, Music, SlidersHorizontal } from "lucide";
 import { orderConsentVersion } from "peal-contract/billing-plans";
 import { freeAccountsOf, rateCard } from "peal-contract/rate-card";
 import { Aspect } from "peal-domain-assistant/Generation/Brief";
@@ -17,6 +17,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { cx } from "peal-ui/effect/cx";
 import { emptyNotificationsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { IconPopover } from "peal-ui/effect/overlays/icon-popover";
 import {
   uiAlert,
   uiBadge,
@@ -836,11 +837,13 @@ const NotificationsMsg = UiSchema.TaggedEnum({
   ClickedMarkOneRead: { noticeId: Schema.String },
   ClickedRetryMarkAll: { commandId: Schema.String },
   ClickedRetryRead: {},
+  ClosedDisplayPopover: {},
   Done: {},
   Failed: {
     failure: NotificationsFailureSchema,
     noticeId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   },
+  OpenedDisplayPopover: {},
 });
 
 const retryNotificationsCmd = Command.make(
@@ -852,6 +855,7 @@ const retryNotificationsCmd = Command.make(
 export const NotificationsPage = Html.component({
   message: NotificationsMsg,
   model: Schema.Struct({
+    displayPopoverOpen: Schema.Boolean,
     failedNoticeId: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(NotificationsFailureSchema),
     filter: Schema.Literals(["all", "unread"]),
@@ -878,8 +882,10 @@ export const NotificationsPage = Html.component({
       query: AccessUI.Workspaces,
     },
   },
+  restore: (model) => ({ ...model, displayPopoverOpen: false, marking: false }),
 }).make({
   init: () => ({
+    displayPopoverOpen: false,
     failedNoticeId: null,
     failure: null,
     filter: "all",
@@ -956,9 +962,11 @@ export const NotificationsPage = Html.component({
     },
     ClickedRetryRead: ($) =>
       $.run(retryNotificationsCmd.make({ userId: $.props.userId }).pipe(Command.asNoop)),
+    ClosedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: false }),
     Done: ($) => $.evolve({ failedNoticeId: null, failure: null, marking: false }),
     Failed: ($, { failure, noticeId }) =>
       $.evolve({ failedNoticeId: noticeId ?? null, failure, marking: false }),
+    OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -1057,27 +1065,50 @@ export const NotificationsPage = Html.component({
             value: [model.filter],
             variant: "pill",
           }),
-          uiToggleGroup(h, {
-            ariaLabel: tr.t("Lists.ordering"),
-            items: [
-              { label: tr.t("Lists.orderNewest"), value: "newest" },
-              { label: tr.t("Lists.orderOldest"), value: "oldest" },
-            ],
-            key: "notifications-order",
-            onChange: (values) =>
-              NotificationsMsg.ChangedOrder({
-                order: values[0] === "oldest" ? "oldest" : "newest",
-              }),
-            value: [model.order],
-            variant: "pill",
-          }),
         ],
-        right: uiButton(h, {
-          disabled: model.marking,
-          onPress: NotificationsMsg.ClickedMarkAllRead(),
-          size: "xs",
-          variant: "outline",
-        }).children(icon(h, CheckCheck, "size-3.5"), tr.t("Notices.page.markAllRead")),
+        right: [
+          IconPopover(h, {
+            key: "notifications-display-popover",
+            onEmit: {
+              RequestedClose: () => NotificationsMsg.ClosedDisplayPopover(),
+              RequestedOpen: () => NotificationsMsg.OpenedDisplayPopover(),
+            },
+            props: {
+              align: "end",
+              className: "w-72 p-3",
+              label: tr.t("Lists.display"),
+              marked: model.order !== "newest",
+              open: model.displayPopoverOpen,
+            },
+            slots: {
+              content: h.div.class("flex flex-col gap-1.5").children(
+                h.span
+                  .class("text-ui-xs font-medium text-ink-tertiary")
+                  .children(tr.t("Lists.ordering")),
+                uiToggleGroup(h, {
+                  ariaLabel: tr.t("Lists.ordering"),
+                  items: [
+                    { label: tr.t("Lists.orderNewest"), value: "newest" },
+                    { label: tr.t("Lists.orderOldest"), value: "oldest" },
+                  ],
+                  key: "notifications-display-order",
+                  onChange: (values) =>
+                    NotificationsMsg.ChangedOrder({
+                      order: values[0] === "oldest" ? "oldest" : "newest",
+                    }),
+                  value: [model.order],
+                }),
+              ),
+              icon: icon(h, SlidersHorizontal, "size-3.5"),
+            },
+          }),
+          uiButton(h, {
+            disabled: model.marking,
+            onPress: NotificationsMsg.ClickedMarkAllRead(),
+            size: "xs",
+            variant: "ghost",
+          }).children(icon(h, CheckCheck, "size-3.5"), tr.t("Notices.page.markAllRead")),
+        ],
       }),
       model.failure !== null &&
         h.div.class("p-4 pb-0").children(

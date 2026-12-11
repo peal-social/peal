@@ -68,6 +68,12 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - A draft's "Not scheduled" property ("Scheduled for: Not scheduled") opens the date and time field, with the time zone it is read in under it; Schedule sends that wall clock and zone, and a retry sends the same ones. Once scheduled, focus moves to the post's time row.
 - `mod+Enter` in the comment composer (`aria-keyshortcuts`) sends the comment (`uiCommentComposer`, an element `keydown` handler, so it never reaches the document's listeners); Enter alone is a new line, and Enter that ends an IME composition only confirms the text.
 
+### Settings Sidebar (`SettingsSidebar`, every settings page)
+
+- Its search field is a plain field in the Tab order, after "Back to app"; no key focuses it (the workspace sidebar binds none either). Typing filters the settings pages by their label, in the page.
+- `Escape` in the field clears a non-empty query and cancels the key (`defaultPrevented`), so nothing else hears it, unless an input method is composing, where Escape only cancels the composition; in an empty field Escape does what it does elsewhere (in the drawer at `880px` and narrower, it closes the drawer).
+- The rows are links, reached with Tab like the workspace sidebar's; choosing one in the drawer closes the drawer.
+
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)
