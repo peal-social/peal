@@ -79,6 +79,7 @@ import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
 import { InboxPage } from "#pages/inbox.ts";
 import { MediaPage } from "#pages/media.ts";
 import { PostComposerPage, PostDetailPage, PostImportPage, PostsPage } from "#pages/posts.ts";
+import { PostActions, PostDetailMenu, PostDetailTitle } from "#pages/posts/post-actions.ts";
 import {
   ConnectLinkPage,
   CreateWorkspaceComponent,
@@ -122,6 +123,7 @@ import {
 } from "#pages/settings/security.ts";
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
+import { shortPostCode } from "#posts/post-code.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import type { AppRouteValue, Locale } from "#routes.ts";
 import {
@@ -1090,152 +1092,177 @@ export const WorkspaceArea = Html.component({
           },
     );
 
+    // Every route sits under `PostActions`, so the frame keeps one shape
+    // from route to route: a post's ⋯ menu in the location header and its
+    // page in the main both read it (pages/posts/post-actions.ts).
     const wrap = <R>(
       inner: View.Content<typeof WorkspaceMsg.Type, R>,
-      actions?: View.Content<typeof WorkspaceMsg.Type, R>,
+      header?: {
+        readonly actions?: View.Content<typeof WorkspaceMsg.Type, R>;
+        readonly title?: string;
+        readonly titleIsIdentifier?: boolean;
+        readonly titleDetail?: View.Input<typeof WorkspaceMsg.Type, R>;
+        readonly titleAccessory?: View.Input<typeof WorkspaceMsg.Type, R>;
+      },
     ) =>
-      KeymapProvider(h, {
-        key: `keymap-${wsId}`,
-        onEmit: (event) =>
-          event._tag === "Triggered"
-            ? WorkspaceMsg.TriggeredKeymapBinding({ id: event.id })
-            : undefined,
-        props: {
-          bindings: keymapBindings,
-          timeoutMs: 750,
-        },
-        view: (keymap) =>
-          keymap.root(h.div.class("contents")).children(
-            workspaceFrame(
-              h,
-              {
-                accountMenuOpen: model.accountMenuOpen,
-                ...(actions !== undefined ? { actions } : {}),
-                headingRef: WorkspaceHeading,
-                agentPanel: model.agentPanel,
-                agentPanelOpen: model.agentPanel.shown !== null,
-                locale,
-                mobileMenuOpen: model.mobileMenuOpen,
-                notice:
-                  showConsentCard &&
-                  h.aside
-                    .attrs({
-                      "aria-label": tr.t("Measurement.card.title"),
-                      role: "region",
-                    })
-                    .class(
-                      "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-xs",
-                    )
-                    .children(
-                      h.div
-                        .class("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1")
+      PostActions(h, {
+        key: `post-actions-${wsId}`,
+        props: { locale, workspaceId: wsId },
+        view: () =>
+          KeymapProvider(h, {
+            key: `keymap-${wsId}`,
+            onEmit: (event) =>
+              event._tag === "Triggered"
+                ? WorkspaceMsg.TriggeredKeymapBinding({ id: event.id })
+                : undefined,
+            props: {
+              bindings: keymapBindings,
+              timeoutMs: 750,
+            },
+            view: (keymap) =>
+              keymap.root(h.div.class("contents")).children(
+                workspaceFrame(
+                  h,
+                  {
+                    accountMenuOpen: model.accountMenuOpen,
+                    ...(header?.actions !== undefined ? { actions: header.actions } : {}),
+                    ...(header?.title !== undefined ? { pageTitleOverride: header.title } : {}),
+                    ...(header?.titleIsIdentifier === true ? { titleIsIdentifier: true } : {}),
+                    ...(header?.titleDetail !== undefined
+                      ? { titleDetail: header.titleDetail }
+                      : {}),
+                    ...(header?.titleAccessory !== undefined
+                      ? { titleAccessory: header.titleAccessory }
+                      : {}),
+                    headingRef: WorkspaceHeading,
+                    agentPanel: model.agentPanel,
+                    agentPanelOpen: model.agentPanel.shown !== null,
+                    locale,
+                    mobileMenuOpen: model.mobileMenuOpen,
+                    notice:
+                      showConsentCard &&
+                      h.aside
+                        .attrs({
+                          "aria-label": tr.t("Measurement.card.title"),
+                          role: "region",
+                        })
+                        .class(
+                          "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-xs",
+                        )
                         .children(
-                          h.span
-                            .class("font-medium text-foreground")
-                            .children(tr.t("Measurement.card.title")),
-                          h.span
-                            .class("leading-relaxed text-ink-tertiary")
-                            .children(tr.t("Measurement.card.text")),
-                          model.measurementError &&
-                            uiAlert(h, {
-                              description: tr.t("Measurement.card.failed"),
-                              variant: "destructive",
-                            }),
+                          h.div
+                            .class("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1")
+                            .children(
+                              h.span
+                                .class("font-medium text-foreground")
+                                .children(tr.t("Measurement.card.title")),
+                              h.span
+                                .class("leading-relaxed text-ink-tertiary")
+                                .children(tr.t("Measurement.card.text")),
+                              model.measurementError &&
+                                uiAlert(h, {
+                                  description: tr.t("Measurement.card.failed"),
+                                  variant: "destructive",
+                                }),
+                            ),
+                          h.div.class("flex shrink-0 items-center gap-2").children(
+                            uiButton(h, {
+                              disabled: model.measurementSaving,
+                              onPress: WorkspaceMsg.ChosenMeasurement({ choice: "refused" }),
+                              size: "xs",
+                              variant: "outline",
+                            }).children(tr.t("Measurement.card.refuse")),
+                            uiButton(h, {
+                              disabled: model.measurementSaving,
+                              onPress: WorkspaceMsg.ChosenMeasurement({ choice: "granted" }),
+                              size: "xs",
+                              variant: "brand",
+                            }).children(tr.t("Measurement.card.allow")),
+                          ),
                         ),
-                      h.div.class("flex shrink-0 items-center gap-2").children(
-                        uiButton(h, {
-                          disabled: model.measurementSaving,
-                          onPress: WorkspaceMsg.ChosenMeasurement({ choice: "refused" }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(tr.t("Measurement.card.refuse")),
-                        uiButton(h, {
-                          disabled: model.measurementSaving,
-                          onPress: WorkspaceMsg.ChosenMeasurement({ choice: "granted" }),
-                          size: "xs",
-                          variant: "brand",
-                        }).children(tr.t("Measurement.card.allow")),
-                      ),
-                    ),
-                onAdoptAgentChat: (chatId) => WorkspaceMsg.AdoptedAgentChat({ chatId }),
-                onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
-                onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
-                onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
-                onCloseAgentTab: (chatId) => WorkspaceMsg.ClosedAgentTab({ chatId }),
-                onCloseMobileMenu: WorkspaceMsg.ClosedMobileMenu(),
-                onCloseSwitcher: () => WorkspaceMsg.ClosedSwitcher(),
-                onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
-                ...(canCreate
-                  ? { onNewPost: WorkspaceMsg.NavigatedToPath({ path: `/${wsId}/posts/new` }) }
-                  : {}),
-                onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
-                onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
-                onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
-                onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
-                onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
-                onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),
-                onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
-                onSelectWorkspace: (nextId) => WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
-                onStopImpersonating: WorkspaceMsg.ClickedStopImpersonating(),
-                ...(canAskAgent ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() } : {}),
-                onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
-                overlays: [
-                  uiCommand(h, {
-                    emptyText:
-                      model.commandQuery.trim() === ""
-                        ? tr.t("CommandMenu.placeholder")
-                        : tr.t("CommandMenu.empty", { query: model.commandQuery.trim() }),
-                    items: commandItems,
-                    key: `workspace-command-${wsId}`,
-                    onClose: () => WorkspaceMsg.ClosedCommandMenu(),
-                    onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
-                    onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
-                    onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
-                    onSettled: (open) => WorkspaceMsg.SettledCommandMenu({ open }),
-                    open: model.commandOpen,
-                    placeholder: tr.t("CommandMenu.placeholder"),
-                    query: model.commandQuery,
-                    scopeBackLabel: tr.t("CommandMenu.backToAll"),
-                    subpage: commandSubpageMeta,
-                    title: tr.t("CommandMenu.title"),
-                  }),
-                  uiShortcutSheet(h, {
-                    closeLabel: tr.t("Shortcuts.close"),
-                    emptyText: tr.t("Shortcuts.empty", { query: model.shortcutsQuery.trim() }),
-                    groups: shortcutGroups,
-                    key: `workspace-shortcuts-${wsId}`,
-                    onClose: () => WorkspaceMsg.ClosedShortcuts(),
-                    onQueryChange: (query) => WorkspaceMsg.ChangedShortcutsQuery({ query }),
-                    open: model.shortcutsOpen,
-                    query: model.shortcutsQuery,
-                    searchLabel: tr.t("Shortcuts.search"),
-                    thenLabel: tr.t("Shortcuts.then"),
-                    title: tr.t("Shortcuts.title"),
-                  }),
-                ],
-                pathname,
-                permissions,
-                permissionsPending,
-                sidebarCollapsed: model.sidebarCollapsed,
-                stoppingImpersonation: model.stoppingImpersonation,
-                supportUnread: model.supportUnread,
-                supportWebsiteId: h.props.supportWebsiteId ?? null,
-                switcherOpen: model.switcherOpen,
-                theme: model.theme,
-                tr,
-                unreadNotifications,
-                user,
-                workspaceId: wsId,
-                workspaceName,
-                workspaces: workspacesList.map((w) => ({
-                  active: w.workspaceId === wsId,
-                  id: w.workspaceId,
-                  name: w.name,
-                })),
-              },
-              h.div.class("flex h-full flex-col").children(twoStepBanner, inner),
-            ),
-          ),
+                    onAdoptAgentChat: (chatId) => WorkspaceMsg.AdoptedAgentChat({ chatId }),
+                    onChangeTheme: (preference) => WorkspaceMsg.ChangedTheme({ preference }),
+                    onCloseAccountMenu: () => WorkspaceMsg.ClosedAccountMenu(),
+                    onCloseAgentPanel: WorkspaceMsg.ClosedAgentPanel(),
+                    onCloseAgentTab: (chatId) => WorkspaceMsg.ClosedAgentTab({ chatId }),
+                    onCloseMobileMenu: WorkspaceMsg.ClosedMobileMenu(),
+                    onCloseSwitcher: () => WorkspaceMsg.ClosedSwitcher(),
+                    onCreateWorkspace: WorkspaceMsg.NavigatedToPath({ path: "/create" }),
+                    ...(canCreate
+                      ? { onNewPost: WorkspaceMsg.NavigatedToPath({ path: `/${wsId}/posts/new` }) }
+                      : {}),
+                    onOpenAccountMenu: () => WorkspaceMsg.OpenedAccountMenu(),
+                    onOpenCommandMenu: WorkspaceMsg.OpenedCommandMenu(),
+                    onOpenMobileMenu: WorkspaceMsg.OpenedMobileMenu(),
+                    onOpenShortcuts: WorkspaceMsg.OpenedShortcuts(),
+                    onOpenSwitcher: () => WorkspaceMsg.OpenedSwitcher(),
+                    onPressAgentTab: (chatId) => WorkspaceMsg.PressedAgentTab({ chatId }),
+                    onSelectAccountAction: (action) => WorkspaceMsg.RanAccountAction({ action }),
+                    onSelectWorkspace: (nextId) =>
+                      WorkspaceMsg.NavigatedToPath({ path: `/${nextId}` }),
+                    onStopImpersonating: WorkspaceMsg.ClickedStopImpersonating(),
+                    ...(canAskAgent
+                      ? { onToggleAgentPanel: WorkspaceMsg.ToggledAgentPanel() }
+                      : {}),
+                    onToggleSidebar: WorkspaceMsg.ToggledSidebar(),
+                    overlays: [
+                      uiCommand(h, {
+                        emptyText:
+                          model.commandQuery.trim() === ""
+                            ? tr.t("CommandMenu.placeholder")
+                            : tr.t("CommandMenu.empty", { query: model.commandQuery.trim() }),
+                        items: commandItems,
+                        key: `workspace-command-${wsId}`,
+                        onClose: () => WorkspaceMsg.ClosedCommandMenu(),
+                        onPopSubpage: () => WorkspaceMsg.PoppedCommandSubpage(),
+                        onQueryChange: (query) => WorkspaceMsg.ChangedCommandQuery({ query }),
+                        onSelect: (value) => WorkspaceMsg.RanCommandItem({ value }),
+                        onSettled: (open) => WorkspaceMsg.SettledCommandMenu({ open }),
+                        open: model.commandOpen,
+                        placeholder: tr.t("CommandMenu.placeholder"),
+                        query: model.commandQuery,
+                        scopeBackLabel: tr.t("CommandMenu.backToAll"),
+                        subpage: commandSubpageMeta,
+                        title: tr.t("CommandMenu.title"),
+                      }),
+                      uiShortcutSheet(h, {
+                        closeLabel: tr.t("Shortcuts.close"),
+                        emptyText: tr.t("Shortcuts.empty", { query: model.shortcutsQuery.trim() }),
+                        groups: shortcutGroups,
+                        key: `workspace-shortcuts-${wsId}`,
+                        onClose: () => WorkspaceMsg.ClosedShortcuts(),
+                        onQueryChange: (query) => WorkspaceMsg.ChangedShortcutsQuery({ query }),
+                        open: model.shortcutsOpen,
+                        query: model.shortcutsQuery,
+                        searchLabel: tr.t("Shortcuts.search"),
+                        thenLabel: tr.t("Shortcuts.then"),
+                        title: tr.t("Shortcuts.title"),
+                      }),
+                    ],
+                    pathname,
+                    permissions,
+                    permissionsPending,
+                    sidebarCollapsed: model.sidebarCollapsed,
+                    stoppingImpersonation: model.stoppingImpersonation,
+                    supportUnread: model.supportUnread,
+                    supportWebsiteId: h.props.supportWebsiteId ?? null,
+                    switcherOpen: model.switcherOpen,
+                    theme: model.theme,
+                    tr,
+                    unreadNotifications,
+                    user,
+                    workspaceId: wsId,
+                    workspaceName,
+                    workspaces: workspacesList.map((w) => ({
+                      active: w.workspaceId === wsId,
+                      id: w.workspaceId,
+                      name: w.name,
+                    })),
+                  },
+                  h.div.class("flex h-full flex-col").children(twoStepBanner, inner),
+                ),
+              ),
+          }),
       });
 
     switch (route._tag) {
@@ -1353,12 +1380,14 @@ export const WorkspaceArea = Html.component({
               workspaceId: wsId,
             },
           }),
-          uiLinkButton(h, {
-            className: "h-7 rounded-full px-3 text-xs",
-            href: localizePath(`/${wsId}/posts/import`, locale),
-            size: "xs",
-            variant: "outline",
-          }).children(tr.t("Posts.List.importPosts")),
+          {
+            actions: uiLinkButton(h, {
+              className: "h-7 rounded-full px-3 text-xs",
+              href: localizePath(`/${wsId}/posts/import`, locale),
+              size: "xs",
+              variant: "outline",
+            }).children(tr.t("Posts.List.importPosts")),
+          },
         );
       }
 
@@ -1382,16 +1411,20 @@ export const WorkspaceArea = Html.component({
       }
 
       case "WorkspacePostDetail": {
-        return wrap(
-          PostDetailPage(h, {
-            key: `post-${route.params.postId}`,
-            props: {
-              locale,
-              postId: route.params.postId,
-              workspaceId: wsId,
-            },
+        const postProps = { locale, postId: route.params.postId, workspaceId: wsId };
+
+        return wrap(PostDetailPage(h, { key: `post-${route.params.postId}`, props: postProps }), {
+          title: shortPostCode(route.params.postId),
+          titleAccessory: PostDetailMenu(h, {
+            key: `post-menu-${route.params.postId}`,
+            props: postProps,
           }),
-        );
+          titleDetail: PostDetailTitle(h, {
+            key: `post-title-${route.params.postId}`,
+            props: postProps,
+          }),
+          titleIsIdentifier: true,
+        });
       }
 
       case "WorkspacePostsImport": {

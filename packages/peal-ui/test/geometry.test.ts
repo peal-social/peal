@@ -11,6 +11,7 @@ import {
   commandScopeChipPx,
   controlHeightsPx,
   dataListPx,
+  detailPagePx,
   dialogPx,
   emptyStatePx,
   fontWeights,
@@ -94,6 +95,32 @@ describe("workspace geometry and motion tokens", () => {
     for (const [name, value] of expectedVars) {
       expect(tokensCss).toContain(`${name}: ${value};`);
     }
+  });
+
+  it("keeps a detail page's columns and breakpoint in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    const expectedVars: ReadonlyArray<readonly [string, number]> = [
+      ["--detail-content-width", detailPagePx.contentWidth],
+      ["--detail-properties-width", detailPagePx.propertiesWidth],
+      ["--detail-column-gap", detailPagePx.columnGap],
+      ["--detail-top", detailPagePx.top],
+    ];
+
+    const section = designDoc.slice(
+      designDoc.indexOf("### Detail pages"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    for (const [name, value] of expectedVars) {
+      expect(tokensCss).toContain(`${name}: ${value}px;`);
+      expect(section).toMatch(
+        new RegExp(`\`${value}px\`[^(]*\\(\`${escapeRegExp(name)}\`\\)`, "u"),
+      );
+    }
+
+    expect(globalsCss).toContain(
+      `@custom-variant detail-wide (@container detail-page (width > ${detailPagePx.twoColumnsAbove}px));`,
+    );
+    expect(designDoc).toContain(`(width > ${detailPagePx.twoColumnsAbove}px)`);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

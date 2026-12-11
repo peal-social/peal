@@ -30,6 +30,18 @@ export const uiWorkspaceShell = <Msg, R = never>(
   options: {
     readonly drawerKey: string;
     readonly title: string;
+    /**
+     * The title is an identifier (a post's "POST-A7A7"): `text-ui-id`, at
+     * weight `450`, instead of `small` at weight `500`.
+     */
+    readonly titleIsIdentifier?: boolean;
+    /**
+     * Drawn in the `h1` after the title, such as a post's first line: it
+     * truncates first, so the title keeps its width.
+     */
+    readonly titleDetail?: View.Input<Msg, R>;
+    /** Drawn right after the breadcrumb, such as a page's ⋯ menu. */
+    readonly titleAccessory?: View.Input<Msg, R>;
     readonly breadcrumbLabel?: string;
     readonly breadcrumbs?: readonly ShellBreadcrumb[];
     readonly collapsed?: boolean;
@@ -155,24 +167,44 @@ export const uiWorkspaceShell = <Msg, R = never>(
                               ? h.a
                                   .attr("href", crumb.href)
                                   .class(
-                                    "max-w-24 truncate rounded-md px-1 py-0.5 text-ui font-medium text-ink-tertiary transition-colors duration-150 hover:bg-surface-2 hover:text-foreground sm:max-w-none",
+                                    "max-w-24 truncate rounded-md px-1 py-0.5 sm:shrink-0 text-ui font-medium text-ink-tertiary transition-colors duration-150 hover:bg-surface-2 hover:text-foreground sm:max-w-none",
                                   )
                                   .children(crumb.label)
                               : h.span
                                   .class(
-                                    "max-w-24 truncate text-ui font-medium text-ink-tertiary sm:max-w-none",
+                                    "max-w-24 truncate text-ui font-medium text-ink-tertiary sm:max-w-none sm:shrink-0",
                                   )
                                   .children(crumb.label),
                             h.span
                               .attr("aria-hidden", "true")
-                              .class("text-ui-xs text-ink-tertiary/60")
+                              .class("shrink-0 text-ui-xs text-ink-tertiary/60")
                               .children("›"),
                           ]),
                           (options.headingRef === undefined ? h.h1 : h.h1.ref(options.headingRef))
                             .attr("tabindex", "-1")
-                            .class("truncate text-ui font-medium text-foreground outline-none")
-                            .children(options.title),
+                            .class(
+                              cx(
+                                "text-foreground outline-none",
+                                options.titleDetail === undefined
+                                  ? "truncate"
+                                  : "flex min-w-0 items-center gap-1.5",
+                              ),
+                            )
+                            .children(
+                              h.span
+                                .class(
+                                  cx(
+                                    options.titleDetail !== undefined && "shrink-0",
+                                    options.titleIsIdentifier === true
+                                      ? "text-ui-id"
+                                      : "text-ui font-medium",
+                                  ),
+                                )
+                                .children(options.title),
+                              options.titleDetail,
+                            ),
                         ),
+                      options.titleAccessory,
                     ),
                     options.actions !== undefined &&
                       h.div

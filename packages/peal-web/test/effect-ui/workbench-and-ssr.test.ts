@@ -9,11 +9,14 @@ import {
   StaffUserDetailQuery,
   StaffUsersQuery,
 } from "#api/staff-queries.ts";
+import { createTranslator } from "#i18n/translator.ts";
 import {
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
   ListRowsWorkbenchCases,
+  PostDetailWorkbench,
+  PostDetailWorkbenchCases,
   OverlaysWorkbench,
   OverlaysWorkbenchCases,
   PrimitivesWorkbench,
@@ -118,6 +121,78 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
               name: /^Publications programmées pour l’équipe marketing/u,
             }),
           )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every PostDetailWorkbench case: the ⋯ menu is named, properties sit in their own landmark, ⌘Enter sends a comment",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(PostDetailWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(PostDetailWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+        const commentField = HtmlLocator.role("textbox", {
+          name: en.t("Review.form.commentLabel"),
+        });
+
+        const scheduled = yield* HtmlPlay.fromCase(PostDetailWorkbenchCases.scheduled);
+        yield* scheduled
+          .expect(HtmlLocator.role("button", { name: en.t("PostDetail.moreActions") }))
+          .toExist();
+        yield* scheduled
+          .expect(HtmlLocator.role("complementary", { name: en.t("PostDetail.properties") }))
+          .toExist();
+        // The column's name labels its first section: no heading repeats it.
+        yield* scheduled
+          .expect(HtmlLocator.role("heading", { name: en.t("PostDetail.properties") }))
+          .toBeAbsent();
+        // The post's code and its first line are the page's heading.
+        yield* scheduled
+          .expect(HtmlLocator.role("heading", { name: /^POST-A7A7\s*Holiday opening hours/u }))
+          .toExist();
+        yield* scheduled
+          .expect(HtmlLocator.role("button", { name: en.t("Review.form.comment") }))
+          .toHaveAttribute("disabled", "");
+        yield* scheduled
+          .expect(commentField)
+          .toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter");
+        yield* scheduled.type(commentField, "Looks good.");
+        yield* scheduled.keydown(commentField, "Enter", { meta: true });
+        yield* scheduled.expect(commentField).toHaveValue("");
+
+        // A draft's time is a property that opens its editor, named with its property.
+        const draft = yield* HtmlPlay.fromCase(PostDetailWorkbenchCases.draft);
+        yield* draft
+          .expect(
+            HtmlLocator.role("button", {
+              name: en.t("PostDetail.scheduledForLabel", {
+                value: en.t("PostDetail.notScheduled"),
+              }),
+            }),
+          )
+          .toExist();
+
+        // A failure keeps its reason and its retry on its channel's row.
+        const failed = yield* HtmlPlay.fromCase(PostDetailWorkbenchCases.publishedWithFailures);
+        yield* failed
+          .expect(HtmlLocator.role("button", { name: en.t("PostDetail.repost") }))
+          .toExist();
+
+        const thread = yield* HtmlPlay.fromCase(PostDetailWorkbenchCases.multiPart);
+        yield* thread.expect(Locator.text(en.t("PostDetail.partText", { position: 3 }))).toExist();
+
+        const french = yield* HtmlPlay.fromCase(PostDetailWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("button", { name: fr.t("PostDetail.moreActions") }))
+          .toExist();
+        yield* french
+          .expect(HtmlLocator.role("complementary", { name: fr.t("PostDetail.properties") }))
           .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );

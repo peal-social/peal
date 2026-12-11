@@ -13,11 +13,13 @@ import {
   Calendar as CalendarIcon,
   Box,
   Copy,
+  Ellipsis,
   HelpCircle,
   Inbox,
   Keyboard,
   LayoutList,
   LifeBuoy,
+  Link2,
   LoaderCircle,
   MessageSquare,
   Plus,
@@ -27,6 +29,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide";
+import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
 import {
   emptyAdsIllustration,
@@ -68,6 +71,7 @@ import {
   uiDialog,
   uiDrawer,
   uiDropdownMenu,
+  uiIconMenu,
   uiPopover,
   uiSelect,
   uiTabs,
@@ -138,6 +142,15 @@ import { uiToggle, uiToggleGroup } from "peal-ui/effect/primitives/toggle";
 import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { withToasts } from "peal-ui/effect/toast";
 import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import {
+  propertyButtonClass,
+  uiCommentComposer,
+  uiDetailPage,
+  uiDetailSection,
+  uiPropertyRow,
+  uiPropertySection,
+  uiPropertyValue,
+} from "peal-ui/effect/workspace/detail-page";
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiAccountMenu,
@@ -150,6 +163,7 @@ import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
+import { createTranslator } from "#i18n/translator.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -3388,6 +3402,355 @@ export const ListRowsWorkbenchCases = Case.make(ListRowsWorkbench, {
   rest: { props: { state: "rest" as const } },
   selected: { props: { state: "selected" as const } },
   selectedCursor: { props: { state: "selectedCursor" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 7. Post detail page (DESIGN.md, Detail pages)
+// ---------------------------------------------------------------------------
+
+const PostDetailWbMsg = UiSchema.TaggedEnum({
+  ChangedComment: { value: Schema.String },
+  ClosedMenu: {},
+  ClosedTooltip: {},
+  OpenedMenu: {},
+  OpenedTooltip: {},
+  Picked: { value: Schema.String },
+  SentComment: {},
+});
+
+const PostDetailStateSchema = Schema.Literals([
+  "scheduled",
+  "draft",
+  "publishedWithFailures",
+  "multiPart",
+  "longText",
+  "french",
+]);
+
+type PostDetailState = typeof PostDetailStateSchema.Type;
+
+/** The post page's words, from the app's catalogues, so the workbench says what the page says. */
+const postDetailCopyOf = (locale: "en" | "fr") => {
+  const tr = createTranslator(locale);
+
+  return {
+    cancelPost: tr.t("Posts.Composer.cancelPost"),
+    channels: tr.t("PostDetail.channels"),
+    channelsTitle: tr.t("PostDetail.channelsTitle"),
+    comment: tr.t("Review.form.comment"),
+    commentLabel: tr.t("Review.form.commentLabel"),
+    comments: tr.t("Review.thread.title"),
+    discard: tr.t("Posts.Composer.discard"),
+    duplicate: tr.t("Posts.Duplicate.open"),
+    edit: tr.t("Posts.Composer.editTitle"),
+    failed: tr.t("PostDetail.failed", {
+      reason: tr.t("PostDetail.result", { result: "contentRejected" }),
+    }),
+    linkCount: tr.t("PostDetail.reviewLinks", { count: 1 }),
+    linksDescription: tr.t("Review.links.description"),
+    linksTitle: tr.t("Review.links.title"),
+    more: tr.t("PostDetail.moreActions"),
+    notScheduled: tr.t("PostDetail.notScheduled"),
+    notScheduledLabel: tr.t("PostDetail.scheduledForLabel", {
+      value: tr.t("PostDetail.notScheduled"),
+    }),
+    part: (position: number) => tr.t("PostDetail.partText", { position }),
+    properties: tr.t("PostDetail.properties"),
+    publishNow: tr.t("Posts.Composer.publishNow"),
+    repost: tr.t("PostDetail.repost"),
+    unschedule: tr.t("Posts.Composer.unschedule"),
+  };
+};
+
+/**
+ * The post page, one state per case, in a `1186px` panel (the panel at a
+ * `1440px` window) under its location header: a scheduled post, a draft, a
+ * post published with a failure on one channel, a thread of three parts, a
+ * long text, and a scheduled post in French. The page's own primitives draw
+ * it (`uiDetailPage` and its sections, `uiIconMenu`, `uiCommentComposer`)
+ * with synthetic data; the live page fills the same ones from its queries.
+ */
+export const PostDetailWorkbench = Html.component({
+  message: PostDetailWbMsg,
+  model: Schema.Struct({
+    comment: Schema.String,
+    menuOpen: Schema.Boolean,
+    tooltipOpen: Schema.Boolean,
+  }),
+  name: "PostDetailWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(PostDetailStateSchema) }),
+}).make({
+  init: () => ({ comment: "", menuOpen: false, tooltipOpen: false }),
+  update: {
+    ChangedComment: ($, { value }) => $.evolve({ comment: value }),
+    ClosedMenu: ($) => $.evolve({ menuOpen: false }),
+    ClosedTooltip: ($) => $.evolve({ tooltipOpen: false }),
+    OpenedMenu: ($) => $.evolve({ menuOpen: true, tooltipOpen: false }),
+    OpenedTooltip: ($) => $.evolve({ tooltipOpen: true }),
+    Picked: ($) => $.evolve({ menuOpen: false }),
+    SentComment: ($) => $.evolve({ comment: "" }),
+  },
+  view: (h, model) => {
+    const state: PostDetailState = h.props.state ?? "scheduled";
+    const french = state === "french";
+    const copy = postDetailCopyOf(french ? "fr" : "en");
+    const draft = state === "draft";
+    const published = state === "publishedWithFailures";
+    const parts =
+      state === "multiPart"
+        ? [
+            "We are opening a second shop on the harbour this spring.",
+            "Doors open at nine on Saturday, with coffee for the first fifty visitors.",
+            "Bring a friend: every visit this week enters you in the prize draw. #harbour",
+          ]
+        : state === "longText"
+          ? [
+              Array.from(
+                { length: 6 },
+                () =>
+                  "A very long post that keeps going to check how the page wraps its text when it runs far wider than the column on a normal laptop screen and beyond.",
+              ).join(" "),
+            ]
+          : french
+            ? [
+                "Les horaires d’ouverture pendant les fêtes changent : retrouvez-les sur notre site.",
+              ]
+            : ["Holiday opening hours are changing: find them on our site before you visit."];
+    const status = draft
+      ? { label: french ? "Brouillon" : "Draft", tone: "neutral" as const }
+      : published
+        ? { label: "Partly published", tone: "warning" as const }
+        : { label: french ? "Programmé" : "Scheduled", tone: "brand" as const };
+    const channels = [
+      { handle: "northwind-studio", platform: "linkedin", platformName: "LinkedIn" },
+      { handle: "@northwind@mastodon.social", platform: "mastodon", platformName: "Mastodon" },
+    ];
+
+    const header = h.header
+      .attr("data-slot", "workspace-header")
+      .class("hairline-b flex h-(--workspace-header-height) items-center gap-1.5 px-3.5")
+      .children(
+        h.span
+          .class("text-ui font-medium text-ink-tertiary")
+          .children(french ? "Publications" : "Posts"),
+        h.span.attr("aria-hidden", "true").class("text-ui-xs text-ink-tertiary/60").children("›"),
+        h.h1
+          .class("flex min-w-0 items-center gap-1.5 text-foreground")
+          .children(
+            h.span.class("shrink-0 text-ui-id").children("POST-A7A7"),
+            h.span.class("min-w-0 truncate text-ui font-medium").children(parts[0] ?? ""),
+          ),
+        uiIconMenu(h, {
+          icon: icon(h, Ellipsis, "size-3.5"),
+          items: [
+            { label: copy.duplicate, value: "duplicate" },
+            ...(draft
+              ? [{ label: copy.publishNow, value: "publishNow" }]
+              : published
+                ? []
+                : [{ label: copy.unschedule, value: "unschedule" }]),
+            ...(published
+              ? []
+              : [
+                  {
+                    destructive: true,
+                    label: draft ? copy.discard : copy.cancelPost,
+                    separatorBefore: true,
+                    value: "destructive",
+                  },
+                ]),
+          ],
+          key: `wb-post-menu-${state}`,
+          label: copy.more,
+          onClose: () => PostDetailWbMsg.ClosedMenu(),
+          onOpen: () => PostDetailWbMsg.OpenedMenu(),
+          onSelect: (value) => PostDetailWbMsg.Picked({ value }),
+          onTooltipClose: () => PostDetailWbMsg.ClosedTooltip(),
+          onTooltipOpen: () => PostDetailWbMsg.OpenedTooltip(),
+          open: model.menuOpen,
+          tooltipOpen: model.tooltipOpen,
+        }),
+      );
+
+    const properties = h.div.class("contents").children(
+      uiPropertySection(
+        h,
+        {},
+        uiPropertyRow(
+          h,
+          h.span
+            .class("inline-grid size-3.5 shrink-0 place-items-center")
+            .children(uiStatusDot(h, status.tone)),
+          uiPropertyValue(h, status.label),
+        ),
+        draft
+          ? h.button
+              .attrs({
+                "aria-label": copy.notScheduledLabel,
+                "data-slot": "property-button",
+                type: "button",
+              })
+              .class(propertyButtonClass)
+              .children(
+                icon(h, CalendarIcon, "size-3.5 shrink-0"),
+                uiPropertyValue(h, copy.notScheduled),
+              )
+          : uiPropertyRow(
+              h,
+              icon(h, CalendarIcon, "size-3.5 shrink-0"),
+              uiPropertyValue(
+                h,
+                french ? "24 déc. 2026, 10:30 UTC+1" : "Dec 24, 2026, 10:30 AM GMT+1",
+              ),
+            ),
+        !published &&
+          uiPropertyRow(h, icon(h, Link2, "size-3.5 shrink-0"), uiPropertyValue(h, copy.linkCount)),
+      ),
+      uiPropertySection(
+        h,
+        { title: copy.channels },
+        ...channels.map((channel) =>
+          uiPropertyRow(
+            h,
+            platformMark(h, channel.platform, "size-3.5 shrink-0"),
+            uiPropertyValue(h, channel.handle),
+          ).key(`wb-prop-${channel.platform}`),
+        ),
+      ),
+    );
+
+    const content = h.div.class("contents").children(
+      h.div
+        .attr("data-slot", "post-detail-body")
+        .class("border-b border-hairline pb-6")
+        .children(
+          h.div.class("flex flex-col gap-6").children(
+            ...parts.map((text, index) =>
+              h.div
+                .key(`wb-part-${String(index)}`)
+                .class("flex flex-col gap-2")
+                .children(
+                  parts.length > 1 &&
+                    h.span
+                      .class("text-ui-xs font-medium text-ink-muted")
+                      .children(copy.part(index + 1)),
+                  h.p
+                    .class(
+                      "text-regular leading-[25.5px] break-words whitespace-pre-wrap text-foreground",
+                    )
+                    .children(text),
+                ),
+            ),
+            draft &&
+              h.div.children(uiButton(h, { size: "xs", variant: "ghost" }).children(copy.edit)),
+          ),
+        ),
+      uiDetailSection(
+        h,
+        { title: copy.channelsTitle },
+        h.ul.class("flex flex-col").children(
+          ...channels.map((channel, index) =>
+            h.li
+              .key(`wb-target-${channel.platform}`)
+              .class("flex flex-col gap-2 py-2")
+              .children(
+                h.div
+                  .class("flex min-h-7 min-w-0 items-center gap-2")
+                  .children(
+                    platformMark(h, channel.platform, "size-3.5 shrink-0"),
+                    h.span
+                      .class("min-w-0 truncate text-ui font-medium text-foreground")
+                      .children(channel.handle),
+                    h.span
+                      .class("shrink-0 text-ui-xs text-ink-muted")
+                      .children(channel.platformName),
+                    h.span
+                      .class("ms-auto shrink-0")
+                      .children(
+                        published
+                          ? index === 0
+                            ? uiBadge(h, "Published", "outline")
+                            : uiBadge(h, "Failed", "destructive")
+                          : uiBadge(h, french ? "En attente" : "Waiting", "secondary"),
+                      ),
+                  ),
+                published &&
+                  index === 1 &&
+                  h.div
+                    .class("flex flex-wrap items-center justify-between gap-2 ps-5.5")
+                    .children(
+                      h.p
+                        .class("text-ui-xs leading-copy text-destructive-text")
+                        .children(copy.failed),
+                      uiButton(h, { size: "xs", variant: "outline" }).children(copy.repost),
+                    ),
+              ),
+          ),
+        ),
+      ),
+      !published &&
+        uiDetailSection(h, { description: copy.linksDescription, title: copy.linksTitle }),
+      !published &&
+        uiDetailSection(
+          h,
+          { title: copy.comments },
+          h.ul.class("flex flex-col gap-2").children(
+            h.li.class("flex flex-col gap-1 py-2").children(
+              h.div.class("flex items-center gap-2").children(
+                uiAvatar(h, {
+                  alt: "",
+                  fallback: "AM",
+                  key: `wb-comment-${state}`,
+                  size: "xs",
+                }),
+                h.span.class("text-ui font-medium text-foreground").children("Alex Mercer"),
+                h.span
+                  .class("text-ui-xs text-ink-muted tabular-nums")
+                  .children(french ? "11 déc., 09:41" : "Dec 11, 09:41 AM"),
+              ),
+              h.p
+                .class("ps-6.5 text-ui leading-copy text-foreground")
+                .children(
+                  french
+                    ? "Pouvons-nous ajouter l’adresse du magasin ?"
+                    : "Can we add the shop's address?",
+                ),
+            ),
+          ),
+          uiCommentComposer(h, {
+            label: copy.commentLabel,
+            onSubmit: PostDetailWbMsg.SentComment(),
+            onUpdate: (value) => PostDetailWbMsg.ChangedComment({ value }),
+            sendLabel: copy.comment,
+            value: model.comment,
+          }),
+        ),
+    );
+
+    return h.div
+      .attr("data-slot", "workbench-post-detail")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            header,
+            uiDetailPage(h, { content, properties, propertiesLabel: copy.properties }),
+          ),
+      );
+  },
+});
+
+export const PostDetailWorkbenchCases = Case.make(PostDetailWorkbench, {
+  default: { props: {} },
+  draft: { props: { state: "draft" as const } },
+  french: { props: { state: "french" as const } },
+  longText: { props: { state: "longText" as const } },
+  multiPart: { props: { state: "multiPart" as const } },
+  publishedWithFailures: { props: { state: "publishedWithFailures" as const } },
+  scheduled: { props: { state: "scheduled" as const } },
 });
 
 export { FIXED_MONTH };

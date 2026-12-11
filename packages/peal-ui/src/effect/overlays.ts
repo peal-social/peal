@@ -229,6 +229,11 @@ const uiAlertDialog = <Msg>(
     readonly body?: View.Input<Msg>;
     readonly tertiary?: { readonly label: string; readonly onPress: Msg };
     /**
+     * The action it confirms can't run yet (another is in flight): the
+     * confirm button is disabled and the dialog stays open until it can.
+     */
+    readonly busy?: boolean;
+    /**
      * The popup's `id`. An element marked with `finalFocusFor` set to it
      * (a context menu's row) takes focus back when the dialog closes.
      */
@@ -291,7 +296,11 @@ const uiAlertDialog = <Msg>(
                         options.cancelLabel ?? "Cancel",
                       ),
                       h.button
-                        .attrs({ "data-slot": "alert-dialog-confirm", type: "button" })
+                        .attrs({
+                          "data-slot": "alert-dialog-confirm",
+                          disabled: options.busy === true ? "" : undefined,
+                          type: "button",
+                        })
                         .class(
                           buttonClasses(
                             options.destructive === true ? "destructive-solid" : "default",
@@ -1073,6 +1082,135 @@ const uiDropdownMenu = <Msg>(
           ) ?? null,
       );
     },
+  });
+
+/**
+ * A `⋯` menu behind an icon (DESIGN.md, Detail pages): a `28×28` ghost pill
+ * with its `14px` icon in `--ink-tertiary`, named by `label` for assistive
+ * tech and in a tooltip, opening a dropdown menu `4px` below it. The tooltip
+ * hides while the menu is open. Both open states are the caller's. A confirm
+ * a row opened names its popup in `finalFocusFor`, so the trigger takes focus
+ * back when it closes (INTERACTIONS.md, Focus when an overlay opens).
+ */
+const uiIconMenu = <Msg>(
+  h: Html.H<Msg>,
+  options: MenuRows<Msg> & {
+    readonly key: string;
+    readonly open: boolean;
+    readonly label: string;
+    readonly icon: View.Input<Msg>;
+    readonly side?: "bottom" | "left" | "right" | "top";
+    readonly align?: "center" | "end" | "start";
+    readonly onOpen: () => Msg;
+    readonly onClose: () => Msg;
+    readonly onSelect: (value: string) => Msg;
+    readonly tooltipOpen: boolean;
+    readonly onTooltipOpen: () => Msg;
+    readonly onTooltipClose: () => Msg;
+    /**
+     * The `id` of a confirm a row of the menu opened: closing, it gives focus
+     * back to the trigger, as the menu's own close already has.
+     */
+    readonly finalFocusFor?: string;
+  },
+) =>
+  // The tooltip holds the menu, so the menu's trigger is drawn in the menu's
+  // own view, where its open state and anchor are its own; the tooltip only
+  // adds its events and its id to that trigger.
+  Tooltip(h, {
+    key: `${options.key}-tooltip`,
+    onEmit: {
+      RequestedClose: () => options.onTooltipClose(),
+      RequestedOpen: () => options.onTooltipOpen(),
+    },
+    props: {
+      collisionPadding: overlayCollisionPadding,
+      delay: motionMs.tooltipDelay,
+      disabled: options.open,
+      open: options.tooltipOpen && !options.open,
+      side: "bottom",
+      sideOffset: overlayPlacementPx.tooltipOffset,
+    },
+    view: (tooltip) =>
+      h.span.class("inline-flex").children(
+        Menu(h, {
+          key: options.key,
+          onEmit: (event) => {
+            let result: Msg | undefined;
+
+            if (event._tag === "Picked") {
+              result = options.onSelect(event.value);
+            } else if (event._tag === "RequestedOpen") {
+              result = options.onOpen();
+            } else if (event._tag === "RequestedClose") {
+              result = options.onClose();
+            }
+
+            return result;
+          },
+          props: {
+            align: options.align ?? "start",
+            collisionPadding: overlayCollisionPadding,
+            items: menuItemsOf(options.items),
+            open: options.open,
+            side: options.side ?? "bottom",
+            sideOffset: overlayPlacementPx.popoverOffset,
+          },
+          view: (menu) =>
+            h.span.class("inline-flex").children(
+              menu
+                .trigger({
+                  element: tooltip.trigger(
+                    h.button
+                      .attrs({
+                        "aria-label": options.label,
+                        "data-final-focus": options.finalFocusFor,
+                        "data-slot": "icon-menu-trigger",
+                        type: "button",
+                      })
+                      .class(buttonClasses("ghost", "icon-sm")),
+                  ),
+                })
+                .children(options.icon),
+              menu
+                .positioner(
+                  h.div.attr("data-slot", "menu-positioner").class(popoverPositionerClass),
+                )
+                ?.children(
+                  menu
+                    .popup(h.div.attr("data-slot", "dropdown-menu-content").class(menuPopupClass))
+                    .children(
+                      ...menuEntries(h, menu, {
+                        entries: options.items,
+                        keyPrefix: options.key,
+                        onSelect: options.onSelect,
+                        slot: "dropdown-menu",
+                        ...(options.submenuOpen !== undefined
+                          ? { submenuOpen: options.submenuOpen }
+                          : {}),
+                        ...(options.onSubmenuOpen !== undefined
+                          ? { onSubmenuOpen: options.onSubmenuOpen }
+                          : {}),
+                        ...(options.onSubmenuClose !== undefined
+                          ? { onSubmenuClose: options.onSubmenuClose }
+                          : {}),
+                      }),
+                    ),
+                ) ?? null,
+            ),
+        }),
+        tooltip
+          .positioner(h.div.attr("data-slot", "tooltip-positioner").class(popoverPositionerClass))
+          ?.children(
+            tooltip
+              .popup(
+                h.div
+                  .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
+                  .class(tooltipPopupClass),
+              )
+              .children(options.label),
+          ) ?? null,
+      ),
   });
 
 const uiContextMenu = <Msg>(
@@ -2009,6 +2147,7 @@ export {
   uiDialog,
   uiDrawer,
   uiDropdownMenu,
+  uiIconMenu,
   uiIconPopover,
   uiPopover,
   uiSelect,

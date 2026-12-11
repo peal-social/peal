@@ -2588,7 +2588,8 @@
       "generic": "Cela n’a pas fonctionné. Réessayez.",
       "forbidden": "Votre rôle ne vous permet pas de le faire.",
       "notFound": "Cette publication n’existe plus.",
-      "conflict": "La publication a changé entre-temps : rechargez-la pour voir où elle en est."
+      "conflict": "La publication a changé entre-temps : rechargez-la pour voir où elle en est.",
+      "lost": "La réponse s’est perdue en route : l’action a peut-être abouti. Regardez vos publications avant de réessayer."
     },
     "keptPrivate": "YouTube a rendu la vidéo privée, alors qu’elle devait être vue par plus de monde : les réglages du compte, ou les restrictions de Google sur le projet d’API du serveur, la gardent ainsi. Changez sa visibilité dans YouTube Studio.",
     "thumbnailNotSet": "La miniature n’a pas été définie : la chaîne n’a peut-être pas droit aux miniatures personnalisées, ou YouTube a refusé l’image.",
@@ -2596,7 +2597,15 @@
     "leaveOutComment": "Publier sans le premier commentaire",
     "leaveOutRest": "Publier sans la suite",
     "leftOut": "Publiée sur {channel} sans ce qui n’est pas parti.",
-    "threadCutAt": "Le fil a été coupé à la partie {part}."
+    "threadCutAt": "Le fil a été coupé à la partie {part}.",
+    "moreActions": "Plus d’actions",
+    "properties": "Propriétés",
+    "approval": "Approbation",
+    "channels": "Canaux",
+    "notScheduled": "Non programmée",
+    "scheduledForLabel": "Date de programmation : {value}",
+    "scheduleZone": "Fuseau horaire : {zone}",
+    "reviewLinks": "{count, plural, =0 {Aucun lien de relecture actif} one {# lien de relecture actif} other {# liens de relecture actifs}}"
   },
   "Media": {
     "page": {
