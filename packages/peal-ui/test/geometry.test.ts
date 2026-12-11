@@ -973,6 +973,18 @@ describe("workspace geometry and motion tokens", () => {
       `padding \`0 ${largeButton.paddingX}px\`, a \`${largeButton.gap}px\` gap`,
     );
     expect(section).toContain(`\`${signedOutPx.footerGap}px\` under the last control`);
+
+    // A list or a document takes the settings card's width, and a partner's
+    // logo stands in the mark's height.
+    expect(signedOutPx.documentColumn).toBe(settingsPx.card.width);
+    expect(section).toContain(`\`${signedOutPx.documentColumn}px\` column`);
+    expect(section).toContain(
+      `\`${signedOutPx.mark}px\` tall and at most \`${signedOutPx.brandLogoMaxWidth}px\` wide`,
+    );
+    const { brandAccent } = signedOutPx;
+    expect(section).toContain(
+      `\`${brandAccent.height}px\` × \`${brandAccent.width}px\` pill \`${brandAccent.gap}px\` above it`,
+    );
   });
 
   it("sizes the settings layout from its rows", () => {

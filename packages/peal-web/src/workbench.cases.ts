@@ -32,6 +32,8 @@ import {
   Sparkles,
   Upload,
 } from "lucide";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
 import {
@@ -187,11 +189,15 @@ import {
   widgetMetric,
 } from "#analytics/widget-view.ts";
 import type { Figures } from "#analytics/widgets.ts";
+import { AccessUI, ReviewVisitorUI } from "#api/domain-ui.ts";
+import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
 import {
   AuthAcceptInvitationCommand,
   AuthApproveDeviceCommand,
+  AuthOAuthConsentCommand,
+  AuthOAuthContinueCommand,
   AuthRequestPasswordResetCommand,
   AuthSignInCommand,
   AuthSignInProviderCommand,
@@ -199,6 +205,14 @@ import {
   AuthVerifyTotpCommand,
   TakeSignedOutNoticeCommand,
 } from "#auth/commands.ts";
+import { ReadRouterHashCommand } from "#browser/router-commands.ts";
+import {
+  CompleteAdsCallbackCommand,
+  CompletePlatformCallbackCommand,
+  RememberConnectLinkCommand,
+  SubmitAdsChoiceCommand,
+  SubmitPlatformChoiceCommand,
+} from "#browser/storage-commands.ts";
 import type { Channel } from "#channels/accounts.ts";
 import { channelListView, channelRowView } from "#channels/channel-row.ts";
 import { CatalogSearchInput, catalogView } from "#channels/connect-view.ts";
@@ -207,7 +221,17 @@ import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { ForgotPasswordPage, InvitationPage, LoginPage, SignupPage } from "#pages/auth.ts";
 import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
-import { DevicePage } from "#pages/public.ts";
+import { AdsConnectCallbackPage, PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
+import {
+  ConnectLinkPage,
+  ContractPage,
+  DevicePage,
+  OAuthConsentPage,
+  OAuthWorkspacePage,
+  renderDataDeletionPage,
+  ReviewPage,
+} from "#pages/public.ts";
+import { notFoundPage } from "#pages/signed-out.ts";
 import { AppRoute } from "#routes.ts";
 import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
 import { studioEditorView } from "#studio/editor-view.ts";
@@ -5373,6 +5397,294 @@ export const InvitationWorkbenchCases = Case.make(InvitationPage, {
 
 export const DeviceWorkbenchCases = Case.make(DevicePage, {
   empty: { layer: SignedOutLayer, props: { initialCode: null, locale: "en" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// Public pages on the signed-out column (DESIGN.md, Signed-out pages)
+// ---------------------------------------------------------------------------
+
+// The status pages drawn by a function rather than a component.
+const PublicStatusWorkbench = Html.component({
+  message: Schema.Never,
+  model: Schema.Null,
+  name: "PublicStatusWorkbench",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    page: Schema.Literals(["notFound", "dataDeletion"]),
+  }),
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.props.page === "notFound"
+      ? notFoundPage(h, { locale: h.props.locale, path: "/", tr: createTranslator(h.props.locale) })
+      : renderDataDeletionPage(h, { code: "del_synthetic_7f3a2c", locale: h.props.locale }),
+});
+
+export const PublicStatusWorkbenchCases = Case.make(PublicStatusWorkbench, {
+  dataDeletion: {
+    layer: WorkbenchServicesLayer,
+    props: { locale: "en" as const, page: "dataDeletion" as const },
+  },
+  notFound: {
+    layer: WorkbenchServicesLayer,
+    props: { locale: "en" as const, page: "notFound" as const },
+  },
+  notFoundFrench: {
+    layer: WorkbenchServicesLayer,
+    props: { locale: "fr" as const, page: "notFound" as const },
+  },
+});
+
+// The contract functions start from a model: their own check of the server
+// is not run, so each case stays as drawn.
+const contractModel = {
+  confirmedOutcome: null,
+  contract: "",
+  desiredOn: "",
+  email: "",
+  enabled: true,
+  errorKey: null,
+  name: "",
+  preview: null,
+  receivedAt: null,
+  step: "form" as const,
+  submitting: false,
+  submittingWorkspaceId: null,
+};
+
+const contractFilled = {
+  ...contractModel,
+  contract: "Synthetic Bakery",
+  email: "robin@example.invalid",
+  name: "Robin Example",
+};
+
+export const ContractWorkbenchCases = Case.make(ContractPage, {
+  cancel: {
+    layer: WorkbenchServicesLayer,
+    model: contractModel,
+    props: { kind: "cancel" as const, locale: "en" as const, token: null },
+  },
+  cancelSummary: {
+    layer: WorkbenchServicesLayer,
+    model: { ...contractFilled, step: "summary" as const },
+    props: { kind: "cancel" as const, locale: "en" as const, token: null },
+  },
+  cancelDone: {
+    layer: WorkbenchServicesLayer,
+    model: { ...contractFilled, receivedAt: "2026-12-06T09:30:00Z", step: "done" as const },
+    props: { kind: "cancel" as const, locale: "en" as const, token: null },
+  },
+  // A server that bills nobody: the page says so, in the law's words.
+  notEnabled: {
+    layer: WorkbenchServicesLayer,
+    model: { ...contractModel, enabled: false },
+    props: { kind: "cancel" as const, locale: "en" as const, token: null },
+  },
+  request: {
+    layer: WorkbenchServicesLayer,
+    model: {
+      ...contractModel,
+      preview: {
+        contracts: [
+          { plan: "pro", workspaceId: "ws_synthetic_1", workspaceName: "Synthetic Bakery" },
+        ],
+        kind: "cancellation" as const,
+        receivedAt: "2026-12-06T09:30:00Z",
+      },
+    },
+    props: { kind: "request" as const, locale: "en" as const, token: Redacted.make("synthetic") },
+  },
+  withdraw: {
+    layer: WorkbenchServicesLayer,
+    model: contractModel,
+    props: { kind: "withdraw" as const, locale: "fr" as const, token: null },
+  },
+});
+
+const syntheticWorkspaceId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
+
+const OAuthLayer = Layer.mergeAll(
+  WorkbenchServicesLayer,
+  Query.layer(),
+  AccessUI.Workspaces.toLayer(
+    Effect.succeed(() =>
+      Effect.succeed({
+        workspaces: [
+          {
+            name: "Synthetic Bakery",
+            role: "owner" as const,
+            slug: Slug.make("synthetic-bakery"),
+            twoStepRequired: false,
+            workspaceId: syntheticWorkspaceId,
+          },
+        ],
+      }),
+    ),
+  ),
+  AuthOAuthContinueCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthOAuthConsentCommand.toLayer(Effect.succeed(() => Effect.never)),
+);
+
+export const OAuthWorkspaceWorkbenchCases = Case.make(OAuthWorkspacePage, {
+  signedIn: { layer: OAuthLayer, props: { locale: "en" as const, signedIn: true } },
+  signedOut: { layer: OAuthLayer, props: { locale: "en" as const, signedIn: false } },
+});
+
+const consentProps = {
+  activeWorkspaceId: syntheticWorkspaceId,
+  clientId: "synthetic-client",
+  locale: "en" as const,
+  rawScope: "openid profile email offline_access workspace:read workspace:write workspace:publish",
+  signedIn: true,
+};
+
+export const OAuthConsentWorkbenchCases = Case.make(OAuthConsentPage, {
+  scopes: { layer: OAuthLayer, props: consentProps },
+  french: { layer: OAuthLayer, props: { ...consentProps, locale: "fr" as const } },
+  signedOut: { layer: OAuthLayer, props: { ...consentProps, signedIn: false } },
+});
+
+const ConnectLinkLayer = Layer.mergeAll(
+  WorkbenchServicesLayer,
+  ReadRouterHashCommand.toLayer(Effect.succeed(() => Effect.never)),
+  RememberConnectLinkCommand.toLayer(Effect.succeed(() => Effect.void)),
+);
+
+const connectLinkModel = {
+  brand: { accentColor: "#1D4ED8", logoUrl: null, name: "Acme Embed" },
+  connect: [{ platform: "bluesky", server: false, signIn: "secret" }],
+  connectedHandles: null,
+  errorKey: null,
+  handle: "",
+  hashToken: null,
+  input: "secret" as const,
+  loading: false,
+  platform: "bluesky",
+  platforms: ["bluesky"],
+  returnUrl: "https://app.example.com/channels/done",
+  secret: Redacted.make(""),
+  server: "",
+  status: "open" as const,
+  submitting: false,
+  waiting: ["bluesky"],
+  workspaceName: "Synthetic Bakery",
+};
+
+const connectLinkProps = { locale: "en" as const, token: Redacted.make("synthetic-link") };
+
+export const ConnectLinkWorkbenchCases = Case.make(ConnectLinkPage, {
+  // A partner's link: its name and accent where Peal's mark stands.
+  hosted: { layer: ConnectLinkLayer, model: connectLinkModel, props: connectLinkProps },
+  connected: {
+    layer: ConnectLinkLayer,
+    model: {
+      ...connectLinkModel,
+      connectedHandles: ["bakery.bsky.social"],
+      status: "completed" as const,
+      waiting: [],
+    },
+    props: connectLinkProps,
+  },
+  revoked: {
+    layer: ConnectLinkLayer,
+    model: { ...connectLinkModel, errorKey: "revoked", status: "revoked" as const },
+    props: connectLinkProps,
+  },
+});
+
+const CallbackLayer = Layer.mergeAll(
+  WorkbenchServicesLayer,
+  CompletePlatformCallbackCommand.toLayer(Effect.succeed(() => Effect.never)),
+  SubmitPlatformChoiceCommand.toLayer(Effect.succeed(() => Effect.never)),
+  CompleteAdsCallbackCommand.toLayer(Effect.succeed(() => Effect.never)),
+  SubmitAdsChoiceCommand.toLayer(Effect.succeed(() => Effect.never)),
+  // Where a connection that went through leads: the workspace's channels.
+  Router.static({ routes: AppRoute, url: "/connect/linkedin/callback" }),
+);
+
+const callbackProps = {
+  code: null,
+  error: null,
+  iss: null,
+  locale: "en" as const,
+  platform: "linkedin",
+  state: null,
+};
+
+const callbackModel = {
+  brand: null,
+  error: null,
+  handoff: false,
+  hosted: false,
+  linkToken: null,
+  options: [],
+  phase: "completing" as const,
+  picked: [],
+  selection: null,
+  workspaceId: syntheticWorkspaceId,
+};
+
+export const PlatformCallbackWorkbenchCases = Case.make(PlatformConnectCallbackPage, {
+  completing: { layer: CallbackLayer, props: callbackProps },
+  choosing: {
+    layer: CallbackLayer,
+    model: {
+      ...callbackModel,
+      options: [
+        { displayName: "Synthetic Bakery", handle: "synthetic-bakery", platformAccountId: "acc_1" },
+        { displayName: null, handle: "synthetic-cafe", platformAccountId: "acc_2" },
+      ],
+      phase: "choosing" as const,
+      picked: ["acc_1"],
+      selection: "sel_synthetic",
+    },
+    props: callbackProps,
+  },
+  failed: {
+    layer: CallbackLayer,
+    model: {
+      ...callbackModel,
+      error: "The platform refused the connection.",
+      phase: "failed" as const,
+    },
+    props: callbackProps,
+  },
+});
+
+export const AdsCallbackWorkbenchCases = Case.make(AdsConnectCallbackPage, {
+  failed: {
+    layer: CallbackLayer,
+    model: {
+      accounts: [],
+      error: "The ad network refused the connection.",
+      phase: "failed" as const,
+      picked: [],
+      selection: null,
+      workspaceId: syntheticWorkspaceId,
+    },
+    props: { code: null, error: null, locale: "en" as const, network: "meta", state: null },
+  },
+});
+
+const ReviewLayer = Layer.mergeAll(
+  WorkbenchServicesLayer,
+  Query.layer(),
+  ReadRouterHashCommand.toLayer(Effect.succeed(() => Effect.never)),
+  ReviewVisitorUI.Visit.toLayer(Effect.succeed(() => Effect.never)),
+  ReviewVisitorUI.AddVisitorComment.toLayer(Effect.succeed(() => Effect.never)),
+  ReviewVisitorUI.DecideThroughLink.toLayer(Effect.succeed(() => Effect.never)),
+  Layer.succeed(NewEntitySuffix, Effect.succeed("synthetic_0001")),
+);
+
+export const ReviewWorkbenchCases = Case.make(ReviewPage, {
+  // Opened without the end of its link: the page says what is missing.
+  noToken: {
+    layer: ReviewLayer,
+    model: { linkId: null, ready: true },
+    props: { initialLinkId: null, locale: "en" as const },
+  },
 });
 
 export { FIXED_MONTH };
