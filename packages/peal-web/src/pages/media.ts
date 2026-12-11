@@ -51,6 +51,7 @@ import type { StatusTone } from "peal-ui/effect/primitives";
 import { uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
+import { uiSelectableCard } from "peal-ui/effect/workspace/widget-card";
 import { MediaUI, UploadMediaAssetCommand } from "#api/domain-ui.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -1439,54 +1440,47 @@ export const MediaPage = Html.component({
                       const isActive = model.inspectedAssetId === item.assetId;
                       const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
 
-                      return h.button
-                        .key(item.assetId)
-                        .attrs({
-                          "aria-pressed": isActive ? "true" : "false",
-                          "data-selected": isActive ? "true" : "false",
-                          "data-slot": "media-card",
-                          type: "button",
-                        })
-                        .class(
-                          isActive
-                            ? "flex min-h-11 w-full cursor-pointer flex-col gap-2 rounded-card border border-hairline bg-card p-3 text-left shadow-panel ring-1 ring-brand-focus transition-colors duration-(--speed-control-fade) ease-control focus-visible:outline-1 focus-visible:outline-brand-focus"
-                            : "flex min-h-11 w-full cursor-pointer flex-col gap-2 rounded-card border border-hairline bg-card p-3 text-left shadow-panel transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover focus-visible:outline-1 focus-visible:outline-brand-focus",
-                        )
-                        .on("click", () => MediaMsg.InspectedAsset({ assetId: item.assetId }))
-                        .children(
-                          MediaAssetPreview(h, {
-                            key: `preview-card-${item.assetId}`,
-                            props: {
-                              locale: h.props.locale,
-                              mode: "card",
-                              row: item,
-                            },
-                          }),
-                          h.span
-                            .class("flex w-full items-center justify-between gap-2 px-0.5")
-                            .children(
-                              h.span
-                                .class(
-                                  "inline-flex items-center gap-1.5 text-mini font-medium text-foreground",
-                                )
-                                .children(
-                                  uiStatusDot(h, assetStatusTone(item.status)),
-                                  `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
-                                ),
-                              h.span
-                                .class("text-mini tabular-nums text-ink-tertiary")
-                                .children(formatBytes(media.byteSize, tr)),
-                            ),
-                          h.span
-                            .class("flex w-full items-center justify-between gap-2 px-0.5")
-                            .children(
-                              h.span
-                                .class("text-mini tabular-nums text-ink-tertiary")
-                                .children(formatDate(item.createdAt)),
-                              item.aiGenerated &&
-                                uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
-                            ),
-                        );
+                      return uiSelectableCard(
+                        h,
+                        {
+                          key: item.assetId,
+                          onPress: MediaMsg.InspectedAsset({ assetId: item.assetId }),
+                          selected: isActive,
+                          slot: "media-card",
+                        },
+                        MediaAssetPreview(h, {
+                          key: `preview-card-${item.assetId}`,
+                          props: {
+                            locale: h.props.locale,
+                            mode: "card",
+                            row: item,
+                          },
+                        }),
+                        h.span
+                          .class("flex w-full items-center justify-between gap-2 px-0.5")
+                          .children(
+                            h.span
+                              .class(
+                                "inline-flex items-center gap-1.5 text-mini font-medium text-foreground",
+                              )
+                              .children(
+                                uiStatusDot(h, assetStatusTone(item.status)),
+                                `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
+                              ),
+                            h.span
+                              .class("text-mini tabular-nums text-ink-tertiary")
+                              .children(formatBytes(media.byteSize, tr)),
+                          ),
+                        h.span
+                          .class("flex w-full items-center justify-between gap-2 px-0.5")
+                          .children(
+                            h.span
+                              .class("text-mini tabular-nums text-ink-tertiary")
+                              .children(formatDate(item.createdAt)),
+                            item.aiGenerated &&
+                              uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
+                          ),
+                      );
                     }),
                   )
                 : uiDataList(h, {
