@@ -1,7 +1,6 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { IconNode } from "lucide";
-import { cx } from "../cx";
 import { icon } from "../icon";
 import { uiSkeleton } from "../primitives";
 
@@ -93,10 +92,6 @@ export const uiWorkspaceMark = <Msg>(h: Html.H<Msg>, name: string) =>
  * weight `450` in `--muted-foreground`, wrapping within `480px`) `4px` under
  * it, and its buttons (`28px` pills, the first `brand`) `12px` below, `8px`
  * apart.
- *
- * While it isn't known yet whether the block shows (`pending`), it keeps its
- * place as a skeleton of its own height: the same block, hidden from
- * assistive tech, its content invisible, on the shimmer fill.
  */
 export const uiSetupBlock = <Msg, RI = never, RA = never>(
   h: Html.H<Msg>,
@@ -106,22 +101,12 @@ export const uiSetupBlock = <Msg, RI = never, RA = never>(
     readonly description: string;
     readonly illustration?: View.Input<Msg, RI>;
     readonly actions: readonly View.Input<Msg, RA>[];
-    readonly pending?: boolean;
   },
 ) =>
   h.section
-    .attrs(
-      options.pending === true
-        ? { "aria-hidden": "true", "data-slot": "setup-block-skeleton" }
-        : { "aria-labelledby": options.id, "data-slot": "setup-block" },
-    )
+    .attrs({ "aria-labelledby": options.id, "data-slot": "setup-block" })
     .class(
-      cx(
-        "flex min-w-0 flex-col items-center rounded-xl border border-dashed px-6 py-12 text-center",
-        options.pending === true
-          ? "border-transparent bg-shimmer *:invisible"
-          : "border-hairline-strong",
-      ),
+      "flex min-w-0 flex-col items-center rounded-xl border border-dashed border-hairline-strong px-6 py-12 text-center",
     )
     .children(
       options.illustration !== undefined &&
@@ -130,7 +115,7 @@ export const uiSetupBlock = <Msg, RI = never, RA = never>(
           .class("mb-4 flex max-h-25 items-center justify-center")
           .children(options.illustration),
       h.h2
-        .attrs({ id: options.pending === true ? undefined : options.id })
+        .attr("id", options.id)
         .class("max-w-120 text-ui font-medium text-balance text-foreground")
         .children(options.title),
       h.p

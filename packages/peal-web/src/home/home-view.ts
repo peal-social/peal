@@ -221,9 +221,10 @@ export const homeView = <Msg, RA = never>(
       description: tr.t("WorkspaceHome.description"),
       title: options.workspaceName,
     },
-    // The block shows once the channels are known and none is connected; while
-    // they load its place is kept (no shift), unless reading them failed.
-    (options.connected === 0 || (options.connected === null && options.alert === undefined)) &&
+    // The block shows once the channels are known and none is connected. Its
+    // place is not kept while they load: most workspaces have channels, and a
+    // kept place would collapse on every visit.
+    options.connected === 0 &&
       uiSetupBlock(h, {
         actions: [
           uiLinkButton(h, { href: href("/channels/new"), size: "sm", variant: "brand" }).children(
@@ -238,7 +239,6 @@ export const homeView = <Msg, RA = never>(
         }),
         id: `home-get-started-${ws}`,
         illustration: emptyChannelsIllustration(h),
-        pending: options.connected === null,
         title: tr.t("WorkspaceHome.channels.title"),
       }),
     quickActions.length > 0 &&
