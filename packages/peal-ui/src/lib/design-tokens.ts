@@ -833,6 +833,8 @@ export const motionMs = {
   highlightOut: 150,
   quick: 100,
   regular: 250,
+  /** A loading placeholder (`bg-shimmer`) stays invisible this long, then fades in over `controlFade`. */
+  skeletonDelay: 300,
   slow: 350,
   /** The switch thumb: each edge moves over `quick`, the trailing one this much later. */
   switchStretch: 50,

@@ -281,6 +281,25 @@ describe("workspace geometry and motion tokens", () => {
     expect(tokensCss).toContain(`--speed-control-fade: ${motionMs.controlFade}ms;`);
   });
 
+  it("keeps the loading placeholder's delay and fade in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    expect(tokensCss).toContain(`--skeleton-delay: ${motionMs.skeletonDelay}ms;`);
+    expect(themeValue("--animate-skeleton-appear")?.replaceAll(/\s+/g, " ")).toBe(
+      "skeleton-appear var(--speed-control-fade) var(--ease-control) var(--skeleton-delay) both",
+    );
+
+    const shimmer = nestedUtility("bg-shimmer");
+    expect(shimmer).toContain("var(--animate-skeleton-appear),");
+    expect(shimmer).toContain("animation-duration: var(--speed-control-fade), 1.6s;");
+    expect(shimmer).toContain("animation: skeleton-appear 0s linear var(--skeleton-delay) both;");
+
+    expect(designDoc).toContain(
+      `stays invisible for \`${motionMs.skeletonDelay}ms\` (\`--skeleton-delay\`, \`motionMs.skeletonDelay\`), then fades in over \`${motionMs.controlFade}ms\` on plain \`${motionEasing.ease}\` (\`--speed-control-fade\`, \`ease-control\`)`,
+    );
+    expect(designDoc).toContain(
+      `Under reduced motion the skeleton appears at \`${motionMs.skeletonDelay}ms\` with no fade`,
+    );
+  });
+
   it("keeps menu, select and command palette geometry in lockstep with tokens.css", () => {
     expect(tokensCss).toContain(`--menu-section-gap: ${menuPx.sectionGap}px;`);
     expect(tokensCss).toContain(`--select-extra-width: ${selectPx.extraWidth}px;`);
