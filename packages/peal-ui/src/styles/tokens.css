@@ -99,6 +99,22 @@
   --workspace-group-header-height: 36px;
   --workspace-row-height: 44px;
   --workspace-row-inset: 8px;
+  /* The identifier's column in a data row: the widest real identifier,
+     "POST-WMWM" in text-ui-id, is 84.4px; 9ch (80px) cut it, 10ch is 88.8px. */
+  --workspace-row-id-width: 10ch;
+  /* Between a data list's groups, under the last row of the one before. */
+  --workspace-group-gap: 4px;
+  /* While the selection bar shows: its height and its 24px offset from the
+     viewport's bottom, with room to spare (88px on coarse pointers, where
+     its buttons are 44px). A focused row scrolls clear of it. */
+  --selection-bar-clearance: 72px;
+  /* A data row's highlight (DESIGN.md, Data lists): the keyboard
+     cursor's ring is the focus indicator, so it is the focus colour, over 3:1
+     against every fill around it; a selected row's ring is decoration, as
+     its checked checkbox says it is selected. */
+  --workspace-row-fill: var(--surface-2);
+  --workspace-row-cursor-ring: var(--brand-focus);
+  --workspace-row-selected-ring: color-mix(in oklab, var(--brand) 45%, transparent);
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

@@ -10,6 +10,7 @@ import {
   commandPalettePx,
   commandScopeChipPx,
   controlHeightsPx,
+  dataListPx,
   dialogPx,
   emptyStatePx,
   fontWeights,
@@ -288,6 +289,111 @@ describe("workspace geometry and motion tokens", () => {
     expect(togglePx.checkbox.radius).toBe(radiiPx.keycap);
   });
 
+  it("sizes data list rows and group headers from dataListPx, in lockstep with globals.css and DESIGN.md", () => {
+    const dataList = readFileSync(
+      path.join(import.meta.dirname, "../src/effect/workspace/data-list.ts"),
+      "utf-8",
+    );
+    const step = (px: number) => `${px / 4}`;
+    // One Tailwind class derived from a token, standing alone in a class list.
+    const hasClass = (name: string) =>
+      new RegExp(`(?<![\\w.-])${escapeRegExp(name)}(?![\\w.-])`).test(dataList);
+    const { groupHeader } = dataListPx;
+
+    for (const name of [
+      `h-${step(workspaceGeometryPx.rowHeight)}`,
+      `gap-${step(dataListPx.gap)}`,
+      `px-${step(dataListPx.paddingX)}`,
+      `size-${step(dataListPx.stateIcon)}`,
+      "w-(--workspace-row-id-width)",
+      `min-w-${step(dataListPx.dateColumnMin)}`,
+      `gap-${step(tagPillPx.groupGap)}`,
+      `h-${step(groupHeader.height)}`,
+      `gap-${step(groupHeader.gap)}`,
+      `px-${step(groupHeader.paddingEnd)}`,
+      "mx-(--workspace-row-inset)",
+      `size-${step(groupHeader.chevronHit)}`,
+      `size-${step(groupHeader.chevronIcon)}`,
+      `size-${step(groupHeader.createButton)}`,
+    ]) {
+      expect(hasClass(name), name).toBe(true);
+    }
+
+    expect(tokensCss).toContain(`--workspace-row-id-width: ${dataListPx.idColumnCh}ch;`);
+    expect(tokensCss).toContain(`--workspace-group-gap: ${dataListPx.groupGap}px;`);
+    expect(tokensCss).toContain(
+      `--selection-bar-clearance: ${dataListPx.selectionBarClearance.fine}px;`,
+    );
+    expect(globalsCss).toContain(
+      `--selection-bar-clearance: ${dataListPx.selectionBarClearance.coarse}px;`,
+    );
+    expect(globalsCss).toContain("margin-top: var(--workspace-group-gap);");
+    expect(globalsCss).toContain("scroll-padding-bottom: var(--selection-bar-clearance);");
+
+    // The group header: as tall as the token, inset like the rows' highlight;
+    // its coarse hit areas stay inside it.
+    expect(groupHeader.height).toBe(workspaceGeometryPx.groupHeaderHeight);
+    expect(groupHeader.paddingStart).toBe(groupHeader.paddingEnd);
+    expect(globalsCss).toContain("height: var(--workspace-group-header-height);");
+
+    // The highlight is the row's ::before, inset by the row inset, its
+    // states on the highlight speeds and the ring tokens; only the active row
+    // draws the cursor's ring.
+    const row = nestedUtility("list-row");
+    expect(row).toContain("inset: 0 var(--workspace-row-inset);");
+    expect(row).toContain("var(--radius-highlight)");
+    expect(row).toContain("var(--speed-highlight-out)");
+    expect(row).toContain("var(--speed-highlight-in)");
+    expect(row).toContain(`inset 0 0 0 ${dataListPx.ring}px var(--workspace-row-cursor-ring)`);
+    expect(row).toContain(`inset 0 0 0 ${dataListPx.ring}px var(--workspace-row-selected-ring)`);
+    expect(tokensCss).toContain("--workspace-row-cursor-ring: var(--brand-focus);");
+
+    expect(designDoc).toContain(
+      `\`${workspaceGeometryPx.rowHeight}px\` tall (\`55px\` at the inbox density) and edge to edge, so one starts every \`${workspaceGeometryPx.rowHeight}px\``,
+    );
+    expect(designDoc).toContain(
+      `The columns start \`${dataListPx.paddingX}px\` in and sit \`${dataListPx.gap}px\` apart`,
+    );
+    expect(designDoc).toContain(`in a \`${dataListPx.idColumnCh}ch\` column`);
+    expect(designDoc).toContain(
+      `right-aligned in a column as wide as the date and at least \`${dataListPx.dateColumnMin}px\``,
+    );
+    expect(designDoc).toContain(
+      `inset \`0 ${workspaceGeometryPx.rowInset}px\` (\`--workspace-row-inset\`)`,
+    );
+    expect(designDoc).toContain(
+      `\`${groupHeader.height}px\` (\`--workspace-group-header-height\`), inset \`${workspaceGeometryPx.rowInset}px\` from the panel's edges`,
+    );
+    expect(designDoc).toContain(
+      `padding \`0 ${groupHeader.paddingEnd}px\`, its parts \`${groupHeader.gap}px\` apart: a collapse chevron (a \`${groupHeader.chevronHit}px\` button with a \`${groupHeader.chevronIcon}px\` icon`,
+    );
+    expect(designDoc).toContain(`a \`${groupHeader.createButton}px\` round "+" icon button`);
+    expect(designDoc).toContain(
+      `Groups sit \`${dataListPx.groupGap}px\` apart (\`--workspace-group-gap\`)`,
+    );
+    expect(designDoc).toContain(
+      `\`${dataListPx.selectionBarClearance.fine}px\` of scroll padding at the bottom (\`--selection-bar-clearance\`; \`${dataListPx.selectionBarClearance.coarse}px\` on coarse pointers`,
+    );
+  });
+
+  it("draws a data row's cursor ring on the active row only, so it marks the row x and o act on", () => {
+    // Every rule of `list-row` that draws the cursor's ring: each of its
+    // selectors must need the active row (INTERACTIONS.md, Posts List). A
+    // focused row the pointer has since left (another row is active) draws
+    // none.
+    const row = nestedUtility("list-row");
+    const ringRules = [...row.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter(([, , body]) =>
+      body?.includes("var(--workspace-row-cursor-ring)"),
+    );
+
+    expect(ringRules.length).toBeGreaterThan(0);
+    for (const [, selectors] of ringRules) {
+      for (const selector of (selectors ?? "").split(",")) {
+        expect(selector.trim(), selector).toContain('[data-active="true"]');
+      }
+    }
+  });
+
   it("insets the overlay row highlight by the menu inset and fades it on the highlight speeds", () => {
     expect(tokensCss).toContain(`--overlay-row-inset: 0 ${menuPx.highlightInset}px;`);
 
@@ -378,10 +484,6 @@ describe("workspace geometry and motion tokens", () => {
       path.join(import.meta.dirname, "../src/effect/overlays/command.ts"),
       "utf-8",
     );
-    const dataList = readFileSync(
-      path.join(import.meta.dirname, "../src/effect/workspace/data-list.ts"),
-      "utf-8",
-    );
     const splitPane = readFileSync(
       path.join(import.meta.dirname, "../src/effect/workspace/split-pane.ts"),
       "utf-8",
@@ -395,9 +497,6 @@ describe("workspace geometry and motion tokens", () => {
     expect(command).toContain("(--command-palette-width)");
     expect(command).toContain("(--command-palette-row-height)");
     expect(globalsCss).toContain("@utility ease-ui");
-    expect(dataList).toContain("ease-ui");
-    expect(dataList).toContain("border-0");
-    expect(dataList).toContain("h-13.75");
     expect(splitPane).toContain("md:w-100");
   });
 
@@ -603,7 +702,7 @@ describe("workspace geometry and motion tokens", () => {
       `a \`${workspaceGeometryPx.viewBarHeight}px\` view/filter bar (\`--workspace-view-bar-height\`)`,
     );
     expect(designDoc).toContain(
-      `\`${workspaceGeometryPx.rowHeight}px\` rows whose highlight is inset \`${workspaceGeometryPx.rowInset}px\` on each side (\`--workspace-row-inset\`)`,
+      `\`${workspaceGeometryPx.rowHeight}px\` rows and \`${workspaceGeometryPx.groupHeaderHeight}px\` group headers (see "Data lists")`,
     );
     expect(designDoc).toContain("Overlay placement");
 

@@ -1,0 +1,298 @@
+import { randomUUID } from "node:crypto";
+
+import { describe, test } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
+import { credentials, expect } from "e2e";
+import { Schema } from "effect";
+
+import { confirmedAccount } from "./support/accounts.ts";
+import { seedChannel } from "./support/channels.ts";
+import { openedWorkspace } from "./support/workspaces.ts";
+
+// The Posts list's rows (DESIGN.md, Data lists; INTERACTIONS.md, Posts
+// List): j and k move keyboard focus from row to row and the focused row
+// draws the cursor's ring on its highlight, x selects the row, Escape clears
+// the selection. The unit tests' host moves no real focus and draws no
+// ::before, so a browser checks them here.
+const run = randomUUID();
+const name = "Sam Example";
+const handle = "@rows@social.example";
+
+const address = () =>
+  credentials.user("member").username.replace("@", `+${run}-rows@`);
+
+// Synthetic, like the address.
+const password = "synthetic rows journey password";
+
+const drafts = [
+  "A first synthetic draft for the rows journey.",
+  "A second synthetic draft for the rows journey.",
+] as const;
+
+let workspaceId = "";
+
+const RowsSchema = Schema.Struct({
+  focusedIndex: Schema.Number,
+  rows: Schema.Array(
+    Schema.Struct({
+      height: Schema.Number,
+      highlightLeft: Schema.String,
+      highlightRight: Schema.String,
+      ring: Schema.String,
+      top: Schema.Number,
+    })
+  ),
+});
+
+// The rows' boxes, their highlight's inset and ring, and which one has focus.
+const rowsNow = async (browser: Browser) =>
+  Schema.decodeUnknownSync(RowsSchema)(
+    await browser.evaluate(`(() => {
+      const rows = [...document.querySelectorAll('[data-slot="data-row"]')];
+      return {
+        focusedIndex: rows.indexOf(document.activeElement),
+        rows: rows.map((row) => {
+          const box = row.getBoundingClientRect();
+          const before = getComputedStyle(row, "::before");
+          return {
+            height: box.height,
+            highlightLeft: before.left,
+            highlightRight: before.right,
+            ring: before.boxShadow,
+            top: box.top,
+          };
+        }),
+      };
+    })()`)
+  );
+
+const DatesSchema = Schema.Array(
+  Schema.Struct({
+    height: Schema.Number,
+    lineHeight: Schema.Number,
+    lines: Schema.Number,
+  })
+);
+
+// Each row's date: how many lines its text takes (by the distinct tops of its
+// line boxes) and how tall it is against its line height (DESIGN.md, Data
+// lists: the date stays on one line).
+const datesNow = async (browser: Browser) =>
+  Schema.decodeUnknownSync(DatesSchema)(
+    await browser.evaluate(`(() => {
+      const rows = [...document.querySelectorAll('[data-slot="data-row"]')];
+      return rows.map((row) => {
+        const date = row.querySelector('[data-slot="data-row-date"]');
+        const range = document.createRange();
+        range.selectNodeContents(date);
+        const lines = new Set(
+          [...range.getClientRects()].map((rect) => Math.round(rect.top))
+        ).size;
+        return {
+          height: range.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(getComputedStyle(date).lineHeight),
+          lines,
+        };
+      });
+    })()`)
+  );
+
+// The widest real identifier, "POST-WMWM", set in the first row's identifier
+// column: whether it fits without being cut.
+const widestIdFits = async (browser: Browser) =>
+  Schema.decodeUnknownSync(Schema.Boolean)(
+    await browser.evaluate(`(() => {
+      const id = document.querySelector('[data-slot="data-row-id"]');
+      const probe = id.cloneNode(false);
+      probe.textContent = "POST-WMWM";
+      id.after(probe);
+      const fits = probe.scrollWidth <= probe.clientWidth;
+      probe.remove();
+      return fits;
+    })()`)
+  );
+
+const BarSchema = Schema.Struct({
+  barReach: Schema.Number,
+  barTop: Schema.Number,
+  rowBottom: Schema.Number,
+  scrollPadding: Schema.Number,
+});
+
+// The selection bar's top edge and how far it reaches up from the window's
+// bottom (its height and its offset), the focused row's bottom edge, and the
+// scroll padding the list's pane keeps at the bottom.
+const barNow = async (browser: Browser) =>
+  Schema.decodeUnknownSync(BarSchema)(
+    await browser.evaluate(`(() => {
+      const bar = document.querySelector('[data-slot="selection-bar"]').getBoundingClientRect();
+      const pane = document.querySelector('[data-slot="data-list-scroller"]');
+      return {
+        barReach: window.innerHeight - bar.top,
+        barTop: bar.top,
+        rowBottom: document.activeElement.getBoundingClientRect().bottom,
+        scrollPadding: Number.parseFloat(getComputedStyle(pane).scrollPaddingBottom),
+      };
+    })()`)
+  );
+
+// The light theme's --brand-focus, #415eee, as the browser computes it.
+const focusRing = "rgb(65, 94, 238) 0px 0px 0px 1px inset";
+
+describe("the posts list's rows", { serial: true }, () => {
+  test("a member writes two drafts", async ({ app, browser, screen }) => {
+    await confirmedAccount(app.baseUrl, {
+      email: address(),
+      name,
+      password,
+    });
+
+    await browser.clearCookies();
+    await app.open("/login");
+    await screen.getByLabel("Email").fill(address());
+    await screen.getByLabel("Password").fill(password);
+    await screen.getByRole("main").getByRole("button", "Sign in").tap();
+
+    ({ id: workspaceId } = await openedWorkspace(browser));
+    expect(workspaceId).not.toBe("");
+
+    await seedChannel(browser, app.baseUrl, workspaceId, handle);
+
+    // One after the other, as a member writes them.
+    const wrote = async (text: string) => {
+      await app.open(`/${workspaceId}/posts/new`);
+      await expect(screen.getByRole("heading", "New post")).toBeVisible();
+      await screen.getByLabel(handle).tap();
+      await screen.getByRole("textbox", "Text for all channels").fill(text);
+      await screen.getByRole("button", "Save as draft").tap();
+      await expect(screen.getByText("Draft saved.")).toBeVisible();
+    };
+
+    await wrote(drafts[0]);
+    await wrote(drafts[1]);
+  });
+
+  test("rows are 44px apart, their highlight inset 8px; j and k move focus and the ring, x selects and Escape clears", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await browser.setViewport({ height: 900, width: 1440 });
+    const list = screen.getByRole("listbox", "All posts");
+    const rows = list.getByRole("option");
+
+    // The list reads the posts once they are recorded, a moment after the
+    // save: open it again until both drafts show.
+    await expect
+      .poll(
+        async () => {
+          await app.open(`/${workspaceId}/posts`);
+
+          return await rows.count();
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(2);
+
+    const rest = await rowsNow(browser);
+    const [first, second] = rest.rows;
+
+    expect(first?.height).toBe(44);
+    expect((second?.top ?? 0) - (first?.top ?? 0)).toBe(44);
+    expect(first?.highlightLeft).toBe("8px");
+    expect(first?.highlightRight).toBe("8px");
+    expect(first?.ring).toBe("none");
+
+    // Dates stay on one line at both widths, and the identifier column holds
+    // the widest real identifier.
+    const measuredAt = async (width: number) => {
+      await browser.setViewport({ height: 900, width });
+
+      return {
+        dates: await datesNow(browser),
+        idFits: await widestIdFits(browser),
+      };
+    };
+
+    const wide = await measuredAt(1440);
+    const narrow = await measuredAt(1024);
+
+    expect(wide.dates).toHaveLength(2);
+    expect(narrow.dates).toHaveLength(2);
+
+    for (const date of [...wide.dates, ...narrow.dates]) {
+      // One line box: a second line would double the text's height.
+      expect(date.lines).toBe(1);
+      expect(date.height).toBeLessThan(date.lineHeight * 2);
+    }
+
+    expect(wide.idFits).toBe(true);
+    expect(narrow.idFits).toBe(true);
+
+    await browser.setViewport({ height: 900, width: 1440 });
+
+    // The pointer rests away from the rows, so it makes no row active.
+    await browser.mouse.move(1430, 890);
+
+    // j puts keyboard focus on the first row, which draws the ring.
+    await browser.keyboard.press("j");
+    await expect(list).toHaveAttribute("data-modality", "keyboard");
+    await expect(rows.nth(0)).toBeFocused();
+    const firstFocused = await rowsNow(browser);
+    expect(firstFocused.rows[0]?.ring).toBe(focusRing);
+
+    await browser.keyboard.press("j");
+    await expect(rows.nth(1)).toBeFocused();
+
+    const moved = await rowsNow(browser);
+    expect(moved.focusedIndex).toBe(1);
+    expect(moved.rows[1]?.ring).toBe(focusRing);
+    expect(moved.rows[0]?.ring).toBe("none");
+
+    await browser.keyboard.press("k");
+    await expect(rows.nth(0)).toBeFocused();
+
+    // x selects the row under the cursor; Escape clears the selection and
+    // keeps the cursor where it was.
+    await browser.keyboard.press("x");
+    await expect(rows.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(rows.nth(0).getByRole("checkbox")).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    const selected = await rowsNow(browser);
+    expect(selected.rows[0]?.ring).toBe(focusRing);
+
+    await browser.keyboard.press("Escape");
+    await expect(rows.nth(0)).toHaveAttribute("aria-selected", "false");
+    await expect(rows.nth(0)).toBeFocused();
+  });
+
+  test("while the selection bar shows, the list's pane keeps it clear of a focused row", async ({
+    browser,
+    screen,
+  }) => {
+    const rows = screen.getByRole("listbox", "All posts").getByRole("option");
+
+    // The first row still has the cursor from the last test; k keeps it
+    // there, and x shows the selection bar.
+    await browser.mouse.move(1430, 10);
+    await browser.keyboard.press("k");
+    await expect(rows.nth(0)).toBeFocused();
+    await browser.keyboard.press("x");
+    await expect(rows.nth(0)).toHaveAttribute("aria-selected", "true");
+
+    await browser.keyboard.press("j");
+    await expect(rows.nth(1)).toBeFocused();
+
+    // The pane's scroll padding covers the bar's height and offset, so a row
+    // scrolled to the nearest edge stops above it (WCAG 2.4.11).
+    const bar = await barNow(browser);
+
+    expect(bar.scrollPadding).toBeGreaterThanOrEqual(bar.barReach);
+    expect(bar.rowBottom).toBeLessThanOrEqual(bar.barTop);
+
+    await browser.keyboard.press("Escape");
+    await expect(rows.nth(0)).toHaveAttribute("aria-selected", "false");
+  });
+});

@@ -57,7 +57,7 @@ import {
   uiTableRow,
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
-import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 import {
   AccessUI,
@@ -1149,18 +1149,24 @@ export const NotificationsPage = Html.component({
           const groupedRows =
             model.filter === "all" && unreadItems.length > 0 && readItems.length > 0
               ? [
-                  uiDataGroupHeader(h, {
-                    count: unreadItems.length,
-                    title: tr.t("Notices.page.unread"),
-                    tone: "brand",
+                  uiDataGroup(h, {
+                    children: unreadItems.map(renderNoticeRow),
+                    header: {
+                      count: unreadItems.length,
+                      title: tr.t("Notices.page.unread"),
+                      tone: "brand",
+                    },
+                    id: "notices-group-unread",
                   }),
-                  ...unreadItems.map(renderNoticeRow),
-                  uiDataGroupHeader(h, {
-                    count: readItems.length,
-                    title: tr.t("WorkspaceShell.pages.notifications"),
-                    tone: "neutral",
+                  uiDataGroup(h, {
+                    children: readItems.map(renderNoticeRow),
+                    header: {
+                      count: readItems.length,
+                      title: tr.t("WorkspaceShell.pages.notifications"),
+                      tone: "neutral",
+                    },
+                    id: "notices-group-read",
                   }),
-                  ...readItems.map(renderNoticeRow),
                 ]
               : items.map(renderNoticeRow);
 

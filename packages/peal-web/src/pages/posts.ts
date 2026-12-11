@@ -1,7 +1,7 @@
 import { Array as Arr, DateTime, Effect, Option, Order, Schema, Stream } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
-import { Html, HtmlFiles, HtmlSubscription } from "effect/ui/html";
+import { Html, HtmlCommand, HtmlFiles, HtmlSubscription } from "effect/ui/html";
 import {
   ArrowDown,
   ArrowUp,
@@ -38,6 +38,7 @@ import { icon } from "peal-ui/effect/icon";
 import {
   clearSelection,
   extendSelection,
+  hideKeys,
   initialListSelection,
   ListSelectionState,
   moveCursor,
@@ -80,7 +81,7 @@ import {
   uiToggleGroup,
 } from "peal-ui/effect/primitives";
 import type { StatusTone } from "peal-ui/effect/primitives";
-import { uiDataGroupHeader, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
+import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiInspectorPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar, uiViewTabs, viewBarSearchClass } from "peal-ui/effect/workspace/view-bar";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
@@ -280,6 +281,13 @@ export const PostsListMsg = UiSchema.TaggedEnum({
   SelectedAllPosts: { keys: Schema.Array(Schema.String) },
   ShiftedCalendarDays: { delta: Schema.Int },
   ToggledActiveRowSelected: { keys: Schema.Array(Schema.String) },
+  // `keys`: the rows shown before the toggle, in order; `groupKeys`: the
+  // group's rows, which leave the selection when it folds.
+  ToggledGroup: {
+    group: Schema.String,
+    groupKeys: Schema.Array(Schema.String),
+    keys: Schema.Array(Schema.String),
+  },
   ToggledPostSelected: { keys: Schema.Array(Schema.String), postId: Schema.String },
 });
 
@@ -580,27 +588,58 @@ const groupPostsForList = <T extends { readonly result: string | null; readonly 
   scheduled: items.filter((p) => p.status === "scheduled" || p.status === "publishing"),
 });
 
+// The list's groups in the order they show, each with the key its header
+// collapses by (`collapsedGroups`).
+const listGroupsOf = <T>(grouped: {
+  readonly [
+    K in "approval" | "attention" | "cancelled" | "draft" | "published" | "scheduled"
+  ]: readonly T[];
+}) =>
+  [
+    { key: "pendingApproval", rows: grouped.approval },
+    { key: "scheduled", rows: grouped.scheduled },
+    { key: "draft", rows: grouped.draft },
+    { key: "attention", rows: grouped.attention },
+    { key: "published", rows: grouped.published },
+    { key: "cancelled", rows: grouped.cancelled },
+  ] as const;
+
+// The rows j and k move through, in the order they show: a collapsed group's
+// rows are hidden, so they are skipped.
 const orderedListKeysOf = <
   T extends { readonly postId: string; readonly result: string | null; readonly status: string },
 >(
   items: readonly T[],
   groupBy: typeof PostsGroupBySchema.Type,
+  collapsedGroups: readonly string[] = [],
 ): readonly string[] => {
   if (groupBy === "none") {
     return items.map((p) => p.postId);
   }
 
-  const grouped = groupPostsForList(items);
-
-  return [
-    ...grouped.approval,
-    ...grouped.scheduled,
-    ...grouped.draft,
-    ...grouped.attention,
-    ...grouped.published,
-    ...grouped.cancelled,
-  ].map((p) => p.postId);
+  return listGroupsOf(groupPostsForList(items))
+    .filter((group) => !collapsedGroups.includes(group.key))
+    .flatMap((group) => group.rows.map((p) => p.postId));
 };
+
+// A post's row, so j and k can move keyboard focus to it (INTERACTIONS.md,
+// Posts List).
+const PostRow = Html.ref("PostRow", "div");
+
+// Focus without the browser's own scroll, then the nearest scroll that shows
+// the row whole, so it moves only as far as it must and stays clear of the
+// selection bar (the panes' scroll padding while it shows, globals.css).
+const focusPostRow = (key: string | null) =>
+  key === null
+    ? []
+    : [
+        HtmlCommand.focus(PostRow.at(key), (found) => found, { preventScroll: true }).pipe(
+          Command.asNoop,
+        ),
+        HtmlCommand.scrollIntoView(PostRow.at(key), (found) => found, { block: "nearest" }).pipe(
+          Command.asNoop,
+        ),
+      ];
 
 export const PostsPage = Html.component({
   message: PostsListMsg,
@@ -616,6 +655,8 @@ export const PostsPage = Html.component({
     calendarView: CalendarViewSchema,
     calendarYear: Schema.NullOr(Schema.Int),
     channelFilter: Schema.String,
+    // The list's groups folded under their header (`listGroupsOf` keys).
+    collapsedGroups: Schema.Array(Schema.String),
     // The post whose row menu opened the confirm. Kept after it closes, since
     // the dialog gives focus back to the marked row once the close has
     // rendered; the selection bar's confirm clears it.
@@ -761,6 +802,7 @@ export const PostsPage = Html.component({
       calendarView: "month" as const,
       calendarYear: null,
       channelFilter: initialChannel,
+      collapsedGroups: [],
       confirmFromRow: null,
       contextMenuPostId: null,
       displayPopoverOpen: false,
@@ -841,12 +883,12 @@ export const PostsPage = Html.component({
     const keys = Option.match(AsyncResult.value(queries.posts), {
       onNone: () => [],
       onSome: (value) =>
-        orderedListKeysOf(filterVisiblePosts(value.items, model, postDisplayTitle), model.groupBy),
+        orderedListKeysOf(
+          filterVisiblePosts(value.items, model, postDisplayTitle),
+          model.groupBy,
+          model.collapsedGroups,
+        ),
     });
-
-    if (keys.length === 0) {
-      return [followAddress];
-    }
 
     const hasDismissibleState =
       model.filterPopoverOpen ||
@@ -855,82 +897,84 @@ export const PostsPage = Html.component({
       model.selection.selectedKeys.length > 0 ||
       model.inspectedPostId !== null;
 
-    return [
-      followAddress,
-      HtmlSubscription.keySequences(
-        [
-          {
-            key: "J",
-            message: PostsListMsg.ExtendedSelection({ direction: "next", keys }),
-            shift: true,
-          },
-          {
-            key: "j",
-            message: PostsListMsg.ExtendedSelection({ direction: "next", keys }),
-            shift: true,
-          },
-          {
-            key: "K",
-            message: PostsListMsg.ExtendedSelection({ direction: "previous", keys }),
-            shift: true,
-          },
-          {
-            key: "k",
-            message: PostsListMsg.ExtendedSelection({ direction: "previous", keys }),
-            shift: true,
-          },
-          {
-            key: "j",
-            message: PostsListMsg.MovedCursor({ direction: "next", keys }),
-            shift: false,
-          },
-          {
-            key: "J",
-            message: PostsListMsg.MovedCursor({ direction: "next", keys }),
-            shift: false,
-          },
-          {
-            key: "k",
-            message: PostsListMsg.MovedCursor({ direction: "previous", keys }),
-            shift: false,
-          },
-          {
-            key: "K",
-            message: PostsListMsg.MovedCursor({ direction: "previous", keys }),
-            shift: false,
-          },
-          {
-            key: "x",
-            message: PostsListMsg.ToggledActiveRowSelected({ keys }),
-            shift: false,
-          },
-          {
-            key: "X",
-            message: PostsListMsg.ToggledActiveRowSelected({ keys }),
-            shift: false,
-          },
-          {
-            key: "o",
-            message: PostsListMsg.OpenedActivePost({ keys }),
-            shift: false,
-          },
-          {
-            key: "O",
-            message: PostsListMsg.OpenedActivePost({ keys }),
-            shift: false,
-          },
-          {
-            key: "a",
-            message: PostsListMsg.SelectedAllPosts({ keys }),
-            mod: true,
-          },
-          ...(hasDismissibleState
-            ? [{ key: "Escape", message: PostsListMsg.ClearedSelection() }]
-            : []),
-        ],
-        { preventDefault: true },
-      ),
+    const rowBindings = [
+      {
+        key: "J",
+        message: PostsListMsg.ExtendedSelection({ direction: "next", keys }),
+        shift: true,
+      },
+      {
+        key: "j",
+        message: PostsListMsg.ExtendedSelection({ direction: "next", keys }),
+        shift: true,
+      },
+      {
+        key: "K",
+        message: PostsListMsg.ExtendedSelection({ direction: "previous", keys }),
+        shift: true,
+      },
+      {
+        key: "k",
+        message: PostsListMsg.ExtendedSelection({ direction: "previous", keys }),
+        shift: true,
+      },
+      {
+        key: "j",
+        message: PostsListMsg.MovedCursor({ direction: "next", keys }),
+        shift: false,
+      },
+      {
+        key: "J",
+        message: PostsListMsg.MovedCursor({ direction: "next", keys }),
+        shift: false,
+      },
+      {
+        key: "k",
+        message: PostsListMsg.MovedCursor({ direction: "previous", keys }),
+        shift: false,
+      },
+      {
+        key: "K",
+        message: PostsListMsg.MovedCursor({ direction: "previous", keys }),
+        shift: false,
+      },
+      {
+        key: "x",
+        message: PostsListMsg.ToggledActiveRowSelected({ keys }),
+        shift: false,
+      },
+      {
+        key: "X",
+        message: PostsListMsg.ToggledActiveRowSelected({ keys }),
+        shift: false,
+      },
+      {
+        key: "o",
+        message: PostsListMsg.OpenedActivePost({ keys }),
+        shift: false,
+      },
+      {
+        key: "O",
+        message: PostsListMsg.OpenedActivePost({ keys }),
+        shift: false,
+      },
+      {
+        key: "a",
+        message: PostsListMsg.SelectedAllPosts({ keys }),
+        mod: true,
+      },
     ];
+
+    // With no row shown (every group folded, or no post) only Escape stays
+    // bound: it still unwinds the selection and the inspector.
+    const bindings = [
+      ...(keys.length === 0 ? [] : rowBindings),
+      ...(hasDismissibleState ? [{ key: "Escape", message: PostsListMsg.ClearedSelection() }] : []),
+    ];
+
+    return bindings.length === 0
+      ? [followAddress]
+      : [followAddress, HtmlSubscription.keySequences(bindings, { preventDefault: true })];
   },
   update: {
     BulkItemSettled: ($, { kind, ok }) => {
@@ -1215,11 +1259,13 @@ export const PostsPage = Html.component({
 
       return $.evolve({ contextMenuPostId: null });
     },
-    ExtendedSelection: ($, { direction, keys }) =>
-      $.evolve({
-        modality: onKeyboardNav,
-        selection: (sel) => extendSelection(sel, keys, direction),
-      }),
+    ExtendedSelection: ($, { direction, keys }) => {
+      const selection = extendSelection($.model.selection, keys, direction);
+
+      return $.evolve({ modality: onKeyboardNav, selection }).run(
+        ...focusPostRow(selection.activeKey),
+      );
+    },
     FollowedAddress: ($, { outcome, status, tab }) =>
       $.model.tab === tab && $.model.statusFilter === status && $.model.outcomeFilter === outcome
         ? $.model
@@ -1244,11 +1290,13 @@ export const PostsPage = Html.component({
         modality: () => onPointerPress(),
         selection: (sel) => ({ ...sel, activeKey: postId }),
       }),
-    MovedCursor: ($, { direction, keys }) =>
-      $.evolve({
-        modality: onKeyboardNav,
-        selection: (sel) => moveCursor(sel, keys, direction),
-      }),
+    MovedCursor: ($, { direction, keys }) => {
+      const selection = moveCursor($.model.selection, keys, direction);
+
+      return $.evolve({ modality: onKeyboardNav, selection }).run(
+        ...focusPostRow(selection.activeKey),
+      );
+    },
     MovedPointer: ($, { x, y }) =>
       $.evolve({
         modality: (current) => onPointerMove(current, x, y),
@@ -1328,6 +1376,15 @@ export const PostsPage = Html.component({
         ? $.model
         : $.evolve({ selection: (sel) => toggleSelected(sel, keys, targetId) });
     },
+    // Folding a group takes its rows out of the selection and moves the
+    // cursor off them (`hideKeys`); unfolding it selects nothing.
+    ToggledGroup: ($, { group, groupKeys, keys }) =>
+      $.model.collapsedGroups.includes(group)
+        ? $.evolve({ collapsedGroups: (groups) => groups.filter((key) => key !== group) })
+        : $.evolve({
+            collapsedGroups: (groups) => [...groups, group],
+            selection: (sel) => hideKeys(sel, keys, groupKeys),
+          }),
     ToggledPostSelected: ($, { keys, postId }) =>
       $.evolve({
         modality: () => onPointerPress(),
@@ -1813,7 +1870,7 @@ export const PostsPage = Html.component({
         onSome: (value) => {
           const items = filterVisiblePosts(value.items, model, postDisplayTitle);
           const grouped = groupPostsForList(items);
-          const visibleKeys = orderedListKeysOf(items, model.groupBy);
+          const visibleKeys = orderedListKeysOf(items, model.groupBy, model.collapsedGroups);
 
           if (model.layout === "calendar") {
             const todayKey = Option.getOrElse(
@@ -1939,51 +1996,27 @@ export const PostsPage = Html.component({
               ? (items.find((p) => p.postId === model.inspectedPostId) ?? null)
               : null;
 
-          const rawGroups: readonly {
-            readonly key: string;
-            readonly title: string;
-            readonly tone: StatusTone;
-            readonly rows: typeof items;
-          }[] = [
-            {
-              key: "pendingApproval",
-              rows: grouped.approval,
+          // Each group's name and state icon; `listGroupsOf` holds their order.
+          const groupLooks: Readonly<
+            Record<
+              ReturnType<typeof listGroupsOf>[number]["key"],
+              { readonly title: string; readonly tone: StatusTone }
+            >
+          > = {
+            attention: { title: tr.t("Lists.attention"), tone: "destructive" },
+            cancelled: { title: tr.t("Posts.status", { status: "cancelled" }), tone: "neutral" },
+            draft: { title: tr.t("Posts.List.view", { view: "drafts" }), tone: "neutral" },
+            pendingApproval: {
               title: tr.t("Posts.List.view", { view: "approval" }),
               tone: "warning",
             },
-            {
-              key: "scheduled",
-              rows: grouped.scheduled,
-              title: tr.t("Posts.List.view", { view: "scheduled" }),
-              tone: "brand",
-            },
-            {
-              key: "draft",
-              rows: grouped.draft,
-              title: tr.t("Posts.List.view", { view: "drafts" }),
-              tone: "neutral",
-            },
-            {
-              key: "attention",
-              rows: grouped.attention,
-              title: tr.t("Lists.attention"),
-              tone: "destructive",
-            },
-            {
-              key: "published",
-              rows: grouped.published,
-              title: tr.t("Posts.outcome", { outcome: "published" }),
-              tone: "success",
-            },
-            {
-              key: "cancelled",
-              rows: grouped.cancelled,
-              title: tr.t("Posts.status", { status: "cancelled" }),
-              tone: "neutral",
-            },
-          ];
+            published: { title: tr.t("Posts.outcome", { outcome: "published" }), tone: "success" },
+            scheduled: { title: tr.t("Posts.List.view", { view: "scheduled" }), tone: "brand" },
+          };
 
-          const groups = rawGroups.filter((g) => g.rows.length > 0);
+          const groups = listGroupsOf(grouped)
+            .filter((group) => group.rows.length > 0)
+            .map((group) => ({ ...group, ...groupLooks[group.key] }));
           const renderPostRow = (post: (typeof items)[number]) => {
             const platforms = [
               ...new Set(
@@ -2042,6 +2075,7 @@ export const PostsPage = Html.component({
               open: model.contextMenuPostId === post.postId,
               target: uiDataRow(h, {
                 active: model.selection.activeKey === post.postId,
+                current: model.inspectedPostId === post.postId,
                 identifier: shortPostCode(post.postId),
                 leading:
                   platforms.length > 0
@@ -2059,6 +2093,7 @@ export const PostsPage = Html.component({
                   keys: visibleKeys,
                   postId: post.postId,
                 }),
+                ref: PostRow.at(post.postId),
                 rowKey: post.postId,
                 selectable: true,
                 selected: model.selection.selectedKeys.includes(post.postId),
@@ -2094,96 +2129,110 @@ export const PostsPage = Html.component({
             .attr("data-list-key", listKey)
             .class("flex min-h-0 flex-1 flex-col lg:flex-row")
             .children(
-              h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
-                uiDataList(h, {
-                  ariaLabel: tr.t("Posts.List.title"),
-                  modality: model.modality.modality,
-                  onPointerDown: PostsListMsg.PressedPointer(),
-                  onPointerMove: (x, y) => PostsListMsg.MovedPointer({ x, y }),
-                  children:
-                    model.groupBy === "none"
-                      ? items.map(renderPostRow)
-                      : groups.flatMap((group) => [
-                          uiDataGroupHeader(h, {
-                            count: group.rows.length,
-                            title: group.title,
-                            tone: group.tone,
+              h.div
+                .attr("data-slot", "data-list-scroller")
+                .class("flex min-w-0 flex-1 flex-col overflow-y-auto")
+                .children(
+                  uiDataList(h, {
+                    ariaLabel: tr.t("Posts.List.title"),
+                    modality: model.modality.modality,
+                    onPointerDown: PostsListMsg.PressedPointer(),
+                    onPointerMove: (x, y) => PostsListMsg.MovedPointer({ x, y }),
+                    children:
+                      model.groupBy === "none"
+                        ? items.map(renderPostRow)
+                        : groups.map((group) => {
+                            const collapsed = model.collapsedGroups.includes(group.key);
+
+                            return uiDataGroup(h, {
+                              children: collapsed ? [] : group.rows.map(renderPostRow),
+                              header: {
+                                collapsed,
+                                count: group.rows.length,
+                                onToggle: PostsListMsg.ToggledGroup({
+                                  group: group.key,
+                                  groupKeys: group.rows.map((post) => post.postId),
+                                  keys: visibleKeys,
+                                }),
+                                title: group.title,
+                                tone: group.tone,
+                              },
+                              id: `posts-group-${group.key}`,
+                            });
                           }),
-                          ...group.rows.map(renderPostRow),
-                        ]),
-                  multiselectable: true,
-                }),
-                value.more._tag === "Available" &&
-                  h.div.class("flex justify-center p-3").children(
-                    uiButton(h, {
-                      className: "rounded-full",
-                      disabled: h.queries.posts.waiting,
-                      onPress: PostsListMsg.ClickedMore(),
-                      size: "xs",
-                      variant: "outline",
-                    }).children(tr.t("Posts.List.loadMore")),
-                  ),
-                selectedCount > 0 &&
-                  uiSelectionBar(h, {
-                    actions: h.div.class("flex flex-wrap items-center gap-1.5").children(
-                      selectedCount < visibleKeys.length &&
-                        uiButton(h, {
-                          className: "rounded-full",
-                          disabled: model.bulkBusy,
-                          onPress: PostsListMsg.SelectedAllPosts({ keys: visibleKeys }),
-                          size: "xs",
-                          variant: "ghost",
-                        }).children(tr.t("Posts.Selection.allKey")),
-                      unschedulableIds.length > 0 &&
-                        uiButton(h, {
-                          className: "rounded-full",
-                          disabled: model.bulkBusy,
-                          onPress: PostsListMsg.ClickedBulkUnschedule({ ids: unschedulableIds }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(
-                          icon(h, Undo2, "size-3"),
-                          tr.t("Posts.Selection.backToDraft", {
-                            count: unschedulableIds.length,
-                            partial: unschedulableIds.length < selectedCount ? "yes" : "no",
-                            total: selectedCount,
-                          }),
-                        ),
-                      cancellableIds.length > 0 &&
-                        uiButton(h, {
-                          className: "rounded-full",
-                          disabled: model.bulkBusy,
-                          onPress: PostsListMsg.RequestedBulkConfirm({
-                            ids: cancellableIds,
-                            kind: "cancel",
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(
-                          tr.t("Posts.Selection.cancel", {
-                            count: cancellableIds.length,
-                            partial: cancellableIds.length < selectedCount ? "yes" : "no",
-                            total: selectedCount,
-                          }),
-                        ),
-                      deletableIds.length > 0 &&
-                        uiButton(h, {
-                          className: "rounded-full",
-                          disabled: model.bulkBusy,
-                          onPress: PostsListMsg.RequestedBulkConfirm({
-                            ids: deletableIds,
-                            kind: "delete",
-                          }),
-                          size: "xs",
-                          variant: "destructive",
-                        }).children(icon(h, Trash2, "size-3"), tr.t("Posts.Composer.discard")),
-                    ),
-                    clearLabel: tr.t("Lists.clear"),
-                    count: selectedCount,
-                    countLabel: tr.t("Posts.Selection.count", { count: selectedCount }),
-                    onClear: PostsListMsg.ClearedSelection(),
+                    multiselectable: true,
                   }),
-              ),
+                  value.more._tag === "Available" &&
+                    h.div.class("flex justify-center p-3").children(
+                      uiButton(h, {
+                        className: "rounded-full",
+                        disabled: h.queries.posts.waiting,
+                        onPress: PostsListMsg.ClickedMore(),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(tr.t("Posts.List.loadMore")),
+                    ),
+                  selectedCount > 0 &&
+                    uiSelectionBar(h, {
+                      actions: h.div.class("flex flex-wrap items-center gap-1.5").children(
+                        selectedCount < visibleKeys.length &&
+                          uiButton(h, {
+                            className: "rounded-full",
+                            disabled: model.bulkBusy,
+                            onPress: PostsListMsg.SelectedAllPosts({ keys: visibleKeys }),
+                            size: "xs",
+                            variant: "ghost",
+                          }).children(tr.t("Posts.Selection.allKey")),
+                        unschedulableIds.length > 0 &&
+                          uiButton(h, {
+                            className: "rounded-full",
+                            disabled: model.bulkBusy,
+                            onPress: PostsListMsg.ClickedBulkUnschedule({ ids: unschedulableIds }),
+                            size: "xs",
+                            variant: "outline",
+                          }).children(
+                            icon(h, Undo2, "size-3"),
+                            tr.t("Posts.Selection.backToDraft", {
+                              count: unschedulableIds.length,
+                              partial: unschedulableIds.length < selectedCount ? "yes" : "no",
+                              total: selectedCount,
+                            }),
+                          ),
+                        cancellableIds.length > 0 &&
+                          uiButton(h, {
+                            className: "rounded-full",
+                            disabled: model.bulkBusy,
+                            onPress: PostsListMsg.RequestedBulkConfirm({
+                              ids: cancellableIds,
+                              kind: "cancel",
+                            }),
+                            size: "xs",
+                            variant: "outline",
+                          }).children(
+                            tr.t("Posts.Selection.cancel", {
+                              count: cancellableIds.length,
+                              partial: cancellableIds.length < selectedCount ? "yes" : "no",
+                              total: selectedCount,
+                            }),
+                          ),
+                        deletableIds.length > 0 &&
+                          uiButton(h, {
+                            className: "rounded-full",
+                            disabled: model.bulkBusy,
+                            onPress: PostsListMsg.RequestedBulkConfirm({
+                              ids: deletableIds,
+                              kind: "delete",
+                            }),
+                            size: "xs",
+                            variant: "destructive",
+                          }).children(icon(h, Trash2, "size-3"), tr.t("Posts.Composer.discard")),
+                      ),
+                      clearLabel: tr.t("Lists.clear"),
+                      count: selectedCount,
+                      countLabel: tr.t("Posts.Selection.count", { count: selectedCount }),
+                      onClear: PostsListMsg.ClearedSelection(),
+                    }),
+                ),
               inspected !== null &&
                 uiInspectorPane(h, {
                   actions: [

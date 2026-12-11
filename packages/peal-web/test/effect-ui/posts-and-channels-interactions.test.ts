@@ -1,6 +1,7 @@
 import { describe, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
 import { Command, Router } from "effect/ui";
+import { HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Menu, MenuEvents, ToggleGroup, ToggleGroupEvents } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
@@ -204,8 +205,13 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
           .expect(row2)
           .toHaveText(/0001/u);
 
+        // j and k move keyboard focus to the row they land on (INTERACTIONS.md,
+        // Posts List); the browser journey checks which element has it.
         scene
           .fireDocument("keydown", { key: "j", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(list)
           .toHaveAttributes({ "data-modality": "keyboard" })
           .expect(row0)
@@ -216,6 +222,9 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
         // Browser sends uppercase "J" with shift: true for Shift+J.
         scene
           .fireDocument("keydown", { key: "J", shift: true })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(row0)
           .toHaveAttributes({ "data-active": "false", "data-selected": "true" })
           .expect(row1)
@@ -226,6 +235,9 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
         // Extend once more with Shift+J to include the draft group row.
         scene
           .fireDocument("keydown", { key: "J", shift: true })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(row0)
           .toHaveAttributes({ "data-selected": "true" })
           .expect(row1)
@@ -236,6 +248,9 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
         // Browser sends uppercase "K" with shift: true for Shift+K.
         scene
           .fireDocument("keydown", { key: "K", shift: true })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(row0)
           .toHaveAttributes({ "data-selected": "true" })
           .expect(row1)
@@ -253,9 +268,15 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
           .expect(row1)
           .toHaveAttributes({ "data-active": "true", "data-selected": "false" })
           .fireDocument("keydown", { key: "J", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(row2)
           .toHaveAttributes({ "data-active": "true" })
           .fireDocument("keydown", { key: "k", shift: true })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(row0)
           .toHaveAttributes({ "data-selected": "false" })
           .expect(row1)
@@ -323,6 +344,9 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
         // Press j to enter keyboard modality on row 0.
         scene
           .fireDocument("keydown", { key: "j", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(list)
           .toHaveAttributes({ "data-modality": "keyboard" })
           .expect(row0)
@@ -360,6 +384,9 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
         // Re-enter keyboard mode via k, then verify pointerdown also restores pointer modality.
         scene
           .fireDocument("keydown", { key: "k", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
           .expect(list)
           .toHaveAttributes({ "data-modality": "keyboard" })
           .fire(list, "pointerdown")
@@ -381,6 +408,131 @@ describe("PostsPage keyboard selection and pointer modality arbitration", () => 
           .expect(row2)
           .toHaveAttributes({ "data-active": "false" });
       }),
+  );
+});
+
+describe("PostsPage group headers", () => {
+  it.effect(
+    "collapses a group under its header's chevron, so its rows hide and j skips them, and expands it again",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const rows = HtmlLocator.role("option");
+        // The scheduled group's chevron (a filter elsewhere on the page is
+        // also named Scheduled).
+        const scheduled = Locator.and(
+          HtmlLocator.role("button", { name: "Scheduled" }),
+          Locator.attr("data-slot", "data-group-toggle"),
+        );
+
+        // Visual grouped order: approval (0002), scheduled (0003), draft (0001).
+        scene
+          .expect(rows)
+          .toHaveCount(3)
+          .expect(scheduled)
+          .toHaveAttribute("aria-expanded", "true")
+          .click(scheduled)
+          .expect(scheduled)
+          .toHaveAttribute("aria-expanded", "false")
+          .expect(rows)
+          .toHaveCount(2)
+          .expect(atIndex(rows, 1))
+          .toHaveText(/0001/u);
+
+        // j lands on the approval row, then skips the folded scheduled group.
+        scene
+          .fireDocument("keydown", { key: "j", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
+          .fireDocument("keydown", { key: "j", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
+          .expect(atIndex(rows, 1))
+          .toHaveAttributes({ "data-active": "true" });
+
+        scene
+          .click(scheduled)
+          .expect(scheduled)
+          .toHaveAttribute("aria-expanded", "true")
+          .expect(rows)
+          .toHaveCount(3);
+      }),
+  );
+});
+
+describe("PostsPage folding a group", () => {
+  const groupToggle = (name: string) =>
+    Locator.and(
+      HtmlLocator.role("button", { name }),
+      Locator.attr("data-slot", "data-group-toggle"),
+    );
+
+  it.effect(
+    "drops the folded group's rows from the selection and moves the cursor to the next row shown; unfolding selects nothing",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* loadPostsScene();
+        const rows = HtmlLocator.role("option");
+
+        // j on the approval row (0002), Shift+J selects it and the scheduled
+        // row (0003), the cursor on 0003.
+        scene
+          .fireDocument("keydown", { key: "j", shift: false })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
+          .fireDocument("keydown", { key: "J", shift: true })
+          .expectExact(HtmlCommand.Focus, HtmlCommand.ScrollIntoView)
+          .resolve(HtmlCommand.Focus, { found: true })
+          .resolve(HtmlCommand.ScrollIntoView, { found: true })
+          .expect(atIndex(rows, 1))
+          .toHaveAttributes({ "data-active": "true", "data-selected": "true" });
+
+        // Folding Scheduled: 0003 leaves the selection, the cursor goes on to
+        // the draft row (0001), and 0002 stays selected.
+        scene
+          .click(groupToggle("Scheduled"))
+          .expect(rows)
+          .toHaveCount(2)
+          .expect(atIndex(rows, 0))
+          .toHaveAttributes({ "data-active": "false", "data-selected": "true" })
+          .expect(atIndex(rows, 1))
+          .toHaveText(/0001/u)
+          .expect(atIndex(rows, 1))
+          .toHaveAttributes({ "data-active": "true", "data-selected": "false" });
+
+        // Unfolding shows 0003 again, not selected.
+        scene
+          .click(groupToggle("Scheduled"))
+          .expect(rows)
+          .toHaveCount(3)
+          .expect(atIndex(rows, 1))
+          .toHaveText(/0003/u)
+          .expect(atIndex(rows, 1))
+          .toHaveAttributes({ "data-active": "false", "data-selected": "false" });
+      }),
+  );
+
+  it.effect("keeps Escape bound with every group folded: it closes the inspector", () =>
+    Effect.gen(function* () {
+      const scene = yield* loadPostsScene();
+      const inspector = Locator.attr("data-slot", "inspector-pane");
+
+      scene
+        .click(Locator.text("POST-0002", { exact: true }))
+        .expect(inspector)
+        .toExist()
+        .click(groupToggle("Needs approval"))
+        .click(groupToggle("Scheduled"))
+        .click(groupToggle("Drafts"))
+        .expect(HtmlLocator.role("option"))
+        .toBeAbsent()
+        .fireDocument("keydown", { key: "Escape" })
+        .expect(inspector)
+        .toBeAbsent();
+    }),
   );
 });
 

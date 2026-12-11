@@ -1461,6 +1461,7 @@ export const MediaPage = Html.component({
 
                       return uiDataRow(h, {
                         active: model.inspectedAssetId === item.assetId,
+                        current: model.inspectedAssetId === item.assetId,
                         identifier: formatBytes(media.byteSize, tr),
                         leading: MediaAssetPreview(h, {
                           key: `preview-row-${item.assetId}`,
