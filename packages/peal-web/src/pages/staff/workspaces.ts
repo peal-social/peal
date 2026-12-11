@@ -26,6 +26,7 @@ import { StaffUserDetailQuery, StaffUsersQuery } from "#api/staff-queries.ts";
 import { browserStaff, staffPost } from "#api/staff.ts";
 import { loadAnew, ShowToastCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import type { Translator } from "#i18n/translator.ts";
 import { StaffLocaleSchema as LocaleSchema, staffInfiniteFooter } from "#pages/staff/shell.ts";
 import { localizePath } from "#routes.ts";
 import {
@@ -42,6 +43,7 @@ import {
   staffHint,
   staffPage,
   staffRow,
+  staffRowTitleId,
   staffRows,
   staffSearchForm,
   staffTextField,
@@ -139,7 +141,8 @@ const StaffWorkspaceWebhooksPanel = Html.component({
                   ...list.map((ep) =>
                     staffRow(h, {
                       key: ep.endpointId,
-                      title: h.span.class("font-mono font-normal").children(ep.host),
+                      title: ep.host,
+                      titleIsId: true,
                       trailing: uiBadge(h, ep.status._tag, "secondary"),
                     }),
                   ),
@@ -174,7 +177,8 @@ const StaffWorkspaceWebhooksPanel = Html.component({
                         key: row.deliveryId,
                         sub: row.type,
                         subIsId: true,
-                        title: h.span.class("font-mono font-normal").children(row.deliveryId),
+                        title: row.deliveryId,
+                        titleIsId: true,
                         trailing: uiBadge(h, row.status, "secondary"),
                       }),
                     ),
@@ -320,7 +324,7 @@ const StaffWorkspaceDetail = Html.component({
                 uiWidgetCard(
                   h,
                   {
-                    menu: staffCardStatus(h, uiBadge(h, ws.slug, "secondary")),
+                    controls: [staffCardStatus(h, uiBadge(h, ws.slug, "secondary"))],
                     title: ws.name,
                   },
                   h.p
@@ -587,15 +591,18 @@ const StaffShortLinkDetail = Html.component({
                 : uiWidgetCard(
                     h,
                     {
-                      menu: staffCardStatus(
-                        h,
-                        uiBadge(
+                      controls: [
+                        staffCardStatus(
                           h,
-                          state.disabledAt === null ? "Active" : "Disabled",
-                          state.disabledAt === null ? "default" : "destructive",
+                          uiBadge(
+                            h,
+                            state.disabledAt === null ? "Active" : "Disabled",
+                            state.disabledAt === null ? "default" : "destructive",
+                          ),
                         ),
-                      ),
+                      ],
                       title: h.props.code,
+                      titleMono: true,
                     },
                     h.div
                       .class("flex flex-col gap-1")
@@ -763,15 +770,17 @@ const StaffUserDetailPanel = Html.component({
         uiWidgetCard(
           h,
           {
-            menu: staffCardStatus(
-              h,
-              account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
-              uiBadge(
+            controls: [
+              staffCardStatus(
                 h,
-                `${tr.t("Staff.users.twoStep")}: ${tr.t("Staff.users.yesNo", { value: String(account.twoStepEnabled) })}`,
-                "secondary",
+                account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+                uiBadge(
+                  h,
+                  `${tr.t("Staff.users.twoStep")}: ${tr.t("Staff.users.yesNo", { value: String(account.twoStepEnabled) })}`,
+                  "secondary",
+                ),
               ),
-            ),
+            ],
             title: account.email ?? account.userId,
           },
           h.div.class("grid grid-cols-1 gap-4 widget-wide:grid-cols-3").children(
@@ -890,6 +899,70 @@ const staffAccountActionCmd = Command.make(
       }),
     ),
 );
+
+/**
+ * An account's row (DESIGN.md, Staff console): its email over its ID and name,
+ * then its actions, each described by the row's title (`aria-describedby`), so
+ * "Ban" on one row is told from "Ban" on the next; Ban (or Unban) comes last,
+ * set `16px` apart from the others.
+ */
+export const staffAccountRow = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly account: {
+      readonly banned: boolean;
+      readonly email: string | null;
+      readonly emailVerified: boolean;
+      readonly name: string | null;
+      readonly userId: string;
+    };
+    readonly onAction: (action: typeof AccountActionSchema.Type) => Msg;
+    readonly onInspect: Msg;
+    readonly submitting: boolean;
+    readonly tr: Translator;
+  },
+) => {
+  const { account, onAction, submitting, tr } = options;
+  const titleId = staffRowTitleId("staff-account", account.userId);
+  const action = (
+    kind: typeof AccountActionSchema.Type,
+    label: string,
+    variant: "destructive" | "outline",
+    className?: string,
+  ) =>
+    uiButton(h, {
+      ...(className === undefined ? {} : { className }),
+      disabled: submitting,
+      onPress: onAction(kind),
+      size: "xs",
+      variant,
+    })
+      .attr("aria-describedby", titleId)
+      .children(label);
+
+  return staffRow(h, {
+    key: account.userId,
+    sub: h.span.children(
+      h.span.class("font-mono").children(account.userId),
+      ` · ${account.name ?? "—"}`,
+    ),
+    title: account.email ?? account.userId,
+    titleId,
+    trailing: [
+      account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
+      uiButton(h, { onPress: options.onInspect, size: "xs", variant: "ghost" })
+        .attr("aria-describedby", titleId)
+        .children(tr.t("Staff.workspaces.open")),
+      action("impersonate", tr.t("Staff.accountActions.impersonate.open"), "outline"),
+      !account.emailVerified && action("resend-confirmation", "Resend confirmation", "outline"),
+      action("sign-out", "Sign out", "outline"),
+      action("reset-two-step", "Reset 2FA", "outline"),
+      account.banned
+        ? action("unban", tr.t("Staff.accountActions.unban.open"), "outline", "ms-2.5")
+        : action("ban", tr.t("Staff.accountActions.ban.open"), "destructive", "ms-2.5"),
+    ],
+  });
+};
 
 export const StaffUsersPage = Html.component({
   message: StaffUsersMsg,
@@ -1027,7 +1100,6 @@ export const StaffUsersPage = Html.component({
           id: "staff-users-reason",
           label: "Staff reason (required for actions)",
           onUpdate: (value) => StaffUsersMsg.ChangedReason({ value }),
-          placeholder: "Staff reason (required for actions)",
           value: model.reason,
         }),
         staffHint(h, tr.t("Staff.accountActions.ban.description")),
@@ -1066,71 +1138,13 @@ export const StaffUsersPage = Html.component({
                   h,
                   { ariaLabel: tr.t("Staff.nav.users") },
                   ...page.items.map((account) =>
-                    staffRow(h, {
-                      key: account.userId,
-                      sub: h.span.children(
-                        h.span.class("font-mono").children(account.userId),
-                        ` · ${account.name ?? "—"}`,
-                      ),
-                      title: account.email ?? account.userId,
-                      trailing: [
-                        account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
-                        uiButton(h, {
-                          onPress: StaffUsersMsg.ClickedInspectUser({ userId: account.userId }),
-                          size: "xs",
-                          variant: "ghost",
-                        }).children(tr.t("Staff.workspaces.open")),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: account.banned ? "unban" : "ban",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: account.banned ? "outline" : "destructive",
-                        }).children(
-                          account.banned
-                            ? tr.t("Staff.accountActions.unban.open")
-                            : tr.t("Staff.accountActions.ban.open"),
-                        ),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: "impersonate",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(tr.t("Staff.accountActions.impersonate.open")),
-                        !account.emailVerified &&
-                          uiButton(h, {
-                            disabled: model.submitting,
-                            onPress: StaffUsersMsg.ClickedAccountAction({
-                              action: "resend-confirmation",
-                              userId: account.userId,
-                            }),
-                            size: "xs",
-                            variant: "outline",
-                          }).children("Resend confirmation"),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: "sign-out",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Sign out"),
-                        uiButton(h, {
-                          disabled: model.submitting,
-                          onPress: StaffUsersMsg.ClickedAccountAction({
-                            action: "reset-two-step",
-                            userId: account.userId,
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children("Reset 2FA"),
-                      ],
+                    staffAccountRow(h, {
+                      account,
+                      onAction: (action) =>
+                        StaffUsersMsg.ClickedAccountAction({ action, userId: account.userId }),
+                      onInspect: StaffUsersMsg.ClickedInspectUser({ userId: account.userId }),
+                      submitting: model.submitting,
+                      tr,
                     }),
                   ),
                 ),

@@ -31,8 +31,12 @@ export const staffPage = <Msg, R = never>(
       ),
     );
 
-/** A field's visible label above it: `mini` at weight `500` in `--ink-muted`. */
-const staffLabel = <Msg>(h: Html.H<Msg>, htmlFor: string, text: string) =>
+/**
+ * A field's visible label above it: `mini` at weight `500` in `--ink-muted`.
+ * It names the field (`for`), so the field takes no `aria-label` and no
+ * placeholder repeating it.
+ */
+export const staffLabel = <Msg>(h: Html.H<Msg>, htmlFor: string, text: string) =>
   h.label.attr("for", htmlFor).class("text-ui-xs font-medium text-ink-muted").children(text);
 
 /**
@@ -60,7 +64,6 @@ export const staffSearchForm = <Msg>(
       staffLabel(h, options.id, options.label),
       h.div.class("flex min-w-0 items-center gap-2").children(
         uiSearchField(h, {
-          ariaLabel: options.label,
           className: "flex-1",
           id: options.id,
           onUpdate: options.onUpdate,
@@ -91,7 +94,6 @@ export const staffFilterField = <Msg>(
   h.div.class("flex min-w-0 flex-col gap-1.5").children(
     staffLabel(h, options.id, options.label),
     uiSearchField(h, {
-      ariaLabel: options.label,
       id: options.id,
       onUpdate: options.onUpdate,
       ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
@@ -166,17 +168,32 @@ export const staffRows = <Msg, R = never>(
     .children(...rows);
 
 /**
+ * A row title's `id`: each of the row's actions points to it
+ * (`aria-describedby`), so assistive tech tells "Ban" on one row from "Ban"
+ * on the next. It is `prefix` and the row's key, with anything but letters, digits, `_` and `-`
+ * turned into `-`.
+ */
+export const staffRowTitleId = (prefix: string, key: string): string =>
+  `${prefix}-${key.replaceAll(/[^A-Za-z0-9_-]/gu, "-")}`;
+
+/**
  * A result row: at least `44px` tall (`50px` with a sub-line), padding
- * `0 12px 0 16px`, its title (`small` at weight `500`) over the sub-line
- * (`mini` at weight `450` in `--ink-muted`), both truncating; at the end,
- * `8px` after them, the row's status pills and actions, `6px` apart. When the
- * actions don't fit, they wrap under the title, at the end.
+ * `6px 12px 6px 16px`, its title (`small` at weight `500`; an identifier,
+ * `titleIsId`, in Geist Mono at `450`) over the sub-line (`mini` at weight
+ * `450` in `--ink-muted`), both truncating; at the end, `8px` after them, the
+ * row's status pills and actions, `6px` apart. Once the title would have less
+ * than `192px` (`basis-48`), the actions wrap under it, at the end, `6px`
+ * below.
  */
 export const staffRow = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
     readonly title: View.Input<Msg, R>;
+    /** The title's `id` (`staffRowTitleId`), which the row's actions point to. */
+    readonly titleId?: string;
+    /** Sets the title in Geist Mono at weight `450`, as it is an identifier. */
+    readonly titleIsId?: boolean;
     readonly sub?: View.Input<Msg, R>;
     /** Sets the sub-line in Geist Mono, as it is an identifier. */
     readonly subIsId?: boolean;
@@ -196,7 +213,14 @@ export const staffRow = <Msg, R = never>(
       h.div
         .class("flex min-w-0 flex-1 basis-48 flex-col gap-0.5")
         .children(
-          h.span.class("truncate text-ui font-medium text-foreground").children(options.title),
+          (options.titleId === undefined ? h.span : h.span.attr("id", options.titleId))
+            .class(
+              cx(
+                "truncate text-ui text-foreground",
+                options.titleIsId === true ? "font-mono font-normal" : "font-medium",
+              ),
+            )
+            .children(options.title),
           options.sub !== undefined &&
             h.span
               .class(
@@ -238,8 +262,12 @@ export const staffFigure = <Msg>(
         .children(options.value),
     );
 
-/** A card's status pills, at the end of its title's line, `6px` apart. */
+/**
+ * A card's status pills, `6px` apart, in the card's `controls`: at the end of
+ * its title's line from a `480px` card, on a line of their own under the
+ * title below it (wrapping), so a narrow card's title keeps its line.
+ */
 export const staffCardStatus = <Msg, R = never>(
   h: Html.H<Msg>,
   ...pills: readonly View.Input<Msg, R>[]
-) => h.div.class("flex shrink-0 items-center gap-1.5").children(...pills);
+) => h.div.class("flex min-w-0 flex-wrap items-center gap-1.5").children(...pills);

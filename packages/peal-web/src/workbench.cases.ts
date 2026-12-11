@@ -175,7 +175,8 @@ import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { staffHealthCard, staffQueueCard } from "#pages/staff/operations.ts";
-import { staffPage, staffRow, staffRows, staffSearchForm } from "#staff/layout.ts";
+import { staffAccountRow } from "#pages/staff/workspaces.ts";
+import { staffPage, staffRows, staffSearchForm } from "#staff/layout.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -4126,6 +4127,7 @@ export const AnalyticsWidgetWorkbenchCases = Case.make(AnalyticsWidgetWorkbench,
 const StaffWbMsg = UiSchema.TaggedEnum({
   ChangedQuery: { value: Schema.String },
   ClickedRetry: {},
+  PressedAction: { action: Schema.String, userId: Schema.String },
   Submitted: {},
 });
 
@@ -4133,20 +4135,25 @@ const StaffWbStateSchema = Schema.Literals(["system", "systemNarrow", "search", 
 
 /**
  * The staff console's System cards (the server's status and the publishing
- * queue with overdue posts) and a search page (the toolbar row, then result
- * rows with a sub-line and wrapping actions), at the console's `640px`
+ * queue with overdue posts) and a search page (the toolbar row, then the
+ * Accounts page's rows with all six actions, Ban last and set apart), at the console's `640px`
  * column and in a `358px` one (a `390px` phone), with synthetic data.
  */
 export const StaffConsoleWorkbench = Html.component({
   message: StaffWbMsg,
-  model: Schema.Struct({ query: Schema.String, submitted: Schema.String }),
+  model: Schema.Struct({
+    pressed: Schema.String,
+    query: Schema.String,
+    submitted: Schema.String,
+  }),
   name: "StaffConsoleWorkbench",
   props: Schema.Struct({ state: Schema.optionalKey(StaffWbStateSchema) }),
 }).make({
-  init: () => ({ query: "", submitted: "" }),
+  init: () => ({ pressed: "", query: "", submitted: "" }),
   update: {
     ChangedQuery: ($, { value }) => $.evolve({ query: value }),
     ClickedRetry: ($) => $.model,
+    PressedAction: ($, { action, userId }) => $.evolve({ pressed: `${action}:${userId}` }),
     Submitted: ($) => $.evolve({ submitted: $.model.query }),
   },
   view: (h, model) => {
@@ -4173,8 +4180,20 @@ export const StaffConsoleWorkbench = Html.component({
       }),
     ];
     const accounts = [
-      { banned: false, email: "alex.martin@example.invalid", id: "usr_0001", name: "Alex Martin" },
-      { banned: true, email: "casey.long.address@example.invalid", id: "usr_0002", name: null },
+      {
+        banned: false,
+        email: "alex.martin@example.invalid",
+        emailVerified: false,
+        name: "Alex Martin",
+        userId: "usr_0001",
+      },
+      {
+        banned: true,
+        email: "casey.long.address@example.invalid",
+        emailVerified: true,
+        name: null,
+        userId: "usr_0002",
+      },
     ];
     const search = [
       staffSearchForm(h, {
@@ -4189,28 +4208,12 @@ export const StaffConsoleWorkbench = Html.component({
         h,
         { ariaLabel: tr.t("Staff.nav.users") },
         ...accounts.map((account) =>
-          staffRow(h, {
-            key: account.id,
-            sub: h.span.children(
-              h.span.class("font-mono").children(account.id),
-              ` · ${account.name ?? "—"}`,
-            ),
-            title: account.email,
-            trailing: [
-              account.banned && uiBadge(h, tr.t("Staff.users.banned"), "destructive"),
-              uiButton(h, { size: "xs", variant: "ghost" }).children(tr.t("Staff.workspaces.open")),
-              uiButton(h, {
-                size: "xs",
-                variant: account.banned ? "outline" : "destructive",
-              }).children(
-                account.banned
-                  ? tr.t("Staff.accountActions.unban.open")
-                  : tr.t("Staff.accountActions.ban.open"),
-              ),
-              uiButton(h, { size: "xs", variant: "outline" }).children(
-                tr.t("Staff.accountActions.impersonate.open"),
-              ),
-            ],
+          staffAccountRow(h, {
+            account,
+            onAction: (action) => StaffWbMsg.PressedAction({ action, userId: account.userId }),
+            onInspect: StaffWbMsg.PressedAction({ action: "inspect", userId: account.userId }),
+            submitting: false,
+            tr,
           }),
         ),
       ),

@@ -224,6 +224,14 @@ describe("workspace geometry and motion tokens", () => {
     expect(section).toContain(`\`${staffConsolePx.fieldGap}px\` apart`);
     expect(section).toContain(`\`${controlHeightsPx.toolbar}px\` secondary "Search" pill`);
     expect(staffConsolePx.row.twoLineHeight).toBeGreaterThan(staffConsolePx.row.height);
+    // A wrapped row keeps its padding; Ban stands further from its neighbours
+    // than the row's actions from each other.
+    expect(section).toContain(`\`${staffConsolePx.row.paddingY}px\` above and below`);
+    expect(section).toContain(`less than \`${staffConsolePx.row.titleMinWidth}px\``);
+    expect(section).toContain(`\`${staffConsolePx.row.wrapGap}px\` below`);
+    expect(section).toContain(`\`${staffConsolePx.row.dangerGap}px\` after the others`);
+    expect(staffConsolePx.row.dangerGap).toBeGreaterThan(staffConsolePx.row.actionGap);
+    expect(section).toContain(`\`${staffConsolePx.row.pairGap}px\` apart`);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

@@ -24,6 +24,7 @@ import { staffCommandFailureAlert, staffReadFailureAlert } from "#staff/errors.t
 import {
   staffFieldRow,
   staffHint,
+  staffLabel,
   staffPage,
   staffRow,
   staffRows,
@@ -317,10 +318,7 @@ export const StaffLegalPage = Html.component({
                 h,
                 2,
                 h.div.class("flex min-w-0 flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "legal-kind")
-                    .class("text-ui-xs font-medium text-ink-muted")
-                    .children("Subject kind"),
+                  staffLabel(h, "legal-kind", "Subject kind"),
                   uiNativeSelect(h, {
                     id: "legal-kind",
                     onChange: (value) =>

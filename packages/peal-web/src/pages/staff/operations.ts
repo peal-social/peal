@@ -63,10 +63,12 @@ export const staffHealthCard = <Msg>(
   uiWidgetCard(
     h,
     {
-      menu: staffCardStatus(
-        h,
-        uiBadge(h, health.ready ? "Ready" : "Degraded", health.ready ? "default" : "destructive"),
-      ),
+      controls: [
+        staffCardStatus(
+          h,
+          uiBadge(h, health.ready ? "Ready" : "Degraded", health.ready ? "default" : "destructive"),
+        ),
+      ],
       title: "Server status",
     },
     h.div.class("grid grid-cols-1 gap-4 widget-wide:grid-cols-3").children(
@@ -101,15 +103,17 @@ export const staffQueueCard = <Msg>(
   uiWidgetCard(
     h,
     {
-      menu: staffCardStatus(
-        h,
-        uiBadge(h, `Due soon: ${String(due.soon.total)}`, "secondary"),
-        uiBadge(
+      controls: [
+        staffCardStatus(
           h,
-          `Overdue: ${String(due.overdue.total)}`,
-          due.overdue.total > 0 ? "destructive" : "default",
+          uiBadge(h, `Due soon: ${String(due.soon.total)}`, "secondary"),
+          uiBadge(
+            h,
+            `Overdue: ${String(due.overdue.total)}`,
+            due.overdue.total > 0 ? "destructive" : "default",
+          ),
         ),
-      ),
+      ],
       title: "Publishing queue",
     },
     due.overdue.posts.length > 0 &&
@@ -121,7 +125,8 @@ export const staffQueueCard = <Msg>(
             key: post.postId,
             sub: post.workspaceId,
             subIsId: true,
-            title: h.span.class("font-mono font-normal").children(post.postId),
+            title: post.postId,
+            titleIsId: true,
             trailing: h.span
               .class("text-ui-xs text-ink-muted tabular-nums")
               .children(DateTime.formatIso(post.scheduledAt)),
@@ -316,7 +321,8 @@ export const StaffAuditPage = Html.component({
                           h.span.children(DateTime.formatIso(row.occurredAt)),
                           row.reason !== null && h.span.children(row.reason),
                         ),
-                      title: h.span.class("font-mono font-normal").children(row.action),
+                      title: row.action,
+                      titleIsId: true,
                       trailing: uiBadge(
                         h,
                         row.result,
@@ -507,7 +513,6 @@ export const StaffRateLimitsPage = Html.component({
                 id: "staff-rate-workspace",
                 label: "Workspace ID",
                 onUpdate: (value) => StaffRateLimitsMsg.ChangedWorkspaceId({ value }),
-                placeholder: "Workspace ID",
                 required: true,
                 value: model.workspaceId,
               }),
@@ -515,14 +520,12 @@ export const StaffRateLimitsPage = Html.component({
                 id: "staff-rate-limit",
                 label: "Req / min (blank = default)",
                 onUpdate: (value) => StaffRateLimitsMsg.ChangedLimit({ value }),
-                placeholder: "Req / min (blank = default)",
                 value: model.limitText,
               }),
               staffTextField(h, {
                 id: "staff-rate-reason",
                 label: "Reason",
                 onUpdate: (value) => StaffRateLimitsMsg.ChangedReason({ value }),
-                placeholder: "Reason",
                 required: true,
                 value: model.reason,
               }),
@@ -561,7 +564,8 @@ export const StaffRateLimitsPage = Html.component({
                   staffRow(h, {
                     key: override.workspaceId,
                     sub: override.reason,
-                    title: h.span.class("font-mono font-normal").children(override.workspaceId),
+                    title: override.workspaceId,
+                    titleIsId: true,
                     trailing: uiBadge(
                       h,
                       override.perMinute === null ? "Default" : `${String(override.perMinute)}/min`,

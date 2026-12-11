@@ -27,6 +27,7 @@ import {
   staffHint,
   staffPage,
   staffRow,
+  staffRowTitleId,
   staffRows,
   staffSearchForm,
   staffTextField,
@@ -266,13 +267,16 @@ const StaffBillingCustomerPanel = Html.component({
               uiWidgetCard(
                 h,
                 {
-                  menu: staffCardStatus(
-                    h,
-                    uiBadge(h, s.plan, "secondary"),
-                    uiBadge(h, s.freeTier ? "Free tier on" : "Payment required", "default"),
-                    s.limitOverride && uiBadge(h, "Limit override on", "default"),
-                  ),
+                  controls: [
+                    staffCardStatus(
+                      h,
+                      uiBadge(h, s.plan, "secondary"),
+                      uiBadge(h, s.freeTier ? "Free tier on" : "Payment required", "default"),
+                      s.limitOverride && uiBadge(h, "Limit override on", "default"),
+                    ),
+                  ],
                   title: h.props.customerId,
+                  titleMono: true,
                 },
                 s.lastLimitOverrideChange !== null &&
                   staffHint(
@@ -520,12 +524,16 @@ export const StaffBillingAccountsPage = Html.component({
                     staffRow(h, {
                       key: customerId,
                       sub: `${override.reason} · ${override.by} · ${DateTime.formatIso(override.at)}`,
-                      title: h.span.class("font-mono font-normal").children(customerId),
+                      title: customerId,
+                      titleId: staffRowTitleId("staff-override", customerId),
+                      titleIsId: true,
                       trailing: uiButton(h, {
                         onPress: StaffBillingMsg.ClickedInspectCustomer({ customerId }),
                         size: "xs",
                         variant: "outline",
-                      }).children("Inspect"),
+                      })
+                        .attr("aria-describedby", staffRowTitleId("staff-override", customerId))
+                        .children("Inspect"),
                     }),
                   ),
                 );
@@ -551,14 +559,12 @@ export const StaffBillingAccountsPage = Html.component({
               id: "staff-settle-reason",
               label: "Settlement reason",
               onUpdate: (value) => StaffBillingMsg.ChangedReason({ value }),
-              placeholder: "Settlement reason",
               value: model.reason,
             }),
             staffTextField(h, {
               id: "staff-settle-refund",
               label: "Refund ID (optional)",
               onUpdate: (value) => StaffBillingMsg.ChangedRefundId({ value }),
-              placeholder: "Refund ID (optional)",
               value: model.refundId,
             }),
           ),
@@ -592,13 +598,17 @@ export const StaffBillingAccountsPage = Html.component({
                     staffRow(h, {
                       key,
                       sub: `${problem.kind} · ${String(problem.amount)} ${problem.currency} · ${problem.reference}`,
-                      title: h.span.class("font-mono font-normal").children(key),
+                      title: key,
+                      titleId: staffRowTitleId("staff-problem", key),
+                      titleIsId: true,
                       trailing: uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffBillingMsg.ClickedSettle({ problemKey: key }),
                         size: "xs",
                         variant: "outline",
-                      }).children("Settle"),
+                      })
+                        .attr("aria-describedby", staffRowTitleId("staff-problem", key))
+                        .children("Settle"),
                     }),
                   ),
                 );
@@ -797,14 +807,12 @@ export const StaffContractRequestsPage = Html.component({
             id: "staff-contract-customer",
             label: "Paying workspace ID (for Apply)",
             onUpdate: (value) => StaffContractsMsg.ChangedCustomerId({ value }),
-            placeholder: "Paying workspace ID (for Apply)",
             value: model.customerId,
           }),
           staffTextField(h, {
             id: "staff-contract-reason",
             label: "Staff reason",
             onUpdate: (value) => StaffContractsMsg.ChangedReason({ value }),
-            placeholder: "Staff reason",
             value: model.reason,
           }),
         ),
@@ -839,19 +847,25 @@ export const StaffContractRequestsPage = Html.component({
                     key: id,
                     sub: `Waiting: ${req.waiting} · Received ${DateTime.formatIso(req.receivedAt)}`,
                     title: `${req.kind} · ${id}`,
-                    trailing: [
+                    titleId: staffRowTitleId("staff-contract", id),
+                    // Apply and Close keep their 8px apart.
+                    trailing: h.div.class("flex items-center gap-2").children(
                       uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffContractsMsg.ClickedApply({ requestId: id }),
                         size: "xs",
-                      }).children("Apply"),
+                      })
+                        .attr("aria-describedby", staffRowTitleId("staff-contract", id))
+                        .children("Apply"),
                       uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffContractsMsg.ClickedClose({ requestId: id }),
                         size: "xs",
                         variant: "outline",
-                      }).children("Close"),
-                    ],
+                      })
+                        .attr("aria-describedby", staffRowTitleId("staff-contract", id))
+                        .children("Close"),
+                    ),
                   }),
                 ),
               );

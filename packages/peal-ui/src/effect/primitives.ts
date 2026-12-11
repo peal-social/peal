@@ -379,17 +379,19 @@ const uiInput = <Msg>(
 /**
  * The search field (DESIGN.md, Form controls): a 28px pill with a 14px search
  * icon inside, at the start. `size: "large"` is the keyboard shortcuts
- * sheet's 44px field. `className` sizes the field (its wrapper).
+ * sheet's 44px field. `className` sizes the field (its wrapper). It is named
+ * by `ariaLabel`, or, with none, by a visible `<label for>` its `id` names.
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
-  options: {
+  options: (
+    | { readonly ariaLabel: string; readonly id?: string }
+    | { readonly ariaLabel?: undefined; readonly id: string }
+  ) & {
     readonly value: string;
     readonly onUpdate: (value: string) => Msg;
-    readonly ariaLabel: string;
     readonly placeholder?: string;
     readonly name?: string;
-    readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
     readonly size?: "default" | "large";
@@ -405,7 +407,11 @@ const uiSearchField = <Msg>(
       value: options.value,
     },
   })
-    .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
+    .attrs({
+      ...(options.ariaLabel === undefined ? {} : { "aria-label": options.ariaLabel }),
+      "data-slot": "input",
+      type: "search",
+    })
     .class(large ? searchFieldLargeClasses : searchFieldClasses);
 
   if (options.placeholder !== undefined) {
