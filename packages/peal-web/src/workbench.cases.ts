@@ -423,7 +423,7 @@ export const PrimitivesWorkbench = Html.component({
           ),
           // Loading placeholders: invisible for 300ms, then fading in, so the
           // case shows them only once the page has been open that long; the
-          // loadingLight and loadingDark cases show them in each theme.
+          // darkTheme and lightTheme cases show them in each theme.
           h.section
             .attr("data-slot", "workbench-skeletons")
             .class("hairline rounded-card bg-card p-5 shadow-panel flex flex-col gap-4")
@@ -937,12 +937,12 @@ export const PrimitivesWorkbenchCases = Case.make(PrimitivesWorkbench, {
     layer: WorkbenchServicesLayer,
     props: {},
   },
-  loadingDark: {
+  darkTheme: {
     layer: WorkbenchServicesLayer,
     messages: [PrimitivesMsg.ChangedTheme({ preference: "dark" })],
     props: {},
   },
-  loadingLight: {
+  lightTheme: {
     layer: WorkbenchServicesLayer,
     messages: [PrimitivesMsg.ChangedTheme({ preference: "light" })],
     props: {},

@@ -451,9 +451,8 @@
 /* A block that waits, a skeleton (DESIGN.md, Motion): it holds its box
    from the first frame but shows only once the wait lasts, invisible for
    --skeleton-delay and then fading in over --speed-control-fade, so a fast
-   load never flashes it. Then muted grey with the same light passing across
-   it, as where a dragged widget will land. With reduced motion it appears
-   after the same delay with no fade, still. */
+   load never flashes it. Then muted grey with a light passing across it.
+   With reduced motion it appears after the same delay with no fade, still. */
 @theme {
   --animate-skeleton-appear: skeleton-appear var(--speed-control-fade) var(--ease-control)
     var(--skeleton-delay) both;
