@@ -12,8 +12,9 @@ import { openedWorkspace } from "./support/workspaces.ts";
 // The Posts calendar (DESIGN.md, Calendar): its address names the Posts
 // page in its header, the toolbar moves between months and switches to a
 // week, a day with more posts than it shows opens them all in a popover
-// that gives focus back on Escape, an event shows its channels and reads
-// the post's text only in its tooltip, and an event opens its post. The unit
+// that gives focus back on Escape, an event shows the post's first line
+// from the posts' list, its tooltip says it with the channels, and an
+// event opens its post. The unit
 // tests' host lays nothing out and moves no real focus, so a browser
 // checks them here.
 const run = randomUUID();
@@ -169,7 +170,7 @@ describe("the posts calendar", { serial: true }, () => {
     await expect(more).toBeFocused();
   });
 
-  test("an event shows its channels, and its tooltip reads the post's first line", async ({
+  test("an event shows its post's first line, and its tooltip says it with the channel", async ({
     browser,
     screen,
   }) => {
@@ -177,21 +178,21 @@ describe("the posts calendar", { serial: true }, () => {
       .locator('[data-slot="calendar-day-events"] [data-slot="calendar-event"]')
       .first();
 
-    // The cell holds what the posts' list holds: the channel, no text.
-    await expect(event).toHaveText(handle);
-    expect(
-      await browser.evaluate<number>(
-        `document.querySelectorAll('[data-slot="calendar-event-text"]').length`
-      )
-    ).toBe(0);
+    // The cell holds the first line the posts' list keeps, never the second.
+    await expect(event).toHaveText(
+      /^Calendar post (?:one|two|three|four) for the synthetic journey$/u
+    );
 
-    // Under the pointer its tooltip opens and reads that post's text.
+    // Under the pointer its tooltip says the same line, the channel and when.
     await event.hover();
     await expect(screen.getByRole("tooltip")).toBeVisible();
     await expect(
       browser.locator('[data-slot="calendar-event-text"]')
     ).toHaveText(
       /^Calendar post (?:one|two|three|four) for the synthetic journey$/u
+    );
+    await expect(screen.getByRole("tooltip")).toHaveText(
+      /Calendar post .* for the synthetic journey.*@calendar@social\.example · /u
     );
   });
 

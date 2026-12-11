@@ -1,0 +1,91 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d51e674b-3761-4a4e-9300-ce2be4e8886b",
+  "prevIds": [
+    "3554968f-ff07-478e-bcd8-7475096f34d4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "publishing",
+        "posts",
+        "first_line_known"
+      ],
+      "writes": [
+        "s|col|publishing.posts.first_line_known",
+        "n|col|publishing.posts.first_line_known",
+        "e|col|publishing.posts.first_line_known"
+      ],
+      "reads": [
+        "n|tbl|publishing.posts",
+        "n|sch|publishing"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "publishing",
+        "posts",
+        "posts_first_line_unknown"
+      ],
+      "writes": [
+        "s|idx|publishing.posts_first_line_unknown",
+        "n|idx|publishing.posts_first_line_unknown",
+        "e|idx|publishing.posts_first_line_unknown",
+        "n|rel|publishing.posts_first_line_unknown"
+      ],
+      "reads": [
+        "n|tbl|publishing.posts",
+        "n|sch|publishing",
+        "n|col|publishing.posts.post_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "publishing",
+        "table": "posts",
+        "name": "first_line_known",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "publishing",
+        "table": "posts",
+        "name": "posts_first_line_unknown",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"first_line_known\" = false",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   count,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -12,6 +13,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,6 +27,7 @@ import {
   PostIndex,
   PostRow,
 } from "peal-domain-publishing/Post/PostIndex";
+import { PostId } from "peal-domain-shared/Post.id";
 import { sharedDrizzle } from "../SharedDrizzle.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
 import { claims, posts } from "./schema.ts";
@@ -44,6 +47,7 @@ const rowOf = (row: typeof posts.$inferSelect) =>
     socialAccountIds: row.socialAccountIds,
     tagIds: row.tagIds,
     queueId: row.queueId,
+    firstLine: row.firstLineKnown ? row.firstLine : null,
   }).pipe(Effect.orDie);
 
 /** What a filter asks of the table: each condition it gives. */
@@ -98,6 +102,41 @@ const orderOf = (sort: NonNullable<PostFilter["sort"]>) => {
   }
 };
 
+/**
+ * A write of the posts index that failed: which write and Postgres' code,
+ * never the statement's parameters, which hold a post's first line, so no
+ * log of the failure carries a post's text.
+ */
+export class PostIndexWriteFailed extends Schema.TaggedError<
+  PostIndexWriteFailed,
+  { readonly brand: unique symbol }
+>()("PostIndexWriteFailed", { write: Schema.String, code: Schema.NullOr(Schema.String) }) {}
+
+/**
+ * Postgres' code of a failed statement (`22021`…), found down its causes:
+ * Drizzle's error, its `Cause`, the `SqlError`, then the driver's error.
+ */
+const codeOf = (defect: unknown): string | null => {
+  let at: unknown = defect;
+  for (let depth = 0; depth < 8 && typeof at === "object" && at !== null; depth += 1) {
+    if (Cause.isCause(at)) at = Cause.squash(at);
+    if (typeof at !== "object" || at === null) return null;
+    if ("code" in at && typeof at.code === "string") return at.code;
+    at = "cause" in at ? at.cause : undefined;
+  }
+  return null;
+};
+
+/** A write that dies, if it does, with {@link PostIndexWriteFailed} in place of Drizzle's error. */
+const writing =
+  (write: string) =>
+  <A>(effect: Effect.Effect<A>): Effect.Effect<A> =>
+    effect.pipe(
+      Effect.catchDefect((defect) =>
+        Effect.die(new PostIndexWriteFailed({ write, code: codeOf(defect) })),
+      ),
+    );
+
 /** The PostIndex on Postgres (`publishing.posts`), with Drizzle. */
 export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
@@ -123,9 +162,11 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
                 socialAccountIds: targets.map((target) => target.socialAccountId),
                 tagIds: [...row.tagIds],
                 queueId: row.queueId,
+                firstLine: row.firstLine,
+                firstLineKnown: true,
               })
               .onConflictDoNothing({ target: posts.postId }),
-          ).pipe(Effect.asVoid),
+          ).pipe(Effect.asVoid, writing("insert")),
         update: (postId, change) => {
           const set = {
             ...(change.status === undefined ? {} : { status: change.status }),
@@ -135,6 +176,9 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               : { scheduledAt: change.scheduledAt === null ? null : toDate(change.scheduledAt) }),
             ...(change.tagIds === undefined ? {} : { tagIds: [...change.tagIds] }),
             ...(change.queueId === undefined ? {} : { queueId: change.queueId }),
+            ...(change.firstLine === undefined
+              ? {}
+              : { firstLine: change.firstLine, firstLineKnown: true }),
             ...(change.targets === undefined
               ? {}
               : {
@@ -147,7 +191,10 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           };
           return Object.keys(set).length === 0
             ? Effect.void
-            : run(db.update(posts).set(set).where(eq(posts.postId, postId))).pipe(Effect.asVoid);
+            : run(db.update(posts).set(set).where(eq(posts.postId, postId))).pipe(
+                Effect.asVoid,
+                writing("update"),
+              );
         },
         // One statement: the targets left, and their social accounts, from what the row holds.
         dropTarget: (postId, targetId) =>
@@ -162,6 +209,36 @@ export const DrizzlePostIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           ).pipe(Effect.asVoid),
         remove: (postId) =>
           run(db.delete(posts).where(eq(posts.postId, postId))).pipe(Effect.asVoid),
+        unknownFirstLines: (after, take) =>
+          run(
+            db
+              .select({ postId: posts.postId })
+              .from(posts)
+              .where(
+                and(
+                  // As the partial index `posts_first_line_unknown` says it, for any plan.
+                  sql`${posts.firstLineKnown} = false`,
+                  ...Option.match(after, {
+                    onNone: () => [],
+                    onSome: (end) => [gt(posts.postId, end)],
+                  }),
+                ),
+              )
+              .orderBy(asc(posts.postId))
+              .limit(take),
+          ).pipe(Effect.map((rows) => rows.map((row) => PostId.make(row.postId)))),
+        // Only a row still unknown: never one deleted (no row) nor one a live edit wrote since.
+        learnFirstLine: (postId, firstLine) =>
+          run(
+            db
+              .update(posts)
+              .set({ firstLine, firstLineKnown: true })
+              .where(and(eq(posts.postId, postId), sql`${posts.firstLineKnown} = false`))
+              .returning({ postId: posts.postId }),
+          ).pipe(
+            Effect.map((rows) => rows.length > 0),
+            writing("learnFirstLine"),
+          ),
         page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const sort = filter.sort ?? "createdDesc";

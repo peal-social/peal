@@ -5716,7 +5716,8 @@ const CalendarStateSchema = Schema.Literals(["month", "events", "french"]);
 interface WbEvent {
   readonly id: string;
   readonly tone: StatusTone;
-  readonly title: string;
+  /** The post's first line, as the posts' list keeps it; null for a post with only files. */
+  readonly title: string | null;
   readonly time: string;
   readonly channels: string;
 }
@@ -5746,6 +5747,14 @@ const wbEventsOf = (french: boolean): Readonly<Record<string, readonly WbEvent[]
         id: "wb-published",
         time: "10:00",
         title: french ? "Merci pour cette belle année" : "Thank you for a great year",
+        tone: "success",
+      },
+      // A post with only files: its channels stand for its first line.
+      {
+        channels: "Northwind Instagram",
+        id: "wb-files",
+        time: "15:00",
+        title: null,
         tone: "success",
       },
     ],
@@ -5782,52 +5791,21 @@ const wbEventsOf = (french: boolean): Readonly<Record<string, readonly WbEvent[]
 };
 
 /**
- * The calendar workbench's `Details` reads: each post's synthetic first
- * line (in French with `french`), as an event's open tooltip reads it. `onRead` hears each read, so a
- * test counts them.
+ * A `Details` that counts its reads and finds no post: given to the
+ * calendar workbench in a test, it proves a month, its "+N" popover and
+ * its tooltips read no post (`onRead` would hear each read).
  */
-export const calendarWorkbenchDetails = (onRead: (postId: string) => void, french = false) => {
-  const titles = new Map(
-    Object.values(wbEventsOf(french))
-      .flat()
-      .map((event) => [event.id, event.title] as const),
-  );
-
-  return PublishingUI.Details.toLayer(
+export const calendarWorkbenchDetails = (onRead: (postId: string) => void) =>
+  PublishingUI.Details.toLayer(
     Effect.succeed(({ key }: { readonly key: string }) => {
       onRead(key);
 
-      return Stream.succeed({
-        cursor: 1,
-        state: Option.some({
-          _tag: "Created" as const,
-          approvedSubject: null,
-          authorId: null,
-          content: {
-            overrides: {},
-            parts: [
-              {
-                altTexts: [],
-                delaySeconds: 0,
-                media: [],
-                overrides: [],
-                text: titles.get(key) ?? "",
-              },
-            ],
-          },
-          requests: 0,
-          revision: 1,
-          status: { _tag: "Draft" as const },
-          targets: [],
-          workspaceId: WorkspaceId.make("ws_00000000000000000000000000000001"),
-        }),
-      });
+      return Stream.succeed({ cursor: 1, state: Option.none() });
     }),
   );
-};
 
-// The page's own event (`CalendarEvent`), which reads a post's text only
-// while its tooltip is open.
+// The page's own event (`CalendarEvent`), drawn from what the posts' list
+// keeps: it reads nothing.
 const wbPostEvent = <Msg>(
   h: Html.H<Msg>,
   event: WbEvent,
@@ -5839,9 +5817,9 @@ const wbPostEvent = <Msg>(
     key: `${list}-${event.id}`,
     props: {
       channels: event.channels,
+      firstLine: event.title,
       href: `#${event.id}`,
       outside,
-      postId: event.id,
       tone: event.tone,
       when: event.time,
       ...(withTime ? { time: event.time } : {}),
@@ -5855,8 +5833,8 @@ const wbPostEvent = <Msg>(
  * a published post), the event rows on their own (scheduled, published,
  * failed, a post to many channels, with and without the week view's time),
  * and the month in French. Each event is the page's `CalendarEvent`: it
- * shows the channels and reads a post's first line (`title` here) only in
- * its open tooltip, which this workbench gives no read for.
+ * shows the post's first line (`title` here) from the posts' list, or its
+ * channels for a post with only files, and reads nothing.
  */
 export const CalendarWorkbench = Html.component({
   message: CalendarWbMsg,
@@ -6035,14 +6013,11 @@ export const CalendarWorkbench = Html.component({
   },
 });
 
-const calendarWorkbenchLayer = calendarWorkbenchDetails(() => undefined);
-const calendarWorkbenchFrenchLayer = calendarWorkbenchDetails(() => undefined, true);
-
 export const CalendarWorkbenchCases = Case.make(CalendarWorkbench, {
-  default: { layer: calendarWorkbenchLayer, props: {} },
-  events: { layer: calendarWorkbenchLayer, props: { state: "events" as const } },
-  french: { layer: calendarWorkbenchFrenchLayer, props: { state: "french" as const } },
-  month: { layer: calendarWorkbenchLayer, props: { state: "month" as const } },
+  default: { props: {} },
+  events: { props: { state: "events" as const } },
+  french: { props: { state: "french" as const } },
+  month: { props: { state: "month" as const } },
 });
 
 // ---------------------------------------------------------------------------
