@@ -64,8 +64,8 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 
 - The views (Comments, Reviews, Messages) are links in the list's view bar: a plain click switches the view in place and replaces the address (`?view=`), keeping the open item; a click with a modifier opens the link.
 - The Filter and Display buttons open their popovers (see "Escape Layer Unwinding" for focus): the Filter popover's first field is the text filter, then the view's filter pills and, for comments, the channel pills; each pill is a toggle (`aria-pressed`). Choosing a filter keeps the popover open; Escape closes it and gives focus back to its button.
-- Each row is a link, its own tab stop, inside its list item: Tab goes from row to row, Enter opens the item in the detail and the address follows it. The list has no cursor of its own (no `j`/`k`). Keyboard focus on a row draws the cursor's ring; the open item's row has `aria-current="page"`.
-- In the detail, each comment's (or review's) actions are buttons in a group named for it, in the tab order even while hidden: Tab shows them. Reply moves the reply box to that comment (its label says whom it answers) without moving focus.
+- Each row is a link, its own tab stop, inside its list item: Tab goes from row to row, Enter opens the item in the detail and the address follows it. The list has no cursor of its own (no `j`/`k`). Keyboard focus on a row draws the cursor's ring; the open item's row has `aria-current="true"`. The keyboard's modality (after a shortcut such as `g i`) draws no ring on the rows: only the focused one shows it.
+- In the detail, each comment's (or review's) actions are buttons in a group named for it, always shown and in the tab order. Reply moves the reply box to that comment (its label says whom it answers) without moving focus.
 - `mod+Enter` in a reply box (`aria-keyshortcuts`) sends the reply (`uiCommentComposer`, an element `keydown` handler); Enter alone is a new line, and Enter that ends an IME composition only confirms the text. Nothing is sent while the text is empty, over the platform's limit or while a reply is on its way.
 
 ### Post Page (`/:ws/posts/:postId`)

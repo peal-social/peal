@@ -141,10 +141,10 @@ export const uiPropertyValue = <Msg>(h: Html.H<Msg>, text: string) =>
  * element) on one line `8px` apart, then any metadata pills (`20px`, `mini`
  * 500); the text (`small` 450 on the copy line) `4px` below, indented to the
  * name (`26px`), then `body` (replies, notices) and the actions: `24px`
- * ghost pills (size `2xs`) that show while the pointer is on the row, focus
- * is in it or it is the comment being answered (`targeted`), and always on
- * coarse pointers (`comment-row` in globals.css). The comment being
- * answered takes the `--control-pressed` fill. The row's corners and fill
+ * ghost pills (size `2xs`, `--ink-tertiary` until the pointer is on one),
+ * always shown, so every row keeps the same rhythm and a touch or the
+ * keyboard finds them where the pointer does. The comment being answered
+ * (`targeted`) takes the `--control-pressed` fill. The row's corners and fill
  * reach `8px` past the column on each side, so its text keeps the column's
  * edge.
  */
@@ -164,7 +164,7 @@ export const uiCommentRow = <Msg, R = never>(
     readonly actions?: View.Input<Msg, R>;
     /** The actions group's name for assistive tech: "Actions on Ada's comment". */
     readonly actionsLabel?: string;
-    /** The comment being answered: the `--control-pressed` fill, its actions shown. */
+    /** The comment being answered: the `--control-pressed` fill. */
     readonly targeted?: boolean;
     readonly element?: "div" | "li";
     readonly className?: string;
@@ -178,7 +178,7 @@ export const uiCommentRow = <Msg, R = never>(
     })
     .class(
       cx(
-        "comment-row -mx-2 flex min-w-0 flex-col gap-1 rounded-highlight px-2 py-1.5 transition-colors duration-(--speed-control-fade) ease-control motion-reduce:transition-none",
+        "-mx-2 flex min-w-0 flex-col gap-1 rounded-highlight px-2 py-1.5 transition-colors duration-(--speed-control-fade) ease-control motion-reduce:transition-none",
         options.targeted === true && "bg-control-pressed",
         options.className,
       ),

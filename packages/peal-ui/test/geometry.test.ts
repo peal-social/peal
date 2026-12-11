@@ -442,11 +442,19 @@ describe("workspace geometry and motion tokens", () => {
     const { entityRow } = dataListPx;
     const { commentRow } = detailPagePx;
 
-    // The dot sits in the start gutter, before the leading slot's start.
+    // The dot is centred in its column after the highlight's inset, and a
+    // link row's leading slot starts after the column.
     expect(dataList).toContain(
-      `left-${step(entityRow.markerInset)} size-${step(entityRow.marker)}`,
+      `left-${step(workspaceGeometryPx.rowInset + entityRow.markerColumn / 2)} size-${step(entityRow.marker)}`,
     );
-    expect(entityRow.markerInset + entityRow.marker).toBeLessThanOrEqual(entityRow.paddingStart);
+    expect(entityRow.linkPaddingStart).toBe(workspaceGeometryPx.rowInset + entityRow.markerColumn);
+    expect(dataList).toContain(
+      `"h-${step(entityRow.height)} pr-${step(entityRow.paddingEnd)} pl-${step(entityRow.linkPaddingStart)}"`,
+    );
+    // The keyboard's modality alone never rings a link row: only its focus does.
+    const row = nestedUtility("list-row");
+    expect(row).toContain('[data-modality="keyboard"] &[data-active="true"]:not(a)::before');
+    expect(row).not.toMatch(/\[data-modality="keyboard"\] &\[data-active="true"\]::before/u);
     expect(dataList).toContain(
       `h-${step(entityRow.countPill.height)} min-w-${step(entityRow.countPill.height)}`,
     );
@@ -458,7 +466,7 @@ describe("workspace geometry and motion tokens", () => {
     );
 
     expect(designDoc).toContain(
-      `A \`${entityRow.marker}px\` \`--brand\` dot sits in the row's start gutter, \`${entityRow.markerInset}px\` from its edge`,
+      `A \`${entityRow.marker}px\` \`--brand\` dot sits centred in a \`${entityRow.markerColumn}px\` dot column after the highlight's \`${workspaceGeometryPx.rowInset}px\` inset, so the row's start padding is \`${entityRow.linkPaddingStart}px\``,
     );
     expect(designDoc).toContain(
       `\`${entityRow.countPill.height}px\` tall, at least \`${entityRow.countPill.height}px\` wide, padding \`0 ${entityRow.countPill.paddingX}px\``,

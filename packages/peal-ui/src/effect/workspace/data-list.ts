@@ -172,13 +172,16 @@ export const uiDataRow = <Msg, R = never>(
     readonly density?: "default" | "entity";
     /**
      * The row is a link to what it opens (the inbox's threads): its own tab
-     * stop, drawing the cursor's ring while it has keyboard focus. With
-     * `current`, it is `aria-current="page"`.
+     * stop, drawing the cursor's ring while it has keyboard focus (never
+     * from the keyboard's modality alone). With `current`, it is
+     * `aria-current="true"`. Its leading slot starts `24px` in, after the
+     * dot column.
      */
     readonly href?: string;
     /**
-     * A `6px` `--brand` dot in the row's start gutter, `10px` from its edge
-     * (an unread or waiting item), its `label` said to assistive tech only.
+     * A `6px` `--brand` dot centred in the row's `16px` dot column, after
+     * the highlight's `8px` inset (an unread or waiting item), its `label`
+     * said to assistive tech only.
      */
     readonly marker?: { readonly label?: string };
     /** The sub-line holds figures ("2 of 3 waiting"): weight `450`, `tabular-nums`. */
@@ -234,9 +237,7 @@ export const uiDataRow = <Msg, R = never>(
   const count = options.count ?? 0;
 
   const rowAttrs = {
-    ...(options.current === true
-      ? { "aria-current": isLink ? ("page" as const) : ("true" as const) }
-      : {}),
+    ...(options.current === true ? { "aria-current": "true" as const } : {}),
     ...(isListItem ? {} : { "aria-selected": isSelected ? ("true" as const) : ("false" as const) }),
     // A link row is its own tab stop, so keyboard focus on it is the
     // cursor: it is always active.
@@ -249,7 +250,9 @@ export const uiDataRow = <Msg, R = never>(
   };
   const rowClass = cx(
     "group/row list-row flex shrink-0 items-center gap-2 text-ui text-foreground select-none",
-    isEntity ? "h-12.5 pr-3 pl-4" : "h-11 px-4",
+    // A row that opens an item keeps a 16px dot column after the
+    // highlight's inset, so its leading slot starts 24px in.
+    isEntity ? (isLink ? "h-12.5 pr-3 pl-6" : "h-12.5 pr-3 pl-4") : "h-11 px-4",
     options.className,
   );
 
@@ -257,7 +260,7 @@ export const uiDataRow = <Msg, R = never>(
     options.marker !== undefined &&
       h.span
         .attrs({ "aria-hidden": "true", "data-slot": "data-row-marker" })
-        .class("absolute top-1/2 left-2.5 size-1.5 -translate-y-1/2 rounded-full bg-brand"),
+        .class("absolute top-1/2 left-4 size-1.5 -translate-1/2 rounded-full bg-brand"),
     options.marker?.label !== undefined &&
       h.span.class("sr-only").children(`${options.marker.label} `),
     options.selectable === true &&

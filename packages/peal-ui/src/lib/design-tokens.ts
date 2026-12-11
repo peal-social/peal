@@ -531,9 +531,14 @@ export const dataListPx = {
     height: 50,
     leadingIcon: 16,
     leadingSlot: 24,
-    /** The brand dot of a waiting or unread item, and its distance from the row's start edge. */
+    /**
+     * A row that opens an item: the brand dot of a waiting or unread item,
+     * centred in a dot column after the highlight's inset, so the row's
+     * start padding is the inset and the column.
+     */
+    linkPaddingStart: 24,
     marker: 6,
-    markerInset: 10,
+    markerColumn: 16,
     menuButton: 32,
     menuIcon: 16,
     narrowPanel: 640,

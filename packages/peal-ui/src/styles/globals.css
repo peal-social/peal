@@ -669,7 +669,8 @@
    another row active while focus stayed behind; a selected row takes the brand tint and a lighter brand
    ring, and the cursor's ring over it. A row that is a link (the inbox's
    threads) is its own tab stop, so it is always active: it draws the
-   cursor's ring while it has keyboard focus. In forced colours the cursor keeps a
+   cursor's ring while it has keyboard focus, and never from the
+   keyboard's modality alone (:not(a)), or every link row would ring. In forced colours the cursor keeps a
    system-coloured outline, as box-shadows are dropped there. The row's
    checkbox is revealed here too. */
 @utility list-row {
@@ -704,7 +705,7 @@
   }
 
   &[data-active="true"]:focus-visible::before,
-  [data-modality="keyboard"] &[data-active="true"]::before {
+  [data-modality="keyboard"] &[data-active="true"]:not(a)::before {
     background-color: var(--workspace-row-fill);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
     outline: 1px solid transparent;
@@ -719,7 +720,7 @@
   }
 
   &[data-selected="true"][data-active="true"]:focus-visible::before,
-  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]::before {
+  [data-modality="keyboard"] &[data-selected="true"][data-active="true"]:not(a)::before {
     background-color: var(--brand-tint);
     box-shadow: inset 0 0 0 1px var(--workspace-row-cursor-ring);
   }
@@ -778,34 +779,6 @@
 
   @media (pointer: coarse) {
     & [data-slot="data-row-menu"] {
-      opacity: 1;
-    }
-  }
-}
-
-/* A comment row (DESIGN.md, Detail pages, Comments): its actions (Reply,
-   Mark as answered) show while the pointer is on the row, focus is in it or
-   it is the comment being answered (data-targeted), fading over the control
-   fade (at once under reduced motion); always on coarse pointers. They stay
-   in the tab order, so Tab shows them. */
-@utility comment-row {
-  & [data-slot="comment-actions"] {
-    opacity: 0;
-    transition: opacity var(--speed-control-fade) var(--ease-control);
-  }
-
-  &:where(:hover, :focus-within, [data-targeted="true"]) [data-slot="comment-actions"] {
-    opacity: 1;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    & [data-slot="comment-actions"] {
-      transition: none;
-    }
-  }
-
-  @media (pointer: coarse) {
-    & [data-slot="comment-actions"] {
       opacity: 1;
     }
   }

@@ -5113,7 +5113,7 @@
       "sending": "Envoi…",
       "sent": "La réponse est en route.",
       "pending": "{status, select, sending {Une réponse à ce commentaire est en route. Attendez qu’elle soit partie pour en écrire une autre.} other {Une réponse à ce commentaire est peut-être partie. Dites ce que vous avez trouvé sur la plateforme avant d’en écrire une autre.}}",
-      "meter": "{length, number} / {maximum, number}"
+      "meter": "{length, number} / {maximum, number}{unit, select, utf8Bytes { octets} other {}}"
     },
     "action": {
       "reply": "Répondre",
@@ -5180,7 +5180,7 @@
     "retry": "Réessayer",
     "row": {
       "location": "Établissement de {channel}",
-      "counts": "{unanswered, number} sur {reviews, number} en attente",
+      "counts": "{unanswered, number} en attente sur {reviews, number}",
       "figures": "{average, select, none {} other {{average} étoiles en moyenne}}{total, select, none {} other { · {total} sur Google}}",
       "lastReview": "Dernier avis {at}"
     },

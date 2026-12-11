@@ -65,7 +65,12 @@ export const replyComposer = <Msg>(
             ...(fit.remaining < 0
               ? { over: tr.t("Inbox.box.tooLong", { over: -fit.remaining }) }
               : {}),
-            text: tr.t("Inbox.box.meter", { length: fit.length, maximum: fit.maximum }),
+            // A platform that counts bytes says so ("120 / 4,096 bytes").
+            text: tr.t("Inbox.box.meter", {
+              length: fit.length,
+              maximum: fit.maximum,
+              unit: fit.unit,
+            }),
           },
         }),
     notes: options.notes.filter((note): note is string => note !== null),

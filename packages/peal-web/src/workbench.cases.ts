@@ -4084,6 +4084,7 @@ const InboxWbMsg = UiSchema.TaggedEnum({
 const InboxStateSchema = Schema.Literals([
   "rows",
   "rowsFrench",
+  "rowsKeyboard",
   "comments",
   "composerEmpty",
   "composerOverLimit",
@@ -4098,7 +4099,8 @@ const wbInboxAt = DateTime.makeUnsafe("2026-12-11T07:07:00Z");
  * The inbox's parts, drawn by the page's own row and detail views with
  * synthetic data: its list rows in a `400px` pane (unread, read, the
  * current thread, under the pointer, a long title, a waiting review and an
- * unread conversation; again in French), comment rows (waiting, answered,
+ * unread conversation; again in French, and in the keyboard's modality,
+ * where no row rings until one has focus), comment rows (waiting, answered,
  * the one being answered, with a reply that is still to check), and the
  * reply box empty, over the 500-character limit, and with the Mastodon
  * mention note.
@@ -4124,11 +4126,14 @@ export const InboxWorkbench = Html.component({
   view: (h, model) => {
     const shown = h.props.state ?? "rows";
 
-    const rows = (locale: "en" | "fr") => {
+    const rows = (locale: "en" | "fr", keyboard = false) => {
       const ws = "ws_00000000000000000000000000000001";
 
       return uiDataList(h, {
         ariaLabel: createTranslator(locale).t("InboxList.comments"),
+        // As after a shortcut: the shell's keyboard modality, which draws no
+        // ring on link rows (only the focused one shows it).
+        ...(keyboard ? { modality: "keyboard" as const } : {}),
         semantics: "list",
         children: [
           inboxThreadRow(h, {
@@ -4325,9 +4330,11 @@ export const InboxWorkbench = Html.component({
         ? rows("en")
         : state === "rowsFrench"
           ? rows("fr")
-          : state === "comments"
-            ? comments()
-            : composer();
+          : state === "rowsKeyboard"
+            ? rows("en", true)
+            : state === "comments"
+              ? comments()
+              : composer();
 
     return h.div
       .attr("data-slot", "workbench-inbox")
@@ -4336,7 +4343,7 @@ export const InboxWorkbench = Html.component({
         h.section
           .key(shown)
           .class(
-            shown === "rows" || shown === "rowsFrench"
+            shown === "rows" || shown === "rowsFrench" || shown === "rowsKeyboard"
               ? "hairline flex w-100 max-w-full flex-col rounded-card bg-card"
               : "hairline flex w-155 max-w-full flex-col gap-2 rounded-card bg-card p-6",
           )
@@ -4352,6 +4359,7 @@ export const InboxWorkbenchCases = Case.make(InboxWorkbench, {
   composerOverLimit: { props: { state: "composerOverLimit" as const } },
   default: { props: {} },
   rowsFrench: { props: { state: "rowsFrench" as const } },
+  rowsKeyboard: { props: { state: "rowsKeyboard" as const } },
 });
 
 export { FIXED_MONTH };

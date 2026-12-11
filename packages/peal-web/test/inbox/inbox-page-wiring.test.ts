@@ -444,11 +444,17 @@ describe("InboxThreadDetail tree nesting, composer targeting, Mastodon mention l
         .toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter");
       yield* play.keydown(composerBox, "Enter", { meta: true });
 
+      // The send button sends as well, once the box is written in again.
+      yield* play.type(composerBox, "And on holidays too.");
+      yield* play.click(HtmlLocator.role("button", { name: tr.t("Inbox.box.send") }));
+
       const sent = yield* Ref.get(replyCalls);
 
-      assert.strictEqual(sent.length, 1);
+      assert.strictEqual(sent.length, 2);
       assert.strictEqual(sent[0]?.commentId, c1a.commentId);
       assert.strictEqual(sent[0]?.text, "Thanks Ada!");
+      assert.strictEqual(sent[1]?.commentId, c1a.commentId);
+      assert.strictEqual(sent[1]?.text, "And on holidays too.");
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
 });

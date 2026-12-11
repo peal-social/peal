@@ -10,12 +10,15 @@ import { seedChannel } from "./support/channels.ts";
 import { serverUrl, testRoute } from "./support/session.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
-// The inbox (DESIGN.md, Inbox; INTERACTIONS.md, Inbox): a post published on
-// the run's fake Mastodon gets two comments from the fake platform, then
-// the list's one-line view bar, its Filter and Display popovers, a thread's
+// The inbox (DESIGN.md, Inbox; INTERACTIONS.md, Inbox): two posts published
+// on the run's fake Mastodon get comments from the fake platform (two
+// under the first, one under the second), then the list's one-line view
+// bar, which stays while the list scrolls, its Filter and Display popovers,
+// the rows' focus ring after a shortcut (only the focused row), a thread's
 // 50px row opened in the detail with the selected look (no coloured edge),
-// a reply sent with ⌘Enter, Mark as answered and the counts that follow it,
-// and the Messages view without a Resend button.
+// a reply sent with ⌘Enter, Mark as answered and the counts that follow
+// it. The test routes plant no direct message, so "never a Resend on an
+// unconfirmed message" is the unit tests' (inbox-page-wiring.test.ts).
 const run = randomUUID();
 const name = "Sam Example";
 const handle = "@inbox@social.example";
@@ -26,7 +29,8 @@ const address = () =>
 // Synthetic, like the address.
 const password = "synthetic inbox journey password";
 
-const text = `A synthetic post for the inbox journey ${run}.`;
+const firstText = `A synthetic post for the inbox journey ${run}, first.`;
+const secondText = `A synthetic post for the inbox journey ${run}, second.`;
 
 let workspaceId = "";
 let channelId = "";
@@ -80,13 +84,27 @@ const layoutNow = async (browser: Browser) =>
           return before.width !== "auto" && parseFloat(before.width) < 8;
         }).length,
         rowHeight: row.getBoundingClientRect().height,
-        rowSelectedFill: getComputedStyle(row, "::before").backgroundColor,
+        rowSelectedFill: getComputedStyle(
+          document.querySelector('[data-slot="data-row"][aria-current="true"]') ?? row,
+          "::before"
+        ).backgroundColor,
       };
     })()`)
   );
 
+// Which rows draw a ring (a box-shadow on their highlight), by position.
+const ringed = async (browser: Browser) =>
+  Schema.decodeUnknownSync(Schema.Array(Schema.Number))(
+    await browser.evaluate(`(() =>
+      [...document.querySelectorAll('[data-slot="data-row"]')]
+        .map((row, index) => [index, getComputedStyle(row, "::before").boxShadow])
+        .filter(([, shadow]) => shadow !== "none")
+        .map(([index]) => index)
+    )()`)
+  );
+
 describe("the inbox", { serial: true }, () => {
-  test("a member's published post gets two comments", async ({
+  test("a member's published posts get comments", async ({
     app,
     browser,
     screen,
@@ -103,36 +121,51 @@ describe("the inbox", { serial: true }, () => {
     expect(workspaceId).not.toBe("");
 
     channelId = await seedChannel(browser, app.baseUrl, workspaceId, handle);
-    await app.open(`/${workspaceId}/posts/new`);
-    await expect(screen.getByRole("heading", "New post")).toBeVisible();
-    await screen.getByLabel(handle).tap();
-    await screen.getByRole("textbox", "Text for all channels").fill(text);
-    await screen.getByRole("button", "Publish now").tap();
 
-    // The fake platform holds the post once it went out.
-    let platformPostId = "";
-    await expect
-      .poll(
-        async () => {
-          const { posts } = await serverJson("/test/platform", PlatformSchema);
+    // Publishes a post now and answers its id on the fake platform, once
+    // the post went out.
+    const published = async (said: string): Promise<string> => {
+      let platformPostId = "";
 
-          platformPostId =
-            posts.find(
-              (post) => post.kind === "post" && post.text.includes(run)
-            )?.platformPostId ?? "";
+      await app.open(`/${workspaceId}/posts/new`);
+      await expect(screen.getByRole("heading", "New post")).toBeVisible();
+      await screen.getByLabel(handle).tap();
+      await screen.getByRole("textbox", "Text for all channels").fill(said);
+      await screen.getByRole("button", "Publish now").tap();
+      await expect
+        .poll(
+          async () => {
+            const { posts } = await serverJson(
+              "/test/platform",
+              PlatformSchema
+            );
 
-          return platformPostId;
-        },
-        { timeout: 60_000 }
-      )
-      .not.toBe("");
+            platformPostId =
+              posts.find((post) => post.kind === "post" && post.text === said)
+                ?.platformPostId ?? "";
+
+            return platformPostId;
+          },
+          { timeout: 60_000 }
+        )
+        .not.toBe("");
+
+      return platformPostId;
+    };
+
+    const first = await published(firstText);
+    const second = await published(secondText);
 
     const planted = await Promise.all(
-      ["Do you deliver on Sundays?", "Is the shop open on holidays?"].map(
-        async (said, index) =>
+      [
+        { on: first, said: "Do you deliver on Sundays?" },
+        { on: first, said: "Is the shop open on holidays?" },
+        { on: second, said: "Which flour do you use?" },
+      ].map(
+        async ({ on, said }, index) =>
           await testRoute("/test/inbox/comments", {
             platformCommentId: `comment-${run}-${String(index)}`,
-            platformPostId,
+            platformPostId: on,
             text: said,
           })
       )
@@ -145,7 +178,7 @@ describe("the inbox", { serial: true }, () => {
     expect(ran.ok).toBe(true);
   });
 
-  test("lists the thread in one 43px view bar, filters it in the Filter popover and orders it in Display", async ({
+  test("lists the threads in one 43px view bar, filters them in the Filter popover and orders them in Display", async ({
     app,
     browser,
     screen,
@@ -162,14 +195,15 @@ describe("the inbox", { serial: true }, () => {
         },
         { timeout: 60_000 }
       )
-      .toBe(1);
+      .toBe(2);
 
     const views = screen.getByRole("navigation", "Inbox lists");
-    await expect(views.getByRole("link", "Comments 1")).toHaveAttribute(
+    await expect(views.getByRole("link", "Comments 2")).toHaveAttribute(
       "aria-current",
       "page"
     );
     await expect(screen.getByText("2 of 2 waiting")).toBeVisible();
+    await expect(screen.getByText("1 of 1 waiting")).toBeVisible();
     // No native select, no sort chips in the bar.
     await expect(browser.locator("select")).toHaveCount(0);
     await expect(screen.getByRole("button", "Newest first")).toBeHidden();
@@ -178,16 +212,40 @@ describe("the inbox", { serial: true }, () => {
     expect(layout.barHeight).toBeLessThanOrEqual(44);
     expect(layout.rowHeight).toBe(50);
 
-    // Filter: the channel's pill narrows the list and goes in the address.
+    // A short window: the list scrolls under its view bar, which stays.
+    await browser.setViewport({ height: 160, width: 1440 });
+    await browser.evaluate(
+      `document.querySelector('[data-slot="inbox-list-scroll"]').scrollTop = 200`
+    );
+
+    const scrolled = Schema.decodeUnknownSync(
+      Schema.Struct({ barTop: Schema.Number, scrollTop: Schema.Number })
+    )(
+      await browser.evaluate(`(() => {
+        const pane = document.querySelector('[data-slot="split-pane-list"]');
+        const bar = pane.querySelector('[data-slot="view-bar"]');
+        return {
+          barTop: bar.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+          scrollTop: document.querySelector('[data-slot="inbox-list-scroll"]').scrollTop,
+        };
+      })()`)
+    );
+
+    expect(scrolled.scrollTop).toBeGreaterThan(0);
+    expect(scrolled.barTop).toBe(0);
+    await browser.setViewport({ height: 900, width: 1440 });
+
+    // Filter: the channel's pill, named with its platform, narrows the list
+    // and goes in the address.
     await screen.getByRole("button", "Filters").tap();
     await screen
       .getByRole("group", "Channel")
-      .getByRole("button", handle.replace(/^@/u, ""), { exact: false })
+      .getByRole("button", /on Mastodon$/u)
       .tap();
     await expect(browser).toHaveURL(new RegExp(`channel=${channelId}`, "u"));
     await screen.getByRole("button", "Waiting for an answer").tap();
     await expect(browser).toHaveURL(/status=waiting/u);
-    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(1);
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
     await browser.keyboard.press("Escape");
     await expect(screen.getByRole("button", "Filters")).toBeFocused();
 
@@ -195,17 +253,47 @@ describe("the inbox", { serial: true }, () => {
     await screen.getByRole("button", "Display").tap();
     await screen.getByRole("button", "Needs reply first").tap();
     await browser.keyboard.press("Escape");
-    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(1);
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+  });
+
+  test("after a shortcut no row rings; the focused row alone does, and the ring follows Tab", async ({
+    app,
+    browser,
+  }) => {
+    await app.open(`/${workspaceId}/inbox`);
+    await expect(browser.locator('[data-slot="data-row"]')).toHaveCount(2);
+
+    // `g i` puts the shell in the keyboard's modality.
+    await browser.keyboard.press("g");
+    await browser.keyboard.press("i");
+    await expect(browser.locator('[data-modality="keyboard"]')).toHaveCount(1);
+    const atRest = await ringed(browser);
+
+    expect(atRest.join(",")).toBe("");
+
+    await browser.evaluate(
+      `document.querySelector('[data-slot="data-row"]').focus()`
+    );
+    const focused = await ringed(browser);
+
+    expect(focused.join(",")).toBe("0");
+
+    await browser.keyboard.press("Tab");
+    const tabbed = await ringed(browser);
+
+    expect(tabbed.join(",")).toBe("1");
   });
 
   test("opens the thread with the selected look, replies with ⌘Enter and marks the other comment answered", async ({
     browser,
     screen,
   }) => {
-    const row = browser.locator('[data-slot="data-row"]').first();
-    await row.tap();
+    const row = browser
+      .locator('[data-slot="data-row"]')
+      .filter({ hasText: "2 of 2 waiting" });
 
-    await expect(row).toHaveAttribute("aria-current", "page");
+    await row.tap();
+    await expect(row).toHaveAttribute("aria-current", "true");
     const layout = await layoutNow(browser);
     expect(layout.edges).toBe(0);
     expect(layout.rowSelectedFill).not.toBe("rgba(0, 0, 0, 0)");
@@ -240,7 +328,7 @@ describe("the inbox", { serial: true }, () => {
       )
       .toBe(1);
 
-    // The other comment: its actions show with focus in its row.
+    // The other comment: its actions are always there.
     const other = browser
       .locator('[data-slot="comment-row"]')
       .filter({ hasText: "Is the shop open on holidays?" });
@@ -250,7 +338,7 @@ describe("the inbox", { serial: true }, () => {
       timeout: 15_000,
     });
 
-    // Nothing waits any more: the count leaves the tab.
+    // Nothing waits under this post any more: the tab counts the other.
     await expect
       .poll(
         async () => {
@@ -262,15 +350,6 @@ describe("the inbox", { serial: true }, () => {
         },
         { timeout: 30_000 }
       )
-      .toBe("Comments");
-  });
-
-  test("the Messages view offers no Resend", async ({ screen }) => {
-    await screen
-      .getByRole("navigation", "Inbox lists")
-      .getByRole("link", "Messages")
-      .tap();
-    await expect(screen.getByRole("heading", "No messages")).toBeVisible();
-    await expect(screen.getByRole("button", /Resend/u)).toHaveCount(0);
+      .toBe("Comments 1");
   });
 });

@@ -5113,7 +5113,7 @@
       "sending": "Sending…",
       "sent": "The reply is on its way.",
       "pending": "{status, select, sending {A reply to this comment is on its way. Wait until it has gone out to write another.} other {A reply to this comment may have gone out. Say what you found on the platform before writing another.}}",
-      "meter": "{length, number} / {maximum, number}"
+      "meter": "{length, number} / {maximum, number}{unit, select, utf8Bytes { bytes} other {}}"
     },
     "action": {
       "reply": "Reply",
@@ -5180,7 +5180,7 @@
     "retry": "Try again",
     "row": {
       "location": "Location of {channel}",
-      "counts": "{unanswered, number} of {reviews, number} waiting",
+      "counts": "{unanswered, number} waiting of {reviews, number}",
       "figures": "{average, select, none {} other {{average} stars on average}}{total, select, none {} other { · {total} on Google}}",
       "lastReview": "Latest review {at}"
     },

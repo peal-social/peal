@@ -540,9 +540,9 @@ export const CommentItem = Html.component({
     const writtenAt = h.props.comment?.writtenAt;
 
     return uiCommentRow(h, {
-      ...(answerable
-        ? { actionsLabel: tr.t("Inbox.comment.actions", { author: h.props.authorName }) }
-        : {}),
+      // Named for whoever wrote it: the channel itself for its own comments,
+      // whose link to the platform stays there.
+      actionsLabel: tr.t("Inbox.comment.actions", { author: h.props.authorName }),
       actions:
         answerable || isWebAddress(h.props.permalink)
           ? [
@@ -2048,9 +2048,16 @@ const filterSection = <Msg>(
 
 const filterPill = <Msg>(
   h: Html.H<Msg>,
-  options: { readonly key: string; readonly pressed: boolean; readonly onPress: Msg },
+  options: {
+    readonly key: string;
+    readonly pressed: boolean;
+    readonly onPress: Msg;
+    /** The name, when the pill's text alone could be another's ("Northwind on Mastodon"). */
+    readonly ariaLabel?: string;
+  },
 ) =>
   uiButton(h, {
+    ...(options.ariaLabel === undefined ? {} : { ariaLabel: options.ariaLabel }),
     className: "max-w-full",
     onPress: options.onPress,
     pressed: options.pressed,
@@ -2407,6 +2414,7 @@ export const InboxPage = Html.component({
             }).children(tr.t("InboxList.allChannels")),
             ...channelEntries.map(([id, acc]) =>
               filterPill(h, {
+                ariaLabel: channelLabelOf(id, acc.platform),
                 key: `channel-${id}`,
                 onPress: InboxMsg.ChangedChannel({ channelId: id }),
                 pressed: effectiveFilter.channelId === id,
@@ -2841,16 +2849,21 @@ export const InboxPage = Html.component({
                       title: tr.t("InboxList.nothingOpen"),
                     }),
         ),
-      list: h.div
-        .class("flex min-h-0 flex-col")
-        .children(
-          viewBar,
-          ...(model.view === "reviews"
-            ? reviewsBody()
-            : model.view === "messages"
-              ? messagesBody()
-              : commentsBody()),
-        ),
+      // The view bar stays put: only the rows under it scroll (DESIGN.md,
+      // Inbox), so the views and filters are always at hand.
+      list: h.div.class("flex min-h-0 flex-1 flex-col").children(
+        viewBar,
+        h.div
+          .attr("data-slot", "inbox-list-scroll")
+          .class("min-h-0 flex-1 overflow-y-auto")
+          .children(
+            ...(model.view === "reviews"
+              ? reviewsBody()
+              : model.view === "messages"
+                ? messagesBody()
+                : commentsBody()),
+          ),
+      ),
       listClassName: "md:w-100",
     });
   },

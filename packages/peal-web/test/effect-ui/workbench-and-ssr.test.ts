@@ -365,7 +365,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* rows.expect(HtmlLocator.role("list")).toHaveCount(1);
         yield* rows.expect(HtmlLocator.role("listitem")).toHaveCount(6);
         yield* rows.expect(HtmlLocator.role("option")).toBeAbsent();
-        yield* rows.expect(Locator.attr("aria-current", "page")).toHaveCount(1);
+        yield* rows.expect(Locator.attr("aria-current", "true")).toHaveCount(1);
         yield* rows
           .expect(HtmlLocator.role("link", { name: /^Comments under the post on @northwind/u }))
           .toHaveCount(2);
@@ -377,6 +377,13 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* rows
           .expect(HtmlLocator.role("link", { name: /^Unread With Ada Lovelace/u }))
           .toExist();
+
+        // In the keyboard's modality the link rows are the list's rows as
+        // ever: each its own tab stop (its ring is its focus's, globals.css).
+        const keyboard = yield* HtmlPlay.fromCase(InboxWorkbenchCases.rowsKeyboard);
+        yield* keyboard.expect(Locator.attr("data-modality", "keyboard")).toHaveCount(1);
+        yield* keyboard.expect(HtmlLocator.role("link")).toHaveCount(6);
+        yield* keyboard.expect(Locator.attr("tabindex", "-1")).toBeAbsent();
 
         const french = yield* HtmlPlay.fromCase(InboxWorkbenchCases.rowsFrench);
         yield* french
