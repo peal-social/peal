@@ -4041,7 +4041,7 @@ export const CalendarWorkbench = Html.component({
     const french = state === "french";
     const tag = french ? "fr-FR" : "en-US";
     const events = wbEventsOf(french);
-    const noon = (key: string) => new Date(`${key}T12:00:00Z`);
+    const noon = (key: string) => DateTime.toDateUtc(DateTime.makeUnsafe(`${key}T12:00:00Z`));
     const longDate = (key: string) =>
       new Intl.DateTimeFormat(tag, {
         day: "numeric",
@@ -4050,8 +4050,9 @@ export const CalendarWorkbench = Html.component({
         weekday: "long",
         year: "numeric",
       }).format(noon(key));
+    const firstDay = DateTime.makeUnsafe("2026-11-30T00:00:00Z");
     const keys = Array.from({ length: 42 }, (_, index) =>
-      new Date(Date.UTC(2026, 10, 30 + index)).toISOString().slice(0, 10),
+      DateTime.formatIsoDateUtc(DateTime.add(firstDay, { days: index })),
     );
     const cells = keys.map((key) => {
       const outside = !key.startsWith("2026-12");
