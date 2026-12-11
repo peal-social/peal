@@ -173,6 +173,7 @@ import {
   uiCalendarGrid,
   uiCalendarToolbar,
 } from "peal-ui/effect/workspace/calendar";
+import { uiComposerDialog } from "peal-ui/effect/workspace/composer-dialog";
 import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
   propertyButtonClass,
@@ -4275,6 +4276,180 @@ export const SettingsDialogWorkbenchCases = Case.make(SettingsDialogWorkbench, {
   notificationSettings: { props: { state: "notificationSettings" as const } },
   notifications: { props: { state: "notifications" as const } },
   search: { props: { state: "search" as const } },
+});
+
+const ComposerDialogWorkbenchMsg = UiSchema.TaggedEnum({
+  CancelledDiscard: {},
+  ChangedText: { value: Schema.String },
+  ChangedTitle: { value: Schema.String },
+  ConfirmedDiscard: {},
+  RequestedClose: {},
+  RequestedExpand: {},
+  ToggledChannel: { id: Schema.String },
+});
+
+const ComposerDialogStateSchema = Schema.Literals(["empty", "dirty", "mobile", "french"]);
+
+const wbComposerChannels = [
+  { handle: "@northwind.bsky.social", id: "ch_bsky", platform: "bluesky" as const },
+  { handle: "@northwind@mastodon.example", id: "ch_masto", platform: "mastodon" as const },
+] as const;
+
+/**
+ * The modal composer dialog (DESIGN.md, Dialogs: Composer dialog) over a
+ * workspace canvas: empty, dirty with channels selected (asking before
+ * discarding on Escape/Close), narrow mobile sheet, and French locale.
+ */
+export const ComposerDialogWorkbench = Html.component({
+  message: ComposerDialogWorkbenchMsg,
+  model: Schema.Struct({
+    channels: Schema.Array(Schema.String),
+    discardAction: Schema.Literals(["close", "expand"]),
+    discardOpen: Schema.Boolean,
+    expanded: Schema.Boolean,
+    open: Schema.Boolean,
+    text: Schema.String,
+    title: Schema.String,
+  }),
+  name: "ComposerDialogWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(ComposerDialogStateSchema) }),
+}).make({
+  init: ($) => {
+    const state = $.props.state ?? "empty";
+    const dirty = state === "dirty";
+
+    return {
+      channels: dirty ? ["ch_bsky", "ch_masto"] : [],
+      discardAction: "close" as const,
+      discardOpen: false,
+      expanded: false,
+      open: true,
+      text: dirty
+        ? "Synthetic launch announcement for Northwind Studio across Bluesky and Mastodon."
+        : "",
+      title: dirty ? "Spring workshop" : "",
+    };
+  },
+  update: {
+    CancelledDiscard: ($) => $.evolve({ discardOpen: false }),
+    ChangedText: ($, { value }) => $.evolve({ text: value }),
+    ChangedTitle: ($, { value }) => $.evolve({ title: value }),
+    ConfirmedDiscard: ($) =>
+      $.evolve({
+        discardAction: "close" as const,
+        discardOpen: false,
+        expanded: $.model.discardAction === "expand" ? true : $.model.expanded,
+        open: false,
+        text: "",
+        title: "",
+      }),
+    RequestedClose: ($) =>
+      $.model.text.trim() !== "" || $.model.title.trim() !== ""
+        ? $.evolve({ discardAction: "close" as const, discardOpen: true })
+        : $.evolve({ open: false }),
+    RequestedExpand: ($) =>
+      $.model.text.trim() !== "" || $.model.title.trim() !== ""
+        ? $.evolve({ discardAction: "expand" as const, discardOpen: true })
+        : $.evolve({ expanded: true, open: false }),
+    ToggledChannel: ($, { id }) =>
+      $.evolve({
+        channels: (prev) =>
+          prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+      }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "empty";
+    const locale = state === "french" ? "fr" : "en";
+    const tr = createTranslator(locale);
+
+    return h.div
+      .attr("data-slot", "workbench-composer-dialog")
+      .class(
+        state === "mobile"
+          ? "mx-auto flex min-h-dvh w-97.5 bg-canvas text-foreground"
+          : "flex min-h-dvh bg-canvas text-foreground",
+      )
+      .children(
+        uiComposerDialog(h, {
+          body: h.div.class("flex flex-col").children(
+            h.div.class("flex flex-col gap-2 px-6 pt-4 pb-3").children(
+              uiInput(h, {
+                ariaLabel: tr.t("Articles.editor.title"),
+                className: "text-large font-semibold",
+                id: "wb-post-title",
+                onUpdate: (value) => ComposerDialogWorkbenchMsg.ChangedTitle({ value }),
+                placeholder: tr.t("Articles.editor.title"),
+                type: "text",
+                value: model.title,
+                variant: "plain",
+              }),
+              uiTextarea(h, {
+                ariaLabel: tr.t("Posts.Composer.textLabel"),
+                autoFocus: true,
+                className: "min-h-36 resize-none text-regular leading-copy font-normal",
+                id: "wb-post-text",
+                onUpdate: (value) => ComposerDialogWorkbenchMsg.ChangedText({ value }),
+                placeholder: tr.t("Posts.Composer.textPlaceholder"),
+                rows: 6,
+                value: model.text,
+                variant: "plain",
+              }),
+            ),
+            h.div.class("flex flex-wrap items-center gap-1.5 px-6 pb-4").children(
+              ...wbComposerChannels.map((ch) => {
+                const checked = model.channels.includes(ch.id);
+
+                return uiButton(h, {
+                  onPress: ComposerDialogWorkbenchMsg.ToggledChannel({ id: ch.id }),
+                  pressed: checked,
+                  size: "xs",
+                  variant: "outline",
+                }).children(platformMark(h, ch.platform, "size-3.5 shrink-0"), h.span(ch.handle));
+              }),
+            ),
+            h.div
+              .class("hairline-t flex items-center justify-end gap-1.5 bg-card px-6 py-2.5")
+              .children(
+                uiButton(h, { size: "xs", variant: "secondary" }).children(
+                  tr.t("Posts.Composer.saveDraft"),
+                ),
+                uiButton(h, { disabled: true, size: "xs", variant: "secondary" }).children(
+                  tr.t("Posts.Composer.schedule"),
+                ),
+                uiButton(h, { size: "xs", variant: "brand" }).children(
+                  tr.t("Posts.Composer.publishNow"),
+                ),
+              ),
+          ),
+          closeLabel: tr.t("Shortcuts.close"),
+          expandLabel: tr.t("Posts.Composer.expandDialog"),
+          key: "wb-composer-dialog",
+          onClose: () => ComposerDialogWorkbenchMsg.RequestedClose(),
+          onExpand: () => ComposerDialogWorkbenchMsg.RequestedExpand(),
+          open: model.open,
+          title: tr.t("Posts.Composer.newTitle"),
+        }),
+        uiAlertDialog(h, {
+          cancelLabel: tr.t("Posts.Composer.keepEditing"),
+          confirmLabel: tr.t("Posts.Composer.discardUnsavedConfirm"),
+          description: tr.t("Posts.Composer.discardUnsavedDescription"),
+          destructive: true,
+          key: "wb-composer-discard",
+          onCancel: () => ComposerDialogWorkbenchMsg.CancelledDiscard(),
+          onConfirm: () => ComposerDialogWorkbenchMsg.ConfirmedDiscard(),
+          open: model.discardOpen,
+          title: tr.t("Posts.Composer.discardUnsavedTitle"),
+        }),
+      );
+  },
+});
+
+export const ComposerDialogWorkbenchCases = Case.make(ComposerDialogWorkbench, {
+  default: { props: {} },
+  dirty: { props: { state: "dirty" as const } },
+  empty: { props: { state: "empty" as const } },
+  french: { props: { state: "french" as const } },
+  mobile: { props: { state: "mobile" as const } },
 });
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,8 @@ import { Html } from "effect/ui/html";
 import { Sparkles } from "lucide";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import { icon } from "peal-ui/effect/icon";
-import { uiAlert, uiButton, uiInput, uiNativeSelect } from "peal-ui/effect/primitives";
+import { uiSelect } from "peal-ui/effect/overlays";
+import { uiAlert, uiButton, uiInput } from "peal-ui/effect/primitives";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import {
   acceptedText,
@@ -122,6 +123,8 @@ const displayNamesOf = (locale: "en" | "fr"): Intl.DisplayNames | null => {
   }
 };
 
+const anyPlatformValue = "__any__";
+
 /**
  * Renders the Writing Assistant panel.
  * Invariant: Suggestions are ALWAYS previewed and ONLY applied on explicit user click (`onAccept`).
@@ -140,8 +143,11 @@ export const renderAssistantPanel = <Msg>(
     readonly onChangePlatform: (platform: Platform | null) => Msg;
     readonly onChangeSubject: (subject: string) => Msg;
     readonly onChangeTone: (tone: AssistantTone) => Msg;
+    readonly onCloseSelect: (id: string) => Msg;
     readonly onDiscard: Msg;
+    readonly onOpenSelect: (id: string) => Msg;
     readonly onRun: Msg;
+    readonly openSelect: string | null;
     readonly platform: Platform | null;
     readonly selectedPlatforms: readonly Platform[];
     readonly subject: string;
@@ -157,9 +163,12 @@ export const renderAssistantPanel = <Msg>(
   const names = displayNamesOf(options.locale);
   const shortenChoices = shortenablePlatforms(options.selectedPlatforms);
   const writeChoices = writablePlatforms(options.selectedPlatforms);
+  const platformValue =
+    options.platform ??
+    (options.mode === "shorten" ? (shortenChoices[0] ?? anyPlatformValue) : anyPlatformValue);
 
   return h.div
-    .class("hairline-t flex flex-col gap-2.5 bg-surface-1/60 px-5 py-3 text-ui-xs")
+    .class("hairline-t flex flex-col gap-2.5 bg-surface-1/60 px-6 py-3 text-ui-xs")
     .children(
       h.div
         .class("flex flex-wrap items-center justify-between gap-2")
@@ -170,73 +179,96 @@ export const renderAssistantPanel = <Msg>(
           h.span.class("text-ink-tertiary").children(tr.t("Assistant.worksOn")),
         ),
       h.div.class("flex flex-wrap items-center gap-2").children(
-        uiNativeSelect(h, {
+        uiSelect(h, {
           ariaLabel: tr.t("Assistant.trigger"),
-          className: "h-7 w-40 text-ui-xs",
-          onChange: (value) => {
-            const parsed = Schema.decodeUnknownOption(AssistantModeSchema)(value);
-
-            return options.onChangeMode(Option.getOrElse(parsed, () => "rewrite" as const));
-          },
-          options: [
+          items: [
             { label: tr.t("Assistant.rewrite"), value: "rewrite" },
             { label: tr.t("Assistant.shorten"), value: "shorten" },
             { label: tr.t("Assistant.translate"), value: "translate" },
             { label: tr.t("Assistant.hashtags"), value: "hashtags" },
             { label: tr.t("Assistant.writePost"), value: "write" },
           ],
+          key: "composer-assistant-mode",
+          onChange: (value) => {
+            const parsed = Schema.decodeUnknownOption(AssistantModeSchema)(value);
+
+            return options.onChangeMode(Option.getOrElse(parsed, () => "rewrite" as const));
+          },
+          onClose: () => options.onCloseSelect("assistant-mode"),
+          onOpen: () => options.onOpenSelect("assistant-mode"),
+          open: options.openSelect === "assistant-mode",
+          size: "xs",
           value: options.mode,
+          width: "fit",
         }),
         (options.mode === "rewrite" || options.mode === "write") &&
-          uiNativeSelect(h, {
+          uiSelect(h, {
             ariaLabel: tr.t("Assistant.writeTone"),
-            className: "h-7 w-36 text-ui-xs",
+            items: AssistantToneSchema.literals.map((tone) => ({
+              label: tr.t("Assistant.tone", { tone }),
+              value: tone,
+            })),
+            key: "composer-assistant-tone",
             onChange: (value) => {
               const parsed = Schema.decodeUnknownOption(AssistantToneSchema)(value);
 
               return options.onChangeTone(Option.getOrElse(parsed, () => "professional" as const));
             },
-            options: AssistantToneSchema.literals.map((tone) => ({
-              label: tr.t("Assistant.tone", { tone }),
-              value: tone,
-            })),
+            onClose: () => options.onCloseSelect("assistant-tone"),
+            onOpen: () => options.onOpenSelect("assistant-tone"),
+            open: options.openSelect === "assistant-tone",
+            size: "xs",
             value: options.tone,
+            width: "fit",
           }),
         options.mode === "translate" &&
-          uiNativeSelect(h, {
+          uiSelect(h, {
             ariaLabel: tr.t("Assistant.translate"),
-            className: "h-7 w-36 text-ui-xs",
+            items: TranslationLanguageSchema.literals.map((lang) => ({
+              label: names !== null ? languageLabel(names, options.locale, lang) : lang,
+              value: lang,
+            })),
+            key: "composer-assistant-language",
             onChange: (value) => {
               const parsed = Schema.decodeUnknownOption(TranslationLanguageSchema)(value);
 
               return options.onChangeLanguage(Option.getOrElse(parsed, () => "en" as const));
             },
-            options: TranslationLanguageSchema.literals.map((lang) => ({
-              label: names !== null ? languageLabel(names, options.locale, lang) : lang,
-              value: lang,
-            })),
+            onClose: () => options.onCloseSelect("assistant-language"),
+            onOpen: () => options.onOpenSelect("assistant-language"),
+            open: options.openSelect === "assistant-language",
+            size: "xs",
             value: options.language,
+            width: "fit",
           }),
         (options.mode === "shorten" || (options.mode === "write" && writeChoices.length > 0)) &&
-          uiNativeSelect(h, {
+          uiSelect(h, {
             ariaLabel: tr.t("Assistant.writeFit"),
-            className: "h-7 w-36 text-ui-xs",
-            onChange: (value) => {
-              const parsed = Schema.decodeUnknownOption(PlatformName)(value);
-
-              return options.onChangePlatform(Option.getOrNull(parsed));
-            },
-            options: [
+            items: [
               ...(options.mode === "write"
-                ? [{ label: tr.t("Assistant.anyPlatform"), value: "" }]
+                ? [{ label: tr.t("Assistant.anyPlatform"), value: anyPlatformValue }]
                 : []),
               ...(options.mode === "shorten" ? shortenChoices : writeChoices).map((platform) => ({
                 label: tr.t("Posts.platform", { platform }),
                 value: platform,
               })),
             ],
-            value:
-              options.platform ?? (options.mode === "shorten" ? (shortenChoices[0] ?? "") : ""),
+            key: "composer-assistant-platform",
+            onChange: (value) => {
+              if (value === anyPlatformValue) {
+                return options.onChangePlatform(null);
+              }
+
+              const parsed = Schema.decodeUnknownOption(PlatformName)(value);
+
+              return options.onChangePlatform(Option.getOrNull(parsed));
+            },
+            onClose: () => options.onCloseSelect("assistant-platform"),
+            onOpen: () => options.onOpenSelect("assistant-platform"),
+            open: options.openSelect === "assistant-platform",
+            size: "xs",
+            value: platformValue,
+            width: "fit",
           }),
         uiButton(h, {
           disabled: options.busy || blocked !== null,
@@ -248,9 +280,9 @@ export const renderAssistantPanel = <Msg>(
       options.mode === "write" &&
         uiInput(h, {
           ariaLabel: tr.t("Assistant.subject"),
-          className: "h-7 text-ui-xs",
           onUpdate: options.onChangeSubject,
           placeholder: tr.t("Assistant.subjectHint"),
+          size: "xs",
           type: "text",
           value: options.subject,
         }),
