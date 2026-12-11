@@ -9,6 +9,7 @@ import {
   analyticsWidgetPx,
   avatarPx,
   breakpointsPx,
+  calendarPx,
   catalogPagePx,
   commandPalettePx,
   commandScopeChipPx,
@@ -368,6 +369,44 @@ describe("workspace geometry and motion tokens", () => {
     );
     expect(section).toContain(`\`${agentPagePx.bottom}px\` from the panel's bottom`);
     expect(section).toContain(`padded \`${agentPagePx.widgetPadding}px\`, its parts`);
+  });
+
+  it("keeps the calendar's geometry in lockstep with DESIGN.md and the shared tokens", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Calendar"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // The toolbar is a view-bar line; its segmented items take the toolbar's height.
+    expect(calendarPx.toolbarHeight).toBe(workspaceGeometryPx.viewBarHeight);
+    expect(segmentedPx.compact).toBe(controlHeightsPx.toolbar);
+    expect(calendarPx.event.radius).toBe(segmentedPx.radius);
+
+    for (const phrase of [
+      `as tall as it (\`${calendarPx.toolbarHeight}px\``,
+      `padded \`0 ${calendarPx.toolbarPaddingX}px\``,
+      `At the end, \`${calendarPx.controlGap}px\` apart`,
+      `\`${calendarPx.shiftGap}px\` apart, \`28×28\``,
+      `\`${calendarPx.weekdayHeight}px\` tall, padded \`0 8px\``,
+      `at least \`${calendarPx.gridMinWidth}px\` wide`,
+      `at least \`${calendarPx.monthCellMinHeight}px\` tall in a month and \`${calendarPx.weekCellMinHeight}px\` in a week`,
+      `at \`${calendarPx.dayInset}px\` from the cell's top and start, in a \`${calendarPx.dayNumber}px\` box`,
+      `a list \`${calendarPx.eventsGap}px\` under the number, \`${calendarPx.event.gap}px\` apart, inset \`${calendarPx.eventInset}px\``,
+      `a month shows \`${calendarPx.eventsShown.month}\` per day and a week \`${calendarPx.eventsShown.week}\``,
+      `a row \`${calendarPx.event.height}px\` tall, \`${calendarPx.event.radius}px\` radius`,
+      `padding \`0 ${calendarPx.event.paddingX}px\`, its parts \`${calendarPx.event.innerGap}px\` apart`,
+      `\`${calendarPx.event.dot}px\` status dot`,
+      `wrapping within \`${calendarPx.tooltipMaxWidth}px\``,
+      `\`${calendarPx.more.width}px\` wide, padded \`${calendarPx.more.padding}px\``,
+      `scrolling past \`${calendarPx.more.maxHeight}px\``,
+      `padded \`${calendarPx.toolbarPaddingY}px\` above and below`,
+      `\`${calendarPx.toolbarPaddingY}px\` under the title's`,
+      `in a \`${calendarPx.dayNumber}px\` box padded \`0 ${calendarPx.dayNumberPaddingX}px\``,
+      `padded \`0 ${calendarPx.more.headingPaddingX}px\`, so it lines up`,
+      `\`${calendarPx.more.headingGap}px\` under it every post`,
+    ]) {
+      expect(section).toContain(phrase);
+    }
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

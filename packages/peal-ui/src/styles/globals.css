@@ -1085,6 +1085,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="copy-button"],
   [data-slot="quick-action"],
   [data-slot="property-button"],
+  [data-slot="calendar-event"],
   [data-slot="accordion-trigger"] {
     min-height: 2.75rem;
   }
@@ -1113,6 +1114,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-toggle"],
   [data-slot="data-group-create"],
   [data-slot="filter-chip-remove"],
+  [data-slot="calendar-day-open"],
+  [data-slot="calendar-new-post"],
   [data-slot="command-back"] {
     position: relative;
   }
@@ -1124,6 +1127,8 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="data-group-toggle"]::after,
   [data-slot="data-group-create"]::after,
   [data-slot="filter-chip-remove"]::after,
+  [data-slot="calendar-day-open"]::after,
+  [data-slot="calendar-new-post"]::after,
   [data-slot="command-back"]::after,
   [data-slot="shortcut-sheet-close"]::after {
     /* A 44px hit area centred on the control, whatever its size (DESIGN.md,
@@ -1137,6 +1142,16 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     width: max(100%, 2.75rem);
     height: max(100%, 2.75rem);
     translate: -50% -50%;
+  }
+
+  /* A calendar day's number and new-post link take the 44px hit area, which
+     reaches 12px under their 20px line, over the top of the day's first
+     event: the events and the "+N" button sit above it, so a tap on them
+     opens them. */
+  [data-slot="calendar-day-events"],
+  [data-slot="calendar-day-more"] {
+    position: relative;
+    z-index: 1;
   }
 
   /* A group header's chevron and "+" sit centred in the 36px header: their

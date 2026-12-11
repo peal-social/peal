@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
+import { Case, Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
 import {
   StaffHealthQuery,
   StaffRateLimitsQuery,
@@ -13,10 +13,13 @@ import { createTranslator } from "#i18n/translator.ts";
 import {
   AgentWorkbench,
   AgentWorkbenchCases,
-  ChannelsWorkbench,
-  ChannelsWorkbenchCases,
   AnalyticsWidgetWorkbench,
   AnalyticsWidgetWorkbenchCases,
+  CalendarWorkbench,
+  CalendarWorkbenchCases,
+  calendarWorkbenchDetails,
+  ChannelsWorkbench,
+  ChannelsWorkbenchCases,
   ConnectWorkbench,
   ConnectWorkbenchCases,
   DataDisplayWorkbench,
@@ -587,6 +590,71 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* thread
           .expect(HtmlLocator.role("textbox", { name: en.t("Agent.composerLabel") }))
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every CalendarWorkbench case: a table with seven column headers, today marked, the +N popover lists the day's posts, no post read until one tooltip opens one",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(CalendarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(CalendarWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const events = Locator.attr("data-slot", "calendar-event");
+
+        for (const item of [CalendarWorkbenchCases.month, CalendarWorkbenchCases.french]) {
+          const month = yield* HtmlPlay.fromCase(item);
+
+          yield* month.expect(HtmlLocator.role("table")).toHaveCount(1);
+          yield* month.expect(HtmlLocator.role("columnheader")).toHaveCount(7);
+          yield* month.expect(Locator.attr("data-slot", "calendar-day-cell")).toHaveCount(42);
+          // Today only is the current date, and its number is the brand circle.
+          yield* month.expect(Locator.attr("aria-current", "date")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-today", "true")).toHaveCount(1);
+          yield* month.expect(Locator.attr("data-outside", "true")).toHaveCount(11);
+          // A month shows three events a day: 1 + 1 + 3 + 3 (today) + 1 outside.
+          yield* month.expect(events).toHaveCount(9);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(0);
+
+          const more = Locator.attr("data-slot", "popover-trigger");
+
+          yield* month.expect(more).toHaveCount(1);
+          yield* month.expect(more).toHaveText("+9");
+          yield* month.click(more);
+          yield* month.expect(Locator.attr("data-slot", "calendar-event-list")).toExist();
+          // The popover lists all twelve of the day's posts, with their times.
+          yield* month.expect(events).toHaveCount(9 + 12);
+        }
+
+        // A month of events, the "+9" popover's twelve included, reads no
+        // post; focus on one event opens its tooltip, which reads that
+        // post's text, once, and shows its first line.
+        const reads: string[] = [];
+        const counted = Case.make(CalendarWorkbench, {
+          month: {
+            layer: calendarWorkbenchDetails((postId) => reads.push(postId)),
+            props: { state: "month" as const },
+          },
+        });
+        const month = yield* HtmlPlay.fromCase(counted.month);
+
+        yield* month.click(Locator.attr("data-slot", "popover-trigger"));
+        yield* month.expect(events).toHaveCount(9 + 12);
+        expect(reads).toStrictEqual([]);
+
+        yield* month.fire(Locator.attr("href", "#wb-failed"), "focus", { focusVisible: true });
+        yield* month
+          .expect(Locator.attr("data-slot", "calendar-event-text"))
+          .toHaveText("Our end-of-year opening hours");
+        expect(reads).toStrictEqual(["wb-failed"]);
+
+        const rows = yield* HtmlPlay.fromCase(CalendarWorkbenchCases.events);
+
+        yield* rows.expect(events).toHaveCount(15);
+        yield* rows.expect(Locator.attr("data-slot", "calendar-event-time")).toHaveCount(5);
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

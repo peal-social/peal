@@ -1,4 +1,4 @@
-import { DateTime, Effect, Layer, Redacted, Schema } from "effect";
+import { DateTime, Effect, Layer, Option, Redacted, Schema, Stream } from "effect";
 import { Command, Query, Router, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
@@ -12,6 +12,8 @@ import {
   BookOpen,
   Calendar as CalendarIcon,
   Box,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Ellipsis,
   HelpCircle,
@@ -144,6 +146,7 @@ import {
   uiMetricTile,
   uiStatusDot,
 } from "peal-ui/effect/primitives/display";
+import type { StatusTone } from "peal-ui/effect/primitives/display";
 import { uiToggle, uiToggleGroup } from "peal-ui/effect/primitives/toggle";
 import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { withToasts } from "peal-ui/effect/toast";
@@ -157,6 +160,13 @@ import {
   uiAgentThread,
   uiAgentWidgetCard,
 } from "peal-ui/effect/workspace/agent-page";
+import {
+  CalendarMore,
+  uiCalendarDay,
+  uiCalendarEventList,
+  uiCalendarGrid,
+  uiCalendarToolbar,
+} from "peal-ui/effect/workspace/calendar";
 import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
   propertyButtonClass,
@@ -177,6 +187,7 @@ import {
 } from "peal-ui/effect/workspace/sidebar";
 import { uiInspectorPane, uiSplitPane } from "peal-ui/effect/workspace/split-pane";
 import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
+import { calendarPx } from "peal-ui/lib/design-tokens";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { agentSuggestionsOf } from "#agent/suggestions.ts";
@@ -189,7 +200,7 @@ import {
   widgetMetric,
 } from "#analytics/widget-view.ts";
 import type { Figures } from "#analytics/widgets.ts";
-import { AccessUI, ReviewVisitorUI } from "#api/domain-ui.ts";
+import { AccessUI, PublishingUI, ReviewVisitorUI } from "#api/domain-ui.ts";
 import { NewEntitySuffix } from "#api/entity-ids.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
 import { ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
@@ -222,6 +233,7 @@ import { createTranslator } from "#i18n/translator.ts";
 import { ForgotPasswordPage, InvitationPage, LoginPage, SignupPage } from "#pages/auth.ts";
 import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
 import { AdsConnectCallbackPage, PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
+import { CalendarEvent } from "#pages/posts/calendar-event.ts";
 import {
   ConnectLinkPage,
   ContractPage,
@@ -5685,6 +5697,349 @@ export const ReviewWorkbenchCases = Case.make(ReviewPage, {
     model: { linkId: null, ready: true },
     props: { initialLinkId: null, locale: "en" as const },
   },
+});
+
+// ---------------------------------------------------------------------------
+// 13. Calendar (DESIGN.md, Calendar)
+// ---------------------------------------------------------------------------
+
+const CalendarWbMsg = UiSchema.TaggedEnum({
+  ChangedView: { value: Schema.Array(Schema.String) },
+  OpenedDay: { key: Schema.String },
+});
+
+const CalendarStateSchema = Schema.Literals(["month", "events", "french"]);
+
+interface WbEvent {
+  readonly id: string;
+  readonly tone: StatusTone;
+  readonly title: string;
+  readonly time: string;
+  readonly channels: string;
+}
+
+const wbEventsOf = (french: boolean): Readonly<Record<string, readonly WbEvent[]>> => {
+  const scheduled = (id: string, title: string, time: string): WbEvent => ({
+    channels: "Northwind Bluesky · Northwind Mastodon",
+    id,
+    time,
+    title,
+    tone: "brand",
+  });
+
+  return {
+    "2026-12-02": [
+      {
+        channels: "Northwind Bluesky",
+        id: "wb-failed",
+        time: "08:30",
+        title: french ? "Les horaires de fin d’année" : "Our end-of-year opening hours",
+        tone: "destructive",
+      },
+    ],
+    "2026-12-09": [
+      {
+        channels: "Northwind Mastodon",
+        id: "wb-published",
+        time: "10:00",
+        title: french ? "Merci pour cette belle année" : "Thank you for a great year",
+        tone: "success",
+      },
+    ],
+    "2026-12-11": Array.from({ length: 12 }, (_, index) =>
+      scheduled(
+        `wb-today-${String(index)}`,
+        french
+          ? `Atelier de Noël, séance ${String(index + 1)}`
+          : `Holiday workshop, session ${String(index + 1)}`,
+        `${String(9 + Math.floor(index / 2)).padStart(2, "0")}:${index % 2 === 0 ? "00" : "30"}`,
+      ),
+    ),
+    "2026-12-15": [
+      scheduled("wb-a", french ? "Nouvelle collection d’hiver" : "New winter collection", "09:00"),
+      {
+        ...scheduled(
+          "wb-long",
+          french
+            ? "Ce samedi, nous ouvrons l’atelier au public pour une journée de démonstrations, de dégustations et de rencontres avec toute l’équipe"
+            : "This Saturday we open the workshop to everyone for a day of demonstrations, tastings and meeting the whole team",
+          "12:15",
+        ),
+        channels:
+          "Northwind Bluesky · Northwind Mastodon · Northwind Threads · Northwind LinkedIn · Northwind Instagram",
+      },
+      scheduled(
+        "wb-c",
+        french ? "Les coulisses du studio" : "Behind the scenes at the studio",
+        "17:45",
+      ),
+    ],
+    "2027-01-02": [scheduled("wb-outside", french ? "Bonne année !" : "Happy new year!", "09:00")],
+  };
+};
+
+/**
+ * The calendar workbench's `Details` reads: each post's synthetic first
+ * line (in French with `french`), as an event's open tooltip reads it. `onRead` hears each read, so a
+ * test counts them.
+ */
+export const calendarWorkbenchDetails = (onRead: (postId: string) => void, french = false) => {
+  const titles = new Map(
+    Object.values(wbEventsOf(french))
+      .flat()
+      .map((event) => [event.id, event.title] as const),
+  );
+
+  return PublishingUI.Details.toLayer(
+    Effect.succeed(({ key }: { readonly key: string }) => {
+      onRead(key);
+
+      return Stream.succeed({
+        cursor: 1,
+        state: Option.some({
+          _tag: "Created" as const,
+          approvedSubject: null,
+          authorId: null,
+          content: {
+            overrides: {},
+            parts: [
+              {
+                altTexts: [],
+                delaySeconds: 0,
+                media: [],
+                overrides: [],
+                text: titles.get(key) ?? "",
+              },
+            ],
+          },
+          requests: 0,
+          revision: 1,
+          status: { _tag: "Draft" as const },
+          targets: [],
+          workspaceId: WorkspaceId.make("ws_00000000000000000000000000000001"),
+        }),
+      });
+    }),
+  );
+};
+
+// The page's own event (`CalendarEvent`), which reads a post's text only
+// while its tooltip is open.
+const wbPostEvent = <Msg>(
+  h: Html.H<Msg>,
+  event: WbEvent,
+  outside: boolean,
+  withTime: boolean,
+  list = "month",
+) =>
+  CalendarEvent(h, {
+    key: `${list}-${event.id}`,
+    props: {
+      channels: event.channels,
+      href: `#${event.id}`,
+      outside,
+      postId: event.id,
+      tone: event.tone,
+      when: event.time,
+      ...(withTime ? { time: event.time } : {}),
+    },
+  });
+
+/**
+ * The Posts calendar's parts in a `1186px` panel, with synthetic posts: a
+ * December 2026 month (an empty day, a day with three events, today with
+ * twelve and its "+9", a day outside the month with an event, a failed and
+ * a published post), the event rows on their own (scheduled, published,
+ * failed, a post to many channels, with and without the week view's time),
+ * and the month in French. Each event is the page's `CalendarEvent`: it
+ * shows the channels and reads a post's first line (`title` here) only in
+ * its open tooltip, which this workbench gives no read for.
+ */
+export const CalendarWorkbench = Html.component({
+  message: CalendarWbMsg,
+  model: Schema.Struct({ openedDay: Schema.NullOr(Schema.String), view: Schema.String }),
+  name: "CalendarWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(CalendarStateSchema) }),
+}).make({
+  init: () => ({ openedDay: null, view: "month" }),
+  update: {
+    ChangedView: ($, { value }) => $.evolve({ view: value[0] ?? "month" }),
+    OpenedDay: ($, { key }) => $.evolve({ openedDay: key }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "month";
+    const french = state === "french";
+    const tag = french ? "fr-FR" : "en-US";
+    const events = wbEventsOf(french);
+    const noon = (key: string) => DateTime.toDateUtc(DateTime.makeUnsafe(`${key}T12:00:00Z`));
+    const longDate = (key: string) =>
+      new Intl.DateTimeFormat(tag, {
+        day: "numeric",
+        month: "long",
+        timeZone: "UTC",
+        weekday: "long",
+        year: "numeric",
+      }).format(noon(key));
+    const firstDay = DateTime.makeUnsafe("2026-11-30T00:00:00Z");
+    const keys = Array.from({ length: 42 }, (_, index) =>
+      DateTime.formatIsoDateUtc(DateTime.add(firstDay, { days: index })),
+    );
+    const cells = keys.map((key) => {
+      const outside = !key.startsWith("2026-12");
+      const dayEvents = events[key] ?? [];
+      const hidden = dayEvents.length - calendarPx.eventsShown.month;
+
+      return uiCalendarDay(h, {
+        dateTime: key,
+        dayNumber: new Intl.DateTimeFormat(tag, { day: "numeric", timeZone: "UTC" }).format(
+          noon(key),
+        ),
+        events: dayEvents
+          .slice(0, calendarPx.eventsShown.month)
+          .map((event) => wbPostEvent(h, event, outside, false)),
+        newPost: {
+          href: `#new-${key}`,
+          icon: icon(h, Plus, "size-3"),
+          label: french
+            ? `Nouvelle publication le ${longDate(key)}`
+            : `New post on ${longDate(key)}`,
+        },
+        onOpen: CalendarWbMsg.OpenedDay({ key }),
+        openLabel: french
+          ? `Ouvrir le ${longDate(key)} dans la vue par jour`
+          : `Open ${longDate(key)} in the day view`,
+        outside,
+        size: "month",
+        today: key === "2026-12-11",
+        ...(hidden > 0
+          ? {
+              more: CalendarMore(h, {
+                key: `wb-more-${key}`,
+                props: {
+                  ariaLabel: french
+                    ? `Afficher les ${String(dayEvents.length)} publications du ${longDate(key)}`
+                    : `Show the ${String(dayEvents.length)} posts of ${longDate(key)}`,
+                  dateTime: key,
+                  heading: longDate(key),
+                  label: `+${String(hidden)}`,
+                },
+                slots: {
+                  content: uiCalendarEventList(
+                    h,
+                    dayEvents.map((event) => wbPostEvent(h, event, false, true)),
+                  ),
+                },
+              }),
+            }
+          : {}),
+      }).key(key);
+    });
+    const weekdays = keys.slice(0, 7).map((key) => ({
+      long: new Intl.DateTimeFormat(tag, { timeZone: "UTC", weekday: "long" }).format(noon(key)),
+      short: new Intl.DateTimeFormat(tag, { timeZone: "UTC", weekday: "short" }).format(noon(key)),
+    }));
+    const title = new Intl.DateTimeFormat(tag, {
+      month: "long",
+      timeZone: "UTC",
+      year: "numeric",
+    }).format(noon("2026-12-11"));
+    const rows = [
+      ...(events["2026-12-15"] ?? []),
+      ...(events["2026-12-09"] ?? []),
+      ...(events["2026-12-02"] ?? []),
+    ];
+
+    const body =
+      state === "events"
+        ? h.div.class("flex flex-col gap-6 p-4").children(
+            h.ul.class("flex w-44 flex-col gap-0.5").children(
+              ...rows.map((event) =>
+                h.li
+                  .key(`month-${event.id}`)
+                  .class("flex min-w-0")
+                  .children(wbPostEvent(h, event, false, false)),
+              ),
+            ),
+            h.ul.class("flex w-60 flex-col gap-0.5").children(
+              ...rows.map((event) =>
+                h.li
+                  .key(`week-${event.id}`)
+                  .class("flex min-w-0")
+                  .children(wbPostEvent(h, event, false, true, "week")),
+              ),
+            ),
+            h.ul.class("flex w-44 flex-col gap-0.5 bg-surface-2 p-1").children(
+              ...rows.map((event) =>
+                h.li
+                  .key(`outside-${event.id}`)
+                  .class("flex min-w-0")
+                  .children(wbPostEvent(h, event, true, false, "outside")),
+              ),
+            ),
+          )
+        : [
+            uiCalendarToolbar(h, {
+              controls: [
+                uiToggleGroup(h, {
+                  ariaLabel: french ? "Vues du calendrier" : "Calendar views",
+                  fullWidth: false,
+                  items: [
+                    { label: french ? "Mois" : "Month", value: "month" },
+                    { label: french ? "Semaine" : "Week", value: "week" },
+                    { label: french ? "Jour" : "Day", value: "day" },
+                  ],
+                  key: "wb-calendar-view",
+                  onChange: (value) => CalendarWbMsg.ChangedView({ value }),
+                  size: "toolbar",
+                  value: [model.view],
+                }),
+                uiButton(h, { size: "xs", variant: "secondary" }).children(
+                  french ? "Aujourd’hui" : "Today",
+                ),
+                h.div.class("flex items-center gap-0.5").children(
+                  uiButton(h, {
+                    ariaLabel: french ? "Mois précédent" : "Previous month",
+                    size: "icon-xs",
+                    variant: "ghost",
+                  }).children(icon(h, ChevronLeft, "size-3.5")),
+                  uiButton(h, {
+                    ariaLabel: french ? "Mois suivant" : "Next month",
+                    size: "icon-xs",
+                    variant: "ghost",
+                  }).children(icon(h, ChevronRight, "size-3.5")),
+                ),
+              ],
+              dateTime: "2026-12",
+              title,
+            }),
+            uiCalendarGrid(h, {
+              caption: title,
+              weekdays,
+              weeks: Array.from({ length: 6 }, (_, index) => cells.slice(index * 7, index * 7 + 7)),
+            }),
+          ];
+
+    return h.div
+      .attr("data-slot", "workbench-calendar")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(body),
+      );
+  },
+});
+
+const calendarWorkbenchLayer = calendarWorkbenchDetails(() => undefined);
+const calendarWorkbenchFrenchLayer = calendarWorkbenchDetails(() => undefined, true);
+
+export const CalendarWorkbenchCases = Case.make(CalendarWorkbench, {
+  default: { layer: calendarWorkbenchLayer, props: {} },
+  events: { layer: calendarWorkbenchLayer, props: { state: "events" as const } },
+  french: { layer: calendarWorkbenchFrenchLayer, props: { state: "french" as const } },
+  month: { layer: calendarWorkbenchLayer, props: { state: "month" as const } },
 });
 
 export { FIXED_MONTH };

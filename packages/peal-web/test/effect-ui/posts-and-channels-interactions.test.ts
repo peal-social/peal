@@ -670,6 +670,89 @@ describe("PostsPage folding a group", () => {
   );
 });
 
+describe("PostsPage calendar layout", () => {
+  it.effect(
+    "draws a month as a table, filters by several channels from the Filter popover, and switches to a week",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(PostsPage, {
+          initialLayout: "calendar",
+          initialTab: "all",
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        scene
+          .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("today", CalendarDay.make("2026-12-07"));
+
+        // Each post is a `CalendarEvent` child, one per list item of its day.
+        const events = Locator.inside(
+          Locator.attr("data-slot", "calendar-day-events"),
+          Locator.tag("li"),
+        );
+        const cells = Locator.attr("data-slot", "calendar-day-cell");
+
+        // December 2026 from Monday, November 30: six weeks, today marked,
+        // the three posts on their days, no chip row of channels.
+        scene
+          .expect(HtmlLocator.role("table"))
+          .toHaveCount(1)
+          .expect(HtmlLocator.role("columnheader"))
+          .toHaveCount(7)
+          .expect(cells)
+          .toHaveCount(42)
+          .expect(Locator.attr("aria-current", "date"))
+          .toHaveCount(1)
+          .expect(events)
+          .toHaveCount(3);
+
+        // The channel filter lives in the Filter popover: several channels
+        // at once, cleared from there.
+        const channel = (name: string, pressed: boolean) =>
+          Locator.and(
+            HtmlLocator.role("button", { name }),
+            Locator.attr("aria-pressed", pressed ? "true" : "false"),
+          );
+        const active = (pressed: boolean) => channel("Active Channel", pressed);
+
+        scene
+          .childEmit(IconPopover, "posts-filter-popover", IconPopoverEvents.RequestedOpen())
+          .expect(HtmlLocator.role("group", { name: tr.t("Posts.Calendar.filterChannelsLabel") }))
+          .toExist()
+          .click(active(false))
+          .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
+          .expect(active(true))
+          .toExist()
+          .click(channel("Reconnect Channel", false))
+          .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
+          .expect(channel("Reconnect Channel", true))
+          .toExist()
+          .expect(Locator.attr("data-slot", "active-filters-bar"))
+          .toHaveCount(0)
+          .click(HtmlLocator.role("button", { name: tr.t("Posts.Calendar.clearFilters") }))
+          .loaded("posts", [{ cursor: null, entries: samplePosts }] as never)
+          .expect(active(false))
+          .toExist();
+
+        // The week the month starts in (from November 30): the draft written
+        // on December 1, alone.
+        scene
+          .childEmit(
+            ToggleGroup,
+            `calendar-view-${wsId}`,
+            ToggleGroupEvents.Toggled({ value: ["week"] }),
+          )
+          .expect(cells)
+          .toHaveCount(7)
+          .expect(events)
+          .toHaveCount(1);
+      }),
+  );
+});
+
 describe("ChannelsPage reconnectNeeded / disabled / pending status handling", () => {
   it.effect(
     "renders distinct status badges, guards pending actions, aligns views with viewOfChannel, and sends exact toggle payloads",

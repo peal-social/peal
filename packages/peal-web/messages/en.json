@@ -2314,7 +2314,9 @@
       "emptyDay": "Nothing on this day: no post, and no queue slot.",
       "openSlot": "Free slot of {queue}",
       "openDay": "Open {date} in the day view",
-      "heldSlot": "Slot of {queue}, taken by a post the filters hide"
+      "heldSlot": "Slot of {queue}, taken by a post the filters hide",
+      "newPostOn": "New post on {date}",
+      "showDay": "Show the {count, plural, one {# post} other {# posts}} of {date}"
     },
     "Links": {
       "suspicious": "This does not look like a working link: {link}"

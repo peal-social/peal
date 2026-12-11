@@ -450,8 +450,13 @@ const overlayCollisionPadding = 8;
 const popoverPositionerClass = "z-50 m-0 overflow-visible border-0 bg-transparent p-0";
 
 /** A tooltip's popup (DESIGN.md, Tooltips). */
-const tooltipPopupClass =
-  "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal whitespace-nowrap";
+const tooltipPopupBaseClass =
+  "border-hairline bg-popover text-popover-foreground shadow-tooltip inline-flex items-center gap-2 rounded-lg border px-2 py-1.25 text-ui-xs leading-4.5 font-normal";
+
+const tooltipPopupClass = cx(tooltipPopupBaseClass, "whitespace-nowrap");
+
+/** A tooltip whose text may be long (a calendar event's): it wraps within `320px`. */
+const tooltipWrapPopupClass = cx(tooltipPopupBaseClass, "max-w-80 wrap-break-word");
 
 /** A popover, menu, select or combobox list: radius 12, 1px hairline, opaque, overlay shadow. */
 const overlaySurfaceClass =
@@ -1376,12 +1381,17 @@ const withTooltips = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg,
  * `8px` below it and centred, with no animation. The open state is the
  * caller's; `TooltipTrigger` (overlays/tooltip-trigger.ts) keeps it itself.
  */
-const uiTooltip = <Msg>(
+const uiTooltip = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
     readonly open: boolean;
     readonly label: string;
+    /**
+     * What the popup shows in place of `label`, such as a calendar event's
+     * text read only once the tooltip opens; `label` still names the trigger.
+     */
+    readonly content?: View.Input<Msg, R>;
     readonly shortcut?: string | readonly string[];
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly trigger: View.Input<Msg>;
@@ -1395,6 +1405,8 @@ const uiTooltip = <Msg>(
     readonly wrapperClassName?: string;
     /** Draws the trigger as a link to `href` instead of a button. */
     readonly href?: string;
+    /** The text may be long: it wraps within `320px` rather than keeping one line. */
+    readonly wrap?: boolean;
     readonly onPress?: () => Msg | undefined;
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
@@ -1455,10 +1467,10 @@ const uiTooltip = <Msg>(
                 .popup(
                   h.div
                     .attrs({ "data-slot": "tooltip-content", role: "tooltip" })
-                    .class(tooltipPopupClass),
+                    .class(options.wrap === true ? tooltipWrapPopupClass : tooltipPopupClass),
                 )
                 .children(
-                  options.label,
+                  options.content ?? options.label,
                   options.shortcut !== undefined &&
                     uiKbdSequence(h, shortcutKeys(options.shortcut), undefined, "compact"),
                 ),
