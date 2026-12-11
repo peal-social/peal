@@ -26,6 +26,7 @@ import {
   PostReviewSection,
   reviewLinkUrl,
 } from "#pages/posts/post-review.ts";
+import { browserTimeZone } from "#posts/zoned-time.ts";
 import { AppRoute } from "#routes.ts";
 
 const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
@@ -53,6 +54,103 @@ const sampleRoster = {
     },
   },
 };
+
+// A draft's page, with the commands it may send recorded.
+const postDetailLayers = (deletedIds: string[], scheduled: unknown[]) =>
+  Layer.mergeAll(
+    TestHost.layer(),
+    Query.layer(),
+    Router.memory({ routes: AppRoute, url: `/${wsId}/posts/${postId}` }),
+    noopToast,
+    fixedSuffix,
+    SocialAccountsUI.Roster.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+    ),
+    PublishingUI.Details.toLayer(
+      Effect.succeed(() =>
+        Stream.make({
+          cursor: 1,
+          state: Option.some({
+            _tag: "Created" as const,
+            approvedSubject: null,
+            authorId: null,
+            content: {
+              overrides: {},
+              parts: [
+                {
+                  altTexts: [],
+                  delaySeconds: 0,
+                  media: [],
+                  overrides: [],
+                  text: "Launch announcement draft",
+                },
+              ],
+            },
+            requests: 0,
+            revision: 1,
+            status: { _tag: "Draft" as const },
+            targets: [
+              {
+                calls: [],
+                dueAt: null,
+                liveParts: [],
+                round: 0,
+                socialAccountId: accountId,
+                status: { _tag: "Pending" as const },
+                targetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        }),
+      ),
+    ),
+    PublishingUI.PostLinkList.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+    PublishingUI.ReviewThreads.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+    PublishingUI.Discussion.toLayer(
+      Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+    ),
+    AnalyticsUI.PostSnapshots.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.AddComment.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.ApprovePost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.CancelPost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.ConfirmTarget.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.CopyPost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.EditPost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.RejectPost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.ResolveThread.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.RetryTarget.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.RevokeLink.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.SchedulePost.toLayer(
+      Effect.succeed(({ input }) => {
+        scheduled.push(input.when);
+
+        return Effect.succeed({
+          commandId: "cmd-sch-1",
+          commits: [],
+          receipt: { stream: "publishing", version: 2 },
+          reply: { revision: 2, status: "Scheduled" as const },
+        }) as never;
+      }),
+    ),
+    PublishingUI.UnschedulePost.toLayer(Effect.succeed(unexpected)),
+    PublishingUI.DeletePost.toLayer(
+      Effect.succeed(({ input }) => {
+        deletedIds.push(input.postId);
+
+        return Effect.succeed({
+          commandId: "cmd-del-1",
+          commits: [],
+          receipt: { stream: "publishing", version: 2 },
+          reply: { revision: 2, status: "Deleted" as const },
+        });
+      }),
+    ),
+  );
 
 describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (Effect UI)", () => {
   it.effect(
@@ -293,89 +391,7 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
       const tr = createTranslator("en");
       const deletedIds: string[] = [];
 
-      const layers = Layer.mergeAll(
-        TestHost.layer(),
-        Query.layer(),
-        Router.memory({ routes: AppRoute, url: `/${wsId}/posts/${postId}` }),
-        noopToast,
-        fixedSuffix,
-        SocialAccountsUI.Roster.toLayer(
-          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
-        ),
-        PublishingUI.Details.toLayer(
-          Effect.succeed(() =>
-            Stream.make({
-              cursor: 1,
-              state: Option.some({
-                _tag: "Created" as const,
-                approvedSubject: null,
-                authorId: null,
-                content: {
-                  overrides: {},
-                  parts: [
-                    {
-                      altTexts: [],
-                      delaySeconds: 0,
-                      media: [],
-                      overrides: [],
-                      text: "Launch announcement draft",
-                    },
-                  ],
-                },
-                requests: 0,
-                revision: 1,
-                status: { _tag: "Draft" as const },
-                targets: [
-                  {
-                    calls: [],
-                    dueAt: null,
-                    liveParts: [],
-                    round: 0,
-                    socialAccountId: accountId,
-                    status: { _tag: "Pending" as const },
-                    targetId,
-                  },
-                ],
-                workspaceId: wsId,
-              }),
-            }),
-          ),
-        ),
-        PublishingUI.PostLinkList.toLayer(
-          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-        ),
-        PublishingUI.ReviewThreads.toLayer(
-          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-        ),
-        PublishingUI.Discussion.toLayer(
-          Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
-        ),
-        AnalyticsUI.PostSnapshots.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.AddComment.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.ApprovePost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.CancelPost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.ConfirmTarget.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.CopyPost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.EditPost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.RejectPost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.ResolveThread.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.RetryTarget.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.RevokeLink.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.SchedulePost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.UnschedulePost.toLayer(Effect.succeed(unexpected)),
-        PublishingUI.DeletePost.toLayer(
-          Effect.succeed(({ input }) => {
-            deletedIds.push(input.postId);
-
-            return Effect.succeed({
-              commandId: "cmd-del-1",
-              commits: [],
-              receipt: { stream: "publishing", version: 2 },
-              reply: { revision: 2, status: "Deleted" as const },
-            });
-          }),
-        ),
-      );
+      const layers = postDetailLayers(deletedIds, []);
 
       yield* Effect.gen(function* () {
         const play = yield* HtmlPlay.make(PostDetailPage, {
@@ -410,6 +426,46 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
         expect(deletedIds).toEqual([postId]);
       }).pipe(Effect.provide(layers));
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "PostDetailPage schedules a draft at the time typed, and sends nothing for one it cannot read",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scheduled: unknown[] = [];
+        const whenField = HtmlLocator.label(tr.t("Posts.Composer.scheduleLegend"));
+        const scheduleButton = HtmlLocator.role("button", {
+          name: tr.t("Posts.Composer.schedule"),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(PostDetailPage, {
+            locale: "en",
+            postId,
+            workspaceId: wsId,
+          });
+
+          yield* play.expect(Locator.text("Launch announcement draft")).toExist();
+          yield* play.type(whenField, "2031-02-30T10:30");
+          yield* play.expect(scheduleButton).toBeDisabled();
+          yield* play.expect(Locator.text(tr.t("Posts.Composer.invalidTime"))).toExist();
+          expect(scheduled).toEqual([]);
+
+          yield* play.type(whenField, "2031-06-02T10:30");
+          yield* play.expect(Locator.text(tr.t("Posts.Composer.invalidTime"))).toBeAbsent();
+          yield* play.click(scheduleButton);
+
+          expect(scheduled).toEqual([
+            {
+              _tag: "WallClock",
+              date: { day: 2, month: 6, year: 2031 },
+              time: { hour: 10, minute: 30 },
+              timeZone: browserTimeZone(),
+            },
+          ]);
+        }).pipe(Effect.provide(postDetailLayers([], scheduled)));
+      }).pipe(Effect.scoped),
   );
 
   it.effect("PostImportPage mounts CSV upload controls and sample template", () =>
