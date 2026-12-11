@@ -37,9 +37,9 @@ export const BlogsPersonalDataLive = Layer.effect(
     };
     return PersonalData.of({
       of: (subject) =>
-        Effect.forEach(subject.workspaces, ({ workspaceId }) => articlesIn(workspaceId)).pipe(
-          Effect.map((found) => sectionOf(subject, found.flat())),
-        ),
+        Effect.forEach(subject.workspaces, ({ workspaceId }) => articlesIn(workspaceId), {
+          concurrency: 1,
+        }).pipe(Effect.map((found) => sectionOf(subject, found.flat()))),
     });
   }),
 );

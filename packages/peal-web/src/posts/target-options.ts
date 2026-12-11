@@ -1057,7 +1057,7 @@ const MentionsSchema = Schema.Array(LinkedInMentionSchema);
 const StoredValueSchema = Schema.Union([
   Schema.String,
   Schema.Boolean,
-  Schema.Number,
+  Schema.Finite,
   Schema.Array(Schema.String),
   MentionsSchema,
 ]);
@@ -1075,7 +1075,7 @@ const decodeBoolean = Schema.decodeUnknownOption(Schema.Boolean);
 
 const decodeTags = Schema.decodeUnknownOption(Schema.Array(Schema.String));
 
-const decodeNumber = Schema.decodeUnknownOption(Schema.Number);
+const decodeNumber = Schema.decodeUnknownOption(Schema.Finite);
 
 const wholeNumber = /^\d+$/u;
 

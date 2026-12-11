@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { credentials as credentialsOf } from "@distilled.cloud/posthog/Credentials";
 import * as Persons from "@distilled.cloud/posthog/persons";
 import * as Arr from "effect/Array";
@@ -14,6 +13,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { randomUuid } from "../RandomIds.ts";
 import { type CapturedEvent, captureBatch } from "./Capture.ts";
 import {
   CurrentCorrelation,
@@ -175,7 +175,7 @@ export const PostHogProductAnalytics = (
         Effect.gen(function* () {
           const sentAt = yield* now;
           const answer = yield* captureBatch({
-            requestId: randomUUID(),
+            requestId: yield* randomUuid,
             sentAt,
             sdkInfo,
             attempt: "1",
@@ -242,7 +242,7 @@ export const PostHogProductAnalytics = (
           yield* Effect.forEach(
             Arr.chunksOf(waiting, maxBatch),
             (batch) => post(batch).pipe(Effect.andThen(Ref.update(left, (n) => n - batch.length))),
-            { discard: true },
+            { concurrency: 1, discard: true },
           ).pipe(
             Effect.timeoutOption(shutdownTimeout),
             Effect.andThen(Ref.get(left)),
@@ -323,7 +323,9 @@ export const PostHogProductAnalytics = (
 
           const timestamp = yield* now;
           const uuid =
-            event.eventId === undefined ? randomUUID() : deterministicEventUuid(event.eventId);
+            event.eventId === undefined
+              ? yield* randomUuid
+              : yield* deterministicEventUuid(event.eventId);
 
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
@@ -387,8 +389,8 @@ export const PostHogProductAnalytics = (
           const timestamp = yield* now;
           const uuid =
             event.eventId === undefined
-              ? randomUUID()
-              : deterministicEventUuid(`group:${event.groupType}:${event.eventId}`);
+              ? yield* randomUuid
+              : yield* deterministicEventUuid(`group:${event.groupType}:${event.eventId}`);
           const outcome = yield* stateLock.withPermits(1)(
             Effect.gen(function* () {
               if (leftOutEvent(distinctId, event.groupKey, yield* Ref.get(forgotten))) {
@@ -464,7 +466,7 @@ export const PostHogProductAnalytics = (
                 delete_events: true,
                 delete_recordings: true,
               }).pipe(Effect.timeout(requestTimeout)),
-            { discard: true },
+            { concurrency: 1, discard: true },
           ).pipe(
             Effect.mapError((cause) => ProductAnalyticsErasureFailed.make({ cause })),
             Effect.provide(

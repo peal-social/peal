@@ -208,9 +208,7 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
           });
         }).pipe(
           Effect.scoped,
-          Effect.provide(
-            Layer.mergeAll(billingWorld(MemoryPayments), posthogLayer(api.url), tracer.layer),
-          ),
+          Effect.provide([billingWorld(MemoryPayments), posthogLayer(api.url), tracer.layer]),
         );
 
         const events = capturedEvents(api.received);
@@ -312,14 +310,12 @@ describe("Stripe billing correlation with PostHog and Axiom", () => {
             yield* payments.reportAccountDays(report);
           }).pipe(
             Effect.scoped,
-            Effect.provide(
-              Layer.mergeAll(
-                RuntimeContext.phantom,
-                stripePayments(stripeSettingsAt(provider.url)),
-                posthogLayer(api.url),
-                tracer.layer,
-              ),
-            ),
+            Effect.provide([
+              RuntimeContext.phantom,
+              stripePayments(stripeSettingsAt(provider.url)),
+              posthogLayer(api.url),
+              tracer.layer,
+            ]),
           ),
         (provider) => Effect.promise(() => provider.close()),
       );

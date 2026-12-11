@@ -145,6 +145,7 @@ import { formatPostTime } from "#posts/post-time.ts";
 import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
+import { scheduleBoundsOf, scheduledWhenOf } from "#posts/scheduled-at.ts";
 import { postOf } from "#posts/shapes.ts";
 import type { PostStatus } from "#posts/shapes.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
@@ -275,7 +276,7 @@ export const PostsListMsg = UiSchema.TaggedEnum({
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
-  MovedPointer: { x: Schema.Number, y: Schema.Number },
+  MovedPointer: { x: Schema.Finite, y: Schema.Finite },
   OpenedActivePost: { keys: Schema.Array(Schema.String) },
   OpenedCalendarDay: { dateKey: Schema.String },
   OpenedContextMenu: { postId: Schema.String },
@@ -2441,39 +2442,17 @@ export const PostsPage = Html.component({
 export { PostComposerPage } from "#pages/posts/composer.ts";
 
 // A `datetime-local` value ("2031-06-02T10:30") as the wall clock it names
-// in `timeZone`. LocalDate and LocalTime are structs of numbers, so the
-// parts are read as numbers before they are checked.
+// in `timeZone`, read by the composer's parser (`#posts/scheduled-at.ts`):
+// 30 February or 24:00 is no time, and no time is never "now".
 const parseWallClock = (
   raw: string,
   timeZone: string,
-): Option.Option<typeof ScheduledWallClock.Type> => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/u.exec(raw.trim());
+): Option.Option<typeof ScheduledWallClock.Type> =>
+  scheduledWhenOf(raw, timeZone).pipe(
+    Option.flatMap((when) => (when._tag === "WallClock" ? Option.some(when) : Option.none())),
+  );
 
-  if (match === null) {
-    return Option.none();
-  }
-
-  const date = Schema.decodeOption(LocalDate)({
-    day: Number(match[3]),
-    month: Number(match[2]),
-    year: Number(match[1]),
-  });
-  const time = Schema.decodeOption(LocalTime)({
-    hour: Number(match[4]),
-    minute: Number(match[5]),
-  });
-
-  if (Option.isNone(date) || Option.isNone(time)) {
-    return Option.none();
-  }
-
-  return Option.map(Schema.decodeOption(TimeZone)(timeZone), (zone) => ({
-    _tag: "WallClock" as const,
-    date: date.value,
-    time: time.value,
-    timeZone: zone,
-  }));
-};
+const scheduleProblemId = "post-detail-schedule-problem";
 
 /** The zone the post page's Schedule reads a time in: the one its popover named. */
 const scheduleZoneOf = (zone: string): string => (zone === "" ? browserTimeZone() : zone);
@@ -2689,6 +2668,8 @@ export const PostDetailPage = Html.component({
     rejectFormOpen: Schema.Boolean,
     scheduleAt: Schema.String,
     scheduleOpen: Schema.Boolean,
+    /** Schedule was pressed on a time the page cannot read: nothing was sent. */
+    scheduleRefused: Schema.Boolean,
     /** The zone Schedule reads the time in, named in its popover. */
     scheduleZone: Schema.String,
     submitting: Schema.Boolean,
@@ -2741,13 +2722,14 @@ export const PostDetailPage = Html.component({
     rejectFormOpen: false,
     scheduleAt: "",
     scheduleOpen: false,
+    scheduleRefused: false,
     scheduleZone: "",
     submitting: false,
   }),
   update: {
     ChangedEditText: ($, { value }) => $.evolve({ editText: value }),
     ChangedRejectComment: ($, { value }) => $.evolve({ rejectComment: value }),
-    ChangedScheduleAt: ($, { value }) => $.evolve({ scheduleAt: value }),
+    ChangedScheduleAt: ($, { value }) => $.evolve({ scheduleAt: value, scheduleRefused: false }),
     ClickedApprove: ($, { requestId, subjectHash }) =>
       $.model.submitting
         ? $.model
@@ -2898,7 +2880,13 @@ export const PostDetailPage = Html.component({
     ClickedScheduleAt: ($) => {
       const when = parseWallClock($.model.scheduleAt, scheduleZoneOf($.model.scheduleZone));
 
-      return $.model.submitting || Option.isNone(when)
+      // A time the page cannot read is refused before anything is sent: it
+      // never turns into sending now, and the time stays in its field.
+      if (Option.isNone(when)) {
+        return $.evolve({ scheduleRefused: true });
+      }
+
+      return $.model.submitting
         ? $.model
         : $.evolve({
             failedAction: null,
@@ -3016,6 +3004,8 @@ export const PostDetailPage = Html.component({
 
     const scheduleZone = scheduleZoneOf(model.scheduleZone);
     const hasScheduleTime = Option.isSome(parseWallClock(model.scheduleAt, scheduleZone));
+    const showsScheduleProblem =
+      model.scheduleRefused || (model.scheduleAt.trim() !== "" && !hasScheduleTime);
     const failureAlerts = [
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
@@ -3116,15 +3106,27 @@ export const PostDetailPage = Html.component({
                       .class(labelClasses)
                       .children(tr.t("Posts.Composer.scheduleLegend")),
                     uiInput(h, {
+                      ...scheduleBoundsOf(DateTime.nowUnsafe(), scheduleZone),
                       id: "post-detail-schedule-at",
+                      invalid: showsScheduleProblem,
                       onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
                       type: "datetime-local",
                       value: model.scheduleAt,
-                    }).attr("aria-describedby", "post-detail-schedule-zone"),
+                    }).attr(
+                      "aria-describedby",
+                      showsScheduleProblem
+                        ? `post-detail-schedule-zone ${scheduleProblemId}`
+                        : "post-detail-schedule-zone",
+                    ),
                     h.p
                       .attr("id", "post-detail-schedule-zone")
                       .class("text-ui-xs leading-copy text-ink-muted")
                       .children(tr.t("PostDetail.scheduleZone", { zone: scheduleZone })),
+                    showsScheduleProblem &&
+                      h.p
+                        .attr("id", scheduleProblemId)
+                        .class("text-ui-xs leading-copy text-destructive-text")
+                        .children(tr.t("Posts.Composer.invalidTime")),
                     h.div.class("flex justify-end").children(
                       uiButton(h, {
                         disabled: busy || !hasScheduleTime,

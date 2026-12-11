@@ -72,7 +72,7 @@ const connectAccount = (
           workspaceId,
           platform,
           login: null,
-          claim: claimOf(workspaceId, platform, platformAccountId),
+          claim: yield* claimOf(workspaceId, platform, platformAccountId),
           platformAccountId,
           handle: `@${name}`,
           displayName: `Synthetic ${name}`,

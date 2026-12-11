@@ -29,10 +29,13 @@ export class FakeGenerators extends Context.Service<
 
 const FakeState = Layer.effect(
   FakeGenerators,
-  Effect.all({
-    mode: Ref.make<GeneratorMode>({ _tag: "make" }),
-    calls: Ref.make<ReadonlyArray<string>>([]),
-  }),
+  Effect.all(
+    {
+      mode: Ref.make<GeneratorMode>({ _tag: "make" }),
+      calls: Ref.make<ReadonlyArray<string>>([]),
+    },
+    { concurrency: 1 },
+  ),
 );
 
 const overFake = Generators.toLayer(

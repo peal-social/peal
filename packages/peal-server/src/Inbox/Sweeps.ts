@@ -132,7 +132,7 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
   const inbox = yield* InboxInternalApi.Client;
   const due = yield* inbox.Due({ before: dueBefore(now), limit: batch }).pipe(Effect.orDie);
   yield* eachAccount(due, threadsPerAccount, (_socialAccountId, rows) =>
-    Effect.forEach(rows, (row) => readOneThread(row, now), { discard: true }),
+    Effect.forEach(rows, (row) => readOneThread(row, now), { concurrency: 1, discard: true }),
   );
 });
 
@@ -222,7 +222,7 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
                 receivedAt: now,
               },
             }).pipe(Effect.provideService(WebhooksInternalApi.Client, webhooksClient.value)),
-          { discard: true },
+          { concurrency: 1, discard: true },
         );
       }
       for (const doubt of yield* store.doubts(socialAccountId)) {

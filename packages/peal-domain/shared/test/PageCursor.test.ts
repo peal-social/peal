@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { pageCursor } from "../src/PageCursor.ts";
 
 const Sort = Schema.Literals(["createdDesc", "scheduledAsc"]);
-const PageEnd = Schema.Struct({ sort: Sort, at: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ sort: Sort, at: Schema.Finite, id: Schema.String });
 const cursor = pageCursor(PageEnd);
 
 const ends = [
@@ -21,7 +21,7 @@ describe("a page cursor", () => {
 
   it("reads nothing from a string that is no cursor of its order", () => {
     expect(Option.isNone(Schema.decodeOption(cursor.codec)("not-a-cursor"))).toBe(true);
-    const other = pageCursor(Schema.Struct({ createdAt: Schema.Number }));
+    const other = pageCursor(Schema.Struct({ createdAt: Schema.Finite }));
     expect(Option.isNone(Schema.decodeOption(cursor.codec)(other.encode({ createdAt: 1 })))).toBe(
       true,
     );

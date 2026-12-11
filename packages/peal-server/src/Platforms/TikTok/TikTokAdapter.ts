@@ -148,7 +148,7 @@ const decodeStep = Schema.decodeUnknownOption(StepJson);
 
 const Token = Schema.Struct({
   access_token: Schema.NonEmptyString,
-  expires_in: Schema.optionalKey(Schema.Number),
+  expires_in: Schema.optionalKey(Schema.Finite),
   open_id: Schema.NonEmptyString,
   refresh_token: Schema.optionalKey(Schema.NonEmptyString),
   scope: Schema.optionalKey(Schema.String),
@@ -341,7 +341,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
 
     /** A sign-in step TikTok did not take: down, or refused. */
     const signInFailure = (answer: PlatformAnswer) =>
-      outage(answer, Date.now()) === null
+      outage(answer, DateTime.toEpochMillis(DateTime.nowUnsafe())) === null
         ? SignInRefused.make({ reason: "failed" })
         : Unavailable.make({ code: `http${answer.status}` });
 
@@ -510,7 +510,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             ? Effect.succeed(
                 Option.flatMap(bodyAs(Init)(answer), ({ data }) => Option.fromUndefinedOr(data)),
               )
-            : Effect.fail(refusalOf(answer, Date.now())),
+            : Effect.fail(refusalOf(answer, DateTime.toEpochMillis(DateTime.nowUnsafe()))),
         ),
       );
 
@@ -630,12 +630,12 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
             };
           }),
           Effect.orElseSucceed((): Chunk => "unanswered"),
-          Effect.flatMap((chunk) =>
-            chunk === "unanswered" && tries > 1
-              ? Effect.sleep(timing.chunkPause).pipe(
-                  Effect.andThen(putChunk(uploadUrl, file, bytes, first, tries - 1)),
-                )
-              : Effect.succeed(chunk),
+          Effect.filterOrElse(
+            (chunk) => chunk !== "unanswered" || tries <= 1,
+            () =>
+              Effect.sleep(timing.chunkPause).pipe(
+                Effect.andThen(putChunk(uploadUrl, file, bytes, first, tries - 1)),
+              ),
           ),
         );
 
@@ -769,16 +769,16 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         const chosen = optionsOf(call);
         if (chosen === null) return yield* ContentRefused.make({ code: "optionsMissing" });
         if (call.replyTo !== null) return yield* ContentRefused.make({ code: "partsNotSupported" });
-        const delivered: Array<File> = [];
-        for (const attached of call.media) {
-          delivered.push(
-            yield* files.deliver({
+        const delivered: ReadonlyArray<File> = yield* Effect.forEach(
+          call.media,
+          (attached) =>
+            files.deliver({
               workspaceId: call.workspaceId,
               assetId: attached.assetId,
               minutes: pullMinutes,
             }),
-          );
-        }
+          { concurrency: 1 },
+        );
         const kind = yield* kindOf(delivered);
         const posting = yield* readCreator(http, settings, call.grant.secret);
         if (posting._tag === "blocked") {

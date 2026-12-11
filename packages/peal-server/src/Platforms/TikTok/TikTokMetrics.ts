@@ -37,7 +37,7 @@ const Videos = tiktokAnswer(
   Schema.Struct({
     videos: Schema.Struct({
       id: Schema.String,
-      create_time: Schema.optionalKey(Schema.Number),
+      create_time: Schema.optionalKey(Schema.Finite),
       share_url: Schema.optionalKey(Schema.String),
       like_count: Schema.optionalKey(Count),
       comment_count: Schema.optionalKey(Count),

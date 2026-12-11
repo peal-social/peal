@@ -1572,10 +1572,13 @@ const retrySkillsCmd = Command.make(
   "SettingsMore/RetrySkills",
   { args: Schema.Struct({ userId: Schema.String, workspaceId: Schema.String }) },
   ({ userId, workspaceId }) =>
-    Effect.all([
-      AgentUI.PersonalSkills.invalidate({ key: DeskId.make(deskOf(workspaceId, userId)) }),
-      AgentUI.WorkspaceSkills.invalidate({ key: WorkspaceId.make(workspaceId) }),
-    ]).pipe(Effect.asVoid),
+    Effect.all(
+      [
+        AgentUI.PersonalSkills.invalidate({ key: DeskId.make(deskOf(workspaceId, userId)) }),
+        AgentUI.WorkspaceSkills.invalidate({ key: WorkspaceId.make(workspaceId) }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid),
 );
 
 const firstSkillProblemMessage = (

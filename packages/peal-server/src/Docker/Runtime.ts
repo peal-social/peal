@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Hashes from "../Hashes.ts";
 import { Engine } from "./Engine.ts";
 import { type Budget, nodeMemoryOptions } from "./Memory.ts";
 import { pealDockerfile } from "./PealDocker.ts";
@@ -28,9 +29,13 @@ const emailAssetsFolder = fileURLToPath(
  */
 const emailAssetLines = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const { join } = yield* Path.Path;
   const names = (yield* fs.readDirectory(emailAssetsFolder)).toSorted();
-  const files = yield* Effect.forEach(names, (name) =>
-    fs.readFile(join(emailAssetsFolder, name)).pipe(Effect.map((bytes) => ({ name, bytes }))),
+  const files = yield* Effect.forEach(
+    names,
+    (name) =>
+      fs.readFile(join(emailAssetsFolder, name)).pipe(Effect.map((bytes) => ({ name, bytes }))),
+    { concurrency: 1 },
   );
   return files.flatMap(({ name, bytes }): ReadonlyArray<string> => {
     const lines =
@@ -51,7 +56,7 @@ const emailAssetLines = Effect.gen(function* () {
       `RUN mkdir -p /app/assets && base64 -d /tmp/assets/${name}.b64 > /app/assets/${name} && rm /tmp/assets/${name}.b64`,
     ];
   });
-});
+}).pipe(Effect.provide(NodePath.layer));
 
 /**
  * The base image's whole Dockerfile: `packages/peal-docker/runtime.Dockerfile`, then the
@@ -74,7 +79,8 @@ export const runtimeDockerfileText = Effect.gen(function* () {
 export const RuntimeImage = Effect.gen(function* () {
   const engine = yield* Engine;
   const text = yield* runtimeDockerfileText;
-  const tag = createHash("sha256").update(text).digest("hex").slice(0, 16);
+  const { join } = yield* Path.Path;
+  const tag = (yield* Hashes.sha256Hex(text)).slice(0, 16);
   const folder = yield* sharedFolder(join(tmpdir(), `peal-runtime-${tag}`));
   yield* writeShared(join(folder, "Dockerfile"), text);
   return yield* Docker.Image("RuntimeImage", {
@@ -82,7 +88,7 @@ export const RuntimeImage = Effect.gen(function* () {
     tag,
     build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
   });
-});
+}).pipe(Effect.provide(NodePath.layer));
 
 /**
  * The cluster's runners' Dockerfile: the base image's lines, then what a

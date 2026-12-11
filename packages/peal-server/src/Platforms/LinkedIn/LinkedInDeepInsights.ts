@@ -141,31 +141,34 @@ export const linkedinDeepInsights = (
           const startMs = DateTime.toEpochMillis(instantOf(range.from));
           const endMs = DateTime.toEpochMillis(instantOf(range.to)) + 86_400_000;
 
-          const [shareStats, pageStats] = yield* Effect.all([
-            findOrganizationalEntityShareStatisticsByOrganizationalEntity({
-              organizationalEntity: org,
-              timeIntervals_timeGranularityType: "DAY",
-              timeIntervals_timeRange_start: startMs,
-              timeIntervals_timeRange_end: endMs,
-            }).pipe(
-              onLinkedIn(http, settings, call.secret.accessToken),
-              Effect.mapError(mapLinkedinFailure),
-            ),
-            findOrganizationPageStatisticsByOrganization({
-              organization: org,
-              timeIntervals_timeGranularityType: "DAY",
-              timeIntervals_timeRange_start: startMs,
-              timeIntervals_timeRange_end: endMs,
-            }).pipe(
-              onLinkedIn(http, settings, call.secret.accessToken),
-              Effect.catch((failed): Effect.Effect<null, LiveReadError> => {
-                const mapped = mapLinkedinFailure(failed);
-                return mapped._tag === "TokenRefused" || mapped._tag === "LiveRateLimited"
-                  ? Effect.fail(mapped)
-                  : Effect.succeed(null);
-              }),
-            ),
-          ]);
+          const [shareStats, pageStats] = yield* Effect.all(
+            [
+              findOrganizationalEntityShareStatisticsByOrganizationalEntity({
+                organizationalEntity: org,
+                timeIntervals_timeGranularityType: "DAY",
+                timeIntervals_timeRange_start: startMs,
+                timeIntervals_timeRange_end: endMs,
+              }).pipe(
+                onLinkedIn(http, settings, call.secret.accessToken),
+                Effect.mapError(mapLinkedinFailure),
+              ),
+              findOrganizationPageStatisticsByOrganization({
+                organization: org,
+                timeIntervals_timeGranularityType: "DAY",
+                timeIntervals_timeRange_start: startMs,
+                timeIntervals_timeRange_end: endMs,
+              }).pipe(
+                onLinkedIn(http, settings, call.secret.accessToken),
+                Effect.catch((failed): Effect.Effect<null, LiveReadError> => {
+                  const mapped = mapLinkedinFailure(failed);
+                  return mapped._tag === "TokenRefused" || mapped._tag === "LiveRateLimited"
+                    ? Effect.fail(mapped)
+                    : Effect.succeed(null);
+                }),
+              ),
+            ],
+            { concurrency: 1 },
+          );
 
           const shareRows = (shareStats.elements ?? []).flatMap((el) =>
             el.totalShareStatistics === undefined ? [] : [el.totalShareStatistics],

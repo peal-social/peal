@@ -48,7 +48,7 @@ export class AutomationIndex extends Context.Service<
       workspaceId: WorkspaceId,
       eventType: string,
     ) => Effect.Effect<ReadonlyArray<AutomationRow>>;
-    readonly listActiveScheduled: () => Effect.Effect<ReadonlyArray<AutomationRow>>;
+    readonly listActiveScheduled: Effect.Effect<ReadonlyArray<AutomationRow>>;
     readonly ofWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<AutomationRow>>;
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
   }
@@ -101,12 +101,11 @@ export const MemoryAutomationIndex = Layer.sync(AutomationIndex, () => {
           )
           .toSorted(sortNewest),
       ),
-    listActiveScheduled: () =>
-      Effect.sync(() =>
-        [...rows.values()]
-          .filter((row) => row.status === "active" && row.kind === "schedule")
-          .toSorted(sortNewest),
-      ),
+    listActiveScheduled: Effect.sync(() =>
+      [...rows.values()]
+        .filter((row) => row.status === "active" && row.kind === "schedule")
+        .toSorted(sortNewest),
+    ),
     ofWorkspace: (workspaceId) =>
       Effect.sync(() =>
         [...rows.values()].filter((row) => row.workspaceId === workspaceId).toSorted(sortNewest),

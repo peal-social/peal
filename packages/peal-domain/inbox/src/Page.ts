@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { pageCursor } from "peal-domain-shared/PageCursor";
 
 /** Where a page of a list ends, newest first: the last row's time, then its id. */
-const PageEndSchema = Schema.Struct({ at: Schema.Number, id: Schema.String });
+const PageEndSchema = Schema.Struct({ at: Schema.Finite, id: Schema.String });
 export type PageEnd = typeof PageEndSchema.Type;
 
 const PageCursor = pageCursor(PageEndSchema);

@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { type EnvironmentSettings, hostOf } from "./Settings.ts";
+import { sha256Hex } from "./Sha256.ts";
 
 /** Cloudflare's permission group "Workers R2 Storage Bucket Item Write". */
 export const bucketItemWrite = "2efd5506f9c8494dacb1fa10a3e7d5b6";
@@ -101,8 +101,8 @@ export const buckets = (settings: EnvironmentSettings) =>
         return {
           accessKeyId: token.tokenId,
           secretAccessKey: token.value.pipe(
-            Output.map((value) =>
-              Redacted.make(createHash("sha256").update(Redacted.value(value)).digest("hex")),
+            Output.mapEffect((value) =>
+              Effect.map(sha256Hex(Redacted.value(value)), (hex) => Redacted.make(hex)),
             ),
           ),
         };

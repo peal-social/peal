@@ -124,13 +124,13 @@ export const withAdSetAndAdHandlers = (
         const createOp = yield* requireManagementOp(adapter, "createAdSet");
         const setStatusOp = yield* requireManagementOp(adapter, "setAdSetStatus");
 
-        const keys = idempotency(
+        const keys = yield* idempotency(
           workspaceId,
           "ads.createAdSet",
           headers["idempotency-key"],
           payload,
         );
-        const commitmentId = BoostId.make(keys.idOf("adset"));
+        const commitmentId = BoostId.make(yield* keys.idOf("adset"));
         const { reply: reserved } = yield* ads
           .ReserveSpend(
             {
@@ -266,7 +266,7 @@ export const withAdSetAndAdHandlers = (
                   domainTargetingOf(payload.targeting),
                 );
           const now = yield* DateTime.now;
-          const keys = idempotency(
+          const keys = yield* idempotency(
             workspaceId,
             "ads.updateAdSet",
             headers["idempotency-key"],
@@ -276,7 +276,7 @@ export const withAdSetAndAdHandlers = (
             },
             params.adSetId,
           );
-          reservedId = BoostId.make(keys.idOf("adset-update"));
+          reservedId = BoostId.make(yield* keys.idOf("adset-update"));
           yield* ads
             .ReserveSpend(
               {

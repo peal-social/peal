@@ -433,8 +433,10 @@ describe("notifications, hosted", () => {
         // Nobody named: a failed post without an author goes to those who may schedule posts.
         yield* issue(3, null);
         yield* settle;
-        const counts = yield* Effect.forEach([owner, editor, banned], (userId) =>
-          Effect.flatMap(asPerson(userId), (client) => client.Unread({ userId })),
+        const counts = yield* Effect.forEach(
+          [owner, editor, banned],
+          (userId) => Effect.flatMap(asPerson(userId), (client) => client.Unread({ userId })),
+          { concurrency: 1 },
         );
         assert.deepStrictEqual(
           counts.map((count) => count.count),

@@ -416,11 +416,7 @@ describe("X Direct Messages inbox adapter and xApi metering", () => {
             assert.strictEqual(capped.failure.reason, "rateLimited");
           }
           assert.strictEqual(sendCalls, callsBefore);
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(GateLive.pipe(Layer.provideMerge(deps)), RuntimeContext.phantom),
-          ),
-        );
+        }).pipe(Effect.provide([GateLive.pipe(Layer.provideMerge(deps)), RuntimeContext.phantom]));
       }),
   );
 });

@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type {
   AdEntityStatus,
   AdObjective,
@@ -63,6 +64,9 @@ import { randomUuid } from "../../RandomIds.ts";
 import { json } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { withSdk } from "../SdkHttp.ts";
+
+/** A JSON answer, read whole. */
+const jsonText = Schema.fromJsonString(Schema.Json);
 
 const TIKTOK_AUTH_URL = "https://business-api.tiktok.com/portal/auth";
 const TIKTOK_API_BASE = TikTokCredentials.DEFAULT_API_BASE_URL;
@@ -357,10 +361,11 @@ export const makeTikTokAdsAdapter = (
         return yield* NetworkUnavailable.make({ code: "rate_limited", retryAfterMillis: null });
       }
       const parsed = asRecord(
-        yield* Effect.try({
-          try: () => JSON.parse(new TextDecoder().decode(res.body)) as unknown,
-          catch: () => NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
-        }),
+        yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+          Effect.mapError(() =>
+            NetworkUnavailable.make({ code: "bad_json", retryAfterMillis: null }),
+          ),
+        ),
       );
       const code = numOf(parsed["code"], 0);
       if (code !== 0 && code !== 20001) {
@@ -1361,10 +1366,11 @@ export const makeTikTokAdsAdapter = (
           ...(ev.eventSourceUrl ? { page: { url: ev.eventSourceUrl } } : {}),
         })),
       }).pipe(
-        Effect.map(() => ({ receivedCount: events.length })),
-        Effect.mapError((e): ManagementWrites =>
-          e._tag === "NetworkUnavailable" ? OutcomeUnknown.make({}) : e,
-        ),
+        Effect.mapBoth({
+          onFailure: (e): ManagementWrites =>
+            e._tag === "NetworkUnavailable" ? OutcomeUnknown.make({}) : e,
+          onSuccess: () => ({ receivedCount: events.length }),
+        }),
       ),
   };
 

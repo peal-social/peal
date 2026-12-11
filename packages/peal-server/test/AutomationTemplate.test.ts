@@ -63,7 +63,7 @@ describe("automated DM and reply send-time template interpolation", () => {
               workspaceId,
               platform: "instagram",
               login: null,
-              claim: claimOf(workspaceId, "instagram", "ig-acct-tpl"),
+              claim: yield* claimOf(workspaceId, "instagram", "ig-acct-tpl"),
               platformAccountId: "ig-acct-tpl",
               handle: "@peal_synthetic",
               displayName: "Peal Synthetic",

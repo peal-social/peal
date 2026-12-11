@@ -90,7 +90,7 @@ describe.skipIf(databaseUrl === "")(
           const internal = yield* AccessInternalApi.Client;
           const roster = yield* internal.Standing.get(workspaceId, { atLeast: [] });
           assert.notProperty(roster?.members ?? {}, editor.userId);
-        }).pipe(Effect.provide(served())),
+        }).pipe(Effect.provide(served)),
       240_000,
     );
   },

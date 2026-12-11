@@ -329,7 +329,10 @@ export const LookupResultSchema = Schema.Union([
 export type LookupResult = typeof LookupResultSchema.Type;
 
 /** The social account's platform has no lookup of this name. */
-export class LookupNotFound extends Schema.TaggedError<LookupNotFound>()(
+export class LookupNotFound extends Schema.TaggedError<
+  LookupNotFound,
+  { readonly brand: unique symbol }
+>()(
   "LookupNotFound",
   { ...errorEnvelope },
   {
@@ -340,7 +343,10 @@ export class LookupNotFound extends Schema.TaggedError<LookupNotFound>()(
 ) {}
 
 /** The lookup refused its input: a field it does not take or needs, or a value the platform does not have. */
-export class LookupInputInvalid extends Schema.TaggedError<LookupInputInvalid>()(
+export class LookupInputInvalid extends Schema.TaggedError<
+  LookupInputInvalid,
+  { readonly brand: unique symbol }
+>()(
   "LookupInputInvalid",
   { ...errorEnvelope, field: Schema.optionalKey(Schema.String) },
   {
@@ -351,7 +357,10 @@ export class LookupInputInvalid extends Schema.TaggedError<LookupInputInvalid>()
 ) {}
 
 /** The social account is turned off or must be reconnected before its platform is asked. */
-export class SocialAccountCannotPost extends Schema.TaggedError<SocialAccountCannotPost>()(
+export class SocialAccountCannotPost extends Schema.TaggedError<
+  SocialAccountCannotPost,
+  { readonly brand: unique symbol }
+>()(
   "SocialAccountCannotPost",
   { ...errorEnvelope },
   {
@@ -362,14 +371,20 @@ export class SocialAccountCannotPost extends Schema.TaggedError<SocialAccountCan
 ) {}
 
 /** The platform did not answer. */
-export class PlatformUnreachable extends Schema.TaggedError<PlatformUnreachable>()(
+export class PlatformUnreachable extends Schema.TaggedError<
+  PlatformUnreachable,
+  { readonly brand: unique symbol }
+>()(
   "PlatformUnreachable",
   { ...errorEnvelope },
   { httpApiStatus: 502, description: "The platform did not answer: ask again later." },
 ) {}
 
 /** The platform asked Peal to slow down. */
-export class PlatformRateLimited extends Schema.TaggedError<PlatformRateLimited>()(
+export class PlatformRateLimited extends Schema.TaggedError<
+  PlatformRateLimited,
+  { readonly brand: unique symbol }
+>()(
   "PlatformRateLimited",
   { ...errorEnvelope },
   {

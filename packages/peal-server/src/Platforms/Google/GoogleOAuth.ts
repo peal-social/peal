@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -8,6 +7,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
 import { bodyAs, form, outage, unanswered } from "../Exchange.ts";
+import { randomBase64Url, sha256Base64Url } from "../PlatformCrypto.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
@@ -53,7 +53,7 @@ const clientErrors: ReadonlySet<string> = new Set(["invalid_client", "unauthoriz
 
 const TokenAnswer = Schema.Struct({
   access_token: Schema.NonEmptyString,
-  expires_in: Schema.optionalKey(Schema.Number),
+  expires_in: Schema.optionalKey(Schema.Finite),
   refresh_token: Schema.optionalKey(Schema.NonEmptyString),
   scope: Schema.optionalKey(Schema.String),
   id_token: Schema.optionalKey(Schema.String),
@@ -83,22 +83,23 @@ export const authorization = (options: {
   readonly redirectUri: string;
   readonly state: string;
   readonly scopes: ReadonlyArray<string>;
-}) => {
-  const verifier = randomBytes(32).toString("base64url");
-  const url = new URL(googleOAuthEndpoints.authorization);
-  url.search = new URLSearchParams({
-    access_type: "offline",
-    client_id: options.client.clientId,
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    prompt: "select_account consent",
-    redirect_uri: options.redirectUri,
-    response_type: "code",
-    scope: options.scopes.join(" "),
-    state: options.state,
-  }).toString();
-  return { url: url.href, kept: verifier };
-};
+}): Effect.Effect<{ readonly url: string; readonly kept: string }> =>
+  Effect.gen(function* () {
+    const verifier = randomBase64Url(32);
+    const url = new URL(googleOAuthEndpoints.authorization);
+    url.search = new URLSearchParams({
+      access_type: "offline",
+      client_id: options.client.clientId,
+      code_challenge: yield* sha256Base64Url(verifier),
+      code_challenge_method: "S256",
+      prompt: "select_account consent",
+      redirect_uri: options.redirectUri,
+      response_type: "code",
+      scope: options.scopes.join(" "),
+      state: options.state,
+    }).toString();
+    return { url: url.href, kept: verifier };
+  });
 
 /** What a code or a refresh token was traded for. */
 export interface Issued {
