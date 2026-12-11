@@ -27,7 +27,10 @@ export const errorEnvelope = {
 // The errors any endpoint of a workspace answers.
 
 /** No credentials, or none the server accepts. */
-export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()(
+export class Unauthenticated extends Schema.TaggedError<
+  Unauthenticated,
+  { readonly brand: unique symbol }
+>()(
   "Unauthenticated",
   { ...errorEnvelope },
   {
@@ -38,7 +41,7 @@ export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()(
 ) {}
 
 /** The credentials are valid, but do not allow this. */
-export class Forbidden extends Schema.TaggedError<Forbidden>()(
+export class Forbidden extends Schema.TaggedError<Forbidden, { readonly brand: unique symbol }>()(
   "Forbidden",
   {
     ...errorEnvelope,
@@ -56,7 +59,10 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()(
 ) {}
 
 /** The credential is not bound to a single workspace, and no `Peal-Workspace` header was sent. */
-export class WorkspaceHeaderRequired extends Schema.TaggedError<WorkspaceHeaderRequired>()(
+export class WorkspaceHeaderRequired extends Schema.TaggedError<
+  WorkspaceHeaderRequired,
+  { readonly brand: unique symbol }
+>()(
   "WorkspaceHeaderRequired",
   { ...errorEnvelope },
   {
@@ -67,7 +73,10 @@ export class WorkspaceHeaderRequired extends Schema.TaggedError<WorkspaceHeaderR
 ) {}
 
 /** The workspace the request names does not exist, or the caller is not one of its members. */
-export class WorkspaceNotFound extends Schema.TaggedError<WorkspaceNotFound>()(
+export class WorkspaceNotFound extends Schema.TaggedError<
+  WorkspaceNotFound,
+  { readonly brand: unique symbol }
+>()(
   "WorkspaceNotFound",
   { ...errorEnvelope },
   {
@@ -87,12 +96,15 @@ export const maxRequestIssues = 20;
  */
 export const RequestIssueSchema = Schema.Struct({
   message: Schema.String,
-  path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
+  path: Schema.Array(Schema.Union([Schema.String, Schema.Finite])),
 }).annotate({ identifier: "RequestIssue" });
 export type RequestIssue = typeof RequestIssueSchema.Type;
 
 /** The request does not match what the endpoint takes. Nothing was done. */
-export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
+export class InvalidRequest extends Schema.TaggedError<
+  InvalidRequest,
+  { readonly brand: unique symbol }
+>()(
   "InvalidRequest",
   {
     ...errorEnvelope,
@@ -108,7 +120,10 @@ export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
 ) {}
 
 /** A cursor that no page of this list gave. */
-export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
+export class InvalidCursor extends Schema.TaggedError<
+  InvalidCursor,
+  { readonly brand: unique symbol }
+>()(
   "InvalidCursor",
   { ...errorEnvelope },
   {
@@ -118,7 +133,10 @@ export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
 ) {}
 
 /** The idempotency key came first with another request. */
-export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReused>()(
+export class IdempotencyKeyReused extends Schema.TaggedError<
+  IdempotencyKeyReused,
+  { readonly brand: unique symbol }
+>()(
   "IdempotencyKeyReused",
   { ...errorEnvelope },
   {
@@ -133,7 +151,10 @@ export const idempotencyKeyInUseDescription =
   "A request with this `Idempotency-Key` and the same payload is still running, or was cut off less than a minute ago, and nothing was done for this one. Send it again under the same key after `retryAfterSeconds` (the `Retry-After` header says the same): once the first one is answered, you get its answer, and a minute after a cut-off it runs as new.";
 
 /** A request under this idempotency key is still running. Nothing was done for this one. */
-export class IdempotencyKeyInUse extends Schema.TaggedError<IdempotencyKeyInUse>()(
+export class IdempotencyKeyInUse extends Schema.TaggedError<
+  IdempotencyKeyInUse,
+  { readonly brand: unique symbol }
+>()(
   "IdempotencyKeyInUse",
   {
     ...errorEnvelope,
@@ -147,7 +168,10 @@ export class IdempotencyKeyInUse extends Schema.TaggedError<IdempotencyKeyInUse>
 ) {}
 
 /** The caller sent more requests in the last minute than it may. Nothing was done. */
-export class RateLimited extends Schema.TaggedError<RateLimited>()(
+export class RateLimited extends Schema.TaggedError<
+  RateLimited,
+  { readonly brand: unique symbol }
+>()(
   "RateLimited",
   {
     ...errorEnvelope,
@@ -165,7 +189,10 @@ export class RateLimited extends Schema.TaggedError<RateLimited>()(
 
 // Short links and audit logs.
 
-export class InvalidDateRange extends Schema.TaggedError<InvalidDateRange>()(
+export class InvalidDateRange extends Schema.TaggedError<
+  InvalidDateRange,
+  { readonly brand: unique symbol }
+>()(
   "InvalidDateRange",
   { ...errorEnvelope },
   {
@@ -175,7 +202,10 @@ export class InvalidDateRange extends Schema.TaggedError<InvalidDateRange>()(
   },
 ) {}
 
-export class ShortLinkNotFound extends Schema.TaggedError<ShortLinkNotFound>()(
+export class ShortLinkNotFound extends Schema.TaggedError<
+  ShortLinkNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ShortLinkNotFound",
   { ...errorEnvelope },
   { httpApiStatus: 404, description: "The workspace has no short link with this code." },
@@ -183,19 +213,28 @@ export class ShortLinkNotFound extends Schema.TaggedError<ShortLinkNotFound>()(
 
 // Social accounts and connect links.
 
-export class SocialAccountNotFound extends Schema.TaggedError<SocialAccountNotFound>()(
+export class SocialAccountNotFound extends Schema.TaggedError<
+  SocialAccountNotFound,
+  { readonly brand: unique symbol }
+>()(
   "SocialAccountNotFound",
   { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No social account of the workspace has this id." },
 ) {}
 
-export class ConnectLinkNotFound extends Schema.TaggedError<ConnectLinkNotFound>()(
+export class ConnectLinkNotFound extends Schema.TaggedError<
+  ConnectLinkNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ConnectLinkNotFound",
   { ...errorEnvelope },
   { httpApiStatus: 404, description: "No connect link of the workspace has this id." },
 ) {}
 
-export class TooManyConnectLinks extends Schema.TaggedError<TooManyConnectLinks>()(
+export class TooManyConnectLinks extends Schema.TaggedError<
+  TooManyConnectLinks,
+  { readonly brand: unique symbol }
+>()(
   "TooManyConnectLinks",
   { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
   {
@@ -204,7 +243,10 @@ export class TooManyConnectLinks extends Schema.TaggedError<TooManyConnectLinks>
   },
 ) {}
 
-export class PlatformNotSupported extends Schema.TaggedError<PlatformNotSupported>()(
+export class PlatformNotSupported extends Schema.TaggedError<
+  PlatformNotSupported,
+  { readonly brand: unique symbol }
+>()(
   "PlatformNotSupported",
   { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 400, description: "Connect links do not connect this platform." },
@@ -212,19 +254,28 @@ export class PlatformNotSupported extends Schema.TaggedError<PlatformNotSupporte
 
 // Media.
 
-export class MediaNotFound extends Schema.TaggedError<MediaNotFound>()(
+export class MediaNotFound extends Schema.TaggedError<
+  MediaNotFound,
+  { readonly brand: unique symbol }
+>()(
   "MediaNotFound",
   { ...errorEnvelope, mediaId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No file of the workspace has this id." },
 ) {}
 
-export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaType>()(
+export class UnsupportedMediaType extends Schema.TaggedError<
+  UnsupportedMediaType,
+  { readonly brand: unique symbol }
+>()(
   "UnsupportedMediaType",
   { ...errorEnvelope, contentType: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 415, description: "Peal does not store files of this content type." },
 ) {}
 
-export class MediaTooLarge extends Schema.TaggedError<MediaTooLarge>()(
+export class MediaTooLarge extends Schema.TaggedError<
+  MediaTooLarge,
+  { readonly brand: unique symbol }
+>()(
   "MediaTooLarge",
   {
     ...errorEnvelope,
@@ -238,7 +289,10 @@ export class MediaTooLarge extends Schema.TaggedError<MediaTooLarge>()(
   },
 ) {}
 
-export class AltTextTooLong extends Schema.TaggedError<AltTextTooLong>()(
+export class AltTextTooLong extends Schema.TaggedError<
+  AltTextTooLong,
+  { readonly brand: unique symbol }
+>()(
   "AltTextTooLong",
   {
     ...errorEnvelope,
@@ -248,7 +302,10 @@ export class AltTextTooLong extends Schema.TaggedError<AltTextTooLong>()(
   { httpApiStatus: 400, description: "The description is longer than Peal keeps." },
 ) {}
 
-export class StorageFull extends Schema.TaggedError<StorageFull>()(
+export class StorageFull extends Schema.TaggedError<
+  StorageFull,
+  { readonly brand: unique symbol }
+>()(
   "StorageFull",
   {
     ...errorEnvelope,
@@ -263,7 +320,10 @@ export class StorageFull extends Schema.TaggedError<StorageFull>()(
   },
 ) {}
 
-export class UploadExpired extends Schema.TaggedError<UploadExpired>()(
+export class UploadExpired extends Schema.TaggedError<
+  UploadExpired,
+  { readonly brand: unique symbol }
+>()(
   "UploadExpired",
   { ...errorEnvelope },
   {
@@ -272,7 +332,10 @@ export class UploadExpired extends Schema.TaggedError<UploadExpired>()(
   },
 ) {}
 
-export class MediaRejected extends Schema.TaggedError<MediaRejected>()(
+export class MediaRejected extends Schema.TaggedError<
+  MediaRejected,
+  { readonly brand: unique symbol }
+>()(
   "MediaRejected",
   {
     ...errorEnvelope,
@@ -284,13 +347,19 @@ export class MediaRejected extends Schema.TaggedError<MediaRejected>()(
   },
 ) {}
 
-export class UploadNotPending extends Schema.TaggedError<UploadNotPending>()(
+export class UploadNotPending extends Schema.TaggedError<
+  UploadNotPending,
+  { readonly brand: unique symbol }
+>()(
   "UploadNotPending",
   { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 409, description: "The file is not waiting for its bytes (`status`)." },
 ) {}
 
-export class PartsNotOpen extends Schema.TaggedError<PartsNotOpen>()(
+export class PartsNotOpen extends Schema.TaggedError<
+  PartsNotOpen,
+  { readonly brand: unique symbol }
+>()(
   "PartsNotOpen",
   { ...errorEnvelope },
   {
@@ -299,7 +368,7 @@ export class PartsNotOpen extends Schema.TaggedError<PartsNotOpen>()(
   },
 ) {}
 
-export class MediaInUse extends Schema.TaggedError<MediaInUse>()(
+export class MediaInUse extends Schema.TaggedError<MediaInUse, { readonly brand: unique symbol }>()(
   "MediaInUse",
   { ...errorEnvelope },
   {
@@ -311,19 +380,28 @@ export class MediaInUse extends Schema.TaggedError<MediaInUse>()(
 
 // Posts.
 
-export class PostNotFound extends Schema.TaggedError<PostNotFound>()(
+export class PostNotFound extends Schema.TaggedError<
+  PostNotFound,
+  { readonly brand: unique symbol }
+>()(
   "PostNotFound",
   { ...errorEnvelope, postId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No post of the workspace has this id." },
 ) {}
 
-export class TargetNotFound extends Schema.TaggedError<TargetNotFound>()(
+export class TargetNotFound extends Schema.TaggedError<
+  TargetNotFound,
+  { readonly brand: unique symbol }
+>()(
   "TargetNotFound",
   { ...errorEnvelope, targetId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "The post has no target with this id." },
 ) {}
 
-export class InvalidTransition extends Schema.TaggedError<InvalidTransition>()(
+export class InvalidTransition extends Schema.TaggedError<
+  InvalidTransition,
+  { readonly brand: unique symbol }
+>()(
   "InvalidTransition",
   {
     ...errorEnvelope,
@@ -336,7 +414,10 @@ export class InvalidTransition extends Schema.TaggedError<InvalidTransition>()(
   },
 ) {}
 
-export class DuplicateSocialAccount extends Schema.TaggedError<DuplicateSocialAccount>()(
+export class DuplicateSocialAccount extends Schema.TaggedError<
+  DuplicateSocialAccount,
+  { readonly brand: unique symbol }
+>()(
   "DuplicateSocialAccount",
   { ...errorEnvelope },
   {
@@ -345,7 +426,10 @@ export class DuplicateSocialAccount extends Schema.TaggedError<DuplicateSocialAc
   },
 ) {}
 
-export class ContentRejected extends Schema.TaggedError<ContentRejected>()(
+export class ContentRejected extends Schema.TaggedError<
+  ContentRejected,
+  { readonly brand: unique symbol }
+>()(
   "ContentRejected",
   {
     ...errorEnvelope,
@@ -358,7 +442,10 @@ export class ContentRejected extends Schema.TaggedError<ContentRejected>()(
   },
 ) {}
 
-export class ScheduleInPast extends Schema.TaggedError<ScheduleInPast>()(
+export class ScheduleInPast extends Schema.TaggedError<
+  ScheduleInPast,
+  { readonly brand: unique symbol }
+>()(
   "ScheduleInPast",
   {
     ...errorEnvelope,
@@ -368,7 +455,7 @@ export class ScheduleInPast extends Schema.TaggedError<ScheduleInPast>()(
   { httpApiStatus: 422, description: "The time asked for passed more than a minute ago." },
 ) {}
 
-export class SlotTaken extends Schema.TaggedError<SlotTaken>()(
+export class SlotTaken extends Schema.TaggedError<SlotTaken, { readonly brand: unique symbol }>()(
   "SlotTaken",
   { ...errorEnvelope },
   {
@@ -377,7 +464,10 @@ export class SlotTaken extends Schema.TaggedError<SlotTaken>()(
   },
 ) {}
 
-export class SlotNeedsTime extends Schema.TaggedError<SlotNeedsTime>()(
+export class SlotNeedsTime extends Schema.TaggedError<
+  SlotNeedsTime,
+  { readonly brand: unique symbol }
+>()(
   "SlotNeedsTime",
   { ...errorEnvelope },
   {
@@ -387,13 +477,19 @@ export class SlotNeedsTime extends Schema.TaggedError<SlotNeedsTime>()(
   },
 ) {}
 
-export class QueueNotFound extends Schema.TaggedError<QueueNotFound>()(
+export class QueueNotFound extends Schema.TaggedError<
+  QueueNotFound,
+  { readonly brand: unique symbol }
+>()(
   "QueueNotFound",
   { ...errorEnvelope, queueId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No queue of the workspace has this id." },
 ) {}
 
-export class QueueHasNoRoom extends Schema.TaggedError<QueueHasNoRoom>()(
+export class QueueHasNoRoom extends Schema.TaggedError<
+  QueueHasNoRoom,
+  { readonly brand: unique symbol }
+>()(
   "QueueHasNoRoom",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.Literals(["noSlots", "full"])) },
   {
@@ -402,7 +498,10 @@ export class QueueHasNoRoom extends Schema.TaggedError<QueueHasNoRoom>()(
   },
 ) {}
 
-export class PlanLimitReached extends Schema.TaggedError<PlanLimitReached>()(
+export class PlanLimitReached extends Schema.TaggedError<
+  PlanLimitReached,
+  { readonly brand: unique symbol }
+>()(
   "PlanLimitReached",
   {
     ...errorEnvelope,
@@ -416,13 +515,16 @@ export class PlanLimitReached extends Schema.TaggedError<PlanLimitReached>()(
   },
 ) {}
 
-export class EmptyPart extends Schema.TaggedError<EmptyPart>()(
+export class EmptyPart extends Schema.TaggedError<EmptyPart, { readonly brand: unique symbol }>()(
   "EmptyPart",
   { ...errorEnvelope, part: Schema.optionalKey(Schema.Int) },
   { httpApiStatus: 422, description: "A part of the post has neither text nor file." },
 ) {}
 
-export class UnknownSocialAccounts extends Schema.TaggedError<UnknownSocialAccounts>()(
+export class UnknownSocialAccounts extends Schema.TaggedError<
+  UnknownSocialAccounts,
+  { readonly brand: unique symbol }
+>()(
   "UnknownSocialAccounts",
   { ...errorEnvelope, socialAccountIds: Schema.String.pipe(Schema.Array, Schema.optionalKey) },
   {
@@ -432,7 +534,10 @@ export class UnknownSocialAccounts extends Schema.TaggedError<UnknownSocialAccou
   },
 ) {}
 
-export class UnknownMedia extends Schema.TaggedError<UnknownMedia>()(
+export class UnknownMedia extends Schema.TaggedError<
+  UnknownMedia,
+  { readonly brand: unique symbol }
+>()(
   "UnknownMedia",
   { ...errorEnvelope, mediaIds: Schema.String.pipe(Schema.Array, Schema.optionalKey) },
   {
@@ -441,7 +546,10 @@ export class UnknownMedia extends Schema.TaggedError<UnknownMedia>()(
   },
 ) {}
 
-export class DuplicatePost extends Schema.TaggedError<DuplicatePost>()(
+export class DuplicatePost extends Schema.TaggedError<
+  DuplicatePost,
+  { readonly brand: unique symbol }
+>()(
   "DuplicatePost",
   {
     ...errorEnvelope,
@@ -455,7 +563,10 @@ export class DuplicatePost extends Schema.TaggedError<DuplicatePost>()(
   },
 ) {}
 
-export class CallInFlight extends Schema.TaggedError<CallInFlight>()(
+export class CallInFlight extends Schema.TaggedError<
+  CallInFlight,
+  { readonly brand: unique symbol }
+>()(
   "CallInFlight",
   { ...errorEnvelope },
   {
@@ -464,13 +575,19 @@ export class CallInFlight extends Schema.TaggedError<CallInFlight>()(
   },
 ) {}
 
-export class LastTargetLeft extends Schema.TaggedError<LastTargetLeft>()(
+export class LastTargetLeft extends Schema.TaggedError<
+  LastTargetLeft,
+  { readonly brand: unique symbol }
+>()(
   "LastTargetLeft",
   { ...errorEnvelope },
   { httpApiStatus: 409, description: "The post would go out nowhere: cancel it instead." },
 ) {}
 
-export class ApprovalChanged extends Schema.TaggedError<ApprovalChanged>()(
+export class ApprovalChanged extends Schema.TaggedError<
+  ApprovalChanged,
+  { readonly brand: unique symbol }
+>()(
   "ApprovalChanged",
   { ...errorEnvelope },
   {
@@ -479,7 +596,10 @@ export class ApprovalChanged extends Schema.TaggedError<ApprovalChanged>()(
   },
 ) {}
 
-export class NotChangeable extends Schema.TaggedError<NotChangeable>()(
+export class NotChangeable extends Schema.TaggedError<
+  NotChangeable,
+  { readonly brand: unique symbol }
+>()(
   "NotChangeable",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
   {
@@ -488,7 +608,10 @@ export class NotChangeable extends Schema.TaggedError<NotChangeable>()(
   },
 ) {}
 
-export class TooManyTags extends Schema.TaggedError<TooManyTags>()(
+export class TooManyTags extends Schema.TaggedError<
+  TooManyTags,
+  { readonly brand: unique symbol }
+>()(
   "TooManyTags",
   { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
   { httpApiStatus: 422, description: "A post has 10 tags at most, each once." },
@@ -496,25 +619,34 @@ export class TooManyTags extends Schema.TaggedError<TooManyTags>()(
 
 // Queues, tags, signatures and social account sets.
 
-export class TagNotFound extends Schema.TaggedError<TagNotFound>()(
+export class TagNotFound extends Schema.TaggedError<
+  TagNotFound,
+  { readonly brand: unique symbol }
+>()(
   "TagNotFound",
   { ...errorEnvelope, tagId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No tag of the workspace has this id." },
 ) {}
 
-export class SignatureNotFound extends Schema.TaggedError<SignatureNotFound>()(
+export class SignatureNotFound extends Schema.TaggedError<
+  SignatureNotFound,
+  { readonly brand: unique symbol }
+>()(
   "SignatureNotFound",
   { ...errorEnvelope, signatureId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No signature of the workspace has this id." },
 ) {}
 
-export class SocialAccountSetNotFound extends Schema.TaggedError<SocialAccountSetNotFound>()(
+export class SocialAccountSetNotFound extends Schema.TaggedError<
+  SocialAccountSetNotFound,
+  { readonly brand: unique symbol }
+>()(
   "SocialAccountSetNotFound",
   { ...errorEnvelope, socialAccountSetId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No social account set of the workspace has this id." },
 ) {}
 
-export class NameInUse extends Schema.TaggedError<NameInUse>()(
+export class NameInUse extends Schema.TaggedError<NameInUse, { readonly brand: unique symbol }>()(
   "NameInUse",
   { ...errorEnvelope, name: Schema.optionalKey(Schema.String) },
   {
@@ -523,7 +655,10 @@ export class NameInUse extends Schema.TaggedError<NameInUse>()(
   },
 ) {}
 
-export class LimitReached extends Schema.TaggedError<LimitReached>()(
+export class LimitReached extends Schema.TaggedError<
+  LimitReached,
+  { readonly brand: unique symbol }
+>()(
   "LimitReached",
   {
     ...errorEnvelope,
@@ -536,7 +671,10 @@ export class LimitReached extends Schema.TaggedError<LimitReached>()(
   },
 ) {}
 
-export class OptionsWithoutSocialAccount extends Schema.TaggedError<OptionsWithoutSocialAccount>()(
+export class OptionsWithoutSocialAccount extends Schema.TaggedError<
+  OptionsWithoutSocialAccount,
+  { readonly brand: unique symbol }
+>()(
   "OptionsWithoutSocialAccount",
   { ...errorEnvelope, socialAccountId: Schema.optionalKey(Schema.String) },
   {
@@ -547,13 +685,19 @@ export class OptionsWithoutSocialAccount extends Schema.TaggedError<OptionsWitho
 
 // Webhooks.
 
-export class WebhookNotFound extends Schema.TaggedError<WebhookNotFound>()(
+export class WebhookNotFound extends Schema.TaggedError<
+  WebhookNotFound,
+  { readonly brand: unique symbol }
+>()(
   "WebhookNotFound",
   { ...errorEnvelope, webhookId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No webhook endpoint of the workspace has this id." },
 ) {}
 
-export class InvalidWebhookUrl extends Schema.TaggedError<InvalidWebhookUrl>()(
+export class InvalidWebhookUrl extends Schema.TaggedError<
+  InvalidWebhookUrl,
+  { readonly brand: unique symbol }
+>()(
   "InvalidWebhookUrl",
   {
     ...errorEnvelope,
@@ -569,7 +713,10 @@ export class InvalidWebhookUrl extends Schema.TaggedError<InvalidWebhookUrl>()(
   },
 ) {}
 
-export class WebhookUrlNotDeliverable extends Schema.TaggedError<WebhookUrlNotDeliverable>()(
+export class WebhookUrlNotDeliverable extends Schema.TaggedError<
+  WebhookUrlNotDeliverable,
+  { readonly brand: unique symbol }
+>()(
   "WebhookUrlNotDeliverable",
   {
     ...errorEnvelope,
@@ -583,7 +730,10 @@ export class WebhookUrlNotDeliverable extends Schema.TaggedError<WebhookUrlNotDe
   },
 ) {}
 
-export class WebhookHeadersRefused extends Schema.TaggedError<WebhookHeadersRefused>()(
+export class WebhookHeadersRefused extends Schema.TaggedError<
+  WebhookHeadersRefused,
+  { readonly brand: unique symbol }
+>()(
   "WebhookHeadersRefused",
   { ...errorEnvelope },
   {
@@ -593,7 +743,10 @@ export class WebhookHeadersRefused extends Schema.TaggedError<WebhookHeadersRefu
   },
 ) {}
 
-export class WebhookHeaderValuesRequired extends Schema.TaggedError<WebhookHeaderValuesRequired>()(
+export class WebhookHeaderValuesRequired extends Schema.TaggedError<
+  WebhookHeaderValuesRequired,
+  { readonly brand: unique symbol }
+>()(
   "WebhookHeaderValuesRequired",
   { ...errorEnvelope },
   {
@@ -603,13 +756,19 @@ export class WebhookHeaderValuesRequired extends Schema.TaggedError<WebhookHeade
   },
 ) {}
 
-export class WebhookNotEnabled extends Schema.TaggedError<WebhookNotEnabled>()(
+export class WebhookNotEnabled extends Schema.TaggedError<
+  WebhookNotEnabled,
+  { readonly brand: unique symbol }
+>()(
   "WebhookNotEnabled",
   { ...errorEnvelope, webhookId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 409, description: "The webhook endpoint is disabled: enable it first." },
 ) {}
 
-export class WebhookAlreadyCreated extends Schema.TaggedError<WebhookAlreadyCreated>()(
+export class WebhookAlreadyCreated extends Schema.TaggedError<
+  WebhookAlreadyCreated,
+  { readonly brand: unique symbol }
+>()(
   "WebhookAlreadyCreated",
   { ...errorEnvelope, webhookId: Schema.optionalKey(Schema.String) },
   {
@@ -619,7 +778,10 @@ export class WebhookAlreadyCreated extends Schema.TaggedError<WebhookAlreadyCrea
   },
 ) {}
 
-export class TooManyWebhookTests extends Schema.TaggedError<TooManyWebhookTests>()(
+export class TooManyWebhookTests extends Schema.TaggedError<
+  TooManyWebhookTests,
+  { readonly brand: unique symbol }
+>()(
   "TooManyWebhookTests",
   { ...errorEnvelope, retryAfterSeconds: Schema.optionalKey(Schema.Int) },
   {
@@ -662,7 +824,10 @@ export const workspaceErrors = [
 ] as const;
 
 /** A file to import could not be fetched from its address: nothing was stored. */
-export class ImportFailed extends Schema.TaggedError<ImportFailed>()(
+export class ImportFailed extends Schema.TaggedError<
+  ImportFailed,
+  { readonly brand: unique symbol }
+>()(
   "ImportFailed",
   {
     ...errorEnvelope,
@@ -678,13 +843,19 @@ export class ImportFailed extends Schema.TaggedError<ImportFailed>()(
 
 // Ads.
 
-export class AdAccountNotFound extends Schema.TaggedError<AdAccountNotFound>()(
+export class AdAccountNotFound extends Schema.TaggedError<
+  AdAccountNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AdAccountNotFound",
   { ...errorEnvelope, adAccountId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "The workspace has no connected ad account with this id." },
 ) {}
 
-export class SpendingUnavailable extends Schema.TaggedError<SpendingUnavailable>()(
+export class SpendingUnavailable extends Schema.TaggedError<
+  SpendingUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "SpendingUnavailable",
   { ...errorEnvelope, network: Schema.optionalKey(Schema.String) },
   {
@@ -694,7 +865,10 @@ export class SpendingUnavailable extends Schema.TaggedError<SpendingUnavailable>
   },
 ) {}
 
-export class CurrencyMismatch extends Schema.TaggedError<CurrencyMismatch>()(
+export class CurrencyMismatch extends Schema.TaggedError<
+  CurrencyMismatch,
+  { readonly brand: unique symbol }
+>()(
   "CurrencyMismatch",
   {
     ...errorEnvelope,
@@ -710,7 +884,10 @@ export class CurrencyMismatch extends Schema.TaggedError<CurrencyMismatch>()(
   },
 ) {}
 
-export class CeilingEmpty extends Schema.TaggedError<CeilingEmpty>()(
+export class CeilingEmpty extends Schema.TaggedError<
+  CeilingEmpty,
+  { readonly brand: unique symbol }
+>()(
   "CeilingEmpty",
   { ...errorEnvelope },
   {
@@ -720,7 +897,10 @@ export class CeilingEmpty extends Schema.TaggedError<CeilingEmpty>()(
   },
 ) {}
 
-export class HeldElsewhere extends Schema.TaggedError<HeldElsewhere>()(
+export class HeldElsewhere extends Schema.TaggedError<
+  HeldElsewhere,
+  { readonly brand: unique symbol }
+>()(
   "HeldElsewhere",
   { ...errorEnvelope },
   {
@@ -730,7 +910,10 @@ export class HeldElsewhere extends Schema.TaggedError<HeldElsewhere>()(
   },
 ) {}
 
-export class BoostsRunning extends Schema.TaggedError<BoostsRunning>()(
+export class BoostsRunning extends Schema.TaggedError<
+  BoostsRunning,
+  { readonly brand: unique symbol }
+>()(
   "BoostsRunning",
   { ...errorEnvelope },
   {
@@ -740,13 +923,19 @@ export class BoostsRunning extends Schema.TaggedError<BoostsRunning>()(
   },
 ) {}
 
-export class BoostNotFound extends Schema.TaggedError<BoostNotFound>()(
+export class BoostNotFound extends Schema.TaggedError<
+  BoostNotFound,
+  { readonly brand: unique symbol }
+>()(
   "BoostNotFound",
   { ...errorEnvelope, boostId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No boost of the workspace has this id." },
 ) {}
 
-export class InvalidBoost extends Schema.TaggedError<InvalidBoost>()(
+export class InvalidBoost extends Schema.TaggedError<
+  InvalidBoost,
+  { readonly brand: unique symbol }
+>()(
   "InvalidBoost",
   {
     ...errorEnvelope,
@@ -760,7 +949,10 @@ export class InvalidBoost extends Schema.TaggedError<InvalidBoost>()(
   },
 ) {}
 
-export class AccountUnusable extends Schema.TaggedError<AccountUnusable>()(
+export class AccountUnusable extends Schema.TaggedError<
+  AccountUnusable,
+  { readonly brand: unique symbol }
+>()(
   "AccountUnusable",
   {
     ...errorEnvelope,
@@ -774,7 +966,10 @@ export class AccountUnusable extends Schema.TaggedError<AccountUnusable>()(
   },
 ) {}
 
-export class SpendingOff extends Schema.TaggedError<SpendingOff>()(
+export class SpendingOff extends Schema.TaggedError<
+  SpendingOff,
+  { readonly brand: unique symbol }
+>()(
   "SpendingOff",
   { ...errorEnvelope },
   {
@@ -784,7 +979,10 @@ export class SpendingOff extends Schema.TaggedError<SpendingOff>()(
   },
 ) {}
 
-export class CeilingExceeded extends Schema.TaggedError<CeilingExceeded>()(
+export class CeilingExceeded extends Schema.TaggedError<
+  CeilingExceeded,
+  { readonly brand: unique symbol }
+>()(
   "CeilingExceeded",
   {
     ...errorEnvelope,
@@ -804,7 +1002,10 @@ export class CeilingExceeded extends Schema.TaggedError<CeilingExceeded>()(
   },
 ) {}
 
-export class BoostExists extends Schema.TaggedError<BoostExists>()(
+export class BoostExists extends Schema.TaggedError<
+  BoostExists,
+  { readonly brand: unique symbol }
+>()(
   "BoostExists",
   { ...errorEnvelope, boostId: Schema.optionalKey(Schema.String) },
   {
@@ -813,7 +1014,10 @@ export class BoostExists extends Schema.TaggedError<BoostExists>()(
   },
 ) {}
 
-export class ManagedAdsLimitReached extends Schema.TaggedError<ManagedAdsLimitReached>()(
+export class ManagedAdsLimitReached extends Schema.TaggedError<
+  ManagedAdsLimitReached,
+  { readonly brand: unique symbol }
+>()(
   "ManagedAdsLimitReached",
   {
     ...errorEnvelope,
@@ -829,7 +1033,10 @@ export class ManagedAdsLimitReached extends Schema.TaggedError<ManagedAdsLimitRe
   },
 ) {}
 
-export class PostNotPromotable extends Schema.TaggedError<PostNotPromotable>()(
+export class PostNotPromotable extends Schema.TaggedError<
+  PostNotPromotable,
+  { readonly brand: unique symbol }
+>()(
   "PostNotPromotable",
   {
     ...errorEnvelope,
@@ -845,7 +1052,10 @@ export class PostNotPromotable extends Schema.TaggedError<PostNotPromotable>()(
   },
 ) {}
 
-export class AdObjectNotFound extends Schema.TaggedError<AdObjectNotFound>()(
+export class AdObjectNotFound extends Schema.TaggedError<
+  AdObjectNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AdObjectNotFound",
   {
     ...errorEnvelope,
@@ -858,7 +1068,10 @@ export class AdObjectNotFound extends Schema.TaggedError<AdObjectNotFound>()(
   },
 ) {}
 
-export class AdNetworkRefused extends Schema.TaggedError<AdNetworkRefused>()(
+export class AdNetworkRefused extends Schema.TaggedError<
+  AdNetworkRefused,
+  { readonly brand: unique symbol }
+>()(
   "AdNetworkRefused",
   {
     ...errorEnvelope,
@@ -874,7 +1087,10 @@ export class AdNetworkRefused extends Schema.TaggedError<AdNetworkRefused>()(
   },
 ) {}
 
-export class AdNetworkUnavailable extends Schema.TaggedError<AdNetworkUnavailable>()(
+export class AdNetworkUnavailable extends Schema.TaggedError<
+  AdNetworkUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "AdNetworkUnavailable",
   {
     ...errorEnvelope,
@@ -888,7 +1104,10 @@ export class AdNetworkUnavailable extends Schema.TaggedError<AdNetworkUnavailabl
   },
 ) {}
 
-export class AdReconnectNeeded extends Schema.TaggedError<AdReconnectNeeded>()(
+export class AdReconnectNeeded extends Schema.TaggedError<
+  AdReconnectNeeded,
+  { readonly brand: unique symbol }
+>()(
   "AdReconnectNeeded",
   { ...errorEnvelope, adAccountId: Schema.optionalKey(Schema.String) },
   {
@@ -898,7 +1117,10 @@ export class AdReconnectNeeded extends Schema.TaggedError<AdReconnectNeeded>()(
   },
 ) {}
 
-export class AdOperationUnsupported extends Schema.TaggedError<AdOperationUnsupported>()(
+export class AdOperationUnsupported extends Schema.TaggedError<
+  AdOperationUnsupported,
+  { readonly brand: unique symbol }
+>()(
   "AdOperationUnsupported",
   {
     ...errorEnvelope,
@@ -913,13 +1135,19 @@ export class AdOperationUnsupported extends Schema.TaggedError<AdOperationUnsupp
 
 // Bulk CSV imports.
 
-export class ImportNotFound extends Schema.TaggedError<ImportNotFound>()(
+export class ImportNotFound extends Schema.TaggedError<
+  ImportNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ImportNotFound",
   { ...errorEnvelope, importId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No bulk import of the workspace has this id." },
 ) {}
 
-export class ImportUnreadable extends Schema.TaggedError<ImportUnreadable>()(
+export class ImportUnreadable extends Schema.TaggedError<
+  ImportUnreadable,
+  { readonly brand: unique symbol }
+>()(
   "ImportUnreadable",
   {
     ...errorEnvelope,
@@ -945,7 +1173,10 @@ export class ImportUnreadable extends Schema.TaggedError<ImportUnreadable>()(
   },
 ) {}
 
-export class RowsUnreadable extends Schema.TaggedError<RowsUnreadable>()(
+export class RowsUnreadable extends Schema.TaggedError<
+  RowsUnreadable,
+  { readonly brand: unique symbol }
+>()(
   "RowsUnreadable",
   {
     ...errorEnvelope,
@@ -969,7 +1200,7 @@ export class RowsUnreadable extends Schema.TaggedError<RowsUnreadable>()(
   },
 ) {}
 
-export class RowsRepeat extends Schema.TaggedError<RowsRepeat>()(
+export class RowsRepeat extends Schema.TaggedError<RowsRepeat, { readonly brand: unique symbol }>()(
   "RowsRepeat",
   {
     ...errorEnvelope,
@@ -988,7 +1219,10 @@ export class RowsRepeat extends Schema.TaggedError<RowsRepeat>()(
   },
 ) {}
 
-export class ImportKeyReused extends Schema.TaggedError<ImportKeyReused>()(
+export class ImportKeyReused extends Schema.TaggedError<
+  ImportKeyReused,
+  { readonly brand: unique symbol }
+>()(
   "ImportKeyReused",
   { ...errorEnvelope, importId: Schema.optionalKey(Schema.String) },
   {
@@ -1000,7 +1234,10 @@ export class ImportKeyReused extends Schema.TaggedError<ImportKeyReused>()(
 
 // Inbox comments.
 
-export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()(
+export class ThreadNotFound extends Schema.TaggedError<
+  ThreadNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ThreadNotFound",
   {
     ...errorEnvelope,
@@ -1010,25 +1247,34 @@ export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()(
   { httpApiStatus: 404, description: "No comment thread of the workspace matches this post." },
 ) {}
 
-export class CommentNotFound extends Schema.TaggedError<CommentNotFound>()(
+export class CommentNotFound extends Schema.TaggedError<
+  CommentNotFound,
+  { readonly brand: unique symbol }
+>()(
   "CommentNotFound",
   { ...errorEnvelope, commentId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No comment of the workspace has this id." },
 ) {}
 
-export class CommentGone extends Schema.TaggedError<CommentGone>()(
+export class CommentGone extends Schema.TaggedError<
+  CommentGone,
+  { readonly brand: unique symbol }
+>()(
   "CommentGone",
   { ...errorEnvelope, commentId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 409, description: "The platform no longer shows this comment." },
 ) {}
 
-export class ReplyEmpty extends Schema.TaggedError<ReplyEmpty>()(
+export class ReplyEmpty extends Schema.TaggedError<ReplyEmpty, { readonly brand: unique symbol }>()(
   "ReplyEmpty",
   { ...errorEnvelope },
   { httpApiStatus: 422, description: "The reply has no text." },
 ) {}
 
-export class ReplyTooLong extends Schema.TaggedError<ReplyTooLong>()(
+export class ReplyTooLong extends Schema.TaggedError<
+  ReplyTooLong,
+  { readonly brand: unique symbol }
+>()(
   "ReplyTooLong",
   {
     ...errorEnvelope,
@@ -1038,7 +1284,10 @@ export class ReplyTooLong extends Schema.TaggedError<ReplyTooLong>()(
   { httpApiStatus: 422, description: "The reply is longer than this platform allows (`maximum`)." },
 ) {}
 
-export class ReplyPending extends Schema.TaggedError<ReplyPending>()(
+export class ReplyPending extends Schema.TaggedError<
+  ReplyPending,
+  { readonly brand: unique symbol }
+>()(
   "ReplyPending",
   { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
   {
@@ -1047,7 +1296,10 @@ export class ReplyPending extends Schema.TaggedError<ReplyPending>()(
   },
 ) {}
 
-export class ReplyUnavailable extends Schema.TaggedError<ReplyUnavailable>()(
+export class ReplyUnavailable extends Schema.TaggedError<
+  ReplyUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "ReplyUnavailable",
   {
     ...errorEnvelope,
@@ -1060,19 +1312,28 @@ export class ReplyUnavailable extends Schema.TaggedError<ReplyUnavailable>()(
   },
 ) {}
 
-export class ReplyNotFound extends Schema.TaggedError<ReplyNotFound>()(
+export class ReplyNotFound extends Schema.TaggedError<
+  ReplyNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ReplyNotFound",
   { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "This comment has no reply with this id." },
 ) {}
 
-export class NotUnconfirmed extends Schema.TaggedError<NotUnconfirmed>()(
+export class NotUnconfirmed extends Schema.TaggedError<
+  NotUnconfirmed,
+  { readonly brand: unique symbol }
+>()(
   "NotUnconfirmed",
   { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 409, description: "Only an unconfirmed reply can be confirmed." },
 ) {}
 
-export class ModerationUnavailable extends Schema.TaggedError<ModerationUnavailable>()(
+export class ModerationUnavailable extends Schema.TaggedError<
+  ModerationUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "ModerationUnavailable",
   {
     ...errorEnvelope,
@@ -1084,7 +1345,10 @@ export class ModerationUnavailable extends Schema.TaggedError<ModerationUnavaila
   },
 ) {}
 
-export class ModerationPending extends Schema.TaggedError<ModerationPending>()(
+export class ModerationPending extends Schema.TaggedError<
+  ModerationPending,
+  { readonly brand: unique symbol }
+>()(
   "ModerationPending",
   { ...errorEnvelope, action: Schema.optionalKey(Schema.String) },
   {
@@ -1093,7 +1357,10 @@ export class ModerationPending extends Schema.TaggedError<ModerationPending>()(
   },
 ) {}
 
-export class PrivateReplyNotPossible extends Schema.TaggedError<PrivateReplyNotPossible>()(
+export class PrivateReplyNotPossible extends Schema.TaggedError<
+  PrivateReplyNotPossible,
+  { readonly brand: unique symbol }
+>()(
   "PrivateReplyNotPossible",
   {
     ...errorEnvelope,
@@ -1106,7 +1373,10 @@ export class PrivateReplyNotPossible extends Schema.TaggedError<PrivateReplyNotP
   },
 ) {}
 
-export class PrivateReplyExists extends Schema.TaggedError<PrivateReplyExists>()(
+export class PrivateReplyExists extends Schema.TaggedError<
+  PrivateReplyExists,
+  { readonly brand: unique symbol }
+>()(
   "PrivateReplyExists",
   { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
   {
@@ -1115,7 +1385,10 @@ export class PrivateReplyExists extends Schema.TaggedError<PrivateReplyExists>()
   },
 ) {}
 
-export class PrivateReplyUnavailable extends Schema.TaggedError<PrivateReplyUnavailable>()(
+export class PrivateReplyUnavailable extends Schema.TaggedError<
+  PrivateReplyUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "PrivateReplyUnavailable",
   {
     ...errorEnvelope,
@@ -1128,7 +1401,10 @@ export class PrivateReplyUnavailable extends Schema.TaggedError<PrivateReplyUnav
   },
 ) {}
 
-export class MessagesOff extends Schema.TaggedError<MessagesOff>()(
+export class MessagesOff extends Schema.TaggedError<
+  MessagesOff,
+  { readonly brand: unique symbol }
+>()(
   "MessagesOff",
   { ...errorEnvelope },
   {
@@ -1137,7 +1413,10 @@ export class MessagesOff extends Schema.TaggedError<MessagesOff>()(
   },
 ) {}
 
-export class ConsentNeeded extends Schema.TaggedError<ConsentNeeded>()(
+export class ConsentNeeded extends Schema.TaggedError<
+  ConsentNeeded,
+  { readonly brand: unique symbol }
+>()(
   "ConsentNeeded",
   { ...errorEnvelope, clientId: Schema.optionalKey(Schema.String) },
   {
@@ -1146,7 +1425,10 @@ export class ConsentNeeded extends Schema.TaggedError<ConsentNeeded>()(
   },
 ) {}
 
-export class AttachmentNotSupported extends Schema.TaggedError<AttachmentNotSupported>()(
+export class AttachmentNotSupported extends Schema.TaggedError<
+  AttachmentNotSupported,
+  { readonly brand: unique symbol }
+>()(
   "AttachmentNotSupported",
   { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
   {
@@ -1156,7 +1438,10 @@ export class AttachmentNotSupported extends Schema.TaggedError<AttachmentNotSupp
   },
 ) {}
 
-export class ReactionUnavailable extends Schema.TaggedError<ReactionUnavailable>()(
+export class ReactionUnavailable extends Schema.TaggedError<
+  ReactionUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "ReactionUnavailable",
   {
     ...errorEnvelope,
@@ -1169,7 +1454,10 @@ export class ReactionUnavailable extends Schema.TaggedError<ReactionUnavailable>
   },
 ) {}
 
-export class ReactionPending extends Schema.TaggedError<ReactionPending>()(
+export class ReactionPending extends Schema.TaggedError<
+  ReactionPending,
+  { readonly brand: unique symbol }
+>()(
   "ReactionPending",
   { ...errorEnvelope, action: Schema.optionalKey(Schema.String) },
   {
@@ -1178,7 +1466,10 @@ export class ReactionPending extends Schema.TaggedError<ReactionPending>()(
   },
 ) {}
 
-export class PinUnavailable extends Schema.TaggedError<PinUnavailable>()(
+export class PinUnavailable extends Schema.TaggedError<
+  PinUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "PinUnavailable",
   {
     ...errorEnvelope,
@@ -1191,7 +1482,7 @@ export class PinUnavailable extends Schema.TaggedError<PinUnavailable>()(
   },
 ) {}
 
-export class PinPending extends Schema.TaggedError<PinPending>()(
+export class PinPending extends Schema.TaggedError<PinPending, { readonly brand: unique symbol }>()(
   "PinPending",
   { ...errorEnvelope, action: Schema.optionalKey(Schema.String) },
   {
@@ -1202,13 +1493,19 @@ export class PinPending extends Schema.TaggedError<PinPending>()(
 
 // Evergreen recycling.
 
-export class RecyclingRuleNotFound extends Schema.TaggedError<RecyclingRuleNotFound>()(
+export class RecyclingRuleNotFound extends Schema.TaggedError<
+  RecyclingRuleNotFound,
+  { readonly brand: unique symbol }
+>()(
   "RecyclingRuleNotFound",
   { ...errorEnvelope, ruleId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No recycling rule of the workspace has this id." },
 ) {}
 
-export class PostNotRecyclable extends Schema.TaggedError<PostNotRecyclable>()(
+export class PostNotRecyclable extends Schema.TaggedError<
+  PostNotRecyclable,
+  { readonly brand: unique symbol }
+>()(
   "PostNotRecyclable",
   {
     ...errorEnvelope,
@@ -1224,7 +1521,10 @@ export class PostNotRecyclable extends Schema.TaggedError<PostNotRecyclable>()(
   },
 ) {}
 
-export class RecyclingPlatformNotSupported extends Schema.TaggedError<RecyclingPlatformNotSupported>()(
+export class RecyclingPlatformNotSupported extends Schema.TaggedError<
+  RecyclingPlatformNotSupported,
+  { readonly brand: unique symbol }
+>()(
   "RecyclingPlatformNotSupported",
   {
     ...errorEnvelope,
@@ -1238,7 +1538,10 @@ export class RecyclingPlatformNotSupported extends Schema.TaggedError<RecyclingP
   },
 ) {}
 
-export class RecyclingEndsTooSoon extends Schema.TaggedError<RecyclingEndsTooSoon>()(
+export class RecyclingEndsTooSoon extends Schema.TaggedError<
+  RecyclingEndsTooSoon,
+  { readonly brand: unique symbol }
+>()(
   "RecyclingEndsTooSoon",
   { ...errorEnvelope, firstDueAt: Schema.optionalKey(Schema.DateTimeUtc) },
   {
@@ -1248,7 +1551,10 @@ export class RecyclingEndsTooSoon extends Schema.TaggedError<RecyclingEndsTooSoo
   },
 ) {}
 
-export class RecyclingRuleEnded extends Schema.TaggedError<RecyclingRuleEnded>()(
+export class RecyclingRuleEnded extends Schema.TaggedError<
+  RecyclingRuleEnded,
+  { readonly brand: unique symbol }
+>()(
   "RecyclingRuleEnded",
   {
     ...errorEnvelope,
@@ -1262,7 +1568,10 @@ export class RecyclingRuleEnded extends Schema.TaggedError<RecyclingRuleEnded>()
   },
 ) {}
 
-export class TooManyRecyclingRules extends Schema.TaggedError<TooManyRecyclingRules>()(
+export class TooManyRecyclingRules extends Schema.TaggedError<
+  TooManyRecyclingRules,
+  { readonly brand: unique symbol }
+>()(
   "TooManyRecyclingRules",
   { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
   {
@@ -1274,13 +1583,19 @@ export class TooManyRecyclingRules extends Schema.TaggedError<TooManyRecyclingRu
 
 // Automated feeds (RSS, Atom, JSON Feed).
 
-export class FeedNotFound extends Schema.TaggedError<FeedNotFound>()(
+export class FeedNotFound extends Schema.TaggedError<
+  FeedNotFound,
+  { readonly brand: unique symbol }
+>()(
   "FeedNotFound",
   { ...errorEnvelope, feedId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No feed of the workspace has this id." },
 ) {}
 
-export class FeedAddressRefused extends Schema.TaggedError<FeedAddressRefused>()(
+export class FeedAddressRefused extends Schema.TaggedError<
+  FeedAddressRefused,
+  { readonly brand: unique symbol }
+>()(
   "FeedAddressRefused",
   {
     ...errorEnvelope,
@@ -1295,7 +1610,10 @@ export class FeedAddressRefused extends Schema.TaggedError<FeedAddressRefused>()
   },
 ) {}
 
-export class FeedTemplateInvalid extends Schema.TaggedError<FeedTemplateInvalid>()(
+export class FeedTemplateInvalid extends Schema.TaggedError<
+  FeedTemplateInvalid,
+  { readonly brand: unique symbol }
+>()(
   "FeedTemplateInvalid",
   {
     ...errorEnvelope,
@@ -1309,7 +1627,10 @@ export class FeedTemplateInvalid extends Schema.TaggedError<FeedTemplateInvalid>
   },
 ) {}
 
-export class TooManyFeeds extends Schema.TaggedError<TooManyFeeds>()(
+export class TooManyFeeds extends Schema.TaggedError<
+  TooManyFeeds,
+  { readonly brand: unique symbol }
+>()(
   "TooManyFeeds",
   { ...errorEnvelope, allowed: Schema.optionalKey(Schema.Int) },
   {
@@ -1318,7 +1639,10 @@ export class TooManyFeeds extends Schema.TaggedError<TooManyFeeds>()(
   },
 ) {}
 
-export class FeedReadsLimited extends Schema.TaggedError<FeedReadsLimited>()(
+export class FeedReadsLimited extends Schema.TaggedError<
+  FeedReadsLimited,
+  { readonly brand: unique symbol }
+>()(
   "FeedReadsLimited",
   { ...errorEnvelope, retryAfterSeconds: Schema.optionalKey(Schema.Int) },
   {
@@ -1329,7 +1653,10 @@ export class FeedReadsLimited extends Schema.TaggedError<FeedReadsLimited>()(
 
 // Comment automations.
 
-export class AutomationNotFound extends Schema.TaggedError<AutomationNotFound>()(
+export class AutomationNotFound extends Schema.TaggedError<
+  AutomationNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AutomationNotFound",
   { ...errorEnvelope, automationId: Schema.optionalKey(Schema.String) },
   {
@@ -1338,7 +1665,10 @@ export class AutomationNotFound extends Schema.TaggedError<AutomationNotFound>()
   },
 ) {}
 
-export class AutomationOver extends Schema.TaggedError<AutomationOver>()(
+export class AutomationOver extends Schema.TaggedError<
+  AutomationOver,
+  { readonly brand: unique symbol }
+>()(
   "AutomationOver",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
   {
@@ -1347,7 +1677,10 @@ export class AutomationOver extends Schema.TaggedError<AutomationOver>()(
   },
 ) {}
 
-export class AutomationExists extends Schema.TaggedError<AutomationExists>()(
+export class AutomationExists extends Schema.TaggedError<
+  AutomationExists,
+  { readonly brand: unique symbol }
+>()(
   "AutomationExists",
   { ...errorEnvelope, automationId: Schema.optionalKey(Schema.String) },
   {
@@ -1356,7 +1689,10 @@ export class AutomationExists extends Schema.TaggedError<AutomationExists>()(
   },
 ) {}
 
-export class AutomationNotPossible extends Schema.TaggedError<AutomationNotPossible>()(
+export class AutomationNotPossible extends Schema.TaggedError<
+  AutomationNotPossible,
+  { readonly brand: unique symbol }
+>()(
   "AutomationNotPossible",
   { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
   {
@@ -1365,7 +1701,10 @@ export class AutomationNotPossible extends Schema.TaggedError<AutomationNotPossi
   },
 ) {}
 
-export class InvalidKeywords extends Schema.TaggedError<InvalidKeywords>()(
+export class InvalidKeywords extends Schema.TaggedError<
+  InvalidKeywords,
+  { readonly brand: unique symbol }
+>()(
   "InvalidKeywords",
   {
     ...errorEnvelope,
@@ -1378,7 +1717,10 @@ export class InvalidKeywords extends Schema.TaggedError<InvalidKeywords>()(
   },
 ) {}
 
-export class DmNotSupported extends Schema.TaggedError<DmNotSupported>()(
+export class DmNotSupported extends Schema.TaggedError<
+  DmNotSupported,
+  { readonly brand: unique symbol }
+>()(
   "DmNotSupported",
   { ...errorEnvelope, platform: Schema.optionalKey(Schema.String) },
   {
@@ -1388,7 +1730,10 @@ export class DmNotSupported extends Schema.TaggedError<DmNotSupported>()(
   },
 ) {}
 
-export class InvalidAutomationAction extends Schema.TaggedError<InvalidAutomationAction>()(
+export class InvalidAutomationAction extends Schema.TaggedError<
+  InvalidAutomationAction,
+  { readonly brand: unique symbol }
+>()(
   "InvalidAutomationAction",
   { ...errorEnvelope, problem: Schema.optionalKey(Schema.String) },
   {
@@ -1398,7 +1743,10 @@ export class InvalidAutomationAction extends Schema.TaggedError<InvalidAutomatio
   },
 ) {}
 
-export class TooManyAutomations extends Schema.TaggedError<TooManyAutomations>()(
+export class TooManyAutomations extends Schema.TaggedError<
+  TooManyAutomations,
+  { readonly brand: unique symbol }
+>()(
   "TooManyAutomations",
   { ...errorEnvelope, maximum: Schema.optionalKey(Schema.Int) },
   {
@@ -1410,13 +1758,19 @@ export class TooManyAutomations extends Schema.TaggedError<TooManyAutomations>()
 
 // Inbox direct messages.
 
-export class ConversationNotFound extends Schema.TaggedError<ConversationNotFound>()(
+export class ConversationNotFound extends Schema.TaggedError<
+  ConversationNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ConversationNotFound",
   { ...errorEnvelope, conversationId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No direct conversation of the workspace has this id." },
 ) {}
 
-export class MessageNotFound extends Schema.TaggedError<MessageNotFound>()(
+export class MessageNotFound extends Schema.TaggedError<
+  MessageNotFound,
+  { readonly brand: unique symbol }
+>()(
   "MessageNotFound",
   { ...errorEnvelope, messageId: Schema.optionalKey(Schema.String) },
   {
@@ -1425,7 +1779,10 @@ export class MessageNotFound extends Schema.TaggedError<MessageNotFound>()(
   },
 ) {}
 
-export class MessagePending extends Schema.TaggedError<MessagePending>()(
+export class MessagePending extends Schema.TaggedError<
+  MessagePending,
+  { readonly brand: unique symbol }
+>()(
   "MessagePending",
   { ...errorEnvelope, messageId: Schema.optionalKey(Schema.String) },
   {
@@ -1434,7 +1791,10 @@ export class MessagePending extends Schema.TaggedError<MessagePending>()(
   },
 ) {}
 
-export class MessagesUnavailable extends Schema.TaggedError<MessagesUnavailable>()(
+export class MessagesUnavailable extends Schema.TaggedError<
+  MessagesUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "MessagesUnavailable",
   {
     ...errorEnvelope,
@@ -1447,7 +1807,10 @@ export class MessagesUnavailable extends Schema.TaggedError<MessagesUnavailable>
   },
 ) {}
 
-export class WindowClosed extends Schema.TaggedError<WindowClosed>()(
+export class WindowClosed extends Schema.TaggedError<
+  WindowClosed,
+  { readonly brand: unique symbol }
+>()(
   "WindowClosed",
   { ...errorEnvelope, closedAt: Schema.DateTimeUtc.pipe(Schema.NullOr, Schema.optionalKey) },
   {
@@ -1457,7 +1820,10 @@ export class WindowClosed extends Schema.TaggedError<WindowClosed>()(
   },
 ) {}
 
-export class PayloadNotSupported extends Schema.TaggedError<PayloadNotSupported>()(
+export class PayloadNotSupported extends Schema.TaggedError<
+  PayloadNotSupported,
+  { readonly brand: unique symbol }
+>()(
   "PayloadNotSupported",
   {
     ...errorEnvelope,
@@ -1471,7 +1837,10 @@ export class PayloadNotSupported extends Schema.TaggedError<PayloadNotSupported>
   },
 ) {}
 
-export class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()(
+export class AttachmentNotFound extends Schema.TaggedError<
+  AttachmentNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AttachmentNotFound",
   {
     ...errorEnvelope,
@@ -1486,19 +1855,25 @@ export class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()
 
 // Reviews.
 
-export class ReviewNotFound extends Schema.TaggedError<ReviewNotFound>()(
+export class ReviewNotFound extends Schema.TaggedError<
+  ReviewNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ReviewNotFound",
   { ...errorEnvelope, reviewId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No review of this workspace has this id." },
 ) {}
 
-export class ReviewGone extends Schema.TaggedError<ReviewGone>()(
+export class ReviewGone extends Schema.TaggedError<ReviewGone, { readonly brand: unique symbol }>()(
   "ReviewGone",
   { ...errorEnvelope, reviewId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 409, description: "The platform no longer shows this review." },
 ) {}
 
-export class ReviewReplyPending extends Schema.TaggedError<ReviewReplyPending>()(
+export class ReviewReplyPending extends Schema.TaggedError<
+  ReviewReplyPending,
+  { readonly brand: unique symbol }
+>()(
   "ReviewReplyPending",
   { ...errorEnvelope, replyId: Schema.optionalKey(Schema.String) },
   {
@@ -1507,7 +1882,10 @@ export class ReviewReplyPending extends Schema.TaggedError<ReviewReplyPending>()
   },
 ) {}
 
-export class ReviewReplyUnavailable extends Schema.TaggedError<ReviewReplyUnavailable>()(
+export class ReviewReplyUnavailable extends Schema.TaggedError<
+  ReviewReplyUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "ReviewReplyUnavailable",
   {
     ...errorEnvelope,
@@ -1519,7 +1897,10 @@ export class ReviewReplyUnavailable extends Schema.TaggedError<ReviewReplyUnavai
   },
 ) {}
 
-export class ReviewWithdrawalPending extends Schema.TaggedError<ReviewWithdrawalPending>()(
+export class ReviewWithdrawalPending extends Schema.TaggedError<
+  ReviewWithdrawalPending,
+  { readonly brand: unique symbol }
+>()(
   "ReviewWithdrawalPending",
   { ...errorEnvelope, reviewId: Schema.optionalKey(Schema.String) },
   {
@@ -1531,13 +1912,19 @@ export class ReviewWithdrawalPending extends Schema.TaggedError<ReviewWithdrawal
 
 // Mentions.
 
-export class MentionNotFound extends Schema.TaggedError<MentionNotFound>()(
+export class MentionNotFound extends Schema.TaggedError<
+  MentionNotFound,
+  { readonly brand: unique symbol }
+>()(
   "MentionNotFound",
   { ...errorEnvelope, mentionId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No mention of this workspace has this id." },
 ) {}
 
-export class MentionReplyUnavailable extends Schema.TaggedError<MentionReplyUnavailable>()(
+export class MentionReplyUnavailable extends Schema.TaggedError<
+  MentionReplyUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "MentionReplyUnavailable",
   {
     ...errorEnvelope,
@@ -1551,13 +1938,19 @@ export class MentionReplyUnavailable extends Schema.TaggedError<MentionReplyUnav
 
 // Contacts & Custom Fields.
 
-export class ContactNotFound extends Schema.TaggedError<ContactNotFound>()(
+export class ContactNotFound extends Schema.TaggedError<
+  ContactNotFound,
+  { readonly brand: unique symbol }
+>()(
   "ContactNotFound",
   { ...errorEnvelope, contactId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No contact of this workspace has this id." },
 ) {}
 
-export class CustomFieldNotFound extends Schema.TaggedError<CustomFieldNotFound>()(
+export class CustomFieldNotFound extends Schema.TaggedError<
+  CustomFieldNotFound,
+  { readonly brand: unique symbol }
+>()(
   "CustomFieldNotFound",
   {
     ...errorEnvelope,
@@ -1567,7 +1960,10 @@ export class CustomFieldNotFound extends Schema.TaggedError<CustomFieldNotFound>
   { httpApiStatus: 404, description: "No custom field definition of this workspace matches." },
 ) {}
 
-export class CustomFieldSlugExists extends Schema.TaggedError<CustomFieldSlugExists>()(
+export class CustomFieldSlugExists extends Schema.TaggedError<
+  CustomFieldSlugExists,
+  { readonly brand: unique symbol }
+>()(
   "CustomFieldSlugExists",
   { ...errorEnvelope, slug: Schema.optionalKey(Schema.String) },
   {
@@ -1578,7 +1974,10 @@ export class CustomFieldSlugExists extends Schema.TaggedError<CustomFieldSlugExi
 
 // Messenger Page Labels.
 
-export class LabelUnavailable extends Schema.TaggedError<LabelUnavailable>()(
+export class LabelUnavailable extends Schema.TaggedError<
+  LabelUnavailable,
+  { readonly brand: unique symbol }
+>()(
   "LabelUnavailable",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
   {
@@ -1589,13 +1988,19 @@ export class LabelUnavailable extends Schema.TaggedError<LabelUnavailable>()(
 
 // Broadcasts.
 
-export class BroadcastNotFound extends Schema.TaggedError<BroadcastNotFound>()(
+export class BroadcastNotFound extends Schema.TaggedError<
+  BroadcastNotFound,
+  { readonly brand: unique symbol }
+>()(
   "BroadcastNotFound",
   { ...errorEnvelope, broadcastId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No broadcast of this workspace has this id." },
 ) {}
 
-export class BroadcastNotEditable extends Schema.TaggedError<BroadcastNotEditable>()(
+export class BroadcastNotEditable extends Schema.TaggedError<
+  BroadcastNotEditable,
+  { readonly brand: unique symbol }
+>()(
   "BroadcastNotEditable",
   { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
   {
@@ -1604,7 +2009,10 @@ export class BroadcastNotEditable extends Schema.TaggedError<BroadcastNotEditabl
   },
 ) {}
 
-export class BroadcastNotSendable extends Schema.TaggedError<BroadcastNotSendable>()(
+export class BroadcastNotSendable extends Schema.TaggedError<
+  BroadcastNotSendable,
+  { readonly brand: unique symbol }
+>()(
   "BroadcastNotSendable",
   { ...errorEnvelope, reason: Schema.optionalKey(Schema.String) },
   {
@@ -1613,7 +2021,10 @@ export class BroadcastNotSendable extends Schema.TaggedError<BroadcastNotSendabl
   },
 ) {}
 
-export class BroadcastNotCancellable extends Schema.TaggedError<BroadcastNotCancellable>()(
+export class BroadcastNotCancellable extends Schema.TaggedError<
+  BroadcastNotCancellable,
+  { readonly brand: unique symbol }
+>()(
   "BroadcastNotCancellable",
   { ...errorEnvelope, status: Schema.optionalKey(Schema.String) },
   {
@@ -1624,7 +2035,10 @@ export class BroadcastNotCancellable extends Schema.TaggedError<BroadcastNotCanc
 
 // Automations engine.
 
-export class VersionConflict extends Schema.TaggedError<VersionConflict>()(
+export class VersionConflict extends Schema.TaggedError<
+  VersionConflict,
+  { readonly brand: unique symbol }
+>()(
   "VersionConflict",
   {
     ...errorEnvelope,
@@ -1638,7 +2052,10 @@ export class VersionConflict extends Schema.TaggedError<VersionConflict>()(
   },
 ) {}
 
-export class InvalidAutomationSpec extends Schema.TaggedError<InvalidAutomationSpec>()(
+export class InvalidAutomationSpec extends Schema.TaggedError<
+  InvalidAutomationSpec,
+  { readonly brand: unique symbol }
+>()(
   "InvalidAutomationSpec",
   {
     ...errorEnvelope,
@@ -1651,19 +2068,28 @@ export class InvalidAutomationSpec extends Schema.TaggedError<InvalidAutomationS
   },
 ) {}
 
-export class AutomationRunNotFound extends Schema.TaggedError<AutomationRunNotFound>()(
+export class AutomationRunNotFound extends Schema.TaggedError<
+  AutomationRunNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AutomationRunNotFound",
   { ...errorEnvelope, runId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No automation run of the workspace has this id." },
 ) {}
 
-export class SequenceNotFound extends Schema.TaggedError<SequenceNotFound>()(
+export class SequenceNotFound extends Schema.TaggedError<
+  SequenceNotFound,
+  { readonly brand: unique symbol }
+>()(
   "SequenceNotFound",
   { ...errorEnvelope, sequenceId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No drip sequence of the workspace has this id." },
 ) {}
 
-export class InvalidSequenceSpec extends Schema.TaggedError<InvalidSequenceSpec>()(
+export class InvalidSequenceSpec extends Schema.TaggedError<
+  InvalidSequenceSpec,
+  { readonly brand: unique symbol }
+>()(
   "InvalidSequenceSpec",
   {
     ...errorEnvelope,
@@ -1676,7 +2102,10 @@ export class InvalidSequenceSpec extends Schema.TaggedError<InvalidSequenceSpec>
   },
 ) {}
 
-export class SequenceNotActive extends Schema.TaggedError<SequenceNotActive>()(
+export class SequenceNotActive extends Schema.TaggedError<
+  SequenceNotActive,
+  { readonly brand: unique symbol }
+>()(
   "SequenceNotActive",
   {
     ...errorEnvelope,
@@ -1689,7 +2118,10 @@ export class SequenceNotActive extends Schema.TaggedError<SequenceNotActive>()(
   },
 ) {}
 
-export class EnrollmentNotFound extends Schema.TaggedError<EnrollmentNotFound>()(
+export class EnrollmentNotFound extends Schema.TaggedError<
+  EnrollmentNotFound,
+  { readonly brand: unique symbol }
+>()(
   "EnrollmentNotFound",
   {
     ...errorEnvelope,
@@ -1702,13 +2134,19 @@ export class EnrollmentNotFound extends Schema.TaggedError<EnrollmentNotFound>()
   },
 ) {}
 
-export class WorkflowNotFound extends Schema.TaggedError<WorkflowNotFound>()(
+export class WorkflowNotFound extends Schema.TaggedError<
+  WorkflowNotFound,
+  { readonly brand: unique symbol }
+>()(
   "WorkflowNotFound",
   { ...errorEnvelope, workflowId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No chat workflow of the workspace has this id." },
 ) {}
 
-export class InvalidWorkflowGraph extends Schema.TaggedError<InvalidWorkflowGraph>()(
+export class InvalidWorkflowGraph extends Schema.TaggedError<
+  InvalidWorkflowGraph,
+  { readonly brand: unique symbol }
+>()(
   "InvalidWorkflowGraph",
   {
     ...errorEnvelope,
@@ -1721,7 +2159,10 @@ export class InvalidWorkflowGraph extends Schema.TaggedError<InvalidWorkflowGrap
   },
 ) {}
 
-export class WorkflowActiveEditRefused extends Schema.TaggedError<WorkflowActiveEditRefused>()(
+export class WorkflowActiveEditRefused extends Schema.TaggedError<
+  WorkflowActiveEditRefused,
+  { readonly brand: unique symbol }
+>()(
   "WorkflowActiveEditRefused",
   { ...errorEnvelope, workflowId: Schema.optionalKey(Schema.String) },
   {
@@ -1731,7 +2172,10 @@ export class WorkflowActiveEditRefused extends Schema.TaggedError<WorkflowActive
   },
 ) {}
 
-export class WorkflowVersionNotFound extends Schema.TaggedError<WorkflowVersionNotFound>()(
+export class WorkflowVersionNotFound extends Schema.TaggedError<
+  WorkflowVersionNotFound,
+  { readonly brand: unique symbol }
+>()(
   "WorkflowVersionNotFound",
   {
     ...errorEnvelope,
@@ -1741,7 +2185,10 @@ export class WorkflowVersionNotFound extends Schema.TaggedError<WorkflowVersionN
   { httpApiStatus: 404, description: "No version with this number exists on the workflow." },
 ) {}
 
-export class WorkflowExecutionNotFound extends Schema.TaggedError<WorkflowExecutionNotFound>()(
+export class WorkflowExecutionNotFound extends Schema.TaggedError<
+  WorkflowExecutionNotFound,
+  { readonly brand: unique symbol }
+>()(
   "WorkflowExecutionNotFound",
   {
     ...errorEnvelope,
@@ -1751,13 +2198,19 @@ export class WorkflowExecutionNotFound extends Schema.TaggedError<WorkflowExecut
   { httpApiStatus: 404, description: "No workflow execution with this id exists." },
 ) {}
 
-export class AdRuleNotFound extends Schema.TaggedError<AdRuleNotFound>()(
+export class AdRuleNotFound extends Schema.TaggedError<
+  AdRuleNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AdRuleNotFound",
   { ...errorEnvelope, ruleId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No automated ad rule of the workspace has this id." },
 ) {}
 
-export class InvalidAdRuleSpec extends Schema.TaggedError<InvalidAdRuleSpec>()(
+export class InvalidAdRuleSpec extends Schema.TaggedError<
+  InvalidAdRuleSpec,
+  { readonly brand: unique symbol }
+>()(
   "InvalidAdRuleSpec",
   {
     ...errorEnvelope,
@@ -1769,13 +2222,19 @@ export class InvalidAdRuleSpec extends Schema.TaggedError<InvalidAdRuleSpec>()(
   },
 ) {}
 
-export class AdRuleActivityNotFound extends Schema.TaggedError<AdRuleActivityNotFound>()(
+export class AdRuleActivityNotFound extends Schema.TaggedError<
+  AdRuleActivityNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AdRuleActivityNotFound",
   { ...errorEnvelope, activityId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No ad rule activity entry of the workspace has this id." },
 ) {}
 
-export class AdRuleActivityNotUndoable extends Schema.TaggedError<AdRuleActivityNotUndoable>()(
+export class AdRuleActivityNotUndoable extends Schema.TaggedError<
+  AdRuleActivityNotUndoable,
+  { readonly brand: unique symbol }
+>()(
   "AdRuleActivityNotUndoable",
   {
     ...errorEnvelope,
@@ -1789,13 +2248,19 @@ export class AdRuleActivityNotUndoable extends Schema.TaggedError<AdRuleActivity
   },
 ) {}
 
-export class AutomationApprovalNotFound extends Schema.TaggedError<AutomationApprovalNotFound>()(
+export class AutomationApprovalNotFound extends Schema.TaggedError<
+  AutomationApprovalNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AutomationApprovalNotFound",
   { ...errorEnvelope, approvalId: Schema.optionalKey(Schema.String) },
   { httpApiStatus: 404, description: "No automation approval request with this id exists." },
 ) {}
 
-export class AutomationApprovalAlreadyDecided extends Schema.TaggedError<AutomationApprovalAlreadyDecided>()(
+export class AutomationApprovalAlreadyDecided extends Schema.TaggedError<
+  AutomationApprovalAlreadyDecided,
+  { readonly brand: unique symbol }
+>()(
   "AutomationApprovalAlreadyDecided",
   {
     ...errorEnvelope,
@@ -1808,7 +2273,10 @@ export class AutomationApprovalAlreadyDecided extends Schema.TaggedError<Automat
   },
 ) {}
 
-export class AutomationApprovalExpired extends Schema.TaggedError<AutomationApprovalExpired>()(
+export class AutomationApprovalExpired extends Schema.TaggedError<
+  AutomationApprovalExpired,
+  { readonly brand: unique symbol }
+>()(
   "AutomationApprovalExpired",
   {
     ...errorEnvelope,
@@ -1821,7 +2289,10 @@ export class AutomationApprovalExpired extends Schema.TaggedError<AutomationAppr
   },
 ) {}
 
-export class AutomationTemplateNotFound extends Schema.TaggedError<AutomationTemplateNotFound>()(
+export class AutomationTemplateNotFound extends Schema.TaggedError<
+  AutomationTemplateNotFound,
+  { readonly brand: unique symbol }
+>()(
   "AutomationTemplateNotFound",
   { ...errorEnvelope, templateId: Schema.optionalKey(Schema.String) },
   {
@@ -1830,7 +2301,10 @@ export class AutomationTemplateNotFound extends Schema.TaggedError<AutomationTem
   },
 ) {}
 
-export class BuiltInTemplateImmutable extends Schema.TaggedError<BuiltInTemplateImmutable>()(
+export class BuiltInTemplateImmutable extends Schema.TaggedError<
+  BuiltInTemplateImmutable,
+  { readonly brand: unique symbol }
+>()(
   "BuiltInTemplateImmutable",
   { ...errorEnvelope, templateId: Schema.optionalKey(Schema.String) },
   {

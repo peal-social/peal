@@ -31,7 +31,7 @@ export const AdRuleAction = Schema.Struct({
   type: AdRuleActionType,
   mode: Schema.optionalKey(RebudgetMode),
   /** Positive increases budget (subject to `dailyRaiseLimit`), negative lowers budget. */
-  delta: Schema.optionalKey(Schema.Number),
+  delta: Schema.optionalKey(Schema.Finite),
   minBudget: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(
     Schema.NullOr,
     Schema.optionalKey,

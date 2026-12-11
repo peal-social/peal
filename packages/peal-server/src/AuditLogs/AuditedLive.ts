@@ -199,12 +199,10 @@ export const AuditedLive = Layer.effect(
               : null,
         });
         const call = decodePayload(payload);
-        const requestId = Option.getOrElse(
-          Option.orElse(Headers.get(headers, "x-request-id"), () =>
-            Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),
-          ),
-          () => crypto.randomUUID(),
+        const givenRequestId = Option.orElse(Headers.get(headers, "x-request-id"), () =>
+          Option.flatMap(call, (p) => Option.fromNullishOr(p.commandId)),
         );
+        const requestId = Option.isSome(givenRequestId) ? givenRequestId.value : yield* randomUuid;
         // The entries' own ids are the server's: the client's request id is
         // data only, so reusing one never folds a command into another's entry.
         const entryId = yield* randomUuid;

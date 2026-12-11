@@ -302,14 +302,17 @@ export const AuthenticatorLive = Layer.effect(
         surface === "mcp"
           ? [...mcpResourcesOf(auth.settings.publicUrl)]
           : apiResourceOf(auth.settings.publicUrl);
-      const payload = yield* Effect.tryPromise(() =>
-        verifyJwsAccessToken(token, {
-          jwksCacheKey,
-          jwksFetch: () =>
-            auth.api.getJwks({}).pipe(Effect.orDie, inAuth, Effect.runPromiseWith(effectContext)),
-          verifyOptions: { audience, issuer },
-        }),
-      ).pipe(Effect.catch(() => refused));
+      const payload = yield* Effect.tryPromise({
+        try: () =>
+          verifyJwsAccessToken(token, {
+            jwksCacheKey,
+            jwksFetch: () =>
+              auth.api.getJwks({}).pipe(Effect.orDie, inAuth, Effect.runPromiseWith(effectContext)),
+            verifyOptions: { audience, issuer },
+          }),
+        // A token that does not verify, for any reason, is refused.
+        catch: () => Unauthorized.make(),
+      });
       const claims = decodeClaims(payload);
       if (claims._tag === "None") return yield* refused;
       const { sub, azp, scope } = claims.value;

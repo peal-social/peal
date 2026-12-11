@@ -368,6 +368,7 @@ describe("the platforms' HTTP client", () => {
                   body: method === "GET" ? null : body,
                 })
                 .pipe(Effect.map((answer) => answer.status)),
+            { concurrency: 1 },
           );
         }).pipe(Effect.provide(client));
         assert.deepStrictEqual(statuses, [200, 200, 200, 200, 200]);

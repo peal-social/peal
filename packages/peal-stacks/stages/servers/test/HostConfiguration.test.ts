@@ -254,7 +254,7 @@ describe("host configuration over SSH", () => {
 
       const result = yield* reconcileWith(twoSteps, outcome);
       assert.deepStrictEqual(result, {
-        digest: digestOf(twoSteps),
+        digest: yield* digestOf(twoSteps),
         steps: ["step-one", "step-two"],
         changed: ["step-two"],
         scheduled: [],
@@ -265,7 +265,7 @@ describe("host configuration over SSH", () => {
   it.effect("fails diff when SSH drops mid-check instead of falsely reporting noop", () =>
     Effect.gen(function* () {
       const output: ConfigurationAttributes = {
-        digest: digestOf(twoSteps),
+        digest: yield* digestOf(twoSteps),
         steps: ["step-one", "step-two"],
         changed: [],
         scheduled: [],

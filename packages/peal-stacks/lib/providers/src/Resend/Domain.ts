@@ -101,8 +101,10 @@ export const DomainProvider = () =>
 
     list: Effect.fn(function* () {
       const domains = yield* allDomains;
-      return yield* Effect.forEach(domains, (domain) =>
-        Resend.getDomain({ domain_id: domain.id }).pipe(Effect.map(toAttributes)),
+      return yield* Effect.forEach(
+        domains,
+        (domain) => Resend.getDomain({ domain_id: domain.id }).pipe(Effect.map(toAttributes)),
+        { concurrency: 1 },
       );
     }),
 

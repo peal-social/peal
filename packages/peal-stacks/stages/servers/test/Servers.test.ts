@@ -196,7 +196,7 @@ describe("production's dedicated server", () => {
     () =>
       Effect.gen(function* () {
         const { recorded } = yield* record(serverSettings.production, "production");
-        const label = keyLabelOf(syntheticKey);
+        const label = yield* keyLabelOf(syntheticKey);
         // The system's own configuration is Host.test.ts's.
         assert.deepStrictEqual(
           recorded
@@ -258,17 +258,20 @@ describe("the tags a server is given", () => {
 });
 
 describe("an administrator's key at the hosting company", () => {
-  it("is named after its body, whatever its comment or its place in the list", () => {
-    assert.strictEqual(
-      keyLabelOf(syntheticKey),
-      keyLabelOf("ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed"),
-    );
-    assert.notStrictEqual(
-      keyLabelOf(syntheticKey),
-      keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test"),
-    );
-    assert.match(keyLabelOf(syntheticKey), /^[0-9a-f]{12}$/u);
-  });
+  it.effect("is named after its body, whatever its comment or its place in the list", () =>
+    Effect.gen(function* () {
+      const label = yield* keyLabelOf(syntheticKey);
+      assert.strictEqual(
+        label,
+        yield* keyLabelOf("ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed"),
+      );
+      assert.notStrictEqual(
+        label,
+        yield* keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test"),
+      );
+      assert.match(label, /^[0-9a-f]{12}$/u);
+    }),
+  );
 
   it("is found by the id it was made with, else by its name and body, else not at all", () => {
     const wanted = { name: "peal-production-admin-x", publicKey: syntheticKey };

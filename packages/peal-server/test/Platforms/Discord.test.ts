@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { discordAdapter } from "../../src/Platforms/Discord/DiscordAdapter.ts";
 import { webhookOfAddress } from "../../src/Platforms/Discord/Webhook.ts";
@@ -24,7 +23,7 @@ const setUp = Effect.gen(function* () {
   const discord = fakeDiscord();
   const http = fakeHttp({ [origin]: discord.handler });
   const adapter = yield* discordAdapter({ api }).pipe(
-    Effect.provide(Layer.mergeAll(http.layer, OnePng, MemoryCallNotes)),
+    Effect.provide([http.layer, OnePng, MemoryCallNotes]),
   );
   const signIn = adapter.signIn;
   if (signIn._tag !== "Secret")
@@ -193,7 +192,7 @@ describe("Discord", () => {
         assert.strictEqual(refused._tag, "TokenRefused");
         assert.notInclude(JSON.stringify(refused), webhookToken);
         const elsewhere = yield* discordAdapter({ api: "https://nowhere.test/api/v10" }).pipe(
-          Effect.provide(Layer.mergeAll(http.layer, OnePng, MemoryCallNotes)),
+          Effect.provide([http.layer, OnePng, MemoryCallNotes]),
         );
         const unsent = yield* elsewhere
           .publish(yield* callOf(reached.secret, "key-unsent", { media: [] }))

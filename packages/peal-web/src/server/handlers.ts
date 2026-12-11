@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { serverUrl } from "#api/server-url.ts";
 import { relayToPostHog, relayed } from "#measurement/relay.ts";
 import { relayedFileOf, relayedTypeOf } from "#studio/asset-relay.ts";
@@ -43,36 +44,58 @@ export const servedByApi = (pathname: string): boolean =>
 const studioMaxBytes = 12 * 1024 * 1024;
 const studioTimeoutMs = 15_000;
 
-const readBounded = async (response: Response): Promise<Uint8Array<ArrayBuffer> | null> => {
-  const declared = Number(response.headers.get("content-length") ?? "0");
+const tooLarge = { _tag: "TooLarge" } as const;
 
-  if (declared > studioMaxBytes || response.body === null) {
-    return null;
-  }
+/**
+ * The asset's bytes, read no further than `studioMaxBytes`, within
+ * `studioTimeoutMs`, without cookies or redirects; null when it fails,
+ * answers other than 2xx, or is larger.
+ */
+const fetchBounded = (url: string): Promise<Uint8Array<ArrayBuffer> | null> =>
+  Effect.gen(function* fetchAsset() {
+    const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+    const response = yield* client.get(url);
+    const declared = Number(response.headers["content-length"] ?? "0");
 
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-
-    if (size > studioMaxBytes) {
+    if (declared > studioMaxBytes) {
       return null;
     }
 
-    chunks.push(chunk);
-  }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
 
-  const bytes = new Uint8Array(new ArrayBuffer(size));
-  let at = 0;
+    yield* response.stream.pipe(
+      Stream.runForEach((chunk) => {
+        size += chunk.byteLength;
 
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.byteLength;
-  }
+        if (size > studioMaxBytes) {
+          return Effect.fail(tooLarge);
+        }
 
-  return bytes;
-};
+        chunks.push(chunk);
+
+        return Effect.void;
+      }),
+    );
+
+    const bytes = new Uint8Array(new ArrayBuffer(size));
+    let at = 0;
+
+    for (const chunk of chunks) {
+      bytes.set(chunk, at);
+      at += chunk.byteLength;
+    }
+
+    return bytes;
+  }).pipe(
+    Effect.timeout(studioTimeoutMs),
+    Effect.orElseSucceed(() => null),
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, { credentials: "omit", redirect: "error" }),
+    // A third party's file: no trace headers leave with the request.
+    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    Effect.runPromise,
+  );
 
 export const handleStudioAssets = async (pathname: string): Promise<Response | null> => {
   if (!pathname.startsWith("/studio-assets/")) {
@@ -90,17 +113,7 @@ export const handleStudioAssets = async (pathname: string): Promise<Response | n
     return new Response(null, { status: 404 });
   }
 
-  const answer = await fetch(file.url, {
-    credentials: "omit",
-    redirect: "error",
-    signal: AbortSignal.timeout(studioTimeoutMs),
-  }).catch(() => null);
-
-  if (answer === null || !answer.ok) {
-    return new Response(null, { status: 502 });
-  }
-
-  const bytes = await readBounded(answer).catch(() => null);
+  const bytes = await fetchBounded(file.url);
 
   if (bytes === null) {
     return new Response(null, { status: 502 });

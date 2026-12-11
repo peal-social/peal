@@ -1290,7 +1290,7 @@ const uiRadioGroup = <Msg>(
   });
 
 const firstSliderValue = (value: number | readonly number[]): number =>
-  Schema.is(Schema.Number)(value) ? value : (value[0] ?? 0);
+  Schema.is(Schema.Finite)(value) ? value : (value[0] ?? 0);
 
 const uiSlider = <Msg>(
   h: Html.H<Msg>,

@@ -6,7 +6,6 @@ import { AiError, LanguageModel } from "effect/ai";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Exit from "effect/Exit";
@@ -187,9 +186,12 @@ export const withFallbackLanguageModel = (
 };
 
 /** The server's setting named a provider the assistant does not know, or one that writes no text. */
-export class UnknownProvider extends Data.TaggedError("UnknownProvider")<{
-  readonly setting: string;
-}> {}
+export class UnknownProvider extends Schema.TaggedError<
+  UnknownProvider,
+  { readonly brand: unique symbol }
+>()("UnknownProvider", {
+  setting: Schema.String,
+}) {}
 
 /**
  * The server's own model for a use, from its settings: `PEAL_AI_PROVIDER`,
@@ -251,9 +253,12 @@ export interface Drawing {
 }
 
 /** The image model refused or failed, for this reason: never what the provider said. */
-export class DrawingFailed extends Data.TaggedError("DrawingFailed")<{
-  readonly reason: "refused" | "unreachable" | "unusableAnswer";
-}> {}
+export class DrawingFailed extends Schema.TaggedError<
+  DrawingFailed,
+  { readonly brand: unique symbol }
+>()("DrawingFailed", {
+  reason: Schema.Literals(["refused", "unreachable", "unusableAnswer"]),
+}) {}
 
 /**
  * The image model Peal draws with: the server's own (`PEAL_AI_IMAGE_*`) or

@@ -40,30 +40,34 @@ const signedRequestOf = (payload: object, secret = appSecret) => {
 };
 
 describe("a signed request", () => {
-  it("names its user when the app's secret signed it, and nobody otherwise", () => {
-    const secret = Redacted.make(appSecret);
-    const signed = signedRequestOf({
-      algorithm: "HMAC-SHA256",
-      user_id: "1001",
-      issued_at: 1_790_000_000,
-    });
-    assert.deepStrictEqual(
-      Option.map(signedUser(signed, secret), (read) => read.userId),
-      Option.some("1001"),
-    );
-    assert.isTrue(
-      Option.isNone(
-        signedUser(
-          signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
-          secret,
+  it.effect("names its user when the app's secret signed it, and nobody otherwise", () =>
+    Effect.gen(function* () {
+      const secret = Redacted.make(appSecret);
+      const signed = signedRequestOf({
+        algorithm: "HMAC-SHA256",
+        user_id: "1001",
+        issued_at: 1_790_000_000,
+      });
+      assert.deepStrictEqual(
+        Option.map(yield* signedUser(signed, secret), (read) => read.userId),
+        Option.some("1001"),
+      );
+      assert.isTrue(
+        Option.isNone(
+          yield* signedUser(
+            signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "1001" }, "another"),
+            secret,
+          ),
         ),
-      ),
-    );
-    assert.isTrue(
-      Option.isNone(signedUser(signedRequestOf({ algorithm: "plain", user_id: "1001" }), secret)),
-    );
-    assert.isTrue(Option.isNone(signedUser("not-a-signed-request", secret)));
-  });
+      );
+      assert.isTrue(
+        Option.isNone(
+          yield* signedUser(signedRequestOf({ algorithm: "plain", user_id: "1001" }), secret),
+        ),
+      );
+      assert.isTrue(Option.isNone(yield* signedUser("not-a-signed-request", secret)));
+    }),
+  );
 });
 
 const served = () => {

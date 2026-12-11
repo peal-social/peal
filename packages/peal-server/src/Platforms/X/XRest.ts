@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { bodyAs } from "../Exchange.ts";
@@ -18,7 +19,7 @@ export const ListedPost = Schema.Struct({
   author_id: Schema.optional(Schema.String),
   conversation_id: Schema.optional(Schema.String),
   created_at: Schema.optional(Schema.String),
-  display_text_range: Schema.optional(Schema.Tuple([Schema.Number, Schema.Number])),
+  display_text_range: Schema.optional(Schema.Tuple([Schema.Finite, Schema.Finite])),
   attachments: Schema.optional(
     Schema.Struct({ media_keys: Schema.String.pipe(Schema.Array, Schema.optional) }),
   ),
@@ -37,13 +38,13 @@ export const ListedPost = Schema.Struct({
   ),
   public_metrics: Schema.optional(
     Schema.Struct({
-      like_count: Schema.optional(Schema.Number),
-      reply_count: Schema.optional(Schema.Number),
-      repost_count: Schema.optional(Schema.Number),
-      retweet_count: Schema.optional(Schema.Number),
-      quote_count: Schema.optional(Schema.Number),
-      impression_count: Schema.optional(Schema.Number),
-      bookmark_count: Schema.optional(Schema.Number),
+      like_count: Schema.optional(Schema.Finite),
+      reply_count: Schema.optional(Schema.Finite),
+      repost_count: Schema.optional(Schema.Finite),
+      retweet_count: Schema.optional(Schema.Finite),
+      quote_count: Schema.optional(Schema.Finite),
+      impression_count: Schema.optional(Schema.Finite),
+      bookmark_count: Schema.optional(Schema.Finite),
     }),
   ),
 });
@@ -56,10 +57,10 @@ export const ListedUser = Schema.Struct({
   name: Schema.optional(Schema.String),
   public_metrics: Schema.optional(
     Schema.Struct({
-      followers_count: Schema.optional(Schema.Number),
-      following_count: Schema.optional(Schema.Number),
-      tweet_count: Schema.optional(Schema.Number),
-      post_count: Schema.optional(Schema.Number),
+      followers_count: Schema.optional(Schema.Finite),
+      following_count: Schema.optional(Schema.Finite),
+      tweet_count: Schema.optional(Schema.Finite),
+      post_count: Schema.optional(Schema.Finite),
     }),
   ),
 });
@@ -70,7 +71,7 @@ export const IncludedMedia = Schema.Struct({
   type: Schema.optional(Schema.String),
   public_metrics: Schema.optional(
     Schema.Struct({
-      view_count: Schema.optional(Schema.Number),
+      view_count: Schema.optional(Schema.Finite),
     }),
   ),
 });
@@ -142,7 +143,7 @@ export const getX = (
 
 /** X takes times in RFC 3339 without fractions of a second. */
 export const rfc3339 = (millis: number): string =>
-  new Date(millis).toISOString().replace(/\.\d+Z$/u, "Z");
+  DateTime.formatIso(DateTime.makeUnsafe(millis)).replace(/\.\d+Z$/u, "Z");
 
 /** Where a listed post's links lead, in order, the media's left out. */
 export const linksOf = (post: ListedPost): ReadonlyArray<string> =>

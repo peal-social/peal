@@ -51,7 +51,7 @@ import { defaultQueueOf, shelfOf, shelved } from "./Shelf.ts";
 
 type Prepared = {
   readonly workspaceId: WorkspaceId;
-  readonly idOf: (kind: string) => string;
+  readonly idOf: (kind: string) => Effect.Effect<string>;
   readonly options: {
     readonly headers: Headers.Headers;
     readonly consistency: "strong";
@@ -66,7 +66,7 @@ const prepare = Effect.fn(function* (
   body: unknown,
 ) {
   const workspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body);
+  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body);
   const prepared: Prepared = {
     workspaceId,
     idOf: keys.idOf,
@@ -185,7 +185,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
             "queues.create",
             payload,
           );
-          const queueId = QueueId.make(idOf("queue"));
+          const queueId = QueueId.make(yield* idOf("queue"));
           const details = yield* queueDetailsOf(payload);
           yield* publishing
             .CreateQueue(
@@ -333,7 +333,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
             "tags.create",
             payload,
           );
-          const tagId = TagId.make(idOf("tag"));
+          const tagId = TagId.make(yield* idOf("tag"));
           yield* publishing
             .CreateTag({ tagId, workspaceId, ...(yield* details(payload)) }, options)
             .pipe(answer({ ...saving, TagExists: IdempotencyKeyReused }));
@@ -435,7 +435,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
             "signatures.create",
             payload,
           );
-          const signatureId = SignatureId.make(idOf("signature"));
+          const signatureId = SignatureId.make(yield* idOf("signature"));
           const written = yield* details({
             name: payload.name,
             text: payload.text,
@@ -566,7 +566,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(
               "socialAccountSets.create",
               payload,
             );
-            const setId = SocialAccountSetId.make(idOf("set"));
+            const setId = SocialAccountSetId.make(yield* idOf("set"));
             const written = yield* details({ ...payload, options: payload.options ?? [] });
             yield* publishing
               .CreateSocialAccountSet({ setId, workspaceId, ...written }, options)

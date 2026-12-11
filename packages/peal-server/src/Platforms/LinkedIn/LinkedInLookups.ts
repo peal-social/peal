@@ -28,7 +28,7 @@ export interface FoundPage {
 // What the lookup reads of LinkedIn's answer (`answerAs`).
 const Organizations = Schema.Struct({
   elements: Schema.Struct({
-    id: Schema.optional(Schema.Number),
+    id: Schema.optional(Schema.Finite),
     localizedName: Schema.optional(Schema.String),
   }).pipe(Schema.Array, Schema.optional),
 });
@@ -80,7 +80,7 @@ export const linkedinLookup = (settings: LinkedInSettings) =>
     const { organization } = yield* linkedinLookups(settings);
     return (grant: Grant, ask: Ask): Effect.Effect<Answer | undefined, ReadRefusal> =>
       ask._tag !== "LinkedInOrganizations" || !pageUrn.test(grant.secret.account?.id ?? "")
-        ? Effect.succeed(undefined)
+        ? Effect.undefined
         : organization(grant, ask.vanityName).pipe(
             Effect.map((found): Answer => ({
               _tag: "LinkedInOrganizations",

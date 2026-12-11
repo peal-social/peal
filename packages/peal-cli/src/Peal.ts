@@ -359,10 +359,13 @@ export const rpcPaths = {
  * `PEAL_WORKSPACE` names. Neither sends none, and the server answers
  * Unauthorized.
  */
-const headers = Effect.all({
-  key: credential,
-  workspace: Config.option(Config.String("PEAL_WORKSPACE")),
-}).pipe(
+const headers = Effect.all(
+  {
+    key: credential,
+    workspace: Config.option(Config.String("PEAL_WORKSPACE")),
+  },
+  { concurrency: 1 },
+).pipe(
   Effect.map(({ key, workspace }) => ({
     ...Option.match(key, {
       onNone: () => ({}),

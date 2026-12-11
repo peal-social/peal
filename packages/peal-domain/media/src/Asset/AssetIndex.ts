@@ -32,7 +32,7 @@ export const AssetRow = Schema.Struct({
 export type AssetRow = typeof AssetRow.Type;
 
 /** Where a page ends, newest first: the last file's time, then its id. */
-const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ createdAt: Schema.Finite, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 
