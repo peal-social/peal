@@ -17,8 +17,6 @@ import {
 } from "lucide";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import { maxFollowUps } from "peal-domain-publishing/Rules/PostText";
-import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -114,6 +112,7 @@ import {
 import type { PollDraft } from "#posts/poll.ts";
 import { previewAnswerOf } from "#posts/post-preview.ts";
 import { publishNowOf, whereItGoes } from "#posts/publish-now.ts";
+import { scheduledWhenOf, submittedWhenOf } from "#posts/scheduled-at.ts";
 import { contentOfPost } from "#posts/shapes.ts";
 import type {
   MediaAttachment,
@@ -125,14 +124,7 @@ import type {
 import { isAhead, startAtOf, startChoiceOf, startTimeOn } from "#posts/start-time.ts";
 import { channelOptionsOf, mediaKindsOf, withValue } from "#posts/target-options.ts";
 import { browserTimeZone, instantOf, wallClockOf } from "#posts/zoned-time.ts";
-import {
-  countsOf,
-  nowIn,
-  postableAccounts,
-  problemsOf,
-  readyFiles,
-  whenOf,
-} from "#publishing/draft.ts";
+import { countsOf, postableAccounts, problemsOf, readyFiles } from "#publishing/draft.ts";
 import type { Draft as PublishingDraft } from "#publishing/draft.ts";
 import { withWrites, writtenOf } from "#publishing/written.ts";
 import type { Write } from "#publishing/written.ts";
@@ -230,54 +222,7 @@ const shortAddressesBase = (): string => {
   return "https://peal.social/l/";
 };
 
-const parseWallClockParts = (
-  raw: string,
-): Option.Option<{
-  readonly date: { readonly day: number; readonly month: number; readonly year: number };
-  readonly time: string;
-}> => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/u.exec(raw.trim());
-
-  if (match === null) {
-    return Option.none();
-  }
-
-  const yearStr = match[1];
-  const monthStr = match[2];
-  const dayStr = match[3];
-  const timeStr = match[4];
-
-  if (
-    yearStr === undefined ||
-    monthStr === undefined ||
-    dayStr === undefined ||
-    timeStr === undefined
-  ) {
-    return Option.none();
-  }
-
-  const dateStr = `${yearStr}-${monthStr}-${dayStr}`;
-  const dateDecoded = Schema.decodeUnknownOption(LocalDate)(dateStr);
-  const timeDecoded = Schema.decodeUnknownOption(LocalTime)(timeStr);
-
-  if (Option.isNone(dateDecoded) || Option.isNone(timeDecoded)) {
-    return Option.none();
-  }
-
-  return Option.some({
-    date: {
-      day: Number(dayStr),
-      month: Number(monthStr),
-      year: Number(yearStr),
-    },
-    time: timeStr,
-  });
-};
-
-const parseWallClockWhen = (raw: string) =>
-  Option.flatMap(parseWallClockParts(raw), ({ date, time }) =>
-    whenOf({ date, time, timeZone: browserTimeZone() }),
-  );
+const scheduledWhen = (raw: string) => scheduledWhenOf(raw, browserTimeZone());
 
 const normalizeInitialDate = (raw: string | null | undefined): string => {
   if (raw === null || raw === undefined) {
@@ -486,6 +431,7 @@ const ComposerMsg = UiSchema.TaggedEnum({
   RemovedPollChoice: { index: Schema.Int },
   ResetChannelOverride: { channelId: Schema.String },
   Saved: { postId: Schema.String, writes: Schema.Array(WriteSchema) },
+  ScheduleRefused: {},
   SelectedAllChannels: { ids: Schema.Array(Schema.String) },
   ToggledAssistant: {},
   ToggledChannel: { accountId: Schema.String, checked: Schema.Boolean },
@@ -532,6 +478,12 @@ const allocatePostIdsCmd = Command.make(
         targets,
       });
     }),
+);
+
+// A schedule whose time the composer cannot read is refused here, before
+// anything is sent: it never turns into publishing now.
+const refuseScheduleCmd = Command.make("PostComposer/RefuseSchedule", {}, () =>
+  Effect.succeed(ComposerMsg.ScheduleRefused()),
 );
 
 const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: string) => {
@@ -588,14 +540,11 @@ const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: 
     );
   }
 
-  const wallClock =
-    snapshot.action === "schedule" ? parseWallClockWhen(snapshot.scheduledAt) : Option.none();
-  const when = Option.getOrElse(wallClock, () =>
-    Option.getOrElse(nowIn(browserTimeZone()), () => ({
-      _tag: "Now" as const,
-      timeZone: TimeZone.make("UTC"),
-    })),
-  );
+  const when = submittedWhenOf(snapshot.action, snapshot.scheduledAt, browserTimeZone());
+
+  if (Option.isNone(when)) {
+    return refuseScheduleCmd.make({});
+  }
 
   return PublishingUI.SendPost.make({
     commandId,
@@ -607,7 +556,7 @@ const issueComposerCommand = (snapshot: typeof PendingSubmit.Type, workspaceId: 
       queueId: null,
       shortenLinks: snapshot.shortenLinks,
       targets: typedTargets,
-      when,
+      when: when.value,
       workspaceId: typedWorkspaceId,
     },
   }).pipe(
@@ -688,6 +637,7 @@ export const PostComposerPage = Html.component({
     poll: Schema.NullOr(PollDraftSchema),
     recentWrites: Schema.Array(WriteSchema),
     scheduledAt: Schema.String,
+    scheduleRefused: Schema.Boolean,
     selectedChannels: Schema.Array(Schema.String),
     shortenLinks: Schema.Boolean,
     showPreviews: Schema.Boolean,
@@ -748,6 +698,7 @@ export const PostComposerPage = Html.component({
       poll: null,
       recentWrites: [],
       scheduledAt: normalizeInitialDate($.props.initialDate),
+      scheduleRefused: false,
       selectedChannels: initChannel !== "" ? [initChannel] : [],
       shortenLinks: false,
       showPreviews: false,
@@ -848,6 +799,7 @@ export const PostComposerPage = Html.component({
         datePhrase: "",
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         scheduledAt: value,
+        scheduleRefused: false,
       }),
     AppliedSignatureText: ($, { signature }) => {
       const signed = withSignatureUnderLastPart(
@@ -986,6 +938,7 @@ export const PostComposerPage = Html.component({
       $.evolve({
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
         scheduledAt: value,
+        scheduleRefused: false,
       }),
     ChangedText: ($, { value }) =>
       $.evolve({
@@ -1236,12 +1189,12 @@ export const PostComposerPage = Html.component({
       );
     },
     ClickedSchedule: ($) => {
-      if (
-        $.model.submitting ||
-        $.model.uploads.some((att) => att.status === "uploading") ||
-        Option.isNone(parseWallClockWhen($.model.scheduledAt))
-      ) {
+      if ($.model.submitting || $.model.uploads.some((att) => att.status === "uploading")) {
         return $.model;
+      }
+
+      if (Option.isNone(scheduledWhen($.model.scheduledAt))) {
+        return $.evolve({ scheduleRefused: true });
       }
 
       if (
@@ -1493,6 +1446,8 @@ export const PostComposerPage = Html.component({
         failure: isUnknownComposerFailure($.model.failure) ? $.model.failure : null,
       });
     },
+    // Nothing was sent: the person's text and time stay as they are.
+    ScheduleRefused: ($) => $.evolve({ scheduleRefused: true, submitting: false }),
     Saved: ($, { postId, writes }) => {
       const nextWrites: readonly Write[] = withWrites($.model.recentWrites, writes);
 
@@ -1781,7 +1736,9 @@ export const PostComposerPage = Html.component({
     const overCountAccounts = new Set(textCounts.filter((c) => c.over).map((c) => c.account));
     const hasOptionProblems = channelOptionsState.problems.length > 0;
     const hasUploading = model.uploads.some((att) => att.status === "uploading");
-    const hasScheduleTime = Option.isSome(parseWallClockWhen(model.scheduledAt));
+    const hasScheduleTime = Option.isSome(scheduledWhen(model.scheduledAt));
+    const showsScheduleProblem =
+      model.scheduleRefused || (model.scheduledAt.trim() !== "" && !hasScheduleTime);
 
     const labelOfChannel = (channelId: string): string => {
       const found = channels.find((ch) => ch.socialAccountId === channelId);
@@ -1901,6 +1858,11 @@ export const PostComposerPage = Html.component({
       hasOptionProblems &&
         uiAlert(h, {
           description: tr.t("Posts.Composer.fixOptionsFirst"),
+          variant: "destructive",
+        }),
+      showsScheduleProblem &&
+        uiAlert(h, {
+          description: tr.t("Posts.Composer.invalidTime"),
           variant: "destructive",
         }),
       renderAiLabelsBanner(h, {

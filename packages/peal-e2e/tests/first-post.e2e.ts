@@ -9,11 +9,14 @@ import { openedWorkspace } from "./support/workspaces.ts";
 
 // One new member's first steps, in order, in one browser on Effect UI:
 // signs up, confirms email, signs in, browses channels + platform catalogue,
-// writes a post and saves it as a draft, and views it in Posts.
+// writes a post and saves it as a draft, and views it in Posts, then
+// schedules another from the composer and finds it under Scheduled at its
+// time (the browser runs in UTC, see e2e.config.ts).
 const run = randomUUID();
 const name = "Sam Example";
 const handle = "@notes@social.example";
 const text = "Our first field note, written once and scheduled from Peal.";
+const scheduledText = "Harbour notes go out on the second of June.";
 
 const address = () =>
   credentials.user("member").username.replace("@", `+${run}@`);
@@ -71,5 +74,42 @@ describe("a new member's first post", { serial: true }, () => {
       new RegExp(`/${workspaceId}/posts/post_[0-9a-f]+$`, "u")
     );
     await expect(screen.getByRole("main").getByText(text)).toBeVisible();
+  });
+
+  test("schedules a post from the composer", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await app.open(`/${workspaceId}/posts/new`);
+
+    await expect(screen.getByRole("heading", "New post")).toBeVisible();
+    await screen.getByLabel(handle).tap();
+    await screen
+      .getByRole("textbox", "Text for all channels")
+      .fill(scheduledText);
+    await screen.getByLabel("When").fill("2031-06-02T10:30");
+    await screen.getByRole("button", "Schedule").tap();
+
+    await expect(browser).toHaveURL(
+      new RegExp(`/${workspaceId}/posts/post_[0-9a-f]+$`, "u")
+    );
+    await expect(
+      screen.getByRole("main").getByText(scheduledText)
+    ).toBeVisible();
+
+    // The list reads the post index, which follows the write a moment later.
+    const listed = screen.getByRole("main").getByText(/Jun 2, 10:30\sAM/u);
+
+    await expect
+      .poll(
+        async () => {
+          await app.open(`/${workspaceId}/posts?tab=scheduled`);
+
+          return await listed.count();
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(1);
   });
 });
