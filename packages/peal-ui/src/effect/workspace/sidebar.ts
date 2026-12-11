@@ -219,7 +219,7 @@ export const uiWorkspaceSwitcher = <Msg>(
         .class(
           "inline-grid size-4.5 shrink-0 place-items-center rounded-sm bg-brand text-xs font-semibold text-white",
         )
-        .children(options.currentName.trim().slice(0, 1).toUpperCase() || "P"),
+        .children((Array.from(options.currentName.trim())[0] ?? "P").toUpperCase()),
       !isCollapsed && h.span.class("truncate").children(options.currentName),
       !isCollapsed && icon(h, ChevronDown, "size-3 shrink-0 text-ink-tertiary"),
     );

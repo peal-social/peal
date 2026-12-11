@@ -122,6 +122,13 @@
   --detail-properties-width: 363px;
   --detail-column-gap: 43px;
   --detail-top: 60px;
+  /* The workspace's Home (DESIGN.md, Home): its column at most, and its
+     padding from the panel's edges once the page is wider than 800px. */
+  --home-content-width: 1080px;
+  --home-padding-x: 56px;
+  /* Home's column under the location header, wider than 800px: its mark
+     sits lower than a detail page's title (--detail-top). */
+  --home-top: 70px;
   --workspace-split-list-width: 400px;
   --workspace-inspector-width: 380px;
   --keycap-height: 23px;

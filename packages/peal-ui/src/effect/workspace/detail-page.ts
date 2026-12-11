@@ -52,12 +52,14 @@ export const detailSectionTitleClass = "text-regular leading-5.75 font-semibold 
  * (`regular` at weight `600` on a `23px` line), an optional `mini`
  * description in `--ink-muted`, then its content `12px` below.
  */
-export const uiDetailSection = <Msg, R = never>(
+export const uiDetailSection = <Msg, R = never, RA = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
     readonly description?: string;
     readonly slot?: string;
+    /** Set after the heading on its line, `8px` after it (a tag). */
+    readonly accessory?: View.Input<Msg, RA>;
   },
   ...children: readonly View.Input<Msg, R>[]
 ) =>
@@ -68,7 +70,14 @@ export const uiDetailSection = <Msg, R = never>(
       h.div
         .class("flex flex-col gap-1")
         .children(
-          h.h2.class(detailSectionTitleClass).children(options.title),
+          options.accessory === undefined
+            ? h.h2.class(detailSectionTitleClass).children(options.title)
+            : h.div
+                .class("flex flex-wrap items-center gap-2")
+                .children(
+                  h.h2.class(detailSectionTitleClass).children(options.title),
+                  options.accessory,
+                ),
           options.description !== undefined &&
             h.p.class("text-ui-xs leading-copy text-ink-muted").children(options.description),
         ),

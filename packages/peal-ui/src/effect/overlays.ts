@@ -1700,6 +1700,11 @@ const uiTabs = <Msg, R = never>(
     readonly key: string;
     readonly value: string;
     readonly variant?: "default" | "line" | "segmented";
+    /**
+     * View-tab pills only: wrap onto more lines when the row is too narrow,
+     * instead of scrolling sideways.
+     */
+    readonly wrap?: boolean;
     readonly ariaLabel?: string;
     readonly tabs: readonly {
       readonly value: string;
@@ -1744,7 +1749,8 @@ const uiTabs = <Msg, R = never>(
                     : variant === "segmented"
                       ? cx("group/tabs-list", segmentedListClass(true))
                       : cx(
-                          "group/tabs-list w-fit max-w-full overflow-x-auto p-px",
+                          "group/tabs-list w-fit max-w-full p-px",
+                          options.wrap === true ? "flex-wrap" : "overflow-x-auto",
                           viewTabListClass,
                         ),
                 ),

@@ -23,7 +23,6 @@ import { deskId } from "peal-domain-agent/Desk.id";
 import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { copyText } from "peal-ui/effect/clipboard";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
@@ -56,6 +55,8 @@ import { noTranscript, readTranscript, TranscriptSchema } from "#agent/transcrip
 import { AgentUI } from "#api/domain-ui.ts";
 import { AllocateIdCommand } from "#api/entity-ids.ts";
 import { commandFailureAlert, readFailureAlert, readFailureOf } from "#api/ui-errors.ts";
+import { ShowToastCommand } from "#app-context.ts";
+import { selectTextOf, writeClipboard } from "#browser/clipboard-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizedRouteOf, localizePath } from "#routes.ts";
 
@@ -111,6 +112,7 @@ const AgentMsg = UiSchema.TaggedEnum({
   ConversationDeleted: { conversationId: Schema.String },
   ConversationUpdated: {},
   CopiedMarkdown: {},
+  CopyMarkdownFailed: {},
   Failed: { failure: AgentCommandError, step: AgentStep },
   OpenedDeleteConfirm: { conversationId: Schema.String },
   OpenedRename: { conversationId: Schema.String, currentTitle: Schema.String },
@@ -126,11 +128,22 @@ const copyMarkdownCmd = Command.make(
   "Agent/CopyMarkdown",
   { args: Schema.Struct({ text: Schema.String }) },
   ({ text }) =>
-    copyText(text).pipe(
-      Effect.as(AgentMsg.CopiedMarkdown()),
-      Effect.orElseSucceed(() => AgentMsg.CopiedMarkdown()),
+    writeClipboard(text).pipe(
+      Effect.map((copied) => (copied ? AgentMsg.CopiedMarkdown() : AgentMsg.CopyMarkdownFailed())),
     ),
 );
+
+/** Selects the transcript's text, to copy it by hand. */
+const selectTranscriptCmd = Command.make(
+  "Agent/SelectTranscript",
+  { args: Schema.Struct({ id: Schema.String }) },
+  ({ id }) => selectTextOf(id),
+);
+
+const transcriptIdOf = (props: {
+  readonly compact?: boolean | undefined;
+  readonly workspaceId: string;
+}) => `agent-transcript-${props.compact === true ? "panel" : "page"}-${props.workspaceId}`;
 
 const renderInlines = <Msg>(
   h: Html.H<Msg>,
@@ -716,7 +729,25 @@ export const AgentPage = Html.component({
         : next;
     },
     ConversationUpdated: ($) => $.evolve({ failure: null, renamingId: null, renamingTitle: "" }),
-    CopiedMarkdown: ($) => $.evolve({ copiedMarkdown: true }),
+    CopiedMarkdown: ($) =>
+      $.evolve({ copiedMarkdown: true }).run(
+        ShowToastCommand.make({
+          id: "agent-copy-markdown",
+          title: createTranslator($.props.locale).t("Agent.menu.copiedMarkdown"),
+          type: "success",
+        }).pipe(Command.asNoop),
+      ),
+    // Never "Copied" when it wasn't: say so, and select the transcript so the
+    // person can copy it by hand.
+    CopyMarkdownFailed: ($) =>
+      $.evolve({ copiedMarkdown: false }).run(
+        ShowToastCommand.make({
+          id: "agent-copy-markdown",
+          title: createTranslator($.props.locale).t("Agent.menu.copyMarkdownFailed"),
+          type: "error",
+        }).pipe(Command.asNoop),
+        selectTranscriptCmd.make({ id: transcriptIdOf($.props) }).pipe(Command.asNoop),
+      ),
     Failed: ($, { failure, step }) => {
       if (step === "send" && $.model.pendingMessageId !== null && $.model.pendingText !== null) {
         const refusal =
@@ -1056,7 +1087,7 @@ export const AgentPage = Html.component({
           // Conversation transcript messages
           timeline !== null &&
             h.div
-              .attr("data-slot", "agent-transcript")
+              .attrs({ "data-slot": "agent-transcript", id: transcriptIdOf(h.props) })
               .class("flex flex-col gap-3")
               .children(
                 ...timeline.entries.map((entry) => {
