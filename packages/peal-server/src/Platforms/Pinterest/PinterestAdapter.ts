@@ -93,7 +93,7 @@ const lookUpPages = 3;
 const pinId = /^\d{1,30}$/u;
 
 // Pinterest's refusal to a call the SDK does not make (the token endpoint, a delete).
-const PinterestError = Schema.Struct({ code: Schema.Number });
+const PinterestError = Schema.Struct({ code: Schema.Finite });
 const pinterestCodeOf = (answer: PlatformAnswer): number | null =>
   Option.getOrNull(Option.map(bodyAs(PinterestError)(answer), ({ code }) => code));
 
@@ -351,11 +351,11 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     const delivered = (call: PublishCall) =>
       Effect.gen(function* () {
         if (call.media.length === 0) return yield* MediaRefused.make({ code: "mediaRequired" });
-        const found: Array<File> = [];
-        for (const attached of call.media)
-          found.push(
-            yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId }),
-          );
+        const found: ReadonlyArray<File> = yield* Effect.forEach(
+          call.media,
+          (attached) => files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId }),
+          { concurrency: 1 },
+        );
         const videos = found.filter(({ kind }) => kind === "video");
         if ((videos.length > 0 && found.length > 1) || found.length > maxImages)
           return yield* MediaRefused.make({ code: "mixedMedia" });
@@ -637,40 +637,42 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
       }).pipe(
         answerAs(Pins),
         on(grant.secret.accessToken),
-        Effect.mapError((failed): ReadRefusal => {
-          if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-          if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
-          if (tokenRefused(failed)) return TokenRefused.make();
-          if (failed.status === 429)
-            return RateLimited.make({ code: null, retryAfterMillis: null });
-          return Unavailable.make({ code: `http${failed.status}` });
-        }),
-        Effect.map((listed) => {
-          const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => ({
-            platformPostId: pin.id,
-            permalink: permalinkOf(pin.id),
-            text: pin.description ?? pin.title ?? "",
-            publishedAt:
-              pin.created_at === undefined || pin.created_at === null
-                ? null
-                : Option.getOrNull(DateTime.make(pin.created_at)),
-            mediaType:
-              pin.media?.media_type === "video"
-                ? "video"
-                : pin.media?.media_type === "multiple_images"
-                  ? "carousel"
-                  : pin.media?.media_type === "image"
-                    ? "image"
-                    : "unknown",
-            likes: null,
-            comments: null,
-            shares: null,
-          }));
-          const bookmark = listed.bookmark ?? null;
-          return {
-            items,
-            nextCursor: bookmark === null || bookmark === "" ? null : bookmark,
-          };
+        Effect.mapBoth({
+          onFailure: (failed): ReadRefusal => {
+            if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+            if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
+            if (tokenRefused(failed)) return TokenRefused.make();
+            if (failed.status === 429)
+              return RateLimited.make({ code: null, retryAfterMillis: null });
+            return Unavailable.make({ code: `http${failed.status}` });
+          },
+          onSuccess: (listed) => {
+            const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => ({
+              platformPostId: pin.id,
+              permalink: permalinkOf(pin.id),
+              text: pin.description ?? pin.title ?? "",
+              publishedAt:
+                pin.created_at === undefined || pin.created_at === null
+                  ? null
+                  : Option.getOrNull(DateTime.make(pin.created_at)),
+              mediaType:
+                pin.media?.media_type === "video"
+                  ? "video"
+                  : pin.media?.media_type === "multiple_images"
+                    ? "carousel"
+                    : pin.media?.media_type === "image"
+                      ? "image"
+                      : "unknown",
+              likes: null,
+              comments: null,
+              shares: null,
+            }));
+            const bookmark = listed.bookmark ?? null;
+            return {
+              items,
+              nextCursor: bookmark === null || bookmark === "" ? null : bookmark,
+            };
+          },
         }),
       );
 

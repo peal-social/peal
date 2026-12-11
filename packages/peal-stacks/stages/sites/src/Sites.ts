@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { makeRandom } from "alchemy";
@@ -8,6 +7,7 @@ import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import { findRepositoryRoot } from "peal-stacks-topology";
 import { cliHost } from "./CliHost.ts";
@@ -180,6 +180,7 @@ const deployDocs = (
   docsDir: string,
 ) =>
   Effect.gen(function* () {
+    const path = yield* Path.Path;
     const surfaceEnv = docsSurfaceEnv(settings, extras);
     const memo = {
       include: [
@@ -209,7 +210,7 @@ const deployDocs = (
         cwd: docsDir,
         command: "bun scripts/build-cloudflare-worker.ts",
         outdir: "dist/client",
-        main: join(docsDir, "dist/server/peal-worker.mjs"),
+        main: path.join(docsDir, "dist/server/peal-worker.mjs"),
         workersDev: false,
         compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
         env: {
@@ -266,6 +267,7 @@ const deployBlog = (
   blogDir: string,
 ) =>
   Effect.gen(function* () {
+    const path = yield* Path.Path;
     const blogDb = yield* Cloudflare.D1.Database("BlogDatabase", {
       name: `peal-${settings.environment}-blog`,
       jurisdiction: "eu",
@@ -324,7 +326,7 @@ const deployBlog = (
       cwd: blogDir,
       command: "bun scripts/build-cloudflare-worker.ts",
       outdir: "dist/client",
-      main: join(blogDir, "dist/server/peal-worker.mjs"),
+      main: path.join(blogDir, "dist/server/peal-worker.mjs"),
       workersDev: false,
       compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
       env,
@@ -348,10 +350,11 @@ const deployBlog = (
  */
 export const sites = (settings: SiteStageSettings, inputs: SitesInputs) =>
   Effect.gen(function* () {
+    const path = yield* Path.Path;
     const repoRoot = findRepositoryRoot();
-    const siteDir = join(repoRoot, "packages/peal-site");
-    const docsDir = join(repoRoot, "packages/peal-docs");
-    const blogDir = join(repoRoot, "packages/peal-blog");
+    const siteDir = path.join(repoRoot, "packages/peal-site");
+    const docsDir = path.join(repoRoot, "packages/peal-docs");
+    const blogDir = path.join(repoRoot, "packages/peal-blog");
 
     const posthogHost = yield* Config.option(Config.NonEmptyString("PEAL_POSTHOG_HOST"));
     const extras: SurfaceExtras = {

@@ -3,7 +3,14 @@
 // Put the new entry first to sign with it, and keep the old ones listed until
 // the sessions they signed for have been renewed. The key is printed once,
 // to this terminal: store it as a secret, never in a file of the repository.
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as Console from "effect/Console";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Base64Url from "effect/encoding/Base64Url";
 import { newKey } from "../src/Platforms/Bluesky/Dpop.ts";
 
-const keyId = `key-${new Date().toISOString().slice(0, 10)}`;
-process.stdout.write(`${keyId}:${Buffer.from(newKey().sealed).toString("base64url")}\n`);
+Effect.gen(function* () {
+  const keyId = `key-${DateTime.formatIsoDateUtc(yield* DateTime.now)}`;
+  yield* Console.log(`${keyId}:${Base64Url.encode(newKey().sealed)}`);
+}).pipe(NodeRuntime.runMain);

@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
@@ -9,9 +7,12 @@ import type { Input } from "alchemy/Input";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Config from "effect/Config";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { findRepositoryRoot } from "peal-stacks-topology";
 import { caddyfile } from "./Caddyfile.ts";
 import { defaultCanaryTargets } from "./CanaryWorker.ts";
@@ -24,24 +25,19 @@ import {
 } from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
 
-const packages = join(findRepositoryRoot(), "packages");
-
-/** The status page's mark, icon and fonts, from the repository (DESIGN.md). */
+/** The status page's mark, icon and fonts, from the repository's `packages` (DESIGN.md). */
 const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
-  { from: join(packages, "peal-web/public/icon.svg"), to: "mark.svg" },
-  { from: join(packages, "peal-web/public/apple-icon.png"), to: "apple-touch-icon.png" },
+  { from: "peal-web/public/icon.svg", to: "mark.svg" },
+  { from: "peal-web/public/apple-icon.png", to: "apple-touch-icon.png" },
   {
-    from: join(packages, "peal-ui/node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2"),
+    from: "peal-ui/node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
     to: "geist.woff2",
   },
   {
-    from: join(
-      packages,
-      "peal-ui/node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
-    ),
+    from: "peal-ui/node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
     to: "geist-mono.woff2",
   },
-  { from: join(packages, "peal-ui/node_modules/geist/LICENSE.txt"), to: "geist-license.txt" },
+  { from: "peal-ui/node_modules/geist/LICENSE.txt", to: "geist-license.txt" },
 ];
 
 /** The status page's own style sheet. */
@@ -59,6 +55,20 @@ export const uptimeDockerfile = (name: "gatus" | "caddy"): string =>
  * changes nothing builds nothing, and a changed file rolls its container
  * over.
  */
+const encoder = new TextEncoder();
+
+/** The bytes of `parts` one after the other, strings as UTF-8. */
+const concatenated = (parts: ReadonlyArray<string | Uint8Array>): Uint8Array => {
+  const chunks = parts.map((part) => (typeof part === "string" ? encoder.encode(part) : part));
+  const bytes = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+};
+
 const builtImage = (
   id: string,
   context: Docker.Context,
@@ -68,10 +78,15 @@ const builtImage = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dockerfile = yield* fs.readFileString(uptimeDockerfile(name)).pipe(Effect.orDie);
-    const hash = createHash("sha256").update(dockerfile);
-    for (const file of files) hash.update(file.path).update("\0").update(file.content).update("\0");
-    const tag = hash.digest("hex").slice(0, 16);
-    const folder = join(tmpdir(), `peal-uptime-${id.toLowerCase()}-${tag}`);
+    const path = yield* Path.Path;
+    const hashed = concatenated([
+      dockerfile,
+      ...files.flatMap((file) => [file.path, "\0", file.content, "\0"]),
+    ]);
+    const tag = (yield* Effect.flatMap(Digest.Digest, (digest) =>
+      digest.digestHex(Digest.sha256, hashed),
+    ).pipe(Effect.provide(Digest.layerWebCrypto))).slice(0, 16);
+    const folder = path.join(tmpdir(), `peal-uptime-${id.toLowerCase()}-${tag}`);
     // The text of its Dockerfile in peal-docker, copied into the context:
     // with the Dockerfile outside it, a server's engine gave the image a
     // new id though nothing had changed, rolling its service.
@@ -80,7 +95,7 @@ const builtImage = (
       context,
       name: `peal-uptime-${id.toLowerCase().replace(/image$/, "")}`,
       tag,
-      build: { context: folder, dockerfile: join(folder, "Dockerfile") },
+      build: { context: folder, dockerfile: path.join(folder, "Dockerfile") },
     });
   });
 
@@ -91,21 +106,29 @@ const writtenContext = Effect.fn("writtenContext")(function* (
   dockerfile: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   for (const file of files) {
-    yield* fs.makeDirectory(join(folder, file.path, ".."), { recursive: true });
+    yield* fs.makeDirectory(path.join(folder, file.path, ".."), { recursive: true });
     yield* typeof file.content === "string"
-      ? fs.writeFileString(join(folder, file.path), file.content)
-      : fs.writeFile(join(folder, file.path), file.content);
+      ? fs.writeFileString(path.join(folder, file.path), file.content)
+      : fs.writeFile(path.join(folder, file.path), file.content);
   }
-  yield* fs.writeFileString(join(folder, "Dockerfile"), dockerfile);
+  yield* fs.writeFileString(path.join(folder, "Dockerfile"), dockerfile);
 }, Effect.orDie);
 
 /** The status page's style sheet, and its mark, icon and fonts, as the images take them. */
 const repositoryFiles = Effect.fn("repositoryFiles")(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const packages = path.join(findRepositoryRoot(), "packages");
   const css = yield* fs.readFileString(statusCssFile);
-  const brand = yield* Effect.forEach(brandFiles, (file) =>
-    fs.readFile(file.from).pipe(Effect.map((content) => ({ path: `brand/${file.to}`, content }))),
+  const brand = yield* Effect.forEach(
+    brandFiles,
+    (file) =>
+      fs
+        .readFile(path.join(packages, file.from))
+        .pipe(Effect.map((content) => ({ path: `brand/${file.to}`, content }))),
+    { concurrency: 1 },
   );
   return { css, brand };
 }, Effect.orDie);
@@ -141,6 +164,15 @@ export interface UptimeInputs {
  * page's Gatus (the public checks alone) and Caddy in front of both, the one
  * container that publishes a port to the world, 443.
  */
+/** The canary's targets, as its `CANARY_TARGETS_JSON` holds them. */
+const CanaryTargets = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    url: Schema.String,
+    expectJsonArray: Schema.optionalKey(Schema.Boolean),
+  }),
+);
+
 export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
   Effect.gen(function* () {
     const { css, brand } = yield* repositoryFiles();
@@ -280,7 +312,9 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       settings.statusHostname,
     );
     const canaryEnv: Record<string, string | Redacted.Redacted<string>> = {
-      CANARY_TARGETS_JSON: JSON.stringify(canaryTargets),
+      CANARY_TARGETS_JSON: yield* Schema.encodeEffect(Schema.fromJsonString(CanaryTargets))(
+        canaryTargets,
+      ).pipe(Effect.orDie),
     };
     if (alertingValues.SLACK_ALERTS_WEBHOOK_URL !== undefined) {
       canaryEnv["SLACK_WEBHOOK_URL"] = alertingValues.SLACK_ALERTS_WEBHOOK_URL;

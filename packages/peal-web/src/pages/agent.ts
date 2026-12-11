@@ -23,6 +23,7 @@ import { deskId } from "peal-domain-agent/Desk.id";
 import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { copyText } from "peal-ui/effect/clipboard";
 import { icon } from "peal-ui/effect/icon";
 import { uiAlertDialog } from "peal-ui/effect/overlays";
 import {
@@ -118,14 +119,14 @@ const AgentMsg = UiSchema.TaggedEnum({
   Submitted: {},
   SubmittedRename: {},
   TranscriptFailed: {},
-  TranscriptLoaded: { nowEpochMs: Schema.Number, transcript: TranscriptSchema },
+  TranscriptLoaded: { nowEpochMs: Schema.Finite, transcript: TranscriptSchema },
 });
 
 const copyMarkdownCmd = Command.make(
   "Agent/CopyMarkdown",
   { args: Schema.Struct({ text: Schema.String }) },
   ({ text }) =>
-    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+    copyText(text).pipe(
       Effect.as(AgentMsg.CopiedMarkdown()),
       Effect.orElseSucceed(() => AgentMsg.CopiedMarkdown()),
     ),
@@ -286,7 +287,7 @@ export const AgentPage = Html.component({
       }),
     ),
     localChatId: Schema.NullOr(Schema.String),
-    nowEpochMs: Schema.Number,
+    nowEpochMs: Schema.Finite,
     pendingApprovalDigest: Schema.NullOr(Schema.String),
     pendingApprovalId: Schema.NullOr(Schema.String),
     pendingConversationId: Schema.NullOr(Schema.String),

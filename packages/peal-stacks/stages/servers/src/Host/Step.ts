@@ -1,5 +1,11 @@
-import { dirname } from "node:path";
 import type { HostFile } from "./Baseline.ts";
+
+/** The folder of a file on the server: a POSIX path, whatever machine runs the deploy. */
+const folderOf = (path: string): string => {
+  const slash = path.lastIndexOf("/");
+  if (slash === 0) return "/";
+  return slash < 0 ? "." : path.slice(0, slash);
+};
 
 /**
  * One thing a server holds, as a shell check and the change that makes it
@@ -54,7 +60,7 @@ export const fileStep = (
       `[ "$(stat -c '%a %U:%G' ${path})" = ${quoted(`${file.mode} ${file.owner}:${file.group}`)} ]`,
     ].join(" && "),
     apply: [
-      `{ [ -d ${quoted(dirname(file.path))} ] || install -d -m 755 ${quoted(dirname(file.path))}; }`,
+      `{ [ -d ${quoted(folderOf(file.path))} ] || install -d -m 755 ${quoted(folderOf(file.path))}; }`,
       `${contentOf(file)} > ${next}`,
       `chown ${quoted(`${file.owner}:${file.group}`)} ${next}`,
       `chmod ${file.mode} ${next}`,

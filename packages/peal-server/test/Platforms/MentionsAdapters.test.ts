@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { facebookInbox } from "../../src/Platforms/Facebook/FacebookInbox.ts";
 import { MemoryQuotaLedger } from "../../src/Platforms/Google/Quota.ts";
@@ -263,7 +262,7 @@ describe("Mentions adapters (Instagram, Facebook Pages, LinkedIn Organizations)"
           dailyCommentCalls: { app: 100, perMember: 40 },
           processingPoll: Duration.millis(5),
           processingPolls: 5,
-        }).pipe(Effect.provide(Layer.mergeAll(http.layer, MemoryQuotaLedger)));
+        }).pipe(Effect.provide([http.layer, MemoryQuotaLedger]));
 
         const orgSecret: Secret = {
           accessToken: "token-li-org",

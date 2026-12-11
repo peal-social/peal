@@ -192,7 +192,7 @@ describe("a queue's reshuffle, through the server", () => {
                 : null,
             ),
           );
-        const times = yield* Effect.forEach(posts, timeOf);
+        const times = yield* Effect.forEach(posts, timeOf, { concurrency: 1 });
         for (const at of times) {
           assert.isNotNull(at);
           if (at === null) return;

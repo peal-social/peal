@@ -54,7 +54,7 @@ export const ThresholdingLive = Thresholding.toLayer(
                   resetsAt: event.resetsAt,
                 },
           ),
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
     });
   }),

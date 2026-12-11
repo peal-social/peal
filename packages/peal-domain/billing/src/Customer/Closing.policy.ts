@@ -24,7 +24,7 @@ export const ClosingLive = Closing.toLayer(
         event.subscriptions,
         (subscriptionId) =>
           payments.endSubscription({ subscriptionId, idempotencyKey: `close-${subscriptionId}` }),
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
     });
   }),

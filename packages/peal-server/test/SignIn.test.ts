@@ -96,8 +96,9 @@ const tokenOf = (url: string) => new URL(url).searchParams.get("token") ?? "";
 const mailTo = <T extends AuthMessage["_tag"]>(tag: T, to: string) =>
   sent(tag).pipe(
     Effect.map((all) => all.find((m) => m.to === to)),
-    Effect.flatMap((found) =>
-      found === undefined ? Effect.fail("not yet" as const) : Effect.succeed(found),
+    Effect.filterOrFail(
+      (found) => found !== undefined,
+      () => "not yet" as const,
     ),
     Effect.retry({ times: 100, schedule: Schedule.spaced("20 millis") }),
   );

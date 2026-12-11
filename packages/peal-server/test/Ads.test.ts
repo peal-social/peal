@@ -497,15 +497,13 @@ describe("ads sweep vs forgetting", () => {
             adAccountId,
           ]);
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              SyncingLive.pipe(
-                Layer.provideMerge(MemoryInsights),
-                Layer.provide(Layer.mergeAll(adAccountLayer, ledgerLayer)),
-              ),
-              RuntimeContext.phantom,
+          Effect.provide([
+            SyncingLive.pipe(
+              Layer.provideMerge(MemoryInsights),
+              Layer.provide(Layer.mergeAll(adAccountLayer, ledgerLayer)),
             ),
-          ),
+            RuntimeContext.phantom,
+          ]),
         );
       }),
   );

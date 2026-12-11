@@ -56,7 +56,7 @@ export const onBot =
 
 // "The group has been migrated to a supergroup with the specified identifier".
 const Migrated = Schema.Struct({
-  parameters: Schema.Struct({ migrate_to_chat_id: Schema.Number }),
+  parameters: Schema.Struct({ migrate_to_chat_id: Schema.Finite }),
 });
 const isMigrated = Schema.is(Migrated);
 

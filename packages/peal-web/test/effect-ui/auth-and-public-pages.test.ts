@@ -122,15 +122,13 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
             .expect(HtmlLocator.role("button", { name: tr.t("SignUpPage.submit") }))
             .toBeAbsent();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              inviteOnlySettings,
-              AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
-              AuthSignUpCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            inviteOnlySettings,
+            AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
+            AuthSignUpCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
       }).pipe(Effect.scoped),
   );
@@ -186,13 +184,11 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
             .expect(HtmlLocator.role("button", { name: tr.t("ResetPasswordPage.submit") }))
             .toBeAbsent();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              noopToast,
-              AuthResetPasswordCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            noopToast,
+            AuthResetPasswordCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
 
         // Valid token submits redacted credentials and surfaces failure cleanly.
@@ -256,12 +252,10 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
             .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.signUp") }))
             .toHaveAttribute("href", "/signup?next=%2Finvitations%2Finv_123");
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              AuthAcceptInvitationCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            AuthAcceptInvitationCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
 
         // Signed-in user clicks Accept and surfaces refusal on failure.
@@ -499,14 +493,12 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
     () =>
       Effect.gen(function* () {
         const forgotPlay = yield* HtmlPlay.make(ForgotPasswordPage, { locale: "en" }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              openSignInSettings,
-              AuthRequestPasswordResetCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            openSignInSettings,
+            AuthRequestPasswordResetCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
 
         yield* forgotPlay
@@ -520,12 +512,10 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           initialCode: null,
           locale: "fr",
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              AuthApproveDeviceCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            AuthApproveDeviceCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
 
         yield* devicePlay
@@ -579,18 +569,16 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           locale: "fr",
           next: null,
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              googleSettings,
-              noopToast,
-              TakeSignedOutNoticeCommand.toLayer(Effect.succeed(() => Effect.succeed(null))),
-              AuthSignInCommand.toLayer(Effect.succeed(unexpected)),
-              AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
-              AuthVerifyTotpCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            googleSettings,
+            noopToast,
+            TakeSignedOutNoticeCommand.toLayer(Effect.succeed(() => Effect.succeed(null))),
+            AuthSignInCommand.toLayer(Effect.succeed(unexpected)),
+            AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
+            AuthVerifyTotpCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
 
         yield* loginPlay
@@ -617,15 +605,13 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           locale: "en",
           next: null,
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              googleSettings,
-              AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
-              AuthSignUpCommand.toLayer(Effect.succeed(unexpected)),
-            ),
-          ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            googleSettings,
+            AuthSignInProviderCommand.toLayer(Effect.succeed(unexpected)),
+            AuthSignUpCommand.toLayer(Effect.succeed(unexpected)),
+          ]),
         );
 
         yield* signupPlay

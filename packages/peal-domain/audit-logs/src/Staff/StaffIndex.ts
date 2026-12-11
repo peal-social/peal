@@ -28,7 +28,7 @@ export const StaffRow = Schema.Struct({
 export type StaffRow = typeof StaffRow.Type;
 
 /** Where a page ends, newest first: the last entry's time, then its id. */
-const PageEnd = Schema.Struct({ occurredAt: Schema.Number, id: Schema.String });
+const PageEnd = Schema.Struct({ occurredAt: Schema.Finite, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 const PageCursor = pageCursor(PageEnd);
 

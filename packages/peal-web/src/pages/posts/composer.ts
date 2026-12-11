@@ -196,7 +196,7 @@ const ComposerAttachmentSchema = Schema.Struct({
 
 const WriteSchema = Schema.Struct({
   stream: Schema.String,
-  version: Schema.Number,
+  version: Schema.Finite,
 });
 
 const PendingSubmit = Schema.Struct({

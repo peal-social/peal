@@ -357,22 +357,24 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
       accounts: (token) =>
         findAdAccountsBySearch({}).pipe(
           call(token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => {
-            const accounts: Array<ListedAccount> = [];
-            for (const el of res.elements ?? []) {
-              const id = el.id === undefined ? "" : String(el.id);
-              const currency = Schema.decodeUnknownOption(Currency)(el.currency);
-              if (id === "" || Option.isNone(currency)) continue;
-              accounts.push({
-                networkAccountId: NetworkAccountId.make(`linkedin:${id}`),
-                name: el.name ?? `LinkedIn Account ${id}`,
-                currency: currency.value,
-                timeZone: TimeZone.make("UTC"),
-                status: accountStatusOf(el.status),
-              });
-            }
-            return { accounts, complete: true };
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => {
+              const accounts: Array<ListedAccount> = [];
+              for (const el of res.elements ?? []) {
+                const id = el.id === undefined ? "" : String(el.id);
+                const currency = Schema.decodeUnknownOption(Currency)(el.currency);
+                if (id === "" || Option.isNone(currency)) continue;
+                accounts.push({
+                  networkAccountId: NetworkAccountId.make(`linkedin:${id}`),
+                  name: el.name ?? `LinkedIn Account ${id}`,
+                  currency: currency.value,
+                  timeZone: TimeZone.make("UTC"),
+                  status: accountStatusOf(el.status),
+                });
+              }
+              return { accounts, complete: true };
+            },
           }),
         ),
     };
@@ -383,22 +385,24 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           adAccountId: accountIdOf(reach.networkAccountId),
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => ({
-            items: (res.elements ?? []).map((el): ManagedCampaign => ({
-              id: String(el.id ?? ""),
-              name: el.name ?? String(el.id ?? ""),
-              status: entityStatusOf(el.status),
-              objective: null,
-              buyingType: "AUCTION",
-              dailyBudget: null,
-              lifetimeBudget: null,
-              spendCap: null,
-              createdAt: null,
-              updatedAt: null,
-            })),
-            nextCursor: null,
-          })),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => ({
+              items: (res.elements ?? []).map((el): ManagedCampaign => ({
+                id: String(el.id ?? ""),
+                name: el.name ?? String(el.id ?? ""),
+                status: entityStatusOf(el.status),
+                objective: null,
+                buyingType: "AUCTION",
+                dailyBudget: null,
+                lifetimeBudget: null,
+                spendCap: null,
+                createdAt: null,
+                updatedAt: null,
+              })),
+              nextCursor: null,
+            }),
+          }),
         ),
 
       getCampaign: (reach) =>
@@ -407,19 +411,21 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           adCampaignGroupId: reach.campaignId,
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((el): ManagedCampaign => ({
-            id: String(el.id ?? reach.campaignId),
-            name: el.name ?? reach.campaignId,
-            status: entityStatusOf(el.status),
-            objective: null,
-            buyingType: "AUCTION",
-            dailyBudget: null,
-            lifetimeBudget: null,
-            spendCap: null,
-            createdAt: null,
-            updatedAt: null,
-          })),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (el): ManagedCampaign => ({
+              id: String(el.id ?? reach.campaignId),
+              name: el.name ?? reach.campaignId,
+              status: entityStatusOf(el.status),
+              objective: null,
+              buyingType: "AUCTION",
+              dailyBudget: null,
+              lifetimeBudget: null,
+              spendCap: null,
+              createdAt: null,
+              updatedAt: null,
+            }),
+          }),
         ),
 
       createCampaign: (reach) =>
@@ -434,22 +440,18 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
         }).pipe(
           call(reach.token),
           Effect.mapError(writeFailure),
-          Effect.flatMap((res) =>
-            DateTime.now.pipe(
-              Effect.map((now): ManagedCampaign => ({
-                id: createdIdOf(res),
-                name: reach.name,
-                status: "paused",
-                objective: toLinkedInObjective(reach.objective),
-                buyingType: "AUCTION",
-                dailyBudget: reach.budget?.type === "daily" ? reach.budget.amount : null,
-                lifetimeBudget: reach.budget?.type === "lifetime" ? reach.budget.amount : null,
-                spendCap: reach.spendCap ?? null,
-                createdAt: now,
-                updatedAt: now,
-              })),
-            ),
-          ),
+          Effect.zipWith(DateTime.now, (res, now): ManagedCampaign => ({
+            id: createdIdOf(res),
+            name: reach.name,
+            status: "paused",
+            objective: toLinkedInObjective(reach.objective),
+            buyingType: "AUCTION",
+            dailyBudget: reach.budget?.type === "daily" ? reach.budget.amount : null,
+            lifetimeBudget: reach.budget?.type === "lifetime" ? reach.budget.amount : null,
+            spendCap: reach.spendCap ?? null,
+            createdAt: now,
+            updatedAt: now,
+          })),
         ),
 
       updateCampaign: (reach) =>
@@ -512,36 +514,39 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
       listAdSets: (reach) =>
         findAdAccountAdCampaignsBySearch({ adAccountId: accountIdOf(reach.networkAccountId) }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => ({
-            items: (res.elements ?? [])
-              .filter(
-                (el) =>
-                  reach.campaignId === undefined || urnIdOf(el.campaignGroup) === reach.campaignId,
-              )
-              .map((el): ManagedAdSet => ({
-                id: String(el.id ?? ""),
-                campaignId: urnIdOf(el.campaignGroup),
-                name: el.name ?? String(el.id ?? ""),
-                status: entityStatusOf(el.status),
-                optimizationGoal: el.optimizationTargetType ?? null,
-                billingEvent: el.costType ?? null,
-                bidStrategy: el.costType ?? null,
-                bidAmount:
-                  el.unitCost?.amount === undefined
-                    ? null
-                    : minorUnitsOfDecimal(el.unitCost.amount),
-                dailyBudget:
-                  el.dailyBudget?.amount === undefined
-                    ? null
-                    : minorUnitsOfDecimal(el.dailyBudget.amount),
-                lifetimeBudget: null,
-                startsAt: null,
-                endsAt: null,
-                targeting: null,
-              })),
-            nextCursor: null,
-          })),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => ({
+              items: (res.elements ?? [])
+                .filter(
+                  (el) =>
+                    reach.campaignId === undefined ||
+                    urnIdOf(el.campaignGroup) === reach.campaignId,
+                )
+                .map((el): ManagedAdSet => ({
+                  id: String(el.id ?? ""),
+                  campaignId: urnIdOf(el.campaignGroup),
+                  name: el.name ?? String(el.id ?? ""),
+                  status: entityStatusOf(el.status),
+                  optimizationGoal: el.optimizationTargetType ?? null,
+                  billingEvent: el.costType ?? null,
+                  bidStrategy: el.costType ?? null,
+                  bidAmount:
+                    el.unitCost?.amount === undefined
+                      ? null
+                      : minorUnitsOfDecimal(el.unitCost.amount),
+                  dailyBudget:
+                    el.dailyBudget?.amount === undefined
+                      ? null
+                      : minorUnitsOfDecimal(el.dailyBudget.amount),
+                  lifetimeBudget: null,
+                  startsAt: null,
+                  endsAt: null,
+                  targeting: null,
+                })),
+              nextCursor: null,
+            }),
+          }),
         ),
 
       getAdSet: (reach) =>
@@ -550,26 +555,28 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           adCampaignId: reach.adSetId,
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((el): ManagedAdSet => ({
-            id: String(el.id ?? reach.adSetId),
-            campaignId: urnIdOf(el.campaignGroup),
-            name: el.name ?? reach.adSetId,
-            status: entityStatusOf(el.status),
-            optimizationGoal: el.optimizationTargetType ?? null,
-            billingEvent: el.costType ?? null,
-            bidStrategy: el.costType ?? null,
-            bidAmount:
-              el.unitCost?.amount === undefined ? null : minorUnitsOfDecimal(el.unitCost.amount),
-            dailyBudget:
-              el.dailyBudget?.amount === undefined
-                ? null
-                : minorUnitsOfDecimal(el.dailyBudget.amount),
-            lifetimeBudget: null,
-            startsAt: null,
-            endsAt: null,
-            targeting: null,
-          })),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (el): ManagedAdSet => ({
+              id: String(el.id ?? reach.adSetId),
+              campaignId: urnIdOf(el.campaignGroup),
+              name: el.name ?? reach.adSetId,
+              status: entityStatusOf(el.status),
+              optimizationGoal: el.optimizationTargetType ?? null,
+              billingEvent: el.costType ?? null,
+              bidStrategy: el.costType ?? null,
+              bidAmount:
+                el.unitCost?.amount === undefined ? null : minorUnitsOfDecimal(el.unitCost.amount),
+              dailyBudget:
+                el.dailyBudget?.amount === undefined
+                  ? null
+                  : minorUnitsOfDecimal(el.dailyBudget.amount),
+              lifetimeBudget: null,
+              startsAt: null,
+              endsAt: null,
+              targeting: null,
+            }),
+          }),
         ),
 
       createAdSet: (reach) =>
@@ -592,22 +599,24 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           targetingCriteria: toTargetingCriteria(reach.targeting),
         }).pipe(
           call(reach.token),
-          Effect.mapError(writeFailure),
-          Effect.map((res): ManagedAdSet => ({
-            id: createdIdOf(res),
-            campaignId: reach.campaignId,
-            name: reach.name,
-            status: "paused",
-            optimizationGoal: reach.optimizationGoal ?? null,
-            billingEvent: "CPM",
-            bidStrategy: reach.bidStrategy ?? null,
-            bidAmount: reach.bidAmount ?? null,
-            dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
-            lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
-            startsAt: reach.startsAt,
-            endsAt: reach.endsAt,
-            targeting: reach.targeting,
-          })),
+          Effect.mapBoth({
+            onFailure: writeFailure,
+            onSuccess: (res): ManagedAdSet => ({
+              id: createdIdOf(res),
+              campaignId: reach.campaignId,
+              name: reach.name,
+              status: "paused",
+              optimizationGoal: reach.optimizationGoal ?? null,
+              billingEvent: "CPM",
+              bidStrategy: reach.bidStrategy ?? null,
+              bidAmount: reach.bidAmount ?? null,
+              dailyBudget: reach.budget.type === "daily" ? reach.budget.amount : null,
+              lifetimeBudget: reach.budget.type === "lifetime" ? reach.budget.amount : null,
+              startsAt: reach.startsAt,
+              endsAt: reach.endsAt,
+              targeting: reach.targeting,
+            }),
+          }),
         ),
 
       updateAdSet: (reach) =>
@@ -626,22 +635,24 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           },
         }).pipe(
           call(reach.token),
-          Effect.mapError(writeFailure),
-          Effect.map((): ManagedAdSet => ({
-            id: reach.adSetId,
-            campaignId: "",
-            name: reach.name ?? reach.adSetId,
-            status: "paused",
-            optimizationGoal: null,
-            billingEvent: null,
-            bidStrategy: null,
-            bidAmount: reach.bidAmount ?? null,
-            dailyBudget: reach.budget?.type === "daily" ? reach.budget.amount : null,
-            lifetimeBudget: reach.budget?.type === "lifetime" ? reach.budget.amount : null,
-            startsAt: null,
-            endsAt: reach.endsAt ?? null,
-            targeting: reach.targeting ?? null,
-          })),
+          Effect.mapBoth({
+            onFailure: writeFailure,
+            onSuccess: (): ManagedAdSet => ({
+              id: reach.adSetId,
+              campaignId: "",
+              name: reach.name ?? reach.adSetId,
+              status: "paused",
+              optimizationGoal: null,
+              billingEvent: null,
+              bidStrategy: null,
+              bidAmount: reach.bidAmount ?? null,
+              dailyBudget: reach.budget?.type === "daily" ? reach.budget.amount : null,
+              lifetimeBudget: reach.budget?.type === "lifetime" ? reach.budget.amount : null,
+              startsAt: null,
+              endsAt: reach.endsAt ?? null,
+              targeting: reach.targeting ?? null,
+            }),
+          }),
         ),
 
       deleteAdSet: (reach) =>
@@ -657,55 +668,59 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           patch: { _set: { status: toLinkedInStatus(reach.status) } },
         }).pipe(
           call(reach.token),
-          Effect.mapError(writeFailure),
-          Effect.map((): ManagedAdSet => ({
-            id: reach.adSetId,
-            campaignId: "",
-            name: reach.adSetId,
-            status: reach.status,
-            optimizationGoal: null,
-            billingEvent: null,
-            bidStrategy: null,
-            bidAmount: null,
-            dailyBudget: null,
-            lifetimeBudget: null,
-            startsAt: null,
-            endsAt: null,
-            targeting: null,
-          })),
+          Effect.mapBoth({
+            onFailure: writeFailure,
+            onSuccess: (): ManagedAdSet => ({
+              id: reach.adSetId,
+              campaignId: "",
+              name: reach.adSetId,
+              status: reach.status,
+              optimizationGoal: null,
+              billingEvent: null,
+              bidStrategy: null,
+              bidAmount: null,
+              dailyBudget: null,
+              lifetimeBudget: null,
+              startsAt: null,
+              endsAt: null,
+              targeting: null,
+            }),
+          }),
         ),
 
       listAds: (reach) =>
         findAdAccountAdCreativesBySearch({ adAccountId: accountIdOf(reach.networkAccountId) }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => {
-            const rawElements = res["elements"];
-            const elements = Array.isArray(rawElements)
-              ? (rawElements as ReadonlyArray<{
-                  readonly id?: string | undefined;
-                  readonly campaign?: string | undefined;
-                  readonly name?: string | undefined;
-                  readonly intendedStatus?: string | undefined;
-                }>)
-              : [];
-            return {
-              items: elements
-                .filter(
-                  (el) => reach.adSetId === undefined || urnIdOf(el.campaign) === reach.adSetId,
-                )
-                .map((el): ManagedAd => ({
-                  id: urnIdOf(el.id),
-                  campaignId: null,
-                  adSetId: urnIdOf(el.campaign),
-                  creativeId: urnIdOf(el.id),
-                  name: el.name ?? urnIdOf(el.id),
-                  status: entityStatusOf(el.intendedStatus),
-                  effectiveStatus: el.intendedStatus ?? null,
-                  createdAt: null,
-                })),
-              nextCursor: null,
-            };
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => {
+              const rawElements = res["elements"];
+              const elements = Array.isArray(rawElements)
+                ? (rawElements as ReadonlyArray<{
+                    readonly id?: string | undefined;
+                    readonly campaign?: string | undefined;
+                    readonly name?: string | undefined;
+                    readonly intendedStatus?: string | undefined;
+                  }>)
+                : [];
+              return {
+                items: elements
+                  .filter(
+                    (el) => reach.adSetId === undefined || urnIdOf(el.campaign) === reach.adSetId,
+                  )
+                  .map((el): ManagedAd => ({
+                    id: urnIdOf(el.id),
+                    campaignId: null,
+                    adSetId: urnIdOf(el.campaign),
+                    creativeId: urnIdOf(el.id),
+                    name: el.name ?? urnIdOf(el.id),
+                    status: entityStatusOf(el.intendedStatus),
+                    effectiveStatus: el.intendedStatus ?? null,
+                    createdAt: null,
+                  })),
+                nextCursor: null,
+              };
+            },
           }),
         ),
 
@@ -715,17 +730,19 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           creativeId: `urn:li:sponsoredCreative:${reach.adId}`,
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((el): ManagedAd => ({
-            id: urnIdOf(el.id) || reach.adId,
-            campaignId: null,
-            adSetId: urnIdOf(el.campaign),
-            creativeId: urnIdOf(el.id) || reach.adId,
-            name: el.name ?? reach.adId,
-            status: entityStatusOf(el.intendedStatus),
-            effectiveStatus: el.intendedStatus ?? null,
-            createdAt: null,
-          })),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (el): ManagedAd => ({
+              id: urnIdOf(el.id) || reach.adId,
+              campaignId: null,
+              adSetId: urnIdOf(el.campaign),
+              creativeId: urnIdOf(el.id) || reach.adId,
+              name: el.name ?? reach.adId,
+              status: entityStatusOf(el.intendedStatus),
+              effectiveStatus: el.intendedStatus ?? null,
+              createdAt: null,
+            }),
+          }),
         ),
 
       createAd: (reach) =>
@@ -739,20 +756,16 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
         }).pipe(
           call(reach.token),
           Effect.mapError(writeFailure),
-          Effect.flatMap((res) =>
-            DateTime.now.pipe(
-              Effect.map((now): ManagedAd => ({
-                id: createdIdOf(res),
-                campaignId: null,
-                adSetId: reach.adSetId,
-                creativeId: createdIdOf(res),
-                name: reach.name,
-                status: "paused",
-                effectiveStatus: "PAUSED",
-                createdAt: now,
-              })),
-            ),
-          ),
+          Effect.zipWith(DateTime.now, (res, now): ManagedAd => ({
+            id: createdIdOf(res),
+            campaignId: null,
+            adSetId: reach.adSetId,
+            creativeId: createdIdOf(res),
+            name: reach.name,
+            status: "paused",
+            effectiveStatus: "PAUSED",
+            createdAt: now,
+          })),
         ),
 
       deleteAd: (reach) =>
@@ -768,17 +781,19 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           patch: { _set: { intendedStatus: toLinkedInStatus(reach.status) } },
         }).pipe(
           call(reach.token),
-          Effect.mapError(writeFailure),
-          Effect.map((): ManagedAd => ({
-            id: reach.adId,
-            campaignId: null,
-            adSetId: "",
-            creativeId: reach.adId,
-            name: reach.adId,
-            status: reach.status,
-            effectiveStatus: toLinkedInStatus(reach.status),
-            createdAt: null,
-          })),
+          Effect.mapBoth({
+            onFailure: writeFailure,
+            onSuccess: (): ManagedAd => ({
+              id: reach.adId,
+              campaignId: null,
+              adSetId: "",
+              creativeId: reach.adId,
+              name: reach.adId,
+              status: reach.status,
+              effectiveStatus: toLinkedInStatus(reach.status),
+              createdAt: null,
+            }),
+          }),
         ),
 
       queryInsights: (reach) => {
@@ -793,30 +808,31 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           fields: "impressions,clicks,costInLocalCurrency,externalWebsiteConversions,pivotValues",
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) =>
-            (res.elements ?? []).map((el): AdInsightRow => {
-              const spend = minorUnitsOfDecimal(el.costInLocalCurrency);
-              const impressions = el.impressions ?? 0;
-              const clicks = el.clicks ?? 0;
-              const results = el.externalWebsiteConversions ?? null;
-              return {
-                objectId: el.pivotValues?.[0] === undefined ? null : urnIdOf(el.pivotValues[0]),
-                objectName: null,
-                day: null,
-                spend,
-                impressions,
-                reach: null,
-                clicks,
-                results,
-                ctr: impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(4)) : null,
-                cpc: clicks > 0 ? Math.round(spend / clicks) : null,
-                cpm: impressions > 0 ? Math.round((spend * 1000) / impressions) : null,
-                breakdowns:
-                  el.pivotValues?.[0] === undefined ? {} : { pivot: String(el.pivotValues[0]) },
-              };
-            }),
-          ),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) =>
+              (res.elements ?? []).map((el): AdInsightRow => {
+                const spend = minorUnitsOfDecimal(el.costInLocalCurrency);
+                const impressions = el.impressions ?? 0;
+                const clicks = el.clicks ?? 0;
+                const results = el.externalWebsiteConversions ?? null;
+                return {
+                  objectId: el.pivotValues?.[0] === undefined ? null : urnIdOf(el.pivotValues[0]),
+                  objectName: null,
+                  day: null,
+                  spend,
+                  impressions,
+                  reach: null,
+                  clicks,
+                  results,
+                  ctr: impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(4)) : null,
+                  cpc: clicks > 0 ? Math.round(spend / clicks) : null,
+                  cpm: impressions > 0 ? Math.round((spend * 1000) / impressions) : null,
+                  breakdowns:
+                    el.pivotValues?.[0] === undefined ? {} : { pivot: String(el.pivotValues[0]) },
+                };
+              }),
+          }),
         );
       },
 
@@ -826,18 +842,19 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           query: reach.q,
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) =>
-            (res.elements ?? []).slice(0, reach.limit ?? 25).map((el): AdTargetingOption => ({
-              id: el.urn ?? el.name ?? reach.q,
-              name: el.name ?? el.urn ?? reach.q,
-              type: reach.type ?? "other",
-              path: [toLinkedInFacet(reach.type)],
-              description: null,
-              audienceSizeLowerBound: null,
-              audienceSizeUpperBound: null,
-            })),
-          ),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) =>
+              (res.elements ?? []).slice(0, reach.limit ?? 25).map((el): AdTargetingOption => ({
+                id: el.urn ?? el.name ?? reach.q,
+                name: el.name ?? el.urn ?? reach.q,
+                type: reach.type ?? "other",
+                path: [toLinkedInFacet(reach.type)],
+                description: null,
+                audienceSizeLowerBound: null,
+                audienceSizeUpperBound: null,
+              })),
+          }),
         ),
 
       estimateReach: (reach) =>
@@ -845,14 +862,16 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           targetingCriteria: toTargetingCriteria(reach.targeting),
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => {
-            const first = res.elements?.[0];
-            return {
-              estimateReady: first !== undefined,
-              usersLowerBound: first?.total ?? null,
-              usersUpperBound: first?.active ?? first?.total ?? null,
-            };
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => {
+              const first = res.elements?.[0];
+              return {
+                estimateReady: first !== undefined,
+                usersLowerBound: first?.total ?? null,
+                usersUpperBound: first?.active ?? first?.total ?? null,
+              };
+            },
           }),
         ),
 
@@ -865,37 +884,62 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           targetingCriteria: toTargetingCriteria(reach.targeting),
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => {
-            const first = res.elements?.[0];
-            return {
-              estimateReady: first !== undefined,
-              suggestedBidMin:
-                first?.bidLimits?.min?.amount === undefined
-                  ? null
-                  : minorUnitsOfDecimal(first.bidLimits.min.amount),
-              suggestedBidMedian:
-                first?.suggestedBid?.default?.amount === undefined
-                  ? null
-                  : minorUnitsOfDecimal(first.suggestedBid.default.amount),
-              suggestedBidMax:
-                first?.bidLimits?.max?.amount === undefined
-                  ? null
-                  : minorUnitsOfDecimal(first.bidLimits.max.amount),
-              estimatedDailyReachLowerBound: null,
-              estimatedDailyReachUpperBound: null,
-            };
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => {
+              const first = res.elements?.[0];
+              return {
+                estimateReady: first !== undefined,
+                suggestedBidMin:
+                  first?.bidLimits?.min?.amount === undefined
+                    ? null
+                    : minorUnitsOfDecimal(first.bidLimits.min.amount),
+                suggestedBidMedian:
+                  first?.suggestedBid?.default?.amount === undefined
+                    ? null
+                    : minorUnitsOfDecimal(first.suggestedBid.default.amount),
+                suggestedBidMax:
+                  first?.bidLimits?.max?.amount === undefined
+                    ? null
+                    : minorUnitsOfDecimal(first.bidLimits.max.amount),
+                estimatedDailyReachLowerBound: null,
+                estimatedDailyReachUpperBound: null,
+              };
+            },
           }),
         ),
 
       listAudiences: (reach) =>
         findDmpSegmentsByAccount({ account: accountUrnOf(reach.networkAccountId) }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => ({
-            items: (res.elements ?? []).map((el): ManagedAudience => ({
-              id: String(el.id ?? ""),
-              name: el.name ?? String(el.id ?? ""),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => ({
+              items: (res.elements ?? []).map((el): ManagedAudience => ({
+                id: String(el.id ?? ""),
+                name: el.name ?? String(el.id ?? ""),
+                description: null,
+                subtype: el.type === "COMPANY" ? "companyList" : "custom",
+                approximateCountLowerBound: null,
+                approximateCountUpperBound: null,
+                customerFileSource: "USER_PROVIDED_ONLY",
+                status: el.destinations?.[0]?.status ?? null,
+                createdAt: null,
+                updatedAt: null,
+              })),
+              nextCursor: null,
+            }),
+          }),
+        ),
+
+      getAudience: (reach) =>
+        getDmpSegment({ dmpSegmentId: reach.audienceId }).pipe(
+          call(reach.token),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (el): ManagedAudience => ({
+              id: String(el.id ?? reach.audienceId),
+              name: el.name ?? reach.audienceId,
               description: null,
               subtype: el.type === "COMPANY" ? "companyList" : "custom",
               approximateCountLowerBound: null,
@@ -904,27 +948,8 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
               status: el.destinations?.[0]?.status ?? null,
               createdAt: null,
               updatedAt: null,
-            })),
-            nextCursor: null,
-          })),
-        ),
-
-      getAudience: (reach) =>
-        getDmpSegment({ dmpSegmentId: reach.audienceId }).pipe(
-          call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((el): ManagedAudience => ({
-            id: String(el.id ?? reach.audienceId),
-            name: el.name ?? reach.audienceId,
-            description: null,
-            subtype: el.type === "COMPANY" ? "companyList" : "custom",
-            approximateCountLowerBound: null,
-            approximateCountUpperBound: null,
-            customerFileSource: "USER_PROVIDED_ONLY",
-            status: el.destinations?.[0]?.status ?? null,
-            createdAt: null,
-            updatedAt: null,
-          })),
+            }),
+          }),
         ),
 
       createAudience: (reach) =>
@@ -936,22 +961,18 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
         }).pipe(
           call(reach.token),
           Effect.mapError(writeFailure),
-          Effect.flatMap((res) =>
-            DateTime.now.pipe(
-              Effect.map((now): ManagedAudience => ({
-                id: res.xRestliId ?? "",
-                name: reach.name,
-                description: reach.description ?? null,
-                subtype: reach.subtype,
-                approximateCountLowerBound: 0,
-                approximateCountUpperBound: 0,
-                customerFileSource: reach.customerFileSource ?? "USER_PROVIDED_ONLY",
-                status: "BUILDING",
-                createdAt: now,
-                updatedAt: now,
-              })),
-            ),
-          ),
+          Effect.zipWith(DateTime.now, (res, now): ManagedAudience => ({
+            id: res.xRestliId ?? "",
+            name: reach.name,
+            description: reach.description ?? null,
+            subtype: reach.subtype,
+            approximateCountLowerBound: 0,
+            approximateCountUpperBound: 0,
+            customerFileSource: reach.customerFileSource ?? "USER_PROVIDED_ONLY",
+            status: "BUILDING",
+            createdAt: now,
+            updatedAt: now,
+          })),
         ),
 
       updateAudience: (reach) =>
@@ -1031,38 +1052,42 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           count: reach.limit ?? 50,
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => ({
-            items: (res.elements ?? []).map((el): ManagedLeadForm => ({
-              id: String(el.id ?? ""),
-              pageId: reach.pageId ?? null,
-              name: el.name ?? String(el.id ?? ""),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => ({
+              items: (res.elements ?? []).map((el): ManagedLeadForm => ({
+                id: String(el.id ?? ""),
+                pageId: reach.pageId ?? null,
+                name: el.name ?? String(el.id ?? ""),
+                status: el.state ?? null,
+                locale: null,
+                privacyPolicyUrl: null,
+                leadsCount: null,
+                questions: [],
+                createdAt: null,
+              })),
+              nextCursor: null,
+            }),
+          }),
+        ),
+
+      getLeadForm: (reach) =>
+        getLeadForm({ leadFormId: reach.formId }).pipe(
+          call(reach.token),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (el): ManagedLeadForm => ({
+              id: String(el.id ?? reach.formId),
+              pageId: null,
+              name: el.name ?? reach.formId,
               status: el.state ?? null,
               locale: null,
               privacyPolicyUrl: null,
               leadsCount: null,
               questions: [],
               createdAt: null,
-            })),
-            nextCursor: null,
-          })),
-        ),
-
-      getLeadForm: (reach) =>
-        getLeadForm({ leadFormId: reach.formId }).pipe(
-          call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((el): ManagedLeadForm => ({
-            id: String(el.id ?? reach.formId),
-            pageId: null,
-            name: el.name ?? reach.formId,
-            status: el.state ?? null,
-            locale: null,
-            privacyPolicyUrl: null,
-            leadsCount: null,
-            questions: [],
-            createdAt: null,
-          })),
+            }),
+          }),
         ),
 
       createLeadForm: (reach) =>
@@ -1072,21 +1097,17 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
         }).pipe(
           call(reach.token),
           Effect.mapError(writeFailure),
-          Effect.flatMap((res) =>
-            DateTime.now.pipe(
-              Effect.map((now): ManagedLeadForm => ({
-                id: res.xRestliId ?? "",
-                pageId: reach.pageId,
-                name: reach.name,
-                status: "ACTIVE",
-                locale: reach.locale ?? null,
-                privacyPolicyUrl: reach.privacyPolicyUrl,
-                leadsCount: 0,
-                questions: [...reach.questions],
-                createdAt: now,
-              })),
-            ),
-          ),
+          Effect.zipWith(DateTime.now, (res, now): ManagedLeadForm => ({
+            id: res.xRestliId ?? "",
+            pageId: reach.pageId,
+            name: reach.name,
+            status: "ACTIVE",
+            locale: reach.locale ?? null,
+            privacyPolicyUrl: reach.privacyPolicyUrl,
+            leadsCount: 0,
+            questions: [...reach.questions],
+            createdAt: now,
+          })),
         ),
 
       listLeads: (reach) =>
@@ -1095,37 +1116,40 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
           ...(reach.formId === undefined ? {} : { versionedLeadGenFormUrn: reach.formId }),
         }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) => ({
-            items: (res.elements ?? []).map((el): ManagedLead => ({
-              id: String(el.id ?? ""),
-              formId: reach.formId ?? String(el.versionedLeadGenFormUrn ?? ""),
-              adId: null,
-              campaignId: null,
-              isTest: el.testLead === true,
-              fields: [],
-              createdAt: null,
-            })),
-            nextCursor: null,
-          })),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) => ({
+              items: (res.elements ?? []).map((el): ManagedLead => ({
+                id: String(el.id ?? ""),
+                formId: reach.formId ?? String(el.versionedLeadGenFormUrn ?? ""),
+                adId: null,
+                campaignId: null,
+                isTest: el.testLead === true,
+                fields: [],
+                createdAt: null,
+              })),
+              nextCursor: null,
+            }),
+          }),
         ),
 
       listTrackingTags: (reach) =>
         findConversionsByAccount({ account: accountUrnOf(reach.networkAccountId) }).pipe(
           call(reach.token),
-          Effect.mapError(readFailure),
-          Effect.map((res) =>
-            (res.elements ?? []).map((el): ManagedTrackingTag => ({
-              id: String(el.id ?? ""),
-              name: el.name ?? String(el.id ?? ""),
-              platform: "linkedin",
-              status: el.enabled === false ? "disabled" : "active",
-              snippet: null,
-              automaticMatchingEnabled: null,
-              lastFiredAt: null,
-              createdAt: null,
-            })),
-          ),
+          Effect.mapBoth({
+            onFailure: readFailure,
+            onSuccess: (res) =>
+              (res.elements ?? []).map((el): ManagedTrackingTag => ({
+                id: String(el.id ?? ""),
+                name: el.name ?? String(el.id ?? ""),
+                platform: "linkedin",
+                status: el.enabled === false ? "disabled" : "active",
+                snippet: null,
+                automaticMatchingEnabled: null,
+                lastFiredAt: null,
+                createdAt: null,
+              })),
+          }),
         ),
 
       createTrackingTag: (reach) =>
@@ -1137,20 +1161,16 @@ export const linkedinAdsNetwork = (settings: LinkedInAdsSettings) =>
         }).pipe(
           call(reach.token),
           Effect.mapError(writeFailure),
-          Effect.flatMap((res) =>
-            DateTime.now.pipe(
-              Effect.map((now): ManagedTrackingTag => ({
-                id: String(res.id ?? ""),
-                name: reach.name,
-                platform: "linkedin",
-                status: "active",
-                snippet: null,
-                automaticMatchingEnabled: true,
-                lastFiredAt: null,
-                createdAt: now,
-              })),
-            ),
-          ),
+          Effect.zipWith(DateTime.now, (res, now): ManagedTrackingTag => ({
+            id: String(res.id ?? ""),
+            name: reach.name,
+            platform: "linkedin",
+            status: "active",
+            snippet: null,
+            automaticMatchingEnabled: true,
+            lastFiredAt: null,
+            createdAt: now,
+          })),
         ),
 
       sendConversionEvents: (reach) =>

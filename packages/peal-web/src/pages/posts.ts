@@ -265,7 +265,7 @@ const PostsListMsg = UiSchema.TaggedEnum({
     direction: Schema.Literals(["next", "previous"]),
     keys: Schema.Array(Schema.String),
   },
-  MovedPointer: { x: Schema.Number, y: Schema.Number },
+  MovedPointer: { x: Schema.Finite, y: Schema.Finite },
   OpenedActivePost: { keys: Schema.Array(Schema.String) },
   OpenedCalendarDay: { dateKey: Schema.String },
   OpenedContextMenu: { postId: Schema.String },
