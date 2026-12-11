@@ -32,6 +32,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiSwitch,
 } from "peal-ui/effect/primitives";
@@ -138,6 +139,7 @@ export const GeneralSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.general") }),
       uiSettingsGroup(
         h,
         {
@@ -149,9 +151,9 @@ export const GeneralSettingsPage = Html.component({
           uiSettingsRow(
             h,
             { htmlFor: "ws-rename", label: tr.t("WorkspaceSettings.general.name") },
-            h.div.class("flex w-full flex-wrap items-center gap-2 sm:w-auto").children(
+            h.div.class("flex w-full flex-wrap items-center gap-2 @lg:w-auto").children(
               uiInput(h, {
-                className: "w-full sm:w-56",
+                className: "w-full @lg:w-64",
                 id: "ws-rename",
                 onUpdate: (value) => GeneralSettingsMsg.ChangedName({ value }),
                 type: "text",
@@ -160,7 +162,6 @@ export const GeneralSettingsPage = Html.component({
               uiButton(h, {
                 disabled: model.saving || model.name.trim() === "",
                 onPress: GeneralSettingsMsg.ClickedSave(),
-                size: "sm",
                 variant: "brand",
               }).children(tr.t("WorkspaceSettings.general.rename")),
             ),
@@ -658,6 +659,7 @@ export const MembersSettingsPage = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.members") }),
       canInvite &&
         uiSettingsGroup(
           h,
@@ -704,7 +706,6 @@ export const MembersSettingsPage = Html.component({
                   ),
                   uiButton(h, {
                     disabled: model.submitting || model.inviteEmail.trim() === "",
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(
@@ -720,7 +721,7 @@ export const MembersSettingsPage = Html.component({
         h,
         {
           description: tr.t("WorkspaceSettings.members.description"),
-          title: tr.t("WorkspaceShell.pages.members"),
+          title: tr.t("WorkspaceSettings.members.peopleTitle"),
         },
         Option.match(membersSnapshot, {
           onNone: () =>
@@ -951,7 +952,7 @@ export const AuditLogSettingsPage = Html.component({
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.auditLog") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.auditLog") },
         Option.match(AsyncResult.value(h.queries.entries), {
           onNone: () =>
             AsyncResult.isFailure(h.queries.entries)
@@ -997,7 +998,6 @@ export const AuditLogSettingsPage = Html.component({
                   uiButton(h, {
                     disabled: h.queries.entries.waiting,
                     onPress: AuditLogSettingsMsg.ClickedLoadMore(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("InboxList.showMore")),
                 ),
@@ -1124,7 +1124,7 @@ export const ShortLinksSettingsPage = Html.component({
         }),
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.shortLinks") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.shortLinks") },
         uiSettingsCard(
           h,
           uiSettingsRow(
@@ -1185,7 +1185,6 @@ export const ShortLinksSettingsPage = Html.component({
                   uiButton(h, {
                     disabled: h.queries.links.waiting,
                     onPress: ShortLinksSettingsMsg.ClickedLoadMore(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("InboxList.showMore")),
                 ),

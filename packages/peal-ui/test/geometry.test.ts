@@ -6,7 +6,9 @@ import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import {
   commandPalettePx,
+  controlHeightsPx,
   fontWeights,
+  formControlPx,
   keycapPx,
   lineHeights,
   menuPx,
@@ -15,6 +17,7 @@ import {
   overlayPlacementPx,
   radiiPx,
   selectPx,
+  settingsPx,
   textUtilitiesScale,
   tooltipPx,
   typeScalePx,
@@ -206,6 +209,125 @@ describe("workspace geometry and motion tokens", () => {
     expect(dataList).toContain("border-0");
     expect(dataList).toContain("h-13.75");
     expect(splitPane).toContain("md:w-100");
+  });
+
+  it("fits form control content inside the measured boxes", () => {
+    const { iconButton, inlineLink, input, searchField, selectTrigger, toolbarButton } =
+      formControlPx;
+
+    // The toolbar size is one height for text buttons, icon buttons and the search field.
+    expect(toolbarButton.height).toBe(controlHeightsPx.toolbar);
+    expect(iconButton.height).toBe(controlHeightsPx.toolbar);
+    expect(searchField.height).toBe(controlHeightsPx.toolbar);
+    expect(formControlPx.button.height).toBe(controlHeightsPx.control);
+    expect(input.height).toBe(controlHeightsPx.control);
+    expect(selectTrigger.height).toBe(controlHeightsPx.small);
+
+    // A leading icon gets less padding than a label does.
+    expect(toolbarButton.paddingStart).toBeLessThan(toolbarButton.paddingEnd);
+
+    // The inline link is its mini line plus its padding.
+    expect(typeScalePx.mini.lineHeight + inlineLink.paddingY * 2).toBeCloseTo(16.5);
+    expect(inlineLink.radius).toBe(radiiPx.md);
+
+    // An input's text line, padding and border fit its height.
+    expect(
+      typeScalePx.small.lineHeight + input.paddingY * 2 + input.border * 2,
+    ).toBeLessThanOrEqual(input.height);
+
+    // The search icon and the chevron sit inside the padding they reserve.
+    expect(searchField.iconStart + searchField.icon).toBeLessThan(searchField.paddingStart);
+    expect(selectTrigger.chevronEnd + selectTrigger.chevron).toBeLessThan(selectTrigger.paddingEnd);
+  });
+
+  it("sizes the settings layout from its rows", () => {
+    const { card, columnWidth, row } = settingsPx;
+
+    // The card reaches one row padding past the column on each side, so the
+    // headings in the column line up with the row labels.
+    expect(card.width - columnWidth).toBe(row.padding * 2);
+    expect(row.dividerInset).toBe(row.padding);
+    expect(card.radius).toBe(10);
+
+    // A two-line row: padding, the small label, a 2px gap, the mini description.
+    const twoLines =
+      row.padding * 2 + typeScalePx.small.lineHeight + 2 + typeScalePx.mini.lineHeight;
+    expect(Math.round(twoLines)).toBe(row.minHeight);
+    expect(row.minHeightSingleLine).toBeLessThan(row.minHeight);
+
+    // A 32px control fits a single-line row's padding.
+    expect(controlHeightsPx.control + row.padding * 2).toBeGreaterThanOrEqual(
+      row.minHeightSingleLine,
+    );
+    expect(settingsPx.titleHeight).toBe(controlHeightsPx.control);
+    expect(typeScalePx.title2.lineHeight).toBeLessThanOrEqual(settingsPx.titleHeight);
+  });
+
+  it("sets a row side by side only when its label keeps room beside a field and a button", () => {
+    const { inputWidth, row, rowBreakpoint } = settingsPx;
+    // Tailwind's @lg container query is 32rem.
+    expect(rowBreakpoint).toBe(32 * 16);
+
+    // A 256px field, an 8px gap and a ~100px button beside the label still
+    // leave it over 100px, two lines for a long French label at most.
+    const besideControls = rowBreakpoint - row.padding * 2 - row.gap - inputWidth - 8 - 100;
+    expect(besideControls).toBeGreaterThanOrEqual(100);
+    expect(rowBreakpoint).toBeLessThanOrEqual(settingsPx.card.width);
+  });
+
+  it("divides settings rows with a 1px hairline inset by the row padding", () => {
+    const divider = /@utility divide-row-inset \{([\s\S]*?)\n\}/.exec(globalsCss)?.[1] ?? "";
+
+    expect(divider).toContain(":not(:last-child)::after");
+    expect(divider).toContain("height: 1px;");
+    expect(divider).toContain("var(--hairline)");
+    expect(divider).toContain(`left: ${settingsPx.row.dividerInset / 16}rem;`);
+    expect(divider).toContain(`right: ${settingsPx.row.dividerInset / 16}rem;`);
+    expect(globalsCss).toContain("--color-input-hover: var(--input-hover);");
+
+    for (const name of ["control-ring", "control-ring-pressed", "settings-card"]) {
+      expect(globalsCss).toContain(`--shadow-${name}: var(--shadow-${name});`);
+    }
+  });
+
+  it("documents form controls and the settings layout in DESIGN.md", () => {
+    const { button, input, searchField, selectTrigger, toolbarButton } = formControlPx;
+
+    expect(designDoc).toContain(
+      `The default size is \`${button.height}px\` tall with padding \`0 ${button.paddingX}px\`, a \`${button.gap}px\` gap`,
+    );
+    expect(designDoc).toContain(
+      `\`${toolbarButton.height}px\` tall with padding \`0 ${toolbarButton.paddingEnd}px\` (\`${toolbarButton.paddingStart}px\` before a leading icon)`,
+    );
+    expect(designDoc).toContain(
+      `an input is \`${input.height}px\` tall; both have padding \`${input.paddingY}px ${input.paddingX}px\`, \`${input.radius}px\` radius, a \`${input.border}px\` \`--input\` border`,
+    );
+    expect(designDoc).toContain(
+      `\`${selectTrigger.height}px\` tall (\`28px\` at \`sm\`, \`24px\` at \`xs\`), padding \`${selectTrigger.paddingY}px ${selectTrigger.paddingEnd}px ${selectTrigger.paddingY}px ${selectTrigger.paddingStart}px\``,
+    );
+    expect(designDoc).toContain(
+      `its \`${selectTrigger.chevron}px\` chevron \`${selectTrigger.chevronEnd}px\` from the end`,
+    );
+    expect(designDoc).toContain(
+      `a \`${searchField.height}px\` pill, padding \`${searchField.paddingY}px ${searchField.paddingEnd}px ${searchField.paddingY}px ${searchField.paddingStart}px\`, its \`${searchField.icon}px\` search icon \`${searchField.iconStart}px\` from the start`,
+    );
+    expect(designDoc).toContain(
+      `\`${settingsPx.columnWidth}px\` wide and centred; its cards are \`${settingsPx.card.width}px\``,
+    );
+    expect(designDoc).toContain(
+      `Sections are \`${settingsPx.groupGap}px\` apart (\`settingsPx.groupGap\`), and each heading is \`${settingsPx.headingGap}px\` above its card`,
+    );
+    expect(designDoc).toContain(
+      `at least \`${settingsPx.row.minHeight}px\` tall with a description, \`${settingsPx.row.minHeightSingleLine}px\` without, padding \`${settingsPx.row.padding}px\`, a \`${settingsPx.row.gap}px\` gap`,
+    );
+    expect(designDoc).toContain(`\`${settingsPx.inputWidth}px\` wide (\`w-64\`) by default`);
+    expect(designDoc).toContain(
+      `An alert at the top sits \`${settingsPx.alertGap}px\` above what follows it (\`settingsPx.alertGap\`), and the page title \`${settingsPx.titleGap}px\` above the first section's heading`,
+    );
+    expect(designDoc).toContain(
+      `once it is \`${settingsPx.rowBreakpoint}px\` wide (\`@lg\`, \`settingsPx.rowBreakpoint\`)`,
+    );
+    expect(designDoc).toContain(`on a \`${settingsPx.titleHeight}px\` row`);
   });
 
   it("documents workspace geometry in DESIGN.md and keyboard contract in INTERACTIONS.md", () => {

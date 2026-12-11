@@ -1472,7 +1472,7 @@ export const OAuthConsentPage = Html.component({
               uiButton(h, {
                 onPress: OAuthConsentMsg.ToggledPublishing(),
                 size: "xs",
-                variant: model.allowPublishing ? "secondary" : "outline",
+                variant: "outline",
               }).children(model.allowPublishing ? "Allow publishing: ON" : "Allow publishing: OFF"),
             ),
           canLeaveOutAds &&
@@ -1480,7 +1480,7 @@ export const OAuthConsentPage = Html.component({
               uiButton(h, {
                 onPress: OAuthConsentMsg.ToggledAds(),
                 size: "xs",
-                variant: model.allowAds ? "secondary" : "outline",
+                variant: "outline",
               }).children(model.allowAds ? "Allow ads: ON" : "Allow ads: OFF"),
             ),
         ),
@@ -2245,11 +2245,11 @@ export const ConnectLinkPage = Html.component({
                       className: "w-full justify-between",
                       disabled: model.submitting,
                       onPress: ConnectLinkMsg.SelectedPlatform({ platform }),
+                      pressed: selected,
                       size: "sm",
-                      variant: selected ? "secondary" : "outline",
+                      variant: "outline",
                     })
                       .key(platform)
-                      .attr("aria-pressed", selected ? "true" : "false")
                       .children(
                         h.span(label),
                         selected &&
@@ -2894,8 +2894,9 @@ const ReviewVisitView = Html.component({
                           canComment &&
                             uiButton(h, {
                               onPress: ReviewVisitMsg.ClickedReplyThread({ threadId: thread.id }),
+                              pressed: model.replyThreadId === thread.id,
                               size: "xs",
-                              variant: model.replyThreadId === thread.id ? "secondary" : "ghost",
+                              variant: "ghost",
                             }).children(tr.t("Review.thread.answer")),
                         ),
                         anchor?.selection !== null &&

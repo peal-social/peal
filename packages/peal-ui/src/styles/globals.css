@@ -78,6 +78,9 @@
   --shadow-panel: var(--shadow-panel);
   --shadow-tooltip: var(--shadow-tooltip);
   --shadow-card: var(--shadow-card);
+  --shadow-control-ring: var(--shadow-control-ring);
+  --shadow-control-ring-pressed: var(--shadow-control-ring-pressed);
+  --shadow-settings-card: var(--shadow-settings-card);
   --shadow-overlay: var(--shadow-overlay);
   --shadow-dialog: var(--shadow-dialog);
   --color-code-background: var(--code-background);
@@ -113,6 +116,9 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-input-hover: var(--input-hover);
+  --color-control-hover: var(--control-hover);
+  --color-control-pressed: var(--control-pressed);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-destructive-text: var(--destructive-text);
@@ -670,6 +676,24 @@
   }
 }
 
+/* Settings card rows (DESIGN.md, Settings layout): a 1px --hairline at the
+   bottom of every row but the last, inset 16px from each side. */
+@utility divide-row-inset {
+  & > :not(:last-child) {
+    position: relative;
+  }
+  & > :not(:last-child)::after {
+    content: "";
+    position: absolute;
+    right: 1rem;
+    bottom: 0;
+    left: 1rem;
+    height: 1px;
+    background-color: var(--hairline);
+    pointer-events: none;
+  }
+}
+
 @utility ease-ui {
   transition-timing-function: var(--ease-out-quad);
 }
@@ -715,7 +739,9 @@
 /* Touch targets expand to >= 44px on coarse pointers without distorting
    small visual controls like switches, checkboxes, or radio circles (DESIGN.md). */
 @media (pointer: coarse) {
-  [data-slot="button"],
+  /* An inline link button (size inline, "Read more") sits in a line of
+     text, which WCAG 2.5.8 exempts from the target size. */
+  [data-slot="button"]:not([data-size="inline"]),
   [data-slot="input"],
   [data-slot="native-select"],
   [data-slot="select-trigger"],

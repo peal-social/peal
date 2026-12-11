@@ -31,6 +31,7 @@ import {
   uiLinkButton,
   uiListFrame,
   uiNativeSelect,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiTextarea,
@@ -108,14 +109,12 @@ export const BlogsPage = Html.component({
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
-        left: uiInput(h, {
+        left: uiSearchField(h, {
           ariaLabel: tr.t("Lists.filter"),
-          className: "w-44 shrink-0 rounded-full",
+          className: "w-44 shrink-0",
           name: "blogs-search",
           onUpdate: (value) => BlogsMsg.ChangedSearch({ value }),
           placeholder: tr.t("Lists.filterPlaceholder"),
-          size: "xs",
-          type: "search",
           value: model.search,
         }),
         right: uiLinkButton(h, {
@@ -397,14 +396,12 @@ export const BlogChannelPage = Html.component({
             value: [model.statusTab],
             variant: "pill",
           }),
-          uiInput(h, {
+          uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
-            className: "w-44 shrink-0 rounded-full",
+            className: "w-44 shrink-0",
             name: "blog-posts-search",
             onUpdate: (value) => BlogChannelMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
-            size: "xs",
-            type: "search",
             value: model.search,
           }),
         ],
@@ -447,8 +444,9 @@ export const BlogChannelPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: BlogChannelMsg.ChangedOrder({ order: opt.value }),
+                      pressed: model.order === opt.value,
                       size: "xs",
-                      variant: model.order === opt.value ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`blog-ord-${opt.value}`)
                       .children(opt.label),

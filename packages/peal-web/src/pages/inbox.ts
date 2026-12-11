@@ -43,8 +43,8 @@ import {
   uiButton,
   uiCard,
   uiEmptyState,
-  uiInput,
   uiNativeSelect,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiTextarea,
@@ -714,8 +714,9 @@ export const CommentItem = Html.component({
             uiButton(h, {
               disabled: model.submitting || hasPendingReply,
               onPress: CommentItemMsg.ClickedToggleReply(),
+              pressed: h.props.targeted === true,
               size: "xs",
-              variant: h.props.targeted === true ? "secondary" : "outline",
+              variant: "outline",
             }).children(icon(h, MessageSquare, "size-3"), tr.t("Inbox.action.reply")),
           h.props.canHide &&
             uiButton(h, {
@@ -1941,8 +1942,9 @@ export const InboxReviewDetail = Html.component({
                 uiButton(h, {
                   disabled: model.submitting || isPending,
                   onPress: ReviewDetailMsg.ClickedSelectReview({ reviewId: review.reviewId }),
+                  pressed: isTargeted,
                   size: "xs",
-                  variant: isTargeted ? "secondary" : "outline",
+                  variant: "outline",
                 }).children(icon(h, MessageSquare, "size-3"), tr.t("InboxReviews.review.answer")),
                 uiButton(h, {
                   disabled: model.submitting,
@@ -2416,14 +2418,12 @@ export const InboxPage = Html.component({
     const hasCommentFilters = effectiveFilter.unanswered || effectiveFilter.channelId !== null;
     const normalizedSearch = model.search.trim().toLowerCase();
     const inboxSearchOrderBar = h.div.class("flex flex-wrap items-center gap-1.5 pb-1.5").children(
-      uiInput(h, {
+      uiSearchField(h, {
         ariaLabel: tr.t("Lists.filter"),
-        className: "min-w-0 flex-1 rounded-full",
+        className: "min-w-0 flex-1",
         name: "inbox-search",
         onUpdate: (value) => InboxMsg.ChangedSearch({ value }),
         placeholder: tr.t("Lists.filterPlaceholder"),
-        size: "xs",
-        type: "search",
         value: model.search,
       }),
       uiToggleGroup(h, {

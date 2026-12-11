@@ -438,7 +438,6 @@ const PartnerDetailsForm = Html.component({
             h.div.class("flex justify-end").children(
               uiButton(h, {
                 disabled: model.submitting || model.name.trim() === "",
-                size: "sm",
                 type: "submit",
                 variant: "brand",
               }).children(tr.t("WorkspaceSettings.partner.save")),
@@ -719,7 +718,6 @@ const PartnerKeyCreateForm = Html.component({
                     model.submitting ||
                     model.name.trim() === "" ||
                     (model.scopes.length === 0 && model.permissions.length === 0),
-                  size: "sm",
                   type: "submit",
                   variant: "brand",
                 }).children(
@@ -739,11 +737,10 @@ const PartnerKeyCreateForm = Html.component({
 
                     return uiButton(h, {
                       onPress: PartnerKeyCreateMsg.ToggledScope({ scope }),
+                      pressed: selected,
                       size: "xs",
-                      variant: selected ? "secondary" : "outline",
-                    })
-                      .attr("aria-pressed", selected ? "true" : "false")
-                      .children(scope);
+                      variant: "outline",
+                    }).children(scope);
                   }),
                 ),
               ),
@@ -758,11 +755,10 @@ const PartnerKeyCreateForm = Html.component({
 
                     return uiButton(h, {
                       onPress: PartnerKeyCreateMsg.ToggledPermission({ permission }),
+                      pressed: selected,
                       size: "xs",
-                      variant: selected ? "secondary" : "outline",
-                    })
-                      .attr("aria-pressed", selected ? "true" : "false")
-                      .children(permission);
+                      variant: "outline",
+                    }).children(permission);
                   }),
                 ),
               ),
@@ -1162,7 +1158,6 @@ const PartnerOAuthAppsSection = Html.component({
                     model.name.trim() === "" ||
                     model.clientId.trim() === "" ||
                     Redacted.value(model.clientSecret).trim() === "",
-                  size: "sm",
                   type: "submit",
                   variant: "outline",
                 }).children(
@@ -1423,6 +1418,7 @@ export const PartnerSettingsPage = Html.component({
             h,
             {
               description: tr.t("WorkspaceSettings.partner.description"),
+              heading: "page",
               title: tr.t("WorkspaceShell.pages.partner"),
             },
             AsyncResult.isFailure(h.queries.partnership)
@@ -1451,6 +1447,7 @@ export const PartnerSettingsPage = Html.component({
               h,
               {
                 description: tr.t("WorkspaceSettings.partner.description"),
+                heading: "page",
                 title: tr.t("WorkspaceShell.pages.partner"),
               },
               canOpen === null
@@ -1486,7 +1483,6 @@ export const PartnerSettingsPage = Html.component({
                               ),
                               uiButton(h, {
                                 disabled: model.submitting,
-                                size: "sm",
                                 type: "submit",
                                 variant: "brand",
                               }).children(
@@ -1699,13 +1695,11 @@ export const PartnerSettingsPage = Html.component({
                         uiButton(h, {
                           disabled: model.submitting,
                           onPress: PartnerSettingsMsg.ClickedCancelClose(),
-                          size: "sm",
                           variant: "outline",
                         }).children(tr.t("ConnectLink.back")),
                         uiButton(h, {
                           disabled: model.submitting || customers.length > 0,
                           onPress: PartnerSettingsMsg.ClickedConfirmClose(),
-                          size: "sm",
                           variant: "destructive",
                         }).children(
                           model.submitting
@@ -1716,7 +1710,6 @@ export const PartnerSettingsPage = Html.component({
                     : uiButton(h, {
                         disabled: model.submitting || customers.length > 0,
                         onPress: PartnerSettingsMsg.ClickedClose(),
-                        size: "sm",
                         variant: "destructive",
                       }).children(tr.t("WorkspaceSettings.partner.close")),
                 ),

@@ -47,6 +47,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiTable,
   uiTableBody,
@@ -539,7 +540,6 @@ export const BillingCustomerPanel = Html.component({
                 uiButton(h, {
                   disabled: model.opening,
                   onPress: BillingCustomerMsg.ClickedOpenCheckout(),
-                  size: "sm",
                   variant: "brand",
                 }).children(
                   model.opening ? tr.t("Billing.payment.ordering") : tr.t("Billing.payment.order"),
@@ -548,7 +548,6 @@ export const BillingCustomerPanel = Html.component({
                 uiButton(h, {
                   disabled: model.opening,
                   onPress: BillingCustomerMsg.ClickedOpenPortal(),
-                  size: "sm",
                   variant: "outline",
                 }).children(
                   icon(h, ExternalLink, "size-3.5"),
@@ -755,6 +754,7 @@ export const BillingPage = Html.component({
 
     return uiSettingsPage(
       h,
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.billing") }),
       Option.match(AsyncResult.value(h.queries.prices), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.prices)

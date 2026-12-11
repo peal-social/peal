@@ -1046,6 +1046,20 @@ const selectItemClass =
 
 const selectCheckClass = "absolute inset-y-0 right-3 inline-flex items-center text-foreground";
 
+// The select trigger (DESIGN.md, Form controls): a borderless value, 30px
+// tall (28px at sm, 24px at xs), padding 1 28 1 10, its 10px chevron 11px from
+// the end. It is transparent, so it takes the surface it sits on; under the
+// pointer it takes the --control-hover tint, and while its list is open it
+// keeps that tint and adds the pressed ring and the panel shadow, which fade
+// over 150ms on plain ease when it closes. Focused, it has the text field's
+// 1px --brand-focus outline laid over its border; invalid, a --destructive
+// border, which the focus outline covers.
+const selectTriggerClasses =
+  "relative inline-flex w-full max-w-full cursor-pointer items-center rounded-lg border border-transparent bg-transparent py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+
+const selectChevronClass =
+  "pointer-events-none absolute top-1/2 right-2.75 inline-flex -translate-y-1/2 text-muted-foreground";
+
 const uiSelect = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -1057,6 +1071,7 @@ const uiSelect = <Msg>(
     readonly disabled?: boolean;
     readonly size?: "default" | "sm" | "xs";
     readonly ariaLabel?: string;
+    readonly invalid?: boolean;
     readonly items: readonly SelectOption[];
     readonly onOpen: () => Msg;
     readonly onClose: () => Msg;
@@ -1100,17 +1115,14 @@ const uiSelect = <Msg>(
     view: (select) => {
       const triggerBase = h.button
         .attrs({ "data-size": size, "data-slot": "select-trigger" })
-        .class(
-          cx(
-            "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus aria-expanded:bg-surface-3 inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-ui transition-[background-color,border-color,box-shadow] duration-(--speed-control-fade) ease-control outline-none focus-visible:ring-1 data-[size=default]:h-8 data-[size=sm]:h-7.5 data-[size=sm]:text-ui data-[size=xs]:h-6 data-[size=xs]:px-2 data-[size=xs]:text-ui-xs data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-            options.className,
-          ),
-        );
+        .class(cx(selectTriggerClasses, options.className));
 
-      const trigger =
+      const labelled =
         options.ariaLabel === undefined
           ? triggerBase
           : triggerBase.attr("aria-label", options.ariaLabel);
+
+      const trigger = options.invalid === true ? labelled.attr("aria-invalid", "true") : labelled;
 
       return h.div.class("relative w-full").children(
         select
@@ -1118,8 +1130,8 @@ const uiSelect = <Msg>(
           .children(
             select.value(h.span.class("truncate")).children(options.placeholder ?? ""),
             select
-              .icon(h.span.class("text-muted-foreground"))
-              .children(icon(h, ChevronDown, "size-3.5")),
+              .icon(h.span.class(selectChevronClass))
+              .children(icon(h, ChevronDown, "size-2.5")),
           ),
         select
           .positioner(
@@ -1732,6 +1744,7 @@ const uiDatePicker = <Msg>(
   });
 
 export {
+  selectTriggerClasses,
   uiAccordion,
   uiAlertDialog,
   uiCalendar,

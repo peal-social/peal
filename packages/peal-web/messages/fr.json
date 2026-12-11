@@ -3479,6 +3479,7 @@
     "members": {
       "description": "Toutes les personnes de l’espace de travail, et leur rôle. Les propriétaires et les administrateurs changent les rôles et retirent des membres ; seuls les propriétaires nomment ou retirent des propriétaires.",
       "listTitle": "{count, plural, one {# membre} other {# membres}}",
+      "peopleTitle": "Personnes",
       "you": "Vous",
       "roleOf": "Rôle de {name}",
       "roleChanged": "{name} a désormais le rôle {role}.",
@@ -5406,6 +5407,7 @@
   },
   "FollowUps": {
     "title": "Relances",
+    "listTitle": "Règles",
     "description": "Des règles qui relancent vos propres publications une fois qu’elles ont assez de mentions J’aime : un commentaire sous la publication, depuis le compte du canal, un repartage, ou les deux, une fois, dans les sept jours qui suivent sa mise en ligne. Les mentions J’aime sont celles que les statistiques de Peal ont comptées en dernier : toutes les heures pendant deux jours, puis chaque jour. Les commentaires partent sur Bluesky, Mastodon et X, les repartages sur Bluesky et Mastodon. Une règle n’aime, ne suit ni n’écrit jamais à personne.",
     "readOnly": "Vous pouvez lire les règles : les modifier demande un rôle qui programme les publications.",
     "empty": "Aucune règle ne relance de publication. Ouvrez une publication pour en créer une.",

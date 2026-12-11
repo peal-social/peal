@@ -35,6 +35,7 @@ import {
   uiInput,
   uiLinkButton,
   uiListFrame,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiToggleGroup,
@@ -539,14 +540,12 @@ export const ChannelsPage = Html.component({
             value: [model.view],
             variant: "pill",
           }),
-          uiInput(h, {
+          uiSearchField(h, {
             ariaLabel: tr.t("ChannelsPage.catalogue.search"),
-            className: "w-44 shrink-0 rounded-full",
+            className: "w-44 shrink-0",
             name: "channels-search",
             onUpdate: (value) => ChannelsMsg.ChangedSearch({ value }),
             placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
-            size: "xs",
-            type: "search",
             value: model.search,
           }),
           uiPopover(h, {
@@ -562,8 +561,9 @@ export const ChannelsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: ChannelsMsg.ToggledCategory({ category }),
+                      pressed: model.categories.includes(category),
                       size: "xs",
-                      variant: model.categories.includes(category) ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`cat-${category}`)
                       .children(tr.t("ChannelsPage.list.category", { category })),
@@ -579,8 +579,9 @@ export const ChannelsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: ChannelsMsg.ToggledFeature({ feature }),
+                      pressed: model.features.includes(feature),
                       size: "xs",
-                      variant: model.features.includes(feature) ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`feat-${feature}`)
                       .children(tr.t("ChannelsPage.list.feature", { feature })),
@@ -597,8 +598,9 @@ export const ChannelsPage = Html.component({
                       uiButton(h, {
                         className: "rounded-full",
                         onPress: ChannelsMsg.ToggledPlatform({ platform }),
+                        pressed: model.platforms.includes(platform),
                         size: "xs",
-                        variant: model.platforms.includes(platform) ? "secondary" : "ghost",
+                        variant: "ghost",
                       })
                         .key(`plat-${platform}`)
                         .children(
@@ -687,8 +689,9 @@ export const ChannelsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: ChannelsMsg.ChangedOrder({ order }),
+                      pressed: model.order === order,
                       size: "xs",
-                      variant: model.order === order ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`ord-${order}`)
                       .children(tr.t("ChannelsPage.list.order", { order })),
@@ -1555,14 +1558,12 @@ export const NewChannelPage = Html.component({
           });
 
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6").children(
-      uiInput(h, {
+      uiSearchField(h, {
         ariaLabel: tr.t("ChannelsPage.catalogue.search"),
         className: "w-full sm:max-w-xs",
         name: "new-channel-search",
         onUpdate: (value) => NewChannelMsg.ChangedQuery({ value }),
         placeholder: tr.t("ChannelsPage.catalogue.searchPlaceholder"),
-        size: "search",
-        type: "search",
         value: model.query,
       }),
       visible.length === 0

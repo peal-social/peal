@@ -40,8 +40,8 @@ import {
   uiFileDrop,
   uiFileInput,
   uiFilterChip,
-  uiInput,
   uiKeyValueRow,
+  uiSearchField,
   uiSkeleton,
   uiStatusDot,
   uiSwitch,
@@ -1104,15 +1104,12 @@ export const MediaPage = Html.component({
       uiViewBar(h, {
         left: [
           h.div.class("w-44 shrink-0").children(
-            uiInput(h, {
+            uiSearchField(h, {
               ariaLabel: tr.t("Media.library.search"),
-              className: "rounded-full",
               maxLength: maxMediaQueryLength,
               name: "media-search",
               onUpdate: (value) => MediaMsg.ChangedSearch({ value }),
               placeholder: tr.t("Media.library.searchPlaceholder"),
-              size: "xs",
-              type: "search",
               value: model.search,
             }),
           ),
@@ -1186,8 +1183,9 @@ export const MediaPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: MediaMsg.ChangedOrder({ order: opt.value }),
+                      pressed: model.order === opt.value,
                       size: "xs",
-                      variant: model.order === opt.value ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`media-ord-${opt.value}`)
                       .children(opt.label),

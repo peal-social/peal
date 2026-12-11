@@ -5,12 +5,14 @@ import { Toaster } from "effect/ui/kit";
 import { Case } from "effect/ui/testing";
 import {
   ArrowRightLeft,
+  ArrowUpRight,
   Bell,
   Calendar as CalendarIcon,
   Copy,
   HelpCircle,
   Inbox,
   LayoutList,
+  LoaderCircle,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -95,6 +97,7 @@ import {
   uiProgress,
   uiRadioGroup,
   uiScrollArea,
+  uiSearchField,
   uiSelectionBar,
   uiSeparator,
   uiSettingsCard,
@@ -191,6 +194,7 @@ const PrimitivesMsg = UiSchema.TaggedEnum({
   ToggledSwitchDefault: { checked: Schema.Boolean },
   ToggledToggle: { pressed: Schema.Boolean },
   TypedEmail: { value: Schema.String },
+  TypedFilter: { value: Schema.String },
   TypedNotes: { value: Schema.String },
   TypedSearch: { value: Schema.String },
 });
@@ -201,6 +205,7 @@ const PrimitivesModel = Schema.Struct({
   copied: Schema.Boolean,
   email: Schema.String,
   fileCount: Schema.Finite,
+  filter: Schema.String,
   formSubmitted: Schema.Boolean,
   nativeSelect: Schema.String,
   notes: Schema.String,
@@ -218,6 +223,84 @@ const PrimitivesModel = Schema.Struct({
   togglePressed: Schema.Boolean,
 });
 
+const workbenchButtonStates: readonly {
+  readonly hover: string;
+  readonly label: string;
+  readonly pressed: string;
+  readonly variant: "brand" | "default" | "destructive" | "ghost" | "outline" | "secondary";
+}[] = [
+  { hover: "bg-brand-hover", label: "Brand", pressed: "bg-brand-pressed", variant: "brand" },
+  { hover: "bg-primary/88", label: "Default", pressed: "bg-primary/88", variant: "default" },
+  {
+    hover: "bg-control-hover text-foreground",
+    label: "Secondary",
+    pressed: "bg-control-hover text-foreground shadow-control-ring-pressed",
+    variant: "secondary",
+  },
+  {
+    hover: "bg-control-hover text-foreground",
+    label: "Outline",
+    pressed: "bg-control-hover text-foreground shadow-control-ring-pressed",
+    variant: "outline",
+  },
+  {
+    hover: "bg-control-hover text-foreground",
+    label: "Ghost",
+    pressed: "bg-control-hover text-foreground",
+    variant: "ghost",
+  },
+  {
+    hover: "bg-destructive/15",
+    label: "Destructive",
+    pressed: "bg-destructive/15",
+    variant: "destructive",
+  },
+];
+
+const workbenchInputStates: readonly {
+  readonly className: string;
+  readonly disabled: boolean;
+  readonly invalid: boolean;
+  readonly label: string;
+  readonly readOnly: boolean;
+  readonly value: string;
+}[] = [
+  { className: "", disabled: false, invalid: false, label: "Rest", readOnly: false, value: "" },
+  {
+    className: "border-input-hover",
+    disabled: false,
+    invalid: false,
+    label: "Hover",
+    readOnly: false,
+    value: "",
+  },
+  {
+    className: "border-input-hover outline-1 -outline-offset-1 outline-brand-focus",
+    disabled: false,
+    invalid: false,
+    label: "Focus",
+    readOnly: false,
+    value: "Northwind",
+  },
+  { className: "", disabled: false, invalid: true, label: "Invalid", readOnly: false, value: "N" },
+  {
+    className: "",
+    disabled: true,
+    invalid: false,
+    label: "Disabled",
+    readOnly: false,
+    value: "Northwind Studio",
+  },
+  {
+    className: "",
+    disabled: false,
+    invalid: false,
+    label: "Read-only",
+    readOnly: true,
+    value: "Northwind Studio",
+  },
+];
+
 export const PrimitivesWorkbench = Html.component({
   message: PrimitivesMsg,
   model: PrimitivesModel,
@@ -229,6 +312,7 @@ export const PrimitivesWorkbench = Html.component({
     copied: false,
     email: "alex@peal.social",
     fileCount: 0,
+    filter: "launch week",
     formSubmitted: false,
     nativeSelect: "scheduled",
     notes: "Launch thread copy ready for review.",
@@ -272,6 +356,7 @@ export const PrimitivesWorkbench = Html.component({
     ToggledSwitchDefault: ($, { checked }) => $.evolve({ switchDefault: checked }),
     ToggledToggle: ($, { pressed }) => $.evolve({ togglePressed: pressed }),
     TypedEmail: ($, { value }) => $.evolve({ email: value }),
+    TypedFilter: ($, { value }) => $.evolve({ filter: value }),
     TypedNotes: ($, { value }) => $.evolve({ notes: value }),
     TypedSearch: ($, { value }) => $.evolve({ search: value }),
   },
@@ -303,22 +388,63 @@ export const PrimitivesWorkbench = Html.component({
               h.h2
                 .class("text-ui font-medium text-ink-muted")
                 .children("Buttons — variants & sizes"),
+              // Each variant at rest, under the pointer, pressed (or open),
+              // disabled and loading. Hover and pressed are drawn with the
+              // classes the pointer would add, so the case shows them still.
               h.div
-                .class("flex flex-wrap items-center gap-2")
+                .attr("data-slot", "workbench-button-states")
+                .class("flex flex-col gap-2")
                 .children(
-                  uiButton(h, { variant: "brand" }).children("Brand"),
-                  uiButton(h, { variant: "default" }).children("Default"),
-                  uiButton(h, { variant: "secondary" }).children("Secondary"),
-                  uiButton(h, { variant: "outline" }).children("Outline"),
-                  uiButton(h, { variant: "ghost" }).children("Ghost"),
-                  uiButton(h, { variant: "destructive" }).children("Destructive"),
-                  uiButton(h, { variant: "link" }).children("Link"),
-                  uiButton(h, { disabled: true, variant: "brand" }).children("Disabled"),
-                  uiLinkButton(h, { href: "#preview", variant: "outline" }).children("Link button"),
+                  ...workbenchButtonStates.map((row) =>
+                    h.div
+                      .key(row.variant)
+                      .class("flex flex-wrap items-center gap-2")
+                      .children(
+                        h.span.class("w-24 text-ui-xs text-ink-tertiary").children(row.label),
+                        uiButton(h, { variant: row.variant }).children("Rest"),
+                        uiButton(h, { className: row.hover, variant: row.variant }).children(
+                          "Hover",
+                        ),
+                        uiButton(h, { className: row.pressed, variant: row.variant }).children(
+                          "Pressed",
+                        ),
+                        // A toggle button that is on (aria-pressed).
+                        (row.variant === "secondary" ||
+                          row.variant === "outline" ||
+                          row.variant === "ghost") &&
+                          uiButton(h, { pressed: true, variant: row.variant }).children("On"),
+                        uiButton(h, { disabled: true, variant: row.variant }).children("Disabled"),
+                        uiButton(h, { disabled: true, variant: row.variant })
+                          .attr("aria-busy", "true")
+                          .children(
+                            icon(h, LoaderCircle, "size-3.5 motion-safe:animate-spin"),
+                            "Loading",
+                          ),
+                      ),
+                  ),
+                  h.div.class("flex flex-wrap items-center gap-2").children(
+                    h.span.class("w-24 text-ui-xs text-ink-tertiary").children("Inline link"),
+                    uiLinkButton(h, {
+                      href: "#preview",
+                      size: "inline",
+                      variant: "link",
+                    }).children("Read more", icon(h, ArrowUpRight, "size-3")),
+                    uiButton(h, { variant: "link" }).children("Link 32px"),
+                    uiLinkButton(h, { href: "#preview", variant: "outline" }).children(
+                      "Link button",
+                    ),
+                  ),
                 ),
               h.div.class("flex flex-wrap items-center gap-2").children(
-                uiButton(h, { size: "xs", variant: "brand" }).children("XS 28px"),
-                uiButton(h, { size: "sm", variant: "outline" }).children("SM 30px"),
+                uiButton(h, { size: "xs", variant: "brand" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "XS 28px",
+                ),
+                uiButton(h, { size: "sm", variant: "ghost" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "New post",
+                ),
+                uiButton(h, { size: "sm", variant: "outline" }).children("SM 28px"),
                 uiButton(h, { size: "default", variant: "secondary" }).children("Default 32px"),
                 uiButton(h, { size: "lg", variant: "brand" }).children("LG 38px"),
                 uiButton(h, {
@@ -326,7 +452,7 @@ export const PrimitivesWorkbench = Html.component({
                   size: "icon-xs",
                   variant: "secondary",
                 }).children(icon(h, Plus, "size-3.5")),
-                uiButton(h, { ariaLabel: "Add SM", size: "icon-sm", variant: "outline" }).children(
+                uiButton(h, { ariaLabel: "Add SM", size: "icon-sm", variant: "ghost" }).children(
                   icon(h, Plus, "size-3.5"),
                 ),
                 uiButton(h, { ariaLabel: "Add", size: "icon", variant: "outline" }).children(
@@ -425,26 +551,60 @@ export const PrimitivesWorkbench = Html.component({
                         value: model.email,
                       }),
                     ),
-                  description: "32px default control height, 0.5px border, 8px radius.",
+                  description: "32px tall, a 1px border, 8px radius.",
                   key: "wb-email-field",
                   label: "Work email",
                   required: true,
                 }),
-                uiField(h, {
-                  control: (bind) =>
-                    bind(
-                      uiInput(h, {
-                        onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
-                        placeholder: "Search campaigns…",
-                        size: "search",
-                        value: model.search,
-                      }),
-                    ),
-                  description: "38px search input height.",
-                  key: "wb-search-field",
-                  label: "Search",
-                }),
+                h.div
+                  .attr("data-slot", "workbench-search-fields")
+                  .class("flex flex-col gap-1.5")
+                  .children(
+                    h.span.class("text-ui font-medium").children("Search field (28px pill)"),
+                    uiSearchField(h, {
+                      ariaLabel: "Filter campaigns",
+                      name: "wb-search-empty",
+                      onUpdate: (value) => PrimitivesMsg.TypedSearch({ value }),
+                      placeholder: "Filter by name…",
+                      value: model.search,
+                    }),
+                    uiSearchField(h, {
+                      ariaLabel: "Filter posts",
+                      name: "wb-search-filled",
+                      onUpdate: (value) => PrimitivesMsg.TypedFilter({ value }),
+                      placeholder: "Filter by name…",
+                      value: model.filter,
+                    }),
+                  ),
               ),
+              // Text input states. Hover and focus are drawn with the classes
+              // the pointer and focus would add, so the case shows them still.
+              h.div
+                .attr("data-slot", "workbench-input-states")
+                .class("grid grid-cols-2 gap-3 sm:grid-cols-3")
+                .children(
+                  ...workbenchInputStates.map((state) =>
+                    h.div
+                      .key(state.label)
+                      .class("flex flex-col gap-1.5")
+                      .children(
+                        h.span
+                          .class("text-ui-xs font-medium text-ink-tertiary")
+                          .children(state.label),
+                        uiInput(h, {
+                          ariaLabel: `Channel name (${state.label})`,
+                          className: state.className,
+                          disabled: state.disabled,
+                          invalid: state.invalid,
+                          name: `wb-input-${state.label.toLowerCase()}`,
+                          onUpdate: (value) => PrimitivesMsg.TypedEmail({ value }),
+                          placeholder: "Northwind Studio",
+                          readOnly: state.readOnly,
+                          value: state.value,
+                        }),
+                      ),
+                  ),
+                ),
               h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-3").children(
                 h.div.class("flex flex-col gap-1.5").children(
                   h.span
@@ -489,7 +649,7 @@ export const PrimitivesWorkbench = Html.component({
                   ),
                 ),
               ),
-              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-3").children(
+              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-4").children(
                 h.div.class("flex flex-col gap-1.5").children(
                   h.span.class("text-ui font-medium").children("Native select (32px)"),
                   uiNativeSelect(h, {
@@ -505,7 +665,7 @@ export const PrimitivesWorkbench = Html.component({
                   }),
                 ),
                 h.div.class("flex flex-col gap-1.5").children(
-                  h.span.class("text-ui font-medium").children("Select (32px)"),
+                  h.span.class("text-ui font-medium").children("Select trigger (30px)"),
                   uiSelect(h, {
                     ariaLabel: "Timezone",
                     items: [
@@ -522,7 +682,21 @@ export const PrimitivesWorkbench = Html.component({
                   }),
                 ),
                 h.div.class("flex flex-col gap-1.5").children(
-                  h.span.class("text-ui font-medium").children("Compact select (24px)"),
+                  h.span.class("text-ui font-medium").children("Select trigger, hover"),
+                  uiSelect(h, {
+                    ariaLabel: "Timezone (hover)",
+                    className: "bg-control-hover",
+                    items: [{ label: "Europe/Paris", value: "paris" }],
+                    key: "wb-select-hover",
+                    onChange: () => PrimitivesMsg.ClosedSelectDefault(),
+                    onClose: () => PrimitivesMsg.ClosedSelectDefault(),
+                    onOpen: () => PrimitivesMsg.ClosedSelectDefault(),
+                    open: false,
+                    value: "paris",
+                  }),
+                ),
+                h.div.class("flex flex-col gap-1.5").children(
+                  h.span.class("text-ui font-medium").children("Select trigger XS (24px)"),
                   uiSelect(h, {
                     ariaLabel: "Ordering",
                     items: [
@@ -723,6 +897,22 @@ export const DataDisplayWorkbench = Html.component({
     const mode = h.props.section ?? "all";
 
     if (mode === "settings") {
+      const roleSelect = (key: string) =>
+        uiSelect(h, {
+          ariaLabel: "Workspace role",
+          items: [
+            { label: "Owner", value: "owner" },
+            { label: "Editor", value: "editor" },
+            { label: "Reviewer", value: "reviewer" },
+          ],
+          key,
+          onChange: (value) => DataDisplayMsg.ChangedRole({ value }),
+          onClose: () => DataDisplayMsg.ClosedRole(),
+          onOpen: () => DataDisplayMsg.OpenedRole(),
+          open: key === "wb-settings-role" && model.roleOpen,
+          value: model.role,
+        });
+
       return h.div.class("min-h-dvh bg-card text-foreground").children(
         uiSettingsPage(
           h,
@@ -730,6 +920,7 @@ export const DataDisplayWorkbench = Html.component({
             h,
             {
               description: "Manage your profile, notifications, and workspace defaults.",
+              heading: "page",
               title: "Profile",
             },
             uiSettingsCard(
@@ -742,7 +933,7 @@ export const DataDisplayWorkbench = Html.component({
                   label: "Full name",
                 },
                 uiInput(h, {
-                  className: "w-45",
+                  className: "w-full @lg:w-64",
                   id: "wb-settings-name",
                   onUpdate: (value) => DataDisplayMsg.ChangedName({ value }),
                   value: model.fullName,
@@ -754,35 +945,78 @@ export const DataDisplayWorkbench = Html.component({
                   description: "Default workspace publishing permission.",
                   label: "Workspace role",
                 },
-                uiSelect(h, {
-                  ariaLabel: "Workspace role",
-                  className: "w-40",
-                  items: [
-                    { label: "Owner", value: "owner" },
-                    { label: "Editor", value: "editor" },
-                    { label: "Reviewer", value: "reviewer" },
-                  ],
-                  key: "wb-settings-role",
-                  onChange: (value) => DataDisplayMsg.ChangedRole({ value }),
-                  onClose: () => DataDisplayMsg.ClosedRole(),
-                  onOpen: () => DataDisplayMsg.OpenedRole(),
-                  open: model.roleOpen,
-                  size: "sm",
-                  value: model.role,
-                }),
+                roleSelect("wb-settings-role"),
               ),
               uiSettingsRow(
                 h,
-                {
-                  description: "Send a daily summary of pending approvals.",
-                  label: "Daily digest",
-                },
+                { label: "Daily digest" },
                 uiSwitch(h, {
                   ariaLabel: "Daily digest",
                   checked: model.digest,
                   onToggle: (checked) => DataDisplayMsg.ToggledDigest({ checked }),
                   size: "sm",
                 }),
+              ),
+              uiSettingsRow(
+                h,
+                {
+                  description:
+                    "Posts scheduled without a time zone use this one, and the calendar shows its hours. Read more in the publishing guide.",
+                  label:
+                    "Default time zone for scheduled posts, approvals, and the weekly digest sent to every reviewer",
+                },
+                uiLinkButton(h, { href: "#time-zone", size: "inline", variant: "link" }).children(
+                  "Read more",
+                ),
+              ),
+            ),
+          ),
+          uiSettingsGroup(
+            h,
+            { title: "One row" },
+            uiSettingsCard(
+              h,
+              uiSettingsRow(
+                h,
+                { description: "Who can see this workspace's tags.", label: "Tags" },
+                uiButton(h, { variant: "brand" }).children("New tag"),
+              ),
+            ),
+          ),
+          uiSettingsGroup(
+            h,
+            {
+              description: "Libellés et descriptions en français, plus longs qu'en anglais.",
+              title: "Espace de travail",
+            },
+            uiSettingsCard(
+              h,
+              uiSettingsRow(
+                h,
+                {
+                  description: "Affiché dans la barre latérale et les invitations.",
+                  htmlFor: "wb-settings-name-fr",
+                  label: "Nom de l'espace de travail",
+                },
+                uiInput(h, {
+                  className: "w-full @lg:w-64",
+                  id: "wb-settings-name-fr",
+                  onUpdate: (value) => DataDisplayMsg.ChangedName({ value }),
+                  value: "Studio Nordvent",
+                }),
+              ),
+              uiSettingsRow(
+                h,
+                {
+                  description: "Utilisé pour les publications programmées sans fuseau horaire.",
+                  label: "Fuseau horaire par défaut",
+                },
+                roleSelect("wb-settings-role-fr"),
+              ),
+              uiSettingsRow(
+                h,
+                { label: "Groupes de chaînes" },
+                uiButton(h, { variant: "outline" }).children("Nouveau groupe"),
               ),
             ),
           ),
@@ -1130,6 +1364,11 @@ export const DataDisplayWorkbenchCases = Case.make(DataDisplayWorkbench, {
   },
   settings: {
     layer: WorkbenchServicesLayer,
+    props: { section: "settings" },
+  },
+  settingsSelectOpen: {
+    layer: WorkbenchServicesLayer,
+    messages: [DataDisplayMsg.OpenedRole()],
     props: { section: "settings" },
   },
 });

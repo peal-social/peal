@@ -39,6 +39,15 @@
   --hairline: #e7e5e4;
   --input: #d6d3d1;
   --hairline-strong: #d6d3d1;
+  /* A text field's border under the pointer and while focused: --input mixed
+     30% toward --ink-tertiary (DESIGN.md, Form controls). */
+  --input-hover: #b8b4b1;
+  /* Control fills follow the surface they sit on (DESIGN.md, Form controls):
+     secondary, outline and ghost buttons and the select trigger are
+     transparent at rest, take this ink tint under the pointer, and a
+     stronger one while pressed (aria-pressed). */
+  --control-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --control-pressed: color-mix(in oklab, var(--foreground) 8%, transparent);
 
   /* Peal brand ramp (single chromatic UI accent; lavender & sun are art/fills only) */
   --brand: #415eee;
@@ -128,6 +137,17 @@
   --shadow-panel:
     0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%);
   --shadow-card: 0 1px 2px 0 rgb(12 10 9 / 4%);
+  /* Secondary and outline buttons: a 1px ring drawn as a shadow, then the
+     panel's shadow; the ring strengthens while pressed or open. */
+  --shadow-control-ring:
+    0 0 0 1px rgb(12 10 9 / 7%), 0 3px 6px -2px rgb(12 10 9 / 2%),
+    0 1px 1px 0 rgb(12 10 9 / 4%);
+  --shadow-control-ring-pressed:
+    0 0 0 1px rgb(12 10 9 / 10%), 0 3px 6px -2px rgb(12 10 9 / 2%),
+    0 1px 1px 0 rgb(12 10 9 / 4%);
+  /* Settings cards: the panel's shadow, no border. */
+  --shadow-settings-card:
+    0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%);
   /* Tooltips are a light bordered surface: the panel's shadow in each theme. */
   --shadow-tooltip:
     0 3px 6px -2px rgb(12 10 9 / 2%), 0 1px 1px 0 rgb(12 10 9 / 4%);
@@ -265,6 +285,9 @@
   --hairline: #252836;
   --input: #35394b;
   --hairline-strong: #35394b;
+  --input-hover: #515669;
+  --control-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --control-pressed: color-mix(in oklab, var(--foreground) 10%, transparent);
 
   /* Peal brand ramp (dark) */
   --brand: #415eee;
@@ -310,6 +333,14 @@
   --shadow-tooltip: 0 0.5px 1px 1px rgb(0 0 0 / 30%);
   --shadow-card:
     0 0.5px 1px 0 rgb(0 0 0 / 24%), inset 0 1px 0 0 var(--surface-highlight);
+  --shadow-control-ring:
+    0 0 0 1px rgb(255 255 255 / 7%), 0 0.5px 1px 1px rgb(0 0 0 / 30%);
+  --shadow-control-ring-pressed:
+    0 0 0 1px rgb(255 255 255 / 10%), 0 0.5px 1px 1px rgb(0 0 0 / 30%);
+  /* A --card card on the --card panel: a 1px --hairline ring, since the dark
+     panel shadow alone leaves its edge invisible. */
+  --shadow-settings-card:
+    0 0 0 1px var(--hairline), 0 0.5px 1px 1px rgb(0 0 0 / 30%);
   --shadow-overlay:
     0 3px 8px 0 rgb(0 0 0 / 12.5%), 0 2px 5px 0 rgb(0 0 0 / 12.5%),
     0 1px 1px 0 rgb(0 0 0 / 12.5%);

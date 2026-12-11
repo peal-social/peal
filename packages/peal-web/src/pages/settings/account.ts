@@ -27,6 +27,7 @@ import {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
 import { closingOf } from "#account/closure.ts";
@@ -113,7 +114,7 @@ export const AccountPreferencesPage = Html.component({
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("WorkspaceShell.pages.preferences") },
+        { heading: "page", title: tr.t("WorkspaceShell.pages.preferences") },
         uiSettingsCard(
           h,
           uiSettingsRow(
@@ -308,6 +309,7 @@ export const AccountProfilePage = Html.component({
         h,
         {
           description: tr.t("AccountSettings.description", { email: h.props.user.email }),
+          heading: "page",
           title: tr.t("WorkspaceShell.pages.account"),
         },
         uiSettingsCard(
@@ -462,7 +464,6 @@ export const AccountProfilePage = Html.component({
                   uiButton(h, {
                     disabled: h.queries.connections.waiting,
                     onPress: AccountProfileMsg.ClickedLoadMoreConnections(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("InboxList.showMore")),
                 ),
@@ -532,7 +533,6 @@ export const AccountProfilePage = Html.component({
                   uiButton(h, {
                     disabled: model.closing,
                     onPress: AccountProfileMsg.ClickedOpenClose(),
-                    size: "sm",
                     variant: "destructive",
                   }).children(tr.t("AccountSettings.delete.open")),
                 )
@@ -572,12 +572,10 @@ export const AccountProfilePage = Html.component({
                         uiButton(h, {
                           disabled: model.closing,
                           onPress: AccountProfileMsg.ClickedCancelClose(),
-                          size: "sm",
                           variant: "ghost",
                         }).children(tr.t("Settings.cancel")),
                         uiButton(h, {
                           disabled: model.closing || !emailMatches,
-                          size: "sm",
                           type: "submit",
                           variant: "destructive",
                         }).children(
@@ -917,12 +915,10 @@ const AccountTwoFactorCard = Html.component({
               twoFactorOn
                 ? uiButton(h, {
                     onPress: AccountTwoFactorMsg.ClickedStartDisableTwoFactor(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("TwoStep.turnOff"))
                 : uiButton(h, {
                     onPress: AccountTwoFactorMsg.ClickedStartEnableTwoFactor(),
-                    size: "sm",
                     variant: "brand",
                   }).children(tr.t("TwoStep.turnOn")),
             ),
@@ -955,12 +951,10 @@ const AccountTwoFactorCard = Html.component({
                   uiButton(h, {
                     disabled: model.twoFactorBusy,
                     onPress: AccountTwoFactorMsg.ClickedCancelTwoFactor(),
-                    size: "sm",
                     variant: "ghost",
                   }).children(tr.t("TwoStep.cancel")),
                   uiButton(h, {
                     disabled: model.twoFactorBusy || Redacted.value(model.password).trim() === "",
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(
@@ -1018,12 +1012,10 @@ const AccountTwoFactorCard = Html.component({
                   uiButton(h, {
                     disabled: model.twoFactorBusy,
                     onPress: AccountTwoFactorMsg.ClickedCancelTwoFactor(),
-                    size: "sm",
                     variant: "ghost",
                   }).children(tr.t("TwoStep.cancel")),
                   uiButton(h, {
                     disabled: model.twoFactorBusy || Redacted.value(model.totpCode).trim() === "",
-                    size: "sm",
                     type: "submit",
                     variant: "brand",
                   }).children(
@@ -1053,12 +1045,10 @@ const AccountTwoFactorCard = Html.component({
               h.div.class("flex items-center justify-end gap-2").children(
                 uiButton(h, {
                   onPress: AccountTwoFactorMsg.ClickedCopyRecoveryCodes(),
-                  size: "sm",
                   variant: "outline",
                 }).children(icon(h, Copy, "size-3.5"), tr.t("TwoStep.copy")),
                 uiButton(h, {
                   onPress: AccountTwoFactorMsg.ClickedDoneRecoveryCodes(),
-                  size: "sm",
                   variant: "brand",
                 }).children(tr.t("TwoStep.recoverySaved")),
               ),
@@ -1095,12 +1085,10 @@ const AccountTwoFactorCard = Html.component({
                   uiButton(h, {
                     disabled: model.twoFactorBusy,
                     onPress: AccountTwoFactorMsg.ClickedCancelTwoFactor(),
-                    size: "sm",
                     variant: "ghost",
                   }).children(tr.t("TwoStep.cancel")),
                   uiButton(h, {
                     disabled: model.twoFactorBusy || Redacted.value(model.password).trim() === "",
-                    size: "sm",
                     type: "submit",
                     variant: "destructive",
                   }).children(
@@ -1226,13 +1214,11 @@ const AccountSessionsCard = Html.component({
                   h.div.class("flex flex-wrap items-center gap-2").children(
                     uiButton(h, {
                       onPress: AccountSessionsMsg.ClickedSignInAgain(),
-                      size: "sm",
                       variant: "brand",
                     }).children(tr.t("AccountSettings.sessions.signInAgain")),
                     uiButton(h, {
                       disabled: model.revoking,
                       onPress: AccountSessionsMsg.ClickedRevokeOthers(),
-                      size: "sm",
                       variant: "outline",
                     }).children(tr.t("AccountSettings.sessions.revokeOthers")),
                   ),
@@ -1245,7 +1231,6 @@ const AccountSessionsCard = Html.component({
                   uiButton(h, {
                     disabled: model.revoking,
                     onPress: AccountSessionsMsg.ClickedRevokeOthers(),
-                    size: "sm",
                     variant: "outline",
                   }).children(tr.t("AccountSettings.sessions.revokeOthers")),
                 ),
@@ -1304,6 +1289,7 @@ export const AccountSecurityPage = Html.component({
 
     return uiSettingsPage(
       h,
+      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.accountSecurity") }),
       h.div.class("contents").children(
         uiSettingsGroup(
           h,

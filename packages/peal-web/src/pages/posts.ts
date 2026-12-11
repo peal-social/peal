@@ -69,6 +69,7 @@ import {
   uiKeyValueRow,
   uiLinkButton,
   uiListFrame,
+  uiSearchField,
   uiSelectionBar,
   uiSkeleton,
   uiTable,
@@ -1378,14 +1379,12 @@ export const PostsPage = Html.component({
                   .children(item.label);
               }),
             ),
-          uiInput(h, {
+          uiSearchField(h, {
             ariaLabel: tr.t("Lists.filter"),
-            className: "w-40 shrink-0 rounded-full",
+            className: "w-40 shrink-0",
             name: "posts-search",
             onUpdate: (value) => PostsListMsg.ChangedSearch({ value }),
             placeholder: tr.t("Lists.filterPlaceholder"),
-            size: "xs",
-            type: "search",
             value: model.search,
           }),
           uiPopover(h, {
@@ -1417,8 +1416,9 @@ export const PostsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: PostsListMsg.ChangedStatusFilter({ status: opt.value }),
+                      pressed: model.statusFilter === opt.value,
                       size: "xs",
-                      variant: model.statusFilter === opt.value ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`st-${opt.value || "any"}`)
                       .children(opt.label),
@@ -1455,8 +1455,9 @@ export const PostsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: PostsListMsg.ChangedOutcomeFilter({ outcome: opt.value }),
+                      pressed: model.outcomeFilter === opt.value,
                       size: "xs",
-                      variant: model.outcomeFilter === opt.value ? "secondary" : "ghost",
+                      variant: "ghost",
                     })
                       .key(`out-${opt.value || "any"}`)
                       .children(opt.label),
@@ -1472,15 +1473,17 @@ export const PostsPage = Html.component({
                     uiButton(h, {
                       className: "rounded-full",
                       onPress: PostsListMsg.ChangedChannelFilter({ channelId: "" }),
+                      pressed: model.channelFilter === "",
                       size: "xs",
-                      variant: model.channelFilter === "" ? "secondary" : "ghost",
+                      variant: "ghost",
                     }).children(tr.t("Posts.List.anyChannel")),
                     ...channelEntries.map(([id, acc]) =>
                       uiButton(h, {
                         className: "rounded-full",
                         onPress: PostsListMsg.ChangedChannelFilter({ channelId: id }),
+                        pressed: model.channelFilter === id,
                         size: "xs",
-                        variant: model.channelFilter === id ? "secondary" : "ghost",
+                        variant: "ghost",
                       })
                         .key(`ch-${id}`)
                         .children(

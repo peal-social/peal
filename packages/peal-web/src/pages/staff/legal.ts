@@ -351,8 +351,9 @@ export const StaffLegalPage = Html.component({
                 ...legalCovers.map((cover) =>
                   uiButton(h, {
                     onPress: StaffLegalMsg.ToggledCover({ cover }),
+                    pressed: model.covers.includes(cover),
                     size: "xs",
-                    variant: model.covers.includes(cover) ? "secondary" : "outline",
+                    variant: "outline",
                   }).children(cover),
                 ),
               ),

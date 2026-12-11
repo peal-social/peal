@@ -18,7 +18,7 @@ import {
   Slider,
   Switch,
 } from "effect/ui/kit";
-import { Monitor, Moon, Sun, Upload } from "lucide";
+import { Monitor, Moon, Search, Sun, Upload } from "lucide";
 import type { ThemePreference } from "../lib/theme";
 import { cx } from "./cx";
 import { icon } from "./icon";
@@ -36,38 +36,70 @@ type ButtonVariant =
   | "outline"
   | "secondary";
 
-type ButtonSize = "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs";
+type ButtonSize =
+  | "default"
+  | "icon"
+  | "icon-lg"
+  | "icon-sm"
+  | "icon-xs"
+  | "inline"
+  | "lg"
+  | "sm"
+  | "xs";
 
 type ButtonCorners = "default" | "round";
 
+// DESIGN.md, Form controls: the radius and weight live with the size, since
+// cx() concatenates and the inline size needs its own (8px, weight 450).
 const buttonBaseClass =
-  "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-(--speed-control-fade) ease-control outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "group/button focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 inline-flex shrink-0 cursor-pointer items-center justify-center bg-clip-padding whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] duration-(--speed-control-fade) ease-control outline-none select-none focus-visible:ring-1 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-invalid:ring-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+
+// The pressed look of a toggle button (aria-pressed="true", or data-pressed):
+// the --control-pressed tint, the pressed ring and --foreground text. It comes
+// after hover in the compiled CSS, so it holds under the pointer.
+const buttonPressedClass =
+  "aria-pressed:bg-control-pressed aria-pressed:text-foreground aria-pressed:shadow-control-ring-pressed data-[pressed]:bg-control-pressed data-[pressed]:text-foreground data-[pressed]:shadow-control-ring-pressed";
+
+// Secondary and outline share one look: transparent, so the button takes the
+// surface it sits on (a card, a popover, a dialog), with its edge a 1px ring
+// drawn as a shadow over the panel shadow; hover lays the --control-hover tint
+// on that surface and pressing or opening strengthens the ring.
+const buttonRingClass = cx(
+  "bg-transparent text-ink-muted shadow-control-ring hover:bg-control-hover hover:text-foreground active:shadow-control-ring-pressed aria-expanded:bg-control-hover aria-expanded:text-foreground aria-expanded:shadow-control-ring-pressed",
+  buttonPressedClass,
+);
 
 const buttonVariantClasses: Readonly<Record<ButtonVariant, string>> = {
   brand:
-    "bg-brand text-white shadow-button hover:bg-brand-hover active:bg-brand-pressed focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
+    "bg-brand text-white shadow-panel hover:bg-brand-hover active:bg-brand-pressed focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
   default:
     "bg-primary text-primary-foreground shadow-button hover:bg-primary/88 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
   destructive:
     "hairline border-destructive/35 bg-destructive-tint text-destructive-text hover:bg-destructive/15 focus-visible:border-destructive/50 focus-visible:ring-destructive",
-  ghost:
-    "text-ink-tertiary hover:bg-surface-3/70 hover:text-foreground aria-expanded:bg-surface-3/70 aria-expanded:text-foreground",
+  ghost: cx(
+    "text-ink-tertiary hover:bg-control-hover hover:text-foreground aria-expanded:bg-control-hover aria-expanded:text-foreground",
+    buttonPressedClass,
+  ),
   link: "text-brand-text underline-offset-4 hover:underline",
-  outline:
-    "hairline-strong bg-surface-2/65 text-ink-muted shadow-control hover:bg-surface-3 hover:text-foreground aria-expanded:bg-surface-3 aria-expanded:text-foreground",
-  secondary:
-    "hairline bg-surface-2/85 text-ink-muted shadow-control hover:bg-surface-3 hover:text-foreground aria-expanded:bg-surface-3 aria-expanded:text-foreground",
+  outline: buttonRingClass,
+  secondary: buttonRingClass,
 };
 
+// Sizes sm and xs are the 28px toolbar size: 10px of padding, 8px before a
+// leading icon.
+const buttonToolbarSizeClass =
+  "h-7 gap-1 rounded-full px-2.5 text-ui-xs font-medium has-[>svg:first-child]:pl-2 [&_svg:not([class*='size-'])]:size-3.5";
+
 const buttonSizeClasses: Readonly<Record<ButtonSize, string>> = {
-  default: "h-8 gap-1.5 px-3 text-ui",
-  icon: "size-8",
-  "icon-lg": "size-9.5",
-  "icon-sm": "size-7.5",
-  "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-  lg: "h-9.5 gap-1.5 px-4 text-sm",
-  sm: "h-7.5 gap-1.5 px-3 text-ui-xs [&_svg:not([class*='size-'])]:size-3.5",
-  xs: "h-7 gap-1.5 px-2.5 text-ui-xs [&_svg:not([class*='size-'])]:size-3.5",
+  default: "h-8 gap-1 rounded-full px-3 text-ui font-medium",
+  icon: "size-8 rounded-full font-medium",
+  "icon-lg": "size-9.5 rounded-full font-medium",
+  "icon-sm": "size-7 rounded-full font-medium",
+  "icon-xs": "size-7 rounded-full font-medium",
+  inline: "gap-1 rounded-lg px-1 py-0.25 text-ui-xs font-normal",
+  lg: "h-9.5 gap-1.5 rounded-full px-4 text-sm font-medium",
+  sm: buttonToolbarSizeClass,
+  xs: buttonToolbarSizeClass,
 };
 
 const buttonClasses = (
@@ -97,6 +129,12 @@ const uiButton = <Msg>(
     readonly onPress?: Msg;
     readonly ariaLabel?: string;
     readonly title?: string;
+    /**
+     * A toggle button's state: sets `aria-pressed` and the pressed look
+     * (secondary, outline and ghost). Keep one variant and one label for both
+     * states; the pressed look, not a variant switch, shows the state.
+     */
+    readonly pressed?: boolean;
   } = {},
 ) => {
   const btn = Button(h, {
@@ -110,8 +148,15 @@ const uiButton = <Msg>(
     .attrs({ "data-size": options.size ?? "default", "data-slot": "button" })
     .class(buttonClasses(options.variant, options.size, options.className, options.corners));
 
+  const withPressed =
+    options.pressed === undefined
+      ? btn
+      : btn.attr("aria-pressed", options.pressed ? "true" : "false");
+
   const withLabel =
-    options.ariaLabel === undefined ? btn : btn.attr("aria-label", options.ariaLabel);
+    options.ariaLabel === undefined
+      ? withPressed
+      : withPressed.attr("aria-label", options.ariaLabel);
 
   return options.title === undefined ? withLabel : withLabel.attr("title", options.title);
 };
@@ -153,29 +198,50 @@ const uiLinkButton = <Msg>(
 // Input, Textarea, Label, Field, Fieldset, Form
 // ---------------------------------------------------------------------------
 
-const inputBaseClasses =
-  "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive data-[disabled]:opacity-50 w-full min-w-0 rounded-lg px-3 py-1.5 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium focus-visible:bg-surface-1 focus-visible:ring-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
+// DESIGN.md, Form controls: a 1px --input border on a transparent fill (the
+// field takes the surface it sits on), the border one step stronger
+// (--input-hover) under the pointer and while focused, and a 1px --brand-focus
+// outline laid over the border on focus. An invalid field has a --destructive
+// border, kept under the pointer and under the focus outline: the invalid rule
+// sets the border only, so the focus outline always wins. A read-only field
+// looks like one at rest and ignores the pointer. The border fades over 150ms
+// on plain ease.
+const fieldSurfaceClasses =
+  "border border-input bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+
+const inputBaseClasses = cx(
+  fieldSurfaceClasses,
+  "w-full min-w-0 rounded-lg px-3 py-1.5 text-ui font-[400] file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui file:font-medium",
+);
 
 const inputPlainClasses =
   "w-full min-w-0 border-0 bg-transparent text-foreground placeholder:text-ink-tertiary outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50";
 
 const inputClasses = cx(inputBaseClasses, "h-8");
 
-const textareaClasses =
-  "hairline-strong bg-surface-2/55 text-foreground placeholder:text-ink-tertiary focus-visible:border-brand-focus focus-visible:ring-brand-focus aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[invalid]:border-destructive flex field-sizing-content min-h-20 w-full rounded-lg px-3 py-2 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:bg-surface-1 focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2";
+const textareaClasses = cx(
+  fieldSurfaceClasses,
+  "flex field-sizing-content min-h-20 w-full rounded-lg px-3 py-1.5 text-ui font-[400]",
+);
 
 const textareaPlainClasses =
   "flex field-sizing-content w-full border-0 bg-transparent text-foreground placeholder:text-ink-tertiary outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
-const selectClasses =
-  "hairline-strong bg-surface-2/55 text-foreground focus-visible:border-brand-focus focus-visible:ring-brand-focus aria-invalid:border-destructive h-8 w-full rounded-lg px-2.5 py-1 text-ui transition-[background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50";
+// A native select is a form field: the text input's box.
+const selectClasses = cx(fieldSurfaceClasses, "h-8 w-full rounded-lg px-3 text-ui font-[400]");
+
+// The search field (DESIGN.md, Form controls): a 28px pill, padding 6 25 6 32,
+// its 14px icon 12px from the start.
+const searchFieldClasses = cx(
+  fieldSurfaceClasses,
+  "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
+);
 
 const labelClasses =
   "flex items-center gap-2 text-ui leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
-const inputSizeClasses: Readonly<Record<"default" | "search" | "sm" | "xs", string>> = {
+const inputSizeClasses: Readonly<Record<"default" | "sm" | "xs", string>> = {
   default: "h-8",
-  search: "h-9.5",
   sm: "h-7.5",
   xs: "h-7",
 };
@@ -194,6 +260,7 @@ const uiInput = <Msg>(
     readonly id?: string;
     readonly ariaLabel?: string;
     readonly invalid?: boolean;
+    readonly readOnly?: boolean;
     readonly autocomplete?: string;
     readonly inputMode?: string;
     readonly min?: string;
@@ -202,7 +269,7 @@ const uiInput = <Msg>(
     readonly minLength?: number;
     readonly maxLength?: number;
     readonly className?: string;
-    readonly size?: "default" | "search" | "sm" | "xs";
+    readonly size?: "default" | "sm" | "xs";
     readonly variant?: "default" | "plain";
   },
 ) => {
@@ -251,6 +318,10 @@ const uiInput = <Msg>(
     el = el.attr("required", "");
   }
 
+  if (options.readOnly === true) {
+    el = el.attr("readonly", "");
+  }
+
   if (options.autocomplete !== undefined) {
     el = el.attr("autocomplete", options.autocomplete);
   }
@@ -282,6 +353,66 @@ const uiInput = <Msg>(
   return el;
 };
 
+/**
+ * The search field (DESIGN.md, Form controls): a 28px pill with a 14px search
+ * icon inside, at the start. `className` sizes the field (its wrapper).
+ */
+const uiSearchField = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly value: string;
+    readonly onUpdate: (value: string) => Msg;
+    readonly ariaLabel: string;
+    readonly placeholder?: string;
+    readonly name?: string;
+    readonly id?: string;
+    readonly maxLength?: number;
+    readonly disabled?: boolean;
+    readonly className?: string;
+  },
+) => {
+  let input = Input(h, {
+    onUpdate: ({ value }) => options.onUpdate(value),
+    props: {
+      disabled: options.disabled,
+      value: options.value,
+    },
+  })
+    .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
+    .class(searchFieldClasses);
+
+  if (options.placeholder !== undefined) {
+    input = input.attr("placeholder", options.placeholder);
+  }
+
+  if (options.name !== undefined) {
+    input = input.attr("name", options.name);
+  }
+
+  if (options.id !== undefined) {
+    input = input.attr("id", options.id);
+  }
+
+  if (options.maxLength !== undefined) {
+    input = input.attr("maxlength", String(options.maxLength));
+  }
+
+  return h.div
+    .attr("data-slot", "search-field")
+    .class(cx("relative flex min-w-0 items-center", options.className))
+    .children(
+      icon(
+        h,
+        Search,
+        cx(
+          "pointer-events-none absolute left-3 size-3.5 text-ink-tertiary",
+          options.disabled === true && "opacity-50",
+        ),
+      ),
+      input,
+    );
+};
+
 const uiTextarea = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -296,6 +427,7 @@ const uiTextarea = <Msg>(
     readonly rows?: number;
     readonly ariaLabel?: string;
     readonly invalid?: boolean;
+    readonly readOnly?: boolean;
     readonly variant?: "default" | "plain";
     readonly className?: string;
   },
@@ -342,6 +474,10 @@ const uiTextarea = <Msg>(
 
   if (options.invalid === true) {
     el = el.attr("aria-invalid", "true");
+  }
+
+  if (options.readOnly === true) {
+    el = el.attr("readonly", "");
   }
 
   return el;
@@ -491,7 +627,9 @@ const uiField = <Msg, R = never>(
           options.description !== undefined &&
             field
               .description(
-                h.p.attr("data-slot", "field-description").class("text-xs text-muted-foreground"),
+                h.p
+                  .attr("data-slot", "field-description")
+                  .class("text-ui-xs leading-copy text-muted-foreground"),
               )
               .children(options.description),
           hasError &&
@@ -499,7 +637,7 @@ const uiField = <Msg, R = never>(
               .error(
                 h.p
                   .attr("data-slot", "field-error")
-                  .class("text-xs font-medium text-destructive-text"),
+                  .class("text-ui-xs leading-copy font-medium text-destructive-text"),
               )
               ?.children(options.error),
         ),
@@ -1531,7 +1669,12 @@ const uiSelectionBar = <Msg, R = never>(
     );
 };
 
-// Settings layout primitives (DESIGN.md)
+// Settings layout primitives (DESIGN.md, Settings layout): a 608px column
+// whose 640px cards reach 16px past it on each side, so headings sit 16px in
+// from the card's edge, level with the row labels. Sections are 44px apart; an
+// alert at the top sits 12px above what follows it (the title), and the page
+// title 32px above the first section's heading: their negative bottom margins
+// take 32px and 12px off the column's 44px gap.
 const uiSettingsPage = <Msg, R = never>(
   h: Html.H<Msg>,
   ...children: readonly View.Input<Msg, R>[]
@@ -1539,49 +1682,102 @@ const uiSettingsPage = <Msg, R = never>(
   h.div
     .attr("data-slot", "settings-page")
     .class("w-full px-4 py-6 sm:px-6 sm:py-10")
-    .children(h.div.class("mx-auto flex w-full max-w-160 flex-col gap-7").children(...children));
+    .children(
+      h.div
+        .class(
+          "mx-auto flex w-full max-w-160 flex-col gap-11 [&>[data-slot=alert]]:-mb-8 [&>[data-slot=settings-title]]:-mb-3",
+        )
+        .children(...children),
+    );
 
+// The page title: an h2 (the shell's location header holds the h1), title2 at
+// weight 500 on a 32px row, with an optional small description.
+const settingsTitleHeading = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly title: string; readonly description?: string },
+) =>
+  h.div
+    .class("flex flex-col gap-1 px-4")
+    .children(
+      h.h2
+        .class("flex min-h-8 items-center text-title2 font-medium text-foreground")
+        .children(options.title),
+      options.description !== undefined &&
+        h.p
+          .class("text-ui leading-copy font-normal text-muted-foreground")
+          .children(options.description),
+    );
+
+/**
+ * A settings page's title (the page's name), first in `uiSettingsPage` after
+ * any alerts, for a page whose sections are not named after it. A page whose
+ * first section is named after it uses `uiSettingsGroup` with
+ * `heading: "page"` instead.
+ */
+const uiSettingsTitle = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly title: string; readonly description?: string },
+) => h.header.attr("data-slot", "settings-title").children(settingsTitleHeading(h, options));
+
+/**
+ * A section of a settings page, under an h3 heading (small, weight 500), one
+ * level below the page title. `heading: "page"` makes the section's title the
+ * page's title instead (an h2, title2 at weight 500 on a 32px row), for the
+ * first section of a page named after it.
+ */
 const uiSettingsGroup = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
     readonly description?: string;
     readonly danger?: boolean;
+    readonly heading?: "page" | "section";
   },
   ...children: readonly View.Input<Msg, R>[]
-) =>
-  h.section
-    .attr("data-slot", "settings-section")
+) => {
+  const isPage = options.heading === "page";
+
+  return h.section
+    .attrs({ "data-heading": isPage ? "page" : "section", "data-slot": "settings-section" })
     .class("flex flex-col gap-3")
     .children(
-      h.div
-        .class("flex flex-col gap-0.5 px-1")
-        .children(
-          h.h2
-            .class(
-              cx(
-                "text-[15px] leading-[23px] font-medium tracking-tight",
-                options.danger === true ? "text-destructive-text" : "text-foreground",
-              ),
-            )
-            .children(options.title),
-          options.description !== undefined &&
-            h.p.class("text-ui leading-copy text-ink-tertiary").children(options.description),
-        ),
+      isPage
+        ? settingsTitleHeading(h, options)
+        : h.div
+            .class("flex flex-col gap-1 px-4")
+            .children(
+              h.h3
+                .class(
+                  cx(
+                    "text-ui font-medium",
+                    options.danger === true ? "text-destructive-text" : "text-foreground",
+                  ),
+                )
+                .children(options.title),
+              options.description !== undefined &&
+                h.p
+                  .class("text-ui-xs leading-copy font-normal text-muted-foreground")
+                  .children(options.description),
+            ),
       ...children,
     );
+};
 
+// The card is a size container: its rows set label and control side by side
+// once it is 512px wide (@lg), whatever the viewport and the sidebar leave it.
 const uiSettingsCard = <Msg, R = never>(
   h: Html.H<Msg>,
   ...children: readonly View.Input<Msg, R>[]
 ) =>
   h.div
     .attr("data-slot", "settings-card")
-    .class(
-      "hairline hairline-divide-inset rounded-card bg-surface-2/45 shadow-card overflow-hidden",
-    )
+    .class("@container divide-row-inset rounded-card bg-card shadow-settings-card overflow-hidden")
     .children(...children);
 
+/**
+ * A settings row. Below a 512px card the control goes under the label; a text
+ * input in the row passes `w-full @lg:w-64` (256px once the card is 512px).
+ */
 const uiSettingsRow = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
@@ -1594,22 +1790,24 @@ const uiSettingsRow = <Msg, R = never>(
   h.div
     .attr("data-slot", "settings-row")
     .class(
-      "flex min-h-15 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
+      cx(
+        "flex flex-col gap-3 p-4 @lg:flex-row @lg:items-center @lg:justify-between",
+        options.description === undefined ? "min-h-15" : "min-h-16",
+      ),
     )
     .children(
-      h.div
-        .class("flex min-w-0 flex-1 flex-col gap-0.5")
-        .children(
-          options.htmlFor === undefined
-            ? h.p.class("text-ui font-medium text-foreground").children(options.label)
-            : h.label
-                .attr("for", options.htmlFor)
-                .class("block text-ui font-medium text-foreground")
-                .children(options.label),
-          options.description !== undefined &&
-            h.p.class("text-ui-xs leading-snug text-ink-tertiary").children(options.description),
-        ),
-      h.div.class("flex shrink-0 flex-wrap items-center gap-2 sm:justify-end").children(control),
+      h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
+        options.htmlFor === undefined
+          ? h.p.class("text-ui font-medium text-foreground").children(options.label)
+          : h.label
+              .attr("for", options.htmlFor)
+              .class("block text-ui font-medium text-foreground")
+              .children(options.label),
+        // The mini line box (not leading-copy), so a two-line row is 64px.
+        options.description !== undefined &&
+          h.p.class("text-ui-xs font-normal text-muted-foreground").children(options.description),
+      ),
+      h.div.class("flex shrink-0 flex-wrap items-center gap-2 @lg:justify-end").children(control),
     );
 
 const uiSettingsCardBody = <Msg, R = never>(
@@ -1666,6 +1864,7 @@ export {
   buttonClasses,
   inputClasses,
   labelClasses,
+  searchFieldClasses,
   selectClasses,
   tagColours,
   textareaClasses,
@@ -1687,6 +1886,7 @@ export {
   uiFileInput,
   uiForm,
   uiInput,
+  uiSearchField,
   uiKbd,
   uiKbdSequence,
   uiLinkButton,
@@ -1703,6 +1903,7 @@ export {
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiSlider,
   uiSwitch,
