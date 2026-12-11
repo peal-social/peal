@@ -1102,6 +1102,25 @@ export const dialogPx = {
 } as const;
 
 /**
+ * The settings dialog (DESIGN.md, Dialogs: Settings dialog), which holds the
+ * person's own settings over the page they were on: `width` by `height`, its
+ * top at `topVh` of the viewport, at most the viewport less `viewportMargin`
+ * on each side and below; its `nav` pane `width` wide, padded `paddingX` at
+ * the sides and `paddingTop` above the search (`paddingTopSheet` below
+ * `sm`, under the close button); the content pane padded `contentPaddingTop`
+ * above the page; the `close` button `inset` from the top and the end.
+ */
+export const settingsDialogPx = {
+  close: { inset: 13, size: 28 },
+  contentPaddingTop: 24,
+  height: 632,
+  nav: { paddingTop: 40, paddingTopSheet: 56, paddingX: 17, width: 240 },
+  topVh: 10,
+  viewportMargin: 16,
+  width: 1020,
+} as const;
+
+/**
  * The keyboard shortcuts sheet (DESIGN.md, Dialogs: Keyboard shortcuts
  * sheet): a right-side sheet `inset` from the viewport's top, end and
  * bottom, its content `paddingX` inside its `1px` border (so `21px` from its
@@ -1300,6 +1319,7 @@ export const designTokens = {
   segmentedPx,
   selectPx,
   semantic,
+  settingsDialogPx,
   settingsPx,
   settingsSidebarPx,
   shadows,

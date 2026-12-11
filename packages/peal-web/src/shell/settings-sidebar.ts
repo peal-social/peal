@@ -105,8 +105,7 @@ export const SettingsSidebar = Html.component({
     });
 
     return uiSettingsSidebar(h, {
-      backHref: linkHref(`/${props.workspaceId}`),
-      backLabel: tr.t("WorkspaceShell.back"),
+      back: { href: linkHref(`/${props.workspaceId}`), label: tr.t("WorkspaceShell.back") },
       emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
       emptyText: tr.t("WorkspaceShell.settingsSearch.empty", { query: query.trim() }),
       groups,

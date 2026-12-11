@@ -1010,7 +1010,11 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
           pathname: `/${wsId}/settings/preferences`,
         });
 
-        yield* play.change(HtmlLocator.label(tr.t("AccountSettings.language.label")), "fr");
+        // The compact select: open it, pick French.
+        yield* play.click(
+          HtmlLocator.role("combobox", { name: tr.t("AccountSettings.language.label") }),
+        );
+        yield* play.click(HtmlLocator.role("option", { name: "Français" }));
         expect(savedLocales).toEqual(["fr"]);
         expect(Story.fromLog(AccountPreferencesPage, play.root.log()).divergence).toBeUndefined();
       }).pipe(Effect.provide(layers));

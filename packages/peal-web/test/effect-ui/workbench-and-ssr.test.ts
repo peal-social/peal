@@ -40,6 +40,8 @@ import {
   PrimitivesWorkbenchCases,
   RailWorkbench,
   RailWorkbenchCases,
+  SettingsDialogWorkbench,
+  SettingsDialogWorkbenchCases,
   SettingsSidebarWorkbench,
   SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
@@ -392,6 +394,109 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         yield* member.expect(HtmlLocator.role("link", { name: "Direct messages" })).toBeAbsent();
         yield* member.expect(HtmlLocator.role("link", { name: "Assistant" })).toBeAbsent();
         yield* member.expect(HtmlLocator.role("link", { name: "Agent" })).toBeAbsent();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every SettingsDialogWorkbench case: a modal named by its page, the person's own pages only, a row changes the page in place, the search filters them and says when none matches, the list comes back below 640px",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(SettingsDialogWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(
+            Story.fromLog(SettingsDialogWorkbench, play.root.log()).divergence,
+          ).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const nav = HtmlLocator.role("navigation", { name: en.t("AccountSettings.title") });
+        const row = (name: string | RegExp) =>
+          Locator.inside(nav, HtmlLocator.role("link", { name }));
+        const search = HtmlLocator.role("searchbox", {
+          name: en.t("WorkspaceShell.settingsSearch.label"),
+        });
+
+        // Each personal page: the dialog is modal, named by the page, which
+        // its pane titles and its row marks.
+        for (const [state, label] of [
+          ["account", "Profile"],
+          ["default", "Preferences"],
+          ["notifications", "Notifications"],
+          ["notificationSettings", "Email notifications"],
+          ["accountSecurity", "Security and access"],
+          ["agentSettings", "Agent"],
+        ] as const) {
+          const play = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases[state]);
+          const dialog = HtmlLocator.role("dialog", { name: label });
+
+          yield* play.expect(dialog).toHaveAttribute("aria-modal", "true");
+          yield* play
+            .expect(Locator.inside(dialog, HtmlLocator.role("heading", { name: label })))
+            .toExist();
+          yield* play
+            .expect(row(new RegExp(`^${label}`, "u")))
+            .toHaveAttribute("aria-current", "page");
+        }
+
+        // Only the person's own pages: no workspace settings, no way back.
+        const preferences = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases.default);
+        yield* preferences.expect(row("Members")).toBeAbsent();
+        yield* preferences.expect(row("Tags")).toBeAbsent();
+        yield* preferences
+          .expect(HtmlLocator.role("link", { name: en.t("WorkspaceShell.back") }))
+          .toBeAbsent();
+        yield* preferences
+          .expect(HtmlLocator.role("button", { name: en.t("Shortcuts.close") }))
+          .toExist();
+
+        // A row changes the page in place: the dialog stays, named anew.
+        yield* preferences.click(row("Profile"));
+        yield* preferences.expect(HtmlLocator.role("dialog", { name: "Profile" })).toExist();
+        yield* preferences.expect(row("Profile")).toHaveAttribute("aria-current", "page");
+        // The page's pane is drawn anew for the new page, so it starts at the top.
+        yield* preferences
+          .expect(Locator.attr("data-slot", "settings-dialog-content"))
+          .toHaveAttribute("data-page", "account");
+
+        // The search filters the rows; Escape clears it.
+        const searched = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases.search);
+        yield* searched.expect(row(/^Notifications/u)).toExist();
+        yield* searched.expect(row("Email notifications")).toExist();
+        yield* searched.expect(row("Profile")).toBeAbsent();
+        yield* searched.keydown(search, "Escape");
+        yield* searched.expect(row("Profile")).toExist();
+
+        // Nothing matches: the line with the query, the live region without it.
+        const none = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases.noMatch);
+        yield* none
+          .expect(Locator.attr("data-slot", "settings-sidebar-empty"))
+          .toHaveText(en.t("WorkspaceShell.settingsSearch.empty", { query: "invoices 2019" }));
+        yield* none
+          .expect(Locator.attr("data-slot", "settings-sidebar-status"))
+          .toHaveText(en.t("WorkspaceShell.settingsSearch.none"));
+
+        // Below 640px the list shows in the page's place; a row shows the
+        // page, whose back button brings the list again.
+        const list = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases.list);
+        const sheet = Locator.attr("data-slot", "settings-dialog");
+        yield* list.expect(sheet).toHaveAttribute("data-list-shown", "true");
+        yield* list.click(row("Security and access"));
+        yield* list.expect(sheet).toHaveAttribute("data-list-shown", "false");
+        yield* list.click(HtmlLocator.role("button", { name: en.t("AccountSettings.title") }));
+        yield* list.expect(sheet).toHaveAttribute("data-list-shown", "true");
+
+        // French: the pages and the dialog's name in French.
+        const fr = createTranslator("fr");
+        const french = yield* HtmlPlay.fromCase(SettingsDialogWorkbenchCases.french);
+        yield* french
+          .expect(HtmlLocator.role("dialog", { name: fr.t("WorkspaceShell.pages.preferences") }))
+          .toExist();
+        yield* french
+          .expect(
+            HtmlLocator.role("searchbox", { name: fr.t("WorkspaceShell.settingsSearch.label") }),
+          )
+          .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

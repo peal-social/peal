@@ -81,7 +81,8 @@ describe("wired workspace workflows", { serial: true }, () => {
       })
       .toBe(true);
 
-    const main = screen.getByRole("main");
+    // The person's own Agent settings open in the settings dialog.
+    const main = screen.getByRole("dialog", "Agent");
 
     await main.getByLabel("Name").fill("release-summary");
     await main

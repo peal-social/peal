@@ -728,3 +728,25 @@ export const navigationOf = ({
     split: current !== null && pages[current].split === true,
   };
 };
+
+/**
+ * The person's own pages, Settings' Personal group, which open in the
+ * settings dialog over the page they were on (DESIGN.md, Dialogs: Settings
+ * dialog); the workspace's settings stay full pages.
+ */
+export const personalPages: ReadonlySet<Page> = new Set(
+  sectionLayout.settings.flatMap(({ group, pages: listed }) =>
+    group === "personal" ? listed : [],
+  ),
+);
+
+/**
+ * The personal page a path (without its locale) shows in the workspace, a
+ * page under it included (an agent skill's under Agent), or null for any
+ * other page.
+ */
+export const personalPageAt = (pathname: string, workspace: string): Page | null => {
+  const { current } = navigationOf({ pathname, permissions: [], workspace });
+
+  return current !== null && personalPages.has(current) ? current : null;
+};

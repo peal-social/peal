@@ -188,6 +188,7 @@ import {
   uiRailItem,
   uiRailSwitcher,
 } from "peal-ui/effect/workspace/rail";
+import { uiSettingsDialog } from "peal-ui/effect/workspace/settings-dialog";
 import { uiWorkspaceShell } from "peal-ui/effect/workspace/shell";
 import {
   uiSettingsSidebar,
@@ -3846,8 +3847,7 @@ export const SettingsSidebarWorkbench = Html.component({
           .class("flex w-61 shrink-0 flex-col px-3 pb-2")
           .children(
             uiSettingsSidebar(h, {
-              backHref: `#${workspaceId}`,
-              backLabel: tr.t("WorkspaceShell.back"),
+              back: { href: `#${workspaceId}`, label: tr.t("WorkspaceShell.back") },
               emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
               emptyText: tr.t("WorkspaceShell.settingsSearch.empty", {
                 query: model.query.trim(),
@@ -3869,6 +3869,170 @@ export const SettingsSidebarWorkbenchCases = Case.make(SettingsSidebarWorkbench,
   french: { props: { state: "french" as const } },
   member: { props: { state: "member" as const } },
   noMatch: { props: { state: "noMatch" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 5c. Settings dialog (DESIGN.md, Dialogs: Settings dialog)
+// ---------------------------------------------------------------------------
+
+const SettingsDialogWorkbenchMsg = UiSchema.TaggedEnum({
+  ChangedQuery: { query: Schema.String },
+  Closed: {},
+  Followed: { href: Schema.String },
+  ShowedList: {},
+  Toggled: {},
+});
+
+const SettingsDialogStateSchema = Schema.Literals([
+  "account",
+  "preferences",
+  "notifications",
+  "notificationSettings",
+  "accountSecurity",
+  "agentSettings",
+  "search",
+  "noMatch",
+  "list",
+  "french",
+]);
+
+const settingsDialogPaths: Readonly<Record<string, string>> = {
+  account: "/settings/account",
+  accountSecurity: "/settings/account/security",
+  agentSettings: "/settings/agent",
+  notificationSettings: "/settings/notifications",
+  notifications: "/notifications",
+  preferences: "/settings/account/preferences",
+};
+
+/**
+ * The settings dialog over a workspace page, open on each of the person's
+ * own pages (a stand-in page: its title, then a card of synthetic rows); with
+ * a search ("not", which finds Notifications and Email notifications), with
+ * a query that matches nothing, below `640px` with the list in the page's
+ * place (`list`; at a wider window the dialog shows both panes), and in
+ * French. The search works and a row changes the page in place.
+ */
+export const SettingsDialogWorkbench = Html.component({
+  message: SettingsDialogWorkbenchMsg,
+  model: Schema.Struct({
+    list: Schema.Boolean,
+    open: Schema.Boolean,
+    page: Schema.String,
+    query: Schema.String,
+  }),
+  name: "SettingsDialogWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(SettingsDialogStateSchema) }),
+}).make({
+  init: ($) => {
+    const state = $.props.state ?? "preferences";
+
+    return {
+      list: state === "list",
+      open: true,
+      page: state in settingsDialogPaths ? state : "preferences",
+      query: state === "search" ? "not" : state === "noMatch" ? "invoices 2019" : "",
+    };
+  },
+  update: {
+    ChangedQuery: ($, { query }) => $.evolve({ query }),
+    Closed: ($) => $.evolve({ open: false }),
+    Followed: ($, { href }) => {
+      const page = Object.keys(settingsDialogPaths).find((key) =>
+        href.endsWith(settingsDialogPaths[key] ?? ""),
+      );
+
+      return $.evolve({ list: false, page: page ?? $.model.page });
+    },
+    ShowedList: ($) => $.evolve({ list: true }),
+    Toggled: ($) => $.model,
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "preferences";
+    const locale = state === "french" ? "fr" : "en";
+    const tr = createTranslator(locale);
+    const workspaceId = "northwind-studio";
+    const pathname = `/${workspaceId}${settingsDialogPaths[model.page] ?? "/settings/account"}`;
+    const groups = settingsSidebarGroupsOf({
+      locale,
+      pathname,
+      permissions: [...permissionsOf("owner"), "assistant:use"],
+      unreadNotifications: 3,
+      workspaceId,
+    }).filter((group) => group.key === "personal");
+    const title = tr.t(`WorkspaceShell.pages.${model.page}`);
+
+    return h.div
+      .attr("data-slot", "workbench-settings-dialog")
+      .class("flex min-h-dvh bg-canvas text-foreground")
+      .children(
+        uiSettingsDialog(h, {
+          closeLabel: tr.t("Shortcuts.close"),
+          content: h.div.key(`wb-settings-dialog-${model.page}`).children(
+            uiSettingsPage(
+              h,
+              uiSettingsGroup(
+                h,
+                { heading: "page", title },
+                uiSettingsCard(
+                  h,
+                  uiSettingsRow(
+                    h,
+                    { description: "A synthetic setting of this page.", label: "First setting" },
+                    uiSwitch(h, {
+                      ariaLabel: "First setting",
+                      checked: true,
+                      onToggle: () => SettingsDialogWorkbenchMsg.Toggled(),
+                    }),
+                  ),
+                  uiSettingsRow(
+                    h,
+                    { description: "Another synthetic setting.", label: "Second setting" },
+                    uiSwitch(h, {
+                      ariaLabel: "Second setting",
+                      checked: false,
+                      onToggle: () => SettingsDialogWorkbenchMsg.Toggled(),
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          contentKey: model.page,
+          key: "wb-settings-dialog",
+          label: title,
+          listLabel: tr.t("AccountSettings.title"),
+          listShown: model.list,
+          nav: uiSettingsSidebar(h, {
+            emptyAnnouncement: tr.t("WorkspaceShell.settingsSearch.none"),
+            emptyText: tr.t("WorkspaceShell.settingsSearch.empty", { query: model.query.trim() }),
+            groups,
+            onFollow: (href) => SettingsDialogWorkbenchMsg.Followed({ href }),
+            onQueryChange: (query) => SettingsDialogWorkbenchMsg.ChangedQuery({ query }),
+            query: model.query,
+            searchLabel: tr.t("WorkspaceShell.settingsSearch.label"),
+            searchPlaceholder: tr.t("WorkspaceShell.settingsSearch.placeholder"),
+          }),
+          navLabel: tr.t("AccountSettings.title"),
+          onClose: () => SettingsDialogWorkbenchMsg.Closed(),
+          onShowList: SettingsDialogWorkbenchMsg.ShowedList(),
+          open: model.open,
+        }),
+      );
+  },
+});
+
+export const SettingsDialogWorkbenchCases = Case.make(SettingsDialogWorkbench, {
+  account: { props: { state: "account" as const } },
+  accountSecurity: { props: { state: "accountSecurity" as const } },
+  agentSettings: { props: { state: "agentSettings" as const } },
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  list: { props: { state: "list" as const } },
+  noMatch: { props: { state: "noMatch" as const } },
+  notificationSettings: { props: { state: "notificationSettings" as const } },
+  notifications: { props: { state: "notifications" as const } },
+  search: { props: { state: "search" as const } },
 });
 
 // ---------------------------------------------------------------------------

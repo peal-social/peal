@@ -12,6 +12,7 @@ import {
 import { UserId } from "peal-domain-shared/User.id";
 import { emptyChannelsIllustration } from "peal-ui/effect/empty-illustrations";
 import { icon } from "peal-ui/effect/icon";
+import { uiSelect } from "peal-ui/effect/overlays";
 import {
   labelClasses,
   uiAlert,
@@ -21,7 +22,6 @@ import {
   uiInput,
   uiLinkButton,
   uiListFrame,
-  uiNativeSelect,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -66,7 +66,9 @@ import {
 
 const PreferencesMsg = UiSchema.TaggedEnum({
   ChangedLanguage: { language: LocaleSchema },
+  ClosedLanguage: {},
   LanguageSaved: { language: LocaleSchema },
+  OpenedLanguage: {},
 });
 
 const reloadLanguageCmd = Command.make(
@@ -87,6 +89,8 @@ export const AccountPreferencesPage = Html.component({
   message: PreferencesMsg,
   model: Schema.Struct({
     language: LocaleSchema,
+    /** The language's select list is open. */
+    languageOpen: Schema.Boolean,
   }),
   name: "AccountPreferencesPage",
   props: Schema.Struct({
@@ -94,18 +98,20 @@ export const AccountPreferencesPage = Html.component({
     pathname: Schema.String,
   }),
 }).make({
-  init: ($) => ({ language: $.props.locale }),
+  init: ($) => ({ language: $.props.locale, languageOpen: false }),
   update: {
     ChangedLanguage: ($, { language }) =>
       language === $.model.language
-        ? $.model
-        : $.evolve({ language }).run(
+        ? $.evolve({ languageOpen: false })
+        : $.evolve({ language, languageOpen: false }).run(
             AuthUpdateLocaleCommand.make({ locale: language }).pipe(
               Command.map(() => PreferencesMsg.LanguageSaved({ language })),
             ),
           ),
+    ClosedLanguage: ($) => $.evolve({ languageOpen: false }),
     LanguageSaved: ($, { language }) =>
       $.run(reloadLanguageCmd.make({ language, pathname: $.props.pathname }).pipe(Command.asNoop)),
+    OpenedLanguage: ($) => $.evolve({ languageOpen: true }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -119,22 +125,24 @@ export const AccountPreferencesPage = Html.component({
           h,
           uiSettingsRow(
             h,
-            {
-              htmlFor: "account-language",
-              label: tr.t("AccountSettings.language.label"),
-            },
-            uiNativeSelect(h, {
-              className: "w-44",
-              id: "account-language",
+            { label: tr.t("AccountSettings.language.label") },
+            uiSelect(h, {
+              ariaLabel: tr.t("AccountSettings.language.label"),
+              items: [
+                { label: "English", value: "en" },
+                { label: "Français", value: "fr" },
+              ],
+              key: "account-language",
               onChange: (value) =>
                 PreferencesMsg.ChangedLanguage({
                   language: value === "fr" ? "fr" : "en",
                 }),
-              options: [
-                { label: "English", value: "en" },
-                { label: "Français", value: "fr" },
-              ],
+              onClose: () => PreferencesMsg.ClosedLanguage(),
+              onOpen: () => PreferencesMsg.OpenedLanguage(),
+              open: model.languageOpen,
+              size: "sm",
               value: model.language,
+              width: "fit",
             }),
           ),
         ),

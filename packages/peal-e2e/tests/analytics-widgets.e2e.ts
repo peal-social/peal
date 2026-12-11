@@ -144,8 +144,11 @@ describe("the analytics board", { serial: true }, () => {
   }) => {
     // The app follows the account's language, whatever the address.
     await app.open(`/${workspaceId}/settings/account/preferences`);
-    await screen.getByLabel("Language").selectOption("Français");
-    await expect(screen.getByLabel("Langue")).toBeVisible({ timeout: 20_000 });
+    await screen.getByRole("combobox", "Language").tap();
+    await screen.getByRole("option", "Français").tap();
+    await expect(screen.getByRole("combobox", "Langue")).toBeVisible({
+      timeout: 20_000,
+    });
 
     await browser.setViewport({ height: 900, width: 1100 });
     await app.open(`/fr/${workspaceId}/analytics`);

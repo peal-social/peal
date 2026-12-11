@@ -154,7 +154,11 @@ describe("the settings sidebar", { serial: true }, () => {
   }) => {
     await app.open(`/${workspaceId}/notifications`);
 
-    const display = screen.getByRole("button", "Display");
+    // The person's own pages open in the settings dialog.
+    const display = screen
+      .getByRole("dialog", "Notifications")
+      .getByRole("button", "Display");
+
     await expect(display).toBeVisible({ timeout: 15_000 });
     // The ordering left the view bar.
     await expect(screen.getByRole("button", "Oldest first")).toHaveCount(0);
