@@ -1066,6 +1066,16 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
     translate: -50% -50%;
   }
 
+  /* A calendar day's number and new-post link take the 44px hit area, which
+     reaches 12px under their 20px line, over the top of the day's first
+     event: the events and the "+N" button sit above it, so a tap on them
+     opens them. */
+  [data-slot="calendar-day-events"],
+  [data-slot="calendar-day-more"] {
+    position: relative;
+    z-index: 1;
+  }
+
   /* A group header's chevron and "+" sit centred in the 36px header: their
      hit area is 44px wide and as tall as the header, so it never reaches the
      rows above and below it. */

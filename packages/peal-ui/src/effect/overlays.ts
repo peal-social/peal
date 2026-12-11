@@ -1319,12 +1319,17 @@ const withTooltips = <Msg, R = never>(h: Html.H<Msg>, content: View.Content<Msg,
  * `8px` below it and centred, with no animation. The open state is the
  * caller's; `TooltipTrigger` (overlays/tooltip-trigger.ts) keeps it itself.
  */
-const uiTooltip = <Msg>(
+const uiTooltip = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
     readonly open: boolean;
     readonly label: string;
+    /**
+     * What the popup shows in place of `label`, such as a calendar event's
+     * text read only once the tooltip opens; `label` still names the trigger.
+     */
+    readonly content?: View.Input<Msg, R>;
     readonly shortcut?: string | readonly string[];
     readonly side?: "bottom" | "left" | "right" | "top";
     readonly trigger: View.Input<Msg>;
@@ -1403,7 +1408,7 @@ const uiTooltip = <Msg>(
                     .class(options.wrap === true ? tooltipWrapPopupClass : tooltipPopupClass),
                 )
                 .children(
-                  options.label,
+                  options.content ?? options.label,
                   options.shortcut !== undefined &&
                     uiKbdSequence(h, shortcutKeys(options.shortcut), undefined, "compact"),
                 ),

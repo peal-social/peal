@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
+import { Case, Locator, Story, TestHost, TestQuery } from "effect/ui/testing";
 import {
   StaffHealthQuery,
   StaffRateLimitsQuery,
@@ -13,6 +13,7 @@ import { createTranslator } from "#i18n/translator.ts";
 import {
   CalendarWorkbench,
   CalendarWorkbenchCases,
+  calendarWorkbenchDetails,
   DataDisplayWorkbench,
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
@@ -196,7 +197,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
   );
 
   it.effect(
-    "mounts every CalendarWorkbench case: a table with seven column headers, today marked, the +N popover lists the day's posts",
+    "mounts every CalendarWorkbench case: a table with seven column headers, today marked, the +N popover lists the day's posts, no post read until one tooltip opens one",
     () =>
       Effect.gen(function* () {
         for (const item of Object.values(CalendarWorkbenchCases)) {
@@ -230,6 +231,28 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
           // The popover lists all twelve of the day's posts, with their times.
           yield* month.expect(events).toHaveCount(9 + 12);
         }
+
+        // A month of events, the "+9" popover's twelve included, reads no
+        // post; focus on one event opens its tooltip, which reads that
+        // post's text, once, and shows its first line.
+        const reads: string[] = [];
+        const counted = Case.make(CalendarWorkbench, {
+          month: {
+            layer: calendarWorkbenchDetails((postId) => reads.push(postId)),
+            props: { state: "month" as const },
+          },
+        });
+        const month = yield* HtmlPlay.fromCase(counted.month);
+
+        yield* month.click(Locator.attr("data-slot", "popover-trigger"));
+        yield* month.expect(events).toHaveCount(9 + 12);
+        expect(reads).toStrictEqual([]);
+
+        yield* month.fire(Locator.attr("href", "#wb-failed"), "focus", { focusVisible: true });
+        yield* month
+          .expect(Locator.attr("data-slot", "calendar-event-text"))
+          .toHaveText("Our end-of-year opening hours");
+        expect(reads).toStrictEqual(["wb-failed"]);
 
         const rows = yield* HtmlPlay.fromCase(CalendarWorkbenchCases.events);
 

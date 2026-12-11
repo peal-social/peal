@@ -463,6 +463,8 @@ export const calendarPx = {
   /** The toolbar line under the view bar, as tall as the view bar. */
   toolbarHeight: 43,
   toolbarPaddingX: 16,
+  /** Above and below the toolbar's line, and between its lines when it wraps. */
+  toolbarPaddingY: 6,
   /** Between the toolbar's controls. */
   controlGap: 8,
   /** Between the previous and next buttons. */
@@ -472,6 +474,8 @@ export const calendarPx = {
   dayInset: 8,
   /** The day number's box, and today's `--brand` circle. */
   dayNumber: 20,
+  /** Inside the day number's box: a wider number widens it. */
+  dayNumberPaddingX: 4,
   monthCellMinHeight: 112,
   weekCellMinHeight: 288,
   /** From the number's line to the first event. */
@@ -484,7 +488,7 @@ export const calendarPx = {
   /** The grid's least width: a narrower panel scrolls it sideways. */
   gridMinWidth: 640,
   /** The "+N" popover: `4px` below its button, like every popover. */
-  more: { maxHeight: 320, padding: 8, width: 288 },
+  more: { headingGap: 6, headingPaddingX: 6, maxHeight: 320, padding: 8, width: 288 },
   /** A tooltip that may be long (an event's) wraps within this width. */
   tooltipMaxWidth: 320,
 } as const;

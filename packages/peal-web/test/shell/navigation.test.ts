@@ -181,17 +181,20 @@ describe(navigationOf, () => {
     ]);
   });
 
-  it("names the calendar's own address as Posts, the page it shows in its calendar layout", () => {
-    const calendar = navigationOf({
-      pathname: `${base}/calendar`,
-      permissions: editor,
-      workspace,
-    });
+  it("names the calendar's, the drafts' and the approvals' own addresses as Posts, the page they show", () => {
+    for (const path of ["/calendar", "/drafts", "/approvals"]) {
+      const shown = navigationOf({
+        pathname: `${base}${path}`,
+        permissions: editor,
+        workspace,
+      });
 
-    expect([calendar.current, calendar.breadcrumb]).toStrictEqual([
-      "posts",
-      { page: "posts", trail: [] },
-    ]);
+      expect([path, shown.current, shown.breadcrumb]).toStrictEqual([
+        path,
+        "posts",
+        { page: "posts", trail: [] },
+      ]);
+    }
   });
 
   it("keeps the inbox open as a split view on a thread, and names nothing on a page it does not list", () => {

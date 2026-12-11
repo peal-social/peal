@@ -12,7 +12,8 @@ import { openedWorkspace } from "./support/workspaces.ts";
 // The Posts calendar (DESIGN.md, Calendar): its address names the Posts
 // page in its header, the toolbar moves between months and switches to a
 // week, a day with more posts than it shows opens them all in a popover
-// that gives focus back on Escape, and an event opens its post. The unit
+// that gives focus back on Escape, an event shows its channels and reads
+// the post's text only in its tooltip, and an event opens its post. The unit
 // tests' host lays nothing out and moves no real focus, so a browser
 // checks them here.
 const run = randomUUID();
@@ -150,10 +151,8 @@ describe("the posts calendar", { serial: true }, () => {
     await more.tap();
 
     // Every post of the day, the one the cell had no room for too.
-    const list = browser.locator('[data-slot="calendar-event-list"]');
-
     await expect(
-      list.getByRole("link", new RegExp(`^${firstLines[0]}`, "u"))
+      browser.locator('[data-slot="calendar-event-list"]')
     ).toBeVisible();
     expect(
       await browser
@@ -170,6 +169,32 @@ describe("the posts calendar", { serial: true }, () => {
     await expect(more).toBeFocused();
   });
 
+  test("an event shows its channels, and its tooltip reads the post's first line", async ({
+    browser,
+    screen,
+  }) => {
+    const event = browser
+      .locator('[data-slot="calendar-day-events"] [data-slot="calendar-event"]')
+      .first();
+
+    // The cell holds what the posts' list holds: the channel, no text.
+    await expect(event).toHaveText(handle);
+    expect(
+      await browser.evaluate<number>(
+        `document.querySelectorAll('[data-slot="calendar-event-text"]').length`
+      )
+    ).toBe(0);
+
+    // Under the pointer its tooltip opens and reads that post's text.
+    await event.hover();
+    await expect(screen.getByRole("tooltip")).toBeVisible();
+    await expect(
+      browser.locator('[data-slot="calendar-event-text"]')
+    ).toHaveText(
+      /^Calendar post (?:one|two|three|four) for the synthetic journey$/u
+    );
+  });
+
   test("Week shows seven days, and an event opens its post", async ({
     browser,
     screen,
@@ -179,14 +204,25 @@ describe("the posts calendar", { serial: true }, () => {
     // The week around today, where the drafts were written.
     await screen.getByRole("button", "Today").tap();
 
-    await screen.getByRole("link", new RegExp(`^${firstLines[0]}`, "u")).tap();
+    expect(
+      await browser
+        .locator(
+          '[data-slot="calendar-day-events"] [data-slot="calendar-event"]'
+        )
+        .count()
+    ).toBe(firstLines.length);
+
+    await browser
+      .locator('[data-slot="calendar-day-events"] [data-slot="calendar-event"]')
+      .first()
+      .tap();
     await expect(browser).toHaveURL(
       new RegExp(`/${workspaceId}/posts/post_[0-9a-f]+$`, "u")
     );
     await expect(
       screen.getByRole(
         "heading",
-        new RegExp(`^POST-[0-9A-Z]{4}\\s*${firstLines[0]}`, "u")
+        /^POST-[0-9A-Z]{4}\s*Calendar post (?:one|two|three|four) for the synthetic journey/u
       )
     ).toBeVisible();
   });

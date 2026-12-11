@@ -199,7 +199,8 @@ export const uiCalendarDay = <Msg, R = never>(
                     .children(event),
                 ),
               ),
-          options.more !== undefined && h.div.class("flex px-1").children(options.more),
+          options.more !== undefined &&
+            h.div.attr("data-slot", "calendar-day-more").class("flex px-1").children(options.more),
         ),
     );
 

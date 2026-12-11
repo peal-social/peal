@@ -182,6 +182,11 @@ describe("workspace geometry and motion tokens", () => {
       `wrapping within \`${calendarPx.tooltipMaxWidth}px\``,
       `\`${calendarPx.more.width}px\` wide, padded \`${calendarPx.more.padding}px\``,
       `scrolling past \`${calendarPx.more.maxHeight}px\``,
+      `padded \`${calendarPx.toolbarPaddingY}px\` above and below`,
+      `\`${calendarPx.toolbarPaddingY}px\` under the title's`,
+      `in a \`${calendarPx.dayNumber}px\` box padded \`0 ${calendarPx.dayNumberPaddingX}px\``,
+      `padded \`0 ${calendarPx.more.headingPaddingX}px\`, so it lines up`,
+      `\`${calendarPx.more.headingGap}px\` under it every post`,
     ]) {
       expect(section).toContain(phrase);
     }

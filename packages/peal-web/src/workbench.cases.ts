@@ -1,4 +1,4 @@
-import { DateTime, Effect, Layer, Schema } from "effect";
+import { DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -31,6 +31,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
 import {
@@ -146,9 +147,7 @@ import { uiToolbar } from "peal-ui/effect/primitives/toolbar";
 import { withToasts } from "peal-ui/effect/toast";
 import {
   CalendarMore,
-  calendarEventClass,
   uiCalendarDay,
-  uiCalendarEventBody,
   uiCalendarEventList,
   uiCalendarGrid,
   uiCalendarToolbar,
@@ -175,10 +174,12 @@ import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { calendarPx } from "peal-ui/lib/design-tokens";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
+import { PublishingUI } from "#api/domain-ui.ts";
 import { ShowToastCommand } from "#app-context.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { CalendarEvent } from "#pages/posts/calendar-event.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
   "peal/workbench/ApplyTheme",
@@ -3926,13 +3927,17 @@ const wbEventsOf = (french: boolean): Readonly<Record<string, readonly WbEvent[]
     ),
     "2026-12-15": [
       scheduled("wb-a", french ? "Nouvelle collection d’hiver" : "New winter collection", "09:00"),
-      scheduled(
-        "wb-long",
-        french
-          ? "Ce samedi, nous ouvrons l’atelier au public pour une journée de démonstrations, de dégustations et de rencontres avec toute l’équipe"
-          : "This Saturday we open the workshop to everyone for a day of demonstrations, tastings and meeting the whole team",
-        "12:15",
-      ),
+      {
+        ...scheduled(
+          "wb-long",
+          french
+            ? "Ce samedi, nous ouvrons l’atelier au public pour une journée de démonstrations, de dégustations et de rencontres avec toute l’équipe"
+            : "This Saturday we open the workshop to everyone for a day of demonstrations, tastings and meeting the whole team",
+          "12:15",
+        ),
+        channels:
+          "Northwind Bluesky · Northwind Mastodon · Northwind Threads · Northwind LinkedIn · Northwind Instagram",
+      },
       scheduled(
         "wb-c",
         french ? "Les coulisses du studio" : "Behind the scenes at the studio",
@@ -3943,29 +3948,82 @@ const wbEventsOf = (french: boolean): Readonly<Record<string, readonly WbEvent[]
   };
 };
 
-const wbEvent = <Msg>(h: Html.H<Msg>, event: WbEvent, outside: boolean, withTime: boolean) =>
-  h.a
-    .attrs({
-      "aria-label": `${event.title}, ${event.channels}, ${event.time}`,
-      "data-slot": "calendar-event",
+/**
+ * The calendar workbench's `Details` reads: each post's synthetic first
+ * line (in French with `french`), as an event's open tooltip reads it. `onRead` hears each read, so a
+ * test counts them.
+ */
+export const calendarWorkbenchDetails = (onRead: (postId: string) => void, french = false) => {
+  const titles = new Map(
+    Object.values(wbEventsOf(french))
+      .flat()
+      .map((event) => [event.id, event.title] as const),
+  );
+
+  return PublishingUI.Details.toLayer(
+    Effect.succeed(({ key }: { readonly key: string }) => {
+      onRead(key);
+
+      return Stream.succeed({
+        cursor: 1,
+        state: Option.some({
+          _tag: "Created" as const,
+          approvedSubject: null,
+          authorId: null,
+          content: {
+            overrides: {},
+            parts: [
+              {
+                altTexts: [],
+                delaySeconds: 0,
+                media: [],
+                overrides: [],
+                text: titles.get(key) ?? "",
+              },
+            ],
+          },
+          requests: 0,
+          revision: 1,
+          status: { _tag: "Draft" as const },
+          targets: [],
+          workspaceId: WorkspaceId.make("ws_00000000000000000000000000000001"),
+        }),
+      });
+    }),
+  );
+};
+
+// The page's own event (`CalendarEvent`), which reads a post's text only
+// while its tooltip is open.
+const wbPostEvent = <Msg>(
+  h: Html.H<Msg>,
+  event: WbEvent,
+  outside: boolean,
+  withTime: boolean,
+  list = "month",
+) =>
+  CalendarEvent(h, {
+    key: `${list}-${event.id}`,
+    props: {
+      channels: event.channels,
       href: `#${event.id}`,
-    })
-    .class(calendarEventClass(outside))
-    .children(
-      ...uiCalendarEventBody(h, {
-        title: event.title,
-        tone: event.tone,
-        ...(withTime ? { time: event.time } : {}),
-      }),
-    );
+      outside,
+      postId: event.id,
+      tone: event.tone,
+      when: event.time,
+      ...(withTime ? { time: event.time } : {}),
+    },
+  });
 
 /**
  * The Posts calendar's parts in a `1186px` panel, with synthetic posts: a
  * December 2026 month (an empty day, a day with three events, today with
  * twelve and its "+9", a day outside the month with an event, a failed and
  * a published post), the event rows on their own (scheduled, published,
- * failed, long text, with and without the week view's time), and the month
- * in French.
+ * failed, a post to many channels, with and without the week view's time),
+ * and the month in French. Each event is the page's `CalendarEvent`: it
+ * shows the channels and reads a post's first line (`title` here) only in
+ * its open tooltip, which this workbench gives no read for.
  */
 export const CalendarWorkbench = Html.component({
   message: CalendarWbMsg,
@@ -4007,7 +4065,7 @@ export const CalendarWorkbench = Html.component({
         ),
         events: dayEvents
           .slice(0, calendarPx.eventsShown.month)
-          .map((event) => wbEvent(h, event, outside, false)),
+          .map((event) => wbPostEvent(h, event, outside, false)),
         newPost: {
           href: `#new-${key}`,
           icon: icon(h, Plus, "size-3"),
@@ -4037,7 +4095,7 @@ export const CalendarWorkbench = Html.component({
                 slots: {
                   content: uiCalendarEventList(
                     h,
-                    dayEvents.map((event) => wbEvent(h, event, false, true)),
+                    dayEvents.map((event) => wbPostEvent(h, event, false, true)),
                   ),
                 },
               }),
@@ -4068,7 +4126,7 @@ export const CalendarWorkbench = Html.component({
                 h.li
                   .key(`month-${event.id}`)
                   .class("flex min-w-0")
-                  .children(wbEvent(h, event, false, false)),
+                  .children(wbPostEvent(h, event, false, false)),
               ),
             ),
             h.ul.class("flex w-60 flex-col gap-0.5").children(
@@ -4076,7 +4134,7 @@ export const CalendarWorkbench = Html.component({
                 h.li
                   .key(`week-${event.id}`)
                   .class("flex min-w-0")
-                  .children(wbEvent(h, event, false, true)),
+                  .children(wbPostEvent(h, event, false, true, "week")),
               ),
             ),
             h.ul.class("flex w-44 flex-col gap-0.5 bg-surface-2 p-1").children(
@@ -4084,7 +4142,7 @@ export const CalendarWorkbench = Html.component({
                 h.li
                   .key(`outside-${event.id}`)
                   .class("flex min-w-0")
-                  .children(wbEvent(h, event, true, false)),
+                  .children(wbPostEvent(h, event, true, false, "outside")),
               ),
             ),
           )
@@ -4143,11 +4201,14 @@ export const CalendarWorkbench = Html.component({
   },
 });
 
+const calendarWorkbenchLayer = calendarWorkbenchDetails(() => undefined);
+const calendarWorkbenchFrenchLayer = calendarWorkbenchDetails(() => undefined, true);
+
 export const CalendarWorkbenchCases = Case.make(CalendarWorkbench, {
-  default: { props: {} },
-  events: { props: { state: "events" as const } },
-  french: { props: { state: "french" as const } },
-  month: { props: { state: "month" as const } },
+  default: { layer: calendarWorkbenchLayer, props: {} },
+  events: { layer: calendarWorkbenchLayer, props: { state: "events" as const } },
+  french: { layer: calendarWorkbenchFrenchLayer, props: { state: "french" as const } },
+  month: { layer: calendarWorkbenchLayer, props: { state: "month" as const } },
 });
 
 export { FIXED_MONTH };
