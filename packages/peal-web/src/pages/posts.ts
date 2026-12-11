@@ -2013,6 +2013,24 @@ export const PostsPage = Html.component({
             });
           }
 
+          // A workspace with no post at all is the page empty state, centred
+          // in the panel; a list that shows none of the posts there are (a
+          // filter, a view, an order by time that leaves the posts without a
+          // time out) is a list empty state (DESIGN.md, Empty states).
+          if (value.items.length === 0 && !hasExtraFilter) {
+            return uiEmptyState(h, {
+              action: uiLinkButton(h, {
+                href: newPostHref,
+                size: "sm",
+                variant: "brand",
+              }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
+              description: tr.t("Posts.List.empty"),
+              illustration: emptyPostsIllustration(h),
+              title: tr.t("Posts.List.emptyTitle"),
+              variant: "page",
+            });
+          }
+
           if (items.length === 0) {
             return h.div.class("p-4 sm:p-6").children(
               hasExtraFilter
@@ -2026,15 +2044,13 @@ export const PostsPage = Html.component({
                     variant: "list",
                   })
                 : uiEmptyState(h, {
-                    action: uiLinkButton(h, {
-                      className: "rounded-full",
-                      href: newPostHref,
-                      size: "sm",
-                      variant: "brand",
-                    }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
-                    description: tr.t("Posts.List.empty"),
-                    illustration: emptyPostsIllustration(h),
-                    title: tr.t("Posts.List.emptyTitle"),
+                    action: uiButton(h, {
+                      onPress: PostsListMsg.ChangedSort({ sort: "createdDesc" }),
+                      variant: "ghost",
+                    }).children(tr.t("Posts.List.orderByCreation")),
+                    description: tr.t("Posts.List.unscheduledEmpty"),
+                    title: tr.t("Posts.List.emptyView", { view: "scheduled" }),
+                    variant: "list",
                   }),
             );
           }

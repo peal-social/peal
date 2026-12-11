@@ -36,6 +36,7 @@ import {
   uiButton,
   uiEmptyState,
   uiFileDrop,
+  uiFileDropArea,
   uiFileInput,
   uiFilterChip,
   uiKeyValueRow,
@@ -1084,19 +1085,30 @@ export const MediaPage = Html.component({
         ? (assetsList.find((a) => a.assetId === model.confirmDeleteAssetId) ?? null)
         : null;
 
-    const dropzone = uiFileDrop(h, {
+    const dropOptions = {
       accept: mediaAcceptList,
-      className: "hairline rounded-card bg-surface-2/40",
-      description: tr.t("Media.uploader.accepted"),
-      key: "media-library-drop",
       label: tr.t("Media.uploader.choose"),
       multiple: true,
-      onPick: (files) => MediaMsg.ChoseFiles({ files: [...files] }),
-      onReject: (reason) =>
+      onPick: (files: readonly File[]) => MediaMsg.ChoseFiles({ files: [...files] }),
+      onReject: (reason: string) =>
         MediaMsg.RejectedDrop({
           reason: reason === "file-too-large" ? "tooLarge" : "unsupportedType",
         }),
+    };
+    const dropzone = uiFileDrop(h, {
+      ...dropOptions,
+      className: "hairline rounded-card bg-surface-2/40",
+      description: tr.t("Media.uploader.accepted"),
+      key: "media-library-drop",
     });
+    // With no file at all the page empty state is the drop target, so the
+    // toggled dropzone stays away (only a list with files opens it).
+    const libraryEmpty =
+      !hasFilter &&
+      Option.match(AsyncResult.value(h.queries.assets), {
+        onNone: () => false,
+        onSome: (value) => value.items.length === 0,
+      });
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       uiViewBar(h, {
@@ -1272,7 +1284,7 @@ export const MediaPage = Html.component({
             variant: "ghost",
           }).children(tr.t("Media.library.previewClose")),
         ),
-      model.dropzoneOpen && h.div.class("px-4 pt-3").children(dropzone),
+      model.dropzoneOpen && !libraryEmpty && h.div.class("px-4 pt-3").children(dropzone),
       model.uploads.length > 0 &&
         h.div.class("hairline-b flex flex-col gap-1.5 bg-surface-2/60 px-4 py-2").children(
           ...model.uploads.map((upload) => {
@@ -1357,9 +1369,11 @@ export const MediaPage = Html.component({
           const items = sortMediaItems(value.items, model.order);
 
           if (items.length === 0) {
-            return h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 sm:p-6").children(
-              hasFilter
-                ? uiEmptyState(h, {
+            if (hasFilter) {
+              return h.div
+                .class("mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 sm:p-6")
+                .children(
+                  uiEmptyState(h, {
                     action: uiButton(h, {
                       onPress: MediaMsg.ClearedSearch(),
                       variant: "ghost",
@@ -1367,14 +1381,27 @@ export const MediaPage = Html.component({
                     description: tr.t("Media.library.noMatchHint"),
                     title: tr.t("Media.library.noMatchTitle"),
                     variant: "list",
-                  })
-                : uiEmptyState(h, {
-                    description: tr.t("Media.library.empty"),
-                    illustration: emptyMediaIllustration(h),
-                    title: tr.t("Media.library.emptyTitle"),
                   }),
-              !hasFilter && dropzone,
-            );
+                );
+            }
+
+            // No file at all: the page empty state, the whole area a drop
+            // target and its primary action the picker (DESIGN.md, Empty
+            // states: Page with a drop target).
+            return uiFileDropArea(h, {
+              ...dropOptions,
+              content: (trigger) =>
+                uiEmptyState(h, {
+                  action: trigger,
+                  description: tr.t("Media.library.empty"),
+                  illustration: emptyMediaIllustration(h),
+                  note: tr.t("Media.uploader.accepted"),
+                  title: tr.t("Media.library.emptyTitle"),
+                  variant: "page",
+                }),
+              icon: Upload,
+              key: "media-library-drop-area",
+            });
           }
 
           const inspected =

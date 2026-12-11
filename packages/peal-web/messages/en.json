@@ -2363,7 +2363,9 @@
       "requestChangesLabel": "Request changes on “{post}”",
       "approvalChanged": "This post changed after the list loaded. Nothing was decided: open it and read it again.",
       "layoutCalendar": "Calendar",
-      "layoutList": "List"
+      "layoutList": "List",
+      "unscheduledEmpty": "Ordered by time, the list shows only the posts that have one.",
+      "orderByCreation": "Order by creation"
     },
     "Import": {
       "title": "Import posts",

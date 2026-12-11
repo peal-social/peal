@@ -22,12 +22,14 @@ import {
   Link2,
   LoaderCircle,
   MessageSquare,
+  PenSquare,
   Plus,
   RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Upload,
 } from "lucide";
 import { platformMark } from "peal-ui/effect/brand-mark";
 import { uiBarChart, uiLineChart } from "peal-ui/effect/chart";
@@ -95,6 +97,7 @@ import {
   uiField,
   uiFieldset,
   uiFileDrop,
+  uiFileDropArea,
   uiFileInput,
   uiForm,
   uiInput,
@@ -994,7 +997,9 @@ export const DataDisplayWorkbench = Html.component({
   model: DataDisplayModel,
   name: "DataDisplayWorkbench",
   props: Schema.Struct({
-    section: Schema.optionalKey(Schema.Literals(["all", "emptyState", "settings", "tabsPills"])),
+    section: Schema.optionalKey(
+      Schema.Literals(["all", "emptyPage", "emptyState", "settings", "tabsPills"]),
+    ),
   }),
 }).make({
   init: () => ({
@@ -1418,6 +1423,139 @@ export const DataDisplayWorkbench = Html.component({
         );
     }
 
+    if (mode === "emptyPage") {
+      // The page empty state (DESIGN.md, Empty states: Page) in panels as a
+      // page has them: a view bar, then the block centred in what is left.
+      // With and without an illustration, one and two paragraphs, one and
+      // two actions, a drop target, French, and a phone-width panel.
+      const pagePanel = (
+        key: string,
+        className: string,
+        content: View.Input<typeof DataDisplayMsg.Type>,
+      ) =>
+        h.section
+          .key(key)
+          .class(
+            `hairline flex flex-col overflow-hidden rounded-card bg-card shadow-card ${className}`,
+          )
+          .children(
+            h.div
+              .class("hairline-b flex h-11 shrink-0 items-center px-4 text-ui font-medium")
+              .children(key),
+            content,
+          );
+
+      return h.div
+        .attr("data-slot", "workbench-empty-page")
+        .class("grid min-h-dvh grid-cols-1 gap-4 bg-canvas p-4 text-foreground xl:grid-cols-2")
+        .children(
+          pagePanel(
+            "Ads",
+            "h-150",
+            uiEmptyState(h, {
+              action: [
+                uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "Connect an ad account on Meta",
+                ),
+                uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                  icon(h, Plus, "size-3.5"),
+                  "Connect an ad account on Google Ads",
+                ),
+              ],
+              description:
+                "The ad accounts connected to this workspace, their campaigns and what they spent. The ad network bills each ad account directly, on its own payment method: Peal never handles the money.",
+              illustration: emptyAdsIllustration(h),
+              note: "This server reads ad accounts only: boosting posts is not turned on.",
+              title: "No ad account is connected yet.",
+              variant: "page",
+            }),
+          ),
+          pagePanel(
+            "Posts",
+            "h-150",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children(
+                icon(h, PenSquare, "size-3.5"),
+                "New post",
+              ),
+              description:
+                "Every post of the workspace shows here, whatever its state: drafts, scheduled, out. Write one with New post, or press C.",
+              illustration: emptyPostsIllustration(h),
+              title: "No posts yet",
+              variant: "page",
+            }),
+          ),
+          pagePanel(
+            "No illustration",
+            "h-100",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("New view"),
+              description: "A block with no illustration starts with its title.",
+              title: "No views yet",
+              variant: "page",
+            }),
+          ),
+          ...(["h-150", "h-180 w-97.5 max-w-full"] as const).map((className) =>
+            pagePanel(
+              className === "h-150" ? "Publicité" : "Publicité (390)",
+              className,
+              uiEmptyState(h, {
+                action: [
+                  uiButton(h, { corners: "round", size: "sm", variant: "brand" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Meta",
+                  ),
+                  uiButton(h, { corners: "round", size: "sm", variant: "outline" }).children(
+                    icon(h, Plus, "size-3.5"),
+                    "Connecter un compte publicitaire sur Google Ads",
+                  ),
+                ],
+                description:
+                  "Les comptes publicitaires connectés à cet espace de travail, leurs campagnes et ce qu’ils ont dépensé. Le réseau publicitaire facture directement chaque compte publicitaire, sur son propre moyen de paiement\u00a0: Peal ne manipule jamais l’argent.",
+                illustration: emptyAdsIllustration(h),
+                note: "Ce serveur ne fait que lire les comptes publicitaires\u00a0: la mise en avant des publications n’y est pas activée.",
+                title: "Aucun compte publicitaire n’est encore connecté.",
+                variant: "page",
+              }),
+            ),
+          ),
+          pagePanel(
+            "Médias",
+            "h-150",
+            uiFileDropArea(h, {
+              content: (trigger) =>
+                uiEmptyState(h, {
+                  action: trigger,
+                  description:
+                    "Importez des images, des vidéos ou des PDF pour les utiliser dans vos publications.",
+                  illustration: emptyMediaIllustration(h),
+                  note: "Images JPEG, PNG, GIF et WebP jusqu’à 16 Mo, vidéos MP4 et QuickTime jusqu’à 1 Go, audio MP3, M4A et WAV jusqu’à 100 Mo, documents PDF jusqu’à 100 Mo et 300 pages (pour LinkedIn).",
+                  title: "Aucun fichier",
+                  variant: "page",
+                }),
+              icon: Upload,
+              key: "wb-empty-page-drop",
+              label: "Choisir des fichiers à importer",
+              multiple: true,
+              onPick: () => DataDisplayMsg.ClearedSelection(),
+            }),
+          ),
+          pagePanel(
+            "Blogs",
+            "h-150 w-97.5 max-w-full",
+            uiEmptyState(h, {
+              action: uiButton(h, { size: "sm", variant: "brand" }).children("Go to Channels"),
+              description:
+                "Connect a WordPress site, WordPress.com, DEV or Hashnode on the Channels page to write its articles here.",
+              illustration: emptyBlogsIllustration(h),
+              title: "No website connected",
+              variant: "page",
+            }),
+          ),
+        );
+    }
+
     if (mode === "emptyState") {
       return h.div
         .class(
@@ -1729,6 +1867,10 @@ export const DataDisplayWorkbenchCases = Case.make(DataDisplayWorkbench, {
   default: {
     layer: WorkbenchServicesLayer,
     props: { section: "all" },
+  },
+  emptyPage: {
+    layer: WorkbenchServicesLayer,
+    props: { section: "emptyPage" },
   },
   emptyState: {
     layer: WorkbenchServicesLayer,

@@ -1202,6 +1202,73 @@ describe("ChannelsPage reconnectNeeded / disabled / pending status handling", ()
       }),
   );
 
+  it.effect(
+    "PostsPage keeps the page empty state for a workspace with no post, not for drafts an order by time leaves out",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const scene = yield* HtmlScene.make(PostsPage, {
+          initialChannel: null,
+          initialGroupBy: null,
+          initialLayout: "list",
+          initialOutcome: null,
+          initialQuery: null,
+          initialQueue: null,
+          initialSort: "scheduledDesc",
+          initialStatus: null,
+          initialTab: "all",
+          initialTag: null,
+          locale: "en",
+          workspaceId: wsId,
+        });
+        const draft = {
+          createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+          postId: PostId.make("pst_00000000000000000000000000000007"),
+          result: null,
+          scheduledAt: null,
+          socialAccountIds: [activeId],
+          status: "draft" as const,
+          tagIds: [],
+        };
+        const noPosts = HtmlLocator.role("heading", { name: tr.t("Posts.List.emptyTitle") });
+        const noScheduled = HtmlLocator.role("heading", {
+          name: tr.t("Posts.List.emptyView", { view: "scheduled" }),
+        });
+
+        // Only drafts, ordered by time: they have no time, so the list shows
+        // none, and says why instead of claiming there are no posts.
+        scene
+          .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
+          .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
+          .loaded("today", CalendarDay.make("2026-12-08"))
+          .expect(noPosts)
+          .toBeAbsent()
+          .expect(Locator.attr("data-variant", "page"))
+          .toBeAbsent()
+          .expect(noScheduled)
+          .toExist()
+          .expect(Locator.text(tr.t("Posts.List.unscheduledEmpty")))
+          .toExist();
+
+        // Ordering by creation brings the draft back.
+        scene
+          .click(HtmlLocator.role("button", { name: tr.t("Posts.List.orderByCreation") }))
+          .loaded("posts", [{ cursor: null, entries: [draft] }] as never)
+          .expect(noScheduled)
+          .toBeAbsent()
+          .expect(HtmlLocator.role("option"))
+          .toHaveCount(1);
+
+        // A workspace with no post at all: the page empty state.
+        scene
+          .loaded("posts", [{ cursor: null, entries: [] }] as never)
+          .expect(noPosts)
+          .toExist()
+          .expect(Locator.attr("data-variant", "page"))
+          .toExist();
+      }),
+  );
+
   it.effect("ChannelsPage Filter and Display popovers filter by platform and reorder by name", () =>
     Effect.gen(function* () {
       const tr = createTranslator("en");
