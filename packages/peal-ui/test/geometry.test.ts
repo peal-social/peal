@@ -162,6 +162,17 @@ describe("workspace geometry and motion tokens", () => {
     const { composer, suggestion } = agentPagePx;
 
     expect(tokensCss).toContain(`--agent-column-width: ${agentPagePx.columnWidth}px;`);
+    // The gaps are drawn through these variables, named in DESIGN.md.
+    for (const [name, value] of [
+      ["--agent-header-gap", agentPagePx.headerGap],
+      ["--agent-suggestions-gap", agentPagePx.suggestionsGap],
+      ["--agent-bottom", agentPagePx.bottom],
+    ] as const) {
+      expect(tokensCss).toContain(`${name}: ${value}px;`);
+      expect(section).toMatch(
+        new RegExp(`\`${value}px\`[^(]*\\(\`${escapeRegExp(name)}\`\\)`, "u"),
+      );
+    }
     expect(section).toContain(
       `at most \`${agentPagePx.columnWidth}px\` wide (\`--agent-column-width\`)`,
     );
@@ -196,9 +207,7 @@ describe("workspace geometry and motion tokens", () => {
       `on a \`${agentPagePx.replyLineHeight}px\` line (a detail page's body)`,
     );
     expect(section).toContain(`\`${agentPagePx.bottom}px\` from the panel's bottom`);
-    expect(section).toContain(
-      `padded \`${agentPagePx.widgetPadding}px\`, \`--shadow-settings-card\``,
-    );
+    expect(section).toContain(`padded \`${agentPagePx.widgetPadding}px\`, its parts`);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

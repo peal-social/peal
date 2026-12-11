@@ -60,6 +60,13 @@ All SPA transitions run through `Router.push(AppRoute, localizedRouteOf(...))` r
 - A draft's "Not scheduled" property ("Scheduled for: Not scheduled") opens the date and time field, with the time zone it is read in under it; Schedule sends that wall clock and zone, and a retry sends the same ones. Once scheduled, focus moves to the post's time row.
 - `mod+Enter` in the comment composer (`aria-keyshortcuts`) sends the comment (`uiCommentComposer`, an element `keydown` handler, so it never reaches the document's listeners); Enter alone is a new line, and Enter that ends an IME composition only confirms the text.
 
+### Agent Page (`/:ws/agent`, `/:ws/agent/:chatId`)
+
+- In the composer (`uiAgentComposer`, a textarea), Enter sends the message and Shift+Enter is a new line; Enter that ends an input method's composition only confirms the text. It is an element `keydown` handler, so it never reaches the document's listeners. Enter with nothing to send does nothing (no empty line).
+- Typing `/` at the start opens the skills menu above the composer; its rows are buttons, reached with Tab.
+- A suggestion row (a button) fills the composer with its prompt and sends nothing; Enter or Space on it does the same.
+- The ⌘J panel's composer is a one-line field: Enter sends from it.
+
 ### Command Palette (`modal` — `uiCommand`)
 
 - `ArrowDown` / `ArrowUp`: Highlight next/previous command (`aria-activedescendant`, focus stays in search input, `loopFocus: true`, `autoHighlight: true`)

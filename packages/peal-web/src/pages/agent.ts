@@ -3,7 +3,18 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Check, Maximize2, Pencil, Plus, RefreshCw, Send, Sparkles, Star, Trash2, X } from "lucide";
+import {
+  ArrowUp,
+  Check,
+  Maximize2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from "lucide";
 import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
 import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
 import { MessageId } from "peal-domain-agent/Conversation/Message.id";
@@ -99,6 +110,7 @@ const AgentMsg = UiSchema.TaggedEnum({
   ClickedCopyMarkdown: { text: Schema.String },
   ClickedDecline: { approvalId: Schema.String },
   ClickedDeleteConfirm: { conversationId: Schema.String },
+  ClickedNewChat: {},
   ClickedNewLocalChat: {},
   ClickedPickSkill: { name: Schema.String, skillId: Schema.String },
   ClickedRefreshTranscript: {},
@@ -323,6 +335,8 @@ export const AgentPage = Html.component({
     retryText: Schema.NullOr(Schema.String),
     sending: Schema.Boolean,
     transcript: TranscriptSchema,
+    /** The chat the transcript was read for: its log announces only what comes after. */
+    transcriptChatId: Schema.NullOr(Schema.String),
     transcriptError: Schema.Boolean,
   }),
   name: "AgentPage",
@@ -383,6 +397,7 @@ export const AgentPage = Html.component({
     retryText: null,
     sending: false,
     transcript: noTranscript,
+    transcriptChatId: null,
     transcriptError: false,
   }),
   subscriptions: ({ model, props }) => {
@@ -529,6 +544,19 @@ export const AgentPage = Html.component({
           }),
         ),
       ),
+    // "New chat" on the page starts over: the draft goes with the chat it was
+    // written in, unless a message is on its way.
+    ClickedNewChat: ($) =>
+      $.model.sending
+        ? $.model
+        : $.evolve({
+            copiedMarkdown: false,
+            failure: null,
+            pickedSkills: [],
+            prompt: "",
+            retryMessageId: null,
+            retryText: null,
+          }),
     ClickedNewLocalChat: ($) =>
       $.evolve({
         copiedMarkdown: false,
@@ -909,7 +937,12 @@ export const AgentPage = Html.component({
     },
     TranscriptFailed: ($) => $.evolve({ transcriptError: true }),
     TranscriptLoaded: ($, { nowEpochMs, transcript }) =>
-      $.evolve({ nowEpochMs, transcript, transcriptError: false }),
+      $.evolve({
+        nowEpochMs,
+        transcript,
+        transcriptChatId: activeChatIdOf($.props, $.model),
+        transcriptError: false,
+      }),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
@@ -933,6 +966,8 @@ export const AgentPage = Html.component({
     );
     const details = Option.getOrNull(detailsState);
     const activeTitle = details?.title ?? null;
+
+    const transcriptReady = activeChatId !== null && model.transcriptChatId === activeChatId;
 
     const timeline =
       activeChatId !== null
@@ -988,11 +1023,15 @@ export const AgentPage = Html.component({
           ),
         );
 
+    // On the page the skills menu opens over the content, 6px above the
+    // composer card, so the card doesn't move (DESIGN.md, Agent).
     const slashMenu =
       slashMenuSkills !== null &&
       h.div
         .class(
-          "hairline rounded-card flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card",
+          isCompact
+            ? "hairline rounded-card flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card"
+            : "hairline rounded-card absolute inset-x-0 bottom-full z-10 mb-1.5 flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card",
         )
         .children(
           ...slashMenuSkills.map((skill) =>
@@ -1045,14 +1084,15 @@ export const AgentPage = Html.component({
                 size: "icon-xs",
                 type: "submit",
                 variant: "brand",
-              }).children(icon(h, Send, "size-3")),
+              }).children(icon(h, ArrowUp, "size-3.5")),
             ),
         )
-      : h.div.class("flex w-full flex-col gap-1.5").children(
+      : h.div.class("relative w-full").children(
           slashMenu,
           uiAgentComposer(h, {
             busy: model.sending,
             canSend: canSubmit,
+            id: `agent-composer-${ws}`,
             label: tr.t("Agent.composerLabel"),
             onSubmit: AgentMsg.Submitted(),
             onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
@@ -1126,8 +1166,16 @@ export const AgentPage = Html.component({
           // end of the line, the agent's as plain text (DESIGN.md, Agent).
           timeline !== null &&
             h.div
-              .attrs({ "data-slot": "agent-transcript", id: transcriptIdOf(h.props) })
-              .class(isCompact ? "flex flex-col gap-3" : "flex flex-col gap-5")
+              // A log, so what the chat adds is read out; it takes the role
+              // once the chat's transcript is read, so opening a chat doesn't
+              // read out its history.
+              .key(transcriptReady ? `agent-log-${activeChatId ?? ""}` : "agent-log-loading")
+              .attrs({
+                "data-slot": "agent-transcript",
+                id: transcriptIdOf(h.props),
+                ...(transcriptReady ? { "aria-live": "polite", role: "log" } : {}),
+              })
+              .class(isCompact ? "flex flex-col gap-3" : "flex flex-col gap-4")
               .children(
                 ...timeline.entries.map((entry) => {
                   const time = formatEntryTime(entry.at, h.props.locale);
@@ -1342,8 +1390,7 @@ export const AgentPage = Html.component({
               })
             : uiAgentThread(
                 h,
-                { composer: composerForm },
-                failureAlert,
+                { alert: failureAlert, composer: composerForm },
                 renderTranscriptAndApprovals(),
               ),
         // The chat list takes the sidebar's width and its rows' metrics:
@@ -1355,6 +1402,7 @@ export const AgentPage = Html.component({
             href: localizePath(`/${ws}/agent`, h.props.locale),
             icon: Plus,
             label: tr.t("Agent.newChat"),
+            onPress: AgentMsg.ClickedNewChat(),
           }),
           Option.match(AsyncResult.value(h.queries.history), {
             onNone: () =>

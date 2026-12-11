@@ -3876,7 +3876,13 @@ const AgentWbMsg = UiSchema.TaggedEnum({
   Sent: {},
 });
 
-const AgentStateSchema = Schema.Literals(["newChat", "french", "longSuggestion", "thread"]);
+const AgentStateSchema = Schema.Literals([
+  "newChat",
+  "french",
+  "longSuggestion",
+  "panel",
+  "thread",
+]);
 
 /** A suggestion longer than any the app ships, in French: it wraps, never overflows. */
 const longFrenchSuggestion: AgentSuggestion = {
@@ -3892,8 +3898,9 @@ const longFrenchSuggestion: AgentSuggestion = {
  * The agent's page in a `1186px` panel (the panel at a `1440px` window): the
  * chat list (the sidebar's rows) beside a new chat, in English and in
  * French, a new chat with a long French suggestion, and a chat with the
- * person's message, the agent's answer and a change waiting for approval.
- * Synthetic data; the workbench sends nothing.
+ * person's message, the agent's answer and a change waiting for approval;
+ * and the ⌘J panel's suggestions at its `448px` width, the long French one
+ * first. Synthetic data; the workbench sends nothing.
  */
 export const AgentWorkbench = Html.component({
   message: AgentWbMsg,
@@ -3911,11 +3918,12 @@ export const AgentWorkbench = Html.component({
     const locale = state === "newChat" || state === "thread" ? ("en" as const) : ("fr" as const);
     const tr = createTranslator(locale);
     const suggestions =
-      state === "longSuggestion"
+      state === "longSuggestion" || state === "panel"
         ? [longFrenchSuggestion, ...agentSuggestionsOf(tr).slice(0, 2)]
         : agentSuggestionsOf(tr);
     const composer = uiAgentComposer(h, {
       canSend: model.prompt.trim() !== "",
+      id: "wb-agent-composer",
       label: tr.t("Agent.composerLabel"),
       onSubmit: AgentWbMsg.Sent(),
       onUpdate: (value) => AgentWbMsg.ChangedPrompt({ value }),
@@ -3929,6 +3937,45 @@ export const AgentWorkbench = Html.component({
       { id: "conv_wb_3", title: "A very long chat title that truncates in the list" },
     ];
     const current = state === "thread" ? "conv_wb_1" : null;
+
+    const suggestionList = uiAgentSuggestions(
+      h,
+      { label: tr.t("Agent.examples.title") },
+      ...suggestions.map((suggestion, index) =>
+        uiAgentSuggestion(h, {
+          description: suggestion.description,
+          icon: suggestion.icon,
+          onPress: AgentWbMsg.ChangedPrompt({ value: suggestion.prompt }),
+          title: suggestion.title,
+        }).key(`${suggestion.key}-${String(index)}`),
+      ),
+    );
+
+    // The ⌘J panel: its new chat, as the shell draws it (`max-w-md`, `12px`
+    // of padding), with the page's suggestion rows.
+    if (state === "panel") {
+      return h.div
+        .attr("data-slot", "workbench-agent-panel")
+        .class("flex min-h-dvh items-end justify-end bg-canvas p-4 text-foreground")
+        .children(
+          h.section
+            .attrs({ "aria-label": tr.t("Agent.panel.label"), role: "region" })
+            .class(
+              "hairline-strong rounded-dialog flex h-128 w-full max-w-md flex-col overflow-hidden bg-popover shadow-dialog",
+            )
+            .children(
+              h.div
+                .class("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3")
+                .children(
+                  h.h2
+                    .class("text-regular font-medium text-foreground")
+                    .children(tr.t("Agent.welcome")),
+                  h.p.class("text-ui-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
+                  suggestionList,
+                ),
+            ),
+        );
+    }
 
     const detail =
       state === "thread"
@@ -3985,18 +4032,7 @@ export const AgentWorkbench = Html.component({
         : uiAgentNewChat(h, {
             composer,
             description: tr.t("Agent.welcomeLine"),
-            suggestions: uiAgentSuggestions(
-              h,
-              { label: tr.t("Agent.examples.title") },
-              ...suggestions.map((suggestion, index) =>
-                uiAgentSuggestion(h, {
-                  description: suggestion.description,
-                  icon: suggestion.icon,
-                  onPress: AgentWbMsg.ChangedPrompt({ value: suggestion.prompt }),
-                  title: suggestion.title,
-                }).key(`${suggestion.key}-${String(index)}`),
-              ),
-            ),
+            suggestions: suggestionList,
             title: tr.t("Agent.welcome"),
           });
 
@@ -4055,6 +4091,7 @@ export const AgentWorkbenchCases = Case.make(AgentWorkbench, {
   french: { layer: WorkbenchServicesLayer, props: { state: "french" as const } },
   longSuggestion: { layer: WorkbenchServicesLayer, props: { state: "longSuggestion" as const } },
   newChat: { layer: WorkbenchServicesLayer, props: { state: "newChat" as const } },
+  panel: { layer: WorkbenchServicesLayer, props: { state: "panel" as const } },
   thread: { layer: WorkbenchServicesLayer, props: { state: "thread" as const } },
 });
 

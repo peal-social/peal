@@ -31,6 +31,8 @@ const noticeReadId = NoticeId.make("ntc_00000000000000000000000000000002");
 const noopToast = ShowToastCommand.toLayer(Effect.succeed(() => Effect.void));
 const fixedSuffix = Layer.succeed(NewEntitySuffix, Effect.succeed("0000000000000001"));
 const unexpected = () => Effect.die(new Error("unexpected command call in test"));
+/** A translated string read literally inside a regular expression. */
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /** Runs `effect` with a clipboard whose `writeText` is this one. */
 const withClipboard = <A, E, R>(
@@ -614,7 +616,7 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           // The row's name is its whole text: the title and the description.
           yield* play.click(
             HtmlLocator.role("button", {
-              name: new RegExp(tr.t("Agent.examples.comments.title"), "u"),
+              name: new RegExp(`^${literally(tr.t("Agent.examples.comments.title"))}`, "u"),
             }),
           );
 
@@ -633,6 +635,40 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           ]);
         }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("AgentPage composer: Enter sends, Shift+Enter and an input method's Enter don't", () =>
+    Effect.gen(function* () {
+      const startedIds: string[] = [];
+      const sentMessages: Array<{ readonly conversationId: string; readonly text: string }> = [];
+      const tr = createTranslator("en");
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(AgentPage, {
+          chatId: null,
+          locale: "en",
+          userId,
+          workspaceId: wsId,
+        });
+
+        const composer = HtmlLocator.role("textbox", { name: tr.t("Agent.composerLabel") });
+
+        yield* play.type(composer, "Plan next week's posts.");
+        // Shift+Enter is a new line; Enter that ends a composition only
+        // confirms the text. Neither sends.
+        yield* play.keydown(composer, "Enter", { shift: true });
+        yield* play.expectIgnored();
+        yield* play.keydown(composer, "Enter", { composing: true });
+        yield* play.expectIgnored();
+        expect(startedIds).toEqual([]);
+        expect(sentMessages).toEqual([]);
+
+        yield* play.keydown(composer, "Enter");
+        expect(sentMessages).toEqual([
+          { conversationId: startedIds[0]!, text: "Plan next week's posts." },
+        ]);
+      }).pipe(Effect.provide(agentPageLayers(startedIds, sentMessages)));
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
