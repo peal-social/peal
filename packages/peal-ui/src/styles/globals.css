@@ -31,6 +31,30 @@
    56px side padding and sits 70px under the header (--home-top). */
 @custom-variant home-wide (@container home-page (width > 800px));
 
+/* A catalogue page's grid (DESIGN.md, Catalogue pages;
+   catalogPagePx.twoColumnsAtMost and oneColumnAtMost): the page is a size
+   container named catalog-page; one column at 400px and narrower, two up to
+   640px, three wider. */
+@custom-variant catalog-two (@container catalog-page (width > 400px));
+@custom-variant catalog-three (@container catalog-page (width > 640px));
+
+/* The Studio editor (DESIGN.md, Studio editor; studioEditorPx.wideAbove):
+   the page is a size container named studio-editor; wider than 800px the
+   library pane sits beside the canvas, narrower it opens as a sheet from the
+   view bar's Library pill. */
+@custom-variant studio-wide (@container studio-editor (width > 800px));
+
+/* An entity list and its column header (DESIGN.md, Data lists;
+   dataListPx.entityRow.narrowPanel): they sit in a size container named
+   data-columns; wider than 640px the column header and the date column
+   show. */
+@custom-variant columns-wide (@container data-columns (width > 640px));
+
+/* An analytics widget (DESIGN.md, Analytics widgets; analyticsWidgetPx.wideFrom):
+   the card is a size container named analytics-widget; from 480px its header
+   is one 28px line, the selects and the ⋯ at its end. */
+@custom-variant widget-wide (@container analytics-widget (width >= 480px));
+
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
@@ -174,6 +198,7 @@
   --radius-highlight: var(--radius-highlight);
   --radius-overlay: var(--radius-overlay);
   --radius-composer: var(--radius-composer);
+  --radius-prompt: var(--radius-prompt);
   --radius-segmented: var(--radius-segmented);
 }
 
@@ -448,9 +473,25 @@
   }
 }
 
-/* A block that waits, a skeleton: muted grey with the same light passing
-   across it, as where a dragged widget will land; with reduced motion,
-   still. */
+/* A block that waits, a skeleton (DESIGN.md, Motion): it holds its box
+   from the first frame but shows only once the wait lasts, invisible for
+   --skeleton-delay and then fading in over --speed-control-fade, so a fast
+   load never flashes it. Then muted grey with a light passing across it.
+   With reduced motion it appears after the same delay with no fade, still. */
+@theme {
+  --animate-skeleton-appear: skeleton-appear var(--speed-control-fade) var(--ease-control)
+    var(--skeleton-delay) both;
+
+  @keyframes skeleton-appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
 @utility bg-shimmer {
   background-color: color-mix(in oklab, var(--muted) 60%, transparent);
   background-image: linear-gradient(
@@ -460,11 +501,13 @@
     transparent 70%
   );
   background-size: 200% 100%;
-  animation: var(--animate-shimmer);
-  animation-duration: 1.6s;
+  animation:
+    var(--animate-skeleton-appear),
+    var(--animate-shimmer);
+  animation-duration: var(--speed-control-fade), 1.6s;
 
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
+    animation: skeleton-appear 0s linear var(--skeleton-delay) both;
     background-image: none;
   }
 }
@@ -747,6 +790,40 @@
       opacity: 1;
     }
   }
+
+  /* The row menu (DESIGN.md, Data lists): hidden until the pointer is on the
+     row, focus is in it or its menu is open, fading over the control fade
+     (at once under reduced motion); always shown on coarse pointers. It
+     stays in the tab order, so Tab shows it. */
+  & [data-slot="data-row-menu"] {
+    opacity: 0;
+    transition: opacity var(--speed-control-fade) var(--ease-control);
+  }
+
+  &:where(:hover, :focus-within, [data-highlighted="true"]) [data-slot="data-row-menu"],
+  & [data-slot="data-row-menu"]:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & [data-slot="data-row-menu"] {
+      transition: none;
+    }
+  }
+
+  @media (pointer: coarse) {
+    & [data-slot="data-row-menu"] {
+      opacity: 1;
+    }
+  }
+}
+
+/* A column header keeps the row menu's room: 44px wide on coarse pointers,
+   where the row menu's button is (DESIGN.md, Data lists). */
+@media (pointer: coarse) {
+  [data-slot="data-column-menu"] {
+    min-width: 2.75rem;
+  }
 }
 
 /* A data list's groups sit --workspace-group-gap apart, so a group header
@@ -988,6 +1065,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="tabs-trigger"],
   [data-slot="view-tab"],
   [data-slot="sidebar-item"],
+  [data-slot="settings-back"],
   [data-slot="dropdown-menu-trigger"],
   [data-slot="dropdown-menu-item"],
   [data-slot="dropdown-menu-checkbox-item"],
@@ -1115,4 +1193,50 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
    Unlayered, so it wins over the viewport's bottom utilities. */
 html:has([data-slot="selection-bar"]) [data-slot="toaster"] {
   bottom: var(--toast-raised-bottom);
+}
+
+/* The Studio editor's stage (DESIGN.md, Studio editor): as wide as its column
+   lets it be in the format's aspect, and at most --studio-stage-max-height
+   tall, so at most 640px wide in 16:9, 360px in 1:1 and 202.5px in 9:16. */
+[data-slot="studio-stage"] {
+  --studio-stage-ratio: calc(16 / 9);
+
+  aspect-ratio: var(--studio-stage-ratio);
+  width: min(100%, calc(var(--studio-stage-max-height) * var(--studio-stage-ratio)));
+}
+
+[data-slot="studio-stage"][data-format="9:16"] {
+  --studio-stage-ratio: calc(9 / 16);
+}
+
+[data-slot="studio-stage"][data-format="1:1"] {
+  --studio-stage-ratio: 1;
+}
+
+/* The library pane once "Add from library" focuses it (DESIGN.md, Studio
+   editor): the keyboard's focus outline shows as for any focus; after a
+   press of the pointer, which shows no focus outline, the same 1px
+   --brand-focus outline flashes and fades out over 1s, so the pane the button
+   went to is seen. Under reduced motion it stays while the pane has focus. */
+@keyframes studio-library-attention {
+  from {
+    outline-color: var(--brand-focus);
+  }
+
+  to {
+    outline-color: transparent;
+  }
+}
+
+[data-slot="studio-library"]:focus:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  animation: studio-library-attention 1s var(--ease-out-quad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="studio-library"]:focus:not(:focus-visible) {
+    animation: none;
+    outline-color: var(--brand-focus);
+  }
 }

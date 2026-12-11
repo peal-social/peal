@@ -606,31 +606,55 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: chromium 1/4
+          - part: chromium 1/8
             artifact: chromium-1
             browser: chromium
             target: e2e
-            shard: 1/4
+            shard: 1/8
             # One job saves the caches on main, under keys the others would
             # only collide with.
             save: true
-          - part: chromium 2/4
+          - part: chromium 2/8
             artifact: chromium-2
             browser: chromium
             target: e2e
-            shard: 2/4
+            shard: 2/8
             save: false
-          - part: chromium 3/4
+          - part: chromium 3/8
             artifact: chromium-3
             browser: chromium
             target: e2e
-            shard: 3/4
+            shard: 3/8
             save: false
-          - part: chromium 4/4
+          - part: chromium 4/8
             artifact: chromium-4
             browser: chromium
             target: e2e
-            shard: 4/4
+            shard: 4/8
+            save: false
+          - part: chromium 5/8
+            artifact: chromium-5
+            browser: chromium
+            target: e2e
+            shard: 5/8
+            save: false
+          - part: chromium 6/8
+            artifact: chromium-6
+            browser: chromium
+            target: e2e
+            shard: 6/8
+            save: false
+          - part: chromium 7/8
+            artifact: chromium-7
+            browser: chromium
+            target: e2e
+            shard: 7/8
+            save: false
+          - part: chromium 8/8
+            artifact: chromium-8
+            browser: chromium
+            target: e2e
+            shard: 8/8
             save: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
@@ -744,8 +768,15 @@ jobs:
           echo "Mailpit did not become ready" >&2
           exit 1
       # Chromium's shard of the suite.
+      # The apps the run serves, built before the budget starts: when main has
+      # moved since the Nx cache was saved, building them takes up to a
+      # minute, which is not the tests' time ("build (apps)" has its own
+      # budget).
       - if: steps.plan.outputs.e2e == 'true'
-        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=75 -- bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
+        name: Build the apps the run serves
+        run: bun nx run peal-web:build && bun nx run peal-site:build-e2e
+      - if: steps.plan.outputs.e2e == 'true'
+        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=75 -- bun nx run "peal-e2e:$TARGET" --excludeTaskDependencies ${SHARD:+"--shard=$SHARD"}
         env:
           MAILPIT_URL: http://localhost:8025
           PART: ${{ matrix.part }}
