@@ -31,6 +31,7 @@ import {
   shortcutSheetPx,
   sidebarPx,
   springEasingParams,
+  studioEditorPx,
   springLinear,
   tagPillPx,
   textUtilitiesScale,
@@ -216,6 +217,53 @@ describe("workspace geometry and motion tokens", () => {
     // Cards and the settings card share their corners.
     expect(catalogPagePx.card.radius).toBe(settingsPx.card.radius);
     expect(catalogPagePx.columnWidth).toBe(settingsPx.card.width);
+  });
+
+  it("keeps the Studio editor's columns, stage and library in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Studio editor"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    // The library pane is a detail page's properties column, beside the
+    // canvas from the same panel width up.
+    expect(studioEditorPx.libraryWidth).toBe(detailPagePx.propertiesWidth);
+    expect(studioEditorPx.wideAbove).toBe(detailPagePx.twoColumnsAbove);
+    expect(section).toContain(
+      `\`${studioEditorPx.libraryWidth}px\` wide (\`--detail-properties-width\``,
+    );
+    expect(globalsCss).toContain(
+      `@custom-variant studio-wide (@container studio-editor (width > ${studioEditorPx.wideAbove}px));`,
+    );
+    expect(section).toContain(`(width > ${studioEditorPx.wideAbove}px)`);
+
+    // The tool row is as tall as the header and the view bar.
+    expect(studioEditorPx.toolRow).toBe(workspaceGeometryPx.viewBarHeight);
+    expect(section).toContain(
+      `one \`${studioEditorPx.toolRow}px\` line (\`studioEditorPx.toolRow\`)`,
+    );
+
+    // The stage: at most this tall, so its widest per format follows.
+    expect(tokensCss).toContain(`--studio-stage-max-height: ${studioEditorPx.stageMaxHeight}px;`);
+    expect(section).toContain(
+      `at most \`${studioEditorPx.stageMaxHeight}px\` tall (\`studioEditorPx.stageMaxHeight\``,
+    );
+    expect(section).toContain(
+      `at most \`${(studioEditorPx.stageMaxHeight * 16) / 9}px\` wide in 16:9, \`${studioEditorPx.stageMaxHeight}px\` in 1:1 and \`${(studioEditorPx.stageMaxHeight * 9) / 16}px\` in 9:16`,
+    );
+    expect(studioEditorPx.stageRadius).toBe(radiiPx.frame);
+
+    for (const [value, name] of [
+      [studioEditorPx.toolRowPaddingX, "toolRowPaddingX"],
+      [studioEditorPx.toolGap, "toolGap"],
+      [studioEditorPx.stagePadding, "stagePadding"],
+      [studioEditorPx.libraryGap, "libraryGap"],
+      [studioEditorPx.thumbnailRadius, "thumbnailRadius"],
+    ] as const) {
+      expect(section).toMatch(
+        new RegExp(`${value}px\`[^(]*\\([^)]*\`studioEditorPx\\.${name}\``, "u"),
+      );
+    }
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

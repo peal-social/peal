@@ -4893,7 +4893,25 @@
       "description": "Le montage rend les vidéos par le compte Shotstack de votre espace de travail. Connectez-le dans les réglages de l’assistant et choisissez-le pour les vidéos de diapositives.",
       "askAnOwner": "Le montage rend les vidéos par le compte Shotstack de votre espace de travail. Demandez à un propriétaire ou à un administrateur de le connecter dans les réglages de l’assistant.",
       "action": "Ouvrir les réglages de l’assistant"
-    }
+    },
+    "format": "Format",
+    "formatName": "{aspect, select, portrait {9:16 · Portrait} square {1:1 · Carré} other {16:9 · Paysage}}",
+    "tools": "Outils",
+    "rectangle": "Rectangle",
+    "circle": "Cercle",
+    "captions": "Sous-titres",
+    "generate": "Générer",
+    "add": "Ajouter",
+    "aiKindLabel": "Quoi générer",
+    "aiKind": "{kind, select, aiImage {Image} aiVoice {Voix off} other {Vidéo}}",
+    "aiTag": "IA",
+    "clips": "Éléments",
+    "removeClip": "Retirer « {name} »",
+    "addFile": "Ajouter « {name} »",
+    "addFromLibrary": "Ajouter depuis la médiathèque",
+    "openMedia": "Aller dans Médias",
+    "noPicture": "Pas encore d’image",
+    "prompt": "Consigne"
   },
   "Tags": {
     "description": "Les étiquettes classent les publications de l’espace de travail : par campagne, par sujet, par client. Une étiquette a un nom et une couleur, s’affiche sur la publication dans les brouillons et sur le calendrier, et filtre le calendrier.",

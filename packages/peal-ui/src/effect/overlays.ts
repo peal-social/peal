@@ -350,7 +350,7 @@ const drawerSwipeDirection: Readonly<Record<DrawerSide, "down" | "left" | "right
   right: "right",
 };
 
-const uiDrawer = <Msg>(
+const uiDrawer = <Msg, R = never>(
   h: Html.H<Msg>,
   options: {
     readonly key: string;
@@ -361,8 +361,8 @@ const uiDrawer = <Msg>(
     readonly closeLabel?: string;
     readonly className?: string;
     readonly onClose: () => Msg;
-    readonly content: View.Input<Msg>;
-    readonly footer?: View.Input<Msg>;
+    readonly content: View.Input<Msg, R>;
+    readonly footer?: View.Input<Msg, R>;
   },
 ) => {
   const side = options.side ?? "right";

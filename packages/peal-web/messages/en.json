@@ -4893,7 +4893,25 @@
       "description": "The editor renders through your workspace's own Shotstack account. Connect it in the assistant settings and choose it for slide videos.",
       "askAnOwner": "The editor renders through your workspace's own Shotstack account. Ask an owner or an admin to connect it in the assistant settings.",
       "action": "Open the assistant settings"
-    }
+    },
+    "format": "Format",
+    "formatName": "{aspect, select, portrait {9:16 · Portrait} square {1:1 · Square} other {16:9 · Landscape}}",
+    "tools": "Tools",
+    "rectangle": "Rectangle",
+    "circle": "Circle",
+    "captions": "Captions",
+    "generate": "Generate",
+    "add": "Add",
+    "aiKindLabel": "What to generate",
+    "aiKind": "{kind, select, aiImage {Image} aiVoice {Voice-over} other {Video}}",
+    "aiTag": "AI",
+    "clips": "Clips",
+    "removeClip": "Remove “{name}”",
+    "addFile": "Add “{name}”",
+    "addFromLibrary": "Add from library",
+    "openMedia": "Go to Media",
+    "noPicture": "No picture yet",
+    "prompt": "Prompt"
   },
   "Tags": {
     "description": "Tags file the workspace’s posts: by campaign, by subject, by client. A tag has a name and a colour, shows on the post in the drafts and on the calendar, and filters the calendar.",

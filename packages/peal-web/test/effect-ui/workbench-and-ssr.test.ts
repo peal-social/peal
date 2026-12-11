@@ -29,6 +29,8 @@ import {
   PrimitivesWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
+  StudioEditorWorkbench,
+  StudioEditorWorkbenchCases,
   WorkspaceWorkbench,
   WorkspaceWorkbenchCases,
 } from "#workbench.cases.ts";
@@ -256,6 +258,82 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
 
         const unknown = yield* HtmlPlay.fromCase(ConnectWorkbenchCases.unknown);
         yield* unknown.expect(Locator.text(en.t("ChannelsPage.catalogue.unknown"))).toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every StudioEditorWorkbench case: one tools toolbar, the library beside the canvas, popovers with their field, a failed export's retry",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(StudioEditorWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(StudioEditorWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+
+        const empty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.empty);
+        yield* empty.expect(HtmlLocator.role("toolbar", { name: en.t("Studio.tools") })).toExist();
+        yield* empty
+          .expect(HtmlLocator.role("heading", { name: en.t("Studio.addFiles") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("complementary", { name: en.t("Media.library.title") }))
+          .toExist();
+        yield* empty
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.export") }))
+          .toBeDisabled();
+
+        const tracks = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.tracks);
+        yield* tracks.expect(HtmlLocator.role("list", { name: en.t("Studio.clips") })).toExist();
+        yield* tracks.expect(HtmlLocator.role("listitem")).toHaveCount(5 + 5);
+        yield* tracks
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.export") }))
+          .toBeDisabled(false);
+
+        const generating = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.generating);
+        yield* generating
+          .expect(HtmlLocator.role("textbox", { name: en.t("Studio.prompt") }))
+          .toExist();
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.generateImage") }))
+          .toExist();
+        yield* generating
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.exporting") }))
+          .toBeDisabled();
+
+        const failed = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.exportFailed);
+        yield* failed
+          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
+          .toExist();
+
+        const french = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.french);
+        yield* french.expect(HtmlLocator.role("toolbar", { name: fr.t("Studio.tools") })).toExist();
+        yield* french
+          .expect(HtmlLocator.role("button", { name: fr.t("Studio.addFromLibrary") }))
+          .toHaveCount(2);
+
+        const libraryEmpty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryEmpty);
+        yield* libraryEmpty
+          .expect(HtmlLocator.role("link", { name: en.t("Studio.openMedia") }))
+          .toExist();
+
+        const libraryFiles = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryFiles);
+        yield* libraryFiles
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.addFilesConfirm") }))
+          .toExist();
+        yield* libraryFiles
+          .expect(HtmlLocator.role("button", { name: en.t("Media.library.loadMore") }))
+          .toExist();
+        yield* libraryFiles
+          .expect(
+            HtmlLocator.role("button", {
+              name: en.t("Studio.addFile", { name: "PDF document · med_wb_menu" }),
+            }),
+          )
+          .toBeDisabled();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 
