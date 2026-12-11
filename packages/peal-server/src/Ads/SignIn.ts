@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -23,8 +22,10 @@ import { ListingPace } from "peal-domain-ads/Reads/ListingPace";
 import { TimeZone } from "peal-domain-ads/TimeZone";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Hashes from "../Hashes.ts";
 import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
+import { randomBase64Url } from "../RandomIds.ts";
 import { TokenCipher } from "../SocialAccounts/TokenCipher.ts";
 import { ConnectionTokens } from "./ConnectionTokens.ts";
 import { NetworkAdapters, type NetworkSignIn } from "./NetworkAdapter.ts";
@@ -32,18 +33,24 @@ import { holdingAccounts } from "./PlatformUsers.ts";
 import { SignInFailed } from "./SignInFailed.ts";
 
 /** The server has no adapter for this network: nothing is offered. */
-export class NetworkNotConnectable extends Schema.TaggedError<NetworkNotConnectable>()(
-  "NetworkNotConnectable",
-  {},
-) {}
+export class NetworkNotConnectable extends Schema.TaggedError<
+  NetworkNotConnectable,
+  { readonly brand: unique symbol }
+>()("NetworkNotConnectable", {}) {}
 
 /** The connection listed what it reaches too often lately: the next listing is allowed at `until`. */
-export class ListingLimited extends Schema.TaggedError<ListingLimited>()("ListingLimited", {
+export class ListingLimited extends Schema.TaggedError<
+  ListingLimited,
+  { readonly brand: unique symbol }
+>()("ListingLimited", {
   until: Schema.String,
 }) {}
 
 /** An account picked that the listing did not offer, or offered without a time zone Peal counts days in. */
-export class NotOffered extends Schema.TaggedError<NotOffered>()("NotOffered", {}) {}
+export class NotOffered extends Schema.TaggedError<NotOffered, { readonly brand: unique symbol }>()(
+  "NotOffered",
+  {},
+) {}
 
 /** What a sign-in keeps: as long as the social accounts' sign-ins keep theirs. */
 const keptFor = Duration.minutes(15);
@@ -51,14 +58,13 @@ const keptFor = Duration.minutes(15);
 /** Where the network sends the member back: the web app's page, which posts what came back to the callback route. */
 export const adsCallbackPath = (network: Network): string => `/connect/ads/${network}/callback`;
 
-const digestOf = (...parts: ReadonlyArray<string>) =>
-  createHash("sha256").update(parts.join("\u0000")).digest("hex");
+const digestOf = (...parts: ReadonlyArray<string>) => Hashes.sha256Hex(parts.join("\u0000"));
 
 /** A random secret a browser holds, and the digest the server keeps it under. */
-const drawn = () => {
-  const value = randomBytes(32).toString("base64url");
-  return { value, digest: digestOf(value) };
-};
+const drawn = Effect.gen(function* () {
+  const value = yield* randomBase64Url(32);
+  return { value, digest: yield* digestOf(value) };
+});
 
 const Started = Schema.fromJsonString(
   Schema.Struct({
@@ -235,8 +241,8 @@ export const AdsSignInLive = Layer.effect(
         Effect.gen(function* () {
           const who = yield* signer(headers, network);
           const signIn = yield* signInOf(network);
-          const state = drawn();
-          const verifier = randomBytes(32).toString("base64url");
+          const state = yield* drawn;
+          const verifier = yield* randomBase64Url(32);
           const expiresAt = yield* keep(
             `ads-sign-in:${state.digest}`,
             yield* Schema.encodeEffect(Started)({
@@ -246,7 +252,7 @@ export const AdsSignInLive = Layer.effect(
               verifier,
             }).pipe(Effect.orDie),
           );
-          const codeChallenge = createHash("sha256").update(verifier).digest("base64url");
+          const codeChallenge = yield* Hashes.sha256Base64Url(verifier);
           return {
             url: signIn.authorizationUrl({
               state: state.value,
@@ -258,7 +264,7 @@ export const AdsSignInLive = Layer.effect(
         }),
       callback: (headers, network, returned) =>
         Effect.gen(function* () {
-          const kept = yield* taken(`ads-sign-in:${digestOf(returned.state)}`, Started);
+          const kept = yield* taken(`ads-sign-in:${yield* digestOf(returned.state)}`, Started);
           const who = yield* signer(headers, network);
           yield* same(who, kept, network);
           if (returned.error !== null || returned.code === null)
@@ -269,7 +275,7 @@ export const AdsSignInLive = Layer.effect(
             codeVerifier: Redacted.make(kept.verifier),
             redirectUri: redirectUriOf(network),
           });
-          const connectionId = ConnectionId.make(digestOf(who.workspaceId, network, person));
+          const connectionId = ConnectionId.make(yield* digestOf(who.workspaceId, network, person));
           // The person kept with the token: a network's deauthorize and data deletion callbacks name them.
           yield* tokens.save(connectionId, network, token, person);
           yield* internal.RecordSignIn({
@@ -290,7 +296,7 @@ export const AdsSignInLive = Layer.effect(
           const accounts = listing.accounts.filter((each) =>
             each.networkAccountId.startsWith(`${network}:`),
           );
-          const selection = drawn();
+          const selection = yield* drawn;
           const expiresAt = yield* keep(
             `ads-choice:${selection.digest}`,
             yield* Schema.encodeEffect(Choosing)({
@@ -309,7 +315,7 @@ export const AdsSignInLive = Layer.effect(
         }),
       choose: (headers, network, request) =>
         Effect.gen(function* () {
-          const kept = yield* taken(`ads-choice:${digestOf(request.selection)}`, Choosing);
+          const kept = yield* taken(`ads-choice:${yield* digestOf(request.selection)}`, Choosing);
           const who = yield* signer(headers, network);
           yield* same(who, kept, network);
           const picked: Array<Offered & { readonly timeZone: TimeZone }> = [];

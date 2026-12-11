@@ -25,6 +25,9 @@ import { Unavailable } from "../Refusal/Unavailable.ts";
 import type { SdkFailure } from "../SdkFailure.ts";
 import { isBotToken, onBot, plainFailure, sendFailure } from "./Bot.ts";
 
+/** An album's `media`, as JSON. */
+const JsonText = Schema.fromJsonString(Schema.Json);
+
 // Telegram: a channel or a group, posted to by the member's own bot (Bot
 // API, core.telegram.org/bots/api). The member gives the bot's token and
 // the chat (`@name` or its id); Peal checks, before keeping anything, that
@@ -80,7 +83,7 @@ export const sentOf = (platformPostId: string): Option.Option<Sent> => {
 };
 
 const MessageAnswer = Schema.Struct({
-  message_id: Schema.Number,
+  message_id: Schema.Finite,
   chat: Schema.Struct({ username: Schema.optionalKey(Schema.String) }),
 });
 type MessageAnswer = {
@@ -94,11 +97,11 @@ const AlbumAnswer = Schema.Struct({
 const OneAnswer = Schema.Struct({ ok: Schema.Literal(true), result: MessageAnswer });
 const ErrorAnswer = Schema.Struct({
   ok: Schema.Literal(false),
-  error_code: Schema.Number,
+  error_code: Schema.Finite,
   parameters: Schema.optionalKey(
     Schema.Struct({
-      retry_after: Schema.optionalKey(Schema.Number),
-      migrate_to_chat_id: Schema.optionalKey(Schema.Number),
+      retry_after: Schema.optionalKey(Schema.Finite),
+      migrate_to_chat_id: Schema.optionalKey(Schema.Finite),
     }),
   ),
 });
@@ -108,9 +111,9 @@ const ErrorAnswer = Schema.Struct({
 // lately (`BotFullInfo`'s `has_topic_sidebar`, `ChatFullInfo`'s
 // `accepted_gift_types`), which would refuse a sign-in for a field Peal
 // never reads.
-const BotAnswer = Schema.Struct({ id: Schema.Number });
+const BotAnswer = Schema.Struct({ id: Schema.Finite });
 const ChatAnswer = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   type: Schema.String,
   title: Schema.optionalKey(Schema.String),
   username: Schema.optionalKey(Schema.String),
@@ -400,7 +403,7 @@ export const telegramAdapter = (settings: TelegramSettings) =>
       held: ReadonlyArray<{ readonly file: File }>,
     ) =>
       Effect.gen(function* () {
-        const items: Array<Record<string, unknown>> = [];
+        const items: Array<Schema.JsonObject> = [];
         for (const [index, { file }] of held.entries()) {
           const type = kinds.get(file.contentType)?.album ?? null;
           if (type === null) return yield* MediaRefused.make({ code: "unsupportedType" });
@@ -414,7 +417,11 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         const sent = yield* sendStreamed(
           call,
           "sendMediaGroup",
-          { chat_id: chatId, media: JSON.stringify(items), ...commonOf(call) },
+          {
+            chat_id: chatId,
+            media: yield* Schema.encodeEffect(JsonText)(items).pipe(Effect.orDie),
+            ...commonOf(call),
+          },
           held.map(({ file }, index) => ({ name: `file${index}`, file })),
         );
         if (sent._tag === "Ended") return sent.outcome;
@@ -442,7 +449,9 @@ export const telegramAdapter = (settings: TelegramSettings) =>
     const publish = (call: PublishCall) =>
       Effect.gen(function* () {
         const chatId = yield* chatOf(call);
-        const held = yield* Effect.forEach(call.media, (attached) => delivered(call, attached));
+        const held = yield* Effect.forEach(call.media, (attached) => delivered(call, attached), {
+          concurrency: 1,
+        });
         return yield* Effect.scoped(
           Effect.gen(function* () {
             // One of the process's upload slots for the request when a file is large: it reads them one after another.

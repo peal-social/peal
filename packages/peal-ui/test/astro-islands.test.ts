@@ -10,9 +10,9 @@ const CounterMsg = UiSchema.TaggedEnum({
 
 const SampleIsland = Html.component({
   message: CounterMsg,
-  model: Schema.Struct({ count: Schema.Number, note: Schema.String }),
+  model: Schema.Struct({ count: Schema.Finite, note: Schema.String }),
   name: "SampleAstroIsland",
-  props: Schema.Struct({ initial: Schema.Number, note: Schema.String }),
+  props: Schema.Struct({ initial: Schema.Finite, note: Schema.String }),
 }).make({
   init: ({ props }) => ({ count: props.initial, note: props.note }),
   update: {

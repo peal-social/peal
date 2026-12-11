@@ -1,6 +1,5 @@
 import * as S3 from "@distilled.cloud/s3";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { clientOf, type S3Settings } from "../../src/Media/S3Bucket.ts";
@@ -81,4 +80,4 @@ export const emptyPrefix = (settings: S3Settings) =>
       }
     }
     return yield* underPrefix(settings);
-  }).pipe(Effect.provide(Layer.mergeAll(clientOf(settings))), Effect.orDie);
+  }).pipe(Effect.provide([clientOf(settings)]), Effect.orDie);

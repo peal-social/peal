@@ -133,20 +133,18 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
 
           yield* play.expect(Locator.text(tr.t("Analytics.post.forbidden"))).toExist();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              AnalyticsUI.PostSnapshots.toLayer(
-                Effect.succeed(() =>
-                  Effect.fail({
-                    _tag: "Rejected" as const,
-                    rejection: MissingPermission.make({ permission: "analytics:read" }),
-                  }),
-                ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            AnalyticsUI.PostSnapshots.toLayer(
+              Effect.succeed(() =>
+                Effect.fail({
+                  _tag: "Rejected" as const,
+                  rejection: MissingPermission.make({ permission: "analytics:read" }),
+                }),
               ),
             ),
-          ),
+          ]),
         );
 
         // Story targets show explicit story uncounted message.
@@ -165,20 +163,18 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
 
           yield* play.expect(Locator.text(tr.t("Analytics.post.story"))).toExist();
         }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              TestHost.layer(),
-              Query.layer(),
-              AnalyticsUI.PostSnapshots.toLayer(
-                Effect.succeed(() =>
-                  Effect.fail({
-                    _tag: "Rejected" as const,
-                    rejection: PostNotFound.make({ targetId }),
-                  }),
-                ),
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            AnalyticsUI.PostSnapshots.toLayer(
+              Effect.succeed(() =>
+                Effect.fail({
+                  _tag: "Rejected" as const,
+                  rejection: PostNotFound.make({ targetId }),
+                }),
               ),
             ),
-          ),
+          ]),
         );
       }).pipe(Effect.scoped),
   );

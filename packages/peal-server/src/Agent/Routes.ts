@@ -231,10 +231,13 @@ const transcript = Effect.gen(function* () {
   );
   const agent = yield* Agent;
   const session = agent.get(id.value);
-  const read = Effect.all({
-    state: session.status,
-    page: session.history(Number.isFinite(after) && after > 0 ? { after } : {}),
-  }).pipe(Effect.provide(RuntimeContext.phantom));
+  const read = Effect.all(
+    {
+      state: session.status,
+      page: session.history(Number.isFinite(after) && after > 0 ? { after } : {}),
+    },
+    { concurrency: 1 },
+  ).pipe(Effect.provide(RuntimeContext.phantom));
   return yield* read.pipe(
     Effect.map(({ state, page }) => {
       const messages = page.items.flatMap(

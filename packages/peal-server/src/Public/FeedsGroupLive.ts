@@ -37,7 +37,7 @@ const prepare = Effect.fn(function* (
   within?: string,
 ) {
   const workspaceId: WorkspaceId = yield* workspaceOf(requestHeaders, headers["peal-workspace"]);
-  const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
+  const keys = yield* idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
   return {
     workspaceId,
     idOf: keys.idOf,
@@ -144,7 +144,7 @@ export const FeedsGroupLive = HttpApiBuilder.group(
             "feeds.create",
             payload,
           );
-          const feedId = FeedId.make(idOf("feed"));
+          const feedId = FeedId.make(yield* idOf("feed"));
           const address = yield* decodeWith(FeedAddress, ["body", "address"])(payload.address);
           const details = yield* feedDetailsOf(payload);
           yield* publishing.CreateFeed({ feedId, workspaceId, address, ...details }, options).pipe(

@@ -6,6 +6,9 @@ import * as Schema from "effect/Schema";
  * (`codeRejected`), or what came back was not this sign-in's (`expired`,
  * `notYours`). Never the network's words.
  */
-export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {
+export class SignInFailed extends Schema.TaggedError<
+  SignInFailed,
+  { readonly brand: unique symbol }
+>()("SignInFailed", {
   reason: Schema.Literals(["refused", "codeRejected", "expired", "notYours"]),
 }) {}

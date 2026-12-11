@@ -1,12 +1,13 @@
-import { createHmac } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Base64Url from "effect/encoding/Base64Url";
 import * as Redacted from "effect/Redacted";
 import { CommentId } from "peal-domain-inbox/Comment/Comment.id";
 import type { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
 import type { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import type { DueRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import * as Hashes from "../Hashes.ts";
 import type { InboxGate } from "./GateLive.ts";
 import type { InboxMeter } from "./InboxMeter.ts";
 import type { CommentsRead, InboxRefused } from "./InboxPlatforms.ts";
@@ -20,9 +21,10 @@ const digestOf = (
   socialAccountId: SocialAccountId,
   authorId: string,
 ) =>
-  createHmac("sha256", Redacted.value(key))
-    .update(`${socialAccountId}\u0000${authorId}`)
-    .digest("base64url");
+  Effect.map(
+    Hashes.hmacSha256(Redacted.value(key), `${socialAccountId}\u0000${authorId}`),
+    Base64Url.encode,
+  );
 
 export interface ThreadReadDeps {
   readonly inbox: typeof InboxInternalApi.Client.Service;
@@ -97,23 +99,30 @@ export const readThreadWith = Effect.fn("Peal.Inbox.readThreadWith")(function* (
     yield* record(read._tag === "Missing" ? { _tag: "Missing" } : { _tag: "PutOff" });
     return;
   }
-  const comments = read.comments.map((comment) => ({
-    commentId: CommentId.make(`${row.threadId}/${comment.platformCommentId}`),
-    threadId: row.threadId,
-    workspaceId: row.workspaceId,
-    socialAccountId: row.socialAccountId,
-    platformCommentId: comment.platformCommentId,
-    parentId: comment.parentId,
-    author: comment.author,
-    authorKey:
-      comment.author === null
-        ? null
-        : digestOf(settings.digestKey, row.socialAccountId, comment.author.platformId),
-    fromSocialAccount: comment.fromSocialAccount,
-    text: comment.text,
-    permalink: comment.permalink,
-    writtenAt: comment.writtenAt,
-  }));
+  const comments = yield* Effect.forEach(
+    read.comments,
+    (comment) =>
+      Effect.map(
+        comment.author === null
+          ? Effect.succeed(null)
+          : digestOf(settings.digestKey, row.socialAccountId, comment.author.platformId),
+        (authorKey) => ({
+          commentId: CommentId.make(`${row.threadId}/${comment.platformCommentId}`),
+          threadId: row.threadId,
+          workspaceId: row.workspaceId,
+          socialAccountId: row.socialAccountId,
+          platformCommentId: comment.platformCommentId,
+          parentId: comment.parentId,
+          author: comment.author,
+          authorKey,
+          fromSocialAccount: comment.fromSocialAccount,
+          text: comment.text,
+          permalink: comment.permalink,
+          writtenAt: comment.writtenAt,
+        }),
+      ),
+    { concurrency: "unbounded" },
+  );
   yield* store.write({
     threadId: row.threadId,
     at: now,

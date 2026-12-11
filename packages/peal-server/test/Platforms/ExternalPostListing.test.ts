@@ -375,7 +375,7 @@ describe("platform external-post listing (listPosts)", () => {
       assert.strictEqual(bskyPosts[0]?.metrics?.quotes, 1);
 
       const mastoAdapter = yield* mastodonAdapter({ website: "https://app.peal.test" }).pipe(
-        Effect.provide(Layer.mergeAll(http, NoFiles, MemoryMastodonApps)),
+        Effect.provide([http, NoFiles, MemoryMastodonApps]),
       );
       const mastoReader = metricsOf(mastoAdapter)!;
       const mastoPosts = yield* mastoReader.listPosts!(

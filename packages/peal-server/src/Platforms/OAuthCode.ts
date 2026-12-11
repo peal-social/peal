@@ -1,9 +1,9 @@
-import { randomBytes } from "node:crypto";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { randomBase64Url } from "./PlatformCrypto.ts";
 
 // What the hand-written OAuth 2 sign-ins (authorization code, a client
 // registered by the operator) share: the client's settings, the token
@@ -56,8 +56,8 @@ export const basicOf = (client: OAuthClient): string =>
 export const TokenAnswer = Schema.Struct({
   access_token: Schema.NonEmptyString,
   refresh_token: Schema.optional(Schema.String),
-  expires_in: Schema.optional(Schema.Number),
-  refresh_token_expires_in: Schema.optional(Schema.Number),
+  expires_in: Schema.optional(Schema.Finite),
+  refresh_token_expires_in: Schema.optional(Schema.Finite),
   scope: Schema.optional(Schema.String),
 });
 export type TokenAnswer = typeof TokenAnswer.Type;
@@ -78,4 +78,4 @@ export const scopesOf = (
 };
 
 /** A random, URL-safe secret: a state, a PKCE verifier. */
-export const randomText = (): string => randomBytes(32).toString("base64url");
+export const randomText = (): string => randomBase64Url(32);

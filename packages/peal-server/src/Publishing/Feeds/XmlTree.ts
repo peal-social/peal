@@ -1,6 +1,6 @@
-import * as Data from "effect/Data";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import sax from "sax";
 
 /** An attribute's value, in its namespace. */
@@ -40,7 +40,9 @@ interface Building {
 }
 
 /** Why sax was stopped: the document is refused, and reads as none. */
-class Refused extends Data.TaggedError("Refused")<{ readonly reason: string }> {}
+class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()("Refused", {
+  reason: Schema.String,
+}) {}
 
 /**
  * The document's root element, or none when it is not well-formed XML, or

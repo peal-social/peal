@@ -186,10 +186,13 @@ export const TokenVaultLive = Layer.effect(
             if (matchingFrom === undefined) {
               hasOwnNewerSet = true;
             } else {
-              const [plainTo, plainFrom] = yield* Effect.all([
-                cipher.open(existing.value.sealed, to).pipe(Effect.option),
-                cipher.open(matchingFrom.sealed, from).pipe(Effect.option),
-              ]);
+              const [plainTo, plainFrom] = yield* Effect.all(
+                [
+                  cipher.open(existing.value.sealed, to).pipe(Effect.option),
+                  cipher.open(matchingFrom.sealed, from).pipe(Effect.option),
+                ],
+                { concurrency: 1 },
+              );
               hasOwnNewerSet =
                 Option.isNone(plainTo) ||
                 Option.isNone(plainFrom) ||

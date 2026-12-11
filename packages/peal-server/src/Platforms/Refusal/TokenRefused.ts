@@ -6,4 +6,7 @@ import * as Schema from "effect/Schema";
  * good. Nothing was taken. The gate renews once and tries once more; a
  * second refusal, or a refused renewal, marks the account to reconnect.
  */
-export class TokenRefused extends Schema.TaggedError<TokenRefused>()("TokenRefused", {}) {}
+export class TokenRefused extends Schema.TaggedError<
+  TokenRefused,
+  { readonly brand: unique symbol }
+>()("TokenRefused", {}) {}

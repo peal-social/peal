@@ -160,7 +160,7 @@ export const CreateAdAudienceSchema = Schema.Struct({
   lookalikeOriginAudienceId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   lookalikeCountry: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u))),
   lookalikeRatio: Schema.optionalKey(
-    Schema.Number.check(Schema.isBetween({ minimum: 0.01, maximum: 0.2 })),
+    Schema.Finite.check(Schema.isBetween({ minimum: 0.01, maximum: 0.2 })),
   ),
 }).annotate({
   identifier: "CreateAdAudience",

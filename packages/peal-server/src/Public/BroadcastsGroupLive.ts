@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -43,6 +42,7 @@ import type { Permission } from "peal-domain-shared/Permission";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { executeBroadcast } from "../Inbox/BroadcastRunner.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { callerOf } from "./Domain.ts";
 
 type PublicBroadcast = typeof BroadcastSchema.Type;
@@ -199,7 +199,7 @@ export const BroadcastsGroupLive = HttpApiBuilder.group(PublicApi, "broadcasts",
           }
           const now = yield* DateTime.now;
           const created = yield* store.create({
-            broadcastId: BroadcastId.make(`bcast_${randomUUID()}`),
+            broadcastId: BroadcastId.make(`bcast_${yield* randomUuid}`),
             workspaceId,
             socialAccountId,
             platform: access.platform,

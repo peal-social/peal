@@ -13,9 +13,12 @@ interface Key {
 }
 
 /** A sealed value that could not be opened: a key no longer in the keyring, or bytes changed. */
-export class Unreadable extends Schema.TaggedError<Unreadable>()("Unreadable", {
-  reason: Schema.String,
-}) {}
+export class Unreadable extends Schema.TaggedError<Unreadable, { readonly brand: unique symbol }>()(
+  "Unreadable",
+  {
+    reason: Schema.String,
+  },
+) {}
 
 /**
  * Seals and opens social accounts' tokens, as the old server's `TokenCipher` did:
@@ -67,6 +70,7 @@ const parseKeyring = (value: string) =>
       }
       return Effect.map(importKey(raw), (key): Key => ({ id, key }));
     },
+    { concurrency: 1 },
   );
 
 const cipherOf = (keys: ReadonlyArray<Key>) => {

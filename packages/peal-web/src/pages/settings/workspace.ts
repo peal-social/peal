@@ -229,10 +229,13 @@ const retryMembersCmd = Command.make(
   ({ workspaceId }) => {
     const id = WorkspaceId.make(workspaceId);
 
-    return Effect.all([
-      AccessUI.Members.invalidate({ key: id }),
-      AccessUI.PendingInvitations.invalidate({ input: { workspaceId: id } }),
-    ]).pipe(Effect.asVoid);
+    return Effect.all(
+      [
+        AccessUI.Members.invalidate({ key: id }),
+        AccessUI.PendingInvitations.invalidate({ input: { workspaceId: id } }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid);
   },
 );
 
@@ -1013,10 +1016,13 @@ const retryShortLinksCmd = Command.make(
   "Settings/RetryShortLinks",
   { args: Schema.Struct({ workspaceId: Schema.String }) },
   ({ workspaceId }) =>
-    Effect.all([
-      ShortLinksUI.List.invalidate({ input: {} }),
-      ShortLinksUI.Default.invalidate({ key: WorkspaceId.make(workspaceId) }),
-    ]).pipe(Effect.asVoid),
+    Effect.all(
+      [
+        ShortLinksUI.List.invalidate({ input: {} }),
+        ShortLinksUI.Default.invalidate({ key: WorkspaceId.make(workspaceId) }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid),
 );
 
 const ShortLinksSettingsMsg = UiSchema.TaggedEnum({

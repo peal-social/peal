@@ -79,18 +79,18 @@ const searchPageSize = 30;
 const maxSearchPages = 5;
 
 const Me = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   username: Schema.String,
   name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   profile_image: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 });
 const Created = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   url: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 });
 const Image = Schema.Struct({ url: Schema.String });
 const Listed = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   title: Schema.String,
   body_markdown: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
   published: Schema.optionalKey(Schema.Boolean),
@@ -187,7 +187,7 @@ export const devtoSite = (settings: DevToSettings) =>
 
     /** How DEV refused: only its own 401 is the key's; anything a proxy says, or a 5xx, is DEV unreachable. */
     const refusalOf = (answer: PlatformAnswer, upload: boolean): Refusal => {
-      const down = outageOf(answer, Date.now());
+      const down = outageOf(answer, DateTime.toEpochMillis(DateTime.nowUnsafe()));
       if (down !== null) return down;
       if (Option.isNone(bodyAs(DevError)(answer)))
         return PlatformUnavailable.make({ code: `http${answer.status}` });
@@ -298,7 +298,7 @@ export const devtoSite = (settings: DevToSettings) =>
     const statusOf = (call: SiteCall) => {
       if (call.content.siteStatus === "draft") return { published: false };
       const at = call.content.siteStatus === "future" ? call.scheduledAt : null;
-      return at !== null && DateTime.isGreaterThan(at, DateTime.makeUnsafe(Date.now()))
+      return at !== null && DateTime.isGreaterThan(at, DateTime.nowUnsafe())
         ? { published: true, published_at: DateTime.formatIso(at) }
         : { published: true };
     };

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { AdEntityStatus, AdObjective, AdWritableStatus } from "peal-contract/AdsSchemas";
 import type { AdInsightRow } from "peal-contract/AdsSchemasB2";
 import type { AdTargetingOption } from "peal-contract/AdsSchemasC1";
@@ -48,6 +49,9 @@ import { SignInFailed } from "../../Ads/SignInFailed.ts";
 import { type OAuthClient, oauthClientOf } from "../OAuthCode.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { withSdk } from "../SdkHttp.ts";
+
+/** A JSON answer, read whole. */
+const jsonText = Schema.fromJsonString(Schema.Json);
 
 const REDDIT_OAUTH_AUTH = "https://www.reddit.com/api/v1/authorize";
 const REDDIT_OAUTH_TOKEN = "https://www.reddit.com/api/v1/access_token";
@@ -262,10 +266,9 @@ export const makeRedditAdsAdapter = (
           return yield* SignInFailed.make({ reason: "codeRejected" });
         }
         const parsed = asRecord(
-          yield* Effect.try({
-            try: () => JSON.parse(new TextDecoder().decode(res.body)) as unknown,
-            catch: () => SignInFailed.make({ reason: "codeRejected" }),
-          }),
+          yield* Schema.decodeEffect(jsonText)(new TextDecoder().decode(res.body)).pipe(
+            Effect.mapError(() => SignInFailed.make({ reason: "codeRejected" })),
+          ),
         );
         const accessToken = strOf(parsed["access_token"]);
         if (!accessToken) return yield* SignInFailed.make({ reason: "codeRejected" });

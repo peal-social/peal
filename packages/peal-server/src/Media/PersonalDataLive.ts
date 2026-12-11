@@ -38,7 +38,7 @@ export const MediaPersonalDataLive = Layer.effect(
     };
     return PersonalData.of({
       of: (subject) =>
-        Effect.forEach(soleWorkspaces(subject), filesIn).pipe(
+        Effect.forEach(soleWorkspaces(subject), filesIn, { concurrency: 1 }).pipe(
           Effect.map((found) => sectionOf(subject, found.flat())),
         ),
     });

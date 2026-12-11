@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -8,7 +7,9 @@ import { ReconnectMismatch } from "peal-domain-social-accounts/Account/Reconnect
 import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
+import { sha256Hex } from "../Hashes.ts";
 import type { Reached } from "../Platforms/Adapter.ts";
+import { randomUuid } from "../RandomIds.ts";
 import { type Secret, TokenVault } from "./TokenVault.ts";
 
 /** The social accounts model's in-process internal client. */
@@ -23,14 +24,15 @@ export const claimOf = (
   workspaceId: string,
   platform: string,
   platformAccountId: string,
-): ClaimKey =>
-  ClaimKey.make(
-    createHash("sha256").update(`${workspaceId}\n${platform}\n${platformAccountId}`).digest("hex"),
+): Effect.Effect<ClaimKey> =>
+  Effect.map(sha256Hex(`${workspaceId}\n${platform}\n${platformAccountId}`), (hex) =>
+    ClaimKey.make(hex),
   );
 
 /** A new account id: `acc_` and 32 random hex digits. */
-export const newSocialAccountId = () =>
-  SocialAccountId.make(`acc_${crypto.randomUUID().replaceAll("-", "")}`);
+export const newSocialAccountId = Effect.map(randomUuid, (uuid) =>
+  SocialAccountId.make(`acc_${uuid.replaceAll("-", "")}`),
+);
 
 /** Where a sign-in connects what it reached: the workspace, the platform and way in, and the account it connects again, if any. */
 export interface Destination {
@@ -107,7 +109,8 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
       let access = yield* client.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie);
       if (
         (access?._tag === "Connected" || access?._tag === "Pending") &&
-        access.claim !== claimOf(access.workspaceId, access.platform, reached.platformAccountId)
+        access.claim !==
+          (yield* claimOf(access.workspaceId, access.platform, reached.platformAccountId))
       ) {
         return yield* ReconnectMismatch.make({ accountId });
       }
@@ -154,7 +157,7 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
       return accountId;
     });
   if (destination.accountId !== null) return yield* reconnect(destination.accountId);
-  const accountId = newSocialAccountId();
+  const accountId = yield* newSocialAccountId;
   const generation = yield* vault.save(
     accountId,
     destination.platform,
@@ -165,7 +168,11 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
     .ConnectAccount(
       {
         accountId,
-        claim: claimOf(destination.workspaceId, destination.platform, reached.platformAccountId),
+        claim: yield* claimOf(
+          destination.workspaceId,
+          destination.platform,
+          reached.platformAccountId,
+        ),
         workspaceId: destination.workspaceId,
         platform: destination.platform,
         login: destination.login,

@@ -32,7 +32,9 @@ const dayMillis = 24 * 60 * 60_000;
 /** The day `by` days after `day` (before, when negative). */
 const shifted = (day: CalendarDay, by: number): CalendarDay =>
   CalendarDay.make(
-    new Date(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis).toISOString().slice(0, 10),
+    DateTime.formatIsoDateUtc(
+      DateTime.makeUnsafe(DateTime.toEpochMillis(instantOf(day)) + by * dayMillis),
+    ),
   );
 
 /** Every day of the range, oldest first. */

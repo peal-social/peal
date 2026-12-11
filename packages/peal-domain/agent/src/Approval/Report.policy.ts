@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { Conversation } from "../Conversation/Conversation.aggregate.ts";
 import { Sessions } from "../Sessions.external.ts";
 import { ApprovalExpired } from "./ApprovalExpired.event.ts";
@@ -45,7 +46,10 @@ export const ReportLive = Report.toLayer(
         conversationId: source.id,
         as: { workspaceId: conversation.workspaceId, userId: conversation.userId },
         requestId: `approval:${event.approvalId}`,
-        message: JSON.stringify({ approval: event.approvalId, ...result }),
+        message: yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Json))({
+          approval: event.approvalId,
+          ...result,
+        }).pipe(Effect.orDie),
       });
     });
   }),

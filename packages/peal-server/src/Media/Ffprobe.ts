@@ -13,7 +13,7 @@ const FfprobeStream = Schema.Struct({
   codec_type: Schema.optionalKey(Schema.String),
   height: Schema.optionalKey(Schema.Int),
   width: Schema.optionalKey(Schema.Int),
-  side_data_list: Schema.Struct({ rotation: Schema.optionalKey(Schema.Number) }).pipe(
+  side_data_list: Schema.Struct({ rotation: Schema.optionalKey(Schema.Finite) }).pipe(
     Schema.Array,
     Schema.optionalKey,
   ),
@@ -142,6 +142,6 @@ export const runFfprobe = (program: string, args: ReadonlyArray<string>) =>
   ).pipe(
     Effect.catchIf(
       (failure) => failure.reason._tag === "NotFound",
-      () => Effect.succeed(undefined),
+      () => Effect.undefined,
     ),
   );

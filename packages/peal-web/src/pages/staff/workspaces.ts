@@ -62,10 +62,13 @@ const retryStaffWebhooksCmd = Command.make(
   ({ workspaceId }) => {
     const id = WorkspaceId.make(workspaceId);
 
-    return Effect.all([
-      WebhooksStaffUI.Oversight.invalidate({ key: id }),
-      WebhooksStaffUI.Deliveries.invalidate({ input: { workspaceId: id } }),
-    ]).pipe(Effect.asVoid);
+    return Effect.all(
+      [
+        WebhooksStaffUI.Oversight.invalidate({ key: id }),
+        WebhooksStaffUI.Deliveries.invalidate({ input: { workspaceId: id } }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.asVoid);
   },
 );
 
@@ -896,10 +899,13 @@ const staffAccountActionCmd = Command.make(
       success: AccountActionResponseSchema,
     }).pipe(
       Effect.tap(() =>
-        Effect.all([
-          StaffUsersQuery.invalidate(offset > 0 ? { offset, query } : { query }),
-          StaffUserDetailQuery.invalidate({ userId }),
-        ]),
+        Effect.all(
+          [
+            StaffUsersQuery.invalidate(offset > 0 ? { offset, query } : { query }),
+            StaffUserDetailQuery.invalidate({ userId }),
+          ],
+          { concurrency: 1 },
+        ),
       ),
       Effect.match({
         onFailure: (failure) => {

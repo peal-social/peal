@@ -1,6 +1,7 @@
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -65,7 +66,7 @@ export const MemoryRateWindows = Layer.sync(RateWindows, () => {
         [...counts]
           .map(([key, count]) => {
             const [at = "", subject = ""] = key.split("\u0000");
-            return { subject, window: new Date(at), count };
+            return { subject, window: DateTime.toDateUtc(DateTime.makeUnsafe(at)), count };
           })
           .filter(({ window }) => window.getTime() >= since.getTime())
           .toSorted((a, b) => b.count - a.count || a.subject.localeCompare(b.subject))
@@ -98,7 +99,8 @@ export const subjectOf = (actor: Actor): string | undefined => {
 };
 
 /** The start of the minute an instant falls in. */
-export const windowOf = (now: number): Date => new Date(now - (now % 60_000));
+export const windowOf = (now: number): Date =>
+  DateTime.toDateUtc(DateTime.makeUnsafe(now - (now % 60_000)));
 
 /** How long the limit of a workspace is kept before billing is read again. */
 const limitTtl = 60_000;
