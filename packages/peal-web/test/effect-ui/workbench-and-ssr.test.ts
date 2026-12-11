@@ -15,6 +15,8 @@ import {
   DataDisplayWorkbenchCases,
   ListRowsWorkbench,
   ListRowsWorkbenchCases,
+  HomeWorkbench,
+  HomeWorkbenchCases,
   PostDetailWorkbench,
   PostDetailWorkbenchCases,
   OverlaysWorkbench,
@@ -121,6 +123,61 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
               name: /^Publications programmées pour l’équipe marketing/u,
             }),
           )
+          .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every HomeWorkbench case: Get started shows only without channels, the assistant tabs switch the setup, a prompt copies",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(HomeWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(Story.fromLog(HomeWorkbench, play.root.log()).divergence).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const fr = createTranslator("fr");
+        const getStarted = (tr: typeof en) =>
+          HtmlLocator.role("heading", { name: tr.t("WorkspaceHome.channels.title") });
+
+        const fresh = yield* HtmlPlay.fromCase(HomeWorkbenchCases.newWorkspace);
+        yield* fresh.expect(HtmlLocator.role("heading", { name: "Northwind Studio" })).toExist();
+        yield* fresh.expect(getStarted(en)).toExist();
+        yield* fresh
+          .expect(HtmlLocator.role("list", { name: en.t("WorkspaceHome.quickActions") }))
+          .toExist();
+
+        const setUp = yield* HtmlPlay.fromCase(HomeWorkbenchCases.setUp);
+        yield* setUp.expect(getStarted(en)).toBeAbsent();
+        yield* setUp.expect(Locator.text("3 connected")).toExist();
+        yield* setUp.click(HtmlLocator.role("tab", { name: "Claude Code" }));
+        yield* setUp
+          .expect(Locator.text(en.t("WorkspaceHome.agents.list.claudeCode.how")))
+          .toExist();
+        yield* setUp.click(
+          HtmlLocator.role("button", { name: en.t("WorkspaceHome.quickstart.agent.other") }),
+        );
+        yield* setUp
+          .expect(
+            HtmlLocator.role("button", {
+              expanded: true,
+              name: en.t("WorkspaceHome.quickstart.agent.other"),
+            }),
+          )
+          .toExist();
+
+        const french = yield* HtmlPlay.fromCase(HomeWorkbenchCases.french);
+        yield* french.expect(getStarted(fr)).toExist();
+        const label = fr.t("WorkspaceHome.quickstart.agent.prompts.results.label");
+        yield* french.click(
+          HtmlLocator.role("button", {
+            name: fr.t("WorkspaceHome.quickstart.agent.copyPrompt", { prompt: label }),
+          }),
+        );
+        yield* french
+          .expect(HtmlLocator.role("button", { name: fr.t("WorkspaceHome.copied") }))
           .toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );

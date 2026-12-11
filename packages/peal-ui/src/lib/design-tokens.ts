@@ -421,6 +421,35 @@ export const detailPagePx = {
   twoColumnsAbove: 800,
 } as const;
 
+/**
+ * The workspace's Home (DESIGN.md, Home): one column at most `contentWidth`
+ * wide, centred, `paddingX` from the panel's edges and `top` under the
+ * location header once the page (a size container) is wider than `wideAbove`;
+ * narrower, a detail page's one-column padding (`detailPagePx`). Sections are
+ * `sectionGap` apart, as in settings.
+ */
+export const homePagePx = {
+  contentWidth: 1080,
+  /** The page title's line box, as a settings page title. */
+  titleHeight: 32,
+  /** The workspace mark above the title. */
+  mark: 22,
+  /** From the mark to the title's line box. */
+  markGap: 24,
+  /** From the title's line box to the description under it. */
+  descriptionGap: 6,
+  /** From the description to the first section. */
+  headerGap: 32,
+  paddingX: 56,
+  quickActionIcon: 16,
+  quickActionRow: 28,
+  sectionGap: 44,
+  /** The "Get started" block: a dashed `--hairline-strong` border. */
+  setup: { actionGap: 8, paddingY: 48, radius: 12, textMaxWidth: 480 },
+  top: 60,
+  wideAbove: 800,
+} as const;
+
 export const keycapPx = {
   border: 1,
   /**
@@ -837,6 +866,7 @@ export const designTokens = {
   controlFillPercent,
   fontWeights,
   formControlPx,
+  homePagePx,
   keycapPx,
   lineHeights,
   menuPx,

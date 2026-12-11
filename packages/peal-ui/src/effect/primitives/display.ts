@@ -145,7 +145,11 @@ export const uiFilterChip = <Msg>(
         }).children(icon(h, X, "size-3")),
     );
 
-/** Compact copy-to-clipboard trigger button (caller owns `copied` state & clipboard Command). */
+/**
+ * Compact copy-to-clipboard trigger button (caller owns `copied` state &
+ * clipboard Command): a `28px` pill with its label, or `28×28` with no label
+ * (name it with `ariaLabel`), its icon a check in `--success` once copied.
+ */
 export const uiCopyButton = <Msg>(
   h: Html.H<Msg>,
   options: {
@@ -156,18 +160,24 @@ export const uiCopyButton = <Msg>(
     readonly ariaLabel?: string;
     readonly className?: string;
   },
-) =>
-  Button(h, {
+) => {
+  const iconOnly = options.label === undefined && options.copiedLabel === undefined;
+
+  return Button(h, {
     element: h.button
       .attrs({
-        "aria-label": options.ariaLabel ?? (options.copied ? "Copied" : "Copy"),
+        // A labelled button is named by its label (WCAG 2.5.3, label in name).
+        "aria-label":
+          options.ariaLabel ?? (iconOnly ? (options.copied ? "Copied" : "Copy") : undefined),
         "data-copied": options.copied ? "" : undefined,
+        "data-icon-only": iconOnly ? "" : undefined,
         "data-slot": "copy-button",
         type: "button",
       })
       .class(
         cx(
-          "hairline inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-2/65 px-2.5 text-ui-xs font-medium text-ink-muted outline-none transition-[background-color,color] duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-1 focus-visible:ring-brand-focus",
+          "hairline inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-2/65 text-ui-xs font-medium text-ink-muted outline-none transition-[background-color,color] duration-150 hover:bg-surface-3 hover:text-foreground focus-visible:border-brand-focus focus-visible:ring-1 focus-visible:ring-brand-focus",
+          iconOnly ? "w-7" : "px-2.5",
           options.className,
         ),
       ),
@@ -180,3 +190,4 @@ export const uiCopyButton = <Msg>(
         options.copied ? (options.copiedLabel ?? options.label ?? "") : (options.label ?? ""),
       ),
   );
+};

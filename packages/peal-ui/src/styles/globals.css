@@ -26,6 +26,11 @@
    server's HTML and the first paint agree at every width. */
 @custom-variant detail-wide (@container detail-page (width > 800px));
 
+/* The workspace's Home (DESIGN.md, Home; homePagePx.wideAbove): the page is a
+   size container named home-page; wider than 800px its column takes the
+   56px side padding and sits 60px under the header. */
+@custom-variant home-wide (@container home-page (width > 800px));
+
 @theme inline {
   --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
@@ -998,6 +1003,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="toolbar-button"],
   [data-slot="toolbar-link"],
   [data-slot="copy-button"],
+  [data-slot="quick-action"],
   [data-slot="property-button"],
   [data-slot="accordion-trigger"] {
     min-height: 2.75rem;
@@ -1014,6 +1020,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="tooltip-trigger"],
   [data-slot="icon-popover-trigger"],
   [data-slot="icon-menu-trigger"],
+  [data-slot="copy-button"][data-icon-only],
   [data-slot="calendar-day"] {
     min-height: 2.75rem;
     min-width: 2.75rem;

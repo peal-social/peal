@@ -3842,6 +3842,8 @@
   "WorkspaceHome": {
     "title": "Write once.",
     "subtitle": "Peal posts it everywhere.",
+    "description": "Write once. Peal posts it everywhere.",
+    "quickActions": "Quick actions",
     "copy": "Copy",
     "copied": "Copied.",
     "copyFailed": "Copying failed. Select the text and copy it yourself.",
@@ -3914,7 +3916,8 @@
             "label": "Answer comments",
             "text": "Show me the comments that still wait for an answer."
           }
-        }
+        },
+        "copyPrompt": "Copy “{prompt}”"
       },
       "app": {
         "tab": "Build into my app",

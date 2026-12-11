@@ -163,6 +163,8 @@ import { uiViewBar, uiViewTabs } from "peal-ui/effect/workspace/view-bar";
 import { applyTheme } from "peal-ui/lib/theme";
 import type { ThemePreference } from "peal-ui/lib/theme";
 import { ShowToastCommand } from "#app-context.ts";
+import { agents } from "#home/agents.ts";
+import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
 
 class ApplyWorkbenchThemeCommand extends Command.Service<ApplyWorkbenchThemeCommand>()(
@@ -3751,6 +3753,89 @@ export const PostDetailWorkbenchCases = Case.make(PostDetailWorkbench, {
   multiPart: { props: { state: "multiPart" as const } },
   publishedWithFailures: { props: { state: "publishedWithFailures" as const } },
   scheduled: { props: { state: "scheduled" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// 8. Home (DESIGN.md, Home)
+// ---------------------------------------------------------------------------
+
+const HomeWbMsg = UiSchema.TaggedEnum({
+  Copied: { key: Schema.String },
+  SelectedAgent: { agent: Schema.String },
+  ToggledOtherConfig: {},
+});
+
+const HomeStateSchema = Schema.Literals(["newWorkspace", "setUp", "french"]);
+
+/**
+ * The workspace's Home in a `1186px` panel (the panel at a `1440px` window)
+ * under its location header, drawn by the page's own `homeView` with
+ * synthetic data: a new workspace (no channel yet, so the "Get started"
+ * block shows), a set-up workspace with three channels, and the new
+ * workspace in French.
+ */
+export const HomeWorkbench = Html.component({
+  message: HomeWbMsg,
+  model: Schema.Struct({
+    copiedKey: Schema.NullOr(Schema.String),
+    selectedAgent: Schema.String,
+    showOtherConfig: Schema.Boolean,
+  }),
+  name: "HomeWorkbench",
+  props: Schema.Struct({ state: Schema.optionalKey(HomeStateSchema) }),
+}).make({
+  init: () => ({ copiedKey: null, selectedAgent: "claude", showOtherConfig: false }),
+  update: {
+    Copied: ($, { key }) => $.evolve({ copiedKey: key }),
+    SelectedAgent: ($, { agent }) => $.evolve({ copiedKey: null, selectedAgent: agent }),
+    ToggledOtherConfig: ($) => $.evolve({ showOtherConfig: !$.model.showOtherConfig }),
+  },
+  view: (h, model) => {
+    const state = h.props.state ?? "newWorkspace";
+    const locale = state === "french" ? ("fr" as const) : ("en" as const);
+    const tr = createTranslator(locale);
+    const selectedAgent = agents.find((agent) => agent === model.selectedAgent) ?? "claude";
+
+    return h.div
+      .attr("data-slot", "workbench-home")
+      .class("flex min-h-dvh justify-center bg-canvas p-2 text-foreground")
+      .children(
+        h.div
+          .class(
+            "hairline flex w-296.5 max-w-full flex-col overflow-hidden rounded-xl bg-card shadow-panel",
+          )
+          .children(
+            h.header
+              .attr("data-slot", "workspace-header")
+              .class("hairline-b flex h-(--workspace-header-height) items-center px-3.5")
+              .children(
+                h.h1
+                  .class("text-ui font-medium text-foreground")
+                  .children(tr.t("WorkspaceShell.pages.home")),
+              ),
+            homeView(h, {
+              connected: state === "setUp" ? 3 : 0,
+              copiedKey: model.copiedKey,
+              locale,
+              onCopy: (key) => HomeWbMsg.Copied({ key }),
+              onSelectAgent: (agent) => HomeWbMsg.SelectedAgent({ agent }),
+              onToggleOtherConfig: HomeWbMsg.ToggledOtherConfig(),
+              origin: "https://app.example.invalid",
+              selectedAgent,
+              showOtherConfig: model.showOtherConfig,
+              workspaceId: "ws_00000000000000000000000000000001",
+              workspaceName: state === "french" ? "Boulangerie du Port" : "Northwind Studio",
+            }),
+          ),
+      );
+  },
+});
+
+export const HomeWorkbenchCases = Case.make(HomeWorkbench, {
+  default: { props: {} },
+  french: { props: { state: "french" as const } },
+  newWorkspace: { props: { state: "newWorkspace" as const } },
+  setUp: { props: { state: "setUp" as const } },
 });
 
 export { FIXED_MONTH };

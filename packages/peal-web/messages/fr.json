@@ -3842,6 +3842,8 @@
   "WorkspaceHome": {
     "title": "Écrivez une fois.",
     "subtitle": "Peal publie partout.",
+    "description": "Écrivez une fois. Peal publie partout.",
+    "quickActions": "Actions rapides",
     "copy": "Copier",
     "copied": "Copié.",
     "copyFailed": "La copie a échoué. Sélectionnez le texte et copiez-le vous-même.",
@@ -3914,7 +3916,8 @@
             "label": "Répondre aux commentaires",
             "text": "Montre-moi les commentaires qui attendent encore une réponse."
           }
-        }
+        },
+        "copyPrompt": "Copier « {prompt} »"
       },
       "app": {
         "tab": "Intégrer à mon application",

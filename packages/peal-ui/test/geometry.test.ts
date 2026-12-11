@@ -12,6 +12,7 @@ import {
   controlHeightsPx,
   dataListPx,
   detailPagePx,
+  homePagePx,
   dialogPx,
   emptyStatePx,
   fontWeights,
@@ -121,6 +122,33 @@ describe("workspace geometry and motion tokens", () => {
       `@custom-variant detail-wide (@container detail-page (width > ${detailPagePx.twoColumnsAbove}px));`,
     );
     expect(designDoc).toContain(`(width > ${detailPagePx.twoColumnsAbove}px)`);
+  });
+
+  it("keeps Home's column and breakpoint in lockstep with tokens.css, globals.css and DESIGN.md", () => {
+    const section = designDoc.slice(
+      designDoc.indexOf("### Home"),
+      designDoc.indexOf("### Workspace Geometry"),
+    );
+
+    for (const [name, value] of [
+      ["--home-content-width", homePagePx.contentWidth],
+      ["--home-padding-x", homePagePx.paddingX],
+    ] as const) {
+      expect(tokensCss).toContain(`${name}: ${value}px;`);
+      expect(section).toMatch(
+        new RegExp(`\`${value}px\`[^(]*\\(\`${escapeRegExp(name)}\`\\)`, "u"),
+      );
+    }
+
+    expect(homePagePx.top).toBe(detailPagePx.top);
+    expect(globalsCss).toContain(
+      `@custom-variant home-wide (@container home-page (width > ${homePagePx.wideAbove}px));`,
+    );
+    expect(section).toContain(`(width > ${homePagePx.wideAbove}px)`);
+    expect(section).toContain(`\`${homePagePx.mark}px\` square with \`4px\` corners`);
+    expect(section).toContain(`\`${homePagePx.sectionGap}px\` apart (as in settings)`);
+    expect(homePagePx.sectionGap).toBe(settingsPx.groupGap);
+    expect(homePagePx.titleHeight).toBe(settingsPx.titleHeight);
   });
 
   it("keeps the sidebar rows and the shell's breakpoint in lockstep with globals.css and DESIGN.md", () => {

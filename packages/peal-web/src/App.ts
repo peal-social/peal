@@ -1271,7 +1271,7 @@ export const WorkspaceArea = Html.component({
         return wrap(
           WorkspaceHomePage(h, {
             key: `home-${wsId}`,
-            props: { locale, origin, workspaceId: wsId },
+            props: { locale, origin, workspaceId: wsId, workspaceName },
           }),
         );
       }
@@ -1817,7 +1817,7 @@ export const WorkspaceArea = Html.component({
         return wrap(
           WorkspaceHomePage(h, {
             key: `home-fallback-${wsId}`,
-            props: { locale, origin, workspaceId: wsId },
+            props: { locale, origin, workspaceId: wsId, workspaceName },
           }),
         );
       }

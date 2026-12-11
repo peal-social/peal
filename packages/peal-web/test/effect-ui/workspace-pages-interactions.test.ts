@@ -81,15 +81,60 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
             locale: "en",
             origin: "https://app.example.invalid",
             workspaceId: wsId,
+            workspaceName: "Maple Bakery",
           });
 
+          yield* play.expect(HtmlLocator.role("heading", { name: "Maple Bakery" })).toExist();
           yield* play.expect(Locator.text("2 connected")).toExist();
-          yield* play.click(HtmlLocator.role("button", { name: /Cursor/u }));
+          // Channels are connected, so the "Get started" block is gone.
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Connect your channels" }))
+            .toBeAbsent();
+          yield* play.click(HtmlLocator.role("tab", { name: /Cursor/u }));
           yield* play
             .expect(Locator.text(createTranslator("en").t("WorkspaceHome.agents.list.cursor.how")))
             .toExist();
 
           expect(Story.fromLog(WorkspaceHomePage, play.root.log()).divergence).toBeUndefined();
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "WorkspaceHomePage shows the Get started block while no channel is connected and copies a prompt",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() })),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(WorkspaceHomePage, {
+            locale: "en",
+            origin: "https://app.example.invalid",
+            workspaceId: wsId,
+            workspaceName: "Maple Bakery",
+          });
+
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: tr.t("WorkspaceHome.channels.title") }))
+            .toExist();
+          yield* play.expect(Locator.text("0 connected")).toExist();
+
+          const label = tr.t("WorkspaceHome.quickstart.agent.prompts.schedule.label");
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: tr.t("WorkspaceHome.quickstart.agent.copyPrompt", { prompt: label }),
+            }),
+          );
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("WorkspaceHome.copied") }))
+            .toExist();
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );
