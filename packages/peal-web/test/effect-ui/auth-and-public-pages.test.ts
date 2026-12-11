@@ -221,7 +221,15 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           expect(calls).toEqual([
             { newPassword: "BrandNewSecret#2026", token: "reset-tok-secret-999" },
           ]);
-          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          // A token the server no longer takes turns the form into its status page.
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", {
+                level: 1,
+                name: tr.t("ResetPasswordPage.invalidTitle"),
+              }),
+            )
+            .toExist();
 
           const serializedLog = JSON.stringify(play.root.log());
           expect(serializedLog).not.toContain("BrandNewSecret#2026");
@@ -246,10 +254,10 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
           });
 
           yield* play
-            .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.submit") }))
+            .expect(HtmlLocator.role("link", { name: tr.t("InvitationPage.signIn") }))
             .toHaveAttribute("href", "/login?next=%2Finvitations%2Finv_123");
           yield* play
-            .expect(HtmlLocator.role("link", { name: tr.t("SignInPage.signUp") }))
+            .expect(HtmlLocator.role("link", { name: tr.t("InvitationPage.signUp") }))
             .toHaveAttribute("href", "/signup?next=%2Finvitations%2Finv_123");
         }).pipe(
           Effect.provide([
@@ -285,7 +293,7 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
 
           yield* play.click(HtmlLocator.role("button", { name: tr.t("InvitationPage.accept") }));
           expect(acceptedIds).toEqual(["inv_123"]);
-          yield* play.expect(HtmlLocator.role("alert")).toExist();
+          yield* play.expect(HtmlLocator.role("alert")).toHaveText(tr.t("InvitationPage.failed"));
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

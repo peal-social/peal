@@ -1,5 +1,5 @@
-import { DateTime, Effect, Layer, Schema } from "effect";
-import { Command, Router, UiSchema } from "effect/ui";
+import { DateTime, Effect, Layer, Redacted, Schema } from "effect";
+import { Command, Query, Router, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
@@ -188,14 +188,26 @@ import {
 } from "#analytics/widget-view.ts";
 import type { Figures } from "#analytics/widgets.ts";
 import { commandFailureAlert } from "#api/ui-errors.ts";
-import { ShowToastCommand } from "#app-context.ts";
+import { ShowToastCommand, SignInSettingsQuery } from "#app-context.ts";
+import {
+  AuthAcceptInvitationCommand,
+  AuthApproveDeviceCommand,
+  AuthRequestPasswordResetCommand,
+  AuthSignInCommand,
+  AuthSignInProviderCommand,
+  AuthSignUpCommand,
+  AuthVerifyTotpCommand,
+  TakeSignedOutNoticeCommand,
+} from "#auth/commands.ts";
 import type { Channel } from "#channels/accounts.ts";
 import { channelListView, channelRowView } from "#channels/channel-row.ts";
 import { CatalogSearchInput, catalogView } from "#channels/connect-view.ts";
 import { agents } from "#home/agents.ts";
 import { homeView } from "#home/home-view.ts";
 import { createTranslator } from "#i18n/translator.ts";
+import { ForgotPasswordPage, InvitationPage, LoginPage, SignupPage } from "#pages/auth.ts";
 import { NewChannelSecretForm, platformPageView } from "#pages/channels.ts";
+import { DevicePage } from "#pages/public.ts";
 import { AppRoute } from "#routes.ts";
 import { settingsSidebarGroupsOf } from "#shell/settings-sidebar.ts";
 import { studioEditorView } from "#studio/editor-view.ts";
@@ -5263,6 +5275,104 @@ export const AgentWorkbenchCases = Case.make(AgentWorkbench, {
   newChat: { layer: WorkbenchServicesLayer, props: { state: "newChat" as const } },
   panel: { layer: WorkbenchServicesLayer, props: { state: "panel" as const } },
   thread: { layer: WorkbenchServicesLayer, props: { state: "thread" as const } },
+});
+
+// ---------------------------------------------------------------------------
+// Signed-out pages (DESIGN.md, Signed-out pages)
+// ---------------------------------------------------------------------------
+
+// The pages themselves, on a server that offers sign-up to anyone and no
+// sign-in provider. Nothing they send is answered, so a case stays as drawn.
+const SignedOutLayer = Layer.mergeAll(
+  WorkbenchServicesLayer,
+  Query.layer(),
+  SignInSettingsQuery.toLayer(
+    Effect.succeed(() =>
+      Effect.succeed({ signInProviders: [], signUp: "open" as const, turnstileSiteKey: null }),
+    ),
+  ),
+  TakeSignedOutNoticeCommand.toLayer(Effect.succeed(() => Effect.succeed(null))),
+  AuthSignInCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthSignInProviderCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthVerifyTotpCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthSignUpCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthRequestPasswordResetCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthAcceptInvitationCommand.toLayer(Effect.succeed(() => Effect.never)),
+  AuthApproveDeviceCommand.toLayer(Effect.succeed(() => Effect.never)),
+);
+
+const loginModel = {
+  captchaToken: "",
+  code: Redacted.make(""),
+  email: "robin@example.invalid",
+  error: null,
+  password: Redacted.make("synthetic-password"),
+  step: "credentials" as const,
+  submitting: false,
+  submittingProvider: null,
+  trustDevice: false,
+};
+
+const loginProps = { initialError: null, locale: "en" as const, next: null };
+
+export const LoginWorkbenchCases = Case.make(LoginPage, {
+  empty: { layer: SignedOutLayer, props: loginProps },
+  // "Wrong email or password" is the form's: the alert above Sign in.
+  error: {
+    layer: SignedOutLayer,
+    model: { ...loginModel, error: "INVALID_EMAIL_OR_PASSWORD" },
+    props: loginProps,
+  },
+  // An address the server refuses is the email field's: under it.
+  fieldError: {
+    layer: SignedOutLayer,
+    model: { ...loginModel, email: "robin@example", error: "INVALID_EMAIL" },
+    props: loginProps,
+  },
+  french: { layer: SignedOutLayer, props: { ...loginProps, locale: "fr" as const } },
+  loading: { layer: SignedOutLayer, model: { ...loginModel, submitting: true }, props: loginProps },
+  twoStep: {
+    layer: SignedOutLayer,
+    model: { ...loginModel, step: "twoFactor" as const },
+    props: loginProps,
+  },
+});
+
+const signupProps = { initialEmail: null, locale: "en" as const, next: null };
+
+export const SignupWorkbenchCases = Case.make(SignupPage, {
+  empty: { layer: SignedOutLayer, props: signupProps },
+  french: { layer: SignedOutLayer, props: { ...signupProps, locale: "fr" as const } },
+});
+
+export const ForgotPasswordWorkbenchCases = Case.make(ForgotPasswordPage, {
+  empty: { layer: SignedOutLayer, props: { locale: "en" as const } },
+  // The status page the form gives way to: the title, one line, the way back.
+  sent: {
+    layer: SignedOutLayer,
+    model: {
+      captchaToken: "",
+      email: "robin@example.invalid",
+      sent: true,
+      submitting: false,
+    },
+    props: { locale: "en" as const },
+  },
+});
+
+export const InvitationWorkbenchCases = Case.make(InvitationPage, {
+  signedIn: {
+    layer: SignedOutLayer,
+    props: { id: "inv_synthetic", locale: "en" as const, signedIn: true },
+  },
+  signedOut: {
+    layer: SignedOutLayer,
+    props: { id: "inv_synthetic", locale: "en" as const, signedIn: false },
+  },
+});
+
+export const DeviceWorkbenchCases = Case.make(DevicePage, {
+  empty: { layer: SignedOutLayer, props: { initialCode: null, locale: "en" as const } },
 });
 
 export { FIXED_MONTH };

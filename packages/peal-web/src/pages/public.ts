@@ -2,7 +2,7 @@ import { DateTime, Effect, Option, Queue, Redacted, Schema, Stream } from "effec
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Router, Subscription, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { LinkId } from "peal-domain-publishing/Review/Link.id";
 import { ThreadId } from "peal-domain-publishing/Review/Thread.id";
@@ -33,6 +33,8 @@ import {
   AuthOAuthContinueCommand,
 } from "#auth/commands.ts";
 import { mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
+import { nextPathOf } from "#auth/next-path.ts";
+import { deviceRefusalOf, deviceRefusals } from "#auth/refusals.ts";
 import { ReadRouterHashCommand } from "#browser/router-commands.ts";
 import { RememberConnectLinkCommand } from "#browser/storage-commands.ts";
 import { frameOf } from "#connect-link/frame.ts";
@@ -40,6 +42,13 @@ import { PendingBrandSchema } from "#connect-link/pending-link.ts";
 import { returnAddressOf } from "#connect-link/return-address.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
+import {
+  pathWithSearch,
+  SignedOutHeading,
+  signedOutField,
+  signedOutFrame,
+  signedOutText,
+} from "#pages/signed-out.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
 import { visitedPreviewOf } from "#review/previewed.ts";
 import { stillSays } from "#review/threads.ts";
@@ -79,6 +88,15 @@ const markCreateWsHydratedCmd = Command.make(
   { args: Schema.Struct({}) },
   () => Effect.succeed(CreateWsMsg.Hydrated()),
 );
+
+const WorkspaceNameInput = Html.ref("WorkspaceNameInput", "input");
+const WorkspaceSlugInput = Html.ref("WorkspaceSlugInput", "input");
+
+const focusWorkspaceField = (error: "INVALID_NAME" | "INVALID_SLUG") =>
+  HtmlCommand.focus(
+    error === "INVALID_NAME" ? WorkspaceNameInput : WorkspaceSlugInput,
+    (found) => found,
+  ).pipe(Command.asNoop);
 
 export const CreateWorkspaceComponent = Html.component({
   message: CreateWsMsg,
@@ -144,7 +162,9 @@ export const CreateWorkspaceComponent = Html.component({
       const parsedSlug = decodeSlug(refusal.slug);
 
       if (Option.isNone(parsedSlug)) {
-        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" });
+        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       const wsId = WorkspaceId.make(workspaceId);
@@ -172,8 +192,16 @@ export const CreateWorkspaceComponent = Html.component({
       const slug = $.model.slug.trim();
       const parsedSlug = decodeSlug(slug);
 
-      if (name === "" || Option.isNone(parsedSlug)) {
-        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" });
+      if (name === "") {
+        return $.evolve({ submitting: false, validationError: "INVALID_NAME" }).run(
+          focusWorkspaceField("INVALID_NAME"),
+        );
+      }
+
+      if (Option.isNone(parsedSlug)) {
+        return $.evolve({ submitting: false, validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       const wsId = WorkspaceId.make(workspaceId);
@@ -223,7 +251,9 @@ export const CreateWorkspaceComponent = Html.component({
       const parsedSlug = decodeSlug($.model.pendingSlug);
 
       if (Option.isNone(parsedSlug)) {
-        return $.evolve({ validationError: "INVALID_SLUG" });
+        return $.evolve({ validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       const workspaceId = $.model.pendingWorkspaceId;
@@ -297,8 +327,16 @@ export const CreateWorkspaceComponent = Html.component({
       const name = $.model.name.trim();
       const slug = $.model.slug.trim();
 
-      if (name === "" || !isWorkspaceSlug(slug)) {
-        return $.evolve({ validationError: "INVALID_SLUG" });
+      if (name === "") {
+        return $.evolve({ validationError: "INVALID_NAME" }).run(
+          focusWorkspaceField("INVALID_NAME"),
+        );
+      }
+
+      if (!isWorkspaceSlug(slug)) {
+        return $.evolve({ validationError: "INVALID_SLUG" }).run(
+          focusWorkspaceField("INVALID_SLUG"),
+        );
       }
 
       return $.evolve({
@@ -320,59 +358,70 @@ export const CreateWorkspaceComponent = Html.component({
       return h.div.class("py-6 text-center text-sm text-muted-foreground").children("…");
     }
 
+    // A name empty once trimmed says a name is needed; any other refusal
+    // before the call is the URL's.
+    const nameError =
+      model.validationError === "INVALID_NAME" ? tr.t("AppPage.nameRequired") : null;
+    const slugError =
+      model.validationError === "INVALID_SLUG" ? tr.t("AppPage.address.invalid") : null;
+
+    // The signed-out pages' column (DESIGN.md, Signed-out pages), under the
+    // setup frame's header, which holds Peal's mark.
     return h.form
       .attr("data-create-workspace", "")
       .on("submit", () => CreateWsMsg.Submitted(), { preventDefault: true })
-      .class("hairline flex flex-col gap-4 rounded-card bg-surface-2/45 p-6 shadow-card")
+      .class("mx-auto flex w-full max-w-72 flex-col gap-4")
       .children(
         h.div
-          .class("flex flex-col gap-1")
+          .class("mb-2 flex flex-col gap-2 text-center")
           .children(
             h.h1
-              .class("text-lg font-semibold text-foreground")
+              .class("text-large font-medium text-foreground")
               .children(tr.t("AppPage.createTitle")),
-            h.p.class("text-xs text-muted-foreground").children(tr.t("AppPage.firstDescription")),
+            h.p
+              .class("text-ui leading-copy text-ink-muted")
+              .children(tr.t("AppPage.firstDescription")),
           ),
-        model.validationError !== null &&
-          uiAlert(h, { description: model.validationError, variant: "destructive" }),
+        signedOutField(h, {
+          error: nameError,
+          id: "ws-name",
+          input: {
+            name: "name",
+            onUpdate: (value) => CreateWsMsg.ChangedName({ value }),
+            required: true,
+            type: "text",
+            value: model.name,
+          },
+          key: "ws-name",
+          label: tr.t("AppPage.workspaceName"),
+          ref: WorkspaceNameInput,
+        }),
+        signedOutField(h, {
+          error: slugError,
+          id: "ws-slug",
+          input: {
+            name: "slug",
+            onUpdate: (value) => CreateWsMsg.ChangedSlug({ value }),
+            required: true,
+            type: "text",
+            value: model.slug,
+          },
+          key: "ws-slug",
+          label: tr.t("AppPage.address.label"),
+          ref: WorkspaceSlugInput,
+        }),
         model.failure !== null &&
           commandFailureAlert(h, model.failure, {
             locale: h.props.locale,
             onRetry: (commandId) => CreateWsMsg.ClickedRetryCommand({ commandId }),
             tr,
           }),
-        h.div.class("flex flex-col gap-1.5").children(
-          h.label
-            .attr("for", "ws-name")
-            .class(labelClasses)
-            .children(tr.t("AppPage.workspaceName")),
-          uiInput(h, {
-            id: "ws-name",
-            name: "name",
-            onUpdate: (value) => CreateWsMsg.ChangedName({ value }),
-            required: true,
-            type: "text",
-            value: model.name,
-          }),
-        ),
-        h.div.class("flex flex-col gap-1.5").children(
-          h.label
-            .attr("for", "ws-slug")
-            .class(labelClasses)
-            .children(tr.t("AppPage.address.label")),
-          uiInput(h, {
-            id: "ws-slug",
-            name: "slug",
-            onUpdate: (value) => CreateWsMsg.ChangedSlug({ value }),
-            required: true,
-            type: "text",
-            value: model.slug,
-          }),
-        ),
         uiButton(h, {
           className: "w-full",
           disabled: !model.hydrated || model.submitting,
+          size: "xl",
           type: "submit",
+          variant: "brand",
         }).children(model.submitting ? tr.t("AppPage.creating") : tr.t("AppPage.create")),
       );
   },
@@ -1091,17 +1140,29 @@ export const renderDataDeletionPage = <Msg>(
 
 const DeviceMsg = UiSchema.TaggedEnum({
   ChangedCode: { value: Schema.Redacted(Schema.String) },
-  Failed: { message: Schema.String },
+  Failed: { refusal: Schema.Literals(deviceRefusals) },
   Submitted: {},
   Succeeded: {},
 });
+
+const DeviceCodeInput = Html.ref("DeviceCodeInput", "input");
+const DeviceSignInLink = Html.ref("DeviceSignInLink", "a");
+
+// What each refusal the form shows in its alert says (a refused code is the
+// field's error, under it).
+const deviceAlertKeys = {
+  impersonating: "Settings.errors.impersonating",
+  rateLimited: "Auth.errors.TOO_MANY_REQUESTS",
+  signedOut: "OAuth.device.signedOut",
+  unknown: "Auth.errors.UNKNOWN",
+} as const;
 
 export const DevicePage = Html.component({
   message: DeviceMsg,
   model: Schema.Struct({
     approved: Schema.Boolean,
     code: Schema.Redacted(Schema.String),
-    error: Schema.NullOr(Schema.String),
+    error: Schema.NullOr(Schema.Literals(deviceRefusals)),
     submitting: Schema.Boolean,
   }),
   name: "DevicePage",
@@ -1118,56 +1179,107 @@ export const DevicePage = Html.component({
   }),
   update: {
     ChangedCode: ($, { value }) => $.evolve({ code: value, error: null }),
-    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Failed: ($, { refusal }) => {
+      const failed = $.evolve({ error: refusal, submitting: false });
+
+      // Only a refused code is the field's: focus goes there, with its error.
+      // A 401 swaps Allow for Sign in: focus follows to the link that took
+      // the pressed button's place (INTERACTIONS.md §7).
+      if (refusal === "code") {
+        return failed.run(
+          HtmlCommand.focus(DeviceCodeInput, (found) => found).pipe(Command.asNoop),
+        );
+      }
+
+      return refusal === "signedOut"
+        ? failed.run(HtmlCommand.focus(DeviceSignInLink, (found) => found).pipe(Command.asNoop))
+        : failed;
+    },
     Submitted: ($) =>
       $.model.submitting
         ? $.model
         : $.evolve({ error: null, submitting: true }).run(
             AuthApproveDeviceCommand.make({ userCode: $.model.code }).pipe(
               Command.match({
-                onFailure: (error) => DeviceMsg.Failed({ message: error.code }),
+                onFailure: (error) => DeviceMsg.Failed({ refusal: deviceRefusalOf(error) }),
                 onSuccess: () => DeviceMsg.Succeeded(),
               }),
             ),
           ),
-    Succeeded: ($) => $.evolve({ approved: true, submitting: false }),
+    Succeeded: ($) =>
+      $.evolve({ approved: true, submitting: false }).run(
+        HtmlCommand.focus(SignedOutHeading, (found) => found).pipe(Command.asNoop),
+      ),
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const alertKey =
+      model.error === null || model.error === "code" ? null : deviceAlertKeys[model.error];
+    // Signing in comes back here with the code typed, through the same
+    // same-origin rules as every `next`.
+    const typedCode = Redacted.value(model.code).trim();
+    const backHere = Option.getOrElse(
+      nextPathOf(pathWithSearch("/device", { user_code: typedCode })),
+      () => "/device",
+    );
+    const signInHref = localizePath(`/login?next=${encodeURIComponent(backHere)}`, h.props.locale);
 
-    return plainFrame(
+    return signedOutFrame(
       h,
-      { locale: h.props.locale, path: "/device", title: tr.t("OAuth.device.title") },
+      {
+        locale: h.props.locale,
+        path: pathWithSearch("/device", { user_code: h.props.initialCode }),
+        title: tr.t("OAuth.device.title"),
+      },
       model.approved
-        ? uiAlert(h, { description: tr.t("OAuth.device.approved") })
+        ? signedOutText(h, tr.t("OAuth.device.approved"))
         : h.form
             .on("submit", () => DeviceMsg.Submitted(), { preventDefault: true })
             .class("flex flex-col gap-4")
             .children(
-              model.error !== null &&
-                uiAlert(h, {
-                  description: model.error,
-                  variant: "destructive",
-                }),
-              h.div.class("flex flex-col gap-1.5").children(
-                h.label
-                  .attr("for", "device-code")
-                  .class(labelClasses)
-                  .children(tr.t("OAuth.device.code")),
-                uiInput(h, {
-                  id: "device-code",
+              signedOutText(h, tr.t("OAuth.device.description")),
+              signedOutField(h, {
+                description: tr.t("OAuth.device.codeHint"),
+                error: model.error === "code" ? tr.t("OAuth.device.invalid") : null,
+                id: "device-code",
+                input: {
+                  // A code from the terminal, not one the browser keeps.
+                  autocomplete: "off",
+                  // The code alone may be monospaced (DESIGN.md, Signed-out pages).
+                  className: "font-mono",
                   name: "userCode",
                   onUpdate: (value) => DeviceMsg.ChangedCode({ value: Redacted.make(value) }),
                   required: true,
                   type: "text",
                   value: Redacted.value(model.code),
-                }),
-              ),
-              uiButton(h, {
-                className: "w-full",
-                disabled: model.submitting,
-                type: "submit",
-              }).children(tr.t("OAuth.device.approve")),
+                },
+                inputAttrs: { autocapitalize: "characters", spellcheck: "false" },
+                key: "device-code",
+                label: tr.t("OAuth.device.code"),
+                ref: DeviceCodeInput,
+              }),
+              alertKey !== null &&
+                uiAlert(h, { description: tr.t(alertKey), variant: "destructive" }),
+              model.error === "signedOut"
+                ? uiLinkButton(h, {
+                    className: "w-full",
+                    href: signInHref,
+                    size: "xl",
+                    variant: "brand",
+                  })
+                    .ref(DeviceSignInLink)
+                    .children(tr.t("SignInPage.submit"))
+                : uiButton(h, {
+                    className: "w-full",
+                    disabled: model.submitting,
+                    size: "xl",
+                    type: "submit",
+                    variant: "brand",
+                  }).children(
+                    model.submitting
+                      ? tr.t("OAuth.device.approving")
+                      : tr.t("OAuth.device.approve"),
+                  ),
             ),
     );
   },
