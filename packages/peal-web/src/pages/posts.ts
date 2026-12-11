@@ -127,7 +127,7 @@ import {
 import { layoutQuery } from "#posts/posts-layout.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
-import { scheduledWhenOf, submittedWhenOf } from "#posts/scheduled-at.ts";
+import { scheduleBoundsOf, scheduledWhenOf, submittedWhenOf } from "#posts/scheduled-at.ts";
 import { postOf } from "#posts/shapes.ts";
 import type { PostStatus } from "#posts/shapes.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
@@ -2226,6 +2226,8 @@ export const PostsPage = Html.component({
 
 export { PostComposerPage } from "#pages/posts/composer.ts";
 
+const scheduleProblemId = "post-schedule-problem";
+
 const parseWallClock = (raw: string) => scheduledWhenOf(raw, browserTimeZone());
 
 // ---------------------------------------------------------------------------
@@ -2861,6 +2863,15 @@ export const PostDetailPage = Html.component({
     const hasScheduleTime = Option.isSome(parseWallClock(model.scheduleAt));
     const showsScheduleProblem =
       model.scheduleRefused || (model.scheduleAt.trim() !== "" && !hasScheduleTime);
+    const whenInput = uiInput(h, {
+      ...scheduleBoundsOf(DateTime.nowUnsafe(), browserTimeZone()),
+      ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
+      className: "h-7 w-44 rounded-full px-2.5 text-ui-xs",
+      invalid: showsScheduleProblem,
+      onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
+      type: "datetime-local",
+      value: model.scheduleAt,
+    });
 
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
       model.failure !== null &&
@@ -3085,18 +3096,21 @@ export const PostDetailPage = Html.component({
                         "hairline rounded-card flex flex-wrap items-center justify-between gap-2 bg-surface-2/40 px-4 py-2.5",
                       )
                       .children(
-                        h.div.class("flex items-center gap-2").children(
-                          h.span
-                            .class("text-ui-xs font-medium text-ink-tertiary")
-                            .children(tr.t("Posts.Composer.scheduleLegend")),
-                          uiInput(h, {
-                            ariaLabel: tr.t("Posts.Composer.scheduleLegend"),
-                            className: "h-7 w-44 rounded-full px-2.5 text-ui-xs",
-                            onUpdate: (value) => PostDetailMsg.ChangedScheduleAt({ value }),
-                            type: "datetime-local",
-                            value: model.scheduleAt,
-                          }),
-                        ),
+                        h.div
+                          .class("flex items-center gap-2")
+                          .children(
+                            h.span
+                              .class("text-ui-xs font-medium text-ink-tertiary")
+                              .children(tr.t("Posts.Composer.scheduleLegend")),
+                            showsScheduleProblem
+                              ? whenInput.attr("aria-describedby", scheduleProblemId)
+                              : whenInput,
+                            showsScheduleProblem &&
+                              h.span
+                                .attr("id", scheduleProblemId)
+                                .class("text-ui-xs text-destructive-text")
+                                .children(tr.t("Posts.Composer.invalidTime")),
+                          ),
                         uiButton(h, {
                           className: "rounded-full",
                           disabled: model.submitting || !hasScheduleTime,

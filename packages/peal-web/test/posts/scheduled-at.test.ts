@@ -1,7 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Option } from "effect";
+import { DateTime, Option } from "effect";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
-import { scheduledAtOf, scheduledWhenOf, submittedWhenOf } from "#posts/scheduled-at.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { queuedSlotFormat } from "#posts/queued-slot.ts";
+import {
+  awaitsApprovalOf,
+  committedTitleOf,
+  scheduleBoundsOf,
+  scheduledAtOf,
+  scheduledLabelOf,
+  scheduledWhenOf,
+  submittedWhenOf,
+} from "#posts/scheduled-at.ts";
 
 describe("scheduledAtOf", () => {
   it("reads what a datetime-local input writes as the model's numbers", () => {
@@ -104,5 +114,92 @@ describe("submittedWhenOf", () => {
       submittedWhenOf("publishNow", "2031-02-30T10:30", "Europe/Paris"),
       Option.some({ _tag: "Now", timeZone: TimeZone.make("Europe/Paris") }),
     );
+  });
+});
+
+// 10:30 in Tokyo (UTC+9, no daylight saving) on 2 June 2031 is 01:30 UTC.
+const tokyoSlot = new Date(Date.UTC(2031, 5, 2, 1, 30));
+const tokyoLabel = (locale: string) =>
+  new Intl.DateTimeFormat(locale, queuedSlotFormat("Asia/Tokyo")).format(tokyoSlot);
+
+describe("scheduledLabelOf", () => {
+  it("writes the time on the clock of the zone it was scheduled in", () => {
+    assert.deepStrictEqual(
+      Option.flatMap(scheduledWhenOf("2031-06-02T10:30", "Asia/Tokyo"), (when) =>
+        scheduledLabelOf(when, "en"),
+      ),
+      Option.some(tokyoLabel("en")),
+    );
+  });
+});
+
+describe("committedTitleOf", () => {
+  const en = createTranslator("en");
+  const fr = createTranslator("fr");
+  const committed = {
+    awaitsApproval: false,
+    scheduledAt: "2031-06-02T10:30",
+    timeZone: "Asia/Tokyo",
+  } as const;
+
+  it("says a draft is saved", () => {
+    assert.strictEqual(
+      committedTitleOf(en, { ...committed, action: "draft" }),
+      en.t("Posts.Composer.saved"),
+    );
+  });
+
+  it("says a schedule is scheduled, for its time on the zone it was chosen on", () => {
+    assert.strictEqual(
+      committedTitleOf(en, { ...committed, action: "schedule" }),
+      en.t("Posts.Composer.scheduled", { at: tokyoLabel("en") }),
+    );
+    assert.strictEqual(
+      committedTitleOf(fr, { ...committed, action: "schedule" }),
+      fr.t("Posts.Composer.scheduled", { at: tokyoLabel("fr") }),
+    );
+  });
+
+  it("says a post published now is going out", () => {
+    assert.strictEqual(
+      committedTitleOf(en, { ...committed, action: "publishNow" }),
+      en.t("Posts.Composer.publishedNow"),
+    );
+  });
+
+  it("says a post that waits for an approval was sent for one", () => {
+    assert.strictEqual(
+      committedTitleOf(en, { ...committed, action: "publishNow", awaitsApproval: true }),
+      en.t("Posts.Composer.sentForApprovalNow"),
+    );
+    assert.strictEqual(
+      committedTitleOf(en, { ...committed, action: "schedule", awaitsApproval: true }),
+      en.t("Posts.Composer.sentForApproval", { at: tokyoLabel("en") }),
+    );
+  });
+});
+
+describe("awaitsApprovalOf", () => {
+  it("reads a pending approval from the command's answer", () => {
+    assert.isTrue(
+      awaitsApprovalOf({ commits: [], reply: { revision: 1, status: "PendingApproval" } }),
+    );
+    assert.isFalse(awaitsApprovalOf({ commits: [], reply: { revision: 1, status: "Scheduled" } }));
+    assert.isFalse(awaitsApprovalOf({ postId: "post_1" }));
+  });
+});
+
+describe("scheduleBoundsOf", () => {
+  it("offers times from the current minute on the zone's clock to the last a year writes", () => {
+    assert.deepStrictEqual(
+      scheduleBoundsOf(DateTime.makeUnsafe("2031-06-02T01:30:42Z"), "Asia/Tokyo"),
+      { max: "9999-12-31T23:59", min: "2031-06-02T10:30" },
+    );
+  });
+
+  it("leaves the start open for a zone that is not one", () => {
+    assert.deepStrictEqual(scheduleBoundsOf(DateTime.makeUnsafe(0), "Not/AZone"), {
+      max: "9999-12-31T23:59",
+    });
   });
 });

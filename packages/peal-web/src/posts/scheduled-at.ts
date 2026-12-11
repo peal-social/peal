@@ -1,7 +1,10 @@
-import { Option, Schema } from "effect";
+import { DateTime, Option, Schema } from "effect";
 import type { When } from "peal-domain-publishing/Schedule/Schedule";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { LocalDate, LocalTime } from "peal-domain-publishing/Schedule/WallClock";
+import type { Translator } from "#i18n/translator.ts";
+import { queuedSlotFormat } from "#posts/queued-slot.ts";
+import { dateKey, instantOf, timeKey, wallClockOf } from "#posts/zoned-time.ts";
 
 // What the composer's "When" field holds, `YYYY-MM-DDTHH:mm` as
 // `<input type="datetime-local">` writes it, read as the model's wall
@@ -55,3 +58,82 @@ export const submittedWhenOf = (
         Option.orElseSome(() => TimeZone.make("UTC")),
         Option.map((zone): When => ({ _tag: "Now", timeZone: zone })),
       );
+
+const lastMinute = "9999-12-31T23:59";
+
+/**
+ * The bounds the "When" field offers: from the minute it is on the
+ * reader's clock, to the last minute a four-digit year writes. The model
+ * still judges the time; these only keep the picker to times it could take.
+ */
+export const scheduleBoundsOf = (
+  now: DateTime.DateTime,
+  timeZone: string,
+): { readonly max: string; readonly min?: string } =>
+  Option.match(wallClockOf(now, timeZone), {
+    onNone: () => ({ max: lastMinute }),
+    onSome: ({ date, time }) => ({ max: lastMinute, min: `${dateKey(date)}T${timeKey(time)}` }),
+  });
+
+/**
+ * A wall-clock time as the person reads it back: its date and time on the
+ * clock of the zone it was chosen in, with that zone's name.
+ */
+export const scheduledLabelOf = (when: When, locale: string): Option.Option<string> =>
+  when._tag === "WallClock"
+    ? instantOf({ date: when.date, time: when.time }, when.timeZone).pipe(
+        Option.map((at) =>
+          new Intl.DateTimeFormat(locale, queuedSlotFormat(when.timeZone)).format(
+            DateTime.toDateUtc(at),
+          ),
+        ),
+      )
+    : Option.none();
+
+const awaitingApproval = Schema.decodeUnknownOption(
+  Schema.Struct({ reply: Schema.Struct({ status: Schema.Literal("PendingApproval") }) }),
+  { onExcessProperty: "ignore" },
+);
+
+/** Whether a command's answer says the post now waits for an approval. */
+export const awaitsApprovalOf = (answer: unknown): boolean =>
+  Option.isSome(awaitingApproval(answer));
+
+/** What the composer just did, as its toast tells it. */
+export interface Committed {
+  readonly action: "draft" | "publishNow" | "schedule";
+  readonly awaitsApproval: boolean;
+  readonly scheduledAt: string;
+  readonly timeZone: string;
+}
+
+/**
+ * The toast once the model took the post: a draft saved, a post scheduled
+ * for its time on the clock it was scheduled on, one going out now, or one
+ * waiting for an approval.
+ */
+export const committedTitleOf = (tr: Translator, committed: Committed): string => {
+  if (committed.action === "draft") {
+    return tr.t("Posts.Composer.saved");
+  }
+
+  const at =
+    committed.action === "schedule"
+      ? scheduledWhenOf(committed.scheduledAt, committed.timeZone).pipe(
+          Option.flatMap((when) => scheduledLabelOf(when, tr.locale)),
+        )
+      : Option.none();
+
+  if (committed.awaitsApproval) {
+    return Option.match(at, {
+      onNone: () => tr.t("Posts.Composer.sentForApprovalNow"),
+      onSome: (label) => tr.t("Posts.Composer.sentForApproval", { at: label }),
+    });
+  }
+
+  return committed.action === "schedule"
+    ? tr.t("Posts.Composer.scheduled", {
+        at: Option.getOrElse(at, () => committed.scheduledAt),
+      })
+    : tr.t("Posts.Composer.publishedNow");
+};

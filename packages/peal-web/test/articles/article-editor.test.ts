@@ -69,7 +69,10 @@ const makeEditorLayer = (options: {
   }>;
   readonly onCreate?: (content: Content) => Effect.Effect<void>;
   readonly onEdit?: (content: Content) => Effect.Effect<void>;
-  readonly onSchedule?: (when: When) => Effect.Effect<unknown, unknown>;
+  readonly onSchedule?: (
+    when: When,
+    commandId: string | undefined,
+  ) => Effect.Effect<unknown, unknown>;
 }) =>
   Layer.mergeAll(
     BlogsUI.Details.toLayer(Effect.succeed(() => options.detailsStream as never)),
@@ -90,8 +93,10 @@ const makeEditorLayer = (options: {
     BlogsUI.DeleteArticle.toLayer(Effect.succeed(unexpectedCommand)),
     BlogsUI.RetryArticle.toLayer(Effect.succeed(unexpectedCommand)),
     BlogsUI.ScheduleArticle.toLayer(
-      Effect.succeed(({ input }) =>
-        options.onSchedule ? (options.onSchedule(input.when) as never) : unexpectedCommand(),
+      Effect.succeed(({ commandId, input }) =>
+        options.onSchedule
+          ? (options.onSchedule(input.when, commandId) as never)
+          : unexpectedCommand(),
       ),
     ),
     BlogsUI.UnpublishArticle.toLayer(Effect.succeed(unexpectedCommand)),
@@ -328,6 +333,77 @@ describe("ArticleEditorPage", () => {
       yield* play
         .expect(HtmlLocator.role("alert"))
         .toHaveText("Give it a title. That time has passed.");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("retries an unknown schedule with its time and command id after the time is cleared", async () => {
+    await Effect.gen(function* () {
+      const calls = yield* Ref.make<readonly (readonly [When, string | undefined])[]>([]);
+      const scheduledState = {
+        ...existingCreatedState,
+        status: {
+          _tag: "Scheduled" as const,
+          schedule: {
+            at: DateTime.makeUnsafe("2031-06-02T08:30:00Z"),
+            timeZone: TimeZone.make("UTC"),
+          },
+          sendAt: DateTime.makeUnsafe("2031-06-02T08:30:00Z"),
+        },
+      };
+
+      const layer = makeEditorLayer({
+        detailsStream: Stream.make({ cursor: 1, state: Option.some(scheduledState) }),
+        onSchedule: (when, commandId) =>
+          Ref.updateAndGet(calls, (all) => [...all, [when, commandId] as const]).pipe(
+            Effect.flatMap((all) =>
+              all.length === 1
+                ? Effect.fail({ _tag: "Unknown" as const, commandId: "cmd_sched_unknown" })
+                : fakeStandingSuccess(),
+            ),
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(Editor, layer), {
+        articleId: existingArticleId,
+        channelId,
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      yield* play.click(HtmlLocator.role("button", { name: "Schedule" }));
+      yield* play.type(HtmlLocator.label("Time"), "");
+      yield* play.click(HtmlLocator.role("button", { name: "Try again" }));
+
+      const [first, retry] = yield* Ref.get(calls);
+
+      assert.strictEqual(first?.[0]._tag, "Instant");
+      assert.deepStrictEqual(retry?.[0], first?.[0]);
+      assert.strictEqual(retry?.[1], "cmd_sched_unknown");
+    }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
+  });
+
+  it("sends nothing for a time it cannot read, and says so at the field", async () => {
+    await Effect.gen(function* () {
+      const calls = yield* Ref.make(0);
+
+      const layer = makeEditorLayer({
+        detailsStream: Stream.make({ cursor: 1, state: Option.some(existingCreatedState) }),
+        onSchedule: () => Ref.update(calls, (n) => n + 1).pipe(Effect.flatMap(fakeStandingSuccess)),
+      });
+
+      const play = yield* HtmlPlay.make(Component.provide(Editor, layer), {
+        articleId: existingArticleId,
+        channelId,
+        locale: "en",
+        workspaceId: wsId,
+      });
+
+      yield* play.type(HtmlLocator.label("Time"), "2031-02-30T10:30");
+
+      yield* play.expect(HtmlLocator.role("button", { name: "Schedule" })).toBeAbsent();
+      yield* play.expect(HtmlLocator.label("Time")).toHaveAttribute("aria-invalid", "true");
+      yield* play.expect(Locator.text("Pick a valid date and time.")).toExist();
+      assert.strictEqual(yield* Ref.get(calls), 0);
     }).pipe(Effect.provide(TestHost.layer()), Effect.scoped, Effect.runPromise);
   });
 });

@@ -18,6 +18,19 @@ const handle = "@notes@social.example";
 const text = "Our first field note, written once and scheduled from Peal.";
 const scheduledText = "Harbour notes go out on the second of June.";
 
+// 10:30 on 2 June next year, always ahead: the field takes it as the
+// browser's wall clock, UTC here.
+const scheduledFor = new Date(
+  Date.UTC(new Date().getUTCFullYear() + 1, 5, 2, 10, 30)
+);
+
+const scheduledInput = scheduledFor.toISOString().slice(0, 16);
+
+const scheduledRow = new RegExp(
+  `Jun ${String(scheduledFor.getUTCDate())}, 10:30\\sAM`,
+  "u"
+);
+
 const address = () =>
   credentials.user("member").username.replace("@", `+${run}@`);
 
@@ -88,23 +101,27 @@ describe("a new member's first post", { serial: true }, () => {
     await screen
       .getByRole("textbox", "Text for all channels")
       .fill(scheduledText);
-    await screen.getByLabel("When").fill("2031-06-02T10:30");
+    await screen.getByLabel("When").fill(scheduledInput);
     await screen.getByRole("button", "Schedule").tap();
 
     await expect(browser).toHaveURL(
       new RegExp(`/${workspaceId}/posts/post_[0-9a-f]+$`, "u")
     );
     await expect(
+      screen.getByText(/^Post scheduled for Jun 2, .*10:30\sAM/u)
+    ).toBeVisible();
+    await expect(
       screen.getByRole("main").getByText(scheduledText)
     ).toBeVisible();
 
-    // The list reads the post index, which follows the write a moment later.
-    const listed = screen.getByRole("main").getByText(/Jun 2, 10:30\sAM/u);
+    // The list reads the post index, which follows the write a moment
+    // later, and does not update live: it is opened again until it shows it.
+    const listed = screen.getByRole("main").getByText(scheduledRow);
 
     await expect
       .poll(
         async () => {
-          await app.open(`/${workspaceId}/posts?tab=scheduled`);
+          await app.open(`/${workspaceId}/posts?status=scheduled`);
 
           return await listed.count();
         },
