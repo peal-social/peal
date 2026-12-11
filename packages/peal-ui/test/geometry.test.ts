@@ -27,6 +27,7 @@ import {
   segmentedPx,
   selectPx,
   settingsPx,
+  settingsSidebarPx,
   shortcutSheetPx,
   sidebarPx,
   springEasingParams,
@@ -179,6 +180,28 @@ describe("workspace geometry and motion tokens", () => {
     expect(designDoc).toContain(`(\`@media (width > ${breakpointsPx.sidebar}px)\`)`);
     expect(designDoc).toContain(`- **Wider than \`${breakpointsPx.sidebar}px\`** (\`sidebar:\`)`);
     expect(designDoc).toContain(`- **\`${breakpointsPx.sidebar}px\` and narrower:**`);
+  });
+
+  it("keeps the settings sidebar's values in lockstep with the main sidebar and DESIGN.md", () => {
+    // Its rows are the main sidebar's rows: same height, same pitch.
+    expect(settingsSidebarPx.row.icon).toBe(sidebarPx.icon);
+    expect(settingsSidebarPx.row.paddingEnd).toBe(sidebarPx.paddingEnd);
+    expect(settingsSidebarPx.back.height).toBe(workspaceGeometryPx.navItemHeight);
+    expect(settingsSidebarPx.searchHeight).toBe(formControlPx.searchField.height);
+
+    expect(designDoc).toContain(
+      `a \`${settingsSidebarPx.back.height}px\` ghost pill (\`rounded-full\`) \`${settingsSidebarPx.back.inset}px\` from the rail's top and start, padded \`0 ${settingsSidebarPx.back.paddingEnd}px 0 ${settingsSidebarPx.back.paddingStart}px\`, a \`${settingsSidebarPx.back.icon}px\` chevron-left, a \`${settingsSidebarPx.back.gap}px\` gap`,
+    );
+    expect(designDoc).toContain(
+      `\`${settingsSidebarPx.searchGap}px\` under the pill, the raised search field`,
+    );
+    expect(designDoc).toContain(
+      `\`${settingsSidebarPx.groupGapAbove}px\` below what comes before it. A heading is a \`${settingsSidebarPx.heading.height}px\` block`,
+    );
+    expect(designDoc).toContain(`padded \`0 ${settingsSidebarPx.heading.paddingX}px\``);
+    expect(designDoc).toContain(
+      `padded \`0 ${settingsSidebarPx.row.paddingEnd}px 0 ${settingsSidebarPx.row.paddingStart}px\`, a \`${settingsSidebarPx.row.icon}px\` icon in \`--ink-tertiary\` (\`--foreground\` on the current row), an \`${settingsSidebarPx.row.gap}px\` gap`,
+    );
   });
 
   it("keeps motion timing and easing tokens in lockstep with tokens.css", () => {

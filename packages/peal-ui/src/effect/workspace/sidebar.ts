@@ -1,13 +1,13 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { ChevronDown, Plus, Search } from "lucide";
+import { ChevronDown, ChevronLeft, Plus, Search } from "lucide";
 import type { IconNode } from "lucide";
 import { cx } from "../cx";
 import { icon } from "../icon";
 import { uiDropdownMenu } from "../overlays";
 import type { MenuItemEntry } from "../overlays";
 import { TooltipTrigger } from "../overlays/tooltip-trigger";
-import { uiAvatar, uiKbdSequence } from "../primitives";
+import { uiAvatar, uiEmptyState, uiKbdSequence, uiSearchField } from "../primitives";
 
 /**
  * Dense `28px` sidebar navigation row (`sidebarPx`): padding `0 9px 0 6px`, a
@@ -15,7 +15,9 @@ import { uiAvatar, uiKbdSequence } from "../primitives";
  * icon; the current row takes the `--surface-3` fill and `--foreground` text.
  * Under the pointer (or `highlighted`) the fill comes at once and fades out
  * over `150ms`; the current row's fill comes and goes at once
- * (`sidebar-row-fade`). Callers set rows `1px` apart, a `29px` pitch.
+ * (`sidebar-row-fade`). Callers set rows `1px` apart, a `29px` pitch. The
+ * settings sidebar's rows (`variant: "settings"`, `settingsSidebarPx.row`)
+ * are padded `0 9px 0 10px` with an `8px` gap, at weight `450`.
  */
 export const uiSidebarItem = <Msg>(
   h: Html.H<Msg>,
@@ -34,16 +36,21 @@ export const uiSidebarItem = <Msg>(
     readonly collapsed?: boolean;
     readonly badge?: number | string;
     readonly shortcut?: readonly string[];
+    readonly variant?: "default" | "settings";
     readonly className?: string;
   },
 ) => {
   const isActive = options.active === true;
   const isCollapsed = options.collapsed === true;
   const isHighlighted = options.highlighted === true;
+  const isSettings = options.variant === "settings";
 
   const rowClass = cx(
-    "group/nav sidebar-row-fade flex h-7 w-full items-center rounded-lg text-left text-ui font-medium outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
-    isCollapsed ? "justify-center px-0" : "justify-between gap-1.5 pr-2.25 pl-1.5",
+    "group/nav sidebar-row-fade flex h-7 w-full items-center rounded-lg text-left text-ui outline-none select-none focus-visible:ring-1 focus-visible:ring-brand-focus",
+    isSettings ? "font-normal" : "font-medium",
+    isCollapsed
+      ? "justify-center px-0"
+      : cx("justify-between gap-1.5 pr-2.25", isSettings ? "pl-2.5" : "pl-1.5"),
     isActive
       ? "bg-surface-3/90 text-foreground"
       : "text-ink-muted hover:bg-surface-2/70 hover:text-foreground data-[highlighted=true]:bg-surface-2/70 data-[highlighted=true]:text-foreground",
@@ -58,7 +65,7 @@ export const uiSidebarItem = <Msg>(
       ]
     : [
         h.span
-          .class("flex min-w-0 items-center gap-1.5")
+          .class(cx("flex min-w-0 items-center", isSettings ? "gap-2" : "gap-1.5"))
           .children(
             options.icon !== undefined &&
               icon(
@@ -147,20 +154,191 @@ export const uiSidebarSection = <Msg, R = never>(
   options: {
     readonly title: string;
     readonly collapsed?: boolean;
+    /**
+     * The settings sidebar's group (`settingsSidebarPx`): `14px` below what
+     * comes before it, the first group too; a `22px` heading, `small` at
+     * weight `500` in `--ink-muted` on its line at the top, padded `0 10px`.
+     */
+    readonly variant?: "default" | "settings";
+    readonly key?: string;
     readonly className?: string;
     readonly children?: View.Input<Msg, R>;
   },
-) =>
-  h.div
+) => {
+  const isSettings = options.variant === "settings";
+  const section = options.key === undefined ? h.div : h.div.key(options.key);
+
+  return section
     .attr("data-slot", "sidebar-section")
-    .class(cx("mt-2 flex flex-col gap-px first:mt-0", options.className))
+    .class(cx("flex flex-col gap-px", isSettings ? "mt-3.5" : "mt-2 first:mt-0", options.className))
     .children(
       options.collapsed !== true &&
         h.div
-          .class("flex h-7 min-w-0 items-center px-1 text-ui-xs font-medium text-ink-muted")
+          .class(
+            isSettings
+              ? "flex h-5.5 min-w-0 items-start px-2.5 text-ui font-medium text-ink-muted"
+              : "flex h-7 min-w-0 items-center px-1 text-ui-xs font-medium text-ink-muted",
+          )
           .children(h.span.class("truncate").children(options.title)),
       options.children,
     );
+};
+
+/** A page the settings sidebar links to, its label already in the page's language. */
+export interface SettingsSidebarItem {
+  readonly label: string;
+  readonly href: string;
+  readonly icon: IconNode;
+  readonly active: boolean;
+  readonly badge?: number;
+}
+
+/** A group of the settings sidebar, `title` null for a group without a heading. */
+export interface SettingsSidebarGroup {
+  readonly key: string;
+  readonly title: string | null;
+  readonly items: readonly SettingsSidebarItem[];
+}
+
+// Lower case, without accents, so "reponses" finds "Réponses".
+const foldedOf = (text: string): string =>
+  text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
+
+/**
+ * The groups with only the items whose label holds the query (case and
+ * accents aside, spaces around it trimmed), and without the groups left
+ * empty. An empty query keeps every item.
+ */
+export const filterSettingsSidebarGroups = (
+  groups: readonly SettingsSidebarGroup[],
+  query: string,
+): readonly SettingsSidebarGroup[] => {
+  const folded = foldedOf(query.trim());
+
+  if (folded === "") {
+    return groups;
+  }
+
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => foldedOf(item.label).includes(folded)),
+    }))
+    .filter((group) => group.items.length > 0);
+};
+
+/**
+ * The settings sidebar (DESIGN.md, Workspace Geometry: Settings sidebar),
+ * which takes the workspace sidebar's place on every settings page: a `28px`
+ * "Back to app" pill, `16px` from the rail's top and start; `12px` under it
+ * the raised search field, across the rail, which filters the pages by their
+ * label as one types (Escape clears it); then the groups of pages, each row
+ * with its icon. A query that matches nothing leaves a text-only line, in a
+ * polite live region, so a screen reader hears it. Collapsed to the icon
+ * rail, the pill is a chevron with a tooltip, the search hides, and each page
+ * is its icon. Takes pre-localized, permission-filtered groups, so no English
+ * string lives here.
+ */
+export const uiSettingsSidebar = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly backHref: string;
+    readonly backLabel: string;
+    readonly query: string;
+    readonly onQueryChange: (query: string) => Msg;
+    readonly searchLabel: string;
+    readonly searchPlaceholder: string;
+    /** What the sidebar says when no page matches the query. */
+    readonly emptyText: string;
+    readonly groups: readonly SettingsSidebarGroup[];
+    readonly collapsed?: boolean;
+    /** Drawn in the groups' place while the member's permissions load. */
+    readonly pending?: View.Input<Msg>;
+    /** Sent with every link, such as the drawer's close. */
+    readonly onNavigate?: Msg;
+  },
+) => {
+  const isCollapsed = options.collapsed === true;
+  const query = isCollapsed ? "" : options.query;
+  const groups = filterSettingsSidebarGroups(options.groups, query);
+  const onPress = options.onNavigate === undefined ? {} : { onPress: options.onNavigate };
+
+  const back = isCollapsed
+    ? uiSidebarItem(h, {
+        collapsed: true,
+        href: options.backHref,
+        icon: ChevronLeft,
+        label: options.backLabel,
+        ...onPress,
+      })
+    : (() => {
+        const link = h.a
+          .attrs({ "data-slot": "settings-back", href: options.backHref })
+          .class(
+            "inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-full pr-3 pl-1.5 text-ui font-medium text-ink-muted outline-none transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-brand-focus",
+          );
+
+        return (
+          options.onNavigate === undefined ? link : link.on("click", () => options.onNavigate)
+        ).children(
+          icon(h, ChevronLeft, "size-3.5 shrink-0"),
+          h.span.class("truncate").children(options.backLabel),
+        );
+      })();
+
+  return h.div
+    .attr("data-slot", "settings-sidebar")
+    .class("flex min-h-0 flex-1 flex-col")
+    .children(
+      h.div.class(isCollapsed ? "flex flex-col pt-2" : "flex flex-col pt-2 pl-1").children(back),
+      !isCollapsed &&
+        uiSearchField(h, {
+          ariaLabel: options.searchLabel,
+          className: "mt-3 w-full shrink-0",
+          clearOnEscape: true,
+          onUpdate: options.onQueryChange,
+          placeholder: options.searchPlaceholder,
+          size: "raised",
+          value: options.query,
+        }),
+      h.div
+        .attr("data-slot", "settings-sidebar-list")
+        .class("flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5")
+        .children(
+          options.pending !== undefined
+            ? options.pending
+            : groups.map((group) =>
+                uiSidebarSection(h, {
+                  children: group.items.map((item) =>
+                    uiSidebarItem(h, {
+                      active: item.active,
+                      ...(item.badge !== undefined && item.badge > 0 ? { badge: item.badge } : {}),
+                      collapsed: isCollapsed,
+                      href: item.href,
+                      icon: item.icon,
+                      label: item.label,
+                      variant: "settings",
+                      ...onPress,
+                    }),
+                  ),
+                  collapsed: isCollapsed || group.title === null,
+                  key: group.key,
+                  title: group.title ?? "",
+                  variant: "settings",
+                }),
+              ),
+          // Always in the page, so a screen reader hears the line when it
+          // comes (WCAG 4.1.3).
+          h.div
+            .attrs({ "aria-live": "polite", "data-slot": "settings-sidebar-status" })
+            .children(
+              options.pending === undefined &&
+                groups.length === 0 &&
+                uiEmptyState(h, { title: options.emptyText, variant: "list" }),
+            ),
+        ),
+    );
+};
 
 export interface WorkspaceOption {
   readonly id: string;

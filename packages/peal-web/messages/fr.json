@@ -3670,7 +3670,12 @@
     "openMenu": "Ouvrir le menu",
     "docs": "Documentation",
     "support": "Assistance",
-    "back": "Quitter {section}",
+    "back": "Retour à l’application",
+    "settingsSearch": {
+      "label": "Rechercher dans les paramètres",
+      "placeholder": "Rechercher…",
+      "empty": "Aucun paramètre ne correspond à « {query} »."
+    },
     "modes": {
       "label": "Mode",
       "studio": "PealCreative",

@@ -23,6 +23,8 @@ import {
   OverlaysWorkbenchCases,
   PrimitivesWorkbench,
   PrimitivesWorkbenchCases,
+  SettingsSidebarWorkbench,
+  SettingsSidebarWorkbenchCases,
   SidebarWorkbench,
   SidebarWorkbenchCases,
   WorkspaceWorkbench,
@@ -124,6 +126,86 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
             }),
           )
           .toExist();
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    "mounts every SettingsSidebarWorkbench case: the back link, the search filters the pages and says when none matches, a viewer sees only the pages their role opens",
+    () =>
+      Effect.gen(function* () {
+        for (const item of Object.values(SettingsSidebarWorkbenchCases)) {
+          const play = yield* HtmlPlay.fromCase(item);
+
+          expect(
+            Story.fromLog(SettingsSidebarWorkbench, play.root.log()).divergence,
+          ).toBeUndefined();
+        }
+
+        const en = createTranslator("en");
+        const search = HtmlLocator.role("searchbox", {
+          name: en.t("WorkspaceShell.settingsSearch.label"),
+        });
+        const status = Locator.attr("data-slot", "settings-sidebar-status");
+
+        // Every page an owner may open, the one open marked as the page.
+        const full = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.default);
+        yield* full
+          .expect(HtmlLocator.role("link", { name: en.t("WorkspaceShell.back") }))
+          .toExist();
+        yield* full.expect(search).toExist();
+        yield* full.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
+        yield* full.expect(HtmlLocator.role("link", { name: "Billing" })).toExist();
+        yield* full
+          .expect(HtmlLocator.role("link", { name: /^Notifications/u }))
+          .toHaveAttribute("aria-current", "page");
+
+        // Typing filters by label, case and accents aside; a group left
+        // empty goes with its heading. Escape clears the query.
+        yield* full.type(search, "MEMB");
+        yield* full.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
+        yield* full.expect(HtmlLocator.role("link", { name: "Tags" })).toBeAbsent();
+        yield* full.expect(Locator.text("Publishing")).toBeAbsent();
+        yield* full.keydown(search, "Escape");
+        yield* full.expect(HtmlLocator.role("link", { name: "Tags" })).toExist();
+
+        const filtered = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.filtered);
+        yield* filtered.expect(HtmlLocator.role("link", { name: "Repeating posts" })).toExist();
+        yield* filtered.expect(HtmlLocator.role("link", { name: "Comment replies" })).toExist();
+        yield* filtered.expect(HtmlLocator.role("link", { name: "Members" })).toBeAbsent();
+
+        // Nothing matches: the line says so, in the polite live region.
+        const none = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.noMatch);
+        yield* none.expect(status).toHaveAttribute("aria-live", "polite");
+        yield* none
+          .expect(
+            Locator.text(en.t("WorkspaceShell.settingsSearch.empty", { query: "invoices 2019" })),
+          )
+          .toExist();
+        yield* none.expect(Locator.attr("data-slot", "sidebar-item")).toBeAbsent();
+
+        // French: the same pages, their French labels, accents folded.
+        const fr = createTranslator("fr");
+        const french = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.french);
+        const frenchSearch = HtmlLocator.role("searchbox", {
+          name: fr.t("WorkspaceShell.settingsSearch.label"),
+        });
+        yield* french
+          .expect(HtmlLocator.role("link", { name: fr.t("WorkspaceShell.back") }))
+          .toExist();
+        yield* french.type(frenchSearch, "securite");
+        yield* french
+          .expect(HtmlLocator.role("link", { name: fr.t("WorkspaceShell.pages.security") }))
+          .toExist();
+
+        // A viewer's role opens no billing, direct messages, assistant or
+        // agent settings: the sidebar leaves them out, and keeps the rest.
+        const member = yield* HtmlPlay.fromCase(SettingsSidebarWorkbenchCases.member);
+        yield* member.expect(HtmlLocator.role("link", { name: "Tags" })).toExist();
+        yield* member.expect(HtmlLocator.role("link", { name: "Members" })).toExist();
+        yield* member.expect(HtmlLocator.role("link", { name: "Billing" })).toBeAbsent();
+        yield* member.expect(HtmlLocator.role("link", { name: "Direct messages" })).toBeAbsent();
+        yield* member.expect(HtmlLocator.role("link", { name: "Assistant" })).toBeAbsent();
+        yield* member.expect(HtmlLocator.role("link", { name: "Agent" })).toBeAbsent();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
 

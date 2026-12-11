@@ -988,6 +988,7 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   [data-slot="tabs-trigger"],
   [data-slot="view-tab"],
   [data-slot="sidebar-item"],
+  [data-slot="settings-back"],
   [data-slot="dropdown-menu-trigger"],
   [data-slot="dropdown-menu-item"],
   [data-slot="dropdown-menu-checkbox-item"],

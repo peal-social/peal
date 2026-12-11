@@ -217,8 +217,12 @@ const uiLinkButton = <Msg>(
 // looks like one at rest and ignores the pointer. The border fades over 150ms
 // on plain ease.
 // The surface's states, apart from the border's colour at rest.
-const fieldStateClasses =
-  "border bg-transparent text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+// A field's states without its fill: the text field and the search field sit
+// on a transparent fill, the raised search field on --surface-1.
+const fieldStateCoreClasses =
+  "border text-foreground placeholder:text-muted-foreground transition-[border-color] duration-(--speed-control-fade) ease-control hover:not-[[readonly]]:border-input-hover focus-visible:border-input-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[invalid]:border-destructive disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[disabled]:opacity-50";
+
+const fieldStateClasses = cx("bg-transparent", fieldStateCoreClasses);
 
 const fieldSurfaceClasses = cx("border-input", fieldStateClasses);
 
@@ -247,6 +251,15 @@ const selectClasses = cx(fieldSurfaceClasses, "h-8 w-full rounded-lg px-3 text-u
 // its 14px icon 12px from the start.
 const searchFieldClasses = cx(
   fieldSurfaceClasses,
+  "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
+);
+
+// The raised search field, the settings sidebar's (DESIGN.md, Form controls):
+// the 28px pill on --surface-1 with a 1px --hairline border and the panel
+// shadow, so it stands off the rail's canvas; the text field's states.
+const searchFieldRaisedClasses = cx(
+  "border-hairline bg-surface-1 shadow-panel",
+  fieldStateCoreClasses,
   "h-7 w-full min-w-0 rounded-full py-1.5 pr-6.25 pl-8 text-ui font-[400] [&::-webkit-search-cancel-button]:cursor-pointer",
 );
 
@@ -379,7 +392,11 @@ const uiInput = <Msg>(
 /**
  * The search field (DESIGN.md, Form controls): a 28px pill with a 14px search
  * icon inside, at the start. `size: "large"` is the keyboard shortcuts
- * sheet's 44px field. `className` sizes the field (its wrapper).
+ * sheet's 44px field, `size: "raised"` the settings sidebar's, on
+ * `--surface-1` with the panel shadow. `className` sizes the field (its
+ * wrapper). With `clearOnEscape`, Escape in a field with text empties it
+ * and cancels the key, which the workspace's key listeners honour
+ * (`defaultPrevented`); in an empty field Escape does what it does elsewhere.
  */
 const uiSearchField = <Msg>(
   h: Html.H<Msg>,
@@ -392,7 +409,8 @@ const uiSearchField = <Msg>(
     readonly id?: string;
     readonly maxLength?: number;
     readonly disabled?: boolean;
-    readonly size?: "default" | "large";
+    readonly size?: "default" | "large" | "raised";
+    readonly clearOnEscape?: boolean;
     readonly className?: string;
   },
 ) => {
@@ -406,7 +424,21 @@ const uiSearchField = <Msg>(
     },
   })
     .attrs({ "aria-label": options.ariaLabel, "data-slot": "input", type: "search" })
-    .class(large ? searchFieldLargeClasses : searchFieldClasses);
+    .class(
+      large
+        ? searchFieldLargeClasses
+        : options.size === "raised"
+          ? searchFieldRaisedClasses
+          : searchFieldClasses,
+    );
+
+  if (options.clearOnEscape === true) {
+    input = input.on(
+      "keydown",
+      ({ key }) => (key === "Escape" && options.value !== "" ? options.onUpdate("") : undefined),
+      { preventDefault: true },
+    );
+  }
 
   if (options.placeholder !== undefined) {
     input = input.attr("placeholder", options.placeholder);
