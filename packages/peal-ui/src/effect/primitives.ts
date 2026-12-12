@@ -163,7 +163,11 @@ const uiButton = <Msg>(
       type: options.type ?? "button",
     },
   })
-    .attrs({ "data-size": options.size ?? "default", "data-slot": "button" })
+    .attrs({
+      "data-size": options.size ?? "default",
+      "data-slot": "button",
+      "data-variant": options.variant ?? "default",
+    })
     .class(buttonClasses(options.variant, options.size, options.className, options.corners));
 
   const withPressed =
@@ -193,7 +197,11 @@ const uiLinkButton = <Msg>(
   },
 ) => {
   let link = h.a
-    .attrs({ "data-size": options.size ?? "default", "data-slot": "button" })
+    .attrs({
+      "data-size": options.size ?? "default",
+      "data-slot": "button",
+      "data-variant": options.variant ?? "default",
+    })
     .attr("href", options.href)
     .class(buttonClasses(options.variant, options.size, options.className, options.corners));
 

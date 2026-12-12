@@ -377,22 +377,53 @@ describe("AnalyticsPage wiring", () => {
         // Changing the view-bar 7d / 30d / 90d quick range updates every compatible dashboard widget.
         const seven = periodRange("7", todayDate, "UTC");
         const engagementPeriod = HtmlLocator.role("combobox", { name: "Engagement — Period" });
-        yield* play.click(HtmlLocator.role("button", { name: "7d" }));
+        const quick7d = HtmlLocator.role("button", { name: "7d" });
+        const quick30d = HtmlLocator.role("button", { name: "30d" });
+        const quick90d = HtmlLocator.role("button", { name: "90d" });
+
+        yield* play.click(quick7d);
+        yield* play.expect(quick7d).toHaveAttribute("aria-pressed", "true");
         yield* play.expect(followersPeriod).toHaveText("Last 7 days");
         yield* play.expect(engagementPeriod).toHaveText("Last 7 days");
         yield* play
           .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", seven.from)))
           .toExist();
 
-        // Changing a single widget's period still overrides that widget independently.
+        // Changing a single widget's period overrides that widget independently, clears the
+        // view-bar pressed state so mixed boards show no falsely active pill, and lets clicking
+        // 7d again re-sync every compatible widget back to 7d.
         const ninety = periodRange("90", todayDate, "UTC");
         yield* play.click(followersPeriod);
         yield* play.click(HtmlLocator.role("option", { name: "Last 90 days" }));
         yield* play.expect(followersPeriod).toHaveText("Last 90 days");
         yield* play.expect(engagementPeriod).toHaveText("Last 7 days");
+        yield* play.expect(quick7d).toHaveAttribute("aria-pressed", "false");
+        yield* play.expect(quick30d).toHaveAttribute("aria-pressed", "false");
+        yield* play.expect(quick90d).toHaveAttribute("aria-pressed", "false");
         yield* play
           .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", ninety.from)))
           .toExist();
+
+        // Clicking 7d again re-applies 7d across all compatible widgets (no lockout).
+        yield* play.click(quick7d);
+        yield* play.expect(quick7d).toHaveAttribute("aria-pressed", "true");
+        yield* play.expect(followersPeriod).toHaveText("Last 7 days");
+        yield* play.expect(engagementPeriod).toHaveText("Last 7 days");
+
+        // Changing every report widget individually to 90d syncs both the pill and quickRange (Export).
+        const topPostsPeriod = HtmlLocator.role("combobox", { name: "Top posts — Period" });
+        const activityPeriod = HtmlLocator.role("combobox", {
+          name: "Engagement over time — Period",
+        });
+        for (const select of [followersPeriod, topPostsPeriod, engagementPeriod, activityPeriod]) {
+          yield* play.click(select);
+          yield* play.click(HtmlLocator.role("option", { name: "Last 90 days" }));
+        }
+        yield* play.expect(quick90d).toHaveAttribute("aria-pressed", "true");
+
+        // Switch back to 7d before verifying Export URL uses the synced range.
+        yield* play.click(quick7d);
+        yield* play.expect(quick7d).toHaveAttribute("aria-pressed", "true");
 
         // Engagement over time switches between its chart and its table.
         yield* play.click(HtmlLocator.role("button", { name: "Table" }));

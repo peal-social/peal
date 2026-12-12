@@ -497,6 +497,8 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
         yield* setupPlay
           .expect(HtmlLocator.role("heading", { level: 1, name: tr.t("SetupCard.title") }))
           .toExist();
+        yield* setupPlay.expect(Locator.text(tr.t("SetupCard.description"))).toExist();
+        yield* setupPlay.expect(Locator.text("Tick the platforms")).toBeAbsent();
         yield* setupPlay
           .expect(HtmlLocator.role("group", { name: tr.t("SetupCard.listLabel") }))
           .toExist();

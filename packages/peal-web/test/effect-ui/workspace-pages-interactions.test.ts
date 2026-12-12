@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Stream } from "effect";
-import { Query, Router } from "effect/ui";
+import { DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
+import { Query, Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
@@ -16,9 +17,10 @@ import { StartChannelConnectCommand } from "#browser/storage-commands.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AgentPage } from "#pages/agent.ts";
 import { NotificationsPage } from "#pages/billing-notifications-studio.ts";
-import { BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
+import { BlogChannelPage, BlogChannelTitle, BlogsPage } from "#pages/blogs.ts";
 import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
 import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
+import { workspaceFrame } from "#pages/shell.ts";
 import { AppRoute } from "#routes.ts";
 
 const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
@@ -447,10 +449,35 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
   );
 
   it.effect(
-    "BlogsPage hides the view-bar Go to Channels CTA when no website is connected so the empty state holds the single CTA",
+    "BlogsPage hides the view-bar Go to Channels CTA while loading and when no website is connected so the empty state holds the single CTA",
     () =>
       Effect.gen(function* () {
         const tr = createTranslator("en");
+
+        // While the roster is still loading, hide the view-bar CTA to avoid an initial flash.
+        yield* Effect.gen(function* () {
+          const loadingPlay = yield* HtmlPlay.make(BlogsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          yield* loadingPlay.expect(Locator.attr("aria-busy", "true")).toExist();
+          yield* loadingPlay
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "view-bar"),
+                HtmlLocator.role("link", { name: tr.t("Articles.blogs.connect") }),
+              ),
+            )
+            .toBeAbsent();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            SocialAccountsUI.Roster.toLayer(Effect.succeed(() => Stream.never)),
+          ]),
+        );
+
         const layers = Layer.mergeAll(
           TestHost.layer(),
           Query.layer(),
@@ -477,6 +504,132 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
             )
             .toBeAbsent();
         }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "BlogChannelTitle renders the connected site name in workspaceFrame's location header and falls back to Blog while loading or unknown",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const BlogHeaderMsg = UiSchema.TaggedEnum({ Noop: {} });
+        const noop = BlogHeaderMsg.Noop();
+        const BlogHeaderHost = Html.component({
+          message: BlogHeaderMsg,
+          model: Schema.Null,
+          name: "BlogHeaderHost",
+          props: Schema.Struct({ channelId: Schema.String }),
+        }).make({
+          init: () => null,
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            workspaceFrame(
+              h,
+              {
+                accountMenuOpen: false,
+                locale: "en",
+                mobileMenuOpen: false,
+                onCloseAccountMenu: () => noop,
+                onCloseMobileMenu: noop,
+                onCloseSwitcher: () => noop,
+                onCreateWorkspace: noop,
+                onOpenAccountMenu: () => noop,
+                onOpenMobileMenu: noop,
+                onOpenSwitcher: () => noop,
+                onRailTooltip: () => noop,
+                onSelectAccountAction: () => noop,
+                onSelectWorkspace: () => noop,
+                onToggleSidebar: noop,
+                pageTitleOverride: BlogChannelTitle(h, {
+                  key: `blog-title-${h.props.channelId}`,
+                  props: { channelId: h.props.channelId, locale: "en", workspaceId: wsId },
+                }),
+                pathname: `/${wsId}/blogs/${h.props.channelId}`,
+                permissions: ["post:read", "post:create"],
+                railTooltip: null,
+                sidebarCollapsed: false,
+                switcherOpen: false,
+                tr,
+                unreadNotifications: 0,
+                user: {
+                  activeWorkspaceId: wsId,
+                  email: "owner@example.invalid",
+                  emailVerified: true,
+                  id: userId,
+                  impersonatedBy: null,
+                  language: "en",
+                  name: "Synthetic Owner",
+                  role: "user",
+                  twoFactorEnabled: false,
+                },
+                workspaceId: wsId,
+                workspaceName: "Maple Studio",
+                workspaces: [],
+              },
+              h.div("articles"),
+            ),
+        });
+
+        // Resolved connected blog site renders "Blogs › Maple Blog".
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(BlogHeaderHost, { channelId: wpAccountId });
+
+          yield* play
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("navigation", { name: tr.t("WorkspaceShell.breadcrumb") }),
+                HtmlLocator.role("link", { name: tr.t("WorkspaceShell.pages.blogs") }),
+              ),
+            )
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { level: 1, name: "Maple Blog" }))
+            .toExist();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            SocialAccountsUI.Roster.toLayer(
+              Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+            ),
+          ]),
+        );
+
+        // Unknown channel falls back to WorkspaceShell.pages.blog ("Blog").
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(BlogHeaderHost, { channelId: "sa_unknown" });
+
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", { level: 1, name: tr.t("WorkspaceShell.pages.blog") }),
+            )
+            .toExist();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            SocialAccountsUI.Roster.toLayer(
+              Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some(sampleRoster) })),
+            ),
+          ]),
+        );
+
+        // Loading roster falls back cleanly to "Blog".
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(BlogHeaderHost, { channelId: wpAccountId });
+
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", { level: 1, name: tr.t("WorkspaceShell.pages.blog") }),
+            )
+            .toExist();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Query.layer(),
+            SocialAccountsUI.Roster.toLayer(Effect.succeed(() => Stream.never)),
+          ]),
+        );
       }).pipe(Effect.scoped),
   );
 

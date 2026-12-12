@@ -1214,14 +1214,19 @@ export const MediaPage = Html.component({
           reason: reason === "file-too-large" ? "tooLarge" : "unsupportedType",
         }),
     };
+    const assetsValue = AsyncResult.value(h.queries.assets);
+    const assetsLoading = Option.isNone(assetsValue) && !AsyncResult.isFailure(h.queries.assets);
     // With no file at all the centered page empty state holds the single
-    // upload CTA and drop target, so the view-bar upload CTA hides.
-    const libraryEmpty =
+    // upload CTA and drop target, so the view-bar upload CTA hides; also keep
+    // it hidden during the initial unfiltered load to avoid a flash before an
+    // empty library settles.
+    const hideViewBarUpload =
       !hasFilter &&
-      Option.match(AsyncResult.value(h.queries.assets), {
-        onNone: () => false,
-        onSome: (value) => value.items.length === 0,
-      });
+      (assetsLoading ||
+        Option.match(assetsValue, {
+          onNone: () => false,
+          onSome: (value) => value.items.length === 0,
+        }));
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
@@ -1343,14 +1348,14 @@ export const MediaPage = Html.component({
               icon: icon(h, SlidersHorizontal, "size-3.5"),
             },
           }),
-          !libraryEmpty &&
+          !hideViewBarUpload &&
             h.label
-              .attrs({ "data-size": "xs", "data-slot": "button" })
+              .attrs({ "data-size": "xs", "data-slot": "button", "data-variant": "brand" })
               .class(
                 buttonClasses(
                   "brand",
                   "xs",
-                  `${viewBarActionClass} focus-within:ring-1 focus-within:ring-brand-focus`,
+                  `${viewBarActionClass} has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-brand-focus has-[:focus-visible]:ring-offset-1 has-[:focus-visible]:ring-offset-canvas`,
                 ),
               )
               .children(

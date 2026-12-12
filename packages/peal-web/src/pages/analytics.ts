@@ -1212,6 +1212,7 @@ export const AnalyticsPage = Html.component({
       return $.evolve({
         board: next,
         nextSeq: $.model.nextSeq + 1,
+        quickRange: commonRangeOf(next) ?? $.model.quickRange,
       }).run(
         persistBoard(next, $.props.userId, $.props.workspaceId),
         toastCmd(`widget-added-${id}`, tr.t("Analytics.widgets.added", { name })),
@@ -1237,9 +1238,11 @@ export const AnalyticsPage = Html.component({
     ChangedWidgetPeriod: ($, { id, period }) => {
       const next = setPeriod($.model.board, id, period);
 
-      return $.evolve({ board: next, openSelect: null }).run(
-        persistBoard(next, $.props.userId, $.props.workspaceId),
-      );
+      return $.evolve({
+        board: next,
+        openSelect: null,
+        quickRange: commonRangeOf(next) ?? $.model.quickRange,
+      }).run(persistBoard(next, $.props.userId, $.props.workspaceId));
     },
     ChangedWidgetSearch: ($, { query }) => $.evolve({ widgetSearch: query }),
     ClickedQuickExport: ($, { from, kind, to }) => {
@@ -1379,6 +1382,7 @@ export const AnalyticsPage = Html.component({
           board: next,
           nextSeq: $.model.nextSeq + 1,
           openMenuWidgetId: null,
+          quickRange: commonRangeOf(next) ?? $.model.quickRange,
         }).run(
           persistBoard(next, $.props.userId, $.props.workspaceId),
           toastCmd(`widget-dup-${copyId}`, tr.t("Analytics.widgets.duplicated", { name })),
@@ -1396,7 +1400,11 @@ export const AnalyticsPage = Html.component({
       if (action === "remove") {
         const next = removeWidget($.model.board, id);
 
-        return $.evolve({ board: next, openMenuWidgetId: null }).run(
+        return $.evolve({
+          board: next,
+          openMenuWidgetId: null,
+          quickRange: commonRangeOf(next) ?? $.model.quickRange,
+        }).run(
           persistBoard(next, $.props.userId, $.props.workspaceId),
           toastCmd(`widget-rem-${id}`, tr.t("Analytics.widgets.removed", { name })),
         );
@@ -1431,6 +1439,8 @@ export const AnalyticsPage = Html.component({
       rangeEnding(date, model.quickRange, timeZone),
     );
 
+    const commonQuickRange = commonRangeOf(model.board);
+
     const renameTarget =
       model.renameWidgetId === null
         ? null
@@ -1448,13 +1458,13 @@ export const AnalyticsPage = Html.component({
             })),
             key: "analytics-quick-range",
             onChange: (values) => {
-              const first = values[0];
+              const first = values[0] ?? commonQuickRange;
 
               return AnalyticsMsg.ChangedQuickRange({
                 range: first === "7" || first === "90" ? first : "30",
               });
             },
-            value: [model.quickRange],
+            value: commonQuickRange !== null ? [commonQuickRange] : [],
             variant: "pill",
           }),
           uiTag(h, {

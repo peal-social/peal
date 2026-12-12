@@ -495,31 +495,35 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
             ),
           )
         : uiEmptyState(h, {
-            action: libraryEmpty
-              ? uiLinkButton(h, {
-                  href: mediaHref,
-                  size: "sm",
-                  variant: "brand",
-                }).children(tr.t("Studio.openMedia"))
-              : [
-                  // Wider than 800px the button moves focus to the pane beside
-                  // the canvas; narrower it opens the library's sheet.
-                  h.span.class("hidden studio-wide:contents").children(
-                    uiButton(h, {
-                      onPress: on.focusLibrary,
-                      size: "sm",
-                      variant: "brand",
-                    }).children(tr.t("Studio.addFromLibrary")),
-                  ),
-                  h.span.class("contents studio-wide:hidden").children(
-                    uiButton(h, { onPress: on.openedLibrary, size: "sm", variant: "brand" })
-                      .attrs({
-                        "aria-expanded": options.libraryOpen ? "true" : "false",
-                        "aria-haspopup": "dialog",
-                      })
-                      .children(tr.t("Studio.addFromLibrary")),
-                  ),
-                ],
+            ...(options.library._tag === "Loading"
+              ? {}
+              : {
+                  action: libraryEmpty
+                    ? uiLinkButton(h, {
+                        href: mediaHref,
+                        size: "sm",
+                        variant: "brand",
+                      }).children(tr.t("Studio.openMedia"))
+                    : [
+                        // Wider than 800px the button moves focus to the pane beside
+                        // the canvas; narrower it opens the library's sheet.
+                        h.span.class("hidden studio-wide:contents").children(
+                          uiButton(h, {
+                            onPress: on.focusLibrary,
+                            size: "sm",
+                            variant: "brand",
+                          }).children(tr.t("Studio.addFromLibrary")),
+                        ),
+                        h.span.class("contents studio-wide:hidden").children(
+                          uiButton(h, { onPress: on.openedLibrary, size: "sm", variant: "brand" })
+                            .attrs({
+                              "aria-expanded": options.libraryOpen ? "true" : "false",
+                              "aria-haspopup": "dialog",
+                            })
+                            .children(tr.t("Studio.addFromLibrary")),
+                        ),
+                      ],
+                }),
             description: tr.t("Studio.addFilesDescription"),
             illustration: emptyMediaIllustration(h),
             title: tr.t("Studio.addFiles"),

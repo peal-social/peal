@@ -108,6 +108,7 @@ describe("Blogs", () => {
       .getByRole("link", "Blog")
       .tap();
     await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
+    await expect(screen.getByRole("heading", /notes\.example/u)).toBeVisible();
     await expect(
       screen.getByRole("main").getByRole("link", articleLinkPattern)
     ).toBeVisible();
@@ -119,6 +120,7 @@ describe("Blogs", () => {
       .getByRole("link", /notes\.example/u)
       .tap();
     await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
+    await expect(screen.getByRole("heading", /notes\.example/u)).toBeVisible();
     await expect(
       screen.getByRole("main").getByRole("link", articleLinkPattern)
     ).toBeVisible();

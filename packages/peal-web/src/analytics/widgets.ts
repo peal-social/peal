@@ -191,14 +191,42 @@ export const defaultBoard: Board = {
   ],
 };
 
-const decodeBoard = Schema.decodeUnknownOption(Schema.fromJsonString(BoardSchema));
+const StoredBoardEnvelopeSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  widgets: Schema.Array(Schema.Unknown),
+});
+
+const decodeStoredBoardEnvelope = Schema.decodeUnknownOption(
+  Schema.fromJsonString(StoredBoardEnvelopeSchema),
+);
+const decodeWidget = Schema.decodeUnknownOption(WidgetSchema);
 
 /**
  * The board kept as `stored`: the default when nothing is kept, or what is
- * kept no longer reads (an older shape, a hand-edited value).
+ * kept no longer reads (an older shape, a hand-edited value). Unknown or
+ * legacy widget entries (such as retired `"export"` widgets) are dropped
+ * while valid widgets survive; falls back to `defaultBoard` only if the
+ * envelope is invalid or no valid widget remains.
  */
-export const boardFrom = (stored: string | null): Board =>
-  stored === null ? defaultBoard : decodeBoard(stored).pipe(Option.getOrElse(() => defaultBoard));
+export const boardFrom = (stored: string | null): Board => {
+  if (stored === null) {
+    return defaultBoard;
+  }
+
+  return decodeStoredBoardEnvelope(stored).pipe(
+    Option.flatMap((envelope) => {
+      const widgets = envelope.widgets.flatMap((entry) =>
+        Option.match(decodeWidget(entry), {
+          onNone: () => [],
+          onSome: (widget) => [widget],
+        }),
+      );
+
+      return widgets.length > 0 ? Option.some({ version: 1 as const, widgets }) : Option.none();
+    }),
+    Option.getOrElse(() => defaultBoard),
+  );
+};
 
 /** The board as it is kept. */
 export const boardText = (board: Board): string => JSON.stringify(board);

@@ -29,11 +29,11 @@ export interface ShellBreadcrumb {
  *   `headingRef`) when what had it goes away, such as the drawer's menu button
  *   once the window is wider than `880px`
  */
-export const uiWorkspaceShell = <Msg, R = never>(
+export const uiWorkspaceShell = <Msg, R = never, RT = never>(
   h: Html.H<Msg>,
   options: {
     readonly drawerKey: string;
-    readonly title: string;
+    readonly title: View.Input<Msg, RT>;
     /**
      * The title is an identifier (a post's "POST-A7A7"): `text-ui-id`, at
      * weight `450`, instead of `small` at weight `500`.

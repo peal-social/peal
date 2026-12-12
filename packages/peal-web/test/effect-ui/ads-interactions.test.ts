@@ -10,6 +10,7 @@ import { ConnectionId } from "peal-domain-ads/AdAccount/Connection.id";
 import type { SignInListed } from "peal-domain-ads/AdAccount/SignIns.view";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import type { BoostRow } from "peal-domain-ads/Boost/BoostIndex";
+import type { CeilingState } from "peal-domain-ads/Ceiling/CeilingState";
 import { Amount, Currency } from "peal-domain-ads/Money";
 import { NetworkAccountId } from "peal-domain-ads/Network";
 import { TimeZone } from "peal-domain-ads/TimeZone";
@@ -83,8 +84,9 @@ const makeBaseAdsLayers = (options?: {
   readonly onStartSignIn?: (network: string) => void;
   readonly onStopBoost?: (commandId: string | undefined) => Effect.Effect<unknown, unknown>;
   /** Queries that never answer, as while they load. */
-  readonly pending?: readonly ("boosts" | "networks")[];
+  readonly pending?: readonly ("accounts" | "boosts" | "networks" | "signIns")[];
   readonly signIns?: Readonly<Record<string, SignInListed>>;
+  readonly spending?: CeilingState | null;
 }) =>
   Layer.mergeAll(
     TestHost.layer(),
@@ -106,21 +108,25 @@ const makeBaseAdsLayers = (options?: {
     ),
     AdsUI.SignIns.toLayer(
       Effect.succeed(() =>
-        Stream.make({
-          cursor: 1,
-          state:
-            options?.signIns === undefined
-              ? Option.none()
-              : Option.some({ signIns: options.signIns }),
-        }),
+        options?.pending?.includes("signIns") === true
+          ? Stream.never
+          : Stream.make({
+              cursor: 1,
+              state:
+                options?.signIns === undefined
+                  ? Option.none()
+                  : Option.some({ signIns: options.signIns }),
+            }),
       ),
     ),
     AdsUI.Accounts.toLayer(
       Effect.succeed(() =>
-        Effect.succeed({
-          cursor: null,
-          entries: [...(options?.accounts ?? [sampleAccountRow])],
-        }),
+        options?.pending?.includes("accounts") === true
+          ? Effect.never
+          : Effect.succeed({
+              cursor: null,
+              entries: [...(options?.accounts ?? [sampleAccountRow])],
+            }),
       ),
     ),
     AdsUI.AccountInsights.toLayer(
@@ -137,7 +143,17 @@ const makeBaseAdsLayers = (options?: {
         }),
       ),
     ),
-    AdsUI.Spending.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
+    AdsUI.Spending.toLayer(
+      Effect.succeed(() =>
+        Stream.make({
+          cursor: 1,
+          state:
+            options?.spending === undefined || options.spending === null
+              ? Option.none()
+              : Option.some(options.spending),
+        }),
+      ),
+    ),
     AdsUI.Details.toLayer(Effect.succeed(() => Stream.make({ cursor: 1, state: Option.none() }))),
     AdsUI.Campaigns.toLayer(Effect.succeed(() => Effect.succeed({ cursor: null, entries: [] }))),
     AdsUI.CampaignInsights.toLayer(
@@ -279,17 +295,32 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
             pageEmpty,
             HtmlLocator.role("button", { name: connectGoogleLabel }),
           );
+          const brandButtons = Locator.and(
+            Locator.attr("data-slot", "button"),
+            Locator.attr("data-variant", "brand"),
+          );
 
-          // Clicking Connect Google Ads opens the mandatory disclosure first without starting OAuth.
+          // When Meta is disabled, the first enabled offer (Google Ads) is promoted to brand.
+          yield* play.expect(connectGoogle).toHaveAttribute("data-variant", "brand");
+          yield* play.expect(brandButtons).toHaveCount(1);
+
+          // Clicking Connect Google Ads opens the mandatory disclosure first without starting OAuth,
+          // and keeps "Continue to Google" as the sole brand CTA while demoting background CTAs.
           yield* play.click(connectGoogle);
           expect(startedNetworks).toEqual([]);
           yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toExist();
           yield* play.expect(Locator.text(tr.t("Ads.google.reads"))).toExist();
           yield* play.expect(Locator.text(tr.t("Ads.google.passkey"))).toExist();
+          yield* play.expect(connectGoogle).toHaveAttribute("data-variant", "outline");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Ads.google.continue") }))
+            .toHaveAttribute("data-variant", "brand");
+          yield* play.expect(brandButtons).toHaveCount(1);
 
-          // Cancelling dismisses the disclosure without starting OAuth.
+          // Cancelling dismisses the disclosure without starting OAuth and restores the primary brand CTA.
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.google.cancel") }));
           yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toBeAbsent();
+          yield* play.expect(connectGoogle).toHaveAttribute("data-variant", "brand");
           expect(startedNetworks).toEqual([]);
 
           // Re-opening from the empty state CTA and continuing starts Google OAuth once.
@@ -348,35 +379,90 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
       }),
   );
 
-  it.effect("shows no page empty state while the networks or the boosts are still loading", () =>
-    Effect.gen(function* () {
-      const pageEmpty = Locator.attr("data-variant", "page");
+  it.effect(
+    "shows no page empty state and suppresses the view bar while networks, sign-ins, accounts, or boosts are still loading",
+    () =>
+      Effect.gen(function* () {
+        const pageEmpty = Locator.attr("data-variant", "page");
+        const viewBar = Locator.attr("data-slot", "view-bar");
 
-      for (const pending of [["networks"], ["boosts"]] as const) {
+        for (const pending of [["networks"], ["signIns"], ["accounts"], ["boosts"]] as const) {
+          yield* Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(AdsPage, { locale: "en", workspaceId: wsId });
+
+            yield* play.expect(pageEmpty).toBeAbsent();
+            yield* play.expect(viewBar).toBeAbsent();
+          }).pipe(
+            Effect.provide(
+              makeBaseAdsLayers({
+                accounts: [],
+                boosts: [],
+                pending,
+                signIns: {
+                  sin_1: {
+                    access: "working",
+                    network: "meta",
+                    signedInAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                    userId: UserId.make("usr_00000000000000000000000000000001"),
+                  },
+                },
+              }),
+            ),
+            Effect.scoped,
+          );
+        }
+      }),
+  );
+
+  it.effect(
+    "renders enabled AdAccountCard Boost a post as outline while Boosts section CTA is the sole brand button, and demotes it when Google disclosure opens",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const layers = makeBaseAdsLayers({
+          spending: {
+            commitments: [],
+            spending: {
+              _tag: "On",
+              by: UserId.make("usr_00000000000000000000000000000001"),
+              ceiling: { amount: Amount.make(10000), currency: usd },
+              workspaceId: wsId,
+            },
+          },
+        });
+
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(AdsPage, { locale: "en", workspaceId: wsId });
+          const brandButtons = Locator.and(
+            Locator.attr("data-slot", "button"),
+            Locator.attr("data-variant", "brand"),
+          );
+          const cardBoostButton = Locator.inside(
+            Locator.attr("data-slot", "widget-card"),
+            HtmlLocator.role("button", { name: tr.t("Ads.boost.open") }),
+          );
 
-          yield* play.expect(pageEmpty).toBeAbsent();
-        }).pipe(
-          Effect.provide(
-            makeBaseAdsLayers({
-              accounts: [],
-              boosts: [],
-              pending,
-              signIns: {
-                sin_1: {
-                  access: "working",
-                  network: "meta",
-                  signedInAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
-                  userId: UserId.make("usr_00000000000000000000000000000001"),
-                },
-              },
-            }),
-          ),
-          Effect.scoped,
-        );
-      }
-    }),
+          // With spendingEnabled: true, AdAccountCard renders its Boost a post button as outline,
+          // while the Boosts section CTA is the sole brand CTA on the view.
+          yield* play.expect(cardBoostButton).toHaveCount(1);
+          yield* play.expect(cardBoostButton).toHaveAttribute("data-variant", "outline");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: tr.t("Ads.boost.open") }))
+            .toHaveCount(2);
+          yield* play.expect(brandButtons).toHaveCount(1);
+          yield* play.expect(brandButtons).toHaveText(new RegExp(tr.t("Ads.boost.open"), "u"));
+
+          // Opening the Google Ads disclosure from the view bar keeps Continue to Google as the
+          // sole brand CTA and demotes the Boosts section CTA to outline.
+          const connectGoogleLabel = tr.t("Ads.connections.connect", {
+            network: tr.t("Ads.network", { network: "google" }),
+            several: "true",
+          });
+          yield* play.click(HtmlLocator.role("button", { name: connectGoogleLabel }));
+          yield* play.expect(brandButtons).toHaveCount(1);
+          yield* play.expect(brandButtons).toHaveText(new RegExp(tr.t("Ads.google.continue"), "u"));
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

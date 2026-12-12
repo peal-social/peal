@@ -129,6 +129,7 @@ export const BlogsPage = Html.component({
         }),
     });
     const hasNoSites = Option.isSome(rosterSnapshot) && sites.length === 0;
+    const hideViewBarConnect = Option.isNone(rosterSnapshot) || hasNoSites;
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
@@ -141,7 +142,7 @@ export const BlogsPage = Html.component({
           placeholder: tr.t("Lists.filterPlaceholder"),
           value: model.search,
         }),
-        right: hasNoSites
+        right: hideViewBarConnect
           ? undefined
           : uiLinkButton(h, {
               className: viewBarActionClass,
@@ -317,6 +318,48 @@ const localizedArticleState = (tr: ReturnType<typeof createTranslator>, status: 
 
   return tr.has(key) ? tr.t(key) : normalized;
 };
+
+/**
+ * The blog channel's title in the workspace location header (`Blogs › <site>`):
+ * reads the connected website's name from `SocialAccountsUI.Roster` and falls
+ * back to `WorkspaceShell.pages.blog` while loading or if unknown.
+ */
+export const BlogChannelTitle = Html.component({
+  message: Schema.Never,
+  model: Schema.Null,
+  name: "BlogChannelTitle",
+  props: Schema.Struct({
+    channelId: Schema.String,
+    locale: Schema.Literals(["en", "fr"]),
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
+  },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+    const title = Option.match(AsyncResult.value(h.queries.roster), {
+      onNone: () => tr.t("WorkspaceShell.pages.blog"),
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => tr.t("WorkspaceShell.pages.blog"),
+          onSome: (s) => {
+            const site = s.accounts[SocialAccountId.make(h.props.channelId)];
+
+            return site !== undefined ? channelTitle(site) : tr.t("WorkspaceShell.pages.blog");
+          },
+        }),
+    });
+
+    return h.span.attr("data-slot", "blog-channel-title").attr("dir", "auto").children(title);
+  },
+});
 
 export const BlogChannelPage = Html.component({
   message: BlogChannelMsg,

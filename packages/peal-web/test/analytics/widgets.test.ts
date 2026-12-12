@@ -47,6 +47,44 @@ describe(boardFrom, () => {
     expect(
       boardFrom(JSON.stringify({ version: 1, widgets: [{ id: "x", kind: "pie" }] })),
     ).toStrictEqual(defaultBoard);
+    expect(
+      boardFrom(JSON.stringify({ version: 1, widgets: [{ id: "legacy-exp", kind: "export" }] })),
+    ).toStrictEqual(defaultBoard);
+  });
+
+  it("drops legacy export widgets while preserving customized v1 widgets, order, resizes, renames, and filters", () => {
+    const stored = JSON.stringify({
+      version: 1,
+      widgets: [
+        {
+          channelId: "sa_1",
+          height: 2,
+          id: "custom-followers",
+          kind: "followers",
+          period: "90",
+          title: "Main audience",
+          width: 2,
+        },
+        { id: "legacy-export", kind: "export", period: "30" },
+        { id: "custom-top", kind: "topPosts", period: "7" },
+      ],
+    });
+
+    expect(boardFrom(stored)).toStrictEqual({
+      version: 1,
+      widgets: [
+        {
+          channelId: "sa_1",
+          height: 2,
+          id: "custom-followers",
+          kind: "followers",
+          period: "90",
+          title: "Main audience",
+          width: 2,
+        },
+        { id: "custom-top", kind: "topPosts", period: "7" },
+      ],
+    });
   });
 });
 

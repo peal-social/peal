@@ -761,4 +761,48 @@ describe("MediaPage wired #media/* behaviors", () => {
         assert.deepStrictEqual(uploaded, ["grid-drop.png"]);
       }).pipe(Effect.provide([TestHost.layer(), TestFiles.layer])),
   );
+
+  it.effect(
+    "MediaPage hides the view-bar Upload files CTA during initial unfiltered load and keeps it on zero-match filtered state",
+    () =>
+      Effect.gen(function* () {
+        const pendingLayer = Layer.mergeAll(
+          makeMediaLayer({ rows: [] }),
+          MediaUI.List.toLayer(Effect.succeed(() => Effect.never)),
+        );
+
+        const loadingPlay = yield* HtmlPlay.make(Component.provide(MediaPage, pendingLayer), {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        yield* loadingPlay
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              Locator.text(tr.t("Media.library.upload")),
+            ),
+          )
+          .toBeAbsent();
+
+        const filteredEmptyLayer = makeMediaLayer({ rows: [] });
+        const filteredPlay = yield* HtmlPlay.make(
+          Component.provide(MediaPage, filteredEmptyLayer),
+          {
+            initialKind: "video",
+            locale: "en",
+            workspaceId: wsId,
+          },
+        );
+
+        yield* filteredPlay
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              Locator.text(tr.t("Media.library.upload")),
+            ),
+          )
+          .toHaveCount(1);
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
 });

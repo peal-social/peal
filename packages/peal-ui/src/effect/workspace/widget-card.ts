@@ -29,8 +29,8 @@ const metricToneClass: Readonly<Record<WidgetMetricTone, string>> = {
  * `8px` after it the `controls` (the selects) and the `menu` (the `⋯`), `4px`
  * apart; the range line sits under them, across the card. Narrower, the `⋯` stays at the
  * end of the title's line and the selects take their own line under the range
- * line, `8px` below it, from the start (a trigger's text `10px` in, as its
- * box starts at the card's content edge). The body follows `12px` below.
+ * line, `8px` below it, from the start (a trigger's text `6px` in, as its
+ * compact box starts at the card's content edge). The body follows `12px` below.
  */
 export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
   h: Html.H<Msg>,
