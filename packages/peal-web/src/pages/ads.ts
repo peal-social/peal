@@ -2341,6 +2341,7 @@ const BoostComposerDialog = Html.component({
                   : tr.t("Ads.boost.review");
 
               return uiButton(h, {
+                className: "h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal",
                 disabled: !valid || model.submitting,
                 onPress: valid
                   ? BoostComposerMsg.ClickedConfirm({

@@ -165,7 +165,7 @@ const renderInlines = <Msg>(
       case "code":
         return h.code
           .key(key)
-          .class("rounded bg-surface-2 px-1 py-0.5 font-mono text-[12px] text-code-foreground")
+          .class("rounded bg-surface-2 px-1 py-0.5 font-mono text-ui-xs text-code-foreground")
           .children(node.text);
       case "strong":
         return h.strong
@@ -942,7 +942,7 @@ export const AgentPage = Html.component({
               variant: "ghost",
             })
               .key(skill.skillId)
-              .children(icon(h, Sparkles, "size-3 text-brand"), skill.name),
+              .children(icon(h, Sparkles, "size-3 text-brand-text"), skill.name),
           ),
           uiLinkButton(h, {
             className: "justify-start",
@@ -1643,7 +1643,7 @@ export const AgentChatList = Html.component({
                           .children(
                             uiInput(h, {
                               ariaLabel: tr.t("Agent.menu.titleLabel"),
-                              className: "flex-1 text-ui-xs",
+                              className: "flex-1",
                               onUpdate: (value) => AgentChatListMsg.ChangedRenameTitle({ value }),
                               size: "xs",
                               value: model.renamingTitle,

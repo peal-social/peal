@@ -2124,7 +2124,7 @@ const uiCalendar = <Msg>(
                             element: h.th
                               .key(String(wi))
                               .class(
-                                "size-8 text-center text-[11px] font-medium text-muted-foreground",
+                                "size-8 text-center text-micro font-medium text-muted-foreground",
                               ),
                             index: wi,
                           })
@@ -2271,7 +2271,7 @@ const uiDatePicker = <Msg>(
                                   element: h.th
                                     .key(String(wi))
                                     .class(
-                                      "size-8 text-center text-[11px] font-medium text-muted-foreground",
+                                      "size-8 text-center text-micro font-medium text-muted-foreground",
                                     ),
                                   index: wi,
                                 })

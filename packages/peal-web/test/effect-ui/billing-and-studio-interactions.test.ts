@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { DateTime, Effect, Layer, Option, Schema, Stream } from "effect";
 import { Command, Component, Query, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
@@ -28,11 +28,11 @@ import { ShowToastCommand } from "#app-context.ts";
 import { ladderOf } from "#billing/ladder.ts";
 import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage-commands.ts";
 import { makeMemoryBrowserStorage } from "#browser/storage.ts";
-import { createTranslator } from "#i18n/translator.ts";
 import {
   BillingCustomerPanel,
   BillingPage,
   StudioEditorPage,
+  StudioGenerationProgress,
 } from "#pages/billing-notifications-studio.ts";
 import { captionClipOf } from "#studio/captions.ts";
 import { draftKeyOf, draftOf, storedDraftOf } from "#studio/draft.ts";
@@ -662,16 +662,56 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
       }),
   );
 
-  it.effect("renders French render status and typography for Studio generation progress", () =>
-    Effect.gen(function* () {
-      const fr = createTranslator("fr");
-      const generationId = GenerationId.make("gen_000000000000000000000000000001");
+  it.effect(
+    "renders localized French generation progress status via StudioGenerationProgress",
+    () =>
+      Effect.gen(function* () {
+        const generationId = GenerationId.make("gen_000000000000000000000000000001");
 
-      expect(fr.t("Studio.renderQueued")).toBe("En attente");
-      expect(fr.t("Studio.renderStatus")).toBe("État du rendu");
-      expect(fr.t("Studio.renderProgress", { id: generationId, status: "running" })).toBe(
-        `Génération ${generationId}\u00a0: running`,
-      );
-    }),
+        const queuedLayer = Layer.mergeAll(
+          AssistantUI.Progress.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 0,
+                state: Option.none(),
+              }),
+            ),
+          ),
+          Query.layer(),
+        );
+        const queuedPlay = yield* HtmlPlay.make(
+          Component.provide(StudioGenerationProgress, queuedLayer),
+          { generationId, locale: "fr" },
+        ).pipe(Effect.provide(TestHost.layer()));
+
+        yield* queuedPlay.expect(Locator.text("En attente")).toExist();
+
+        const runningLayer = Layer.mergeAll(
+          AssistantUI.Progress.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  ending: null,
+                  kind: null,
+                  status: "running" as const,
+                  workspaceId: wsId,
+                }),
+              }),
+            ),
+          ),
+          Query.layer(),
+        );
+        const runningPlay = yield* HtmlPlay.make(
+          Component.provide(StudioGenerationProgress, runningLayer),
+          { generationId, locale: "fr" },
+        ).pipe(Effect.provide(TestHost.layer()));
+
+        yield* runningPlay.expect(Locator.text("État du rendu")).toExist();
+        yield* runningPlay
+          .expect(Locator.text(`Génération ${generationId}\u00a0: en cours`))
+          .toExist();
+        yield* runningPlay.expect(Locator.text("running")).toBeAbsent();
+      }),
   );
 });

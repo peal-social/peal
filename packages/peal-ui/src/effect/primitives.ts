@@ -1862,6 +1862,7 @@ const uiTable = <Msg, R = never>(
   options: {
     readonly className?: string;
     readonly containerClassName?: string;
+    readonly density?: "compact" | "default";
   },
   ...children: readonly View.Input<Msg, R>[]
 ) =>
@@ -1878,7 +1879,8 @@ const uiTable = <Msg, R = never>(
         .attr("data-slot", "table")
         .class(
           cx(
-            "w-full caption-bottom border-collapse text-left text-ui leading-copy tabular-nums",
+            "w-full caption-bottom border-collapse text-left leading-copy tabular-nums",
+            options.density === "compact" ? "text-ui-xs" : "text-ui",
             options.className,
           ),
         )
@@ -1924,7 +1926,7 @@ const uiTableHead = <Msg, R = never>(
     .attr("data-slot", "table-head")
     .class(
       cx(
-        "h-9 px-3 text-left align-middle text-[11px] font-medium tracking-[0.04em] uppercase whitespace-nowrap text-muted-foreground",
+        "h-9 px-3 text-left align-middle text-micro font-medium tracking-[0.04em] uppercase whitespace-nowrap text-muted-foreground",
         className,
       ),
     )
@@ -1937,7 +1939,7 @@ const uiTableCell = <Msg, R = never>(
 ) =>
   h.td
     .attr("data-slot", "table-cell")
-    .class(cx("px-3 py-2 align-middle text-[13px] text-foreground", className))
+    .class(cx("px-3 py-2 align-middle text-foreground", className))
     .children(...children);
 
 const uiListToolbar = <Msg, R = never>(

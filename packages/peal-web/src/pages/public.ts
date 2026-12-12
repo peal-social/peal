@@ -51,6 +51,7 @@ import {
   signedOutSignIn,
   signedOutText,
 } from "#pages/signed-out.ts";
+import { formatPostTime } from "#posts/post-time.ts";
 import { linkOfToken, tokenOfFragment } from "#review/link-token.ts";
 import { visitedPreviewOf } from "#review/previewed.ts";
 import { stillSays } from "#review/threads.ts";
@@ -2930,22 +2931,29 @@ const ReviewVisitView = Html.component({
             model.anchorChannelId === null ? null : channelNameOf(model.anchorChannelId);
 
           return h.div.class("flex flex-col gap-4").children(
-            h.div
-              .class("flex flex-wrap items-center justify-between gap-2")
-              .children(
-                h.div
-                  .class("flex items-center gap-2")
-                  .children(
-                    uiBadge(h, visited.status, "secondary"),
-                    h.span
-                      .class("text-ui-xs text-muted-foreground")
-                      .children(tr.t("Review.preview.hint")),
-                  ),
-                visited.schedule !== null &&
-                  h.span
-                    .class("text-ui-xs tabular-nums text-muted-foreground")
-                    .children(DateTime.formatIso(visited.schedule.at)),
+            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+              h.div.class("flex items-center gap-2").children(
+                uiBadge(
+                  h,
+                  tr.t("Posts.status", {
+                    status:
+                      visited.status === "Draft"
+                        ? "draft"
+                        : visited.status === "PendingApproval"
+                          ? "awaitingApproval"
+                          : "scheduled",
+                  }),
+                  "secondary",
+                ),
+                h.span
+                  .class("text-ui-xs text-muted-foreground")
+                  .children(tr.t("Review.preview.hint")),
               ),
+              visited.schedule !== null &&
+                h.span
+                  .class("text-ui-xs tabular-nums text-muted-foreground")
+                  .children(formatPostTime(visited.schedule.at, h.props.locale)),
+            ),
             preview.channels.length === 0
               ? uiCard(h).children(
                   h.div.class("flex flex-col gap-2").children(

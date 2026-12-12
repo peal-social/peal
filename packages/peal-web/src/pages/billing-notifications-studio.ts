@@ -1812,7 +1812,7 @@ const StudioMediaPreview = Html.component({
   },
 });
 
-const StudioGenerationProgress = Html.component({
+export const StudioGenerationProgress = Html.component({
   message: UiSchema.TaggedEnum({}),
   model: Schema.Struct({}),
   name: "StudioGenerationProgress",

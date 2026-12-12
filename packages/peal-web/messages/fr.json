@@ -3677,7 +3677,7 @@
       "oauthAppRemoved": "Application OAuth supprimée.",
       "nameRequired": "Indiquez un nom de partenaire.",
       "activeBadge": "Partenaire actif",
-      "customerWorkspaces": "{count, plural, =0 {Aucun espace client} one {# espace client} other {# espaces clients}}",
+      "customerWorkspaces": "{count, plural, =0 {Aucun espace client} one {# espace client} other {# espaces clients}}",
       "keyNamePlaceholder": "Serveur de production",
       "keyStatus": "{status, select, active {Active} other {Révoquée}}",
       "oauthAppNamePlaceholder": "Mon application OAuth",
@@ -4961,7 +4961,7 @@
     "prompt": "Consigne",
     "renderQueued": "En attente",
     "renderStatus": "État du rendu",
-    "renderProgress": "Génération {id} : {status}"
+    "renderProgress": "Génération {id} : {status, select, queued {en file d’attente} running {en cours} ended {terminée} other {{status}}}"
   },
   "Tags": {
     "description": "Les étiquettes classent les publications de l’espace de travail : par campagne, par sujet, par client. Une étiquette a un nom et une couleur, s’affiche sur la publication dans les brouillons et sur le calendrier, et filtre le calendrier.",

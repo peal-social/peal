@@ -204,7 +204,7 @@ export const activityView = <Msg>(
       : options.mode === "table"
         ? uiTable(
             h,
-            { className: "text-ui-xs" },
+            { density: "compact" },
             uiTableHeader(
               h,
               uiTableRow(

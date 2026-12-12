@@ -3677,7 +3677,7 @@
       "oauthAppRemoved": "Custom OAuth app removed.",
       "nameRequired": "Enter a partner name.",
       "activeBadge": "Active partner",
-      "customerWorkspaces": "{count, plural, =0 {No customer workspace} one {# customer workspace} other {# customer workspaces}}",
+      "customerWorkspaces": "{count, plural, =0 {No customer workspaces} one {# customer workspace} other {# customer workspaces}}",
       "keyNamePlaceholder": "Production backend",
       "keyStatus": "{status, select, active {Active} other {Revoked}}",
       "oauthAppNamePlaceholder": "My Product OAuth App",
@@ -4961,7 +4961,7 @@
     "prompt": "Prompt",
     "renderQueued": "Queued",
     "renderStatus": "Render status",
-    "renderProgress": "Generation {id}: {status}"
+    "renderProgress": "Generation {id}: {status, select, queued {queued} running {running} ended {finished} other {{status}}}"
   },
   "Tags": {
     "description": "Tags file the workspace’s posts: by campaign, by subject, by client. A tag has a name and a colour, shows on the post in the drafts and on the calendar, and filters the calendar.",

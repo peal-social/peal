@@ -643,14 +643,20 @@ export const ApiKeysSettingsPage = Html.component({
                                   keyCanPublish ? "default" : "outline",
                                 ),
                               ),
-                              h.span.class("font-mono text-muted-foreground").children(
-                                `${tr.t("WorkspaceSettings.apiKeys.startsWith", { start: item.start })} · ${tr.t(
-                                  "WorkspaceSettings.apiKeys.status",
-                                  {
+                              (() => {
+                                const [beforeStart = "", afterStart = ""] = tr
+                                  .t("WorkspaceSettings.apiKeys.startsWith", { start: "\0" })
+                                  .split("\0");
+
+                                return h.span.class("text-muted-foreground").children(
+                                  beforeStart,
+                                  h.code.class("font-mono text-foreground").children(item.start),
+                                  afterStart,
+                                  ` · ${tr.t("WorkspaceSettings.apiKeys.status", {
                                     status: item.revokedAt === null ? "active" : "revoked",
-                                  },
-                                )}`,
-                              ),
+                                  })}`,
+                                );
+                              })(),
                             ),
                             item.revokedAt === null &&
                               uiButton(h, {

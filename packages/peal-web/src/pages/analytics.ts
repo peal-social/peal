@@ -359,7 +359,7 @@ const BestTimesWidgetBody = Html.component({
           reading.buckets.length > 0 &&
             uiTable(
               h,
-              { className: "text-ui-xs" },
+              { density: "compact" },
               uiTableHeader(
                 h,
                 uiTableRow(
@@ -563,7 +563,7 @@ const renderComparison = <Msg>(h: Html.H<Msg>, dashboard: AnalyticsDashboard, tr
       }),
     uiTable(
       h,
-      { className: "text-ui-xs" },
+      { density: "compact" },
       uiTableHeader(
         h,
         uiTableRow(
@@ -620,7 +620,7 @@ const renderChannelsTable = <Msg>(
 
   return uiTable(
     h,
-    { className: "text-ui-xs" },
+    { density: "compact" },
     uiTableHeader(
       h,
       uiTableRow(
@@ -679,7 +679,7 @@ const renderPlatformsTable = <Msg>(
 
   return uiTable(
     h,
-    { className: "text-ui-xs" },
+    { density: "compact" },
     uiTableHeader(
       h,
       uiTableRow(

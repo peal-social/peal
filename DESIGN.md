@@ -144,7 +144,7 @@ The BrandField (`#0f1650` -> `#16206a` -> `#1e2d8c` radial base layered with `#4
 
 ## Typography
 
-One unified typeface family: **Geist Sans** (with `tabular-nums`) for UI, editorial copy, human numbers, counts, prices, and timestamps; **Geist Mono** strictly for technical identifiers, URLs, API/webhook keys, MIME types, code snippets, taxonomy eyebrows, and `<kbd>` shortcuts.
+One unified typeface family: **Geist Sans** (with `tabular-nums`) for UI, editorial copy, human numbers, counts, prices, and timestamps; **Geist Mono** strictly for technical identifiers, URLs, API/webhook keys, MIME types, code snippets, and taxonomy eyebrows.
 
 ### Workspace type scale
 
