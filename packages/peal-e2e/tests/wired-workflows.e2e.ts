@@ -67,6 +67,19 @@ describe("wired workspace workflows", { serial: true }, () => {
       })
       .toBe(true);
     await expect(screen.getByRole("main")).toBeVisible();
+    // Single uiFileDrop picker (zero duplicate visible <input type="file">).
+    await expect(browser.locator('[data-slot="file-drop"]')).toHaveCount(1);
+    await expect(browser.locator('input[type="file"]')).toHaveCount(0);
+
+    // On 390×844 mobile, account ID tokens wrap cleanly with zero horizontal overflow.
+    await browser.setViewport({ height: 844, width: 390 });
+
+    const overflow = await browser.evaluate<boolean>(
+      `document.documentElement.scrollWidth > document.documentElement.clientWidth`
+    );
+
+    expect(overflow).toBe(false);
+    await browser.setViewport({ height: 900, width: 1280 });
   });
 
   test("creates a personal agent skill in settings", async ({
@@ -112,6 +125,23 @@ describe("wired workspace workflows", { serial: true }, () => {
         })
         .toBe(true);
       await expect(screen.getByRole("main")).toBeVisible();
+
+      if (path === "/editor") {
+        // Empty workspace (0 media files): stage holds the single Go to Media CTA,
+        // without a competing Add from library button or side-pane CTA.
+        await expect(
+          screen.getByRole("main").getByRole("link", "Go to Media")
+        ).toHaveCount(1);
+        await expect(
+          screen.getByRole("main").getByRole("button", "Add from library")
+        ).toHaveCount(0);
+      }
+
+      if (path === "/ads") {
+        // Empty Ads hides the view bar so the page empty state holds the sole Connect CTAs.
+        await expect(browser.locator('[data-slot="view-bar"]')).toHaveCount(0);
+      }
+
       await visitEach(rest);
     };
 

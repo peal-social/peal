@@ -220,6 +220,18 @@ describe("MediaPage wired #media/* behaviors", () => {
           .toExist();
         yield* play.expect(Locator.text(tr.t("Media.library.empty"))).toExist();
         yield* play.expect(Locator.text(tr.t("Media.uploader.accepted"))).toExist();
+        // When libraryEmpty, the view-bar Upload files CTA hides so Choose files to upload is the single CTA.
+        yield* play
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              Locator.text(tr.t("Media.library.upload")),
+            ),
+          )
+          .toBeAbsent();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: tr.t("Media.uploader.choose") }))
+          .toHaveCount(1);
 
         // A file dropped anywhere in it, here on the heading, uploads.
         yield* play.drop(HtmlLocator.role("heading", { name: tr.t("Media.library.emptyTitle") }), {
@@ -709,5 +721,88 @@ describe("MediaPage wired #media/* behaviors", () => {
           .expect(HtmlLocator.role("searchbox", { name: tr.t("Media.library.search") }))
           .toHaveValue("hero ");
       }),
+  );
+
+  it.effect(
+    "when non-empty, MediaPage keeps ONE view-bar upload CTA without a duplicate Upload media button and accepts drag-and-drop on the grid",
+    () =>
+      Effect.gen(function* () {
+        const uploaded: string[] = [];
+        const layer = makeMediaLayer({
+          onUpload: ({ file }) =>
+            Effect.sync(() => {
+              uploaded.push(file.name);
+
+              return { assetId: imageAssetId };
+            }),
+        });
+        const play = yield* HtmlPlay.make(Component.provide(MediaPage, layer), {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        yield* play
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              Locator.text(tr.t("Media.library.upload")),
+            ),
+          )
+          .toHaveCount(1);
+        yield* play
+          .expect(HtmlLocator.role("button", { name: tr.t("Media.uploader.title") }))
+          .toBeAbsent();
+
+        // Drag-and-drop directly onto the non-empty library grid uploads without a toggle dropzone.
+        yield* play.drop(Locator.attr("data-slot", "file-drop-area"), {
+          files: [new File(["png"], "grid-drop.png", { type: "image/png" })],
+        });
+        yield* play.expect(Locator.text("grid-drop.png")).toExist();
+        assert.deepStrictEqual(uploaded, ["grid-drop.png"]);
+      }).pipe(Effect.provide([TestHost.layer(), TestFiles.layer])),
+  );
+
+  it.effect(
+    "MediaPage hides the view-bar Upload files CTA during initial unfiltered load and keeps it on zero-match filtered state",
+    () =>
+      Effect.gen(function* () {
+        const pendingLayer = Layer.mergeAll(
+          makeMediaLayer({ rows: [] }),
+          MediaUI.List.toLayer(Effect.succeed(() => Effect.never)),
+        );
+
+        const loadingPlay = yield* HtmlPlay.make(Component.provide(MediaPage, pendingLayer), {
+          locale: "en",
+          workspaceId: wsId,
+        });
+
+        yield* loadingPlay
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              Locator.text(tr.t("Media.library.upload")),
+            ),
+          )
+          .toBeAbsent();
+
+        const filteredEmptyLayer = makeMediaLayer({ rows: [] });
+        const filteredPlay = yield* HtmlPlay.make(
+          Component.provide(MediaPage, filteredEmptyLayer),
+          {
+            initialKind: "video",
+            locale: "en",
+            workspaceId: wsId,
+          },
+        );
+
+        yield* filteredPlay
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "view-bar"),
+              Locator.text(tr.t("Media.library.upload")),
+            ),
+          )
+          .toHaveCount(1);
+      }).pipe(Effect.provide(TestHost.layer())),
   );
 });

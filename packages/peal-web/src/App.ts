@@ -75,7 +75,7 @@ import {
   NotificationsPage,
   StudioEditorPage,
 } from "#pages/billing-notifications-studio.ts";
-import { ArticleEditorPage, BlogChannelPage, BlogsPage } from "#pages/blogs.ts";
+import { ArticleEditorPage, BlogChannelPage, BlogChannelTitle, BlogsPage } from "#pages/blogs.ts";
 import { ChannelsPage, NewChannelPage } from "#pages/channels.ts";
 import { AdsConnectCallbackPage, PlatformConnectCallbackPage } from "#pages/connect-callback.ts";
 import { PlatformsPage, WorkspaceHomePage } from "#pages/home.ts";
@@ -1910,11 +1910,11 @@ export const WorkspaceArea = Html.component({
       route._tag === "WorkspaceInboxReview" ||
       route._tag === "WorkspaceInboxMessage";
 
-    const wrap = <R, RL = never>(
+    const wrap = <R, RL = never, RT = never>(
       inner: View.Content<typeof WorkspaceMsg.Type, R>,
       header?: {
         readonly actions?: View.Content<typeof WorkspaceMsg.Type, R>;
-        readonly title?: string;
+        readonly title?: View.Input<typeof WorkspaceMsg.Type, RT>;
         readonly titleIsIdentifier?: boolean;
         readonly titleDetail?: View.Input<typeof WorkspaceMsg.Type, R>;
         readonly titleAccessory?: View.Input<typeof WorkspaceMsg.Type, R>;
@@ -2378,15 +2378,23 @@ export const WorkspaceArea = Html.component({
       }
 
       case "WorkspaceBlogChannel": {
+        const channelProps = {
+          channelId: route.params.channelId,
+          locale,
+          workspaceId: wsId,
+        };
+
         return wrap(
           BlogChannelPage(h, {
             key: `blog-${route.params.channelId}`,
-            props: {
-              channelId: route.params.channelId,
-              locale,
-              workspaceId: wsId,
-            },
+            props: channelProps,
           }),
+          {
+            title: BlogChannelTitle(h, {
+              key: `blog-title-${route.params.channelId}`,
+              props: channelProps,
+            }),
+          },
         );
       }
 

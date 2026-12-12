@@ -149,7 +149,7 @@ export type RailTooltip = "account" | "switcher" | null;
 /** Where a context's list is drawn: the contextual sidebar, or the drawer at `880px` and narrower. */
 export type ContextListSurface = "drawer" | "sidebar";
 
-export interface WorkspaceFrameOptions<Msg, R = never, RA = never, RC = never> {
+export interface WorkspaceFrameOptions<Msg, R = never, RA = never, RC = never, RT = never> {
   readonly locale: Locale;
   readonly tr: Translator;
   readonly user: SessionUser;
@@ -229,7 +229,7 @@ export interface WorkspaceFrameOptions<Msg, R = never, RA = never, RC = never> {
   readonly actions?: View.Content<Msg, R>;
   readonly notice?: View.Input<Msg, R>;
   readonly overlays?: View.Input<Msg, R>;
-  readonly pageTitleOverride?: string;
+  readonly pageTitleOverride?: View.Input<Msg, RT>;
   /** The page title is an identifier, such as a post's code (`uiWorkspaceShell`'s `titleIsIdentifier`). */
   readonly titleIsIdentifier?: boolean;
   /** Drawn in the page heading after its title, such as a post's first line. */
@@ -363,9 +363,9 @@ export const accountMenuItemsOf = (options: {
  *   than `880px`, full-bleed beside the rail at `880px` and narrower
  * - Sticky `43px` location header (`--workspace-header-height`) with breadcrumbs + `<h1>` + right actions
  */
-export const workspaceFrame = <Msg, R = never, RA = never, RC = never>(
+export const workspaceFrame = <Msg, R = never, RA = never, RC = never, RT = never>(
   h: Html.H<Msg>,
-  options: WorkspaceFrameOptions<Msg, R, RA, RC>,
+  options: WorkspaceFrameOptions<Msg, R, RA, RC, RT>,
   content: View.Content<Msg, R>,
 ) => {
   const nav: Navigation = navigationOf({

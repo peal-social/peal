@@ -72,6 +72,7 @@ import {
   BoardSchema,
   channelFigures,
   channelOf,
+  commonRangeOf,
   defaultBoard,
   duplicateWidget,
   heightOf,
@@ -86,6 +87,7 @@ import {
   removeWidget,
   renameWidget,
   resizeWidget,
+  setBoardPeriod,
   setChannel,
   setPeriod,
   sizeFor,
@@ -132,7 +134,7 @@ const ChannelOptionSchema = Schema.Struct({
 
 type ChannelOption = typeof ChannelOptionSchema.Type;
 
-const widgetSections: readonly WidgetSection[] = ["suggested", "audience", "posts", "files"];
+const widgetSections: readonly WidgetSection[] = ["suggested", "audience", "posts"];
 
 const decodeTimeZone = Schema.decodeUnknownOption(TimeZone);
 
@@ -227,123 +229,7 @@ const nextWidgetId = (board: Board, prefix: string, seq: number): string => {
 };
 
 // ---------------------------------------------------------------------------
-// 1. Export Controls Component (CSV & NDJSON via DownloadExportCommand)
-// ---------------------------------------------------------------------------
-
-const ExportControlsMsg = UiSchema.TaggedEnum({
-  ChangedFormat: { format: ExportFormatSchema },
-  ClickedDownload: { kind: ExportKindSchema },
-  FinishedDownload: { kind: ExportKindSchema, outcome: ExportOutcomeSchema },
-});
-
-const ExportControls = Html.component({
-  message: ExportControlsMsg,
-  model: Schema.Struct({
-    downloading: Schema.NullOr(ExportKindSchema),
-    error: Schema.NullOr(ExportOutcomeSchema),
-    format: ExportFormatSchema,
-  }),
-  name: "AnalyticsExportControls",
-  props: Schema.Struct({
-    compact: Schema.Boolean,
-    from: Schema.String,
-    locale: LocaleSchema,
-    to: Schema.String,
-    workspaceId: Schema.String,
-  }),
-}).make({
-  init: () => ({
-    downloading: null,
-    error: null,
-    format: "csv" as const,
-  }),
-  update: {
-    ChangedFormat: ($, { format }) => $.evolve({ error: null, format }),
-    ClickedDownload: ($, { kind }) => {
-      if ($.model.downloading !== null) {
-        return $.model;
-      }
-
-      const format: ExportFormat = $.model.format;
-      const ext = format === "ndjson" ? "ndjson" : "csv";
-      const url = exportUrl(kind, { from: $.props.from, to: $.props.to }, format);
-      const fallbackName = `peal-analytics-${kind}-${$.props.from}-to-${$.props.to}.${ext}`;
-
-      return $.evolve({ downloading: kind, error: null }).run(
-        DownloadExportCommand.make({
-          fallbackName,
-          url,
-          workspaceId: $.props.workspaceId,
-        }).pipe(Command.map((outcome) => ExportControlsMsg.FinishedDownload({ kind, outcome }))),
-      );
-    },
-    FinishedDownload: ($, { outcome }) =>
-      $.evolve({
-        downloading: null,
-        error: outcome === "File" ? null : outcome,
-      }),
-  },
-  view: (h, model) => {
-    const tr = createTranslator(h.props.locale);
-    const errorMsg = model.error === null ? null : exportErrorText(model.error, tr);
-
-    return h.div.class("flex min-w-0 flex-col gap-3").children(
-      !h.props.compact &&
-        h.p.class("text-xs text-ink-tertiary").children(tr.t("Analytics.export.description")),
-      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-        h.span
-          .class("text-xs font-medium text-ink-tertiary")
-          .children(tr.t("Analytics.export.format")),
-        uiToggleGroup(h, {
-          ariaLabel: tr.t("Analytics.export.format"),
-          items: [
-            { label: tr.t("Analytics.export.csv"), value: "csv" },
-            { label: tr.t("Analytics.export.ndjson"), value: "ndjson" },
-          ],
-          key: `export-format-${h.props.compact ? "quick" : "widget"}`,
-          onChange: (values) =>
-            ExportControlsMsg.ChangedFormat({
-              format: values[0] === "ndjson" ? "ndjson" : "csv",
-            }),
-          value: [model.format],
-          variant: "pill",
-        }),
-      ),
-      h.div.class("flex flex-wrap gap-2").children(
-        uiButton(h, {
-          disabled: model.downloading !== null,
-          onPress: ExportControlsMsg.ClickedDownload({ kind: "posts" }),
-          size: "xs",
-          variant: "outline",
-        }).children(
-          icon(h, Download, "size-3.5"),
-          model.downloading === "posts"
-            ? tr.t("Analytics.export.downloading")
-            : `${tr.t("Analytics.export.posts")} (${model.format.toUpperCase()})`,
-        ),
-        uiButton(h, {
-          disabled: model.downloading !== null,
-          onPress: ExportControlsMsg.ClickedDownload({ kind: "days" }),
-          size: "xs",
-          variant: "outline",
-        }).children(
-          icon(h, Download, "size-3.5"),
-          model.downloading === "days"
-            ? tr.t("Analytics.export.downloading")
-            : `${tr.t("Analytics.export.accounts")} (${model.format.toUpperCase()})`,
-        ),
-      ),
-      errorMsg !== null &&
-        uiAlert(h, {
-          description: errorMsg,
-          variant: "destructive",
-        }),
-    );
-  },
-});
-
-// ---------------------------------------------------------------------------
-// 2. Best Posting Times Widget Body (AnalyticsUI.BestTimes + shapes.BestTimes)
+// 1. Best Posting Times Widget Body (AnalyticsUI.BestTimes + shapes.BestTimes)
 // ---------------------------------------------------------------------------
 
 const BestTimesWidgetMsg = UiSchema.TaggedEnum({
@@ -1036,7 +922,6 @@ const DashboardWidgetBody = Html.component({
                 widgetMetric(h, tr, {
                   ...(gainedLabel !== undefined ? { caption: gainedLabel } : {}),
                   current: figures.followers.current,
-                  label: tr.t("Analytics.metric", { metric: "followers" }),
                   previous: figures.previousFollowers.current,
                   previousKept: figures.previousKept,
                 }),
@@ -1055,7 +940,6 @@ const DashboardWidgetBody = Html.component({
                 widgetMetric(h, tr, {
                   caption: overCaption,
                   current: figures.totals.engagement,
-                  label: tr.t("Analytics.metric", { metric: "engagement" }),
                   previous: figures.previousTotals.engagement,
                   previousKept: figures.previousKept,
                 }),
@@ -1085,7 +969,6 @@ const DashboardWidgetBody = Html.component({
                 widgetMetric(h, tr, {
                   caption: overCaption,
                   current: totalViews,
-                  label: tr.t("Analytics.metric", { metric: "views" }),
                 }),
                 totalViews !== null &&
                   viewPoints.length > 0 &&
@@ -1104,7 +987,6 @@ const DashboardWidgetBody = Html.component({
                 widgetMetric(h, tr, {
                   caption: overCaption,
                   current: figures.totals.posts,
-                  label: tr.t("Analytics.metric", { metric: "posts" }),
                   previous: figures.previousTotals.posts,
                   previousKept: figures.previousKept,
                 }),
@@ -1125,7 +1007,6 @@ const DashboardWidgetBody = Html.component({
                 widgetMetric(h, tr, {
                   caption: overCaption,
                   current: figures.totals.impressions,
-                  label: tr.t("Analytics.metric", { metric: "impressions" }),
                   previous: figures.previousTotals.impressions,
                   previousKept: figures.previousKept,
                 }),
@@ -1143,7 +1024,6 @@ const DashboardWidgetBody = Html.component({
               return widgetMetric(h, tr, {
                 caption: overCaption,
                 current: reachValue,
-                label: tr.t("Analytics.metric", { metric: "reach" }),
                 previous: figures.previousTotals.reach,
                 previousKept: figures.previousKept,
               });
@@ -1153,7 +1033,6 @@ const DashboardWidgetBody = Html.component({
               return widgetMetric(h, tr, {
                 caption: overCaption,
                 current: figures.totals.clicks,
-                label: tr.t("Analytics.metric", { metric: "clicks" }),
                 previous: figures.previousTotals.clicks,
                 previousKept: figures.previousKept,
               });
@@ -1163,7 +1042,6 @@ const DashboardWidgetBody = Html.component({
               return widgetMetric(h, tr, {
                 caption: overCaption,
                 current: figures.totals.saves,
-                label: tr.t("Analytics.metric", { metric: "saves" }),
                 previous: figures.previousTotals.saves,
                 previousKept: figures.previousKept,
               });
@@ -1203,8 +1081,7 @@ const DashboardWidgetBody = Html.component({
               return renderPlatformsTable(h, dashboard, tr);
             }
 
-            case "bestTimes":
-            case "export": {
+            case "bestTimes": {
               return null;
             }
           }
@@ -1326,12 +1203,16 @@ export const AnalyticsPage = Html.component({
     AddedWidget: ($, { kind }) => {
       const tr = createTranslator($.props.locale);
       const id = nextWidgetId($.model.board, kind, $.model.nextSeq);
-      const next = addWidget($.model.board, kind, id);
+      const added = addWidget($.model.board, kind, id);
+      const next = kinds[kind].periods.includes($.model.quickRange)
+        ? setPeriod(added, id, $.model.quickRange)
+        : added;
       const name = tr.t("Analytics.widgets.name", { kind });
 
       return $.evolve({
         board: next,
         nextSeq: $.model.nextSeq + 1,
+        quickRange: commonRangeOf(next) ?? $.model.quickRange,
       }).run(
         persistBoard(next, $.props.userId, $.props.workspaceId),
         toastCmd(`widget-added-${id}`, tr.t("Analytics.widgets.added", { name })),
@@ -1339,7 +1220,13 @@ export const AnalyticsPage = Html.component({
     },
     ChangedQuickExportFormat: ($, { format }) =>
       $.evolve({ quickExportError: null, quickExportFormat: format }),
-    ChangedQuickRange: ($, { range }) => $.evolve({ quickExportError: null, quickRange: range }),
+    ChangedQuickRange: ($, { range }) => {
+      const next = setBoardPeriod($.model.board, range);
+
+      return $.evolve({ board: next, quickExportError: null, quickRange: range }).run(
+        persistBoard(next, $.props.userId, $.props.workspaceId),
+      );
+    },
     ChangedRenameDraft: ($, { value }) => $.evolve({ renameDraft: value }),
     ChangedWidgetChannel: ($, { channelId, id }) => {
       const next = setChannel($.model.board, id, channelId);
@@ -1351,9 +1238,11 @@ export const AnalyticsPage = Html.component({
     ChangedWidgetPeriod: ($, { id, period }) => {
       const next = setPeriod($.model.board, id, period);
 
-      return $.evolve({ board: next, openSelect: null }).run(
-        persistBoard(next, $.props.userId, $.props.workspaceId),
-      );
+      return $.evolve({
+        board: next,
+        openSelect: null,
+        quickRange: commonRangeOf(next) ?? $.model.quickRange,
+      }).run(persistBoard(next, $.props.userId, $.props.workspaceId));
     },
     ChangedWidgetSearch: ($, { query }) => $.evolve({ widgetSearch: query }),
     ClickedQuickExport: ($, { from, kind, to }) => {
@@ -1380,6 +1269,7 @@ export const AnalyticsPage = Html.component({
       return $.evolve({
         board: defaultBoard,
         openMenuWidgetId: null,
+        quickRange: defaultRange,
       }).run(
         persistBoard(defaultBoard, $.props.userId, $.props.workspaceId),
         toastCmd("analytics-board-reset", tr.t("Analytics.widgets.resetDone")),
@@ -1414,7 +1304,12 @@ export const AnalyticsPage = Html.component({
         quickExportDownloading: null,
         quickExportError: outcome === "File" ? null : outcome,
       }),
-    LoadedBoard: ($, { board }) => $.evolve({ board, boardLoaded: true }),
+    LoadedBoard: ($, { board }) =>
+      $.evolve({
+        board,
+        boardLoaded: true,
+        quickRange: commonRangeOf(board) ?? $.model.quickRange,
+      }),
     OpenedAddDrawer: ($) =>
       $.evolve({ addDrawerOpen: true, exportPopoverOpen: false, openMenuWidgetId: null }),
     OpenedExportPopover: ($) =>
@@ -1487,6 +1382,7 @@ export const AnalyticsPage = Html.component({
           board: next,
           nextSeq: $.model.nextSeq + 1,
           openMenuWidgetId: null,
+          quickRange: commonRangeOf(next) ?? $.model.quickRange,
         }).run(
           persistBoard(next, $.props.userId, $.props.workspaceId),
           toastCmd(`widget-dup-${copyId}`, tr.t("Analytics.widgets.duplicated", { name })),
@@ -1504,7 +1400,11 @@ export const AnalyticsPage = Html.component({
       if (action === "remove") {
         const next = removeWidget($.model.board, id);
 
-        return $.evolve({ board: next, openMenuWidgetId: null }).run(
+        return $.evolve({
+          board: next,
+          openMenuWidgetId: null,
+          quickRange: commonRangeOf(next) ?? $.model.quickRange,
+        }).run(
           persistBoard(next, $.props.userId, $.props.workspaceId),
           toastCmd(`widget-rem-${id}`, tr.t("Analytics.widgets.removed", { name })),
         );
@@ -1539,6 +1439,8 @@ export const AnalyticsPage = Html.component({
       rangeEnding(date, model.quickRange, timeZone),
     );
 
+    const commonQuickRange = commonRangeOf(model.board);
+
     const renameTarget =
       model.renameWidgetId === null
         ? null
@@ -1556,13 +1458,13 @@ export const AnalyticsPage = Html.component({
             })),
             key: "analytics-quick-range",
             onChange: (values) => {
-              const first = values[0];
+              const first = values[0] ?? commonQuickRange;
 
               return AnalyticsMsg.ChangedQuickRange({
                 range: first === "7" || first === "90" ? first : "30",
               });
             },
-            value: [model.quickRange],
+            value: commonQuickRange !== null ? [commonQuickRange] : [],
             variant: "pill",
           }),
           uiTag(h, {
@@ -1676,7 +1578,7 @@ export const AnalyticsPage = Html.component({
       // Customizable 4-column Widget Board (strictly organic social metrics)
       h.div
         .attrs({ "aria-label": tr.t("Analytics.widgets.boardLabel"), role: "region" })
-        .class("mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5 p-6")
+        .class("mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5 p-4 sm:p-6")
         .children(
           Option.match(todayDate, {
             onNone: () =>
@@ -1833,30 +1735,19 @@ export const AnalyticsPage = Html.component({
                                       workspaceId: h.props.workspaceId,
                                     },
                                   })
-                                : widget.kind === "export"
-                                  ? ExportControls(h, {
-                                      key: `export-widget-${widget.id}`,
-                                      props: {
-                                        compact: false,
-                                        from: range.from,
-                                        locale: h.props.locale,
-                                        to: range.to,
-                                        workspaceId: h.props.workspaceId,
-                                      },
-                                    })
-                                  : DashboardWidgetBody(h, {
-                                      key: `dashboard-widget-${widget.id}`,
-                                      props: {
-                                        channelId: resolvedChannel,
-                                        channels,
-                                        from: range.from,
-                                        kind: widget.kind,
-                                        locale: h.props.locale,
-                                        timeZone,
-                                        to: range.to,
-                                        workspaceId: h.props.workspaceId,
-                                      },
-                                    }),
+                                : DashboardWidgetBody(h, {
+                                    key: `dashboard-widget-${widget.id}`,
+                                    props: {
+                                      channelId: resolvedChannel,
+                                      channels,
+                                      from: range.from,
+                                      kind: widget.kind,
+                                      locale: h.props.locale,
+                                      timeZone,
+                                      to: range.to,
+                                      workspaceId: h.props.workspaceId,
+                                    },
+                                  }),
                             ),
                         ).key(widget.id);
                       }),

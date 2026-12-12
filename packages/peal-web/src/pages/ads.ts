@@ -970,7 +970,7 @@ const AdAccountCard = Html.component({
             uiButton(h, {
               onPress: AdAccountCardMsg.ClickedBoost(),
               size: "xs",
-              variant: "brand",
+              variant: "outline",
             }).children(icon(h, TrendingUp, "size-3.5"), tr.t("Ads.boost.open")),
           account.boosts &&
             uiButton(h, {
@@ -2756,6 +2756,10 @@ export const AdsPage = Html.component({
     const signInsRead = AsyncResult.value(h.queries.signIns);
     const accountsRead = AsyncResult.value(h.queries.accounts);
     const boostsRead = AsyncResult.value(h.queries.boosts);
+    const signInsResolved = Option.isSome(signInsRead) || AsyncResult.isFailure(h.queries.signIns);
+    const accountsResolved =
+      Option.isSome(accountsRead) || AsyncResult.isFailure(h.queries.accounts);
+    const boostsResolved = Option.isSome(boostsRead) || AsyncResult.isFailure(h.queries.boosts);
     const pageEmpty =
       Option.isSome(networksRead) &&
       Option.isSome(signInsRead) &&
@@ -2769,15 +2773,30 @@ export const AdsPage = Html.component({
         onNone: () => AsyncResult.isFailure(h.queries.boosts),
         onSome: (value) => value.items.length === 0,
       });
-    // Meta's is the brand button, the other networks' outline: in the view
-    // bar at the toolbar size, in the page empty state at its size.
-    const connectButtons = (size: "sm" | "xs") =>
-      enabledNetworks.map((offer) => {
+    // Wait until signIns, accounts, and boosts resolve before rendering the
+    // view bar so Connect buttons never flash ahead of an empty state.
+    const showViewBar =
+      !pageEmpty &&
+      enabledNetworks.length > 0 &&
+      signInsResolved &&
+      accountsResolved &&
+      boostsResolved;
+    const hasMeta = enabledNetworks.some((offer) => offer.network === "meta");
+    // Keep a single brand CTA per view: while the Google disclosure card is
+    // open its Continue button is the sole brand CTA; otherwise when the
+    // Boosts section renders its brand Boost button, Connect buttons stay
+    // outline; when empty (or without a Boost section CTA), Meta Connect (or
+    // the first enabled network when Meta is off) is the brand CTA.
+    const hasBoostSectionCta =
+      !pageEmpty && anySpend && accountList.length > 0 && Option.isSome(boostsRead);
+    const connectButtons = (size: "sm" | "xs", emphasizePrimary: boolean) =>
+      enabledNetworks.map((offer, index) => {
         const networkLabel = tr.t("Ads.network", { network: offer.network });
         const label = tr.t("Ads.connections.connect", {
           network: networkLabel,
           several: "true",
         });
+        const isPrimaryOffer = hasMeta ? offer.network === "meta" : index === 0;
 
         return uiButton(h, {
           corners: "round",
@@ -2787,7 +2806,7 @@ export const AdsPage = Html.component({
               ? AdsMsg.ClickedOpenGoogleDisclosure()
               : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
           size,
-          variant: offer.network === "meta" ? "brand" : "outline",
+          variant: emphasizePrimary && isPrimaryOffer ? "brand" : "outline",
         })
           .key(`connect-${offer.network}`)
           .children(
@@ -2828,19 +2847,14 @@ export const AdsPage = Html.component({
       );
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
-      uiViewBar(h, {
-        left: h.span
-          .class("whitespace-nowrap text-mini font-medium text-ink-muted")
-          .children(tr.t("Ads.accounts.title")),
-        right:
-          enabledNetworks.length > 0
-            ? h.div
-                .class(
-                  "no-scrollbar -m-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-1",
-                )
-                .children(connectButtons("xs"))
-            : undefined,
-      }),
+      showViewBar &&
+        uiViewBar(h, {
+          right: h.div
+            .class(
+              "no-scrollbar -m-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-1",
+            )
+            .children(connectButtons("xs", !hasBoostSectionCta && !model.googleDisclosureOpen)),
+        }),
       pageEmpty &&
         (model.notice !== null ||
           model.error !== null ||
@@ -2863,7 +2877,9 @@ export const AdsPage = Html.component({
           ),
       pageEmpty &&
         uiEmptyState(h, {
-          ...(enabledNetworks.length > 0 ? { action: connectButtons("sm") } : {}),
+          ...(enabledNetworks.length > 0
+            ? { action: connectButtons("sm", !model.googleDisclosureOpen) }
+            : {}),
           // The required disclosure: the ad network bills each ad account
           // directly and Peal never handles the money.
           description: tr.t("Ads.page.description"),
@@ -3079,7 +3095,7 @@ export const AdsPage = Html.component({
                     uiButton(h, {
                       onPress: AdsMsg.OpenedBoostDialog({ accountId: "" }),
                       size: "xs",
-                      variant: "brand",
+                      variant: model.googleDisclosureOpen ? "outline" : "brand",
                     }).children(icon(h, TrendingUp, "size-3.5"), tr.t("Ads.boost.open")),
                 ),
                 list.length === 0

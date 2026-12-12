@@ -3,6 +3,7 @@ import {
   boardFrom,
   boardText,
   channelOf,
+  commonRangeOf,
   defaultBoard,
   duplicateWidget,
   kinds,
@@ -15,6 +16,7 @@ import {
   renameWidget,
   reportPeriods,
   resizeWidget,
+  setBoardPeriod,
   sizeFor,
   widthOf,
   setChannel,
@@ -45,6 +47,44 @@ describe(boardFrom, () => {
     expect(
       boardFrom(JSON.stringify({ version: 1, widgets: [{ id: "x", kind: "pie" }] })),
     ).toStrictEqual(defaultBoard);
+    expect(
+      boardFrom(JSON.stringify({ version: 1, widgets: [{ id: "legacy-exp", kind: "export" }] })),
+    ).toStrictEqual(defaultBoard);
+  });
+
+  it("drops legacy export widgets while preserving customized v1 widgets, order, resizes, renames, and filters", () => {
+    const stored = JSON.stringify({
+      version: 1,
+      widgets: [
+        {
+          channelId: "sa_1",
+          height: 2,
+          id: "custom-followers",
+          kind: "followers",
+          period: "90",
+          title: "Main audience",
+          width: 2,
+        },
+        { id: "legacy-export", kind: "export", period: "30" },
+        { id: "custom-top", kind: "topPosts", period: "7" },
+      ],
+    });
+
+    expect(boardFrom(stored)).toStrictEqual({
+      version: 1,
+      widgets: [
+        {
+          channelId: "sa_1",
+          height: 2,
+          id: "custom-followers",
+          kind: "followers",
+          period: "90",
+          title: "Main audience",
+          width: 2,
+        },
+        { id: "custom-top", kind: "topPosts", period: "7" },
+      ],
+    });
   });
 });
 
@@ -77,6 +117,29 @@ describe("changing the board", () => {
       id: "a",
       kind: "followers",
     });
+  });
+
+  it("applies a quick range across every compatible widget and derives the common range", () => {
+    const withBestTimes: Board = {
+      version: 1,
+      widgets: [...board.widgets, { id: "d", kind: "bestTimes" }],
+    };
+    const seven = setBoardPeriod(withBestTimes, "7");
+
+    expect(seven.widgets.map((widget) => periodOf(widget))).toStrictEqual(["7", "7", "7", "90"]);
+    expect(commonRangeOf(seven)).toBe("7");
+
+    const ninety = setBoardPeriod(withBestTimes, "90");
+
+    expect(ninety.widgets.map((widget) => periodOf(widget))).toStrictEqual([
+      "90",
+      "90",
+      "90",
+      "90",
+    ]);
+    expect(commonRangeOf(ninety)).toBe("90");
+
+    expect(commonRangeOf(setPeriod(ninety, "a", "7"))).toBeNull();
   });
 
   it("moves a widget to a place among the others", () => {

@@ -591,6 +591,19 @@ describe("the workspace shell", () => {
 
             const main = document.querySelector('[data-slot="workspace-main"]');
             const bar = document.querySelector('[data-slot="view-bar"]');
+            const isAds = ${JSON.stringify(path.endsWith("/ads"))};
+            const isEmptyPage = document.querySelector('[data-slot="empty-state"][data-variant="page"]') !== null;
+            if (bar === null && isAds && isEmptyPage) {
+              return {
+                actionGeometryOk: true,
+                activatedCoarseRules,
+                barHeight: 0,
+                exportHeightOk: true,
+                mainOverflows: main.scrollWidth > main.clientWidth + 1,
+                mediaLabelSizeOk: true,
+                viewBarOverflows: false,
+              };
+            }
             const barBox = bar.getBoundingClientRect();
             const action = bar.querySelector('.view-bar-action');
             const actionBox = action ? action.getBoundingClientRect() : null;
@@ -598,15 +611,18 @@ describe("the workspace shell", () => {
               ? true
               : Math.abs(actionBox.width - 36) <= 1 && Math.abs(actionBox.height - 36) <= 1;
             const isMedia = ${JSON.stringify(path.endsWith("/media"))};
+            const isEmptyMedia = isMedia && isEmptyPage;
             const mediaLabel = isMedia
               ? bar.querySelector('label[data-slot="button"][data-size="xs"].view-bar-action')
               : null;
             const mediaLabelBox = mediaLabel ? mediaLabel.getBoundingClientRect() : null;
             const mediaLabelSizeOk = !isMedia
               ? true
-              : mediaLabelBox !== null &&
-                Math.abs(mediaLabelBox.width - 36) <= 1 &&
-                Math.abs(mediaLabelBox.height - 36) <= 1;
+              : isEmptyMedia
+                ? mediaLabel === null
+                : mediaLabelBox !== null &&
+                  Math.abs(mediaLabelBox.width - 36) <= 1 &&
+                  Math.abs(mediaLabelBox.height - 36) <= 1;
             const isAnalytics = ${JSON.stringify(path.endsWith("/analytics"))};
             const exportTrigger = isAnalytics
               ? bar.querySelector('[data-slot="popover-trigger"]')

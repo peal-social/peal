@@ -33,7 +33,6 @@ export const widgetKinds = [
   "channels",
   "platforms",
   "bestTimes",
-  "export",
 ] as const;
 
 export const WidgetKindSchema = Schema.Literals(widgetKinds);
@@ -87,7 +86,7 @@ export const reportPeriods: readonly Period[] = [
 export const bestTimesPeriods: readonly Period[] = ["30", "90", "180"];
 
 /** The sections of the panel that adds widgets. */
-export type WidgetSection = "suggested" | "audience" | "posts" | "files";
+export type WidgetSection = "suggested" | "audience" | "posts";
 
 interface KindDescription {
   /** Whether the widget may show one channel instead of all of them. */
@@ -140,7 +139,6 @@ export const kinds: Readonly<Record<WidgetKind, KindDescription>> = {
   clicks: report(1, 1, "optional", ["posts"]),
   comparison: report(4, 2, "none", ["suggested", "posts"]),
   engagement: report(1, 1, "optional", ["suggested", "posts"]),
-  export: report(1, 1, "none", ["files"]),
   followers: report(1, 1, "optional", ["suggested", "audience"]),
   impressions: report(1, 1, "optional", ["posts"]),
   platforms: report(2, 1, "none", ["audience"]),
@@ -193,14 +191,42 @@ export const defaultBoard: Board = {
   ],
 };
 
-const decodeBoard = Schema.decodeUnknownOption(Schema.fromJsonString(BoardSchema));
+const StoredBoardEnvelopeSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  widgets: Schema.Array(Schema.Unknown),
+});
+
+const decodeStoredBoardEnvelope = Schema.decodeUnknownOption(
+  Schema.fromJsonString(StoredBoardEnvelopeSchema),
+);
+const decodeWidget = Schema.decodeUnknownOption(WidgetSchema);
 
 /**
  * The board kept as `stored`: the default when nothing is kept, or what is
- * kept no longer reads (an older shape, a hand-edited value).
+ * kept no longer reads (an older shape, a hand-edited value). Unknown or
+ * legacy widget entries (such as retired `"export"` widgets) are dropped
+ * while valid widgets survive; falls back to `defaultBoard` only if the
+ * envelope is invalid or no valid widget remains.
  */
-export const boardFrom = (stored: string | null): Board =>
-  stored === null ? defaultBoard : decodeBoard(stored).pipe(Option.getOrElse(() => defaultBoard));
+export const boardFrom = (stored: string | null): Board => {
+  if (stored === null) {
+    return defaultBoard;
+  }
+
+  return decodeStoredBoardEnvelope(stored).pipe(
+    Option.flatMap((envelope) => {
+      const widgets = envelope.widgets.flatMap((entry) =>
+        Option.match(decodeWidget(entry), {
+          onNone: () => [],
+          onSome: (widget) => [widget],
+        }),
+      );
+
+      return widgets.length > 0 ? Option.some({ version: 1 as const, widgets }) : Option.none();
+    }),
+    Option.getOrElse(() => defaultBoard),
+  );
+};
 
 /** The board as it is kept. */
 export const boardText = (board: Board): string => JSON.stringify(board);
@@ -318,6 +344,46 @@ export const setPeriod = (board: Board, id: string, period: Period): Board =>
   replace(board, id, ({ period: _, ...widget }) =>
     period === kinds[widget.kind].period ? widget : { ...widget, period },
   );
+
+/**
+ * The board with every compatible widget showing `period` (left out when it
+ * matches the widget kind's default). Kinds that do not support `period`
+ * (such as Best times for `"7"`) keep their own period untouched.
+ */
+export const setBoardPeriod = (board: Board, period: Period): Board => ({
+  ...board,
+  widgets: board.widgets.map((widget) => {
+    const spec = kinds[widget.kind];
+
+    if (!spec.periods.includes(period)) {
+      return widget;
+    }
+
+    const { period: _, ...rest } = widget;
+
+    return period === spec.period ? rest : { ...rest, period };
+  }),
+});
+
+/**
+ * The common quick range (`"7" | "30" | "90"`) across every widget whose kind
+ * supports report periods, or `null` when widgets disagree or use another span.
+ */
+export const commonRangeOf = (board: Board): "7" | "30" | "90" | null => {
+  const reportWidgets = board.widgets.filter((widget) => kinds[widget.kind].periods.includes("7"));
+
+  if (reportWidgets.length === 0) {
+    return null;
+  }
+
+  const first = periodOf(reportWidgets[0]!);
+
+  if (first !== "7" && first !== "30" && first !== "90") {
+    return null;
+  }
+
+  return reportWidgets.every((widget) => periodOf(widget) === first) ? first : null;
+};
 
 /**
  * The board with the widget resized; a width or a height that is its

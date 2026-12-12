@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { describe, test } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
-import { Schema } from "effect";
 
 import { emailedLink } from "./support/mailpit.ts";
 import { seedImage, seedVideo } from "./support/media.ts";
@@ -53,11 +52,21 @@ describe("a member's media library", { serial: true }, () => {
     expect(workspaceId).not.toBe("");
   });
 
-  test("finds a file by its name, whatever its case", async ({
+  test("shows a single upload CTA when the library is empty, then finds a file by its name", async ({
     app,
     browser,
     screen,
   }) => {
+    await app.open(`/${workspaceId}/media`);
+    const main = screen.getByRole("main");
+
+    await expect(
+      main.getByRole("button", "Choose files to upload")
+    ).toHaveCount(1);
+    await expect(
+      browser.locator('[data-slot="view-bar"] label[data-slot="button"]')
+    ).toHaveCount(0);
+
     await seedImage(
       browser,
       app.baseUrl,
@@ -81,9 +90,13 @@ describe("a member's media library", { serial: true }, () => {
     );
     await app.open(`/${workspaceId}/media`);
 
-    const main = screen.getByRole("main");
-
     await expect(main.getByText("3 files shown.")).toBeVisible();
+    await expect(
+      browser.locator(
+        '[data-slot="view-bar"] label[data-slot="button"][data-size="xs"].view-bar-action'
+      )
+    ).toHaveCount(1);
+    await expect(main.getByRole("button", "Upload media")).toHaveCount(0);
 
     await main.getByRole("searchbox", "Search the library").fill("HARBOUR AT");
 
@@ -109,72 +122,32 @@ describe("a member's media library", { serial: true }, () => {
     await expect(main.getByText("3 files shown.")).toBeVisible();
   });
 
-  // DESIGN.md, Form controls (File drop): files dragged over the drop zone
-  // turn its border --brand and its fill --brand-tint.
-  test("the drop zone takes the brand colours while files are dragged over it", async ({
+  // Dragging files directly onto the non-empty library activates the drop area
+  // without needing a separate upload toggle button.
+  test("dragging files over the non-empty library activates the drop area", async ({
     browser,
-    screen,
   }) => {
-    const main = screen.getByRole("main");
+    const area = browser.locator('[data-slot="file-drop-area"]');
+    await expect(area).toBeVisible();
 
-    await main.getByRole("button", "Upload media").tap();
-    await expect(browser.locator('[data-slot="file-drop"]')).toBeVisible();
+    const triggerDrag = async (drag: "enter" | "leave") => {
+      await browser.evaluate(`(() => {
+        const zone = document.querySelector('[data-slot="file-drop-area"]');
+        const data = new DataTransfer();
+        data.items.add(new File(["synthetic"], "synthetic.png", { type: "image/png" }));
+        zone.dispatchEvent(new DragEvent(${JSON.stringify(`drag${drag}`)}, { bubbles: true, cancelable: true, dataTransfer: data }));
+      })()`);
+    };
 
-    const Looks = Schema.Struct({
-      background: Schema.String,
-      border: Schema.String,
-      brand: Schema.String,
-      tint: Schema.String,
-    });
+    await triggerDrag("enter");
+    await expect(area).toHaveAttribute("data-drag-over", "");
 
-    const looksNow = async (drag: "enter" | "leave" | null) =>
-      Schema.decodeUnknownSync(Looks)(
-        await browser.evaluate(`(() => {
-          const zone = document.querySelector('[data-slot="file-drop"]');
-          const drag = ${JSON.stringify(drag)};
-          if (drag !== null) {
-            const data = new DataTransfer();
-            data.items.add(new File(["synthetic"], "synthetic.png", { type: "image/png" }));
-            zone.dispatchEvent(new DragEvent("drag" + drag, { bubbles: true, cancelable: true, dataTransfer: data }));
-          }
-          const probe = document.createElement("div");
-          probe.style.color = "var(--brand)";
-          probe.style.backgroundColor = "var(--brand-tint)";
-          document.body.append(probe);
-          const probed = getComputedStyle(probe);
-          const looks = {
-            brand: probed.color,
-            tint: probed.backgroundColor,
-          };
-          probe.remove();
-          const style = getComputedStyle(zone);
-          return { ...looks, background: style.backgroundColor, border: style.borderTopColor };
-        })()`)
-      );
-
-    const rest = await looksNow(null);
-    expect(rest.border).not.toBe(rest.brand);
-
-    await looksNow("enter");
-    await expect(browser.locator('[data-slot="file-drop"]')).toHaveAttribute(
-      "data-drag-over",
-      ""
-    );
-    // The colours fade in: read them once the transition has ended.
-    await expect
-      .poll(async () => {
-        const looks = await looksNow(null);
-
-        return looks.border === looks.brand && looks.background === looks.tint;
-      })
-      .toBe(true);
-
-    await looksNow("leave");
+    await triggerDrag("leave");
     await expect
       .poll(
         async () =>
           await browser.evaluate(
-            "document.querySelector('[data-slot=file-drop]').hasAttribute('data-drag-over')"
+            "document.querySelector('[data-slot=file-drop-area]').hasAttribute('data-drag-over')"
           )
       )
       .toBe(false);

@@ -976,7 +976,7 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
       }).pipe(Effect.scoped),
   );
 
-  it.effect("PostImportPage mounts CSV upload controls and sample template", () =>
+  it.effect("PostImportPage mounts single uiFileDrop CSV picker without duplicate file input", () =>
     Effect.gen(function* () {
       const tr = createTranslator("en");
       const scene = yield* HtmlScene.make(PostImportPage, {
@@ -987,7 +987,13 @@ describe("Posts Composer Assistant, Detail, Counts, Review, Import & Calendar (E
       scene
         .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never)
         .expect(Locator.text(tr.t("Posts.Import.channels.title")))
-        .toExist();
+        .toExist()
+        .expect(Locator.attr("data-slot", "file-drop"))
+        .toHaveCount(1)
+        .expect(Locator.tag("input"))
+        .toBeAbsent()
+        .expect(Locator.tag("code"))
+        .toHaveText(accountId);
     }).pipe(Effect.scoped),
   );
 

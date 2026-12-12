@@ -5815,7 +5815,6 @@ export const AnalyticsWidgetWorkbench = Html.component({
       widgetMetric(h, tr, {
         caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
         current: wbFigures.totals.engagement,
-        label: tr.t("Analytics.metric", { metric: "engagement" }),
         previous: wbFigures.previousTotals.engagement,
         previousKept: true,
       }),
@@ -5833,7 +5832,6 @@ export const AnalyticsWidgetWorkbench = Html.component({
       widgetMetric(h, tr, {
         caption: tr.t("Analytics.widgets.overDays", { days: 30 }),
         current: 1234,
-        label: tr.t("Analytics.metric", { metric: "posts" }),
       }),
       widgetBreakdown(
         h,

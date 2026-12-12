@@ -66,7 +66,6 @@ import {
   uiButton,
   uiEmptyState,
   uiFileDrop,
-  uiFileInput,
   uiFilterChip,
   uiInput,
   uiKeyValueRow,
@@ -4893,7 +4892,7 @@ export const PostImportPage = Html.component({
     const invalidCount = checkedRows.length - validCount;
 
     return h.div
-      .class("mx-auto flex w-full max-w-160 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10")
+      .class("mx-auto flex w-full min-w-0 max-w-160 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10")
       .children(
         Option.match(snapshot, {
           onNone: () =>
@@ -4922,7 +4921,7 @@ export const PostImportPage = Html.component({
               });
             }
 
-            return h.div.class("flex flex-col gap-5").children(
+            return h.div.class("flex min-w-0 flex-col gap-5").children(
               h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                 h.p.class("text-ui text-ink-muted").children(tr.t("Posts.Import.fileHint")),
                 uiButton(h, {
@@ -4955,24 +4954,6 @@ export const PostImportPage = Html.component({
                       });
                 },
               }),
-              h.div.class("flex items-center gap-2").children(
-                uiFileInput(h, {
-                  accept: ".csv,text/csv",
-                  ariaLabel: tr.t("Posts.Import.file"),
-                  visible: true,
-                }).on("change", ({ files }) => {
-                  const chosen = files[0];
-
-                  return chosen !== undefined
-                    ? PostImportMsg.ChoseCsvFile({ file: chosen })
-                    : PostImportMsg.CheckFailed({
-                        message: tr.t("Posts.Import.fileRefused", {
-                          length: maxImportLength,
-                          reason: "empty",
-                        }),
-                      });
-                }),
-              ),
               model.fileName !== null &&
                 h.p
                   .class("text-ui-xs text-ink-muted")
@@ -5200,16 +5181,22 @@ export const PostImportPage = Html.component({
                   ...accounts.map((acc) =>
                     h.div
                       .key(acc.socialAccountId)
-                      .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui-xs")
+                      .class(
+                        "flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-ui-xs",
+                      )
                       .children(
                         h.span
-                          .class("inline-flex items-center gap-2 font-medium text-foreground")
+                          .class(
+                            "inline-flex min-w-0 items-center gap-2 font-medium text-foreground",
+                          )
                           .children(
                             platformMark(h, acc.platform, "size-3.5 shrink-0"),
-                            channelTitle(acc),
+                            h.span.class("truncate").children(channelTitle(acc)),
                           ),
                         h.code
-                          .class("font-mono text-ui-xs text-ink-tertiary select-all")
+                          .class(
+                            "min-w-0 break-all font-mono text-ui-xs text-ink-tertiary select-all",
+                          )
                           .children(acc.socialAccountId),
                       ),
                   ),

@@ -49,14 +49,17 @@ describe("the setup step", { serial: true }, () => {
     ).toBeVisible();
   });
 
-  test("Skip for now opens the workspace's home, which has no setup card", async ({
+  test("shows enabled Connect a channel + Skip for now links, and Skip opens home without a setup card", async ({
     browser,
     screen,
   }) => {
-    await screen.getByRole("button", "Skip for now").tap();
-    await expect(browser).not.toHaveURL(setupStep);
-
     const main = screen.getByRole("main");
+
+    await expect(main.getByRole("link", "Connect a channel")).toHaveCount(1);
+    await expect(browser.locator("main button:disabled")).toHaveCount(0);
+
+    await main.getByRole("link", "Skip for now").tap();
+    await expect(browser).not.toHaveURL(setupStep);
 
     await expect(
       main.getByRole("heading", "Connect your channels")

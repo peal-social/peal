@@ -113,6 +113,23 @@ export const BlogsPage = Html.component({
     const connectHref = localizePath(`/${ws}/channels/new`, h.props.locale);
     const normalizedSearch = model.search.trim().toLowerCase();
     const column = "mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6";
+    const rosterSnapshot = AsyncResult.value(h.queries.roster);
+    const sites = Option.match(rosterSnapshot, {
+      onNone: () => [],
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => [],
+          onSome: (s) =>
+            Object.entries(s.accounts)
+              .map(([socialAccountId, info]) => ({
+                ...info,
+                socialAccountId,
+              }))
+              .filter((a) => isSitePlatform(a.platform)),
+        }),
+    });
+    const hasNoSites = Option.isSome(rosterSnapshot) && sites.length === 0;
+    const hideViewBarConnect = Option.isNone(rosterSnapshot) || hasNoSites;
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
       uiViewBar(h, {
@@ -125,17 +142,19 @@ export const BlogsPage = Html.component({
           placeholder: tr.t("Lists.filterPlaceholder"),
           value: model.search,
         }),
-        right: uiLinkButton(h, {
-          className: viewBarActionClass,
-          href: connectHref,
-          size: "xs",
-          variant: "brand",
-        }).children(
-          icon(h, Plus, "size-3.5"),
-          h.span.class(viewBarActionLabelClass).children(tr.t("Articles.blogs.connect")),
-        ),
+        right: hideViewBarConnect
+          ? undefined
+          : uiLinkButton(h, {
+              className: viewBarActionClass,
+              href: connectHref,
+              size: "xs",
+              variant: "brand",
+            }).children(
+              icon(h, Plus, "size-3.5"),
+              h.span.class(viewBarActionLabelClass).children(tr.t("Articles.blogs.connect")),
+            ),
       }),
-      Option.match(AsyncResult.value(h.queries.roster), {
+      Option.match(rosterSnapshot, {
         onNone: () =>
           AsyncResult.isFailure(h.queries.roster)
             ? h.div.class(column).children(
@@ -148,17 +167,7 @@ export const BlogsPage = Html.component({
                 }),
               )
             : h.div.attr("aria-busy", "true").class(column).children(uiSkeleton(h, "h-24 w-full")),
-        onSome: (snapshot) => {
-          const sites = Option.match(snapshot.state, {
-            onNone: () => [],
-            onSome: (s) =>
-              Object.entries(s.accounts)
-                .map(([socialAccountId, info]) => ({
-                  ...info,
-                  socialAccountId,
-                }))
-                .filter((a) => isSitePlatform(a.platform)),
-          });
+        onSome: () => {
           const visibleSites =
             normalizedSearch === ""
               ? sites
@@ -310,6 +319,48 @@ const localizedArticleState = (tr: ReturnType<typeof createTranslator>, status: 
   return tr.has(key) ? tr.t(key) : normalized;
 };
 
+/**
+ * The blog channel's title in the workspace location header (`Blogs › <site>`):
+ * reads the connected website's name from `SocialAccountsUI.Roster` and falls
+ * back to `WorkspaceShell.pages.blog` while loading or if unknown.
+ */
+export const BlogChannelTitle = Html.component({
+  message: Schema.Never,
+  model: Schema.Null,
+  name: "BlogChannelTitle",
+  props: Schema.Struct({
+    channelId: Schema.String,
+    locale: Schema.Literals(["en", "fr"]),
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
+  },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+    const title = Option.match(AsyncResult.value(h.queries.roster), {
+      onNone: () => tr.t("WorkspaceShell.pages.blog"),
+      onSome: (snapshot) =>
+        Option.match(snapshot.state, {
+          onNone: () => tr.t("WorkspaceShell.pages.blog"),
+          onSome: (s) => {
+            const site = s.accounts[SocialAccountId.make(h.props.channelId)];
+
+            return site !== undefined ? channelTitle(site) : tr.t("WorkspaceShell.pages.blog");
+          },
+        }),
+    });
+
+    return h.span.attr("data-slot", "blog-channel-title").attr("dir", "auto").children(title);
+  },
+});
+
 export const BlogChannelPage = Html.component({
   message: BlogChannelMsg,
   model: Schema.Struct({
@@ -333,10 +384,6 @@ export const BlogChannelPage = Html.component({
         },
       }),
       query: BlogsUI.List,
-    },
-    roster: {
-      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
-      query: SocialAccountsUI.Roster,
     },
   },
   restore: (model) => ({
@@ -366,12 +413,6 @@ export const BlogChannelPage = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
     const failure = readFailureOf(h.queries.articles);
-
-    const siteInfo = Option.flatMap(AsyncResult.value(h.queries.roster), ({ state }) =>
-      Option.flatMap(state, (s) =>
-        Option.fromUndefinedOr(s.accounts[SocialAccountId.make(h.props.channelId)]),
-      ),
-    );
 
     const newHref = localizePath(
       `/${h.props.workspaceId}/blogs/${h.props.channelId}/new`,
@@ -515,19 +556,6 @@ export const BlogChannelPage = Html.component({
           clearLabel: tr.t("Lists.clear"),
           onClear: BlogChannelMsg.ClearedFilters(),
         }),
-      Option.match(siteInfo, {
-        onNone: () => null,
-        onSome: (site) =>
-          h.div
-            .class(
-              "flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline bg-card px-4 py-2 text-ui font-medium text-foreground",
-            )
-            .children(
-              platformMark(h, site.platform, "size-4 shrink-0"),
-              h.span.class("truncate").children(channelTitle(site)),
-              uiBadge(h, tr.t("ChannelsPage.platform", { platform: site.platform }), "secondary"),
-            ),
-      }),
       Option.match(AsyncResult.value(h.queries.articles), {
         onNone: () =>
           AsyncResult.isFailure(h.queries.articles)
@@ -2054,7 +2082,7 @@ export const ArticleEditorPage = Html.component({
         ? null
         : Option.getOrNull(commandArticleFailureOf(model.failure.error)));
 
-    return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
+    return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6").children(
       h.props.articleId !== null &&
         AsyncResult.isFailure(h.queries.details) &&
         readFailureAlert(h, readFailure, {
