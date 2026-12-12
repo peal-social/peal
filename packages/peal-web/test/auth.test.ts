@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -60,7 +60,75 @@ const waitMacrotask: Effect.Effect<void> = Effect.callback<void>((resume) => {
   return Effect.sync(() => clearTimeout(timer));
 });
 
+const installWindowShimIfNeeded = (): (() => void) => {
+  if (typeof globalThis.window !== "undefined") {
+    return () => {};
+  }
+  const storageMap = new Map<string, string>();
+  const target = new EventTarget();
+  const localStorageShim: Storage = {
+    get length() {
+      return storageMap.size;
+    },
+    clear: () => storageMap.clear(),
+    getItem: (key) => storageMap.get(key) ?? null,
+    key: (index) => Array.from(storageMap.keys())[index] ?? null,
+    removeItem: (key) => {
+      storageMap.delete(key);
+    },
+    setItem: (key, value) => {
+      storageMap.set(key, String(value));
+    },
+  };
+  const windowShim = {
+    localStorage: localStorageShim,
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+  };
+  const hadStorageEvent = typeof globalThis.StorageEvent === "function";
+  class StorageEventShim extends Event {
+    readonly key: string | null;
+    readonly newValue: string | null;
+    constructor(
+      type: string,
+      init?: { readonly key?: string | null; readonly newValue?: string | null },
+    ) {
+      super(type);
+      this.key = init?.key ?? null;
+      this.newValue = init?.newValue ?? null;
+    }
+  }
+  Object.defineProperty(globalThis, "window", {
+    value: windowShim,
+    configurable: true,
+    writable: true,
+  });
+  if (!hadStorageEvent) {
+    Object.defineProperty(globalThis, "StorageEvent", {
+      value: StorageEventShim,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return () => {
+    Reflect.deleteProperty(globalThis, "window");
+    if (!hadStorageEvent) {
+      Reflect.deleteProperty(globalThis, "StorageEvent");
+    }
+  };
+};
+
 describe("peal-web render-first auth, session hints, refusal cleanup, and LoginScreen", () => {
+  let restoreWindow = () => {};
+
+  beforeAll(() => {
+    restoreWindow = installWindowShimIfNeeded();
+  });
+
+  afterAll(() => {
+    restoreWindow();
+  });
   it("reads, expires (> 7d), rejects impersonated users, and clears corrupt peal:session-hint", () => {
     clearSessionHint();
     expect(readSessionHint()).toBeNull();
