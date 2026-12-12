@@ -63,7 +63,7 @@ export const ServerHarness = HarnessLive.pipe(
  *   (`member`), with its ports: `Sessions` over the `Agent` process,
  *   `Changes` over publishing's member Api in process.
  * - The processes (the agent and the five writing tasks) on `harness`,
- *   in this process's memory (`AI.layerInMemory`): `@alchemy.run/ai` hosts
+ *   in this process's memory (`AI.MemorySessions`): `@alchemy.run/ai` hosts
  *   sessions on Effect Cluster entities, but no harness keeps a
  *   conversation in an entity's storage yet (see `peal-ai/Harness`).
  * - Each model the agent's prose mentions is reached in its own host's
@@ -98,7 +98,7 @@ export const hostAgent = <MS, EM, RM, SS, ES, RS, AS, EA, RA, PS, EP, RP, HS, EH
     asSeenBySessions(PublishingHost).pipe(Layer.provide(Layer.mergeAll(publishing, agentSession))),
     asSeenBySessions(AgentHost).pipe(Layer.provide(Layer.mergeAll(core, agentSession))),
   );
-  const processes = AI.layerInMemory(
+  const processes = AI.MemorySessions(
     Layer.mergeAll(
       AgentLive,
       RewritingLive,

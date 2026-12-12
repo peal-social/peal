@@ -1,5 +1,5 @@
 // The five writing tasks, each played by `AI.scripted` in place of a model
-// and hosted in memory by `AI.layerInMemory`: what each session is sent
+// and hosted in memory by `AI.MemorySessions`: what each session is sent
 // (the draft as data beside the task's settings, the request's id first),
 // and how its answer is checked before anyone sees it. Synthetic text only.
 import * as AI from "@alchemy.run/ai";
@@ -73,7 +73,7 @@ const played = Effect.gen(function* () {
       ),
     ),
   );
-  return { letters, layer: Layer.merge(AI.layerInMemory(processes), RuntimeContext.phantom) };
+  return { letters, layer: Layer.merge(AI.MemorySessions(processes), RuntimeContext.phantom) };
 });
 
 const withProcesses = <A, E>(

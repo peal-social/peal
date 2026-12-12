@@ -6,9 +6,6 @@ export const generated = [
   "packages/peal-site/changelog.json",
   "packages/peal-blog/emdash-env.d.ts",
   ".local/**",
-  // Vendored upstream reference repositories (git subtrees).
-  ".repos",
-  ".repos/**",
   // The GNU Affero General Public License's text, word for word and laid
   // out as the Free Software Foundation publishes it, so GitHub recognises
   // it.
@@ -37,7 +34,6 @@ export const alchemyPackages = [
   "packages/peal-mcp/**",
   "packages/peal-cli/**",
   "packages/peal-ui/**",
-  "packages/peal-web/**",
   "packages/peal-stacks/**",
 ];
 

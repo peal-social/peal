@@ -32,18 +32,6 @@ export default defineConfig({
     },
   ],
   rules: {
-    "no-restricted-imports": [
-      "error",
-      {
-        patterns: [
-          {
-            group: ["**/.repos/**", ".repos/**"],
-            message:
-              "Vendored repositories under .repos/ are read-only reference material; import from package dependencies.",
-          },
-        ],
-      },
-    ],
     // Oxlint reports any call to a function named `…Error`, so it flags the
     // `Schema.TaggedError<Self>()(…)` factory that every error is declared
     // with. unicorn/new-for-builtins still requires `new Error()`.

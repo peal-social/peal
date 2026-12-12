@@ -32,12 +32,11 @@ describe("hk-staged file routing", () => {
     ]);
   });
 
-  it("ignores generated, parked, vendored, and missing files", () => {
+  it("ignores generated, parked, and missing files", () => {
     const result = partitionStagedFiles([
       "LICENSE.md",
       "packages/peal-sdk/src/generated/client.gen.ts",
       "packages/peal-load/src/index.ts",
-      ".repos/vendor/effect/README.md",
       "does-not-exist.ts",
     ]);
 

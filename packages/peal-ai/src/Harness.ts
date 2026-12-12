@@ -21,7 +21,7 @@ import { Writer } from "./Models.ts";
 export const SessionStorage = Config.String("PEAL_AI_SESSIONS_FILE").pipe(
   Config.option,
   Effect.map((file) =>
-    Option.isSome(file) && file.value !== "" ? Pi.SqliteFile(file.value) : Pi.MemoryStorage,
+    Option.isSome(file) && file.value !== "" ? Pi.SqliteFileStorage(file.value) : Pi.MemoryStorage,
   ),
   Layer.unwrap,
 );

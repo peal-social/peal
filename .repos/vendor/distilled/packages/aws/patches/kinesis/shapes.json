@@ -1,9 +1,0 @@
-{
-  "description": "Kinesis: Members the API leaves out (not required).",
-  "patches": [
-    {
-      "op": "remove",
-      "path": "/shapes/com.amazonaws.kinesis#StreamDescriptionSummary/members/OpenShardCount/traits/smithy.api#required"
-    }
-  ]
-}

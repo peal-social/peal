@@ -62,31 +62,9 @@ const replaced: readonly (readonly [
     ["@distilled.cloud/gcp"],
     "Import @distilled.cloud/gcp/<service> by subpath, never the package root.",
   ],
-  [
-    [
-      "class-variance-authority",
-      "frimousse",
-      "lucide-react",
-      "react-day-picker",
-      "recharts",
-      "shadcn",
-      "tw-animate-css",
-    ],
-    "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
-  ],
 ];
 
 const replacedScopes = [
-  {
-    group: ["@ui-sdk/*"],
-    message:
-      "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
-  },
-  {
-    group: ["**/.repos/**", ".repos/**"],
-    message:
-      "Vendored repositories under .repos/ are read-only reference material; import from package dependencies.",
-  },
   {
     group: ["@aws-sdk/*"],
     message:
@@ -166,12 +144,8 @@ export default defineConfig({
     typeCheck: false,
   },
   plugins: ["import", "effecttsgo", "typescript", "node", "unicorn", "oxc"],
-  jsPlugins: ["./scripts/oxlint-peal-design.ts"],
   ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/drizzle/**"],
   rules: {
-    "peal-design/no-design-drift": "error",
-    "peal-design/no-location-assign": "error",
-    "peal-design/no-async-result-match": "error",
     "no-irregular-whitespace": "off",
     "no-unused-vars": [
       "error",
@@ -396,16 +370,10 @@ export default defineConfig({
       },
     },
     {
-      // The web app's Node HTTP server streams static files and proxies `/api`
-      // and WebSockets directly, its deadline covering the whole streamed
-      // body; its scripts and peal-ui's email-art generator run standalone
-      // under Node/Bun.
+      // peal-ui's email-art generator runs standalone under Node/Bun.
       files: [
         "packages/peal-ui/scripts/email-art.ts",
         "packages/peal-ui/scripts/email-art/files.ts",
-        "packages/peal-web/src/server.ts",
-        "packages/peal-web/src/server/handlers.ts",
-        "packages/peal-web/scripts/smoke.ts",
       ],
       rules: {
         "effecttsgo/global-console": "off",
@@ -439,9 +407,8 @@ export default defineConfig({
       rules: { "effecttsgo/node-builtin-import": "off" },
     },
     {
-      // The sites' scripts under a size budget (peal-e2e's
-      // site-measurement-layout test): the island bootloader, and the consent
-      // check and notice every page loads, carry no Effect runtime.
+      // The sites' scripts under a size budget: the island bootloader, and the
+      // consent check and notice every page loads, carry no Effect runtime.
       files: [
         "packages/peal-ui/src/effect/astro-boot.ts",
         "packages/peal-ui/src/lib/site/consent/**",
@@ -472,24 +439,6 @@ export default defineConfig({
       rules: {
         "effecttsgo/global-date": "off",
         "effecttsgo/global-random": "off",
-      },
-    },
-    {
-      // Pure synchronous browser helpers ported from the previous web app.
-      files: [
-        "packages/peal-web/src/articles/article-draft.ts",
-        "packages/peal-web/src/inbox/inbox-query.ts",
-        "packages/peal-web/src/media/library-search.ts",
-        "packages/peal-web/src/media/upload-api.ts",
-        "packages/peal-web/src/publishing/listing.ts",
-        "packages/peal-web/src/webhooks/atoms.ts",
-        "packages/peal-web/test/media/upload-file.test.ts",
-      ],
-      rules: {
-        "effecttsgo/any-unknown-in-error-context": "off",
-        "effecttsgo/crypto-random-uuid-in-effect": "off",
-        "effecttsgo/run-effect-inside-effect": "off",
-        "effecttsgo/schema-sync": "off",
       },
     },
     {

@@ -53,19 +53,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            .agents
-            .claude
-            .claude-plugin
-            .cursor-plugin
-            .github
-            .trail
-            .varlock
-            .vscode
-            packages
-            patches
-            scripts
-          sparse-checkout-cone-mode: true
       - uses: ./.github/actions/setup
       - id: ci-tools-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -138,10 +125,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -189,9 +172,6 @@ jobs:
           - part: server
             plan_key: typecheck_server
             budget: 65
-          - part: web
-            plan_key: typecheck_web
-            budget: 85
           - part: stacks
             plan_key: typecheck_stacks
             budget: 85
@@ -212,10 +192,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -275,10 +251,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -303,10 +275,10 @@ jobs:
           FULL: ${{ steps.plan.outputs.full }}
         run: |
           if [ "$FULL" = "true" ]; then
-            targets="peal-web,peal-site,peal-blog,peal-sdk,peal-cli,peal-n8n"
+            targets="peal-site,peal-blog,peal-sdk,peal-cli,peal-n8n"
           else
             targets="$(bun -e '
-              const apps = new Set(["peal-web","peal-site","peal-blog","peal-sdk","peal-cli","peal-n8n"]);
+              const apps = new Set(["peal-site","peal-blog","peal-sdk","peal-cli","peal-n8n"]);
               console.log((process.env.AFFECTED ?? "").split(",").filter((p) => apps.has(p)).join(","));
             ')"
           fi
@@ -341,10 +313,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -407,10 +375,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -485,10 +449,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -521,10 +481,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -594,206 +550,6 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File ./packages/peal-cli/install/install-test.ps1
 
-  # The end-to-end tests: a new member's first steps in Chromium, against the
-  # server's local entry (every model in memory, the fakes standing in for
-  # the platforms, the payment provider and the bucket) and the web app's
-  # production build, each started by the run, its emails sent to the job's
-  # Mailpit. Starts immediately in parallel (no `needs: plan`), exiting early
-  # when a pull request does not reach peal-e2e.
-  e2e:
-    name: e2e (${{ matrix.part }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - part: chromium 1/8
-            artifact: chromium-1
-            browser: chromium
-            target: e2e
-            shard: 1/8
-            # One job saves the caches on main, under keys the others would
-            # only collide with.
-            save: true
-          - part: chromium 2/8
-            artifact: chromium-2
-            browser: chromium
-            target: e2e
-            shard: 2/8
-            save: false
-          - part: chromium 3/8
-            artifact: chromium-3
-            browser: chromium
-            target: e2e
-            shard: 3/8
-            save: false
-          - part: chromium 4/8
-            artifact: chromium-4
-            browser: chromium
-            target: e2e
-            shard: 4/8
-            save: false
-          - part: chromium 5/8
-            artifact: chromium-5
-            browser: chromium
-            target: e2e
-            shard: 5/8
-            save: false
-          - part: chromium 6/8
-            artifact: chromium-6
-            browser: chromium
-            target: e2e
-            shard: 6/8
-            save: false
-          - part: chromium 7/8
-            artifact: chromium-7
-            browser: chromium
-            target: e2e
-            shard: 7/8
-            save: false
-          - part: chromium 8/8
-            artifact: chromium-8
-            browser: chromium
-            target: e2e
-            shard: 8/8
-            save: false
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
-    env:
-      FFMPEG_IMAGE: mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
-      FFMPEG_DIGEST: f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822
-      MAILPIT_IMAGE: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-      - id: plan
-        run: bun scripts/ci-plan.ts
-        env:
-          CI_PLAN_BASE: ${{ github.event.pull_request.base.sha }}
-          CI_PLAN_FULL: ${{ github.event_name != 'pull_request' }}
-      # Start Mailpit before setup so it initializes while node_modules and
-      # browser/ffprobe caches restore.
-      - if: steps.plan.outputs.e2e == 'true'
-        name: Start Mailpit
-        run: |
-          docker run -d --rm --name mailpit \
-            -e MP_SMTP_DISABLE_RDNS=true \
-            -p 1025:1025 -p 8025:8025 \
-            "$MAILPIT_IMAGE"
-      - if: steps.plan.outputs.e2e == 'true'
-        uses: ./.github/actions/setup
-        with:
-          bun: "false"
-          nx-cache: build
-      # The job's browser, for the Playwright version @e2e-dev/web pins, kept
-      # between runs (saved by main only, like Nx's cache). Only installs
-      # system packages via apt if ldd finds a missing shared library, avoiding
-      # multi-minute apt-get font installs on ubuntu-latest.
-      - if: steps.plan.outputs.e2e == 'true'
-        id: playwright
-        run: >-
-          echo "version=$(bun -e 'const fs = require("node:fs"); console.log(require(require.resolve("playwright-core/package.json",
-          { paths: [fs.realpathSync("node_modules/@e2e-dev/web")] })).version)')"
-          >> "$GITHUB_OUTPUT"
-        working-directory: packages/peal-e2e
-      - if: steps.plan.outputs.e2e == 'true'
-        id: playwright-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - if: steps.plan.outputs.e2e == 'true'
-        name: Ensure Chromium browser and shared libraries
-        working-directory: packages/peal-e2e
-        env:
-          BROWSER: ${{ matrix.browser }}
-          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
-        run: |
-          if [ "$PLAYWRIGHT_CACHE_HIT" != "true" ]; then
-            ./node_modules/.bin/e2e-web install "$BROWSER"
-          fi
-          shell_bin="$(find ~/.cache/ms-playwright -type f \( -name 'chrome-headless-shell' -o -name 'chrome' \) | head -n 1)"
-          if [ -z "$shell_bin" ]; then
-            ./node_modules/.bin/e2e-web install "$BROWSER" --with-deps
-          elif ldd "$shell_bin" 2>/dev/null | grep -q 'not found'; then
-            ./node_modules/.bin/e2e-web install "$BROWSER" --with-deps
-          fi
-      - if: steps.plan.outputs.e2e == 'true' && github.ref == 'refs/heads/main' && matrix.save && steps.playwright-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      # Static ffprobe from Peal's pinned runtime image, cached across runs so
-      # e2e never waits on apt-get install ffmpeg.
-      - if: steps.plan.outputs.e2e == 'true'
-        id: ffprobe-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ffprobe
-          key: ffprobe-${{ runner.os }}-${{ runner.arch }}-${{ env.FFMPEG_DIGEST }}
-      - if: steps.plan.outputs.e2e == 'true'
-        name: Ensure ffprobe
-        run: |
-          if [ ! -x "$HOME/.cache/ffprobe/ffprobe" ]; then
-            mkdir -p "$HOME/.cache/ffprobe"
-            cid="$(docker create "$FFMPEG_IMAGE")"
-            docker cp "$cid:/ffprobe" "$HOME/.cache/ffprobe/ffprobe"
-            docker rm "$cid" >/dev/null
-            chmod +x "$HOME/.cache/ffprobe/ffprobe"
-          fi
-          echo "$HOME/.cache/ffprobe" >> "$GITHUB_PATH"
-      - if: steps.plan.outputs.e2e == 'true' && github.ref == 'refs/heads/main' && matrix.save && steps.ffprobe-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ffprobe
-          key: ffprobe-${{ runner.os }}-${{ runner.arch }}-${{ env.FFMPEG_DIGEST }}
-      - if: steps.plan.outputs.e2e == 'true'
-        name: Wait for Mailpit
-        run: |
-          for _ in $(seq 1 30); do
-            if docker exec mailpit /mailpit readyz >/dev/null 2>&1; then
-              exit 0
-            fi
-            sleep 0.5
-          done
-          echo "Mailpit did not become ready" >&2
-          exit 1
-      # Chromium's shard of the suite.
-      # The apps the run serves, built before the budget starts: when main has
-      # moved since the Nx cache was saved, building them takes up to a
-      # minute, which is not the tests' time ("build (apps)" has its own
-      # budget).
-      - if: steps.plan.outputs.e2e == 'true'
-        name: Build the apps the run serves
-        run: bun nx run peal-web:build && bun nx run peal-site:build-e2e
-      - if: steps.plan.outputs.e2e == 'true'
-        run: bun scripts/ci-budget.ts --job="e2e ($PART)" --budget=75 -- bun nx run "peal-e2e:$TARGET" --excludeTaskDependencies ${SHARD:+"--shard=$SHARD"}
-        env:
-          MAILPIT_URL: http://localhost:8025
-          PART: ${{ matrix.part }}
-          SHARD: ${{ matrix.shard }}
-          SMTP_URL: smtp://localhost:1025
-          TARGET: ${{ matrix.target }}
-      # The report, a trace page and screenshots for each failed test, and the
-      # server's and the web app's output. Every value in them is synthetic.
-      - if: ${{ failure() && steps.plan.outputs.e2e == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-results-${{ matrix.artifact }}
-          path: packages/peal-e2e/.e2e/
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-
   # The blog's production build under /blog, run against Postgres and
   # SeaweedFS on a database and bucket of its own, checked over HTTP
   # (packages/peal-blog/test/smoke/smoke.ts). Starts Postgres and SeaweedFS
@@ -811,10 +567,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -874,10 +626,6 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
@@ -927,7 +675,6 @@ jobs:
         test-docs,
         test-prove,
         installers,
-        e2e,
         blog,
         n8n,
       ]

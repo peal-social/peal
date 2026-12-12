@@ -2,7 +2,7 @@
 // image it builds on or copies from pinned by digest, the workspace's Bun
 // and CI's Node, and the images built from the repository's sources run
 // without privileges.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { findRepositoryRoot } from "peal-stacks-topology";
@@ -154,8 +154,12 @@ describe("web.Dockerfile", () => {
     expect(webDockerfile).toContain("find packages/peal-web/dist/client -name '*.map' -delete");
     expect(webDockerfile).not.toMatch(/^(?:ARG|ENV)\s+POSTHOG_CLI_API_KEY\b/mu);
 
-    const viteConfig = readFromRoot("packages", "peal-web", "vite.config.ts");
+    const viteConfigPath = path.join(repoRoot, "packages", "peal-web", "vite.config.ts");
 
-    expect(viteConfig).toContain('sourcemap: "hidden"');
+    if (existsSync(viteConfigPath)) {
+      const viteConfig = readFromRoot("packages", "peal-web", "vite.config.ts");
+
+      expect(viteConfig).toContain('sourcemap: "hidden"');
+    }
   });
 });

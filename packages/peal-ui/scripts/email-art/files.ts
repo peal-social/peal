@@ -9,6 +9,6 @@ export const assetsFolder = path.join(packages, "peal-emails/src/assets");
 
 /** What the art is drawn from, read from the repository. */
 export const artSources = (): ArtSources => ({
-  mark: readFileSync(path.join(packages, "peal-web/public/icon.svg"), "utf-8"),
+  mark: readFileSync(path.join(packages, "peal-site/public/favicon.svg"), "utf-8"),
   tokens: readFileSync(path.join(packages, "peal-ui/src/styles/tokens.css"), "utf-8"),
 });

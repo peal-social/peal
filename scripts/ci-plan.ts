@@ -35,7 +35,7 @@ export type Plan = Readonly<Record<Job, boolean>>;
 
 /**
  * Inputs outside workspace projects that force a full rerun on pull requests
- * (every non-`.md` file outside `packages/` and `.repos/`): root manifests and
+ * (every non-`.md` file outside `packages/`): root manifests and
  * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/test configs
  * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `bunfig.toml`),
  * toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches (`patches/**`),
@@ -122,15 +122,13 @@ export interface Change {
 
 /**
  * The files that belong to no project, which may change any of them. Prose
- * and vendored reference repositories (`.repos/`) are left out: agent
- * instructions, upstream subtrees, the README, the contributing guide and the
+ * is left out: agent instructions, the README, the contributing guide and the
  * like, which no target reads. A rule names the one a test reads.
  */
 export const outsideProjects = (change: Change): readonly string[] =>
   change.files.filter(
     (file) =>
       !file.endsWith(".md") &&
-      !file.startsWith(".repos/") &&
       !file.startsWith("packages/peal-stacks/tooling/compose/") &&
       !change.roots.some((root) => file.startsWith(`${root}/`))
   );
@@ -299,7 +297,7 @@ export const fullSelection: SelectionPlan = {
 
 /**
  * Computes fine-grained PR job & project selection from `change`. Any file
- * outside workspace projects (except prose `.md` and `.repos/`) triggers a full
+ * outside workspace projects (except prose `.md`) triggers a full
  * rerun (`full: true`).
  */
 export const selectionFor = (change: Change): SelectionPlan => {

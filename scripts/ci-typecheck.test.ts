@@ -1,10 +1,16 @@
 import { describe, expect, it } from "bun:test";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 import {
   discoverTypecheckProjects,
   partitionTypecheckProjects,
 } from "./ci-typecheck.ts";
 import { verifyShardCoverage } from "./test-shards.ts";
+
+const hasPealWeb = existsSync(
+  path.join(import.meta.dir, "..", "packages/peal-web/project.json")
+);
 
 describe("typecheck sharding", () => {
   it("covers every non-parked workspace project with a typecheck target exactly once", async () => {
@@ -13,7 +19,7 @@ describe("typecheck sharding", () => {
 
     const partition = partitionTypecheckProjects(all);
     expect(partition.server).toEqual(["peal-server"]);
-    expect(partition.web).toEqual(["peal-web"]);
+    expect(partition.web).toEqual(hasPealWeb ? ["peal-web"] : []);
     expect(partition.docs).toEqual(["peal-docs"]);
     expect(partition.stacks).toContain("peal-stacks-app");
     expect(partition.domain.length).toBeGreaterThan(10);

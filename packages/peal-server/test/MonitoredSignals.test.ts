@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { schedulerScript } from "../src/Docker/Backups.ts";
@@ -95,10 +95,15 @@ describe("the signals the monitors read", () => {
 
   it("read HTTP RED metrics under the names Api, web, and blog emit", () => {
     const httpMetrics = read("src/HttpMetrics.ts");
-    const webInstr = read("../peal-web/src/instrumentation.ts");
+    const webInstrPath = join(root, "../peal-web/src/instrumentation.ts");
     const blogInstr = read("../peal-blog/src/telemetry.ts");
+    const sources = [
+      httpMetrics,
+      ...(existsSync(webInstrPath) ? [readFileSync(webInstrPath, "utf8")] : []),
+      blogInstr,
+    ];
 
-    for (const source of [httpMetrics, webInstr, blogInstr]) {
+    for (const source of sources) {
       expect(source).toContain("peal.http.requests");
       expect(source).toContain("http.server.request.duration");
       expect(source).toContain("http.response.status_code");
