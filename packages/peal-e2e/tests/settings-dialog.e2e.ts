@@ -344,6 +344,7 @@ describe("the settings dialog", { serial: true }, () => {
 
   test("signs out the other sessions from inside it", async ({
     app,
+    browser,
     screen,
   }) => {
     const elsewhere = await signedInElsewhere(app.baseUrl, {
@@ -358,6 +359,14 @@ describe("the settings dialog", { serial: true }, () => {
     await expect(dialog.getByText("This session")).toBeVisible({
       timeout: 15_000,
     });
+    // Session rows sit as direct children of settings-card for divide-row-inset dividers,
+    // and TwoStep status renders once (no duplicate label + description).
+    expect(
+      await browser.evaluate<number>(
+        `document.querySelectorAll('[data-slot="settings-dialog"] [data-slot="settings-card"] > [data-slot="settings-row"]').length`
+      )
+    ).toBeGreaterThanOrEqual(2);
+    await expect(dialog.getByText("Off", { exact: true })).toHaveCount(1);
     await dialog.getByRole("button", "Sign out everywhere else").tap();
     await expect(
       screen.getByText("Every other session is signed out.")
@@ -428,5 +437,24 @@ describe("the settings dialog", { serial: true }, () => {
     await expect(
       preferences.getByRole("heading", "Preferences", { level: 2 })
     ).toBeFocused();
+
+    // Notifications heading inside SettingsDialog aligns flush with other settings pages' h2.
+    const preferencesHeadingX = await browser.evaluate<number>(
+      `Math.round(document.querySelector('[data-slot="settings-dialog"] h2').getBoundingClientRect().x)`
+    );
+
+    await preferences.getByRole("button", "Account settings").tap();
+    await expect(pages).toBeVisible();
+    await pages.getByRole("link", "Notifications").tap();
+
+    const notifications = screen.getByRole("dialog", "Notifications");
+
+    await expect(notifications).toBeVisible();
+
+    const notificationsHeadingX = await browser.evaluate<number>(
+      `Math.round(document.querySelector('[data-slot="settings-dialog"] h2').getBoundingClientRect().x)`
+    );
+
+    expect(notificationsHeadingX).toBe(preferencesHeadingX);
   });
 });

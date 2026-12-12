@@ -386,13 +386,13 @@ export const StaffLegalPage = Html.component({
                   ),
                   staffHint(h, tr.t("Staff.legal.form.periodHint")),
                 ),
-              h.div
-                .class("flex justify-end")
-                .children(
-                  uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
-                    "Record & answer request",
-                  ),
-                ),
+              h.div.class("flex justify-end").children(
+                uiButton(h, {
+                  disabled: model.submitting,
+                  size: "default",
+                  type: "submit",
+                }).children("Record & answer request"),
+              ),
             ),
         ),
       AsyncResult.isFailure(h.queries.requests) &&

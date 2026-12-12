@@ -21,7 +21,6 @@ import {
   uiButton,
   uiEmptyState,
   uiInput,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -228,7 +227,6 @@ const WebhookEditMsg = UiSchema.TaggedEnum({
   ChangedUrl: { value: Schema.String },
   ClickedAddHeader: {},
   ClickedCancel: {},
-  ClickedOpen: {},
   ClickedRemoveHeader: { index: Schema.Finite },
   ClickedToggleAllEvents: {},
   CommandFailed: { failure: WebhooksUI.UpdateEndpoint.error },
@@ -239,6 +237,7 @@ const WebhookEditMsg = UiSchema.TaggedEnum({
 });
 
 const WebhookEditEvents = UiSchema.TaggedEnum({
+  Cancelled: {},
   Saved: {},
 });
 
@@ -266,10 +265,15 @@ const WebhooksSettingsMsg = UiSchema.TaggedEnum({
   ClickedRetryCommand: { commandId: Schema.String },
   ClickedRetryRead: {},
   ClickedSendTest: { endpointId: EndpointId },
+  ClickedToggleEdit: { endpointId: EndpointId },
   ClickedToggleEnabled: { enabled: Schema.Boolean, endpointId: EndpointId },
+  ClosedEdit: {},
   CommandDone: { toastKey: Schema.String },
   CommandFailed: { failure: WebhookCommandError },
-  EndpointMutatedExternally: { toastKey: Schema.NullOr(Schema.String) },
+  EndpointMutatedExternally: {
+    closeEdit: Schema.Boolean,
+    toastKey: Schema.NullOr(Schema.String),
+  },
   ResentAllFailed: { requested: Schema.Finite, sent: Schema.Finite },
 });
 
@@ -719,7 +723,6 @@ const WebhookEditControl = Html.component({
     enabled: Schema.Boolean,
     headers: Schema.Array(WebhookHeaderRowSchema),
     httpError: Schema.NullOr(WebhookErrorModelSchema),
-    open: Schema.Boolean,
     savedHeaderNames: Schema.Array(Schema.String),
     savedUrl: Schema.String,
     selectedEvents: Schema.Array(SubscribableType),
@@ -739,7 +742,6 @@ const WebhookEditControl = Html.component({
     ...modelFieldsFromDraft(draftOf($.props.endpoint)),
     commandFailure: null,
     httpError: null,
-    open: false,
     submitting: false,
   }),
   update: {
@@ -772,17 +774,8 @@ const WebhookEditControl = Html.component({
         ...modelFieldsFromDraft(draftOf($.props.endpoint)),
         commandFailure: null,
         httpError: null,
-        open: false,
         submitting: false,
-      }),
-    ClickedOpen: ($) =>
-      $.evolve({
-        ...modelFieldsFromDraft(draftOf($.props.endpoint)),
-        commandFailure: null,
-        httpError: null,
-        open: true,
-        submitting: false,
-      }),
+      }).emit(WebhookEditEvents.Cancelled()),
     ClickedRemoveHeader: ($, { index }) => {
       const next = withoutHeader(draftFromModel($.model), index);
 
@@ -800,7 +793,6 @@ const WebhookEditControl = Html.component({
       $.evolve({
         commandFailure: null,
         httpError: null,
-        open: false,
         submitting: false,
       }).emit(WebhookEditEvents.Saved()),
     SubmittedEdit: ($) => {
@@ -864,23 +856,13 @@ const WebhookEditControl = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
-
-    if (!model.open) {
-      return uiButton(h, {
-        disabled: h.props.busy,
-        onPress: WebhookEditMsg.ClickedOpen(),
-        size: "xs",
-        variant: "outline",
-      }).children(icon(h, Pencil, "size-3"), tr.t("Webhooks.edit"));
-    }
-
     const draft = draftFromModel(model);
     const movedHost = headersNeedValues(draft);
     const canSave = Option.isSome(changeOf(draft));
 
     return h.form
       .on("submit", () => WebhookEditMsg.SubmittedEdit(), { preventDefault: true })
-      .class("hairline rounded-lg mt-2 flex w-full flex-col gap-3 bg-surface-3/40 p-3")
+      .class("hairline rounded-lg flex w-full flex-col gap-3 bg-surface-3/40 p-3")
       .children(
         model.httpError !== null &&
           uiAlert(h, {
@@ -1000,13 +982,13 @@ const WebhookEditControl = Html.component({
         ),
         h.div.class("flex items-center justify-end gap-2").children(
           uiButton(h, {
-            disabled: model.submitting,
+            disabled: model.submitting || h.props.busy,
             onPress: WebhookEditMsg.ClickedCancel(),
             size: "xs",
             variant: "ghost",
           }).children(tr.t("Settings.cancel")),
           uiButton(h, {
-            disabled: model.submitting || !canSave,
+            disabled: model.submitting || h.props.busy || !canSave,
             size: "xs",
             type: "submit",
             variant: "brand",
@@ -1074,7 +1056,7 @@ const WebhookRotateControl = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col items-end gap-2").children(
+    return h.div.class("flex max-w-full min-w-0 flex-col items-end gap-2").children(
       uiButton(h, {
         disabled: model.rotating || h.props.busy,
         onPress: WebhookRotateMsg.ClickedRotate(),
@@ -1118,6 +1100,7 @@ const WebhookRotateControl = Html.component({
 export const WebhooksSettingsPage = Html.component({
   message: WebhooksSettingsMsg,
   model: Schema.Struct({
+    editingEndpointId: Schema.NullOr(EndpointId),
     failure: Schema.NullOr(WebhookCommandError),
     pendingAction: Schema.NullOr(PendingWebhookActionSchema),
     submitting: Schema.Boolean,
@@ -1137,8 +1120,14 @@ export const WebhooksSettingsPage = Html.component({
       query: WebhooksUI.Endpoints,
     },
   },
+  restore: (model) => ({
+    ...model,
+    editingEndpointId: null,
+    submitting: false,
+  }),
 }).make({
   init: () => ({
+    editingEndpointId: null,
     failure: null,
     pendingAction: null,
     submitting: false,
@@ -1346,6 +1335,10 @@ export const WebhooksSettingsPage = Html.component({
               ),
             ),
           ),
+    ClickedToggleEdit: ($, { endpointId }) =>
+      $.evolve({
+        editingEndpointId: $.model.editingEndpointId === endpointId ? null : endpointId,
+      }),
     ClickedToggleEnabled: ($, { enabled, endpointId }) =>
       $.model.submitting
         ? $.model
@@ -1370,10 +1363,19 @@ export const WebhooksSettingsPage = Html.component({
               }),
             ),
           ),
+    ClosedEdit: ($) => $.evolve({ editingEndpointId: null }),
     CommandDone: ($, { toastKey }) => {
       const tr = createTranslator($.props.locale);
+      const deletedEditing =
+        $.model.pendingAction?._tag === "Delete" &&
+        $.model.editingEndpointId === $.model.pendingAction.endpointId;
 
-      return $.evolve({ failure: null, pendingAction: null, submitting: false }).run(
+      return $.evolve({
+        ...(deletedEditing ? { editingEndpointId: null } : {}),
+        failure: null,
+        pendingAction: null,
+        submitting: false,
+      }).run(
         retryWebhooksCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop),
         ShowToastCommand.make({
           id: "webhooks-action-done",
@@ -1383,18 +1385,19 @@ export const WebhooksSettingsPage = Html.component({
       );
     },
     CommandFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
-    EndpointMutatedExternally: ($, { toastKey }) => {
+    EndpointMutatedExternally: ($, { closeEdit, toastKey }) => {
       const invalidate = retryWebhooksCmd
         .make({ workspaceId: $.props.workspaceId })
         .pipe(Command.asNoop);
+      const next = closeEdit ? $.evolve({ editingEndpointId: null }) : $;
 
       if (toastKey === null) {
-        return $.run(invalidate);
+        return next.run(invalidate);
       }
 
       const tr = createTranslator($.props.locale);
 
-      return $.run(
+      return next.run(
         invalidate,
         ShowToastCommand.make({
           id: "webhooks-external-done",
@@ -1459,7 +1462,10 @@ export const WebhooksSettingsPage = Html.component({
           key: `webhook-create-${h.props.workspaceId}`,
           onEmit: (event) =>
             event._tag === "Created"
-              ? WebhooksSettingsMsg.EndpointMutatedExternally({ toastKey: null })
+              ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                  closeEdit: false,
+                  toastKey: null,
+                })
               : undefined,
           props: { locale: h.props.locale, workspaceId: h.props.workspaceId },
         }),
@@ -1490,24 +1496,24 @@ export const WebhooksSettingsPage = Html.component({
                 }),
               endpointItems.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 4,
                     illustration: emptyWebhooksIllustration(h),
                     title: tr.t("Webhooks.empty"),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...endpointItems.map((ep) => {
                       const isEnabled = ep.status._tag === "Enabled";
+                      const isEditing = model.editingEndpointId === ep.endpointId;
 
                       return h.div
                         .key(ep.endpointId)
                         .class("flex min-h-15 flex-col gap-2.5 px-4 py-3 text-ui")
                         .children(
                           h.div
-                            .class(
-                              "flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between",
-                            )
+                            .class("flex flex-wrap items-center justify-between gap-2.5")
                             .children(
-                              h.div.class("flex min-w-0 flex-1 flex-col gap-0.5").children(
+                              h.div.class("flex min-w-0 flex-1 basis-48 flex-col gap-0.5").children(
                                 h.div.class("flex flex-wrap items-center gap-2").children(
                                   h.span
                                     .class(
@@ -1533,67 +1539,82 @@ export const WebhooksSettingsPage = Html.component({
                                     }),
                                   ),
                               ),
-                              h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
-                                uiButton(h, {
-                                  disabled: model.submitting || !isEnabled,
-                                  onPress: WebhooksSettingsMsg.ClickedSendTest({
-                                    endpointId: ep.endpointId,
+                              h.div
+                                .attr("data-slot", "webhook-endpoint-actions")
+                                .class("flex max-w-full min-w-0 flex-wrap items-center gap-1.5")
+                                .children(
+                                  uiButton(h, {
+                                    disabled: model.submitting,
+                                    onPress: WebhooksSettingsMsg.ClickedToggleEdit({
+                                      endpointId: ep.endpointId,
+                                    }),
+                                    pressed: isEditing,
+                                    size: "xs",
+                                    variant: "outline",
+                                  }).children(icon(h, Pencil, "size-3"), tr.t("Webhooks.edit")),
+                                  uiButton(h, {
+                                    disabled: model.submitting || !isEnabled,
+                                    onPress: WebhooksSettingsMsg.ClickedSendTest({
+                                      endpointId: ep.endpointId,
+                                    }),
+                                    size: "xs",
+                                    variant: "outline",
+                                  }).children(icon(h, Send, "size-3"), tr.t("Webhooks.sendTest")),
+                                  WebhookRotateControl(h, {
+                                    key: `webhook-rotate-${ep.endpointId}`,
+                                    onEmit: (event) =>
+                                      event._tag === "Rotated"
+                                        ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                                            closeEdit: false,
+                                            toastKey: null,
+                                          })
+                                        : undefined,
+                                    props: {
+                                      busy: model.submitting,
+                                      endpointId: ep.endpointId,
+                                      locale: h.props.locale,
+                                      workspaceId: h.props.workspaceId,
+                                    },
                                   }),
-                                  size: "xs",
-                                  variant: "outline",
-                                }).children(icon(h, Send, "size-3"), tr.t("Webhooks.sendTest")),
-                                WebhookRotateControl(h, {
-                                  key: `webhook-rotate-${ep.endpointId}`,
-                                  onEmit: (event) =>
-                                    event._tag === "Rotated"
-                                      ? WebhooksSettingsMsg.EndpointMutatedExternally({
-                                          toastKey: null,
-                                        })
-                                      : undefined,
-                                  props: {
-                                    busy: model.submitting,
-                                    endpointId: ep.endpointId,
-                                    locale: h.props.locale,
-                                    workspaceId: h.props.workspaceId,
-                                  },
-                                }),
-                                uiButton(h, {
-                                  disabled: model.submitting,
-                                  onPress: WebhooksSettingsMsg.ClickedToggleEnabled({
-                                    enabled: !isEnabled,
-                                    endpointId: ep.endpointId,
-                                  }),
-                                  size: "xs",
-                                  variant: "outline",
-                                }).children(
-                                  isEnabled ? tr.t("Webhooks.turnOff") : tr.t("Webhooks.turnOn"),
+                                  uiButton(h, {
+                                    disabled: model.submitting,
+                                    onPress: WebhooksSettingsMsg.ClickedToggleEnabled({
+                                      enabled: !isEnabled,
+                                      endpointId: ep.endpointId,
+                                    }),
+                                    size: "xs",
+                                    variant: "outline",
+                                  }).children(
+                                    isEnabled ? tr.t("Webhooks.turnOff") : tr.t("Webhooks.turnOn"),
+                                  ),
+                                  uiButton(h, {
+                                    ariaLabel: tr.t("Webhooks.delete"),
+                                    disabled: model.submitting,
+                                    onPress: WebhooksSettingsMsg.ClickedDelete({
+                                      endpointId: ep.endpointId,
+                                    }),
+                                    size: "icon-sm",
+                                    variant: "ghost",
+                                  }).children(icon(h, Trash2, "size-3.5")),
                                 ),
-                                uiButton(h, {
-                                  ariaLabel: tr.t("Webhooks.delete"),
-                                  disabled: model.submitting,
-                                  onPress: WebhooksSettingsMsg.ClickedDelete({
-                                    endpointId: ep.endpointId,
-                                  }),
-                                  size: "xs",
-                                  variant: "ghost",
-                                }).children(icon(h, Trash2, "size-3.5")),
-                              ),
                             ),
-                          WebhookEditControl(h, {
-                            key: `webhook-edit-${ep.endpointId}`,
-                            onEmit: (event) =>
-                              event._tag === "Saved"
-                                ? WebhooksSettingsMsg.EndpointMutatedExternally({
-                                    toastKey: "Webhooks.saved",
-                                  })
-                                : undefined,
-                            props: {
-                              busy: model.submitting,
-                              endpoint: ep,
-                              locale: h.props.locale,
-                              workspaceId: h.props.workspaceId,
-                            },
-                          }),
+                          isEditing &&
+                            WebhookEditControl(h, {
+                              key: `webhook-edit-${ep.endpointId}`,
+                              onEmit: (event) =>
+                                event._tag === "Saved"
+                                  ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                                      closeEdit: true,
+                                      toastKey: "Webhooks.saved",
+                                    })
+                                  : WebhooksSettingsMsg.ClosedEdit(),
+                              props: {
+                                busy: model.submitting,
+                                endpoint: ep,
+                                locale: h.props.locale,
+                                workspaceId: h.props.workspaceId,
+                              },
+                            }),
                         );
                     }),
                   ),
@@ -1658,12 +1679,13 @@ export const WebhooksSettingsPage = Html.component({
                 ),
               page.items.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 4,
                     illustration: emptyWebhooksIllustration(h),
                     title: tr.t("Webhooks.deliveriesEmpty", {
                       days: Duration.toDays(webhookRetention),
                     }),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...page.items.map((row) => {
                       const lastAttempt = row.attempts[row.attempts.length - 1];

@@ -439,4 +439,45 @@ describe("AgentPage hears the chat list's New chat", () => {
       panel.expect(HtmlLocator.role("option", { name: "Launch week drafts" })).toBeAbsent();
     }),
   );
+
+  it.effect("compact panel renders picked skills with uiAgentComposerPill", () =>
+    Effect.gen(function* () {
+      const panel = yield* HtmlScene.make(AgentPage, {
+        chatId: null,
+        compact: true,
+        locale: "en",
+        userId,
+        workspaceId: wsId,
+      });
+      const field = HtmlLocator.role("textbox", { name: tr.t("Agent.composerLabel") });
+
+      panel
+        .loaded("history", history as never)
+        .loaded("personalSkills", {
+          cursor: 1,
+          state: Option.some({
+            skills: [
+              {
+                instructions: "Write concise launch summaries.",
+                name: "launch-brief",
+                scope: "personal" as const,
+                skillId: "skl_compact_01",
+              },
+            ],
+          }),
+        } as never)
+        .loaded("workspaceSkills", { cursor: 1, state: Option.none() } as never);
+
+      panel.fire(field, "input", { value: "/launch" });
+      panel.click(HtmlLocator.role("button", { name: "launch-brief" }));
+      panel.expect(Locator.attr("data-slot", "agent-composer-pill")).toHaveCount(1);
+      panel.expect(Locator.attr("data-slot", "agent-composer-pill-remove")).toHaveCount(1);
+      panel.click(
+        HtmlLocator.role("button", {
+          name: tr.t("Agent.add.removeSkill", { name: "launch-brief" }),
+        }),
+      );
+      panel.expect(Locator.attr("data-slot", "agent-composer-pill")).toBeAbsent();
+    }),
+  );
 });

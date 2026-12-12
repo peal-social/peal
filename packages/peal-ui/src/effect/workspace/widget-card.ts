@@ -36,8 +36,8 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
   h: Html.H<Msg>,
   options: {
     readonly title: string;
-    /** Heading level for the card title (defaults to `2`; use `3` inside an `h2` section). */
-    readonly headingLevel?: 2 | 3;
+    /** Heading level for the card title (defaults to `2`; use `3` inside an `h2` section or `4` inside an `h3` section). */
+    readonly headingLevel?: 2 | 3 | 4;
     /** The title is an identifier (an ID, a short code): Geist Mono at weight `450`. */
     readonly titleMono?: boolean;
     /** The range line's parts: text, with each end's ISO date. */
@@ -65,7 +65,7 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
           "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-1 gap-y-0.5 widget-wide:grid-cols-[minmax(0,1fr)_auto_auto]",
         )
         .children(
-          (options.headingLevel === 3 ? h.h3 : h.h2)
+          (options.headingLevel === 4 ? h.h4 : options.headingLevel === 3 ? h.h3 : h.h2)
             .attr("data-slot", "widget-title")
             .class(
               cx(

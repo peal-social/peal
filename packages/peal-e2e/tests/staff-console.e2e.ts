@@ -93,6 +93,8 @@ describe("the staff console", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "System", { level: 1 })
     ).toBeVisible();
+    await expect(screen.getByRole("button", "Refresh")).toBeVisible();
+    await expect(screen.getByRole("button", "Try again")).toBeHidden();
     await expect(
       screen.getByText(
         new RegExp(RegExp.escape(staffAddress().toLowerCase()), "u")
@@ -125,6 +127,8 @@ describe("the staff console", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "System", { level: 1 })
     ).toBeVisible();
+    await expect(screen.getByRole("button", "Refresh")).toBeVisible();
+    await expect(screen.getByRole("button", "Try again")).toBeHidden();
 
     // Below 880px the desktop sidebar is hidden and main starts directly under the header.
     const railWidth = await browser.evaluate<number>(

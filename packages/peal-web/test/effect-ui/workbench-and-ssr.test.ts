@@ -1082,7 +1082,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
   );
 
   it.effect(
-    "mounts every StaffConsoleWorkbench case: Try again in the view bar, the search named by its label, results as a list",
+    "mounts every StaffConsoleWorkbench case: Refresh in the view bar, the search named by its label, results as a list",
     () =>
       Effect.gen(function* () {
         for (const item of Object.values(StaffConsoleWorkbenchCases)) {
@@ -1094,9 +1094,7 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const en = createTranslator("en");
         const system = yield* HtmlPlay.fromCase(StaffConsoleWorkbenchCases.system);
 
-        yield* system
-          .expect(HtmlLocator.role("button", { name: en.t("ChannelsPage.retry") }))
-          .toExist();
+        yield* system.expect(HtmlLocator.role("button", { name: en.t("Staff.refresh") })).toExist();
         yield* system.expect(HtmlLocator.role("heading", { name: "Server status" })).toExist();
         yield* system.expect(HtmlLocator.role("heading", { name: "Publishing queue" })).toExist();
         yield* system.expect(HtmlLocator.role("list", { name: "Overdue: 2" })).toExist();

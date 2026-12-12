@@ -365,6 +365,14 @@ describe("QueuesSettingsPage via slots.ts and savedItemErrorOf", () => {
           .toHaveCount(1)
           .expect(Locator.text("Friday, 14:30"))
           .toHaveCount(1)
+          .expect(Locator.attr("data-slot", "filter-chip"))
+          .toHaveCount(2)
+          .expect(Locator.attr("data-slot", "filter-chip-remove"))
+          .toHaveCount(2)
+          .expect(
+            HtmlLocator.role("heading", { level: 4, name: "The workspace has no queue yet." }),
+          )
+          .toExist()
           .expect(submitBtn)
           .toBeDisabled(false)
           .click(submitBtn)
@@ -416,10 +424,12 @@ describe("FollowUpsSettingsPage via follow-ups/rules.ts", () => {
           } as never)
           .loaded("roster", { cursor: 1, state: Option.some(sampleRoster) } as never);
 
-        // Ended rules from rulesOnShelf still render the list frame (not the empty state).
+        // Ended rules from rulesOnShelf still render the settings card (not the empty state).
         scene
           .expect(Locator.attr("data-slot", "list-frame"))
-          .toExist()
+          .toBeAbsent()
+          .expect(Locator.attr("data-slot", "settings-card"))
+          .toHaveCount(2)
           .expect(Locator.text("No rule follows a post up"))
           .toBeAbsent();
 

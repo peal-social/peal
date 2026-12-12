@@ -16,7 +16,6 @@ import {
   uiButton,
   uiEmptyState,
   uiInput,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -301,14 +300,14 @@ const TagCardRow = Html.component({
                 ariaLabel: tr.t("Tags.edit"),
                 disabled: model.submitting,
                 onPress: TagRowMsg.ClickedStartEdit({ colour, name }),
-                size: "xs",
+                size: "icon-sm",
                 variant: "ghost",
               }).children(icon(h, Pencil, "size-3.5")),
               uiButton(h, {
                 ariaLabel: tr.t("Tags.deleteTitle", { name }),
                 disabled: model.submitting,
                 onPress: TagRowMsg.ClickedDelete(),
-                size: "xs",
+                size: "icon-sm",
                 variant: "ghost",
               }).children(icon(h, Trash2, "size-3.5")),
             ),
@@ -561,10 +560,11 @@ export const TagsSettingsPage = Html.component({
                 }),
               tagIds.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 4,
                     illustration: emptyTagsIllustration(h),
                     title: tr.t("Tags.empty"),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...tagIds.map((tagId) =>
                       TagCardRow(h, {

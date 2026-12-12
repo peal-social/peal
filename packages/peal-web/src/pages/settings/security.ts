@@ -16,7 +16,6 @@ import {
   uiButton,
   uiEmptyState,
   uiInput,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -623,10 +622,11 @@ export const ApiKeysSettingsPage = Html.component({
 
                 return entries.length === 0
                   ? uiEmptyState(h, {
+                      headingLevel: 3,
                       illustration: emptySecurityIllustration(h),
                       title: tr.t("WorkspaceSettings.apiKeys.empty"),
                     })
-                  : uiListFrame(
+                  : uiSettingsCard(
                       h,
                       ...entries.map(([keyId, item]) => {
                         const keyCanPublish = mayPublish(item.permissions);

@@ -4329,6 +4329,7 @@
   "Staff": {
     "title": "Console de l’équipe",
     "signedInAs": "Équipe : {email}",
+    "refresh": "Actualiser",
     "nav": {
       "label": "Console de l’équipe",
       "workspaces": "Espaces de travail",

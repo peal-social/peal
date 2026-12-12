@@ -2,7 +2,7 @@ import { DateTime, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Pencil, Plus, RefreshCw, Trash2, X } from "lucide";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide";
 import { AutomationId } from "peal-domain-inbox/Automation/Automation.id";
 import { FeedId } from "peal-domain-publishing/Feeds/Feed.id";
 import { FollowUpRuleId } from "peal-domain-publishing/FollowUps/FollowUpRule.id";
@@ -26,9 +26,9 @@ import {
   uiButton,
   uiCheckbox,
   uiEmptyState,
+  uiFilterChip,
   uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -495,28 +495,18 @@ const QueueCardRow = Html.component({
                           ? h.p
                               .class("text-ui-xs text-muted-foreground")
                               .children(tr.t("Queues.noSlot"))
-                          : h.div.class("flex flex-wrap gap-1.5").children(
+                          : h.div.class("flex flex-wrap gap-1.5 pointer-coarse:gap-y-5").children(
                               ...sortedEditSlots.map((slot) => {
                                 const label = formatSlotLabel(tr, slot);
 
-                                return h.span
-                                  .key(`${slot.day}-${slot.time}`)
-                                  .class(
-                                    "hairline inline-flex items-center gap-1 rounded-full bg-surface-2/60 px-2.5 py-0.5 text-ui-xs text-foreground",
-                                  )
-                                  .children(
-                                    label,
-                                    uiButton(h, {
-                                      ariaLabel: tr.t("Queues.removeSlot", { slot: label }),
-                                      className: "size-4 p-0",
-                                      onPress: QueueRowMsg.ClickedRemoveSlot({
-                                        day: slot.day,
-                                        time: slot.time,
-                                      }),
-                                      size: "icon-xs",
-                                      variant: "ghost",
-                                    }).children(icon(h, X, "size-3")),
-                                  );
+                                return uiFilterChip(h, {
+                                  label,
+                                  onRemove: QueueRowMsg.ClickedRemoveSlot({
+                                    day: slot.day,
+                                    time: slot.time,
+                                  }),
+                                  removeAriaLabel: tr.t("Queues.removeSlot", { slot: label }),
+                                }).key(`${slot.day}-${slot.time}`);
                               }),
                             ),
                       ),
@@ -611,14 +601,14 @@ const QueueCardRow = Html.component({
                               timeZone: draft.timeZone,
                             });
                           })(),
-                          size: "xs",
+                          size: "icon-sm",
                           variant: "ghost",
                         }).children(icon(h, Pencil, "size-3.5")),
                         uiButton(h, {
                           ariaLabel: tr.t("Queues.deleteTitle", { name: queue.name }),
                           disabled: model.submitting,
                           onPress: QueueRowMsg.ClickedRemove(),
-                          size: "xs",
+                          size: "icon-sm",
                           variant: "ghost",
                         }).children(icon(h, Trash2, "size-3.5")),
                       ),
@@ -1014,28 +1004,18 @@ export const QueuesSettingsPage = Html.component({
                   ),
                   sortedSlots.length === 0
                     ? h.p.class("text-ui-xs text-muted-foreground").children(tr.t("Queues.noSlot"))
-                    : h.div.class("flex flex-wrap gap-1.5").children(
+                    : h.div.class("flex flex-wrap gap-1.5 pointer-coarse:gap-y-5").children(
                         ...sortedSlots.map((slot) => {
                           const label = formatSlotLabel(tr, slot);
 
-                          return h.span
-                            .key(`${slot.day}-${slot.time}`)
-                            .class(
-                              "hairline inline-flex items-center gap-1 rounded-full bg-surface-2/60 px-2.5 py-0.5 text-ui-xs text-foreground",
-                            )
-                            .children(
-                              label,
-                              uiButton(h, {
-                                ariaLabel: tr.t("Queues.removeSlot", { slot: label }),
-                                className: "size-4 p-0",
-                                onPress: QueuesPageMsg.ClickedRemoveSlot({
-                                  day: slot.day,
-                                  time: slot.time,
-                                }),
-                                size: "icon-xs",
-                                variant: "ghost",
-                              }).children(icon(h, X, "size-3")),
-                            );
+                          return uiFilterChip(h, {
+                            label,
+                            onRemove: QueuesPageMsg.ClickedRemoveSlot({
+                              day: slot.day,
+                              time: slot.time,
+                            }),
+                            removeAriaLabel: tr.t("Queues.removeSlot", { slot: label }),
+                          }).key(`${slot.day}-${slot.time}`);
                         }),
                       ),
                 ),
@@ -1122,10 +1102,11 @@ export const QueuesSettingsPage = Html.component({
 
             return ids.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 4,
                   illustration: emptyAutomationsIllustration(h),
                   title: tr.t("Queues.empty"),
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...ids.map((queueId) =>
                     QueueCardRow(h, {
@@ -1286,10 +1267,11 @@ export const RecyclingSettingsPage = Html.component({
 
             return ids.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 3,
                   illustration: emptyAutomationsIllustration(h),
                   title: "No active recycling rules",
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...ids.map((ruleId) =>
                     RecyclingCardRow(h, {
@@ -1914,10 +1896,11 @@ export const FollowUpsSettingsPage = Html.component({
 
             return ids.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 4,
                   illustration: emptyAutomationsIllustration(h),
                   title: tr.t("FollowUps.empty"),
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...ids.map((ruleId) =>
                     FollowUpCardRow(h, {
@@ -2084,10 +2067,11 @@ export const CommentRulesSettingsPage = Html.component({
           onSome: (rows) =>
             rows.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 3,
                   illustration: emptyAutomationsIllustration(h),
                   title: "No comment automations",
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...rows.map((row) =>
                     h.div
@@ -2217,7 +2201,7 @@ const FeedCardRow = Html.component({
                       ariaLabel: "Remove feed",
                       disabled: model.removing,
                       onPress: FeedRowMsg.ClickedRemove(),
-                      size: "xs",
+                      size: "icon-sm",
                       variant: "ghost",
                     }).children(icon(h, Trash2, "size-3.5")),
                   ),
@@ -2268,10 +2252,11 @@ export const FeedsSettingsPage = Html.component({
 
             return ids.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 3,
                   illustration: emptyAutomationsIllustration(h),
                   title: "No RSS / Atom feeds followed",
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...ids.map((feedId) =>
                     FeedCardRow(h, {

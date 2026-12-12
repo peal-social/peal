@@ -159,6 +159,16 @@ describe("BillingPage and graduated pricing ladder", () => {
         const rows = ladderOf(rateCard);
 
         panel
+          .expect(Locator.attr("data-slot", "metric-tile"))
+          .toBeAbsent()
+          .expect(Locator.attr("data-slot", "list-frame"))
+          .toBeAbsent()
+          .expect(Locator.attr("data-slot", "widget-card"))
+          .toHaveCount(1)
+          .expect(Locator.attr("data-slot", "widget-metric"))
+          .toHaveCount(3)
+          .expect(HtmlLocator.role("heading", { level: 3, name: "Usage" }))
+          .toExist()
           .expect(Locator.text("Rates", { exact: true }))
           .toExist()
           .expect(Locator.attr("data-slot", "table-row"))

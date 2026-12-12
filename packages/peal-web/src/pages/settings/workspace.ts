@@ -26,7 +26,6 @@ import {
   uiButton,
   uiEmptyState,
   uiInput,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -776,10 +775,11 @@ export const MembersSettingsPage = Html.component({
                 }),
               memberList.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 4,
                     illustration: emptyMembersIllustration(h),
                     title: tr.t("WorkspaceSettings.members.description"),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...memberList.map((m) => {
                       const allowedRoles = rolesFor(manager, m, ownerCount);
@@ -858,7 +858,7 @@ export const MembersSettingsPage = Html.component({
                                 onPress: MembersSettingsMsg.ClickedRemoveMember({
                                   userId: UserId.make(m.userId),
                                 }),
-                                size: "xs",
+                                size: "icon-sm",
                                 variant: "ghost",
                               }).children(icon(h, Trash2, "size-3.5")),
                           ),
@@ -887,7 +887,7 @@ export const MembersSettingsPage = Html.component({
                       .children(tr.t("WorkspaceSettings.invitations.empty")),
                   ),
                 )
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...invitations.map((inv) => {
                     const label = inv.email ?? inv.invitationId;
@@ -1014,10 +1014,11 @@ export const AuditLogSettingsPage = Html.component({
                 }),
               page.items.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 3,
                     illustration: emptyAuditIllustration(h),
                     title: tr.t("AuditLog.empty"),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...page.items.map((entry) =>
                       h.div
@@ -1201,10 +1202,11 @@ export const ShortLinksSettingsPage = Html.component({
                 }),
               page.items.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 3,
                     illustration: emptyLinksIllustration(h),
                     title: tr.t("ShortLinks.post.empty"),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...page.items.map((link) =>
                       h.div

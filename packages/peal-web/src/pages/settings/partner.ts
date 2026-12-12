@@ -23,12 +23,12 @@ import {
   uiBadge,
   uiButton,
   uiInput,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
   uiSettingsPage,
   uiSettingsRow,
+  uiSettingsTitle,
   uiSkeleton,
   uiTextarea,
 } from "peal-ui/effect/primitives";
@@ -1214,7 +1214,7 @@ const PartnerOAuthAppsSection = Html.component({
                   .children(tr.t("WorkspaceSettings.partner.oauthAppsEmpty")),
               ),
             )
-          : uiListFrame(
+          : uiSettingsCard(
               h,
               ...model.items.map((item) =>
                 h.div
@@ -1535,11 +1535,14 @@ export const PartnerSettingsPage = Html.component({
 
           const customers = Object.entries(openState.customers);
 
-          return h.div.class("flex flex-col gap-6").children(
+          return h.div.class("flex flex-col gap-11 [&>[data-slot=settings-title]]:-mb-3").children(
+            uiSettingsTitle(h, {
+              description: tr.t("WorkspaceSettings.partner.description"),
+              title: tr.t("WorkspaceShell.pages.partner"),
+            }),
             uiSettingsGroup(
               h,
               {
-                description: tr.t("WorkspaceSettings.partner.description"),
                 title: tr.t("WorkspaceSettings.partner.accountTitle"),
               },
               uiSettingsCard(
@@ -1605,7 +1608,7 @@ export const PartnerSettingsPage = Html.component({
                             .children(tr.t("WorkspaceSettings.partner.noKeys")),
                         ),
                       )
-                    : uiListFrame(
+                    : uiSettingsCard(
                         h,
                         ...entries.map(([keyId, item]) =>
                           h.div
@@ -1679,7 +1682,7 @@ export const PartnerSettingsPage = Html.component({
                         .children(tr.t("WorkspaceSettings.partner.noWorkspaces")),
                     ),
                   )
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...customers.map(([customerId, customer]) =>
                       h.div
