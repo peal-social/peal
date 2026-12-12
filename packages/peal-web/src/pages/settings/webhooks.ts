@@ -270,7 +270,10 @@ const WebhooksSettingsMsg = UiSchema.TaggedEnum({
   ClosedEdit: {},
   CommandDone: { toastKey: Schema.String },
   CommandFailed: { failure: WebhookCommandError },
-  EndpointMutatedExternally: { toastKey: Schema.NullOr(Schema.String) },
+  EndpointMutatedExternally: {
+    closeEdit: Schema.Boolean,
+    toastKey: Schema.NullOr(Schema.String),
+  },
   ResentAllFailed: { requested: Schema.Finite, sent: Schema.Finite },
 });
 
@@ -979,13 +982,13 @@ const WebhookEditControl = Html.component({
         ),
         h.div.class("flex items-center justify-end gap-2").children(
           uiButton(h, {
-            disabled: model.submitting,
+            disabled: model.submitting || h.props.busy,
             onPress: WebhookEditMsg.ClickedCancel(),
             size: "xs",
             variant: "ghost",
           }).children(tr.t("Settings.cancel")),
           uiButton(h, {
-            disabled: model.submitting || !canSave,
+            disabled: model.submitting || h.props.busy || !canSave,
             size: "xs",
             type: "submit",
             variant: "brand",
@@ -1053,7 +1056,7 @@ const WebhookRotateControl = Html.component({
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
 
-    return h.div.class("flex flex-col items-end gap-2").children(
+    return h.div.class("flex max-w-full min-w-0 flex-col items-end gap-2").children(
       uiButton(h, {
         disabled: model.rotating || h.props.busy,
         onPress: WebhookRotateMsg.ClickedRotate(),
@@ -1117,6 +1120,11 @@ export const WebhooksSettingsPage = Html.component({
       query: WebhooksUI.Endpoints,
     },
   },
+  restore: (model) => ({
+    ...model,
+    editingEndpointId: null,
+    submitting: false,
+  }),
 }).make({
   init: () => ({
     editingEndpointId: null,
@@ -1377,11 +1385,11 @@ export const WebhooksSettingsPage = Html.component({
       );
     },
     CommandFailed: ($, { failure }) => $.evolve({ failure, submitting: false }),
-    EndpointMutatedExternally: ($, { toastKey }) => {
+    EndpointMutatedExternally: ($, { closeEdit, toastKey }) => {
       const invalidate = retryWebhooksCmd
         .make({ workspaceId: $.props.workspaceId })
         .pipe(Command.asNoop);
-      const next = toastKey === "Webhooks.saved" ? $.evolve({ editingEndpointId: null }) : $;
+      const next = closeEdit ? $.evolve({ editingEndpointId: null }) : $;
 
       if (toastKey === null) {
         return next.run(invalidate);
@@ -1454,7 +1462,10 @@ export const WebhooksSettingsPage = Html.component({
           key: `webhook-create-${h.props.workspaceId}`,
           onEmit: (event) =>
             event._tag === "Created"
-              ? WebhooksSettingsMsg.EndpointMutatedExternally({ toastKey: null })
+              ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                  closeEdit: false,
+                  toastKey: null,
+                })
               : undefined,
           props: { locale: h.props.locale, workspaceId: h.props.workspaceId },
         }),
@@ -1530,7 +1541,7 @@ export const WebhooksSettingsPage = Html.component({
                               ),
                               h.div
                                 .attr("data-slot", "webhook-endpoint-actions")
-                                .class("flex min-w-0 shrink-0 flex-wrap items-center gap-1.5")
+                                .class("flex max-w-full min-w-0 flex-wrap items-center gap-1.5")
                                 .children(
                                   uiButton(h, {
                                     disabled: model.submitting,
@@ -1554,6 +1565,7 @@ export const WebhooksSettingsPage = Html.component({
                                     onEmit: (event) =>
                                       event._tag === "Rotated"
                                         ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                                            closeEdit: false,
                                             toastKey: null,
                                           })
                                         : undefined,
@@ -1592,6 +1604,7 @@ export const WebhooksSettingsPage = Html.component({
                               onEmit: (event) =>
                                 event._tag === "Saved"
                                   ? WebhooksSettingsMsg.EndpointMutatedExternally({
+                                      closeEdit: true,
                                       toastKey: "Webhooks.saved",
                                     })
                                   : WebhooksSettingsMsg.ClosedEdit(),

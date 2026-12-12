@@ -495,7 +495,7 @@ const QueueCardRow = Html.component({
                           ? h.p
                               .class("text-ui-xs text-muted-foreground")
                               .children(tr.t("Queues.noSlot"))
-                          : h.div.class("flex flex-wrap gap-1.5").children(
+                          : h.div.class("flex flex-wrap gap-1.5 pointer-coarse:gap-y-5").children(
                               ...sortedEditSlots.map((slot) => {
                                 const label = formatSlotLabel(tr, slot);
 
@@ -1004,7 +1004,7 @@ export const QueuesSettingsPage = Html.component({
                   ),
                   sortedSlots.length === 0
                     ? h.p.class("text-ui-xs text-muted-foreground").children(tr.t("Queues.noSlot"))
-                    : h.div.class("flex flex-wrap gap-1.5").children(
+                    : h.div.class("flex flex-wrap gap-1.5 pointer-coarse:gap-y-5").children(
                         ...sortedSlots.map((slot) => {
                           const label = formatSlotLabel(tr, slot);
 

@@ -505,6 +505,13 @@ export const BillingCustomerPanel = Html.component({
       uiWidgetCard(
         h,
         {
+          ...(standing === "pastDue"
+            ? {
+                controls: [
+                  uiBadge(h, tr.t("Billing.current.status", { status: "past_due" }), "destructive"),
+                ],
+              }
+            : {}),
           headingLevel: 3,
           range: [{ text: h.props.month }],
           title: tr.t("Billing.usage.title"),

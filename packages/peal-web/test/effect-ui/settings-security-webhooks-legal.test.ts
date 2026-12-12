@@ -467,7 +467,16 @@ describe("WebhooksSettingsPage draft headers, host-move warning, and bulk resend
             ),
           ),
           WebhooksUI.UpdateEndpoint.toLayer(Effect.succeed(() => Effect.die("unused"))),
-          WebhooksUI.DeleteEndpoint.toLayer(Effect.succeed(() => Effect.die("unused"))),
+          WebhooksUI.DeleteEndpoint.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd_delete",
+                commits: [],
+                receipt: { stream: "webhooks", version: 1 },
+                reply: undefined,
+              }),
+            ),
+          ),
           WebhooksUI.SendTest.toLayer(Effect.succeed(() => Effect.die("unused"))),
           WebhooksUI.ResendDelivery.toLayer(Effect.succeed(() => Effect.die("unused"))),
           WebhooksUI.ResendDeliveries.toLayer(
@@ -524,6 +533,15 @@ describe("WebhooksSettingsPage draft headers, host-move warning, and bulk resend
 
         assert.strictEqual(resentCalls.length, 1);
         assert.deepStrictEqual(resentCalls[0], [olderFailed, newerFailed]);
+
+        // Deleting an endpoint while its inline edit panel is open closes the edit panel cleanly
+        yield* play.click(editBtn);
+        yield* play.expect(editBtn).toHaveAttribute("aria-pressed", "true");
+        yield* play.click(deleteBtn);
+        yield* play.expect(editBtn).toHaveAttribute("aria-pressed", "false");
+        yield* play
+          .expect(HtmlLocator.role("button", { name: tr.t("Settings.cancel") }))
+          .toBeAbsent();
       }),
   );
 });
