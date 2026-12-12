@@ -1,11 +1,20 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { App } from "../src/App.ts";
-import { makeAuthCommandsLayer } from "../src/auth/commands.ts";
 import {
+  makeAuthCommandsLayer,
+  OfflineAuthCommandsLayer,
+  SignInCommand,
+  VerifySessionCommand,
+} from "../src/auth/commands.ts";
+import {
+  broadcastAuthEvent,
   clearSessionHint,
   fetchCurrentSessionEffect,
   handleDomainRefusalEffect,
@@ -31,14 +40,23 @@ const sampleUser: SessionUser = {
   impersonatedBy: null,
 };
 
+const impersonatedUser: SessionUser = {
+  ...sampleUser,
+  id: "user-customer",
+  impersonatedBy: "staff-admin",
+};
+
 const makeKvsKey = (userId: string, workspaceId: string, query = "publishing/List") =>
   JSON.stringify([workspaceCachePrefix(userId, workspaceId), query, "{}"]);
+
+const makeValidCacheValue = (label: string) =>
+  JSON.stringify({ value: [label], timestamp: 0, savedAt: 0 });
 
 const requestUrlOf = (input: Parameters<typeof fetch>[0]): string =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
 describe("peal-web render-first auth, session hints, refusal cleanup, and LoginScreen", () => {
-  it("reads, expires (> 7d), and clears corrupt peal:session-hint cleanly", () => {
+  it("reads, expires (> 7d), rejects impersonated users, and clears corrupt peal:session-hint", () => {
     clearSessionHint();
     expect(readSessionHint()).toBeNull();
 
@@ -50,7 +68,21 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
       savedAt: now,
     });
 
+    // Impersonated user NEVER persists to localStorage and clears any prior hint
+    writeSessionHint({ user: impersonatedUser, lastWorkspaceSlug: "studio", savedAt: now });
+    expect(readSessionHint(now + 1000)).toBeNull();
+    expect(window.localStorage.getItem("peal:session-hint")).toBeNull();
+
+    // Manually injected impersonated hint is discarded on read
+    window.localStorage.setItem(
+      "peal:session-hint",
+      JSON.stringify({ user: impersonatedUser, lastWorkspaceSlug: "studio", savedAt: now }),
+    );
+    expect(readSessionHint(now + 1000)).toBeNull();
+    expect(window.localStorage.getItem("peal:session-hint")).toBeNull();
+
     // Expired hint returns null and clears localStorage
+    writeSessionHint({ user: sampleUser, lastWorkspaceSlug: "studio", savedAt: now });
     expect(readSessionHint(now + DEFAULT_MAX_AGE_MS + 1)).toBeNull();
     expect(readSessionHint(now + 1000)).toBeNull();
 
@@ -60,8 +92,13 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
     expect(window.localStorage.getItem("peal:session-hint")).toBeNull();
   });
 
+  it("clears peal:auth:event immediately from localStorage after broadcasting", () => {
+    broadcastAuthEvent({ _tag: "SignedOut", userId: "user-alice" });
+    expect(window.localStorage.getItem("peal:auth:event")).toBeNull();
+  });
+
   it.effect(
-    "distinguishes Authenticated, Unauthenticated, and Offline without false sign-outs",
+    "distinguishes Authenticated, Unauthenticated, and Offline (including malformed JSON and empty impersonatedBy)",
     () =>
       Effect.gen(function* () {
         const okFetch: typeof fetch = async () =>
@@ -84,6 +121,18 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           },
         });
 
+        // Empty string impersonatedBy normalizes to null
+        const emptyImpFetch: typeof fetch = async () =>
+          new Response(
+            JSON.stringify({
+              session: { impersonatedBy: "" },
+              user: { id: "u1", email: "u1@example.com", name: "User One", image: null },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        const normalized = yield* fetchCurrentSessionEffect({ fetchImpl: emptyImpFetch });
+        expect(normalized._tag === "Authenticated" && normalized.user.impersonatedBy).toBeNull();
+
         const unauthFetch: typeof fetch = async () => new Response("null", { status: 200 });
         expect(yield* fetchCurrentSessionEffect({ fetchImpl: unauthFetch })).toEqual({
           _tag: "Unauthenticated",
@@ -92,6 +141,13 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         const forbiddenFetch: typeof fetch = async () => new Response("", { status: 401 });
         expect(yield* fetchCurrentSessionEffect({ fetchImpl: forbiddenFetch })).toEqual({
           _tag: "Unauthenticated",
+        });
+
+        // Non-null malformed JSON on 200 must degrade to Offline (never wipe cache)
+        const malformedFetch: typeof fetch = async () =>
+          new Response(JSON.stringify({ proxyError: true }), { status: 200 });
+        expect(yield* fetchCurrentSessionEffect({ fetchImpl: malformedFetch })).toEqual({
+          _tag: "Offline",
         });
 
         const serverDownFetch: typeof fetch = async () => new Response("", { status: 503 });
@@ -139,28 +195,37 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         expect(backend.entries.has(makeKvsKey("user-alice", "ws-2"))).toBe(true);
         expect(readSessionHint()).not.toBeNull();
 
-        // signOutEffect purges remaining user entries, arms write barrier, clears hint, and posts sign-out
+        // Unauthorized purges ALL remaining workspaces for user-alice and clears hint
+        yield* handleDomainRefusalEffect({
+          refusalTag: "Unauthorized",
+          userId: "user-alice",
+          backend,
+        });
+        expect(backend.entries.has(makeKvsKey("user-alice", "ws-2"))).toBe(false);
+        expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(true);
+        expect(readSessionHint()).toBeNull();
+
+        // signOutEffect also purges user entries, arms write barrier, clears hint, and posts sign-out
+        const bobStore = makeIdbKeyValueStore(backend);
         const calledPaths: Array<string> = [];
         const mockFetch: typeof fetch = async (input) => {
           calledPaths.push(requestUrlOf(input));
           return new Response("{}", { status: 200 });
         };
 
-        yield* signOutEffect({ userId: "user-alice", backend, fetchImpl: mockFetch });
-
-        expect(backend.entries.has(makeKvsKey("user-alice", "ws-2"))).toBe(false);
-        expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(true);
-        expect(readSessionHint()).toBeNull();
+        yield* signOutEffect({ userId: "user-bob", backend, fetchImpl: mockFetch });
+        expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(false);
         expect(calledPaths).toEqual(["/api/auth/sign-out"]);
 
-        // Late flush from pre-sign-out store cannot resurrect purged data
+        // Late flush from pre-sign-out stores cannot resurrect purged data
         yield* staleStore.set(makeKvsKey("user-alice", "ws-2"), "zombie");
-        expect(backend.entries.has(makeKvsKey("user-alice", "ws-2"))).toBe(false);
+        yield* bobStore.set(makeKvsKey("user-bob", "ws-1"), "zombie");
+        expect(backend.entries.size).toBe(0);
       }),
   );
 
   it.effect(
-    "completes end-to-end LoginScreen sign-in, shows Sign out in DesktopRail, and purges IDB before returning to /login",
+    "completes end-to-end LoginScreen sign-in, exposes Sign out across DesktopRail, TabletSidebarDrawer, & CommandPalette, and purges IDB",
     () => {
       resetPurgeBarrierForTests();
       clearSessionHint();
@@ -215,7 +280,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
           .expect(HtmlLocator.role("alert"))
           .toHaveText("Please fill in all required fields.");
 
-        // 4. Fill credentials and submit -> signs in, writes session hint, navigates to /studio/posts
+        // 4. Fill credentials and submit -> signs in, writes session hint, replaces route to /studio/posts
         yield* play.type(HtmlLocator.label("Email"), "alice@example.com");
         yield* play.type(HtmlLocator.label("Password"), "secret-password");
         yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
@@ -223,9 +288,15 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
         yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
         expect(readSessionHint()?.user.id).toBe("user-alice");
 
-        // 5. DesktopRail Workspace menu exposes "Sign out" -> purges IDB, clears hint, returns to /login
-        yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
-        yield* play.click(HtmlLocator.role("menuitem", { name: "Sign out" }));
+        // 5. Command Palette exposes Sign out while signed in
+        yield* play.press("k", { meta: true });
+        yield* play.type(HtmlLocator.role("combobox", { name: "Command palette" }), "sign out");
+        yield* play.expect(HtmlLocator.role("option", { name: "Sign out" })).toHaveCount(1);
+        yield* play.keydown(HtmlLocator.role("combobox", { name: "Command palette" }), "Escape");
+
+        // 6. TabletSidebarDrawer / mobile drawer exposes Sign out -> purges IDB, clears hint, returns to /login
+        yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Sign out" }));
 
         yield* play
           .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
@@ -243,36 +314,292 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
   );
 
   it.effect(
-    "clears stale session hint and purges cached user data when background verification returns Unauthenticated",
-    () => {
-      resetPurgeBarrierForTests();
-      writeSessionHint({
-        user: sampleUser,
-        lastWorkspaceSlug: "studio",
-        savedAt: Date.now(),
-      });
-      const backend = makeMemoryIdbBackend(
-        new Map([[makeKvsKey("user-alice", "ws-1"), "stale-posts"]]),
+    "guards stale boot VerifySessionCommand from clobbering a fresh sign-in and prevents unverified user:null login from entering workspace",
+    () =>
+      Effect.gen(function* () {
+        resetPurgeBarrierForTests();
+        clearSessionHint();
+
+        // 1. Stale boot VerifySession resolves Unauthenticated AFTER fresh SignIn -> ignored by generation!
+        const bootGate = yield* Deferred.make<void>();
+        const backend = makeMemoryIdbBackend();
+        const signInFetch: typeof fetch = async (input) => {
+          const url = requestUrlOf(input);
+          if (url.endsWith("/api/auth/sign-in/email")) {
+            return new Response(JSON.stringify({ user: sampleUser }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("null", { status: 200 });
+        };
+
+        const customAuthLayer = Layer.merge(
+          makeAuthCommandsLayer({ fetchImpl: signInFetch, backend }),
+          VerifySessionCommand.toLayer(() =>
+            Deferred.await(bootGate).pipe(Effect.as({ _tag: "Unauthenticated" } as const)),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          yield* play.type(HtmlLocator.label("Email"), "alice@example.com");
+          yield* play.type(HtmlLocator.label("Password"), "secret-password");
+          yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+          // Late boot verification now resolves Unauthenticated — must NOT wipe fresh session
+          yield* Deferred.succeed(bootGate, undefined);
+          yield* Effect.yieldNow;
+
+          expect(readSessionHint()?.user.id).toBe("user-alice");
+          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+          yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/login" }),
+            customAuthLayer,
+          ]),
+        );
+
+        // 2. When /api/auth/sign-in/email returns 200 without `user` and get-session is Unauthenticated,
+        // LoginScreen stays on /login with verification-required alert instead of stranding in workspace.
+        clearSessionHint();
+        const twoFactorFetch: typeof fetch = async (input) => {
+          const url = requestUrlOf(input);
+          if (url.endsWith("/api/auth/sign-in/email")) {
+            return new Response(JSON.stringify({ twoFactorRedirect: true }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("null", { status: 200 });
+        };
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.type(HtmlLocator.label("Email"), "alice@example.com");
+          yield* play.type(HtmlLocator.label("Password"), "secret-password");
+          yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
+
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveText("Sign in to Peal");
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Additional verification is required before signing in.");
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/login" }),
+            makeAuthCommandsLayer({ fetchImpl: twoFactorFetch }),
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "clears stale session hint and purges cached user data when background verification returns Unauthenticated or impersonated",
+    () =>
+      Effect.gen(function* () {
+        resetPurgeBarrierForTests();
+        writeSessionHint({
+          user: sampleUser,
+          lastWorkspaceSlug: "studio",
+          savedAt: Date.now(),
+        });
+        const backend = makeMemoryIdbBackend(
+          new Map([[makeKvsKey("user-alice", "ws-1"), "stale-posts"]]),
+        );
+        const unauthFetch: typeof fetch = async () => new Response("null", { status: 401 });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+          expect(readSessionHint()).toBeNull();
+          expect(backend.entries.has(makeKvsKey("user-alice", "ws-1"))).toBe(false);
+
+          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+          yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            makeAuthCommandsLayer({ fetchImpl: unauthFetch, backend }),
+          ]),
+        );
+
+        // Background verification returning an impersonated user clears localStorage hint
+        writeSessionHint({
+          user: sampleUser,
+          lastWorkspaceSlug: "studio",
+          savedAt: Date.now(),
+        });
+        const impFetch: typeof fetch = async () =>
+          new Response(
+            JSON.stringify({
+              session: { impersonatedBy: "staff-admin" },
+              user: {
+                id: "user-customer",
+                email: "customer@example.com",
+                name: "Customer",
+                image: null,
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+
+        const verifyFiber = yield* Effect.forkChild(
+          Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+            yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+            expect(readSessionHint()).toBeNull();
+          }).pipe(
+            Effect.provide([
+              TestHost.layer(),
+              Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+              makeAuthCommandsLayer({ fetchImpl: impFetch, backend }),
+            ]),
+          ),
+        );
+        yield* Fiber.join(verifyFiber);
+      }),
+  );
+
+  it.effect(
+    "suppresses BroadcastChannel self-echoes, deduplicates cross-tab storage deliveries, and purges prior user cache on account switch",
+    () =>
+      Effect.gen(function* () {
+        resetPurgeBarrierForTests();
+        clearSessionHint();
+
+        const backend = makeMemoryIdbBackend(
+          new Map([
+            [makeKvsKey("user-alice", "ws-1"), makeValidCacheValue("alice-posts")],
+            [makeKvsKey("user-bob", "ws-1"), makeValidCacheValue("bob-posts")],
+          ]),
+        );
+
+        const bobUser: SessionUser = {
+          id: "user-bob",
+          email: "bob@example.com",
+          name: "Bob Martin",
+          image: null,
+          impersonatedBy: null,
+        };
+
+        // Start signed in as Alice via hint, visiting /login to switch to Bob
+        writeSessionHint({
+          user: sampleUser,
+          lastWorkspaceSlug: "studio",
+          savedAt: Date.now(),
+        });
+
+        const switchFetch: typeof fetch = async (input) => {
+          const url = requestUrlOf(input);
+          if (url.endsWith("/api/auth/get-session")) {
+            return new Response(
+              JSON.stringify({ session: { impersonatedBy: null }, user: sampleUser }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          if (url.endsWith("/api/auth/sign-in/email")) {
+            return new Response(JSON.stringify({ user: bobUser }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("{}", { status: 200 });
+        };
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Self-originated broadcast from this tab must NOT echo back and sign this tab out
+          broadcastAuthEvent({ _tag: "SignedOut", userId: "user-alice" });
+          yield* Effect.yieldNow;
+          expect(backend.entries.has(makeKvsKey("user-alice", "ws-1"))).toBe(true);
+
+          // Signing in as Bob switches users: Alice's IDB cache is purged BEFORE navigating to Posts
+          yield* play.type(HtmlLocator.label("Email"), "bob@example.com");
+          yield* play.type(HtmlLocator.label("Password"), "secret-password");
+          yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
+
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          expect(backend.entries.has(makeKvsKey("user-alice", "ws-1"))).toBe(false);
+          expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(true);
+          expect(readSessionHint()?.user.id).toBe("user-bob");
+
+          // External sibling-tab SignedOut via storage event signs Bob out & purges Bob's IDB cache
+          const externalPayload = JSON.stringify({
+            id: "ext-tab-1",
+            senderId: "other-tab",
+            event: { _tag: "SignedOut", userId: "user-bob" },
+          });
+          window.dispatchEvent(
+            new StorageEvent("storage", {
+              key: "peal:auth:event",
+              newValue: externalPayload,
+            }),
+          );
+          // Duplicate delivery with same id is ignored cleanly
+          window.dispatchEvent(
+            new StorageEvent("storage", {
+              key: "peal:auth:event",
+              newValue: externalPayload,
+            }),
+          );
+
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveText("Sign in to Peal");
+          expect(backend.entries.has(makeKvsKey("user-bob", "ws-1"))).toBe(false);
+          expect(readSessionHint()).toBeNull();
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/login" }),
+            makeAuthCommandsLayer({ fetchImpl: switchFetch, backend }),
+          ]),
+        );
+      }),
+  );
+
+  it.effect("keeps mode toggle disabled while LoginScreen submission is in flight", () =>
+    Effect.gen(function* () {
+      const submitGate = yield* Deferred.make<void>();
+
+      const layer = Layer.merge(
+        OfflineAuthCommandsLayer,
+        SignInCommand.toLayer(() =>
+          Deferred.await(submitGate).pipe(
+            Effect.as({ _tag: "Error", message: "Bad password" } as const),
+          ),
+        ),
       );
-      const unauthFetch: typeof fetch = async () => new Response("null", { status: 401 });
 
-      return Effect.gen(function* () {
+      yield* Effect.gen(function* () {
         const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-        yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+        yield* play.type(HtmlLocator.label("Email"), "alice@example.com");
+        yield* play.type(HtmlLocator.label("Password"), "secret-password");
+        yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
 
-        // Background VerifySession resolved Unauthenticated -> hint cleared, IDB purged, Sign out hidden
-        expect(readSessionHint()).toBeNull();
-        expect(backend.entries.has(makeKvsKey("user-alice", "ws-1"))).toBe(false);
+        // Mode toggle button is disabled while request is in flight
+        const toggleBtn = HtmlLocator.role("button", { name: "Need an account? Create one" });
+        yield* play.expect(toggleBtn).toBeDisabled();
 
-        yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
-        yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
+        yield* Deferred.succeed(submitGate, undefined);
+        yield* play.expect(HtmlLocator.role("alert")).toHaveText("Bad password");
       }).pipe(
         Effect.provide([
           TestHost.layer(),
-          Router.memory({ routes: AppRoute, url: "/studio/posts" }),
-          makeAuthCommandsLayer({ fetchImpl: unauthFetch, backend }),
+          Router.memory({ routes: AppRoute, url: "/login" }),
+          layer,
         ]),
       );
-    },
+    }),
   );
 });

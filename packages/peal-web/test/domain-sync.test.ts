@@ -16,6 +16,7 @@ import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -24,6 +25,7 @@ import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/R
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import {
   AccessUI,
+  headersForAccessOperation,
   PERSISTED_DOMAIN_ALLOWLIST,
   PublishingUI,
   SocialAccountsUI,
@@ -69,8 +71,8 @@ const persistedNamesIn = (
   names: ReadonlyArray<string>,
 ): ReadonlyArray<string> => sortStrings(names.filter((name) => queryDefPersist(ui[name])));
 
-describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", () => {
-  it("enforces the exact PII-safe persistence allowlist across Access, Publishing, and SocialAccounts", () => {
+describe("peal-web Alchemy Domain persistence allowlist, headers, & optimistic patches", () => {
+  it("enforces the exact PII-safe persistence allowlist and omits peal-workspace on person-scoped Access ops", () => {
     const access = apiNamesByKind(AccessApi.serves);
     expect(access.views).toContain("Keys");
     expect(access.views).toContain("PartnerKeys");
@@ -100,10 +102,18 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
     expect(
       persistedNamesIn(SocialAccountsUI as unknown as Record<string, unknown>, social.views),
     ).toEqual(sortStrings(PERSISTED_DOMAIN_ALLOWLIST["social-accounts"].views));
+
+    // Person-scoped AccessApi operations must never carry `peal-workspace`
+    for (const op of ["Workspaces", "BySlug", "CreateWorkspace", "CloseAccount", "Closure"]) {
+      expect(headersForAccessOperation(op, "ws-1")).toEqual({});
+    }
+    // Workspace-scoped AccessApi operations carry `peal-workspace`
+    expect(headersForAccessOperation("Keys", "ws-1")).toEqual({ [workspaceHeader]: "ws-1" });
+    expect(headersForAccessOperation("Members", "ws-1")).toEqual({ [workspaceHeader]: "ws-1" });
   });
 
   it.effect(
-    "applies optimistic patches to both PublishingUI.List and PublishingUI.Details and rolls back on failure",
+    "applies optimistic patches across PublishingUI.List (including filtered lists) and Details, guards invalid deletes, and rolls back on failure",
     () =>
       Effect.gen(function* () {
         const wsId = Schema.decodeSync(WorkspaceId)("ws-1");
@@ -111,15 +121,16 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
         const accountId = Schema.decodeSync(SocialAccountId)("acc-1");
         const targetId = Schema.decodeSync(PostTargetId)("tgt-1");
         const userId = Schema.decodeSync(UserId)("user-1");
-        const when = DateTime.makeUnsafe("2026-06-01T10:00:00Z");
+        // Future schedule so approval transitions to Scheduled (not late Draft)
+        const futureWhen = DateTime.makeUnsafe("2099-06-01T10:00:00Z");
 
         const initialRow: PostRow = {
           postId,
           workspaceId: wsId,
           status: "pendingApproval",
           result: null,
-          scheduledAt: when,
-          createdAt: when,
+          scheduledAt: futureWhen,
+          createdAt: futureWhen,
           socialAccountIds: [accountId],
           tagIds: [],
           queueId: null,
@@ -149,9 +160,9 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
           approvedSubject: null,
           status: {
             _tag: "PendingApproval",
-            schedule: { at: when, timeZone: "UTC" as never },
+            schedule: { at: futureWhen, timeZone: "UTC" as never },
             slot: null,
-            month: "2026-06" as never,
+            month: "2099-06" as never,
             requestId: "req-1" as never,
             subjectHash: "hash-abc" as never,
             requestedBy: userId,
@@ -160,13 +171,21 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
         };
 
         const approveGate = yield* Deferred.make<void>();
+        const unscheduleGate = yield* Deferred.make<void>();
         const deleteGate = yield* Deferred.make<void, Error>();
 
         let listEntries: ReadonlyArray<PostRow> = [initialRow];
         let detailsState: PostState = initialDetails;
 
         const mockClient = {
-          List: () => Effect.succeed({ entries: listEntries, cursor: null }),
+          List: (input: { readonly status?: PostRow["status"] | undefined }) =>
+            Effect.succeed({
+              entries:
+                input.status === undefined
+                  ? listEntries
+                  : listEntries.filter((row) => row.status === input.status),
+              cursor: null,
+            }),
           Details: {
             snapshot: () => Effect.succeed({ state: detailsState, cursor: 1 }),
             watch: () => Stream.never,
@@ -181,6 +200,7 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
                     detailsState.status._tag === "PendingApproval"
                       ? {
                           ...detailsState,
+                          revision: detailsState.revision + 1,
                           approvedSubject: detailsState.status.subjectHash,
                           status: {
                             _tag: "Scheduled",
@@ -199,19 +219,42 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
                 commits: [{ stream: `Post/${postId}`, version: 2 }],
               }),
             ),
+          UnschedulePost: () =>
+            Deferred.await(unscheduleGate).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  listEntries = [{ ...initialRow, status: "draft" }];
+                  detailsState =
+                    detailsState._tag === "Created"
+                      ? {
+                          ...detailsState,
+                          revision: detailsState.revision + 1,
+                          status: { _tag: "Draft" },
+                        }
+                      : detailsState;
+                }),
+              ),
+              Effect.as({
+                commandId: "cmd-unschedule",
+                reply: undefined,
+                receipt: { stream: `Post/${postId}`, version: 3 },
+                commits: [{ stream: `Post/${postId}`, version: 3 }],
+              }),
+            ),
           DeletePost: () =>
             Deferred.await(deleteGate).pipe(
               Effect.as({
                 commandId: "cmd-delete",
                 reply: undefined,
-                receipt: { stream: `Post/${postId}`, version: 3 },
-                commits: [{ stream: `Post/${postId}`, version: 3 }],
+                receipt: { stream: `Post/${postId}`, version: 4 },
+                commits: [{ stream: `Post/${postId}`, version: 4 }],
               }),
             ),
         };
 
         const ProbeMsg = UiSchema.TaggedEnum({
           ClickedApprove: {},
+          ClickedUnschedule: {},
           ClickedDelete: {},
           CommandSettled: { ok: Schema.Boolean },
         });
@@ -222,6 +265,10 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
           message: ProbeMsg,
           queries: {
             list: { query: PublishingUI.List, args: () => ({ input: {} }) },
+            pendingList: {
+              query: PublishingUI.List,
+              args: () => ({ input: { status: "pendingApproval" as const } }),
+            },
             details: { query: PublishingUI.Details, args: () => ({ key: postId }) },
           },
         }).make({
@@ -237,6 +284,15 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
                     subjectHash: "hash-abc" as never,
                   },
                 }).pipe(
+                  Command.match({
+                    onSuccess: () => ProbeMsg.CommandSettled({ ok: true }),
+                    onFailure: () => ProbeMsg.CommandSettled({ ok: false }),
+                  }),
+                ),
+              ),
+            ClickedUnschedule: ($) =>
+              $.run(
+                PublishingUI.UnschedulePost.make({ input: { postId } }).pipe(
                   Command.match({
                     onSuccess: () => ProbeMsg.CommandSettled({ ok: true }),
                     onFailure: () => ProbeMsg.CommandSettled({ ok: false }),
@@ -260,23 +316,34 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
                 ? listRes._tag
                 : (listRes.value.items[0]?.status ?? "empty");
 
+            const pendingRes = h.queries.pendingList;
+            const pendingCount =
+              pendingRes._tag !== "Success"
+                ? pendingRes._tag
+                : String(pendingRes.value.items.length);
+
             const detailsRes = h.queries.details;
             let detailsStatus: string = detailsRes._tag;
             if (detailsRes._tag === "Success" && Option.isSome(detailsRes.value.state)) {
               const st = detailsRes.value.state.value;
               detailsStatus =
                 st._tag === "Created"
-                  ? `${st.status._tag}:${st.approvedSubject ?? "none"}`
+                  ? `${st.status._tag}:r${st.revision}:${st.approvedSubject ?? "none"}`
                   : st._tag;
             }
 
             return h.div.children(
               h.output.attrs({ "aria-label": "List status" }).children(listStatus),
+              h.output.attrs({ "aria-label": "Pending count" }).children(pendingCount),
               h.output.attrs({ "aria-label": "Details status" }).children(detailsStatus),
               h.button
                 .attrs({ type: "button" })
                 .on("click", ProbeMsg.ClickedApprove())
                 .children("Approve"),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", ProbeMsg.ClickedUnschedule())
+                .children("Unschedule"),
               h.button
                 .attrs({ type: "button" })
                 .on("click", ProbeMsg.ClickedDelete())
@@ -292,38 +359,50 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(Probe, {});
           const listStatus = HtmlLocator.role("status", { name: "List status" });
+          const pendingCount = HtmlLocator.role("status", { name: "Pending count" });
           const detailsStatus = HtmlLocator.role("status", { name: "Details status" });
 
           yield* play.expect(listStatus).toHaveText("pendingApproval");
-          yield* play.expect(detailsStatus).toHaveText("PendingApproval:none");
+          yield* play.expect(pendingCount).toHaveText("1");
+          yield* play.expect(detailsStatus).toHaveText("PendingApproval:r1:none");
 
-          // 1. Click Approve -> immediate optimistic update BEFORE Deferred resolves
+          // 1. Approve -> transitions List to scheduled, prunes pendingApproval filtered list, bumps Details revision
           yield* play.click(HtmlLocator.role("button", { name: "Approve" }));
           yield* play.expect(listStatus).toHaveText("scheduled");
-          yield* play.expect(detailsStatus).toHaveText("Scheduled:hash-abc");
+          yield* play.expect(pendingCount).toHaveText("0");
+          yield* play.expect(detailsStatus).toHaveText("Scheduled:r2:hash-abc");
 
           yield* Deferred.succeed(approveGate, undefined);
           yield* Effect.yieldNow;
 
-          // 2. Click Delete -> immediate optimistic removal + Deleted Details state
+          // 2. Unschedule -> moves back to Draft (matching PostLedger: status="draft")
+          yield* play.click(HtmlLocator.role("button", { name: "Unschedule" }));
+          yield* play.expect(listStatus).toHaveText("draft");
+          yield* play.expect(detailsStatus).toHaveText("Draft:r3:hash-abc");
+
+          yield* Deferred.succeed(unscheduleGate, undefined);
+          yield* Effect.yieldNow;
+
+          // 3. Delete valid Draft -> immediate optimistic removal + Deleted Details state
           yield* play.click(HtmlLocator.role("button", { name: "Delete" }));
           yield* play.expect(listStatus).toHaveText("empty");
           yield* play.expect(detailsStatus).toHaveText("Deleted");
 
-          // 3. Server fails Delete -> Effect UI rolls back BOTH List and Details cleanly
+          // 4. Server fails Delete -> Effect UI rolls back BOTH List and Details cleanly
           yield* Deferred.fail(deleteGate, new Error("network failure"));
-          yield* play.expect(listStatus).toHaveText("scheduled");
-          yield* play.expect(detailsStatus).toHaveText("Scheduled:hash-abc");
+          yield* play.expect(listStatus).toHaveText("draft");
+          yield* play.expect(detailsStatus).toHaveText("Draft:r3:hash-abc");
         }).pipe(Effect.provide([TestHost.layer(), domainLayer]));
       }),
   );
 
   it.effect(
-    "optimistically patches both SocialAccountsUI.Roster and Details with reconnectNeeded semantics",
+    "optimistically patches SocialAccountsUI.Roster and Details with reconnectNeeded semantics and guards pending accounts",
     () =>
       Effect.gen(function* () {
         const wsId = Schema.decodeSync(WorkspaceId)("ws-1");
         const accId = Schema.decodeSync(SocialAccountId)("acc-1");
+        const pendingAccId = Schema.decodeSync(SocialAccountId)("acc-pending");
         const when = DateTime.makeUnsafe("2026-06-01T10:00:00Z");
 
         const entry: RosterEntry = {
@@ -338,6 +417,14 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
           tokenExpiresAt: null,
           tokenRenews: true,
           connectedAt: when,
+        };
+
+        const pendingEntry: RosterEntry = {
+          ...entry,
+          handle: "pending.bsky.social",
+          status: "pending",
+          reconnectNeeded: false,
+          connectedAt: null,
         };
 
         const detailsState: AccountDetailsState = {
@@ -359,9 +446,14 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
         };
 
         const gate = yield* Deferred.make<void>();
+        const pendingGate = yield* Deferred.make<void>();
         const mockClient = {
           Roster: {
-            snapshot: () => Effect.succeed({ state: { accounts: { [accId]: entry } }, cursor: 1 }),
+            snapshot: () =>
+              Effect.succeed({
+                state: { accounts: { [accId]: entry, [pendingAccId]: pendingEntry } },
+                cursor: 1,
+              }),
             watch: () => Stream.never,
           },
           Details: {
@@ -377,10 +469,20 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
                 commits: [{ stream: `Account/${accId}`, version: 2 }],
               }),
             ),
+          DisableAccount: () =>
+            Deferred.await(pendingGate).pipe(
+              Effect.as({
+                commandId: "cmd-disable",
+                reply: { status: "pending", reconnectNeeded: false },
+                receipt: { stream: `Account/${pendingAccId}`, version: 2 },
+                commits: [{ stream: `Account/${pendingAccId}`, version: 2 }],
+              }),
+            ),
         };
 
         const ProbeMsg = UiSchema.TaggedEnum({
           ClickedEnable: {},
+          ClickedDisablePending: {},
           Settled: {},
         });
 
@@ -405,12 +507,25 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
                   }),
                 ),
               ),
+            ClickedDisablePending: ($) =>
+              $.run(
+                SocialAccountsUI.DisableAccount.make({ input: { accountId: pendingAccId } }).pipe(
+                  Command.match({
+                    onSuccess: () => ProbeMsg.Settled(),
+                    onFailure: () => ProbeMsg.Settled(),
+                  }),
+                ),
+              ),
           },
           view: (h) => {
             const rosterRes = h.queries.roster;
             const rosterStatus =
               rosterRes._tag === "Success" && Option.isSome(rosterRes.value.state)
                 ? (rosterRes.value.state.value.accounts[accId]?.status ?? "missing")
+                : rosterRes._tag;
+            const pendingStatus =
+              rosterRes._tag === "Success" && Option.isSome(rosterRes.value.state)
+                ? (rosterRes.value.state.value.accounts[pendingAccId]?.status ?? "missing")
                 : rosterRes._tag;
 
             const detailsRes = h.queries.details;
@@ -423,11 +538,16 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
 
             return h.div.children(
               h.output.attrs({ "aria-label": "Roster status" }).children(rosterStatus),
+              h.output.attrs({ "aria-label": "Pending account status" }).children(pendingStatus),
               h.output.attrs({ "aria-label": "Account details status" }).children(detailsStatus),
               h.button
                 .attrs({ type: "button" })
                 .on("click", ProbeMsg.ClickedEnable())
                 .children("Enable"),
+              h.button
+                .attrs({ type: "button" })
+                .on("click", ProbeMsg.ClickedDisablePending())
+                .children("Disable pending"),
             );
           },
         });
@@ -439,17 +559,24 @@ describe("peal-web Alchemy Domain persistence allowlist & optimistic patches", (
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(Probe, {});
           const rosterStatus = HtmlLocator.role("status", { name: "Roster status" });
+          const pendingStatus = HtmlLocator.role("status", { name: "Pending account status" });
           const detailsStatus = HtmlLocator.role("status", { name: "Account details status" });
 
           yield* play.expect(rosterStatus).toHaveText("disabled");
+          yield* play.expect(pendingStatus).toHaveText("pending");
           yield* play.expect(detailsStatus).toHaveText("disabled");
 
-          // Clicking Enable immediately transitions BOTH Roster & Details to "reconnectNeeded"
+          // Clicking Enable transitions BOTH Roster & Details to "reconnectNeeded"
           yield* play.click(HtmlLocator.role("button", { name: "Enable" }));
           yield* play.expect(rosterStatus).toHaveText("reconnectNeeded");
           yield* play.expect(detailsStatus).toHaveText("reconnectNeeded");
 
+          // Clicking Disable on a "pending" account does NOT optimistically mutate it
+          yield* play.click(HtmlLocator.role("button", { name: "Disable pending" }));
+          yield* play.expect(pendingStatus).toHaveText("pending");
+
           yield* Deferred.succeed(gate, undefined);
+          yield* Deferred.succeed(pendingGate, undefined);
           yield* Effect.yieldNow;
         }).pipe(Effect.provide([TestHost.layer(), domainLayer]));
       }),

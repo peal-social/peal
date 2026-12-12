@@ -6,6 +6,7 @@ import {
   PurgeAuthCacheCommand,
   SessionCheckResultSchema,
   SignOutCommand,
+  SweepExpiredCacheCommand,
   VerifySessionCommand,
 } from "#auth/commands";
 import {
@@ -24,13 +25,24 @@ const AuthModelSchema = Schema.Struct({
   status: AuthStatusSchema,
   user: Schema.NullOr(SessionUserSchema),
   offline: Schema.Boolean,
+  /** Monotonic generation counter discarding stale in-flight verification replies. */
+  generation: Schema.Finite,
 });
 
-export type AuthState = typeof AuthModelSchema.Type;
+export interface AuthState {
+  readonly status: typeof AuthStatusSchema.Type;
+  readonly user: typeof SessionUserSchema.Type | null;
+  readonly offline: boolean;
+}
 
 export const AuthMessage = UiSchema.TaggedEnum({
-  Verified: { outcome: SessionCheckResultSchema },
-  SignedIn: { user: SessionUserSchema, workspaceSlug: Schema.String },
+  Verified: { outcome: SessionCheckResultSchema, generation: Schema.Finite },
+  SignedIn: {
+    user: SessionUserSchema,
+    workspaceSlug: Schema.String,
+    navigateToWorkspace: Schema.Boolean,
+  },
+  NavigateToWorkspaceCompleted: { workspaceSlug: Schema.String },
   RefreshRequested: {},
   SignOutRequested: {},
   SignedOutCompleted: {},
@@ -39,12 +51,14 @@ export const AuthMessage = UiSchema.TaggedEnum({
 
 const WriteSessionHintCommand = Command.make(
   "AuthWriteSessionHint",
-  { args: { user: SessionUserSchema, workspaceSlug: Schema.String } },
+  { args: { user: SessionUserSchema, workspaceSlug: Schema.NullOr(Schema.String) } },
   ({ user, workspaceSlug }) =>
     Effect.sync(() => {
+      const resolvedSlug =
+        workspaceSlug ?? readSessionHint()?.lastWorkspaceSlug ?? DEFAULT_WORKSPACE;
       writeSessionHint({
         user,
-        lastWorkspaceSlug: workspaceSlug,
+        lastWorkspaceSlug: resolvedSlug,
         savedAt: DateTime.toEpochMillis(DateTime.nowUnsafe()),
       });
     }),
@@ -52,35 +66,47 @@ const WriteSessionHintCommand = Command.make(
 
 /**
  * Render-first hosted auth provider:
- * - Reads `peal:session-hint` synchronously on init so cached workspace views
- *   paint immediately from IndexedDB on frame 0.
- * - Verifies the live session cookie in the background (`GET /api/auth/get-session`)
- *   and sweeps expired (> 7d) IndexedDB entries concurrently.
- * - Coordinates cross-tab sign-out & account-switch IDB purges before navigation.
+ * - Reads `peal:session-hint` synchronously on init (skipping impersonated hints)
+ *   so cached workspace views paint immediately from IndexedDB on frame 0.
+ * - Verifies the live session cookie in the background with a monotonic
+ *   `generation` guard so stale replies can never clobber a fresh sign-in or
+ *   resurrect a signed-out session.
+ * - Runs expired-entry boot sweep detached from verification.
+ * - Coordinates cross-tab sign-out & account-switch IDB purges before navigation
+ *   using `Router.replace` so authenticated state is not retained in history.
  */
 export const AuthProvider = Component.define({
   name: "AuthProvider",
   model: AuthModelSchema,
   message: AuthMessage,
   shares: {
-    value: ({ model }) => model,
+    value: ({ model }): AuthState => ({
+      status: model.status,
+      user: model.user,
+      offline: model.offline,
+    }),
     receives: ["SignedIn", "RefreshRequested", "SignOutRequested"],
   },
 }).make({
   init: ($) => {
     const hint = readSessionHint();
-    const initial: AuthState =
+    const initial =
       hint !== null
-        ? { status: "signed-in", user: hint.user, offline: false }
-        : { status: "checking", user: null, offline: false };
-    return $.set(initial).run(
-      VerifySessionCommand.make({ purgeUserId: null, sweepExpired: true }).pipe(
-        Command.map((outcome) => AuthMessage.Verified({ outcome })),
-      ),
-    );
+        ? { status: "signed-in" as const, user: hint.user, offline: false, generation: 0 }
+        : { status: "checking" as const, user: null, offline: false, generation: 0 };
+    return $.set(initial)
+      .run(
+        VerifySessionCommand.make({ purgeUserId: null }).pipe(
+          Command.map((outcome) => AuthMessage.Verified({ outcome, generation: 0 })),
+        ),
+      )
+      .run(SweepExpiredCacheCommand.make({}).pipe(Command.asNoop));
   },
   update: {
-    Verified: ($, { outcome }) => {
+    Verified: ($, { outcome, generation }) => {
+      if (generation !== $.model.generation) {
+        return $.model;
+      }
       if (outcome._tag === "Offline") {
         return $.evolve({ offline: true });
       }
@@ -96,71 +122,146 @@ export const AuthProvider = Component.define({
       }
       const previousId = $.model.user?.id ?? null;
       const switched = previousId !== null && previousId !== outcome.user.id;
-      const hintSlug = readSessionHint()?.lastWorkspaceSlug ?? DEFAULT_WORKSPACE;
-      const step = $.evolve({ status: "signed-in", user: outcome.user, offline: false }).run(
-        WriteSessionHintCommand.make({ user: outcome.user, workspaceSlug: hintSlug }).pipe(
+      const impersonated = outcome.user.impersonatedBy !== null;
+      const base = $.evolve({ status: "signed-in", user: outcome.user, offline: false });
+
+      if (impersonated) {
+        return base.run(
+          PurgeAuthCacheCommand.make({
+            userId: switched ? previousId : null,
+            clearHint: true,
+            broadcastSwitchTo: switched ? outcome.user.id : null,
+          }).pipe(Command.asNoop),
+        );
+      }
+
+      const withHint = base.run(
+        WriteSessionHintCommand.make({ user: outcome.user, workspaceSlug: null }).pipe(
           Command.asNoop,
         ),
       );
       return switched
-        ? step.run(
+        ? withHint.run(
             PurgeAuthCacheCommand.make({
               userId: previousId,
               clearHint: false,
+              broadcastSwitchTo: outcome.user.id,
+            }).pipe(Command.asNoop),
+          )
+        : withHint;
+    },
+    SignedIn: ($, { user, workspaceSlug, navigateToWorkspace }) => {
+      const previousId = $.model.user?.id ?? null;
+      const switched = previousId !== null && previousId !== user.id;
+      const impersonated = user.impersonatedBy !== null;
+      const nextGeneration = $.model.generation + 1;
+
+      const base = $.evolve({
+        status: "signed-in",
+        user,
+        offline: false,
+        generation: nextGeneration,
+      });
+
+      const withHint = impersonated
+        ? base
+        : base.run(WriteSessionHintCommand.make({ user, workspaceSlug }).pipe(Command.asNoop));
+
+      if (switched) {
+        const purge = PurgeAuthCacheCommand.make({
+          userId: previousId,
+          clearHint: impersonated,
+          broadcastSwitchTo: user.id,
+        });
+        return withHint.run(
+          navigateToWorkspace
+            ? purge.pipe(
+                Command.map(() => AuthMessage.NavigateToWorkspaceCompleted({ workspaceSlug })),
+              )
+            : purge.pipe(Command.asNoop),
+        );
+      }
+
+      const withImpersonationClear = impersonated
+        ? withHint.run(
+            PurgeAuthCacheCommand.make({
+              userId: null,
+              clearHint: true,
               broadcastSwitchTo: null,
             }).pipe(Command.asNoop),
           )
-        : step;
-    },
-    SignedIn: ($, { user, workspaceSlug }) => {
-      const previousId = $.model.user?.id ?? null;
-      const switched = previousId !== null && previousId !== user.id;
-      const step = $.evolve({ status: "signed-in", user, offline: false }).run(
-        WriteSessionHintCommand.make({ user, workspaceSlug }).pipe(Command.asNoop),
-      );
-      return switched
-        ? step.run(
-            PurgeAuthCacheCommand.make({
-              userId: previousId,
-              clearHint: false,
-              broadcastSwitchTo: user.id,
-            }).pipe(Command.asNoop),
+        : withHint;
+
+      return navigateToWorkspace
+        ? withImpersonationClear.run(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspacePosts({ params: { workspace: workspaceSlug }, search: {} }),
+            ).pipe(Command.asNoop),
           )
-        : step;
+        : withImpersonationClear;
     },
-    RefreshRequested: ($) =>
+    NavigateToWorkspaceCompleted: ($, { workspaceSlug }) =>
       $.run(
-        VerifySessionCommand.make({ purgeUserId: null, sweepExpired: false }).pipe(
-          Command.map((outcome) => AuthMessage.Verified({ outcome })),
-        ),
+        Router.replace(
+          AppRoute,
+          AppRoute.WorkspacePosts({ params: { workspace: workspaceSlug }, search: {} }),
+        ).pipe(Command.asNoop),
       ),
+    RefreshRequested: ($) => {
+      const nextGeneration = $.model.generation + 1;
+      return $.evolve({ generation: nextGeneration }).run(
+        VerifySessionCommand.make({ purgeUserId: null }).pipe(
+          Command.map((outcome) => AuthMessage.Verified({ outcome, generation: nextGeneration })),
+        ),
+      );
+    },
     SignOutRequested: ($) =>
-      $.evolve({ status: "signed-out", user: null, offline: false }).run(
+      $.evolve({
+        status: "signed-out",
+        user: null,
+        offline: false,
+        generation: $.model.generation + 1,
+      }).run(
         SignOutCommand.make({ userId: $.model.user?.id ?? null }).pipe(
           Command.map(() => AuthMessage.SignedOutCompleted()),
         ),
       ),
     SignedOutCompleted: ($) =>
-      $.run(Router.push(AppRoute, AppRoute.Login({})).pipe(Command.asNoop)),
+      $.run(Router.replace(AppRoute, AppRoute.Login({})).pipe(Command.asNoop)),
     ReceivedOtherTabEvent: ($, { event }: { readonly event: AuthBroadcastEvent }) => {
+      const nextGeneration = $.model.generation + 1;
       if (event._tag === "SignedOut") {
         const wasSignedOut = $.model.status === "signed-out" && $.model.user === null;
         const purge = PurgeAuthCacheCommand.make({
-          userId: event.userId,
+          userId: event.userId ?? $.model.user?.id ?? null,
           clearHint: true,
           broadcastSwitchTo: null,
         });
-        return $.evolve({ status: "signed-out", user: null }).run(
+        return $.evolve({
+          status: "signed-out",
+          user: null,
+          offline: false,
+          generation: nextGeneration,
+        }).run(
           wasSignedOut
             ? purge.pipe(Command.asNoop)
             : purge.pipe(Command.map(() => AuthMessage.SignedOutCompleted())),
         );
       }
-      return $.run(
+      // Immediately drop the previous user from state so sibling tabs never
+      // keep rendering the old user if verification fails or goes offline.
+      return $.evolve({
+        status: "checking",
+        user: null,
+        offline: false,
+        generation: nextGeneration,
+      }).run(
         VerifySessionCommand.make({
           purgeUserId: event.previousUserId,
-          sweepExpired: false,
-        }).pipe(Command.map((outcome) => AuthMessage.Verified({ outcome }))),
+        }).pipe(
+          Command.map((outcome) => AuthMessage.Verified({ outcome, generation: nextGeneration })),
+        ),
       );
     },
   },

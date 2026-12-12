@@ -381,6 +381,7 @@ const DrawerMessage = UiSchema.TaggedEnum({
   SetOpen: { open: Schema.Boolean },
   ToggledSection: { section: Schema.String },
   OpenedPalette: {},
+  SignedOut: {},
 });
 
 /**
@@ -392,7 +393,10 @@ export const TabletSidebarDrawer = Html.component({
   props: NavProps,
   model: Schema.Null,
   message: DrawerMessage,
-  reads: { shell: ShellUiProvider },
+  reads: {
+    shell: ShellUiProvider,
+    auth: { owner: AuthProvider, optional: true },
+  },
 }).make({
   init: () => null,
   update: {
@@ -400,9 +404,15 @@ export const TabletSidebarDrawer = Html.component({
     ToggledSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    SignedOut: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.SetMobileDrawerOpen({ open: false })).send(
+        AuthProvider,
+        AuthMessage.SignOutRequested(),
+      ),
   },
   view: (h) => {
     const { mobileDrawerOpen, collapsedSections } = h.reads.shell;
+    const isSignedIn = h.reads.auth?.status === "signed-in";
     return Drawer(h, {
       key: "tablet-sidebar-drawer",
       props: { open: mobileDrawerOpen, swipeDirection: "left" },
@@ -430,6 +440,19 @@ export const TabletSidebarDrawer = Html.component({
                   onOpenPalette: DrawerMessage.OpenedPalette(),
                   onNavigateLink: DrawerMessage.SetOpen({ open: false }),
                 }),
+                isSignedIn
+                  ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2.5").children(
+                      h.button
+                        .attrs({ type: "button" })
+                        .class(
+                          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 " +
+                            "text-[13px] font-medium text-danger-text transition-[background-color] duration-120 " +
+                            "hover:bg-danger-soft",
+                        )
+                        .on("click", DrawerMessage.SignedOut())
+                        .children(icon(h, LogOut, { class: "size-3.5" }), t("auth.signOut")),
+                    )
+                  : undefined,
               ),
             ),
           ),

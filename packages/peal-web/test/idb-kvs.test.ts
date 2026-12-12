@@ -1,11 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Query } from "effect/ui";
+import { Query, QueryPersistence } from "effect/ui";
 import {
   DEFAULT_MAX_AGE_MS,
   forgetUserQueryCacheEffect,
@@ -37,26 +39,49 @@ describe("peal-web IndexedDB KeyValueStore & QueryPersistence hygiene", () => {
     expect(parseCachePrefixScope(aThenBColonC)).toEqual({ userId: "a", workspaceId: "b:c" });
   });
 
-  it.effect("recovers via 750ms read timeout when IndexedDB hangs", () =>
-    Effect.gen(function* () {
-      const wedged: IdbBackend = {
-        get: () => Effect.never,
-        set: () => Effect.void,
-        remove: () => Effect.void,
-        removeMany: () => Effect.void,
-        keys: Effect.never,
-        clear: Effect.void,
-      };
-      const store = makeIdbKeyValueStore(wedged);
+  it.effect(
+    "fails timed-out reads with KeyValueStoreError so QueryPersistence skips instead of pruning valid cache",
+    () =>
+      Effect.gen(function* () {
+        resetPurgeBarrierForTests();
+        const prefix = workspaceCachePrefix("u1", "ws1");
+        const validKey = makeKvsKey(prefix, "test/Notes", "{}");
+        const removedKeys: Array<string> = [];
 
-      const getFiber = yield* Effect.forkChild(store.get("any-key"));
-      const keysFiber = yield* Effect.forkChild(store.keys);
+        const wedgedGetBackend: IdbBackend = {
+          get: () => Effect.never,
+          set: () => Effect.void,
+          remove: (key) =>
+            Effect.sync(() => {
+              removedKeys.push(key);
+            }),
+          removeMatching: () => Effect.succeed(0),
+          sweep: () => Effect.succeed(0),
+          keys: Effect.succeed([validKey]),
+          clear: Effect.void,
+        };
 
-      yield* TestClock.adjust("800 millis");
+        const store = makeIdbKeyValueStore(wedgedGetBackend);
+        const getFiber = yield* Effect.forkChild(Effect.exit(store.get(validKey)));
+        yield* TestClock.adjust("800 millis");
+        const getExit = yield* Fiber.join(getFiber);
+        expect(Exit.isFailure(getExit)).toBe(true);
 
-      expect(yield* Fiber.join(getFiber)).toBeUndefined();
-      expect(yield* Fiber.join(keysFiber)).toEqual([]);
-    }),
+        // Building QueryPersistence.layerKvs against a hung `get` times out at 750ms
+        // and skips the key WITHOUT pruning it via `store.remove`.
+        const buildFiber = yield* Effect.forkChild(
+          Effect.scoped(
+            Layer.build(
+              QueryPersistence.layerKvs({ prefix, maxAge: "7 days" }).pipe(
+                Layer.provide(makeIdbKeyValueStoreLayer(wedgedGetBackend)),
+              ),
+            ),
+          ),
+        );
+        yield* TestClock.adjust("800 millis");
+        yield* Fiber.join(buildFiber);
+        expect(removedKeys).toEqual([]);
+      }),
   );
 
   it.effect("sweeps expired (> 7d) and corrupt entries while keeping fresh and foreign keys", () =>
@@ -94,11 +119,11 @@ describe("peal-web IndexedDB KeyValueStore & QueryPersistence hygiene", () => {
   );
 
   it.effect(
-    "enforces monotonic purgeEpoch write barrier across user/workspace purges and allows post-purge re-auth mounts",
+    "enforces monotonic purgeEpoch barrier on both set and remove, closes TOCTOU race, and allows post-purge re-auth",
     () =>
       Effect.gen(function* () {
         resetPurgeBarrierForTests();
-        const backend = makeMemoryIdbBackend();
+        const mem = makeMemoryIdbBackend();
 
         const u1Ws1 = makeKvsKey(workspaceCachePrefix("u1", "ws1"), "publishing/List");
         const u1Ws2 = makeKvsKey(workspaceCachePrefix("u1", "ws2"), "publishing/List");
@@ -107,41 +132,56 @@ describe("peal-web IndexedDB KeyValueStore & QueryPersistence hygiene", () => {
 
         // Pre-purge store mount #1
         const storeBeforePurge = yield* KeyValueStore.KeyValueStore.pipe(
-          Effect.provide(makeIdbKeyValueStoreLayer(backend)),
+          Effect.provide(makeIdbKeyValueStoreLayer(mem)),
         );
         yield* storeBeforePurge.set(u1Ws1, "v1");
         yield* storeBeforePurge.set(u1Ws2, "v1");
         yield* storeBeforePurge.set(u2Ws1, "v1");
         yield* storeBeforePurge.set(u1ColonWs, "v1");
 
-        // Workspace-scoped revocation on (u1, ws1) purges ONLY u1/ws1 and blocks stale writes to it
-        yield* forgetWorkspaceQueryCacheEffect("u1", "ws1", backend);
-        expect(backend.entries.has(u1Ws1)).toBe(false);
-        expect(backend.entries.has(u1Ws2)).toBe(true);
-        expect(backend.entries.has(u2Ws1)).toBe(true);
+        // Workspace-scoped revocation on (u1, ws1) purges ONLY u1/ws1 and blocks stale writes
+        yield* forgetWorkspaceQueryCacheEffect("u1", "ws1", mem);
+        expect(mem.entries.has(u1Ws1)).toBe(false);
+        expect(mem.entries.has(u1Ws2)).toBe(true);
+        expect(mem.entries.has(u2Ws1)).toBe(true);
 
-        // Late 1s flush from store #1 to revoked ws1 is silently blocked, while ws2 still writes
         yield* storeBeforePurge.set(u1Ws1, "late-zombie-ws1");
         yield* storeBeforePurge.set(u1Ws2, "v2");
-        expect(backend.entries.has(u1Ws1)).toBe(false);
-        expect(backend.entries.get(u1Ws2)).toBe("v2");
+        expect(mem.entries.has(u1Ws1)).toBe(false);
+        expect(mem.entries.get(u1Ws2)).toBe("v2");
 
-        // Full user sign-out purge on u1 purges all u1 workspaces, leaves u2 & u1:extra untouched
-        yield* forgetUserQueryCacheEffect("u1", backend);
-        expect(backend.entries.has(u1Ws2)).toBe(false);
-        expect(backend.entries.has(u2Ws1)).toBe(true);
-        expect(backend.entries.has(u1ColonWs)).toBe(true);
+        // Full user sign-out purge on u1 leaves u2 & u1:extra untouched
+        yield* forgetUserQueryCacheEffect("u1", mem);
+        expect(mem.entries.has(u1Ws2)).toBe(false);
+        expect(mem.entries.has(u2Ws1)).toBe(true);
+        expect(mem.entries.has(u1ColonWs)).toBe(true);
 
-        // Stale store #1 cannot re-write ANY u1 workspace entry
-        yield* storeBeforePurge.set(u1Ws2, "late-zombie-u1");
-        expect(backend.entries.has(u1Ws2)).toBe(false);
-
-        // Fresh store mount #2 (same-tab re-authentication via Layer.fresh) persists cleanly
+        // Fresh store mount #2 (same-tab re-auth via Layer.fresh) persists cleanly
         const storeAfterReauth = yield* KeyValueStore.KeyValueStore.pipe(
-          Effect.provide(makeIdbKeyValueStoreLayer(backend)),
+          Effect.provide(makeIdbKeyValueStoreLayer(mem)),
         );
         yield* storeAfterReauth.set(u1Ws1, "fresh-reauth-data");
-        expect(backend.entries.get(u1Ws1)).toBe("fresh-reauth-data");
+        expect(mem.entries.get(u1Ws1)).toBe("fresh-reauth-data");
+
+        // Stale pre-purge store CANNOT delete freshly written post-reauth entry
+        yield* storeBeforePurge.remove(u1Ws1);
+        expect(mem.entries.get(u1Ws1)).toBe("fresh-reauth-data");
+
+        // TOCTOU race: in-flight `set` paused before transaction start re-checks `canWrite`
+        // after purge fires and aborts without resurrecting purged data.
+        const gate = yield* Deferred.make<void>();
+        const pausedBackend: IdbBackend = {
+          ...mem,
+          set: (key, value, canWrite) =>
+            Deferred.await(gate).pipe(Effect.andThen(mem.set(key, value, canWrite))),
+        };
+        const racingStore = makeIdbKeyValueStore(pausedBackend);
+        const setFiber = yield* Effect.forkChild(racingStore.set(u1Ws2, "in-flight-zombie"));
+        yield* Effect.yieldNow;
+        yield* forgetUserQueryCacheEffect("u1", mem);
+        yield* Deferred.succeed(gate, undefined);
+        yield* Fiber.join(setFiber);
+        expect(mem.entries.has(u1Ws2)).toBe(false);
       }),
   );
 

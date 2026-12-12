@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Dialog } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
+import { AuthProvider } from "../src/auth/AuthProvider.ts";
 import { OfflineAuthCommandsLayer } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
 import { AppShell } from "../src/shell/AppShell.ts";
@@ -331,19 +332,23 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             ThemeProvider(h, {
               key: "theme",
               view: () =>
-                ShellUiProvider(h, {
-                  key: "shell-ui",
+                AuthProvider(h, {
+                  key: "auth",
                   view: () =>
-                    AppShell(h, {
-                      key: "shell",
-                      props: {
-                        workspace: "studio",
-                        activeSection: "posts",
-                        unreadInbox: false,
-                      },
-                      slots: {
-                        main: SpyCanvas(h, { key: "spy" }),
-                      },
+                    ShellUiProvider(h, {
+                      key: "shell-ui",
+                      view: () =>
+                        AppShell(h, {
+                          key: "shell",
+                          props: {
+                            workspace: "studio",
+                            activeSection: "posts",
+                            unreadInbox: false,
+                          },
+                          slots: {
+                            main: SpyCanvas(h, { key: "spy" }),
+                          },
+                        }),
                     }),
                 }),
             }),
@@ -364,12 +369,13 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         // Toggle tablet sidebar drawer
         yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
 
-        // Main screen never re-rendered during any shell overlay or theme change
+        // Main screen never re-rendered during AuthProvider verify, palette, drawer, or theme change
         expect(mainCanvasRenders).toBe(1);
       }).pipe(
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+          OfflineAuthCommandsLayer,
         ]),
       ),
   );

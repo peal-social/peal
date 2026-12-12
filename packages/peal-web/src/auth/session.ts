@@ -2,9 +2,11 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Subscription } from "effect/ui";
+import { t } from "#lib/i18n";
 import {
   DEFAULT_MAX_AGE_MS,
   forgetUserQueryCacheEffect,
@@ -15,6 +17,8 @@ import {
 const SESSION_HINT_KEY = "peal:session-hint";
 const AUTH_BROADCAST_CHANNEL = "peal:auth";
 const AUTH_STORAGE_EVENT_KEY = "peal:auth:event";
+const SESSION_CHECK_TIMEOUT = "5 seconds" as const;
+const SIGN_OUT_TIMEOUT = "3 seconds" as const;
 
 export const SessionUserSchema = Schema.Struct({
   id: Schema.String,
@@ -33,13 +37,14 @@ export const SessionHintSchema = Schema.Struct({
 export type SessionHint = typeof SessionHintSchema.Type;
 
 export const AuthBroadcastEventSchema = Schema.Union([
-  Schema.TaggedStruct("SignedOut", { userId: Schema.String }),
+  Schema.TaggedStruct("SignedOut", { userId: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct("SwitchedUser", { previousUserId: Schema.String, nextUserId: Schema.String }),
 ]);
 export type AuthBroadcastEvent = typeof AuthBroadcastEventSchema.Type;
 
 const AuthBroadcastEnvelopeSchema = Schema.Struct({
   id: Schema.String,
+  senderId: Schema.String,
   event: AuthBroadcastEventSchema,
 });
 
@@ -51,18 +56,29 @@ const decodeBroadcastEnvelope = Schema.decodeUnknownOption(
 const encodeBroadcastEnvelope = Schema.encodeSync(
   Schema.fromJsonString(AuthBroadcastEnvelopeSchema),
 );
-const decodeLegacyBroadcast = Schema.decodeUnknownOption(
-  Schema.fromJsonString(AuthBroadcastEventSchema),
-);
 const encodeJsonUnknown = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-let broadcastSeq = 0;
+const makeTabId = (): string => {
+  const origin = typeof performance !== "undefined" ? String(performance.timeOrigin) : "server";
+  try {
+    if (typeof globalThis.crypto?.getRandomValues === "function") {
+      const bytes = new Uint32Array(2);
+      globalThis.crypto.getRandomValues(bytes);
+      return `${origin}-${bytes[0]?.toString(36) ?? "0"}-${bytes[1]?.toString(36) ?? "0"}`;
+    }
+  } catch {
+    // Fall back to monotonic counter below.
+  }
+  return `${origin}-${DateTime.toEpochMillis(DateTime.nowUnsafe())}`;
+};
 
-const tabOrigin = typeof performance !== "undefined" ? String(performance.timeOrigin) : "server";
+const TAB_ID = makeTabId();
+let broadcastSeq = 0;
+const sentBroadcastIds = new Set<string>();
 
 const nextBroadcastId = (): string => {
   broadcastSeq += 1;
-  return `${tabOrigin}-${DateTime.toEpochMillis(DateTime.nowUnsafe())}-${broadcastSeq}`;
+  return `${TAB_ID}-${broadcastSeq}`;
 };
 
 const openAuthBroadcastChannel = (onRaw: (raw: unknown) => void): BroadcastChannel | null => {
@@ -80,7 +96,7 @@ const openAuthBroadcastChannel = (onRaw: (raw: unknown) => void): BroadcastChann
 
 /**
  * Reads the non-secret render-first session hint from `localStorage`.
- * Drops expired (> 7 days) or corrupt entries cleanly without throwing.
+ * Drops expired (> 7 days), impersonated, or corrupt entries cleanly without throwing.
  */
 export const readSessionHint = (
   nowMs = DateTime.toEpochMillis(DateTime.nowUnsafe()),
@@ -94,7 +110,11 @@ export const readSessionHint = (
       return null;
     }
     const decoded = decodeHint(raw);
-    if (Option.isNone(decoded) || nowMs - decoded.value.savedAt > DEFAULT_MAX_AGE_MS) {
+    if (
+      Option.isNone(decoded) ||
+      decoded.value.user.impersonatedBy !== null ||
+      nowMs - decoded.value.savedAt > DEFAULT_MAX_AGE_MS
+    ) {
       window.localStorage.removeItem(SESSION_HINT_KEY);
       return null;
     }
@@ -104,8 +124,16 @@ export const readSessionHint = (
   }
 };
 
+/**
+ * Writes the render-first session hint to `localStorage`.
+ * Never persists impersonated customer identities; clears any existing hint instead.
+ */
 export const writeSessionHint = (hint: SessionHint): void => {
   if (typeof window === "undefined") {
+    return;
+  }
+  if (hint.user.impersonatedBy !== null) {
+    clearSessionHint();
     return;
   }
   try {
@@ -126,12 +154,26 @@ export const clearSessionHint = (): void => {
   }
 };
 
+/**
+ * Broadcasts an auth event (`SignedOut` / `SwitchedUser`) to sibling tabs via
+ * `BroadcastChannel` and a self-cleaning `storage` signal, tagging `senderId`
+ * so the originating tab never echoes its own broadcast back to itself.
+ */
 export const broadcastAuthEvent = (event: AuthBroadcastEvent): void => {
   if (typeof window === "undefined") {
     return;
   }
+  const id = nextBroadcastId();
+  sentBroadcastIds.add(id);
+  if (sentBroadcastIds.size > 32) {
+    const oldest = sentBroadcastIds.values().next().value;
+    if (oldest !== undefined) {
+      sentBroadcastIds.delete(oldest);
+    }
+  }
   const serialized = encodeBroadcastEnvelope({
-    id: nextBroadcastId(),
+    id,
+    senderId: TAB_ID,
     event,
   });
   try {
@@ -145,22 +187,38 @@ export const broadcastAuthEvent = (event: AuthBroadcastEvent): void => {
   }
   try {
     window.localStorage.setItem(AUTH_STORAGE_EVENT_KEY, serialized);
+    // Remove immediately so user IDs never linger in `localStorage`; sibling
+    // tabs still receive the `storage` event fired by `setItem`.
+    window.localStorage.removeItem(AUTH_STORAGE_EVENT_KEY);
   } catch {
     // Ignore storage unavailability.
   }
 };
 
+const BetterAuthUserPayload = Schema.Struct({
+  id: Schema.String,
+  email: Schema.String,
+  name: Schema.String,
+  image: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
 const BetterAuthSessionResponse = Schema.Struct({
   session: Schema.Struct({
     impersonatedBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
-  user: Schema.Struct({
-    id: Schema.String,
-    email: Schema.String,
-    name: Schema.String,
-    image: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  }),
+  user: BetterAuthUserPayload,
 });
+
+const BetterAuthMutationResponse = Schema.Struct({
+  user: Schema.optionalKey(Schema.NullOr(BetterAuthUserPayload)),
+});
+
+const BetterAuthErrorResponse = Schema.Struct({
+  message: Schema.String,
+});
+
+const normalizeImpersonatedBy = (value: string | null | undefined): string | null =>
+  typeof value === "string" && value.trim() !== "" ? value : null;
 
 export type SessionCheckResult =
   | { readonly _tag: "Authenticated"; readonly user: SessionUser }
@@ -169,8 +227,9 @@ export type SessionCheckResult =
 
 /**
  * Verifies the active browser session in the background via Better Auth's
- * `GET /api/auth/get-session`. Distinguishes `Unauthenticated` (401/403/null)
- * from `Offline` (network failure / 5xx) so offline reloads never log users out.
+ * `GET /api/auth/get-session`. Distinguishes `Unauthenticated` (`401`/`403`/literal `null`)
+ * from `Offline` (network failure, timeout, `5xx`, or malformed JSON) so offline
+ * reloads and transient proxy errors never log users out.
  */
 export const fetchCurrentSessionEffect = (options?: {
   readonly baseUrl?: string | undefined;
@@ -187,11 +246,13 @@ export const fetchCurrentSessionEffect = (options?: {
   const doFetch = options?.fetchImpl ?? globalThis.fetch;
 
   return Effect.tryPromise({
-    try: async (): Promise<SessionCheckResult> => {
+    try: async (signal): Promise<SessionCheckResult> => {
       const response = await doFetch(`${baseUrl}/api/auth/get-session`, {
         method: "GET",
         credentials: "include",
+        cache: "no-store",
         headers: { accept: "application/json" },
+        signal,
       });
       if (response.status === 401 || response.status === 403) {
         return { _tag: "Unauthenticated" };
@@ -200,12 +261,12 @@ export const fetchCurrentSessionEffect = (options?: {
         return { _tag: "Offline" };
       }
       const data: unknown = await response.json();
-      if (data === null || data === undefined) {
+      if (data === null) {
         return { _tag: "Unauthenticated" };
       }
       const decoded = Schema.decodeUnknownOption(BetterAuthSessionResponse)(data);
       if (Option.isNone(decoded)) {
-        return { _tag: "Unauthenticated" };
+        return { _tag: "Offline" };
       }
       const { user, session } = decoded.value;
       return {
@@ -215,12 +276,16 @@ export const fetchCurrentSessionEffect = (options?: {
           email: user.email,
           name: user.name,
           image: user.image ?? null,
-          impersonatedBy: session.impersonatedBy ?? null,
+          impersonatedBy: normalizeImpersonatedBy(session.impersonatedBy),
         },
       };
     },
     catch: () => ({ _tag: "Offline" }) as const,
-  }).pipe(Effect.orElseSucceed(() => ({ _tag: "Offline" }) as const));
+  }).pipe(
+    Effect.timeoutOption(SESSION_CHECK_TIMEOUT),
+    Effect.map((opt) => (Option.isSome(opt) ? opt.value : ({ _tag: "Offline" } as const))),
+    Effect.orElseSucceed(() => ({ _tag: "Offline" }) as const),
+  );
 };
 
 export type AuthMutationResult =
@@ -228,14 +293,9 @@ export type AuthMutationResult =
   | { readonly _tag: "Error"; readonly message: string };
 
 const extractErrorMessage = (payload: unknown, fallback: string): string => {
-  if (
-    typeof payload === "object" &&
-    payload !== null &&
-    "message" in payload &&
-    typeof (payload as { readonly message: unknown }).message === "string" &&
-    (payload as { readonly message: string }).message.trim() !== ""
-  ) {
-    return (payload as { readonly message: string }).message;
+  const decoded = Schema.decodeUnknownOption(BetterAuthErrorResponse)(payload);
+  if (Option.isSome(decoded) && decoded.value.message.trim() !== "") {
+    return decoded.value.message;
   }
   return fallback;
 };
@@ -243,95 +303,97 @@ const extractErrorMessage = (payload: unknown, fallback: string): string => {
 const postAuthJson = (
   path: string,
   body: Record<string, unknown>,
-  options?: {
+  options: {
     readonly baseUrl?: string | undefined;
     readonly fetchImpl?: typeof globalThis.fetch | undefined;
     readonly fallbackError: string;
   },
 ): Effect.Effect<AuthMutationResult> => {
-  const baseUrl = (options?.baseUrl ?? "").replace(/\/$/u, "");
-  const doFetch = options?.fetchImpl ?? globalThis.fetch;
+  const baseUrl = (options.baseUrl ?? "").replace(/\/$/u, "");
+  const doFetch = options.fetchImpl ?? globalThis.fetch;
 
   return Effect.tryPromise({
-    try: async (): Promise<AuthMutationResult> => {
+    try: async (signal): Promise<AuthMutationResult> => {
       const response = await doFetch(`${baseUrl}${path}`, {
         method: "POST",
         credentials: "include",
+        cache: "no-store",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: encodeJsonUnknown(body),
+        signal,
       });
       const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         return {
           _tag: "Error",
-          message: extractErrorMessage(payload, options?.fallbackError ?? "Request failed"),
+          message: extractErrorMessage(payload, options.fallbackError),
         };
       }
-      if (
-        typeof payload === "object" &&
-        payload !== null &&
-        "user" in payload &&
-        typeof (payload as { readonly user: unknown }).user === "object" &&
-        (payload as { readonly user: unknown }).user !== null
-      ) {
-        const rawUser = (payload as { readonly user: Record<string, unknown> }).user;
-        if (
-          typeof rawUser["id"] === "string" &&
-          typeof rawUser["email"] === "string" &&
-          typeof rawUser["name"] === "string"
-        ) {
-          return {
-            _tag: "Ok",
-            user: {
-              id: rawUser["id"],
-              email: rawUser["email"],
-              name: rawUser["name"],
-              image: typeof rawUser["image"] === "string" ? rawUser["image"] : null,
-              impersonatedBy: null,
-            },
-          };
-        }
+      const decoded = Schema.decodeUnknownOption(BetterAuthMutationResponse)(payload);
+      if (Option.isSome(decoded) && decoded.value.user != null) {
+        const { user } = decoded.value;
+        return {
+          _tag: "Ok",
+          user: {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            image: user.image ?? null,
+            impersonatedBy: null,
+          },
+        };
       }
       return { _tag: "Ok", user: null };
     },
-    catch: () => ({ _tag: "Error", message: options?.fallbackError ?? "Network error" }) as const,
+    catch: () => ({ _tag: "Error", message: t("auth.networkError") }) as const,
   }).pipe(
-    Effect.orElseSucceed(
-      () => ({ _tag: "Error", message: options?.fallbackError ?? "Network error" }) as const,
-    ),
+    Effect.orElseSucceed(() => ({ _tag: "Error", message: t("auth.networkError") }) as const),
   );
 };
 
 export const signInEmailEffect = (
-  input: { readonly email: string; readonly password: string },
+  input: { readonly email: string; readonly password: Redacted.Redacted<string> },
   options?: {
     readonly baseUrl?: string | undefined;
     readonly fetchImpl?: typeof globalThis.fetch | undefined;
   },
 ): Effect.Effect<AuthMutationResult> =>
-  postAuthJson("/api/auth/sign-in/email", input, {
-    ...options,
-    fallbackError: "Invalid email or password",
-  });
+  postAuthJson(
+    "/api/auth/sign-in/email",
+    { email: input.email, password: Redacted.value(input.password) },
+    {
+      ...options,
+      fallbackError: t("auth.invalidCredentials"),
+    },
+  );
 
 export const signUpEmailEffect = (
-  input: { readonly name: string; readonly email: string; readonly password: string },
+  input: {
+    readonly name: string;
+    readonly email: string;
+    readonly password: Redacted.Redacted<string>;
+  },
   options?: {
     readonly baseUrl?: string | undefined;
     readonly fetchImpl?: typeof globalThis.fetch | undefined;
   },
 ): Effect.Effect<AuthMutationResult> =>
-  postAuthJson("/api/auth/sign-up/email", input, {
-    ...options,
-    fallbackError: "Unable to create account",
-  });
+  postAuthJson(
+    "/api/auth/sign-up/email",
+    { name: input.name, email: input.email, password: Redacted.value(input.password) },
+    {
+      ...options,
+      fallbackError: t("auth.signUpFailed"),
+    },
+  );
 
 /**
  * Full privacy-safe sign-out sequence:
- * 1. Arms the synchronous IDB write barrier and awaits deletion of all cached
+ * 1. Clears the `localStorage` session hint.
+ * 2. Arms the synchronous IDB write barrier and awaits deletion of all cached
  *    entries for `userId` BEFORE any navigation occurs.
- * 2. Clears the `localStorage` session hint and notifies sibling tabs.
- * 3. Calls Better Auth `POST /api/auth/sign-out`.
+ * 3. Broadcasts `SignedOut` to sibling tabs (even if `userId === null`).
+ * 4. Calls Better Auth `POST /api/auth/sign-out` with a bounded timeout.
  */
 export const signOutEffect = (options: {
   readonly userId: string | null;
@@ -343,20 +405,22 @@ export const signOutEffect = (options: {
     clearSessionHint();
     if (options.userId !== null) {
       yield* forgetUserQueryCacheEffect(options.userId, options.backend);
-      broadcastAuthEvent({ _tag: "SignedOut", userId: options.userId });
     }
+    broadcastAuthEvent({ _tag: "SignedOut", userId: options.userId });
     const baseUrl = (options.baseUrl ?? "").replace(/\/$/u, "");
     const doFetch = options.fetchImpl ?? globalThis.fetch;
     yield* Effect.tryPromise({
-      try: () =>
+      try: (signal) =>
         doFetch(`${baseUrl}/api/auth/sign-out`, {
           method: "POST",
           credentials: "include",
+          cache: "no-store",
           headers: { "content-type": "application/json" },
           body: "{}",
+          signal,
         }),
       catch: () => undefined,
-    }).pipe(Effect.ignore);
+    }).pipe(Effect.timeoutOption(SIGN_OUT_TIMEOUT), Effect.ignore);
   });
 
 /**
@@ -385,7 +449,8 @@ export const handleDomainRefusalEffect = (options: {
 
 /**
  * Reactive Effect UI subscription listening for cross-tab sign-out or account
- * switch broadcasts (`BroadcastChannel` + `storage` fallback).
+ * switch broadcasts (`BroadcastChannel` + `storage` fallback), filtering out
+ * self-originated messages and deduplicating cross-transport deliveries.
  */
 export const otherTabsAuthSubscription = <Msg>(
   toMessage: (event: AuthBroadcastEvent) => Msg,
@@ -402,24 +467,21 @@ export const otherTabsAuthSubscription = <Msg>(
             return;
           }
           const envelope = decodeBroadcastEnvelope(raw);
-          if (Option.isSome(envelope)) {
-            if (seenIds.has(envelope.value.id)) {
-              return;
-            }
-            seenIds.add(envelope.value.id);
-            if (seenIds.size > 32) {
-              const oldest = seenIds.values().next().value;
-              if (oldest !== undefined) {
-                seenIds.delete(oldest);
-              }
-            }
-            Queue.offerUnsafe(queue, envelope.value.event);
+          if (Option.isNone(envelope)) {
             return;
           }
-          const legacy = decodeLegacyBroadcast(raw);
-          if (Option.isSome(legacy)) {
-            Queue.offerUnsafe(queue, legacy.value);
+          const { id, senderId, event } = envelope.value;
+          if (senderId === TAB_ID || sentBroadcastIds.has(id) || seenIds.has(id)) {
+            return;
           }
+          seenIds.add(id);
+          if (seenIds.size > 32) {
+            const oldest = seenIds.values().next().value;
+            if (oldest !== undefined) {
+              seenIds.delete(oldest);
+            }
+          }
+          Queue.offerUnsafe(queue, event);
         };
 
         const channel = openAuthBroadcastChannel(emitRaw);

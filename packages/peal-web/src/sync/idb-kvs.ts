@@ -11,6 +11,7 @@ const STORE_NAME = "queries";
 const DB_VERSION = 1;
 export const DEFAULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const IDB_READ_TIMEOUT = "750 millis" as const;
+export const IDB_WRITE_TIMEOUT = "2 seconds" as const;
 const IDB_PURGE_TIMEOUT = "3 seconds" as const;
 
 const decodeSavedAtEntry = Schema.decodeUnknownOption(
@@ -24,11 +25,27 @@ export interface IdbBackend {
   readonly set: (
     key: string,
     value: string,
+    canWrite?: () => boolean,
   ) => Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
-  readonly remove: (key: string) => Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
-  readonly removeMany: (
-    keys: ReadonlyArray<string>,
+  readonly remove: (
+    key: string,
+    canWrite?: () => boolean,
   ) => Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
+  /**
+   * Atomically deletes every key matching `predicate` within a single
+   * `readwrite` transaction so concurrent flushes cannot interleave between
+   * key enumeration and deletion.
+   */
+  readonly removeMatching: (
+    predicate: (key: string) => boolean,
+  ) => Effect.Effect<number, KeyValueStore.KeyValueStoreError>;
+  /**
+   * Atomically removes every entry where `shouldRemove(key, value)` holds in a
+   * single `readwrite` transaction (returning the count removed).
+   */
+  readonly sweep: (
+    shouldRemove: (key: string, value: string) => boolean,
+  ) => Effect.Effect<number, KeyValueStore.KeyValueStoreError>;
   readonly keys: Effect.Effect<ReadonlyArray<string>, KeyValueStore.KeyValueStoreError>;
   readonly clear: Effect.Effect<void, KeyValueStore.KeyValueStoreError>;
 }
@@ -119,16 +136,15 @@ export const parseCachePrefixScope = (prefix: string): CacheKeyScope | null => {
 };
 
 // Monotonic purge barrier state preventing late 1-second batched flushes or
-// scope-close finalizers from re-writing entries belonging to a purged user or
-// revoked workspace, while allowing fresh post-purge mounts to persist cleanly.
+// scope-close finalizers from re-writing or deleting entries belonging to a
+// purged user or revoked workspace, while allowing fresh post-purge mounts to
+// persist cleanly.
 let purgeEpoch = 0;
 const userPurgedAt = new Map<string, number>();
 const workspacePurgedAt = new Map<string, number>();
 
 const wsBarrierKey = (userId: string, workspaceId: string): string =>
   `${encodeURIComponent(userId)}:${encodeURIComponent(workspaceId)}`;
-
-export const currentPurgeEpoch = (): number => purgeEpoch;
 
 /** Resets purge barrier tracking (test helper only). */
 export const resetPurgeBarrierForTests = (): void => {
@@ -168,7 +184,19 @@ export const hasIndexedDb = (): boolean => {
   }
 };
 
+// Deduplicated pooled IndexedDB connection state (prevents concurrent double-open
+// races and closes handles cleanly on versionchange/eviction).
+type DbWaiter = (outcome: Effect.Effect<IDBDatabase, KeyValueStore.KeyValueStoreError>) => void;
+
 let sharedDb: IDBDatabase | null = null;
+let openWaiters: Array<DbWaiter> | null = null;
+let openGeneration = 0;
+
+const resetSharedDb = (db: IDBDatabase): void => {
+  if (sharedDb === db) {
+    sharedDb = null;
+  }
+};
 
 const openBrowserDbEffect = (): Effect.Effect<IDBDatabase, KeyValueStore.KeyValueStoreError> =>
   Effect.suspend(() => {
@@ -176,42 +204,84 @@ const openBrowserDbEffect = (): Effect.Effect<IDBDatabase, KeyValueStore.KeyValu
       return Effect.succeed(sharedDb);
     }
     return Effect.callback<IDBDatabase, KeyValueStore.KeyValueStoreError>((resume) => {
-      const request = globalThis.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
+      if (sharedDb !== null) {
+        resume(Effect.succeed(sharedDb));
+        return;
+      }
+      if (openWaiters !== null) {
+        openWaiters.push(resume);
+        return Effect.sync(() => {
+          if (openWaiters !== null) {
+            const idx = openWaiters.indexOf(resume);
+            if (idx >= 0) {
+              openWaiters.splice(idx, 1);
+            }
+          }
+        });
+      }
+
+      const waiters: Array<DbWaiter> = [resume];
+      openWaiters = waiters;
+      openGeneration += 1;
+      const myGen = openGeneration;
+
+      const settleAll = (outcome: Effect.Effect<IDBDatabase, KeyValueStore.KeyValueStoreError>) => {
+        if (openWaiters === waiters) {
+          openWaiters = null;
+        }
+        const pending = waiters.splice(0, waiters.length);
+        for (const waiter of pending) {
+          waiter(outcome);
         }
       };
-      request.onsuccess = () => {
-        const db = request.result;
-        db.onversionchange = () => {
-          db.close();
-          if (sharedDb === db) {
-            sharedDb = null;
+
+      try {
+        const request = globalThis.indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
           }
         };
-        db.onclose = () => {
-          if (sharedDb === db) {
-            sharedDb = null;
+        request.onsuccess = () => {
+          const db = request.result;
+          if (myGen !== openGeneration) {
+            db.close();
+            return;
           }
+          db.onversionchange = () => {
+            db.close();
+            resetSharedDb(db);
+          };
+          db.onclose = () => {
+            resetSharedDb(db);
+          };
+          sharedDb = db;
+          settleAll(Effect.succeed(db));
         };
-        sharedDb = db;
-        resume(Effect.succeed(db));
-      };
-      request.onerror = () => {
-        resume(
-          Effect.fail(toIdbError("open", request.error ?? new Error("IndexedDB open failed"))),
-        );
-      };
-      request.onblocked = () => {
-        resume(Effect.fail(toIdbError("open", new Error("IndexedDB open blocked"))));
-      };
+        request.onerror = () => {
+          settleAll(
+            Effect.fail(toIdbError("open", request.error ?? new Error("IndexedDB open failed"))),
+          );
+        };
+        request.onblocked = () => {
+          openGeneration += 1;
+          settleAll(Effect.fail(toIdbError("open", new Error("IndexedDB open blocked"))));
+        };
+      } catch (cause) {
+        settleAll(Effect.fail(toIdbError("open", cause)));
+      }
+
+      return Effect.sync(() => {
+        const idx = waiters.indexOf(resume);
+        if (idx >= 0) {
+          waiters.splice(idx, 1);
+        }
+      });
     });
   });
 
-const runTx = <A>(
-  mode: IDBTransactionMode,
+const runReadTx = <A>(
   operation: string,
   fn: (store: IDBObjectStore) => IDBRequest<A>,
   key?: string,
@@ -219,22 +289,99 @@ const runTx = <A>(
   openBrowserDbEffect().pipe(
     Effect.flatMap((db) =>
       Effect.callback<A, KeyValueStore.KeyValueStoreError>((resume) => {
-        const tx = db.transaction(STORE_NAME, mode);
-        const store = tx.objectStore(STORE_NAME);
-        const req = fn(store);
-        req.onsuccess = () => resume(Effect.succeed(req.result));
-        req.onerror = () =>
-          resume(
-            Effect.fail(
-              toIdbError(operation, req.error ?? new Error(`IndexedDB ${operation} failed`), key),
-            ),
-          );
-        tx.onabort = () =>
-          resume(
-            Effect.fail(
-              toIdbError(operation, tx.error ?? new Error(`IndexedDB ${operation} aborted`), key),
-            ),
-          );
+        let settled = false;
+        const finish = (outcome: Effect.Effect<A, KeyValueStore.KeyValueStoreError>) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          resume(outcome);
+        };
+        try {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const store = tx.objectStore(STORE_NAME);
+          const req = fn(store);
+          req.onsuccess = () => finish(Effect.succeed(req.result));
+          req.onerror = () =>
+            finish(
+              Effect.fail(
+                toIdbError(operation, req.error ?? new Error(`IndexedDB ${operation} failed`), key),
+              ),
+            );
+          tx.onerror = () =>
+            finish(
+              Effect.fail(
+                toIdbError(operation, tx.error ?? new Error(`IndexedDB ${operation} failed`), key),
+              ),
+            );
+          tx.onabort = () =>
+            finish(
+              Effect.fail(
+                toIdbError(operation, tx.error ?? new Error(`IndexedDB ${operation} aborted`), key),
+              ),
+            );
+        } catch (cause) {
+          resetSharedDb(db);
+          finish(Effect.fail(toIdbError(operation, cause, key)));
+        }
+      }),
+    ),
+  );
+
+const runWriteTx = <A>(
+  operation: string,
+  fn: (store: IDBObjectStore) => A,
+  options?: { readonly key?: string | undefined; readonly canWrite?: (() => boolean) | undefined },
+): Effect.Effect<A | undefined, KeyValueStore.KeyValueStoreError> =>
+  openBrowserDbEffect().pipe(
+    Effect.flatMap((db) =>
+      Effect.callback<A | undefined, KeyValueStore.KeyValueStoreError>((resume) => {
+        let settled = false;
+        const finish = (
+          outcome: Effect.Effect<A | undefined, KeyValueStore.KeyValueStoreError>,
+        ) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          resume(outcome);
+        };
+        // Re-check write barrier synchronously right before opening the
+        // `readwrite` transaction so IndexedDB transaction serialization
+        // strictly orders writes against atomic single-tx purges.
+        if (options?.canWrite !== undefined && !options.canWrite()) {
+          finish(Effect.undefined);
+          return;
+        }
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          const store = tx.objectStore(STORE_NAME);
+          const result = fn(store);
+          tx.oncomplete = () => finish(Effect.succeed(result));
+          tx.onerror = () =>
+            finish(
+              Effect.fail(
+                toIdbError(
+                  operation,
+                  tx.error ?? new Error(`IndexedDB ${operation} failed`),
+                  options?.key,
+                ),
+              ),
+            );
+          tx.onabort = () =>
+            finish(
+              Effect.fail(
+                toIdbError(
+                  operation,
+                  tx.error ?? new Error(`IndexedDB ${operation} aborted`),
+                  options?.key,
+                ),
+              ),
+            );
+        } catch (cause) {
+          resetSharedDb(db);
+          finish(Effect.fail(toIdbError(operation, cause, options?.key)));
+        }
       }),
     ),
   );
@@ -243,7 +390,8 @@ const noopBackend: IdbBackend = {
   get: () => Effect.undefined,
   set: () => Effect.void,
   remove: () => Effect.void,
-  removeMany: () => Effect.void,
+  removeMatching: () => Effect.succeed(0),
+  sweep: () => Effect.succeed(0),
   keys: Effect.succeed([]),
   clear: Effect.void,
 };
@@ -252,57 +400,164 @@ const noopBackend: IdbBackend = {
 export const browserIdbBackend: IdbBackend = {
   get: (key) =>
     hasIndexedDb()
-      ? runTx<unknown>("readonly", "get", (store) => store.get(key), key).pipe(
+      ? runReadTx<unknown>("get", (store) => store.get(key), key).pipe(
           Effect.map((val) => (typeof val === "string" ? val : undefined)),
         )
       : noopBackend.get(key),
-  set: (key, value) =>
+  set: (key, value, canWrite) =>
     hasIndexedDb()
-      ? runTx("readwrite", "set", (store) => store.put(value, key), key).pipe(Effect.asVoid)
-      : noopBackend.set(key, value),
-  remove: (key) =>
+      ? runWriteTx(
+          "set",
+          (store) => {
+            store.put(value, key);
+          },
+          { key, canWrite },
+        ).pipe(Effect.asVoid)
+      : noopBackend.set(key, value, canWrite),
+  remove: (key, canWrite) =>
     hasIndexedDb()
-      ? runTx("readwrite", "remove", (store) => store.delete(key), key).pipe(Effect.asVoid)
-      : noopBackend.remove(key),
-  removeMany: (keys) => {
-    if (keys.length === 0 || !hasIndexedDb()) {
-      return Effect.void;
+      ? runWriteTx(
+          "remove",
+          (store) => {
+            store.delete(key);
+          },
+          { key, canWrite },
+        ).pipe(Effect.asVoid)
+      : noopBackend.remove(key, canWrite),
+  removeMatching: (predicate) => {
+    if (!hasIndexedDb()) {
+      return Effect.succeed(0);
     }
     return openBrowserDbEffect().pipe(
       Effect.flatMap((db) =>
-        Effect.callback<void, KeyValueStore.KeyValueStoreError>((resume) => {
-          const tx = db.transaction(STORE_NAME, "readwrite");
-          const store = tx.objectStore(STORE_NAME);
-          for (const key of keys) {
-            store.delete(key);
+        Effect.callback<number, KeyValueStore.KeyValueStoreError>((resume) => {
+          let settled = false;
+          const finish = (outcome: Effect.Effect<number, KeyValueStore.KeyValueStoreError>) => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            resume(outcome);
+          };
+          try {
+            let removed = 0;
+            const tx = db.transaction(STORE_NAME, "readwrite");
+            const store = tx.objectStore(STORE_NAME);
+            const req = store.getAllKeys();
+            req.onsuccess = () => {
+              for (const rawKey of req.result) {
+                if (typeof rawKey === "string" && predicate(rawKey)) {
+                  store.delete(rawKey);
+                  removed += 1;
+                }
+              }
+            };
+            req.onerror = () =>
+              finish(
+                Effect.fail(
+                  toIdbError(
+                    "removeMatching",
+                    req.error ?? new Error("IndexedDB removeMatching failed"),
+                  ),
+                ),
+              );
+            tx.oncomplete = () => finish(Effect.succeed(removed));
+            tx.onerror = () =>
+              finish(
+                Effect.fail(
+                  toIdbError(
+                    "removeMatching",
+                    tx.error ?? new Error("IndexedDB removeMatching failed"),
+                  ),
+                ),
+              );
+            tx.onabort = () =>
+              finish(
+                Effect.fail(
+                  toIdbError(
+                    "removeMatching",
+                    tx.error ?? new Error("IndexedDB removeMatching aborted"),
+                  ),
+                ),
+              );
+          } catch (cause) {
+            resetSharedDb(db);
+            finish(Effect.fail(toIdbError("removeMatching", cause)));
           }
-          tx.oncomplete = () => resume(Effect.void);
-          tx.onerror = () =>
-            resume(
-              Effect.fail(
-                toIdbError("removeMany", tx.error ?? new Error("IndexedDB removeMany failed")),
-              ),
-            );
-          tx.onabort = () =>
-            resume(
-              Effect.fail(
-                toIdbError("removeMany", tx.error ?? new Error("IndexedDB removeMany aborted")),
-              ),
-            );
+        }),
+      ),
+    );
+  },
+  sweep: (shouldRemove) => {
+    if (!hasIndexedDb()) {
+      return Effect.succeed(0);
+    }
+    return openBrowserDbEffect().pipe(
+      Effect.flatMap((db) =>
+        Effect.callback<number, KeyValueStore.KeyValueStoreError>((resume) => {
+          let settled = false;
+          const finish = (outcome: Effect.Effect<number, KeyValueStore.KeyValueStoreError>) => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            resume(outcome);
+          };
+          try {
+            let removed = 0;
+            const tx = db.transaction(STORE_NAME, "readwrite");
+            const store = tx.objectStore(STORE_NAME);
+            const cursorReq = store.openCursor();
+            cursorReq.onsuccess = () => {
+              const cursor = cursorReq.result;
+              if (cursor === null) {
+                return;
+              }
+              if (
+                typeof cursor.key === "string" &&
+                typeof cursor.value === "string" &&
+                shouldRemove(cursor.key, cursor.value)
+              ) {
+                cursor.delete();
+                removed += 1;
+              }
+              cursor.continue();
+            };
+            cursorReq.onerror = () =>
+              finish(
+                Effect.fail(
+                  toIdbError("sweep", cursorReq.error ?? new Error("IndexedDB sweep failed")),
+                ),
+              );
+            tx.oncomplete = () => finish(Effect.succeed(removed));
+            tx.onerror = () =>
+              finish(
+                Effect.fail(toIdbError("sweep", tx.error ?? new Error("IndexedDB sweep failed"))),
+              );
+            tx.onabort = () =>
+              finish(
+                Effect.fail(toIdbError("sweep", tx.error ?? new Error("IndexedDB sweep aborted"))),
+              );
+          } catch (cause) {
+            resetSharedDb(db);
+            finish(Effect.fail(toIdbError("sweep", cause)));
+          }
         }),
       ),
     );
   },
   keys: Effect.suspend(() =>
     hasIndexedDb()
-      ? runTx<Array<IDBValidKey>>("readonly", "keys", (store) => store.getAllKeys()).pipe(
+      ? runReadTx<Array<IDBValidKey>>("keys", (store) => store.getAllKeys()).pipe(
           Effect.map((all) => all.filter((k): k is string => typeof k === "string")),
         )
       : noopBackend.keys,
   ),
   clear: Effect.suspend(() =>
     hasIndexedDb()
-      ? runTx("readwrite", "clear", (store) => store.clear()).pipe(Effect.asVoid)
+      ? runWriteTx("clear", (store) => {
+          store.clear();
+        }).pipe(Effect.asVoid)
       : noopBackend.clear,
   ),
 };
@@ -315,19 +570,41 @@ export const makeMemoryIdbBackend = (
   return {
     entries,
     get: (key) => Effect.sync(() => entries.get(key)),
-    set: (key, value) =>
+    set: (key, value, canWrite) =>
       Effect.sync(() => {
+        if (canWrite !== undefined && !canWrite()) {
+          return;
+        }
         entries.set(key, value);
       }),
-    remove: (key) =>
+    remove: (key, canWrite) =>
       Effect.sync(() => {
+        if (canWrite !== undefined && !canWrite()) {
+          return;
+        }
         entries.delete(key);
       }),
-    removeMany: (keys) =>
+    removeMatching: (predicate) =>
       Effect.sync(() => {
-        for (const key of keys) {
-          entries.delete(key);
+        let removed = 0;
+        for (const key of Array.from(entries.keys())) {
+          if (predicate(key)) {
+            entries.delete(key);
+            removed += 1;
+          }
         }
+        return removed;
+      }),
+    sweep: (shouldRemove) =>
+      Effect.sync(() => {
+        let removed = 0;
+        for (const [key, value] of Array.from(entries.entries())) {
+          if (shouldRemove(key, value)) {
+            entries.delete(key);
+            removed += 1;
+          }
+        }
+        return removed;
       }),
     keys: Effect.sync(() => Array.from(entries.keys())),
     clear: Effect.sync(() => {
@@ -336,12 +613,30 @@ export const makeMemoryIdbBackend = (
   };
 };
 
+const withTimeoutError = <A>(
+  effect: Effect.Effect<A, KeyValueStore.KeyValueStoreError>,
+  duration: typeof IDB_READ_TIMEOUT | typeof IDB_WRITE_TIMEOUT,
+  method: string,
+  key?: string,
+): Effect.Effect<A, KeyValueStore.KeyValueStoreError> =>
+  effect.pipe(
+    Effect.timeoutOption(duration),
+    Effect.flatMap((opt) =>
+      Effect.fromOption(opt).pipe(
+        Effect.mapError(() => toIdbError(method, new Error(`IndexedDB ${method} timed out`), key)),
+      ),
+    ),
+  );
+
 /**
  * Builds an Effect `KeyValueStore` backed by `backend` that:
  * - Captures `mountedAt = purgeEpoch` at creation time and silently drops writes
- *   whose `(userId, workspaceId)` was purged at an epoch `> mountedAt`.
- * - Enforces a `750ms` read timeout on `get`/`keys` so wedged browser IDB never
- *   stalls first paint.
+ *   and deletes whose `(userId, workspaceId)` was purged at an epoch `> mountedAt`
+ *   (both before entering and right before opening the `readwrite` transaction).
+ * - Fails reads with `KeyValueStoreError` after `750ms` so `QueryPersistence.layerKvs`
+ *   skips timed-out keys cleanly without pruning valid offline cache entries.
+ * - Bounds writes/removes with a `2s` timeout so a wedged browser IDB never
+ *   stalls boot or teardown.
  */
 export const makeIdbKeyValueStore = (
   backend: IdbBackend = browserIdbBackend,
@@ -349,27 +644,28 @@ export const makeIdbKeyValueStore = (
   const mountedAt = purgeEpoch;
 
   return KeyValueStore.makeStringOnly({
-    get: (key) =>
-      backend.get(key).pipe(
-        Effect.timeoutOption(IDB_READ_TIMEOUT),
-        Effect.map((opt) => (Option.isSome(opt) ? opt.value : undefined)),
-        Effect.orElseSucceed(() => undefined),
-      ),
+    get: (key) => withTimeoutError(backend.get(key), IDB_READ_TIMEOUT, "get", key),
     set: (key, value) =>
       Effect.suspend(() => {
-        if (isWriteBlocked(key, mountedAt)) {
+        const canWrite = () => !isWriteBlocked(key, mountedAt);
+        if (!canWrite()) {
           return Effect.void;
         }
-        return backend.set(key, value);
+        return withTimeoutError(backend.set(key, value, canWrite), IDB_WRITE_TIMEOUT, "set", key);
       }),
-    remove: (key) => backend.remove(key),
-    clear: backend.clear,
-    size: backend.keys.pipe(Effect.map((all) => all.length)),
-    keys: backend.keys.pipe(
-      Effect.timeoutOption(IDB_READ_TIMEOUT),
-      Effect.map((opt) => (Option.isSome(opt) ? opt.value : [])),
-      Effect.orElseSucceed(() => []),
+    remove: (key) =>
+      Effect.suspend(() => {
+        const canWrite = () => !isWriteBlocked(key, mountedAt);
+        if (!canWrite()) {
+          return Effect.void;
+        }
+        return withTimeoutError(backend.remove(key, canWrite), IDB_WRITE_TIMEOUT, "remove", key);
+      }),
+    clear: withTimeoutError(backend.clear, IDB_WRITE_TIMEOUT, "clear"),
+    size: withTimeoutError(backend.keys, IDB_READ_TIMEOUT, "size").pipe(
+      Effect.map((all) => all.length),
     ),
+    keys: withTimeoutError(backend.keys, IDB_READ_TIMEOUT, "keys"),
   });
 };
 
@@ -379,8 +675,8 @@ export const makeIdbKeyValueStoreLayer = (
   Layer.fresh(Layer.sync(KeyValueStore.KeyValueStore, () => makeIdbKeyValueStore(backend)));
 
 /**
- * Synchronously arms the monotonic write barrier for `userId` and removes every
- * cached query/view entry belonging to that user across all workspaces.
+ * Synchronously arms the monotonic write barrier for `userId` and atomically
+ * removes every cached query/view entry belonging to that user across all workspaces.
  */
 export const forgetUserQueryCacheEffect = (
   userId: string,
@@ -390,22 +686,17 @@ export const forgetUserQueryCacheEffect = (
     purgeEpoch += 1;
     userPurgedAt.set(userId, purgeEpoch);
     const prefix = userCachePrefix(userId);
-    return backend.keys.pipe(
-      Effect.flatMap((allKeys) => {
-        const doomed = allKeys.filter((key) => {
-          const decoded = extractKvsPrefix(key);
-          return decoded !== null && decoded.startsWith(prefix);
-        });
-        return backend.removeMany(doomed);
-      }),
-      Effect.timeoutOption(IDB_PURGE_TIMEOUT),
-      Effect.ignore,
-    );
+    return backend
+      .removeMatching((key) => {
+        const decoded = extractKvsPrefix(key);
+        return decoded !== null && decoded.startsWith(prefix);
+      })
+      .pipe(Effect.timeoutOption(IDB_PURGE_TIMEOUT), Effect.ignore);
   });
 
 /**
  * Synchronously arms the monotonic write barrier for `(userId, workspaceId)`
- * and removes only that workspace's cached entries (leaving other workspaces intact).
+ * and atomically removes only that workspace's cached entries.
  */
 export const forgetWorkspaceQueryCacheEffect = (
   userId: string,
@@ -416,19 +707,15 @@ export const forgetWorkspaceQueryCacheEffect = (
     purgeEpoch += 1;
     workspacePurgedAt.set(wsBarrierKey(userId, workspaceId), purgeEpoch);
     const targetPrefix = workspaceCachePrefix(userId, workspaceId);
-    return backend.keys.pipe(
-      Effect.flatMap((allKeys) => {
-        const doomed = allKeys.filter((key) => extractKvsPrefix(key) === targetPrefix);
-        return backend.removeMany(doomed);
-      }),
-      Effect.timeoutOption(IDB_PURGE_TIMEOUT),
-      Effect.ignore,
-    );
+    return backend
+      .removeMatching((key) => extractKvsPrefix(key) === targetPrefix)
+      .pipe(Effect.timeoutOption(IDB_PURGE_TIMEOUT), Effect.ignore);
   });
 
 /**
- * Boot sweep removing IndexedDB entries whose `QueryPersistence` `savedAt`
- * timestamp is older than `maxAgeMs` (default 7 days) or whose JSON payload is corrupt.
+ * Boot sweep atomically removing IndexedDB entries whose `QueryPersistence`
+ * `savedAt` timestamp is older than `maxAgeMs` (default 7 days) or whose JSON
+ * payload is corrupt.
  */
 export const sweepExpiredCacheEffect = (options?: {
   readonly backend?: IdbBackend | undefined;
@@ -440,35 +727,20 @@ export const sweepExpiredCacheEffect = (options?: {
 
   return Effect.gen(function* () {
     const now = options?.nowMs ?? (yield* Clock.currentTimeMillis);
-    const allKeys = yield* backend.keys.pipe(
-      Effect.timeoutOption(IDB_READ_TIMEOUT),
-      Effect.map((opt) => (Option.isSome(opt) ? opt.value : [])),
-      Effect.orElseSucceed(() => []),
-    );
-    const expired: Array<string> = [];
-
-    for (const key of allKeys) {
-      if (extractKvsPrefix(key) === null) {
-        continue;
-      }
-      const raw = yield* backend.get(key).pipe(
-        Effect.timeoutOption(IDB_READ_TIMEOUT),
-        Effect.map((opt) => (Option.isSome(opt) ? opt.value : undefined)),
-        Effect.orElseSucceed(() => undefined),
+    const removed = yield* backend
+      .sweep((key, raw) => {
+        if (extractKvsPrefix(key) === null) {
+          return false;
+        }
+        const decoded = decodeSavedAtEntry(raw);
+        return Option.isNone(decoded) || now - decoded.value.savedAt > maxAgeMs;
+      })
+      .pipe(
+        Effect.timeoutOption(IDB_PURGE_TIMEOUT),
+        Effect.map((opt) => (Option.isSome(opt) ? opt.value : 0)),
+        Effect.orElseSucceed(() => 0),
       );
-      if (raw === undefined) {
-        continue;
-      }
-      const decoded = decodeSavedAtEntry(raw);
-      if (Option.isNone(decoded) || now - decoded.value.savedAt > maxAgeMs) {
-        expired.push(key);
-      }
-    }
-
-    if (expired.length > 0) {
-      yield* backend.removeMany(expired).pipe(Effect.ignore);
-    }
-    return expired.length;
+    return removed;
   });
 };
 
@@ -487,9 +759,11 @@ export const makeWorkspacePersistenceLayer = (options: {
   if (options.impersonated) {
     return Layer.empty;
   }
-  return QueryPersistence.layerKvs({
-    prefix: workspaceCachePrefix(options.userId, options.workspaceId),
-    maxAge: "7 days",
-    ...(options.version === undefined ? {} : { version: options.version }),
-  }).pipe(Layer.provide(makeIdbKeyValueStoreLayer(options.backend)));
+  return Layer.fresh(
+    QueryPersistence.layerKvs({
+      prefix: workspaceCachePrefix(options.userId, options.workspaceId),
+      maxAge: "7 days",
+      ...(options.version === undefined ? {} : { version: options.version }),
+    }).pipe(Layer.provide(makeIdbKeyValueStoreLayer(options.backend))),
+  );
 };

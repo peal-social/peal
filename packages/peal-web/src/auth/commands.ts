@@ -30,17 +30,27 @@ export const AuthMutationResultSchema = Schema.Union([
 
 /**
  * Verifies the live Better Auth session cookie (`GET /api/auth/get-session`),
- * optionally sweeping expired (> 7d) IndexedDB entries in parallel or purging
- * a previous user's cache beforehand on cross-tab account switches.
+ * optionally purging a previous user's cache beforehand on cross-tab account switches.
  */
 export class VerifySessionCommand extends Command.Service<VerifySessionCommand>()(
   "peal/auth/VerifySession",
   {
     args: {
       purgeUserId: Schema.NullOr(Schema.String),
-      sweepExpired: Schema.Boolean,
     },
     success: SessionCheckResultSchema,
+  },
+) {}
+
+/**
+ * Detached background boot sweep removing expired (> 7d) or corrupt IndexedDB
+ * cache entries without delaying session verification.
+ */
+export class SweepExpiredCacheCommand extends Command.Service<SweepExpiredCacheCommand>()(
+  "peal/auth/SweepExpiredCache",
+  {
+    args: {},
+    success: Schema.Void,
   },
 ) {}
 
@@ -70,20 +80,25 @@ export class SignOutCommand extends Command.Service<SignOutCommand>()("peal/auth
   success: Schema.Void,
 }) {}
 
-/** Signs in with email + password via `POST /api/auth/sign-in/email`. */
+/** Signs in with email + redacted password via `POST /api/auth/sign-in/email`. */
 export class SignInCommand extends Command.Service<SignInCommand>()("peal/auth/SignInEmail", {
-  args: { email: Schema.String, password: Schema.String },
+  args: { email: Schema.String, password: Schema.Redacted(Schema.String) },
   success: AuthMutationResultSchema,
 }) {}
 
-/** Creates an account via `POST /api/auth/sign-up/email`. */
+/** Creates an account with redacted password via `POST /api/auth/sign-up/email`. */
 export class SignUpCommand extends Command.Service<SignUpCommand>()("peal/auth/SignUpEmail", {
-  args: { name: Schema.String, email: Schema.String, password: Schema.String },
+  args: {
+    name: Schema.String,
+    email: Schema.String,
+    password: Schema.Redacted(Schema.String),
+  },
   success: AuthMutationResultSchema,
 }) {}
 
 export type AuthCommandsService =
   | VerifySessionCommand
+  | SweepExpiredCacheCommand
   | PurgeAuthCacheCommand
   | SignOutCommand
   | SignInCommand
@@ -100,26 +115,16 @@ export const makeAuthCommandsLayer = (options?: {
   readonly backend?: IdbBackend | undefined;
 }): Layer.Layer<AuthCommandsService> =>
   Layer.mergeAll(
-    VerifySessionCommand.toLayer(({ purgeUserId, sweepExpired }) =>
+    VerifySessionCommand.toLayer(({ purgeUserId }) =>
       Effect.gen(function* () {
         if (purgeUserId !== null) {
           yield* forgetUserQueryCacheEffect(purgeUserId, options?.backend);
         }
-        if (!sweepExpired) {
-          return yield* fetchCurrentSessionEffect(options);
-        }
-        const [outcome] = yield* Effect.all(
-          [
-            fetchCurrentSessionEffect(options),
-            sweepExpiredCacheEffect({ backend: options?.backend }).pipe(
-              Effect.timeoutOption("2 seconds"),
-              Effect.ignore,
-            ),
-          ],
-          { concurrency: "unbounded" },
-        );
-        return outcome;
+        return yield* fetchCurrentSessionEffect(options);
       }),
+    ),
+    SweepExpiredCacheCommand.toLayer(() =>
+      sweepExpiredCacheEffect({ backend: options?.backend }).pipe(Effect.asVoid),
     ),
     PurgeAuthCacheCommand.toLayer(({ userId, clearHint, broadcastSwitchTo }) =>
       Effect.gen(function* () {
@@ -156,6 +161,7 @@ export const makeAuthCommandsLayer = (options?: {
  */
 export const OfflineAuthCommandsLayer: Layer.Layer<AuthCommandsService> = Layer.mergeAll(
   VerifySessionCommand.toLayer(() => Effect.succeed({ _tag: "Offline" } as const)),
+  SweepExpiredCacheCommand.toLayer(() => Effect.void),
   PurgeAuthCacheCommand.toLayer(() => Effect.void),
   SignOutCommand.toLayer(() => Effect.void),
   SignInCommand.toLayer(() =>
