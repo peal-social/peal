@@ -328,6 +328,11 @@ const runReadTx = <A>(
     ),
   );
 
+const txErrorCause = (event: Event, tx: IDBTransaction, fallback: string): unknown => {
+  const target = event.target as { readonly error?: unknown } | null;
+  return target?.error ?? tx.error ?? new Error(fallback);
+};
+
 const runWriteTx = <A>(
   operation: string,
   fn: (store: IDBObjectStore) => A,
@@ -358,22 +363,22 @@ const runWriteTx = <A>(
           const store = tx.objectStore(STORE_NAME);
           const result = fn(store);
           tx.oncomplete = () => finish(Effect.succeed(result));
-          tx.onerror = () =>
+          tx.onerror = (event) =>
             finish(
               Effect.fail(
                 toIdbError(
                   operation,
-                  tx.error ?? new Error(`IndexedDB ${operation} failed`),
+                  txErrorCause(event, tx, `IndexedDB ${operation} failed`),
                   options?.key,
                 ),
               ),
             );
-          tx.onabort = () =>
+          tx.onabort = (event) =>
             finish(
               Effect.fail(
                 toIdbError(
                   operation,
-                  tx.error ?? new Error(`IndexedDB ${operation} aborted`),
+                  txErrorCause(event, tx, `IndexedDB ${operation} aborted`),
                   options?.key,
                 ),
               ),
@@ -445,11 +450,20 @@ export const browserIdbBackend: IdbBackend = {
             const store = tx.objectStore(STORE_NAME);
             const req = store.getAllKeys();
             req.onsuccess = () => {
-              for (const rawKey of req.result) {
-                if (typeof rawKey === "string" && predicate(rawKey)) {
-                  store.delete(rawKey);
-                  removed += 1;
+              try {
+                for (const rawKey of req.result) {
+                  if (typeof rawKey === "string" && predicate(rawKey)) {
+                    store.delete(rawKey);
+                    removed += 1;
+                  }
                 }
+              } catch (cause) {
+                try {
+                  tx.abort();
+                } catch {
+                  // Ignore abort error if tx already ended.
+                }
+                finish(Effect.fail(toIdbError("removeMatching", cause)));
               }
             };
             req.onerror = () =>
@@ -462,21 +476,21 @@ export const browserIdbBackend: IdbBackend = {
                 ),
               );
             tx.oncomplete = () => finish(Effect.succeed(removed));
-            tx.onerror = () =>
+            tx.onerror = (event) =>
               finish(
                 Effect.fail(
                   toIdbError(
                     "removeMatching",
-                    tx.error ?? new Error("IndexedDB removeMatching failed"),
+                    txErrorCause(event, tx, "IndexedDB removeMatching failed"),
                   ),
                 ),
               );
-            tx.onabort = () =>
+            tx.onabort = (event) =>
               finish(
                 Effect.fail(
                   toIdbError(
                     "removeMatching",
-                    tx.error ?? new Error("IndexedDB removeMatching aborted"),
+                    txErrorCause(event, tx, "IndexedDB removeMatching aborted"),
                   ),
                 ),
               );
@@ -509,19 +523,28 @@ export const browserIdbBackend: IdbBackend = {
             const store = tx.objectStore(STORE_NAME);
             const cursorReq = store.openCursor();
             cursorReq.onsuccess = () => {
-              const cursor = cursorReq.result;
-              if (cursor === null) {
-                return;
+              try {
+                const cursor = cursorReq.result;
+                if (cursor === null) {
+                  return;
+                }
+                if (
+                  typeof cursor.key === "string" &&
+                  typeof cursor.value === "string" &&
+                  shouldRemove(cursor.key, cursor.value)
+                ) {
+                  cursor.delete();
+                  removed += 1;
+                }
+                cursor.continue();
+              } catch (cause) {
+                try {
+                  tx.abort();
+                } catch {
+                  // Ignore abort error if tx already ended.
+                }
+                finish(Effect.fail(toIdbError("sweep", cause)));
               }
-              if (
-                typeof cursor.key === "string" &&
-                typeof cursor.value === "string" &&
-                shouldRemove(cursor.key, cursor.value)
-              ) {
-                cursor.delete();
-                removed += 1;
-              }
-              cursor.continue();
             };
             cursorReq.onerror = () =>
               finish(
@@ -530,13 +553,15 @@ export const browserIdbBackend: IdbBackend = {
                 ),
               );
             tx.oncomplete = () => finish(Effect.succeed(removed));
-            tx.onerror = () =>
+            tx.onerror = (event) =>
               finish(
-                Effect.fail(toIdbError("sweep", tx.error ?? new Error("IndexedDB sweep failed"))),
+                Effect.fail(toIdbError("sweep", txErrorCause(event, tx, "IndexedDB sweep failed"))),
               );
-            tx.onabort = () =>
+            tx.onabort = (event) =>
               finish(
-                Effect.fail(toIdbError("sweep", tx.error ?? new Error("IndexedDB sweep aborted"))),
+                Effect.fail(
+                  toIdbError("sweep", txErrorCause(event, tx, "IndexedDB sweep aborted")),
+                ),
               );
           } catch (cause) {
             resetSharedDb(db);

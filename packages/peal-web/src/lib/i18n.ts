@@ -70,7 +70,6 @@ const en = {
   "auth.missingFields": "Please fill in all required fields.",
   "auth.invalidCredentials": "Invalid email or password.",
   "auth.signUpFailed": "Unable to create account.",
-  "auth.requestFailed": "Request failed.",
   "auth.networkError": "Network error. Please try again.",
   "auth.verificationRequired": "Additional verification is required before signing in.",
   "route.callbackTitle": "Connecting channel",

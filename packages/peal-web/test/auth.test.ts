@@ -55,6 +55,11 @@ const makeValidCacheValue = (label: string) =>
 const requestUrlOf = (input: Parameters<typeof fetch>[0]): string =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
+const waitMacrotask: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  const timer = setTimeout(() => resume(Effect.void), 15);
+  return Effect.sync(() => clearTimeout(timer));
+});
+
 describe("peal-web render-first auth, session hints, refusal cleanup, and LoginScreen", () => {
   it("reads, expires (> 7d), rejects impersonated users, and clears corrupt peal:session-hint", () => {
     clearSessionHint();
@@ -520,7 +525,7 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
 
           // Self-originated broadcast from this tab must NOT echo back and sign this tab out
           broadcastAuthEvent({ _tag: "SignedOut", userId: "user-alice" });
-          yield* Effect.yieldNow;
+          yield* waitMacrotask;
           expect(backend.entries.has(makeKvsKey("user-alice", "ws-1"))).toBe(true);
 
           // Signing in as Bob switches users: Alice's IDB cache is purged BEFORE navigating to Posts
@@ -563,6 +568,101 @@ describe("peal-web render-first auth, session hints, refusal cleanup, and LoginS
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/login" }),
             makeAuthCommandsLayer({ fetchImpl: switchFetch, backend }),
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "excludes AuthProvider PII from router history state and never leaks prior user's lastWorkspaceSlug on Verified switch",
+    () =>
+      Effect.gen(function* () {
+        resetPurgeBarrierForTests();
+        clearSessionHint();
+
+        // 1. Router history snapshot never stores AuthProvider model (SessionUser PII or generation)
+        // and reloading a visited entry after revocation verifies cleanly instead of restoring generation: 1
+        const history = Router.memoryHistory("/login");
+        const loginFetch: typeof fetch = async (input) => {
+          const url = requestUrlOf(input);
+          if (url.endsWith("/api/auth/sign-in/email")) {
+            return new Response(JSON.stringify({ user: sampleUser }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("null", { status: 200 });
+        };
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.type(HtmlLocator.label("Email"), "alice@example.com");
+          yield* play.type(HtmlLocator.label("Password"), "secret-password");
+          yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+          // Push to Inbox so entry 0 (/studio/posts) is snapshotted into router history
+          yield* play.press("g");
+          yield* play.press("i");
+          yield* play.expect(HtmlLocator.role("heading", { name: "Inbox" })).toHaveText("Inbox");
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, history }),
+            makeAuthCommandsLayer({ fetchImpl: loginFetch }),
+          ]),
+        );
+
+        // Move back to entry 0 (/studio/posts) and verify its history.state holds NO PII or password
+        history.go(-1);
+        const entry0State = JSON.stringify(history.current().state ?? null);
+        expect(entry0State).not.toContain("alice@example.com");
+        expect(entry0State).not.toContain("secret-password");
+        expect(entry0State).not.toContain("user-alice");
+
+        // Reloading entry 0 when session is revoked verifies Unauthenticated and clears hint (generation: 0 matches!)
+        const revokedFetch: typeof fetch = async () => new Response("null", { status: 401 });
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          expect(readSessionHint()).toBeNull();
+          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+          yield* play.expect(HtmlLocator.role("menuitem", { name: "Sign out" })).toHaveCount(0);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, history }),
+            makeAuthCommandsLayer({ fetchImpl: revokedFetch }),
+          ]),
+        );
+
+        // 2. Background Verified switching from Alice (workspace "secret-org") to Bob
+        // must NOT copy Alice's lastWorkspaceSlug into Bob's peal:session-hint
+        writeSessionHint({
+          user: sampleUser,
+          lastWorkspaceSlug: "secret-org",
+          savedAt: Date.now(),
+        });
+        const bobSwitchFetch: typeof fetch = async () =>
+          new Response(
+            JSON.stringify({
+              session: { impersonatedBy: null },
+              user: { id: "user-bob", email: "bob@example.com", name: "Bob", image: null },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          const hint = readSessionHint();
+          expect(hint?.user.id).toBe("user-bob");
+          expect(hint?.lastWorkspaceSlug).toBe("studio");
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+            makeAuthCommandsLayer({ fetchImpl: bobSwitchFetch }),
           ]),
         );
       }),

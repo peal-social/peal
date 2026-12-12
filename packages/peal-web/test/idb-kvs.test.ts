@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -62,10 +61,11 @@ describe("peal-web IndexedDB KeyValueStore & QueryPersistence hygiene", () => {
         };
 
         const store = makeIdbKeyValueStore(wedgedGetBackend);
-        const getFiber = yield* Effect.forkChild(Effect.exit(store.get(validKey)));
+        const getFiber = yield* Effect.forkChild(Effect.flip(store.get(validKey)));
         yield* TestClock.adjust("800 millis");
-        const getExit = yield* Fiber.join(getFiber);
-        expect(Exit.isFailure(getExit)).toBe(true);
+        const getError = yield* Fiber.join(getFiber);
+        expect(getError).toBeInstanceOf(KeyValueStore.KeyValueStoreError);
+        expect(getError.method).toBe("get");
 
         // Building QueryPersistence.layerKvs against a hung `get` times out at 750ms
         // and skips the key WITHOUT pruning it via `store.remove`.

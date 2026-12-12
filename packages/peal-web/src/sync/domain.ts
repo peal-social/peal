@@ -17,6 +17,7 @@ import {
   isSettled,
   resultOf,
 } from "peal-domain-publishing/Post/Target";
+import { grace, isPast } from "peal-domain-publishing/Schedule/Schedule";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
@@ -123,8 +124,8 @@ const patchPostRow = (
 const unscheduledWritten = ({ scheduledBy: _by, scheduledVia: _via, ...post }: Written): Written =>
   post;
 
-const isSchedulePast = (at: DateTime.Utc, now: DateTime.Utc): boolean =>
-  DateTime.toEpochMillis(at) <= DateTime.toEpochMillis(now);
+const isInstantPastGrace = (at: DateTime.Utc, now: DateTime.Utc): boolean =>
+  DateTime.isLessThan(at, DateTime.subtractDuration(now, grace));
 
 export const PublishingUI = EffectUI.make(PublishingApi, {
   staleTime: "30 seconds",
@@ -278,7 +279,7 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
               if (row.status !== "pendingApproval") {
                 return row;
               }
-              const late = row.scheduledAt !== null && isSchedulePast(row.scheduledAt, now);
+              const late = row.scheduledAt !== null && isInstantPastGrace(row.scheduledAt, now);
               return { ...row, status: late ? "draft" : "scheduled" };
             }),
           };
@@ -296,12 +297,12 @@ export const PublishingUI = EffectUI.make(PublishingApi, {
             }
             const now = DateTime.nowUnsafe();
             const late =
-              isSchedulePast(state.status.schedule.at, now) ||
+              isPast(state.status.schedule, now) ||
               state.targets.some(
                 (target) =>
                   !isDropped(target) &&
                   target.schedule !== undefined &&
-                  isSchedulePast(target.schedule.at, now),
+                  isPast(target.schedule, now),
               );
             return {
               ...state,
@@ -481,6 +482,7 @@ export const PostPreviewMessage = UiSchema.TaggedEnum({
  */
 export const PostPreviewProvider = Component.define({
   name: "PostPreviewProvider",
+  restore: false,
   model: Schema.Struct({ preview: Schema.NullOr(PostRow) }),
   message: PostPreviewMessage,
   shares: {

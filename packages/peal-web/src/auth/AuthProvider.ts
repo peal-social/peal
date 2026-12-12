@@ -42,10 +42,10 @@ export const AuthMessage = UiSchema.TaggedEnum({
     workspaceSlug: Schema.String,
     navigateToWorkspace: Schema.Boolean,
   },
-  NavigateToWorkspaceCompleted: { workspaceSlug: Schema.String },
+  NavigateToWorkspaceCompleted: { workspaceSlug: Schema.String, generation: Schema.Finite },
   RefreshRequested: {},
   SignOutRequested: {},
-  SignedOutCompleted: {},
+  SignedOutCompleted: { generation: Schema.Finite },
   ReceivedOtherTabEvent: { event: AuthBroadcastEventSchema },
 });
 
@@ -54,8 +54,12 @@ const WriteSessionHintCommand = Command.make(
   { args: { user: SessionUserSchema, workspaceSlug: Schema.NullOr(Schema.String) } },
   ({ user, workspaceSlug }) =>
     Effect.sync(() => {
+      const existing = readSessionHint();
       const resolvedSlug =
-        workspaceSlug ?? readSessionHint()?.lastWorkspaceSlug ?? DEFAULT_WORKSPACE;
+        workspaceSlug ??
+        (existing !== null && existing.user.id === user.id
+          ? existing.lastWorkspaceSlug
+          : DEFAULT_WORKSPACE);
       writeSessionHint({
         user,
         lastWorkspaceSlug: resolvedSlug,
@@ -66,17 +70,20 @@ const WriteSessionHintCommand = Command.make(
 
 /**
  * Render-first hosted auth provider:
+ * - Marked `restore: false` so `SessionUser` PII / impersonation state and the
+ *   monotonic `generation` counter are never snapshotted into `window.history.state`.
  * - Reads `peal:session-hint` synchronously on init (skipping impersonated hints)
  *   so cached workspace views paint immediately from IndexedDB on frame 0.
  * - Verifies the live session cookie in the background with a monotonic
- *   `generation` guard so stale replies can never clobber a fresh sign-in or
- *   resurrect a signed-out session.
+ *   `generation` guard so stale replies or async navigation completions can
+ *   never clobber a newer sign-in or resurrect a signed-out session.
  * - Runs expired-entry boot sweep detached from verification.
  * - Coordinates cross-tab sign-out & account-switch IDB purges before navigation
  *   using `Router.replace` so authenticated state is not retained in history.
  */
 export const AuthProvider = Component.define({
   name: "AuthProvider",
+  restore: false,
   model: AuthModelSchema,
   message: AuthMessage,
   shares: {
@@ -136,9 +143,10 @@ export const AuthProvider = Component.define({
       }
 
       const withHint = base.run(
-        WriteSessionHintCommand.make({ user: outcome.user, workspaceSlug: null }).pipe(
-          Command.asNoop,
-        ),
+        WriteSessionHintCommand.make({
+          user: outcome.user,
+          workspaceSlug: switched ? DEFAULT_WORKSPACE : null,
+        }).pipe(Command.asNoop),
       );
       return switched
         ? withHint.run(
@@ -176,7 +184,12 @@ export const AuthProvider = Component.define({
         return withHint.run(
           navigateToWorkspace
             ? purge.pipe(
-                Command.map(() => AuthMessage.NavigateToWorkspaceCompleted({ workspaceSlug })),
+                Command.map(() =>
+                  AuthMessage.NavigateToWorkspaceCompleted({
+                    workspaceSlug,
+                    generation: nextGeneration,
+                  }),
+                ),
               )
             : purge.pipe(Command.asNoop),
         );
@@ -201,13 +214,15 @@ export const AuthProvider = Component.define({
           )
         : withImpersonationClear;
     },
-    NavigateToWorkspaceCompleted: ($, { workspaceSlug }) =>
-      $.run(
-        Router.replace(
-          AppRoute,
-          AppRoute.WorkspacePosts({ params: { workspace: workspaceSlug }, search: {} }),
-        ).pipe(Command.asNoop),
-      ),
+    NavigateToWorkspaceCompleted: ($, { workspaceSlug, generation }) =>
+      generation !== $.model.generation
+        ? $.model
+        : $.run(
+            Router.replace(
+              AppRoute,
+              AppRoute.WorkspacePosts({ params: { workspace: workspaceSlug }, search: {} }),
+            ).pipe(Command.asNoop),
+          ),
     RefreshRequested: ($) => {
       const nextGeneration = $.model.generation + 1;
       return $.evolve({ generation: nextGeneration }).run(
@@ -216,19 +231,23 @@ export const AuthProvider = Component.define({
         ),
       );
     },
-    SignOutRequested: ($) =>
-      $.evolve({
+    SignOutRequested: ($) => {
+      const nextGeneration = $.model.generation + 1;
+      return $.evolve({
         status: "signed-out",
         user: null,
         offline: false,
-        generation: $.model.generation + 1,
+        generation: nextGeneration,
       }).run(
         SignOutCommand.make({ userId: $.model.user?.id ?? null }).pipe(
-          Command.map(() => AuthMessage.SignedOutCompleted()),
+          Command.map(() => AuthMessage.SignedOutCompleted({ generation: nextGeneration })),
         ),
-      ),
-    SignedOutCompleted: ($) =>
-      $.run(Router.replace(AppRoute, AppRoute.Login({})).pipe(Command.asNoop)),
+      );
+    },
+    SignedOutCompleted: ($, { generation }) =>
+      generation !== $.model.generation
+        ? $.model
+        : $.run(Router.replace(AppRoute, AppRoute.Login({})).pipe(Command.asNoop)),
     ReceivedOtherTabEvent: ($, { event }: { readonly event: AuthBroadcastEvent }) => {
       const nextGeneration = $.model.generation + 1;
       if (event._tag === "SignedOut") {
@@ -246,7 +265,9 @@ export const AuthProvider = Component.define({
         }).run(
           wasSignedOut
             ? purge.pipe(Command.asNoop)
-            : purge.pipe(Command.map(() => AuthMessage.SignedOutCompleted())),
+            : purge.pipe(
+                Command.map(() => AuthMessage.SignedOutCompleted({ generation: nextGeneration })),
+              ),
         );
       }
       // Immediately drop the previous user from state so sibling tabs never
