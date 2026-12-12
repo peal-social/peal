@@ -361,7 +361,11 @@ const computeView = (model: PostsPreviewState) => {
     groups: postGroups,
     sorts: postSorts,
   });
-  const flattened = flattenGroupedRows(groups, model.collapsedGroups, (post) => post.id);
+  const flattened = flattenGroupedRows(
+    groups,
+    model.display.layout === "board" ? [] : model.collapsedGroups,
+    (post) => post.id,
+  );
   return { livePosts, tabPosts, filteredPosts, groups, flattened };
 };
 
@@ -465,7 +469,13 @@ export const PostsPreviewScreen = Html.component({
       const next = reconcileVisibility({ ...$.model, rules: [] });
       return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
     },
-    ChangedLayout: ($, { layout }) => $.evolve({ display: (d) => ({ ...d, layout }) }),
+    ChangedLayout: ($, { layout }) =>
+      $.set(
+        reconcileVisibility({
+          ...$.model,
+          display: { ...$.model.display, layout },
+        }),
+      ),
     ChangedGroupBy: ($, { groupBy }) =>
       $.set(
         reconcileVisibility({

@@ -404,4 +404,38 @@ describe("peal-web collection UI interactions", () => {
         ]),
       ),
   );
+
+  it.effect("keeps Board cards inspectable even when their group was collapsed in List view", () =>
+    Effect.gen(function* () {
+      yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
+      const play = yield* HtmlPlay.make(makePostsHarness({}), {});
+
+      // Collapse "Needs approval" in List view, then switch to Board layout
+      yield* play.click(HtmlLocator.role("button", { name: "Toggle Needs approval group" }));
+      yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+      yield* play.click(HtmlLocator.role("tab", { name: "Board" }));
+      yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+
+      // Clicking PEAL-104 in the Board column opens SplitInspector populated with its details
+      yield* play.click(
+        HtmlLocator.role("button", {
+          name: /Spring product launch carousel across channels/u,
+        }),
+      );
+      yield* play
+        .expect(
+          HtmlLocator.role("complementary", {
+            name: "Spring product launch carousel across channels",
+          }),
+        )
+        .toHaveCount(1);
+      expect(play.root.text()).toContain("Six-slide visual walkthrough");
+    }).pipe(
+      Effect.provide([
+        TestHost.layer(),
+        TestMediaQueries.layer,
+        Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+      ]),
+    ),
+  );
 });
