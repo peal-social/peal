@@ -2404,7 +2404,7 @@ export const PostComposerPage = Html.component({
                     !unwritten &&
                       overCountAccounts.size > 0 &&
                       h.span
-                        .class("text-ui-xs text-destructive")
+                        .class("text-ui-xs text-destructive-text")
                         .children(
                           tr.t("Posts.Composer.fitSummary", { count: overCountAccounts.size }),
                         ),
@@ -2646,7 +2646,7 @@ export const PostComposerPage = Html.component({
                 !partsOk &&
                   model.parts.length > 0 &&
                   h.p
-                    .class("text-ui-xs text-destructive")
+                    .class("text-ui-xs text-destructive-text")
                     .children(tr.t("Posts.Composer.fitSummary", { count: 1 })),
                 ...model.parts.map((part, index) => {
                   const position = index + 2;
@@ -2925,7 +2925,7 @@ export const PostComposerPage = Html.component({
 
                             return h.p
                               .key(`poll-prob-${ch.id}-${String(pIdx)}`)
-                              .class("text-ui-xs text-destructive")
+                              .class("text-ui-xs text-destructive-text")
                               .children(description);
                           },
                         ),
@@ -3088,7 +3088,7 @@ export const PostComposerPage = Html.component({
                                 distance: tz,
                               }),
                             )
-                          : h.p.class("text-destructive").children(
+                          : h.p.class("text-destructive-text").children(
                               tr.t("Posts.Composer.phrasePast", {
                                 at: res.startAt.replace("T", " "),
                               }),

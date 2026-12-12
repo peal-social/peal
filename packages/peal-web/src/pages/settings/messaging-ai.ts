@@ -231,7 +231,7 @@ const MessagingChannelRow = Html.component({
         ? tr.t("InboxMessages.title")
         : tr.t("InboxMessages.settings.off");
 
-    return h.div.class("flex flex-col gap-2 px-4 py-3 text-sm").children(
+    return h.div.class("flex flex-col gap-2 px-4 py-3 text-ui").children(
       model.failure !== null &&
         commandFailureAlert(h, model.failure, {
           locale: h.props.locale,
@@ -253,7 +253,9 @@ const MessagingChannelRow = Html.component({
                     h.span.class("truncate font-medium text-foreground").children(h.props.title),
                     uiBadge(h, platformLabel, "secondary"),
                   ),
-                h.p.class("mt-0.5 text-xs text-muted-foreground").children(description),
+                h.p
+                  .class("mt-0.5 text-ui-xs leading-copy text-muted-foreground")
+                  .children(description),
               ),
           ),
         needsReconnect
@@ -2024,7 +2026,7 @@ export const AgentSettingsPage = Html.component({
                     h.p
                       .class(
                         problems.name === "tooLong"
-                          ? "text-ui-xs text-destructive"
+                          ? "text-ui-xs text-destructive-text"
                           : "text-ui-xs text-ink-muted",
                       )
                       .children(
@@ -2072,7 +2074,7 @@ export const AgentSettingsPage = Html.component({
                     h.span
                       .class(
                         problems.instructions === "tooLong"
-                          ? "text-ui-xs text-destructive"
+                          ? "text-ui-xs text-destructive-text"
                           : "text-ui-xs text-ink-muted",
                       )
                       .children(

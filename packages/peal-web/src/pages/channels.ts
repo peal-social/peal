@@ -1185,7 +1185,9 @@ export const ChannelsPage = Html.component({
             value: model.renameLabel,
           }),
           h.p
-            .class(renameInvalid ? "text-ui-xs text-destructive" : "text-ui-xs text-ink-tertiary")
+            .class(
+              renameInvalid ? "text-ui-xs text-destructive-text" : "text-ui-xs text-ink-tertiary",
+            )
             .children(
               renameTooLong
                 ? tr.t("ChannelsPage.rename.tooLong", { max: maxChannelLabelLength })
@@ -1197,22 +1199,16 @@ export const ChannelsPage = Html.component({
           renameTarget?.label !== null &&
             renameTarget !== null &&
             uiButton(h, {
-              className: "rounded-full",
               onPress: ChannelsMsg.ClickedClearRename(),
-              size: "xs",
               variant: "ghost",
             }).children(tr.t("ChannelsPage.rename.clear")),
           uiButton(h, {
-            className: "rounded-full",
             onPress: ChannelsMsg.ClosedRenameDialog(),
-            size: "xs",
             variant: "outline",
           }).children(tr.t("ChannelsPage.cancel")),
           uiButton(h, {
-            className: "rounded-full",
             disabled: renameInvalid,
             onPress: ChannelsMsg.ClickedSaveRename(),
-            size: "xs",
             variant: "brand",
           }).children(tr.t("ChannelsPage.rename.save")),
         ],

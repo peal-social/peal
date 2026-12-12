@@ -51,7 +51,11 @@ import {
   RecyclingSettingsPage,
 } from "#pages/settings/automations.ts";
 import { MessagesSettingsPage } from "#pages/settings/messaging-ai.ts";
-import { PartnerSettingsPage } from "#pages/settings/security.ts";
+import {
+  ApiKeysSettingsPage,
+  PartnerSettingsPage,
+  SecuritySettingsPage,
+} from "#pages/settings/security.ts";
 
 const wsId = WorkspaceId.make("ws_1f7abae8d4fc420e99c99744895f3b10");
 const userId = UserId.make("user_owner_synthetic");
@@ -247,7 +251,7 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
           });
 
           yield* play.expect(Locator.text(postId)).toExist();
-          yield* play.expect(Locator.text("3 made")).toExist();
+          yield* play.expect(Locator.text(tr.t("Recycling.made", { made: 3 }))).toExist();
 
           yield* play.click(HtmlLocator.role("button", { name: "Stop" }));
           yield* play.expect(HtmlLocator.role("alert")).toExist();
@@ -1350,6 +1354,297 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
 
           play.root.send({ _tag: "ClosedMemberRole", userId: memberB });
           yield* play.expect(triggerB).toHaveAttribute("aria-expanded", "false");
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "renders French translations across automations, security, API keys, and partner settings",
+    () =>
+      Effect.gen(function* () {
+        const fr = createTranslator("fr");
+        const toasts: string[] = [];
+
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          ShowToastCommand.toLayer(
+            Effect.succeed(({ title }) =>
+              Effect.sync(() => {
+                toasts.push(title);
+              }),
+            ),
+          ),
+          PublishingUI.Shelf.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  ...emptyShelf,
+                  feed: [feedId],
+                  recyclingRule: [recyclingRuleId],
+                }),
+              }),
+            ),
+          ),
+          PublishingUI.RecyclingCard.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Kept" as const,
+                  anchorAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                  due: null,
+                  ending: { count: null, until: null },
+                  interval: { count: 7, unit: "days" as const },
+                  lastDueAt: DateTime.makeUnsafe("2026-12-08T10:00:00Z"),
+                  made: 3,
+                  nextDueAt: DateTime.makeUnsafe("2026-12-15T10:00:00Z"),
+                  queueId: null,
+                  resumptions: 0,
+                  sourcePostId: postId,
+                  starter: { userId },
+                  status: { _tag: "Active" as const },
+                  timeZone: TimeZone.make("UTC"),
+                  variants: [],
+                  workspaceId: wsId,
+                }),
+              }),
+            ),
+          ),
+          PublishingUI.StopRecycling.toLayer(Effect.succeed(unexpected)),
+          PublishingUI.FeedCard.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Following" as const,
+                  address: FeedAddress.make("https://journal.example.invalid/rss.xml"),
+                  baseline: false,
+                  etag: null,
+                  failingSince: null,
+                  lastFailure: null,
+                  lastModified: null,
+                  mode: { _tag: "Draft" as const },
+                  nextReadAt: null,
+                  pendingRead: null,
+                  reads: 1,
+                  seen: [],
+                  since: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                  socialAccounts: [{ socialAccountId: accountId }],
+                  starter: { userId },
+                  status: { _tag: "Active" as const },
+                  template: "{{title}}",
+                  title: "Journal Exemple",
+                  today: { day: "2026-12-08", made: 0 },
+                  workspaceId: wsId,
+                }),
+              }),
+            ),
+          ),
+          PublishingUI.RemoveFeed.toLayer(Effect.succeed(unexpected)),
+          InboxUI.Automations.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed([
+                {
+                  answersFrom: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                  automationId,
+                  keywords: ["tarif"],
+                  paused: true,
+                  repliesToday: 0,
+                  reply: "Merci pour votre question.",
+                  scope: { _tag: "SocialAccount" as const, socialAccountId: accountId },
+                  startedBy: userId,
+                },
+              ]),
+            ),
+          ),
+          InboxUI.PauseAutomation.toLayer(Effect.succeed(unexpected)),
+          InboxUI.ResumeAutomation.toLayer(Effect.succeed(unexpected)),
+          InboxUI.StopAutomation.toLayer(Effect.succeed(unexpected)),
+          AccessUI.Members.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  invitations: {},
+                  members: { [userId]: "owner" as const },
+                  name: "Atelier Nord",
+                  slug: Slug.make("atelier-nord"),
+                  twoStepRequired: false,
+                }),
+              }),
+            ),
+          ),
+          AccessUI.RequireTwoStep.toLayer(Effect.succeed(unexpected)),
+          AccessUI.Keys.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  keys: {
+                    [partnerKeyId]: {
+                      createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      expiresAt: null,
+                      makerId: userId,
+                      name: "Clé CI",
+                      permissions: ["post:read"],
+                      revokedAt: null,
+                      start: "peal_ci_",
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+          AccessUI.RevokeKey.toLayer(
+            Effect.succeed(() =>
+              Effect.succeed({
+                commandId: "cmd-revoke-fr",
+                commits: [],
+                receipt: { stream: "access", version: 2 },
+                reply: { revoked: true },
+              }),
+            ),
+          ),
+          AccessUI.Partnership.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  _tag: "Open" as const,
+                  accentColor: null,
+                  connectOrigin: null,
+                  customers: {
+                    [wsId]: {
+                      addedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      externalId: null,
+                      name: "Client Un",
+                    },
+                  },
+                  logoUrl: null,
+                  name: "Agence Nord",
+                  returnOrigins: [],
+                }),
+              }),
+            ),
+          ),
+          AccessUI.SelfService.toLayer(Effect.succeed(() => Effect.succeed({ canOpen: true }))),
+          AccessUI.PartnerKeys.toLayer(
+            Effect.succeed(() =>
+              Stream.make({
+                cursor: 1,
+                state: Option.some({
+                  keys: {
+                    [partnerKeyId]: {
+                      createdAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z"),
+                      expiresAt: null,
+                      makerId: userId,
+                      name: "Clé Partenaire",
+                      permissions: ["post:read"],
+                      revokedAt: DateTime.makeUnsafe("2026-12-02T10:00:00Z"),
+                      scopes: ["workspaces:read" as const],
+                      start: "peal_pk_",
+                    },
+                  },
+                }),
+              }),
+            ),
+          ),
+          AccessUI.OpenPartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.UpdatePartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.ClosePartner.toLayer(Effect.succeed(unexpected)),
+          AccessUI.RevokePartnerKey.toLayer(Effect.succeed(unexpected)),
+        );
+
+        yield* Effect.gen(function* () {
+          const recycling = yield* HtmlPlay.make(RecyclingSettingsPage, {
+            locale: "fr",
+            workspaceId: wsId,
+          });
+          yield* recycling.expect(Locator.text(fr.t("Recycling.made", { made: 3 }))).toExist();
+          yield* recycling
+            .expect(HtmlLocator.role("button", { name: fr.t("Recycling.stop") }))
+            .toExist();
+
+          const comments = yield* HtmlPlay.make(CommentRulesSettingsPage, {
+            locale: "fr",
+            workspaceId: wsId,
+          });
+          yield* comments
+            .expect(Locator.text(fr.t("CommentRules.status", { status: "paused" })))
+            .toExist();
+          yield* comments
+            .expect(HtmlLocator.role("button", { name: fr.t("CommentRules.resume") }))
+            .toExist();
+          yield* comments
+            .expect(HtmlLocator.role("button", { name: fr.t("CommentRules.stop") }))
+            .toExist();
+
+          const feeds = yield* HtmlPlay.make(FeedsSettingsPage, {
+            locale: "fr",
+            workspaceId: wsId,
+          });
+          yield* feeds
+            .expect(HtmlLocator.role("button", { name: fr.t("Feeds.removeFeed") }))
+            .toExist();
+
+          const security = yield* HtmlPlay.make(SecuritySettingsPage, {
+            locale: "fr",
+            workspaceId: wsId,
+          });
+          yield* security
+            .expect(
+              HtmlLocator.role("button", {
+                name: fr.t("TwoStep.requireToggle", { required: "false" }),
+              }),
+            )
+            .toExist();
+
+          const apiKeys = yield* HtmlPlay.make(ApiKeysSettingsPage, {
+            locale: "fr",
+            workspaceId: wsId,
+          });
+          yield* apiKeys
+            .expect(HtmlLocator.placeholder(fr.t("WorkspaceSettings.apiKeys.namePlaceholder")))
+            .toExist();
+          yield* apiKeys
+            .expect(
+              Locator.text(
+                `${fr.t("WorkspaceSettings.apiKeys.startsWith", { start: "peal_ci_" })} · ${fr.t("WorkspaceSettings.apiKeys.status", { status: "active" })}`,
+              ),
+            )
+            .toExist();
+          yield* apiKeys.click(
+            HtmlLocator.role("button", {
+              name: fr.t("WorkspaceSettings.apiKeys.revokeKey", { name: "Clé CI" }),
+            }),
+          );
+          yield* apiKeys.click(
+            HtmlLocator.role("button", { name: fr.t("WorkspaceSettings.apiKeys.revoke") }),
+          );
+          expect(toasts).toEqual([fr.t("WorkspaceSettings.apiKeys.revokedToast")]);
+
+          const partner = yield* HtmlPlay.make(PartnerSettingsPage, {
+            locale: "fr",
+            workspaceId: wsId,
+          });
+          yield* partner
+            .expect(Locator.text(fr.t("WorkspaceSettings.partner.activeBadge")))
+            .toExist();
+          yield* partner
+            .expect(
+              Locator.text(fr.t("WorkspaceSettings.partner.customerWorkspaces", { count: 1 })),
+            )
+            .toExist();
+          yield* partner
+            .expect(
+              Locator.text(fr.t("WorkspaceSettings.partner.keyStatus", { status: "revoked" })),
+            )
+            .toExist();
+          yield* partner
+            .expect(HtmlLocator.placeholder(fr.t("WorkspaceSettings.partner.keyNamePlaceholder")))
+            .toExist();
         }).pipe(Effect.provide(layers));
       }).pipe(Effect.scoped),
   );

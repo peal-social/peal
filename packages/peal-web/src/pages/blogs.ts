@@ -2130,7 +2130,7 @@ export const ArticleEditorPage = Html.component({
                   rel: "noopener noreferrer",
                   target: "_blank",
                 })
-                .class("text-ui-xs font-medium text-brand hover:underline")
+                .class("text-ui-xs font-medium text-brand-text hover:underline")
                 .children(tr.t("Articles.editor.permalink")),
           ),
           activeChange !== null &&

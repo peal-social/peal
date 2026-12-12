@@ -181,7 +181,7 @@ const renderInlines = <Msg>(
         return h.a
           .key(key)
           .attr("href", localizePath(node.href, locale))
-          .class("font-medium text-brand underline underline-offset-2")
+          .class("font-medium text-brand-text underline underline-offset-2")
           .children(...renderInlines(h, node.children, locale, key));
     }
   });
@@ -928,27 +928,25 @@ export const AgentPage = Html.component({
       h.div
         .class(
           isCompact
-            ? "hairline rounded-card flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card"
-            : "hairline rounded-card absolute inset-x-0 bottom-full z-10 mb-1.5 flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 shadow-card",
+            ? "hairline rounded-overlay flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 text-ui shadow-overlay"
+            : "hairline rounded-overlay absolute inset-x-0 bottom-full z-10 mb-1.5 flex max-h-44 flex-col gap-0.5 overflow-y-auto bg-popover p-1 text-ui shadow-overlay",
         )
         .children(
           ...slashMenuSkills.map((skill) =>
             uiButton(h, {
-              className: "justify-start gap-2 text-xs",
+              className: "justify-start",
               onPress: AgentMsg.ClickedPickSkill({
                 name: skill.name,
                 skillId: skill.skillId,
               }),
-              size: "xs",
               variant: "ghost",
             })
               .key(skill.skillId)
               .children(icon(h, Sparkles, "size-3 text-brand"), skill.name),
           ),
           uiLinkButton(h, {
-            className: "justify-start text-xs text-ink-tertiary",
+            className: "justify-start",
             href: localizePath(`/${ws}/settings/agent`, h.props.locale),
-            size: "xs",
             variant: "ghost",
           }).children(tr.t("Agent.add.createSkill")),
         );
@@ -1232,9 +1230,11 @@ export const AgentPage = Html.component({
                       .class("flex flex-col gap-1")
                       .children(
                         h.h2
-                          .class("text-[15px] font-medium tracking-[-0.01em] text-foreground")
+                          .class("text-ui-lg font-medium text-foreground")
                           .children(tr.t("Agent.welcome")),
-                        h.p.class("text-xs text-ink-tertiary").children(tr.t("Agent.welcomeLine")),
+                        h.p
+                          .class("text-ui-xs leading-copy text-ink-tertiary")
+                          .children(tr.t("Agent.welcomeLine")),
                       ),
                     starterExamples,
                   )
@@ -1643,8 +1643,9 @@ export const AgentChatList = Html.component({
                           .children(
                             uiInput(h, {
                               ariaLabel: tr.t("Agent.menu.titleLabel"),
-                              className: "h-7 flex-1 text-xs",
+                              className: "flex-1 text-ui-xs",
                               onUpdate: (value) => AgentChatListMsg.ChangedRenameTitle({ value }),
+                              size: "xs",
                               value: model.renamingTitle,
                             }),
                             uiButton(h, {

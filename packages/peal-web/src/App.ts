@@ -2000,7 +2000,7 @@ export const WorkspaceArea = Html.component({
                                   role: "region",
                                 })
                                 .class(
-                                  "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-xs",
+                                  "hairline-b flex flex-wrap items-center justify-between gap-3 bg-popover px-4 py-2 text-ui-xs",
                                 )
                                 .children(
                                   h.div

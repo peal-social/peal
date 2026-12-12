@@ -290,7 +290,7 @@ export const renderAssistantPanel = <Msg>(
         h.p.class("text-ink-tertiary").children(tr.t("Assistant.needsText")),
       blocked === "textTooLong" &&
         h.p
-          .class("text-destructive")
+          .class("text-destructive-text")
           .children(tr.t("Assistant.textTooLong", { maxLength: maxAssistantTextLength })),
       options.error !== null &&
         uiAlert(h, {

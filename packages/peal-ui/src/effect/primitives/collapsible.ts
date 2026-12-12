@@ -61,7 +61,7 @@ export const uiCollapsible = <Msg, C extends View.Children<Msg> = []>(
               h.span.class("truncate").children(options.title),
               options.count !== undefined &&
                 h.span
-                  .class("ml-auto font-mono text-xs tabular-nums text-ink-tertiary")
+                  .class("ml-auto text-ui-xs tabular-nums text-ink-tertiary")
                   .children(String(options.count)),
             ),
           collapsible

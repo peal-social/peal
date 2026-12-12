@@ -204,7 +204,7 @@ export const activityView = <Msg>(
       : options.mode === "table"
         ? uiTable(
             h,
-            { className: "text-xs" },
+            { className: "text-ui-xs" },
             uiTableHeader(
               h,
               uiTableRow(
@@ -234,9 +234,7 @@ export const activityView = <Msg>(
                     ),
                   ),
                   ...activeKeys.map((key) =>
-                    uiTableCell(h, "text-right font-mono tabular-nums", tr.number(row[key])).key(
-                      key,
-                    ),
+                    uiTableCell(h, "text-right tabular-nums", tr.number(row[key])).key(key),
                   ),
                 ).key(row.date),
               ),

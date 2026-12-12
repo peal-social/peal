@@ -77,20 +77,20 @@ export const uiMetricTile = <Msg>(
       h.div
         .class("flex items-center justify-between gap-2")
         .children(
-          h.span.class("text-xs font-medium text-ink-tertiary").children(options.label),
+          h.span.class("text-ui-xs font-medium text-ink-tertiary").children(options.label),
           options.tone !== undefined && uiStatusDot(h, options.tone),
         ),
       h.div
         .class("flex items-baseline gap-2")
         .children(
           h.span
-            .class("font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground")
+            .class("text-title2 font-semibold tabular-nums text-foreground")
             .children(options.value),
           options.delta !== undefined &&
-            h.span.class("font-mono text-xs tabular-nums text-ink-subtle").children(options.delta),
+            h.span.class("text-ui-xs tabular-nums text-ink-subtle").children(options.delta),
         ),
       options.caption !== undefined &&
-        h.span.class("text-xs text-ink-tertiary").children(options.caption),
+        h.span.class("text-ui-xs text-ink-tertiary").children(options.caption),
     );
 
 /** Two-column inspector property row (`label` + inline editable/read-only `value`). */
@@ -104,7 +104,7 @@ export const uiKeyValueRow = <Msg, R = never>(
 ) =>
   h.div
     .attr("data-slot", "key-value-row")
-    .class(cx("grid grid-cols-3 items-center gap-2 py-1.5 text-xs", options.className))
+    .class(cx("grid grid-cols-3 items-center gap-2 py-1.5 text-ui-xs", options.className))
     .children(
       h.span.class("truncate font-medium text-ink-tertiary").children(options.label),
       h.div

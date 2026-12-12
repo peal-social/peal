@@ -654,8 +654,8 @@ export const BillingCustomerPanel = Html.component({
                   h,
                   isNextBand ? "bg-brand-tint/40 font-medium" : undefined,
                   uiTableCell(h, undefined, bandLabel),
-                  uiTableCell(h, "text-right font-mono", priceExcluded),
-                  uiTableCell(h, "text-right font-mono text-ink-tertiary", priceIncluded),
+                  uiTableCell(h, "text-right tabular-nums", priceExcluded),
+                  uiTableCell(h, "text-right tabular-nums text-ink-tertiary", priceIncluded),
                 ).key(`ladder-${String(row.from)}`);
               }),
             ),
@@ -1829,19 +1829,25 @@ const StudioGenerationProgress = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) =>
-    Option.match(AsyncResult.value(h.queries.progress), {
+  view: (h) => {
+    const tr = createTranslator(h.props.locale);
+
+    return Option.match(AsyncResult.value(h.queries.progress), {
       onNone: () => uiSkeleton(h, "h-12 w-full"),
       onSome: (snap) =>
         Option.match(snap.state, {
-          onNone: () => uiBadge(h, "Queued", "secondary"),
+          onNone: () => uiBadge(h, tr.t("Studio.renderQueued"), "secondary"),
           onSome: (state) =>
             uiAlert(h, {
-              description: `Generation ${h.props.generationId}: ${state.status}`,
-              title: "Render status",
+              description: tr.t("Studio.renderProgress", {
+                id: h.props.generationId,
+                status: state.status,
+              }),
+              title: tr.t("Studio.renderStatus"),
             }),
         }),
-    }),
+    });
+  },
 });
 
 export const StudioEditorPage = Html.component({

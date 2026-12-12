@@ -1956,7 +1956,7 @@ const uiTabs = <Msg, R = never>(
                 .panel({
                   element: h.div
                     .attr("data-slot", "tabs-content")
-                    .class("flex-1 text-sm outline-none"),
+                    .class("flex-1 text-ui outline-none"),
                   value: t.value,
                 })
                 ?.children(t.value === options.value ? options.panel(t.value) : null) ?? null,
@@ -2034,7 +2034,7 @@ const uiAccordion = <Msg>(
                       .panel(
                         h.div
                           .attr("data-slot", "accordion-content")
-                          .class("pb-4 text-sm leading-relaxed text-muted-foreground"),
+                          .class("pb-4 text-ui leading-copy text-muted-foreground"),
                       )
                       ?.children(entry.content) ?? null,
                   ),
@@ -2102,7 +2102,7 @@ const uiCalendar = <Msg>(
                     )
                     .children(icon(h, ChevronLeft, "size-4")),
                   month
-                    .heading(h.h2.class("text-sm font-medium tracking-tight text-foreground"))
+                    .heading(h.h2.class("text-ui font-medium text-foreground"))
                     .children(month.title),
                   calendar
                     .next(
@@ -2148,7 +2148,7 @@ const uiCalendar = <Msg>(
                                   element: h.button
                                     .attrs({ "data-slot": "calendar-day", type: "button" })
                                     .class(
-                                      "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40",
+                                      "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ui-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1 disabled:pointer-events-none disabled:opacity-40",
                                     ),
                                 })
                                 .children(String(DateTime.getPartUtc(date, "day"))),
@@ -2249,7 +2249,7 @@ const uiDatePicker = <Msg>(
                           )
                           .children(icon(h, ChevronLeft, "size-4")),
                         month
-                          .heading(h.h2.class("text-sm font-medium text-foreground"))
+                          .heading(h.h2.class("text-ui font-medium text-foreground"))
                           .children(month.title),
                         picker
                           .next(
@@ -2295,7 +2295,7 @@ const uiDatePicker = <Msg>(
                                         element: h.button
                                           .attrs({ "data-slot": "calendar-day", type: "button" })
                                           .class(
-                                            "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1",
+                                            "data-[selected]:bg-brand data-[selected]:text-white data-[today]:ring-brand/50 data-[outside-month]:text-ink-tertiary hover:bg-accent inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ui-xs font-medium transition-colors duration-150 outline-none focus-visible:ring-1 focus-visible:ring-brand-focus data-[today]:ring-1",
                                           ),
                                       })
                                       .children(String(DateTime.getPartUtc(date, "day"))),

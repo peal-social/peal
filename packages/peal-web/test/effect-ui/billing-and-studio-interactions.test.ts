@@ -17,6 +17,7 @@ import {
 } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { rateCard } from "peal-contract/rate-card";
+import { GenerationId } from "peal-domain-assistant/Generation/Generation.id";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -27,6 +28,7 @@ import { ShowToastCommand } from "#app-context.ts";
 import { ladderOf } from "#billing/ladder.ts";
 import { LoadStudioDraftCommand, SaveStudioDraftCommand } from "#browser/storage-commands.ts";
 import { makeMemoryBrowserStorage } from "#browser/storage.ts";
+import { createTranslator } from "#i18n/translator.ts";
 import {
   BillingCustomerPanel,
   BillingPage,
@@ -658,5 +660,18 @@ describe("StudioEditorPage document, captions, relay, drafts, and prompt strippi
           .expect(HtmlLocator.role("dialog", { name: "Médiathèque" }))
           .toExist();
       }),
+  );
+
+  it.effect("renders French render status and typography for Studio generation progress", () =>
+    Effect.gen(function* () {
+      const fr = createTranslator("fr");
+      const generationId = GenerationId.make("gen_000000000000000000000000000001");
+
+      expect(fr.t("Studio.renderQueued")).toBe("En attente");
+      expect(fr.t("Studio.renderStatus")).toBe("État du rendu");
+      expect(fr.t("Studio.renderProgress", { id: generationId, status: "running" })).toBe(
+        `Génération ${generationId}\u00a0: running`,
+      );
+    }),
   );
 });

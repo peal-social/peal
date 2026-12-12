@@ -234,7 +234,7 @@ export const StaffShell = Html.component({
                 .class("flex flex-col gap-2")
                 .children(
                   h.div
-                    .class("flex h-9 items-center gap-2 px-2 text-sm font-semibold text-foreground")
+                    .class("flex h-9 items-center gap-2 px-2 text-ui font-semibold text-foreground")
                     .children(icon(h, Shield, "size-4 text-brand"), tr.t("Staff.title")),
                   renderNav(false),
                 ),

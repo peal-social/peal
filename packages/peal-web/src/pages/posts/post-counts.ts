@@ -237,7 +237,7 @@ export const PostTargetCountsCard = Html.component({
           ...ticks.map((tick) =>
             h.span
               .key(`tick-${String(tick.at)}`)
-              .class("font-mono text-[11px] tabular-nums")
+              .class("text-micro tabular-nums")
               .children(formatTick(tick, h.props.locale, h.props.timeZone)),
           ),
         ),

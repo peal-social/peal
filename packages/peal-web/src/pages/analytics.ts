@@ -321,7 +321,9 @@ const BestTimesWidgetBody = Html.component({
               tr,
               workspaceId: h.props.workspaceId,
             }),
-          h.p.class("text-xs text-ink-tertiary").children(tr.t("Analytics.bestTimes.description")),
+          h.p
+            .class("text-ui-xs leading-copy text-ink-tertiary")
+            .children(tr.t("Analytics.bestTimes.description")),
           !reading.enough
             ? uiAlert(h, {
                 description: tr.t("Analytics.bestTimes.notEnough", {
@@ -339,7 +341,7 @@ const BestTimesWidgetBody = Html.component({
                 })
               : h.div.class("flex flex-col gap-1.5").children(
                   h.span
-                    .class("text-xs font-medium text-ink-tertiary")
+                    .class("text-ui-xs font-medium text-ink-tertiary")
                     .children(tr.t("Analytics.bestTimes.best")),
                   h.div.class("flex flex-wrap gap-1.5").children(
                     ...reading.best.map((slot) =>
@@ -357,7 +359,7 @@ const BestTimesWidgetBody = Html.component({
           reading.buckets.length > 0 &&
             uiTable(
               h,
-              { className: "text-xs" },
+              { className: "text-ui-xs" },
               uiTableHeader(
                 h,
                 uiTableRow(
@@ -386,10 +388,10 @@ const BestTimesWidgetBody = Html.component({
                           isBest && uiBadge(h, tr.t("Analytics.bestTimes.bestMark"), "brand"),
                         ),
                     ),
-                    uiTableCell(h, "text-right font-mono tabular-nums", tr.number(slot.posts)),
+                    uiTableCell(h, "text-right tabular-nums", tr.number(slot.posts)),
                     uiTableCell(
                       h,
-                      "text-right font-mono tabular-nums",
+                      "text-right tabular-nums",
                       slot.median === null ? "—" : tr.number(slot.median),
                     ),
                   ).key(`${slot.weekday}-${String(slot.hour)}`);
@@ -458,7 +460,7 @@ const renderTopPosts = <Msg>(
             .children(
               h.span
                 .class(
-                  "inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground",
+                  "inline-flex min-w-0 items-center gap-1.5 text-ui-xs font-medium text-foreground",
                 )
                 .children(
                   channel !== undefined && platformMark(h, channel.platform, "size-3.5 shrink-0"),
@@ -480,7 +482,7 @@ const renderTopPosts = <Msg>(
                   "secondary",
                 ),
                 h.span
-                  .class("font-mono text-xs tabular-nums text-ink-tertiary")
+                  .class("text-ui-xs tabular-nums text-ink-tertiary")
                   .children(
                     `${tr.t("Analytics.metric", { metric: "likes" })}: ${tr.number(post.metrics.likes)} · ${tr.t("Analytics.metric", { metric: "replies" })}: ${tr.number(post.metrics.replies)} · ${tr.t("Analytics.metric", { metric: "reposts" })}: ${tr.number(post.metrics.reposts)}`,
                   ),
@@ -561,7 +563,7 @@ const renderComparison = <Msg>(h: Html.H<Msg>, dashboard: AnalyticsDashboard, tr
       }),
     uiTable(
       h,
-      { className: "text-xs" },
+      { className: "text-ui-xs" },
       uiTableHeader(
         h,
         uiTableRow(
@@ -591,12 +593,12 @@ const renderComparison = <Msg>(h: Html.H<Msg>, dashboard: AnalyticsDashboard, tr
             ),
             uiTableCell(
               h,
-              "text-right font-mono tabular-nums",
+              "text-right tabular-nums",
               row.current === null ? "—" : tr.number(row.current),
             ),
             uiTableCell(
               h,
-              "text-right font-mono tabular-nums text-ink-tertiary",
+              "text-right tabular-nums text-ink-tertiary",
               formatted.text ?? tr.t("Analytics.trend.unknown"),
             ),
           ).key(row.key);
@@ -618,7 +620,7 @@ const renderChannelsTable = <Msg>(
 
   return uiTable(
     h,
-    { className: "text-xs" },
+    { className: "text-ui-xs" },
     uiTableHeader(
       h,
       uiTableRow(
@@ -650,14 +652,14 @@ const renderChannelsTable = <Msg>(
                 info?.label ?? tr.t("Analytics.widgets.channelGone"),
               ),
           ),
-          uiTableCell(h, "text-right font-mono tabular-nums", tr.number(ch.totals.posts)),
+          uiTableCell(h, "text-right tabular-nums", tr.number(ch.totals.posts)),
           uiTableCell(
             h,
-            "text-right font-mono tabular-nums",
+            "text-right tabular-nums",
             ch.followers.current === null ? "—" : tr.number(ch.followers.current),
           ),
-          uiTableCell(h, "text-right font-mono tabular-nums", tr.number(ch.totals.engagement)),
-          uiTableCell(h, "text-right font-mono tabular-nums", tr.number(ch.totals.likes)),
+          uiTableCell(h, "text-right tabular-nums", tr.number(ch.totals.engagement)),
+          uiTableCell(h, "text-right tabular-nums", tr.number(ch.totals.likes)),
         ).key(ch.channelId);
       }),
     ),
@@ -677,7 +679,7 @@ const renderPlatformsTable = <Msg>(
 
   return uiTable(
     h,
-    { className: "text-xs" },
+    { className: "text-ui-xs" },
     uiTableHeader(
       h,
       uiTableRow(
@@ -714,22 +716,22 @@ const renderPlatformsTable = <Msg>(
                 tr.t("ChannelsPage.platform", { platform: pf.platform }),
               ),
           ),
-          uiTableCell(h, "text-right font-mono tabular-nums", tr.number(pf.totals.posts)),
+          uiTableCell(h, "text-right tabular-nums", tr.number(pf.totals.posts)),
           uiTableCell(
             h,
-            "text-right font-mono tabular-nums",
+            "text-right tabular-nums",
             pf.followers.current === null ? "—" : tr.number(pf.followers.current),
           ),
           uiTableCell(
             h,
-            "text-right font-mono tabular-nums",
+            "text-right tabular-nums",
             share === null
               ? tr.number(pf.totals.engagement)
               : `${tr.number(pf.totals.engagement)} (${share})`,
           ),
           uiTableCell(
             h,
-            "text-right font-mono tabular-nums",
+            "text-right tabular-nums",
             pf.totals.impressions === null ? "—" : tr.number(pf.totals.impressions),
           ),
         ).key(pf.platform);
@@ -1013,7 +1015,7 @@ const DashboardWidgetBody = Html.component({
                 figures.totals.impressions === null &&
                   figures.totals.posts > 0 &&
                   h.p
-                    .class("text-xs text-ink-tertiary")
+                    .class("text-ui-xs leading-copy text-ink-tertiary")
                     .children(tr.t("Analytics.page.noImpressions")),
               );
             }
@@ -1487,13 +1489,13 @@ export const AnalyticsPage = Html.component({
                 className: "w-80 p-3",
                 content: h.div.class("flex flex-col gap-3").children(
                   h.span
-                    .class("text-xs font-medium text-foreground")
+                    .class("text-ui-xs font-medium text-foreground")
                     .children(
                       `${tr.t("Analytics.export.title")} · ${rangeText(h.props.locale, range.from, range.to)}`,
                     ),
                   h.div.class("flex flex-col gap-1.5").children(
                     h.span
-                      .class("text-xs font-medium text-ink-tertiary")
+                      .class("text-ui-xs font-medium text-ink-tertiary")
                       .children(tr.t("Analytics.export.format")),
                     uiToggleGroup(h, {
                       ariaLabel: tr.t("Analytics.export.format"),
@@ -1799,7 +1801,7 @@ export const AnalyticsPage = Html.component({
                     .class("flex flex-col gap-2")
                     .children(
                       h.h3
-                        .class("text-xs font-semibold uppercase tracking-wide text-ink-tertiary")
+                        .class("text-ui-xs font-semibold uppercase tracking-wide text-ink-tertiary")
                         .children(tr.t("Analytics.widgets.section", { section })),
                       ...inSection.map((kind) => {
                         const name = tr.t("Analytics.widgets.name", { kind });
@@ -1814,8 +1816,10 @@ export const AnalyticsPage = Html.component({
                             h.div
                               .class("flex min-w-0 flex-col gap-0.5")
                               .children(
-                                h.span.class("text-sm font-medium text-foreground").children(name),
-                                h.span.class("text-xs text-ink-tertiary").children(about),
+                                h.span.class("text-ui font-medium text-foreground").children(name),
+                                h.span
+                                  .class("text-ui-xs leading-copy text-ink-tertiary")
+                                  .children(about),
                               ),
                             uiButton(h, {
                               ariaLabel: tr.t("Analytics.widgets.addThis", { name }),
@@ -1843,7 +1847,7 @@ export const AnalyticsPage = Html.component({
         closeLabel: tr.t("Analytics.widgets.close"),
         content: h.div.class("flex flex-col gap-2").children(
           h.label
-            .class("text-xs font-medium text-foreground")
+            .class("text-ui-xs font-medium text-foreground")
             .attrs({ for: "analytics-rename-widget-input" })
             .children(tr.t("Analytics.widgets.renameLabel")),
           uiInput(h, {
@@ -1857,20 +1861,20 @@ export const AnalyticsPage = Html.component({
                 : tr.t("Analytics.widgets.name", { kind: renameTarget.kind }),
             value: model.renameDraft,
           }),
-          h.p.class("text-xs text-ink-tertiary").children(tr.t("Analytics.widgets.renameHint")),
+          h.p
+            .class("text-ui-xs leading-copy text-ink-tertiary")
+            .children(tr.t("Analytics.widgets.renameHint")),
         ),
-        footer: h.div.class("flex items-center justify-end gap-2").children(
+        footer: [
           uiButton(h, {
             onPress: AnalyticsMsg.ClosedRenameDialog(),
-            size: "sm",
             variant: "outline",
           }).children(tr.t("Analytics.widgets.cancel")),
           uiButton(h, {
             onPress: AnalyticsMsg.ClickedSaveRename(),
-            size: "sm",
             variant: "brand",
           }).children(tr.t("Analytics.widgets.save")),
-        ),
+        ],
         key: "analytics-rename-widget-dialog",
         onClose: () => AnalyticsMsg.ClosedRenameDialog(),
         open: model.renameWidgetId !== null,
