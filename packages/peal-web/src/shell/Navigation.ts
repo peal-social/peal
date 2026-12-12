@@ -32,7 +32,15 @@ import {
   WorkspaceSectionSchema,
   type WorkspaceSection,
 } from "#routes";
-import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
+import {
+  ComposeUiMessage,
+  ComposeUiProvider,
+  ShellUiMessage,
+  ShellUiProvider,
+  ThemeMessage,
+  ThemeProvider,
+  WorkspaceSummarySchema,
+} from "#shell/providers";
 import {
   primarySections,
   workspaceGroupSections,
@@ -41,11 +49,6 @@ import {
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
-
-const WorkspaceSummarySchema = Schema.Struct({
-  slug: Schema.String,
-  name: Schema.String,
-});
 
 const NavProps = Schema.Struct({
   workspace: Schema.String,
@@ -177,16 +180,18 @@ export const DesktopRail = Html.component({
                 ? MenuPositioner(h, menu).children(
                     MenuPopup(h, menu).children(
                       ...switchableWorkspaces.map((ws) =>
-                        MenuItem(h, menu, { value: `ws:${ws.slug}` }).children(
-                          h.span
-                            .class("flex size-3.5 items-center justify-center")
-                            .children(
-                              ws.slug === workspace
-                                ? icon(h, Check, { class: "size-3 text-brand" })
-                                : undefined,
-                            ),
-                          h.span.class("min-w-0 flex-1 truncate").children(ws.name),
-                        ),
+                        MenuItem(h, menu, { value: `ws:${ws.slug}` })
+                          .attr("aria-current", ws.slug === workspace ? "true" : undefined)
+                          .children(
+                            h.span
+                              .class("flex size-3.5 items-center justify-center")
+                              .children(
+                                ws.slug === workspace
+                                  ? icon(h, Check, { class: "size-3 text-brand" })
+                                  : undefined,
+                              ),
+                            h.span.class("min-w-0 flex-1 truncate").children(ws.name),
+                          ),
                       ),
                       switchableWorkspaces.length > 0 ? MenuSeparator(h, menu) : undefined,
                       MenuItem(h, menu, { value: "settings" }).children(
@@ -290,6 +295,7 @@ const renderSidebarList = <Msg>(
     readonly workspaceCollapsed: boolean;
     readonly onToggleWorkspaceSection: Msg;
     readonly onOpenPalette: Msg;
+    readonly onRequestCompose: Msg;
     readonly onNavigateLink?: Msg | undefined;
   },
 ) => {
@@ -337,7 +343,7 @@ const renderSidebarList = <Msg>(
         Button(h, {
           variant: "pill",
           size: "icon-sm",
-          onPress: options.onOpenPalette,
+          onPress: options.onRequestCompose,
         })
           .attr("aria-label", t("posts.new"))
           .children(icon(h, SquarePen)),
@@ -373,6 +379,7 @@ const renderSidebarList = <Msg>(
 const SidebarMessage = UiSchema.TaggedEnum({
   ToggledSection: { section: Schema.String },
   OpenedPalette: {},
+  RequestedCompose: {},
 });
 
 /**
@@ -383,13 +390,24 @@ export const DesktopSidebar = Html.component({
   props: NavProps,
   model: Schema.Null,
   message: SidebarMessage,
-  reads: { shell: ShellUiProvider },
+  reads: {
+    shell: ShellUiProvider,
+    compose: { owner: ComposeUiProvider, optional: true },
+  },
 }).make({
   init: () => null,
   update: {
     ToggledSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    RequestedCompose: ($) => {
+      const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
+      return $.props.activeSection === "posts"
+        ? triggered
+        : triggered.run(
+            Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
+          );
+    },
   },
   view: (h) => {
     const collapsed = h.reads.shell.collapsedSections.includes("workspace");
@@ -406,6 +424,7 @@ export const DesktopSidebar = Html.component({
             section: "workspace",
           }),
           onOpenPalette: SidebarMessage.OpenedPalette(),
+          onRequestCompose: SidebarMessage.RequestedCompose(),
         }),
       );
   },
@@ -415,6 +434,8 @@ const DrawerMessage = UiSchema.TaggedEnum({
   SetOpen: { open: Schema.Boolean },
   ToggledSection: { section: Schema.String },
   OpenedPalette: {},
+  RequestedCompose: {},
+  SwitchedWorkspace: { slug: Schema.String },
   SignedOut: {},
 });
 
@@ -430,6 +451,7 @@ export const TabletSidebarDrawer = Html.component({
   reads: {
     shell: ShellUiProvider,
     auth: { owner: AuthProvider, optional: true },
+    compose: { owner: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => null,
@@ -438,6 +460,23 @@ export const TabletSidebarDrawer = Html.component({
     ToggledSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    RequestedCompose: ($) => {
+      const base = $.send(
+        ShellUiProvider,
+        ShellUiMessage.SetMobileDrawerOpen({ open: false }),
+      ).send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
+      return $.props.activeSection === "posts"
+        ? base
+        : base.run(
+            Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
+          );
+    },
+    SwitchedWorkspace: ($, { slug }) =>
+      $.send(ShellUiProvider, ShellUiMessage.SetMobileDrawerOpen({ open: false })).run(
+        Router.push(AppRoute, sectionRoute(slug, $.props.activeSection ?? "posts")).pipe(
+          Command.asNoop,
+        ),
+      ),
     SignedOut: ($) =>
       $.send(ShellUiProvider, ShellUiMessage.SetMobileDrawerOpen({ open: false })).send(
         AuthProvider,
@@ -447,6 +486,8 @@ export const TabletSidebarDrawer = Html.component({
   view: (h) => {
     const { mobileDrawerOpen, collapsedSections } = h.reads.shell;
     const isSignedIn = h.reads.auth?.status === "signed-in";
+    const switchableWorkspaces =
+      h.props.workspaces !== undefined && h.props.workspaces.length > 1 ? h.props.workspaces : [];
     return Drawer(h, {
       key: "tablet-sidebar-drawer",
       props: { open: mobileDrawerOpen, swipeDirection: "left" },
@@ -471,8 +512,46 @@ export const TabletSidebarDrawer = Html.component({
                   section: "workspace",
                 }),
                 onOpenPalette: DrawerMessage.OpenedPalette(),
+                onRequestCompose: DrawerMessage.RequestedCompose(),
                 onNavigateLink: DrawerMessage.SetOpen({ open: false }),
               }),
+              switchableWorkspaces.length > 0
+                ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2").children(
+                    h.p
+                      .class("m-0 mb-1 px-2 text-[11px] font-medium text-ink-tertiary")
+                      .children(t("workspace.switchHeading")),
+                    h.div.class("flex flex-col gap-0.5").children(
+                      ...switchableWorkspaces.map((ws) =>
+                        h.button
+                          .key(`drawer-ws-${ws.slug}`)
+                          .attrs({
+                            type: "button",
+                            "aria-current": ws.slug === h.props.workspace ? "true" : undefined,
+                          })
+                          .class(
+                            cn(
+                              "flex h-7 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 text-left text-[13px] " +
+                                "transition-[background-color,color] duration-120",
+                              ws.slug === h.props.workspace
+                                ? "bg-surface-active font-medium text-ink-primary"
+                                : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
+                            ),
+                          )
+                          .on("click", DrawerMessage.SwitchedWorkspace({ slug: ws.slug }))
+                          .children(
+                            h.span
+                              .class("flex size-3.5 shrink-0 items-center justify-center")
+                              .children(
+                                ws.slug === h.props.workspace
+                                  ? icon(h, Check, { class: "size-3 text-brand" })
+                                  : undefined,
+                              ),
+                            h.span.class("min-w-0 flex-1 truncate").children(ws.name),
+                          ),
+                      ),
+                    ),
+                  )
+                : undefined,
               isSignedIn
                 ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2.5").children(
                     h.button
@@ -526,6 +605,7 @@ export const SidebarDrawerTrigger = Html.component({
 const MobileDockMessage = UiSchema.TaggedEnum({
   OpenedPalette: {},
   ToggledDrawer: {},
+  RequestedCompose: {},
 });
 
 /**
@@ -537,11 +617,22 @@ export const MobileBottomDock = Html.component({
   props: NavProps,
   model: Schema.Null,
   message: MobileDockMessage,
+  reads: {
+    compose: { owner: ComposeUiProvider, optional: true },
+  },
 }).make({
   init: () => null,
   update: {
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     ToggledDrawer: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleMobileDrawer()),
+    RequestedCompose: ($) => {
+      const triggered = $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose());
+      return $.props.activeSection === "posts"
+        ? triggered
+        : triggered.run(
+            Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
+          );
+    },
   },
   view: (h) => {
     const { workspace, activeSection, unreadInbox } = h.props;
@@ -626,7 +717,7 @@ export const MobileBottomDock = Html.component({
             "flex size-[56px] cursor-pointer items-center justify-center rounded-full border-[0.5px] " +
             "border-overlay text-ink-primary shadow-glass transition-transform duration-120 active:scale-95",
         )
-        .on("click", MobileDockMessage.OpenedPalette())
+        .on("click", MobileDockMessage.RequestedCompose())
         .children(icon(h, SquarePen, { class: "size-5" })),
     );
   },

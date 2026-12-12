@@ -6,6 +6,7 @@ import {
   broadcastAuthEvent,
   clearSessionHint,
   fetchCurrentSessionEffect,
+  handleDomainRefusalEffect,
   SessionUserSchema,
   signInEmailEffect,
   signOutEffect,
@@ -13,7 +14,6 @@ import {
 } from "#auth/session";
 import {
   forgetUserQueryCacheEffect,
-  forgetWorkspaceQueryCacheEffect,
   sweepExpiredCacheEffect,
   type IdbBackend,
 } from "#sync/idb-kvs";
@@ -162,7 +162,12 @@ export const makeAuthCommandsLayer = (options?: {
       }),
     ),
     PurgeWorkspaceCacheCommand.toLayer(({ userId, workspaceId }) =>
-      forgetWorkspaceQueryCacheEffect(userId, workspaceId, options?.backend),
+      handleDomainRefusalEffect({
+        refusalTag: "WorkspaceNotFound",
+        userId,
+        workspaceId,
+        backend: options?.backend,
+      }),
     ),
     SignOutCommand.toLayer(({ userId }) =>
       signOutEffect({

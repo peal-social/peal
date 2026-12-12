@@ -2,6 +2,11 @@ import * as Schema from "effect/Schema";
 import { Command, Component, UiSchema } from "effect/ui";
 import { PersistTheme, readDocumentTheme, ThemeModeSchema } from "#lib/theme";
 
+export const WorkspaceSummarySchema = Schema.Struct({
+  slug: Schema.String,
+  name: Schema.String,
+});
+
 export const ThemeMessage = UiSchema.TaggedEnum({
   Toggled: {},
   Set: { theme: ThemeModeSchema },
@@ -100,5 +105,32 @@ export const ShellUiProvider = Component.define({
             ? current.filter((item) => item !== section)
             : [...current, section],
       }),
+  },
+});
+
+export const ComposeUiMessage = UiSchema.TaggedEnum({
+  RequestCompose: {},
+  Consumed: {},
+});
+
+/**
+ * Dedicated zero-blast-radius compose trigger provider separating `"New post"`
+ * requests (sidebar, mobile FAB, Command Palette) from `ShellUiProvider` so
+ * opening `⌘K`, toggling theme, or opening drawers never re-renders `PostsScreen`.
+ */
+export const ComposeUiProvider = Component.define({
+  name: "ComposeUiProvider",
+  restore: false,
+  model: Schema.Struct({ pendingOpen: Schema.Boolean }),
+  message: ComposeUiMessage,
+  shares: {
+    value: ({ model }) => model.pendingOpen,
+    receives: ["RequestCompose", "Consumed"],
+  },
+}).make({
+  init: () => ({ pendingOpen: false }),
+  update: {
+    RequestCompose: ($) => $.evolve({ pendingOpen: true }),
+    Consumed: ($) => $.evolve({ pendingOpen: false }),
   },
 });

@@ -11,13 +11,20 @@ import { Bell, ListFilter, PanelRight, Plus, SlidersHorizontal, Sparkles } from 
 import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
+import { PurgeWorkspaceCacheCommand } from "#auth/commands";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema } from "#routes";
 import { PostsScreen } from "#screens/PostsScreen";
 import { AppShell } from "#shell/AppShell";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
-import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
+import {
+  ComposeUiMessage,
+  ComposeUiProvider,
+  ShellUiMessage,
+  ShellUiProvider,
+  WorkspaceSummarySchema,
+} from "#shell/providers";
 import { sectionSpecById } from "#shell/sections";
 import { AccessUI, PostPreviewProvider } from "#sync/domain";
 import { WorkspaceDomains } from "#sync/workspace-layers";
@@ -62,9 +69,65 @@ const isUnauthorizedQueryCause = <E>(cause: Cause.Cause<E>): boolean => {
   if (typeof value !== "object" || value === null || !("_tag" in value)) {
     return false;
   }
-  const tagged = value as { readonly _tag: unknown; readonly error?: { readonly _tag?: unknown } };
-  return tagged._tag === "Denied" && tagged.error?._tag === "Unauthorized";
+  const tagged = value as {
+    readonly _tag: unknown;
+    readonly error?: { readonly _tag?: unknown } | undefined;
+    readonly rejection?: { readonly _tag?: unknown } | undefined;
+  };
+  return (
+    (tagged._tag === "Denied" && tagged.error?._tag === "Unauthorized") ||
+    (tagged._tag === "Rejected" && tagged.rejection?._tag === "NotSignedIn")
+  );
 };
+
+const renderLoadingView = <Msg>(h: Html.H<Msg>) =>
+  h.main
+    .id("main-content")
+    .attrs({ tabindex: "-1" })
+    .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
+    .children(
+      h.p
+        .attrs({ role: "status", "aria-live": "polite" })
+        .class("m-0 text-xs text-ink-tertiary")
+        .children(t("workspace.loading")),
+    );
+
+const renderOfflineCard = <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly onRetry: Msg; readonly onSignOut?: Msg | undefined },
+) =>
+  h.main
+    .id("main-content")
+    .attrs({ tabindex: "-1" })
+    .class("flex h-dvh w-full overflow-y-auto bg-chrome p-6 outline-none")
+    .children(
+      h.div
+        .class(
+          "m-auto w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
+        )
+        .children(
+          h.h1
+            .class("m-0 text-base font-medium text-ink-primary")
+            .children(t("workspace.offlineTitle")),
+          h.p
+            .class("mt-1.5 text-[13px] text-ink-tertiary")
+            .children(t("workspace.offlineDescription")),
+          h.div.class("mt-4 flex flex-wrap items-center gap-2").children(
+            Button(h, {
+              variant: "default",
+              size: "sm",
+              onPress: options.onRetry,
+            }).children(t("workspace.retry")),
+            options.onSignOut === undefined
+              ? undefined
+              : Button(h, {
+                  variant: "ghost",
+                  size: "sm",
+                  onPress: options.onSignOut,
+                }).children(t("auth.signOut")),
+          ),
+        ),
+    );
 
 const CreateWorkspaceCardModel = Schema.Struct({
   name: Schema.String,
@@ -81,6 +144,7 @@ const CreateWorkspaceCardMsg = UiSchema.TaggedEnum({
   PreparedId: { workspaceId: WorkspaceId, name: Schema.String, slug: Slug },
   Succeeded: { slug: Slug },
   Failed: { message: Schema.String, unauthorized: Schema.Boolean },
+  SignedOut: {},
 });
 
 const CreateWorkspaceCard = Html.component({
@@ -162,22 +226,22 @@ const CreateWorkspaceCard = Html.component({
           }),
         ),
       ),
+    // Keep `submitting: true` while `AccessUI.Workspaces` refetches and unmounts this card.
     Succeeded: ($, { slug }) =>
-      $.evolve({ submitting: false, error: null })
+      $.evolve({ error: null })
         .send(AuthProvider, AuthMessage.RememberWorkspaceSlug({ workspaceSlug: slug }))
         .run(Router.replace(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop)),
     Failed: ($, { message, unauthorized }) => {
       const base = $.evolve({ submitting: false, error: message });
       return unauthorized ? base.send(AuthProvider, AuthMessage.SignOutRequested()) : base;
     },
+    SignedOut: ($) => $.send(AuthProvider, AuthMessage.SignOutRequested()),
   },
   view: (h, model) =>
     h.main
       .id("main-content")
       .attrs({ tabindex: "-1" })
-      .class(
-        "flex min-h-dvh w-full overflow-y-auto bg-chrome px-4 py-8 text-ink-primary outline-none",
-      )
+      .class("flex h-dvh w-full overflow-y-auto bg-chrome px-4 py-8 text-ink-primary outline-none")
       .children(
         h.div
           .class(
@@ -213,6 +277,9 @@ const CreateWorkspaceCard = Html.component({
                       element: h.input.attrs({
                         id: "workspace-name",
                         type: "text",
+                        required: "",
+                        autofocus: "",
+                        "aria-required": "true",
                         placeholder: t("workspace.namePlaceholder"),
                         "aria-invalid": model.error !== null ? "true" : undefined,
                         "aria-describedby":
@@ -237,6 +304,8 @@ const CreateWorkspaceCard = Html.component({
                       element: h.input.attrs({
                         id: "workspace-slug",
                         type: "text",
+                        required: "",
+                        "aria-required": "true",
                         placeholder: t("workspace.slugPlaceholder"),
                         "aria-invalid": model.error !== null ? "true" : undefined,
                         "aria-describedby":
@@ -266,6 +335,14 @@ const CreateWorkspaceCard = Html.component({
                   props: { type: "submit" },
                 }).children(t("workspace.createButton")),
               ),
+            h.div.class("mt-4 flex justify-center").children(
+              Button(h, {
+                variant: "ghost",
+                size: "sm",
+                props: { disabled: model.submitting },
+                onPress: CreateWorkspaceCardMsg.SignedOut(),
+              }).children(t("auth.signOut")),
+            ),
           ),
       ),
 });
@@ -277,6 +354,7 @@ const PlaceholderProps = Schema.Struct({
 
 const PlaceholderMessage = UiSchema.TaggedEnum({
   OpenedPalette: {},
+  RequestedCompose: {},
 });
 
 /**
@@ -288,10 +366,17 @@ const WorkspacePlaceholderScreen = Html.component({
   props: PlaceholderProps,
   model: Schema.Null,
   message: PlaceholderMessage,
+  reads: {
+    compose: { owner: ComposeUiProvider, optional: true },
+  },
 }).make({
   init: () => null,
   update: {
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    RequestedCompose: ($) =>
+      $.send(ComposeUiProvider, ComposeUiMessage.RequestCompose()).run(
+        Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
+      ),
   },
   view: (h) => {
     const title = t(sectionSpecById[h.props.section].labelKey);
@@ -313,7 +398,7 @@ const WorkspacePlaceholderScreen = Html.component({
               Button(h, {
                 variant: "pill-ghost",
                 size: "pill",
-                onPress: PlaceholderMessage.OpenedPalette(),
+                onPress: PlaceholderMessage.RequestedCompose(),
               }).children(
                 icon(h, Plus),
                 h.span.class("sr-only desktop:not-sr-only").children(t("posts.new")),
@@ -359,17 +444,12 @@ const WorkspacePlaceholderScreen = Html.component({
           ),
         Empty(h, {
           illustration: EmptyPostsIllustration(h),
-          title: `${title} workspace ready`,
+          title: t("workspace.placeholderTitle", { section: title }),
           description: `/${h.props.workspace}/${h.props.section}`,
         }),
       ),
     );
   },
-});
-
-const WorkspaceSummarySchema = Schema.Struct({
-  slug: Schema.String,
-  name: Schema.String,
 });
 
 const WorkspaceShellViewProps = Schema.Struct({
@@ -384,11 +464,11 @@ const WorkspaceShellViewProps = Schema.Struct({
 });
 
 const WorkspaceShellViewMsg = UiSchema.TaggedEnum({
-  PostsWorkspaceRevoked: {},
+  PostsWorkspaceRevoked: { workspaceId: WorkspaceId },
 });
 
 const WorkspaceShellViewEvents = UiSchema.TaggedEnum({
-  WorkspaceRevoked: {},
+  WorkspaceRevoked: { workspaceId: WorkspaceId },
 });
 
 const WorkspaceShellViewInner = Html.component({
@@ -401,51 +481,56 @@ const WorkspaceShellViewInner = Html.component({
 }).make({
   init: () => null,
   update: {
-    PostsWorkspaceRevoked: ($) => $.emit(WorkspaceShellViewEvents.WorkspaceRevoked()),
+    PostsWorkspaceRevoked: ($, { workspaceId }) =>
+      $.emit(WorkspaceShellViewEvents.WorkspaceRevoked({ workspaceId })),
   },
   view: (h) =>
     ShellUiProvider(h, {
       key: "shell-ui-provider",
       view: () =>
-        PostPreviewProvider(h, {
-          key: "post-preview-provider",
+        ComposeUiProvider(h, {
+          key: "compose-ui-provider",
           view: () =>
-            AppShell(h, {
-              key: "app-shell",
-              props: {
-                workspace: h.props.workspaceSlug,
-                activeSection: h.props.activeSection,
-                unreadInbox: false,
-                workspaces: h.props.workspaces,
-              },
-              slots: {
-                main:
-                  h.props.activeSection === "posts"
-                    ? PostsScreen(h, {
-                        key: `screen-${h.props.workspaceId}-posts`,
-                        props: {
-                          workspace: h.props.workspaceSlug,
-                          workspaceId: h.props.workspaceId,
-                          userId: h.props.userId,
-                          ...(h.props.postsView === undefined
-                            ? {}
-                            : { initialView: h.props.postsView }),
-                          ...(h.props.postsFilter === undefined
-                            ? {}
-                            : { initialFilter: h.props.postsFilter }),
-                        },
-                        onEmit: {
-                          WorkspaceRevoked: () => WorkspaceShellViewMsg.PostsWorkspaceRevoked(),
-                        },
-                      })
-                    : WorkspacePlaceholderScreen(h, {
-                        key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
-                        props: {
-                          workspace: h.props.workspaceSlug,
-                          section: h.props.activeSection,
-                        },
-                      }),
-              },
+            PostPreviewProvider(h, {
+              key: "post-preview-provider",
+              view: () =>
+                AppShell(h, {
+                  key: "app-shell",
+                  props: {
+                    workspace: h.props.workspaceSlug,
+                    activeSection: h.props.activeSection,
+                    unreadInbox: false,
+                    workspaces: h.props.workspaces,
+                  },
+                  slots: {
+                    main:
+                      h.props.activeSection === "posts"
+                        ? PostsScreen(h, {
+                            key: `screen-${h.props.workspaceId}-posts`,
+                            props: {
+                              workspace: h.props.workspaceSlug,
+                              workspaceId: h.props.workspaceId,
+                              ...(h.props.postsView === undefined
+                                ? {}
+                                : { initialView: h.props.postsView }),
+                              ...(h.props.postsFilter === undefined
+                                ? {}
+                                : { initialFilter: h.props.postsFilter }),
+                            },
+                            onEmit: {
+                              WorkspaceRevoked: ({ workspaceId }) =>
+                                WorkspaceShellViewMsg.PostsWorkspaceRevoked({ workspaceId }),
+                            },
+                          })
+                        : WorkspacePlaceholderScreen(h, {
+                            key: `screen-${h.props.workspaceId}-${h.props.activeSection}`,
+                            props: {
+                              workspace: h.props.workspaceSlug,
+                              section: h.props.activeSection,
+                            },
+                          }),
+                  },
+                }),
             }),
         }),
     }),
@@ -467,6 +552,48 @@ const WorkspaceBoundary = Component.provide(WorkspaceShellViewInner, {
   },
 });
 
+const WorkspaceRouteSyncProps = Schema.Struct({
+  matchedSlug: Schema.NullOr(Schema.String),
+  fallbackSlug: Schema.NullOr(Schema.String),
+  routeSlug: Schema.String,
+  activeSection: WorkspaceSectionSchema,
+  waiting: Schema.Boolean,
+});
+
+const WorkspaceRouteSyncEvents = UiSchema.TaggedEnum({
+  Remembered: { workspaceSlug: Schema.String },
+});
+
+/**
+ * Keyed side-effect component reconciling `RememberWorkspaceSlug` and fallback
+ * `Router.replace` on every `(routeSlug, matchedSlug, fallbackSlug, waiting)`
+ * change—even when `AccessUI.Workspaces` is served fresh from cache without
+ * triggering query `onChange`.
+ */
+const WorkspaceRouteSync = Html.component({
+  name: "WorkspaceRouteSync",
+  restore: false,
+  props: WorkspaceRouteSyncProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  events: WorkspaceRouteSyncEvents,
+}).make({
+  init: ($) => {
+    const { matchedSlug, fallbackSlug, routeSlug, activeSection, waiting } = $.props;
+    if (matchedSlug !== null) {
+      return $.set(null).emit(WorkspaceRouteSyncEvents.Remembered({ workspaceSlug: matchedSlug }));
+    }
+    if (!waiting && fallbackSlug !== null && fallbackSlug !== routeSlug) {
+      return $.set(null).run(
+        Router.replace(AppRoute, sectionRoute(fallbackSlug, activeSection)).pipe(Command.asNoop),
+      );
+    }
+    return null;
+  },
+  update: ($) => $.model,
+  view: (h) => h.span.attr("aria-hidden", "true").class("hidden"),
+});
+
 const WorkspaceResolverProps = Schema.Struct({
   userId: Schema.String,
   impersonated: Schema.Boolean,
@@ -477,19 +604,16 @@ const WorkspaceResolverProps = Schema.Struct({
 });
 
 const WorkspaceResolverModel = Schema.Struct({
-  rememberedSlug: Schema.NullOr(Schema.String),
-  redirectedFromSlug: Schema.NullOr(Schema.String),
   unauthorizedHandled: Schema.Boolean,
 });
 
 const WorkspaceResolverMsg = UiSchema.TaggedEnum({
-  WorkspacesUpdated: {
-    unauthorized: Schema.Boolean,
-    waiting: Schema.Boolean,
-    slugs: Schema.Array(Schema.String),
-  },
+  WorkspacesUnauthorized: {},
+  RememberedSlug: { workspaceSlug: Schema.String },
   RetryRequested: {},
-  WorkspaceRevoked: {},
+  SignOutRequested: {},
+  WorkspaceRevoked: { workspaceId: WorkspaceId },
+  WorkspaceCachePurged: {},
 });
 
 const WorkspaceResolverInner = Html.component({
@@ -503,141 +627,106 @@ const WorkspaceResolverInner = Html.component({
       query: AccessUI.Workspaces,
       args: () => ({ input: {} }),
       restore: false,
-      onChange: (result) => {
-        if (AsyncResult.isFailure(result) && isUnauthorizedQueryCause(result.cause)) {
-          return WorkspaceResolverMsg.WorkspacesUpdated({
-            unauthorized: true,
-            waiting: false,
-            slugs: [],
-          });
-        }
-        const value = Option.getOrUndefined(AsyncResult.value(result));
-        if (value === undefined) {
-          return undefined;
-        }
-        return WorkspaceResolverMsg.WorkspacesUpdated({
-          unauthorized: false,
-          waiting: result.waiting,
-          slugs: value.workspaces.map((ws) => ws.slug),
-        });
-      },
+      onChange: (result) =>
+        AsyncResult.isFailure(result) && isUnauthorizedQueryCause(result.cause)
+          ? WorkspaceResolverMsg.WorkspacesUnauthorized()
+          : undefined,
     },
   },
 }).make({
   init: () => ({
-    rememberedSlug: null,
-    redirectedFromSlug: null,
     unauthorizedHandled: false,
   }),
   update: {
-    WorkspacesUpdated: ($, { unauthorized, waiting, slugs }) => {
-      if (unauthorized) {
-        if ($.model.unauthorizedHandled) {
-          return $.model;
-        }
-        return $.evolve({ unauthorizedHandled: true }).send(
-          AuthProvider,
-          AuthMessage.SignOutRequested(),
-        );
-      }
-      const matchedSlug = slugs.includes($.props.routeSlug) ? $.props.routeSlug : null;
-      const fallbackSlug = slugs[0] ?? null;
-      if (matchedSlug !== null) {
-        if ($.model.rememberedSlug === matchedSlug) {
-          return $.model;
-        }
-        return $.evolve({ rememberedSlug: matchedSlug, redirectedFromSlug: null }).send(
-          AuthProvider,
-          AuthMessage.RememberWorkspaceSlug({ workspaceSlug: matchedSlug }),
-        );
-      }
-      if (
-        !waiting &&
-        fallbackSlug !== null &&
-        fallbackSlug !== $.props.routeSlug &&
-        $.model.redirectedFromSlug !== $.props.routeSlug
-      ) {
-        return $.evolve({ redirectedFromSlug: $.props.routeSlug }).run(
-          Router.replace(AppRoute, sectionRoute(fallbackSlug, $.props.activeSection)).pipe(
-            Command.asNoop,
+    WorkspacesUnauthorized: ($) =>
+      $.model.unauthorizedHandled
+        ? $.model
+        : $.evolve({ unauthorizedHandled: true }).send(
+            AuthProvider,
+            AuthMessage.SignOutRequested(),
           ),
-        );
-      }
-      return $.model;
-    },
+    RememberedSlug: ($, { workspaceSlug }) =>
+      $.send(AuthProvider, AuthMessage.RememberWorkspaceSlug({ workspaceSlug })),
     RetryRequested: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
-    WorkspaceRevoked: ($) =>
-      $.evolve({ redirectedFromSlug: null }).run(
-        InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop),
+    SignOutRequested: ($) => $.send(AuthProvider, AuthMessage.SignOutRequested()),
+    // Run the workspace IDB purge above `WorkspaceBoundary` so unmounting the
+    // revoked workspace cannot interrupt async IndexedDB deletion, then refetch.
+    WorkspaceRevoked: ($, { workspaceId }) =>
+      $.run(
+        PurgeWorkspaceCacheCommand.make({
+          userId: $.props.userId,
+          workspaceId,
+        }).pipe(Command.map(() => WorkspaceResolverMsg.WorkspaceCachePurged())),
       ),
+    WorkspaceCachePurged: ($) => $.run(InvalidateWorkspacesCommand.make({}).pipe(Command.asNoop)),
   },
   view: (h) => {
     const workspacesRes = h.queries.workspaces;
     const data = Option.getOrUndefined(AsyncResult.value(workspacesRes));
 
     if (data === undefined) {
-      if (AsyncResult.isFailure(workspacesRes)) {
-        return h.main
-          .id("main-content")
-          .attrs({ tabindex: "-1" })
-          .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
-          .children(
-            h.div
-              .class(
-                "w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
-              )
-              .children(
-                h.h1
-                  .class("m-0 text-base font-medium text-ink-primary")
-                  .children(t("workspace.offlineTitle")),
-                h.p
-                  .class("mt-1.5 text-[13px] text-ink-tertiary")
-                  .children(t("workspace.offlineDescription")),
-                Button(h, {
-                  variant: "default",
-                  size: "sm",
-                  class: "mt-4",
-                  onPress: WorkspaceResolverMsg.RetryRequested(),
-                }).children(t("workspace.retry")),
-              ),
-          );
-      }
-      return h.main
-        .id("main-content")
-        .attrs({ tabindex: "-1" })
-        .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
-        .children(
-          h.p
-            .attrs({ role: "status", "aria-live": "polite" })
-            .class("m-0 text-xs text-ink-tertiary")
-            .children(t("workspace.loading")),
-        );
+      return AsyncResult.isFailure(workspacesRes)
+        ? renderOfflineCard(h, {
+            onRetry: WorkspaceResolverMsg.RetryRequested(),
+            onSignOut: WorkspaceResolverMsg.SignOutRequested(),
+          })
+        : renderLoadingView(h);
     }
 
     const list = data.workspaces;
     if (list.length === 0) {
-      return CreateWorkspaceCard(h, { key: "create-workspace-card" });
+      return AsyncResult.isFailure(workspacesRes)
+        ? renderOfflineCard(h, {
+            onRetry: WorkspaceResolverMsg.RetryRequested(),
+            onSignOut: WorkspaceResolverMsg.SignOutRequested(),
+          })
+        : CreateWorkspaceCard(h, { key: "create-workspace-card" });
     }
 
-    const matched = list.find((ws) => ws.slug === h.props.routeSlug) ?? list[0]!;
-    const summaries = list.map((ws) => ({ slug: ws.slug, name: ws.name }));
+    const matched = list.find((ws) => ws.slug === h.props.routeSlug);
+    const fallback = list[0];
+    const syncKey = `${h.props.routeSlug}|${h.props.activeSection}|${matched?.slug ?? ""}|${fallback?.slug ?? ""}|${workspacesRes.waiting ? "1" : "0"}`;
 
-    return WorkspaceBoundary(h, {
-      key: "workspace-boundary",
+    const routeSync = WorkspaceRouteSync(h, {
+      key: `ws-sync-${syncKey}`,
       props: {
-        userId: h.props.userId,
-        workspaceId: matched.workspaceId,
-        impersonated: h.props.impersonated,
-        workspaceSlug: matched.slug,
-        workspaces: summaries,
+        matchedSlug: matched?.slug ?? null,
+        fallbackSlug: fallback?.slug ?? null,
+        routeSlug: h.props.routeSlug,
         activeSection: h.props.activeSection,
-        ...(h.props.postsView === undefined ? {} : { postsView: h.props.postsView }),
-        ...(h.props.postsFilter === undefined ? {} : { postsFilter: h.props.postsFilter }),
+        waiting: workspacesRes.waiting,
       },
       onEmit: {
-        WorkspaceRevoked: () => WorkspaceResolverMsg.WorkspaceRevoked(),
+        Remembered: ({ workspaceSlug }) => WorkspaceResolverMsg.RememberedSlug({ workspaceSlug }),
       },
     });
+
+    if (matched === undefined) {
+      return h.div.class("h-dvh w-full").children(routeSync, renderLoadingView(h));
+    }
+
+    const summaries = list.map((ws) => ({ slug: ws.slug, name: ws.name }));
+
+    return h.div.class("h-dvh w-full").children(
+      routeSync,
+      WorkspaceBoundary(h, {
+        key: "workspace-boundary",
+        props: {
+          userId: h.props.userId,
+          workspaceId: matched.workspaceId,
+          impersonated: h.props.impersonated,
+          workspaceSlug: matched.slug,
+          workspaces: summaries,
+          activeSection: h.props.activeSection,
+          ...(h.props.postsView === undefined ? {} : { postsView: h.props.postsView }),
+          ...(h.props.postsFilter === undefined ? {} : { postsFilter: h.props.postsFilter }),
+        },
+        onEmit: {
+          WorkspaceRevoked: ({ workspaceId }) =>
+            WorkspaceResolverMsg.WorkspaceRevoked({ workspaceId }),
+        },
+      }),
+    );
   },
 });
 
@@ -679,7 +768,10 @@ const WorkspaceGateMsg = UiSchema.TaggedEnum({
 
 /**
  * Auth-gated workspace entry:
- * - Redirects signed-out visitors to `/login` via `Router.replace`.
+ * - While `signingOut` is in flight, unmounts `PersonBoundary` immediately and
+ *   waits for `AuthProvider.SignedOutCompleted` to navigate after IDB purge and
+ *   `/api/auth/sign-out` complete.
+ * - Redirects settled signed-out visitors to `/login` via `Router.replace`.
  * - Displays a calm retry card when initial session verification is offline
  *   with no cached hint.
  * - Mounts isolated `PersonBoundary` (`[userId, impersonated]`) and
@@ -702,47 +794,21 @@ export const WorkspaceGate = Html.component({
   view: (h) => {
     const auth = h.reads.auth;
 
+    if (auth.signingOut) {
+      return h.main
+        .id("main-content")
+        .attrs({ tabindex: "-1" })
+        .class("flex h-dvh w-full bg-chrome outline-none");
+    }
+
     if (auth.status === "signed-out") {
       return SignedOutRedirect(h, { key: "signed-out-redirect" });
     }
 
     if (auth.status === "checking" || auth.user === null) {
-      if (auth.offline) {
-        return h.main
-          .id("main-content")
-          .attrs({ tabindex: "-1" })
-          .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
-          .children(
-            h.div
-              .class(
-                "w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
-              )
-              .children(
-                h.h1
-                  .class("m-0 text-base font-medium text-ink-primary")
-                  .children(t("workspace.offlineTitle")),
-                h.p
-                  .class("mt-1.5 text-[13px] text-ink-tertiary")
-                  .children(t("workspace.offlineDescription")),
-                Button(h, {
-                  variant: "default",
-                  size: "sm",
-                  class: "mt-4",
-                  onPress: WorkspaceGateMsg.RetryAuth(),
-                }).children(t("workspace.retry")),
-              ),
-          );
-      }
-      return h.main
-        .id("main-content")
-        .attrs({ tabindex: "-1" })
-        .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
-        .children(
-          h.p
-            .attrs({ role: "status", "aria-live": "polite" })
-            .class("m-0 text-xs text-ink-tertiary")
-            .children(t("workspace.loading")),
-        );
+      return auth.offline
+        ? renderOfflineCard(h, { onRetry: WorkspaceGateMsg.RetryAuth() })
+        : renderLoadingView(h);
     }
 
     return PersonBoundary(h, {

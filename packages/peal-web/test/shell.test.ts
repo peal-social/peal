@@ -238,20 +238,16 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
                   Settled: () => undefined,
                 },
                 view: (dialog) =>
-                  h.div
-                    .class("contents")
-                    .children(
-                      dialog
-                        .portal(h.div)
-                        ?.children(
-                          DialogBackdrop(h, dialog),
-                          DialogViewport(h, dialog).children(
-                            DialogPopup(h, dialog).children(
-                              DialogTitle(h, dialog).children("Confirm delete"),
-                            ),
-                          ),
+                  dialog
+                    .portal(h.div)
+                    ?.children(
+                      DialogBackdrop(h, dialog),
+                      DialogViewport(h, dialog).children(
+                        DialogPopup(h, dialog).children(
+                          DialogTitle(h, dialog).children("Confirm delete"),
                         ),
-                    ),
+                      ),
+                    ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
               }),
             ),
         });

@@ -27,6 +27,7 @@ import { App } from "../src/App.ts";
 import {
   makeAuthCommandsLayer,
   OfflineAuthCommandsLayer,
+  SignOutCommand,
   VerifySessionCommand,
 } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
@@ -585,7 +586,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Approve post" }));
           yield* play.expect(HtmlLocator.role("button", { name: "Approve post" })).toHaveCount(0);
 
-          // Server rejects with InvalidTransition -> rolls back optimistic state and renders visible alert
+          // Server rejects with ApprovalChanged -> rolls back optimistic state and renders visible alert
           yield* Deferred.succeed(approveGate, undefined);
           yield* play
             .expect(HtmlLocator.role("alert"))
@@ -608,6 +609,418 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/north-studio/posts" }),
             makeSignedInAuthLayer(backend),
+            domainsLayer,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "preserves g->c shell navigation precedence over single-key c, wires sidebar and Command Palette New post + workspace switching, and gates SignOut before /login",
+    () =>
+      Effect.gen(function* () {
+        const signOutGate = yield* Deferred.make<void>();
+        const domainsLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [northWorkspace, southWorkspace] }),
+            BySlug: ({ slug }: { readonly slug: string }) =>
+              Effect.succeed(slug === southWorkspace.slug ? southWorkspace : northWorkspace),
+          },
+          socialAccountsClient: {
+            Roster: {
+              snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+              watch: () => Stream.never,
+            },
+          },
+          publishingClient: {
+            List: () => Effect.succeed({ entries: [], cursor: null }),
+          },
+        });
+
+        const gatedAuthLayer = Layer.mergeAll(
+          OfflineAuthCommandsLayer,
+          VerifySessionCommand.toLayer(() =>
+            Effect.succeed({ _tag: "Authenticated" as const, user: testUser }),
+          ),
+          SignOutCommand.toLayer(() => Deferred.await(signOutGate)),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+          // 1. Two-key `g` -> `c` navigates to Channels without opening QuickPostDialog
+          yield* play.press("g");
+          yield* play.press("c");
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Channels" }))
+            .toHaveText("Channels");
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+
+          // 2. Clicking "New post" from another section navigates to Posts and opens QuickPostDialog
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("main"),
+              HtmlLocator.role("button", { name: "New post" }),
+            ),
+          );
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+
+          // 3. Single-key `c` on Posts opens QuickPostDialog
+          yield* play.press("c");
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+
+          // 4. Command Palette exposes both "New post" and "Switch to South Brand"
+          yield* play.press("k", { meta: true });
+          yield* play.type(
+            HtmlLocator.role("combobox", { name: "Command palette" }),
+            "Switch to South",
+          );
+          yield* play
+            .expect(HtmlLocator.role("option", { name: "Switch to South Brand" }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("option", { name: "Switch to South Brand" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+          // 5. Gated SignOut holds WorkspaceGate in loading state until SignOutCommand completes
+          yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
+          yield* play.click(HtmlLocator.role("menuitem", { name: "Sign out" }));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveCount(0);
+
+          yield* Deferred.succeed(signOutGate, undefined);
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveText("Sign in to Peal");
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/north-studio/posts" }),
+            gatedAuthLayer,
+            domainsLayer,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "handles QuickPostDialog 0-channel disabled schedule, dirty EditPost retry after ScheduleInPast, and toggle-off reuse without duplicate drafts",
+    () =>
+      Effect.gen(function* () {
+        // 1. Workspace with 0 channels disables "Schedule for later" switch while allowing draft creation
+        let emptyWsCreateCalls = 0;
+        const emptyChannelsLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+            BySlug: () => Effect.succeed(northWorkspace),
+          },
+          socialAccountsClient: {
+            Roster: {
+              snapshot: () => Effect.succeed({ state: { accounts: {} }, cursor: 1 }),
+              watch: () => Stream.never,
+            },
+          },
+          publishingClient: {
+            List: () => Effect.succeed({ entries: [], cursor: null }),
+            CreatePost: (input: { readonly postId: PostId }) => {
+              emptyWsCreateCalls += 1;
+              return Effect.succeed({
+                commandId: `cmd-empty-${emptyWsCreateCalls}`,
+                reply: { signed: false, revision: 0, status: { _tag: "Draft" } },
+                receipt: { stream: `Post/${input.postId}`, version: 1 },
+                commits: [{ stream: `Post/${input.postId}`, version: 1 }],
+              });
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play.press("c");
+          yield* play
+            .expect(HtmlLocator.role("switch", { name: "Schedule for later" }))
+            .toBeDisabled();
+          yield* play.type(HtmlLocator.label("Post copy"), "Draft without channels");
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+          expect(emptyWsCreateCalls).toBe(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/north-studio/posts" }),
+            makeSignedInAuthLayer(),
+            emptyChannelsLayer,
+          ]),
+        );
+
+        // 2. Dirty EditPost on ScheduleInPast retry, and toggle-off reuse without duplicate CreatePost
+        let createCalls = 0;
+        let editCalls = 0;
+        let scheduleCalls = 0;
+        const editedTexts: Array<string> = [];
+
+        const retryLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+            BySlug: () => Effect.succeed(northWorkspace),
+          },
+          socialAccountsClient: {
+            Roster: {
+              snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+              watch: () => Stream.never,
+            },
+          },
+          publishingClient: {
+            List: () => Effect.succeed({ entries: [], cursor: null }),
+            CreatePost: (input: { readonly postId: PostId }) => {
+              createCalls += 1;
+              return Effect.succeed({
+                commandId: `cmd-c-${createCalls}`,
+                reply: { signed: false, revision: 0, status: { _tag: "Draft" } },
+                receipt: { stream: `Post/${input.postId}`, version: 1 },
+                commits: [{ stream: `Post/${input.postId}`, version: 1 }],
+              });
+            },
+            EditPost: (input: {
+              readonly postId: PostId;
+              readonly content: { readonly parts: ReadonlyArray<{ readonly text: string }> };
+            }) => {
+              editCalls += 1;
+              editedTexts.push(input.content.parts[0]?.text ?? "");
+              return Effect.succeed({
+                commandId: `cmd-e-${editCalls}`,
+                reply: { revision: 1 },
+                receipt: { stream: `Post/${input.postId}`, version: 2 },
+                commits: [{ stream: `Post/${input.postId}`, version: 2 }],
+              });
+            },
+            SchedulePost: (input: { readonly postId: PostId }) => {
+              scheduleCalls += 1;
+              if (scheduleCalls === 1 || scheduleCalls === 3) {
+                return Effect.fail(
+                  new ScheduleInPast({
+                    at: DateTime.makeUnsafe("2020-01-01T10:00:00Z"),
+                    now: DateTime.makeUnsafe("2026-12-12T10:00:00Z"),
+                  }),
+                );
+              }
+              return Effect.succeed({
+                commandId: `cmd-s-${scheduleCalls}`,
+                reply: { revision: 2, status: { _tag: "Scheduled" } },
+                receipt: { stream: `Post/${input.postId}`, version: 3 },
+                commits: [{ stream: `Post/${input.postId}`, version: 3 }],
+              });
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // Attempt A: CreatePost -> ScheduleInPast -> edit body -> EditPost + SchedulePost (1 create, 1 edit)
+          yield* play.press("c");
+          yield* play.type(HtmlLocator.label("Post copy"), "Initial draft text");
+          yield* play.click(HtmlLocator.role("button", { name: "Instagram Main" }));
+          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.type(HtmlLocator.label("Publish time"), "2099-07-01T14:00");
+          yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Choose a valid future date and time.");
+          expect(createCalls).toBe(1);
+          expect(editCalls).toBe(0);
+
+          yield* play.type(HtmlLocator.label("Post copy"), "Updated draft text");
+          yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+          expect(createCalls).toBe(1);
+          expect(editCalls).toBe(1);
+          expect(editedTexts).toEqual(["Updated draft text"]);
+          expect(scheduleCalls).toBe(2);
+
+          // Attempt B: CreatePost -> ScheduleInPast -> toggle schedule OFF -> Save draft closes without duplicate CreatePost
+          yield* play.press("c");
+          yield* play.type(HtmlLocator.label("Post copy"), "Keep as draft instead");
+          yield* play.click(HtmlLocator.role("button", { name: "Instagram Main" }));
+          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.type(HtmlLocator.label("Publish time"), "2099-07-01T14:00");
+          yield* play.click(HtmlLocator.role("button", { name: "Schedule post" }));
+          yield* play
+            .expect(HtmlLocator.role("alert"))
+            .toHaveText("Choose a valid future date and time.");
+          expect(createCalls).toBe(2);
+
+          yield* play.click(HtmlLocator.role("switch", { name: "Schedule for later" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Save draft" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
+          expect(createCalls).toBe(2);
+          expect(editCalls).toBe(1);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/north-studio/posts" }),
+            makeSignedInAuthLayer(),
+            retryLayer,
+          ]),
+        );
+      }),
+  );
+
+  it.effect(
+    "preserves ?filter=channel:is on boot, syncs external navigation, prunes collapsed-group selections, supports Board pagination + aria-current, and renders deleted inspector state",
+    () =>
+      Effect.gen(function* () {
+        const postIgId = Schema.decodeSync(PostId)("post-ig");
+        const postLiId = Schema.decodeSync(PostId)("post-li");
+        const postPage2Id = Schema.decodeSync(PostId)("post-p2");
+
+        const igRow: PostRow = {
+          postId: postIgId,
+          workspaceId: wsId,
+          status: "draft",
+          result: null,
+          scheduledAt: null,
+          createdAt: DateTime.makeUnsafe("2026-12-10T10:00:00Z"),
+          socialAccountIds: [accIg],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Instagram draft item",
+        };
+        const liRow: PostRow = {
+          postId: postLiId,
+          workspaceId: wsId,
+          status: "scheduled",
+          result: null,
+          scheduledAt: DateTime.makeUnsafe("2099-07-01T14:00:00Z"),
+          createdAt: DateTime.makeUnsafe("2026-12-09T10:00:00Z"),
+          socialAccountIds: [accLi],
+          tagIds: [],
+          queueId: null,
+          firstLine: "LinkedIn scheduled item",
+        };
+        const page2Row: PostRow = {
+          postId: postPage2Id,
+          workspaceId: wsId,
+          status: "draft",
+          result: null,
+          scheduledAt: null,
+          createdAt: DateTime.makeUnsafe("2026-12-08T10:00:00Z"),
+          socialAccountIds: [accIg],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Board page two draft",
+        };
+
+        const domainsLayer = makeTestWorkspaceDomainsLayer({
+          accessClient: {
+            Workspaces: () => Effect.succeed({ workspaces: [northWorkspace] }),
+            BySlug: () => Effect.succeed(northWorkspace),
+          },
+          socialAccountsClient: {
+            Roster: {
+              snapshot: () => Effect.succeed({ state: { accounts: sampleRoster }, cursor: 1 }),
+              watch: () => Stream.never,
+            },
+          },
+          publishingClient: {
+            List: (_input: unknown, opts?: { readonly after?: string | undefined }) =>
+              Effect.succeed(
+                opts?.after === "p2"
+                  ? { entries: [page2Row], cursor: null }
+                  : { entries: [igRow, liRow], cursor: "p2" },
+              ),
+            Details: {
+              snapshot: (key: string) =>
+                Effect.succeed({
+                  state:
+                    key === postIgId
+                      ? ({ _tag: "Deleted" } as const)
+                      : ({
+                          _tag: "Created",
+                          workspaceId: wsId,
+                          authorId: Schema.decodeSync(UserId)("user-posts-test"),
+                          content: {
+                            parts: [
+                              { text: "LinkedIn scheduled item", media: [], delaySeconds: 0 },
+                            ],
+                          },
+                          targets: [],
+                          revision: 1,
+                          requests: 0,
+                          approvedSubject: null,
+                          status: { _tag: "Draft" },
+                        } as const),
+                  cursor: 1,
+                }),
+              watch: () => Stream.never,
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          // 1. Booting with ?view=drafts&filter=channel:is:acc-ig preserves BOTH view and channel filter
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Instagram draft item/u }))
+            .toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }))
+            .toHaveCount(0);
+
+          // 2. External navigation (`g` -> `p` -> /north-studio/posts) resets URL search params via UrlSearchSync
+          yield* play.press("g");
+          yield* play.press("p");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }))
+            .toHaveCount(1);
+
+          // 3. Stepping from first item (Scheduled) to second item (Draft), selecting it, and collapsing Draft prunes selectedIds
+          yield* play.press("j");
+          yield* play.press("x");
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Toggle Draft group" }));
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
+          // Re-expanding Draft does not resurrect ghost selection
+          yield* play.click(HtmlLocator.role("button", { name: "Toggle Draft group" }));
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
+
+          // 4. Inspecting a post whose Details resolves Deleted renders deleted state cleanly
+          yield* play.click(HtmlLocator.role("button", { name: /Instagram draft item/u }));
+          yield* play.expect(Locator.text("This post is no longer available.")).toHaveCount(1);
+
+          // 5. Inspecting a post whose Details is Draft never shows stale preview Scheduled timestamp inside the inspector
+          yield* play.click(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }));
+          yield* play
+            .expect(Locator.inside(HtmlLocator.role("complementary"), Locator.text("Scheduled")))
+            .toHaveCount(0);
+          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+
+          // 6. Board layout renders Load more posts and sets aria-current="true" on active card
+          yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+          yield* play.click(HtmlLocator.role("tab", { name: "Board" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Load more posts" }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Board page two draft/u }))
+            .toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: /Board page two draft/u }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Board page two draft/u }))
+            .toHaveAttribute("aria-current", "true");
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({
+              routes: AppRoute,
+              url: `/north-studio/posts?view=drafts&filter=channel:is:${accIg}`,
+            }),
+            makeSignedInAuthLayer(),
             domainsLayer,
           ]),
         );

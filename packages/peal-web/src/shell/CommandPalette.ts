@@ -3,13 +3,21 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
 import fuzzysort from "fuzzysort";
-import { LogOut, Moon, Search, Sun } from "lucide";
+import { ArrowRightLeft, LogOut, Moon, Search, SquarePen, Sun } from "lucide";
 import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema, type WorkspaceSection } from "#routes";
-import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
+import {
+  ComposeUiMessage,
+  ComposeUiProvider,
+  ShellUiMessage,
+  ShellUiProvider,
+  ThemeMessage,
+  ThemeProvider,
+  WorkspaceSummarySchema,
+} from "#shell/providers";
 import { workspaceSections } from "#shell/sections";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "#ui/dialog";
 import { Kbd } from "#ui/kbd";
@@ -23,6 +31,8 @@ interface PaletteAction {
   readonly iconNode: typeof Search;
   readonly kind:
     | { readonly _tag: "Navigate"; readonly section: WorkspaceSection }
+    | { readonly _tag: "SwitchWorkspace"; readonly slug: string }
+    | { readonly _tag: "Compose" }
     | { readonly _tag: "ToggleTheme" }
     | { readonly _tag: "SignOut" };
 }
@@ -51,6 +61,15 @@ const prepareActions = (actions: ReadonlyArray<PaletteAction>): ReadonlyArray<Pr
 };
 
 const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<PaletteAction> => [
+  {
+    id: "action:compose",
+    label: t("posts.new"),
+    keywords: "new post create draft compose schedule write",
+    group: t("palette.group.actions"),
+    shortcut: ["C"],
+    iconNode: SquarePen,
+    kind: { _tag: "Compose" },
+  },
   ...workspaceSections.map((spec): PaletteAction => ({
     id: `nav:${spec.section}`,
     label: t("palette.goTo", { section: t(spec.labelKey) }),
@@ -82,7 +101,7 @@ const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<Palet
     : []),
 ];
 
-// Stable per-(theme, signedIn) catalogs so WeakMap prepared targets stay hot.
+// Stable per-(theme, signedIn) base catalogs so WeakMap prepared targets stay hot.
 const catalogs = {
   darkSignedOut: buildActions(true, false),
   darkSignedIn: buildActions(true, true),
@@ -90,14 +109,35 @@ const catalogs = {
   lightSignedIn: buildActions(false, true),
 };
 
-const catalogFor = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<PaletteAction> =>
-  isDark
+const catalogFor = (
+  isDark: boolean,
+  isSignedIn: boolean,
+  currentWorkspace: string,
+  workspaces: ReadonlyArray<{ readonly slug: string; readonly name: string }>,
+): ReadonlyArray<PaletteAction> => {
+  const base = isDark
     ? isSignedIn
       ? catalogs.darkSignedIn
       : catalogs.darkSignedOut
     : isSignedIn
       ? catalogs.lightSignedIn
       : catalogs.lightSignedOut;
+  const others = workspaces.filter((ws) => ws.slug !== currentWorkspace);
+  if (others.length === 0) {
+    return base;
+  }
+  return [
+    ...base,
+    ...others.map((ws): PaletteAction => ({
+      id: `ws:${ws.slug}`,
+      label: t("workspace.switchTo", { name: ws.name }),
+      keywords: `switch workspace ${ws.name} ${ws.slug}`,
+      group: t("nav.workspace"),
+      iconNode: ArrowRightLeft,
+      kind: { _tag: "SwitchWorkspace", slug: ws.slug },
+    })),
+  ];
+};
 
 const rankActions = (
   actions: ReadonlyArray<PaletteAction>,
@@ -117,6 +157,7 @@ const rankActions = (
 
 const PaletteBodyProps = Schema.Struct({
   workspace: Schema.String,
+  workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
   isDark: Schema.Boolean,
   isSignedIn: Schema.Boolean,
 });
@@ -124,6 +165,8 @@ const PaletteBodyProps = Schema.Struct({
 const PaletteBodyEvents = UiSchema.TaggedEnum({
   Closed: {},
   RequestedNavigate: { section: WorkspaceSectionSchema },
+  RequestedSwitchWorkspace: { slug: Schema.String },
+  RequestedCompose: {},
   RequestedToggleTheme: {},
   RequestedSignOut: {},
 });
@@ -146,22 +189,37 @@ const PaletteBody = Html.component({
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
     Closed: ($) => $.emit(PaletteBodyEvents.Closed()),
     PickedAction: ($, { id }) => {
-      const actions = catalogFor($.props.isDark, $.props.isSignedIn);
+      const actions = catalogFor(
+        $.props.isDark,
+        $.props.isSignedIn,
+        $.props.workspace,
+        $.props.workspaces ?? [],
+      );
       const found = actions.find((item) => item.id === id);
       if (found === undefined) {
         return $.emit(PaletteBodyEvents.Closed());
       }
-      if (found.kind._tag === "ToggleTheme") {
-        return $.emit(PaletteBodyEvents.RequestedToggleTheme());
+      switch (found.kind._tag) {
+        case "Compose":
+          return $.emit(PaletteBodyEvents.RequestedCompose());
+        case "SwitchWorkspace":
+          return $.emit(PaletteBodyEvents.RequestedSwitchWorkspace({ slug: found.kind.slug }));
+        case "ToggleTheme":
+          return $.emit(PaletteBodyEvents.RequestedToggleTheme());
+        case "SignOut":
+          return $.emit(PaletteBodyEvents.RequestedSignOut());
+        case "Navigate":
+          return $.emit(PaletteBodyEvents.RequestedNavigate({ section: found.kind.section }));
       }
-      if (found.kind._tag === "SignOut") {
-        return $.emit(PaletteBodyEvents.RequestedSignOut());
-      }
-      return $.emit(PaletteBodyEvents.RequestedNavigate({ section: found.kind.section }));
     },
   },
   view: (h, model) => {
-    const actions = catalogFor(h.props.isDark, h.props.isSignedIn);
+    const actions = catalogFor(
+      h.props.isDark,
+      h.props.isSignedIn,
+      h.props.workspace,
+      h.props.workspaces ?? [],
+    );
     const isSearching = model.query.trim() !== "";
     const ranked = rankActions(actions, model.query);
     const byId = new Map(ranked.map((item) => [item.id, item]));
@@ -308,6 +366,7 @@ const PaletteBody = Html.component({
 
 const IslandProps = Schema.Struct({
   workspace: Schema.String,
+  workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
 const IslandMessage = UiSchema.TaggedEnum({
@@ -315,6 +374,8 @@ const IslandMessage = UiSchema.TaggedEnum({
   OpenedPalette: {},
   ToggledPalette: {},
   ClosedPalette: {},
+  ComposedFromPalette: {},
+  SwitchedWorkspaceFromPalette: { slug: Schema.String },
   ToggledThemeFromPalette: {},
   SignedOutFromPalette: {},
   JumpedSection: { section: WorkspaceSectionSchema },
@@ -345,6 +406,7 @@ export const CommandPaletteIsland = Html.component({
     },
     theme: ThemeProvider,
     auth: { owner: AuthProvider, optional: true },
+    compose: { owner: ComposeUiProvider, optional: true },
   },
 }).make({
   init: () => ({ shellModalOpen: false }),
@@ -354,6 +416,14 @@ export const CommandPaletteIsland = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     ToggledPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.TogglePalette()),
     ClosedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.ClosePalette()),
+    ComposedFromPalette: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
+        .send(ComposeUiProvider, ComposeUiMessage.RequestCompose())
+        .run(Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop)),
+    SwitchedWorkspaceFromPalette: ($, { slug }) =>
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
+        Router.push(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop),
+      ),
     ToggledThemeFromPalette: ($) =>
       $.send(ThemeProvider, ThemeMessage.Toggled()).send(
         ShellUiProvider,
@@ -407,10 +477,18 @@ export const CommandPaletteIsland = Html.component({
               DialogTitle(h, dialog, { class: "sr-only" }).children(t("palette.label")),
               PaletteBody(h, {
                 key: `palette-body-${paletteOpenSeq}`,
-                props: { workspace: h.props.workspace, isDark, isSignedIn },
+                props: {
+                  workspace: h.props.workspace,
+                  ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
+                  isDark,
+                  isSignedIn,
+                },
                 onEmit: {
                   Closed: () => IslandMessage.ClosedPalette(),
                   RequestedNavigate: ({ section }) => IslandMessage.JumpedSection({ section }),
+                  RequestedSwitchWorkspace: ({ slug }) =>
+                    IslandMessage.SwitchedWorkspaceFromPalette({ slug }),
+                  RequestedCompose: () => IslandMessage.ComposedFromPalette(),
                   RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
                   RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),
                 },

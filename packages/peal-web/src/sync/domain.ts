@@ -71,6 +71,7 @@ export const AccessUI = EffectUI.make(AccessApi, {
   },
   commands: {
     CreateWorkspace: {
+      consistency: "strong",
       invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
     },
     RenameWorkspace: {

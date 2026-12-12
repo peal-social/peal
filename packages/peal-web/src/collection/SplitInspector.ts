@@ -121,7 +121,7 @@ export const SplitInspector = Html.component({
 
     if (model.isDesktop) {
       if (!h.props.open) {
-        return h.span.class("hidden");
+        return h.span.attr("aria-hidden", "true").class("hidden");
       }
       return h.aside
         .attr("aria-label", h.props.title)

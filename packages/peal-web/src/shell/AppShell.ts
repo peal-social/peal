@@ -10,13 +10,9 @@ import {
   MobileBottomDock,
   TabletSidebarDrawer,
 } from "#shell/Navigation";
+import { WorkspaceSummarySchema } from "#shell/providers";
 
 const MainContentRef = Html.ref("MainContent", "main");
-
-const WorkspaceSummarySchema = Schema.Struct({
-  slug: Schema.String,
-  name: Schema.String,
-});
 
 const AppShellProps = Schema.Struct({
   workspace: Schema.String,
@@ -71,6 +67,15 @@ export const AppShell = Html.component({
       DesktopRail(h, { key: "desktop-rail", props: navProps }),
       DesktopSidebar(h, { key: "desktop-sidebar", props: navProps }),
       TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
+      // Mount CommandPaletteIsland before `<main>` so two-key `g → *` shell
+      // sequences always take precedence over single-key screen shortcuts (`c`).
+      CommandPaletteIsland(h, {
+        key: "command-palette",
+        props: {
+          workspace: h.props.workspace,
+          ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
+        },
+      }),
       h.main
         .ref(MainContentRef)
         .id("main-content")
@@ -82,10 +87,6 @@ export const AppShell = Html.component({
         )
         .children(h.slots.main),
       MobileBottomDock(h, { key: "mobile-dock", props: navProps }),
-      CommandPaletteIsland(h, {
-        key: "command-palette",
-        props: { workspace: h.props.workspace },
-      }),
     );
   },
 });
