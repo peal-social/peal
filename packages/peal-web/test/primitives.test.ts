@@ -4,12 +4,13 @@ import * as Schema from "effect/Schema";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Dialog, Drawer, Menu, Tooltip } from "effect/ui/kit";
+import { Checkbox, Dialog, Drawer, Menu, Popover, Tooltip } from "effect/ui/kit";
 import { Story, TestHost } from "effect/ui/testing";
-import { App, AppMessage } from "../src/App.ts";
 import { PersistTheme } from "../src/lib/theme.ts";
+import { ThemeMessage, ThemeProvider } from "../src/shell/providers.ts";
 import { Avatar, initialsOf } from "../src/ui/avatar.ts";
 import { Button } from "../src/ui/button.ts";
+import { CheckboxRoot } from "../src/ui/checkbox.ts";
 import {
   DialogBackdrop,
   DialogDescription,
@@ -19,9 +20,109 @@ import {
   DialogViewport,
 } from "../src/ui/dialog.ts";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "../src/ui/drawer.ts";
+import { Input } from "../src/ui/input.ts";
 import { MenuItem, MenuPopup, MenuPositioner, MenuTrigger } from "../src/ui/menu.ts";
+import {
+  PopoverDescription,
+  PopoverPopup,
+  PopoverPositioner,
+  PopoverTitle,
+} from "../src/ui/popover.ts";
 import { Separator } from "../src/ui/separator.ts";
+import { Switch } from "../src/ui/switch.ts";
 import { TooltipPopup, TooltipPositioner } from "../src/ui/tooltip.ts";
+
+const ControlsHarnessMessage = UiSchema.TaggedEnum({
+  SelectedTab: { tab: Schema.Literals(["all", "scheduled"]) },
+  SetPopoverOpen: { open: Schema.Boolean },
+  ToggledSwitch: { checked: Schema.Boolean },
+  ToggledCheckbox: { checked: Schema.Boolean },
+  UpdatedInput: { value: Schema.String },
+});
+
+const ControlsHarness = Html.component({
+  name: "ControlsHarness",
+  model: Schema.Struct({
+    tab: Schema.Literals(["all", "scheduled"]),
+    popoverOpen: Schema.Boolean,
+    compact: Schema.Boolean,
+    checked: Schema.Boolean,
+    query: Schema.String,
+  }),
+  message: ControlsHarnessMessage,
+}).make({
+  init: () => ({
+    tab: "all",
+    popoverOpen: false,
+    compact: false,
+    checked: false,
+    query: "",
+  }),
+  update: {
+    SelectedTab: ($, { tab }) => $.evolve({ tab }),
+    SetPopoverOpen: ($, { open }) => $.evolve({ popoverOpen: open }),
+    ToggledSwitch: ($, { checked }) => $.evolve({ compact: checked }),
+    ToggledCheckbox: ($, { checked }) => $.evolve({ checked }),
+    UpdatedInput: ($, { value }) => $.evolve({ query: value }),
+  },
+  view: (h, model) =>
+    h.div.children(
+      Button(h, {
+        variant: model.tab === "all" ? "pill-active" : "pill",
+        onPress: ControlsHarnessMessage.SelectedTab({ tab: "all" }),
+      })
+        .attr("aria-pressed", model.tab === "all" ? "true" : "false")
+        .children("All posts"),
+      Button(h, {
+        variant: model.tab === "scheduled" ? "pill-active" : "pill",
+        onPress: ControlsHarnessMessage.SelectedTab({ tab: "scheduled" }),
+      })
+        .attr("aria-pressed", model.tab === "scheduled" ? "true" : "false")
+        .children("Scheduled"),
+      Popover(h, {
+        key: "pop",
+        props: { open: model.popoverOpen },
+        onEmit: {
+          RequestedOpen: () => ControlsHarnessMessage.SetPopoverOpen({ open: true }),
+          RequestedClose: () => ControlsHarnessMessage.SetPopoverOpen({ open: false }),
+          Settled: () => undefined,
+        },
+        view: (popover) =>
+          h.div.children(
+            popover
+              .trigger({
+                element: Button(h, { variant: "pill" }).attr("aria-label", "Display"),
+              })
+              .children("Display"),
+            popover.portal(h.div)?.children(
+              PopoverPositioner(h, popover).children(
+                PopoverPopup(h, popover, { size: "display" }).children(
+                  PopoverTitle(h, popover).children("Display"),
+                  PopoverDescription(h, popover).children("Density options"),
+                  Switch(h, {
+                    label: "Compact rows",
+                    props: { checked: model.compact },
+                    onToggle: ({ checked }) => ControlsHarnessMessage.ToggledSwitch({ checked }),
+                  }),
+                ),
+              ),
+            ),
+          ),
+      }),
+      Checkbox(h, {
+        key: "cb",
+        props: { checked: model.checked },
+        onEmit: {
+          Toggled: ({ checked }) => ControlsHarnessMessage.ToggledCheckbox({ checked }),
+        },
+        view: (cb) => CheckboxRoot(h, cb, { label: "Select post PEAL-104" }),
+      }),
+      Input(h, {
+        props: { value: model.query },
+        onUpdate: ({ value }) => ControlsHarnessMessage.UpdatedInput({ value }),
+      }).attrs({ "aria-label": "Filter posts", placeholder: "Filter posts…" }),
+    ),
+});
 
 const OverlayHarnessMessage = UiSchema.TaggedEnum({
   SetDialogOpen: { open: Schema.Boolean },
@@ -170,7 +271,7 @@ describe("peal-web UI primitives", () => {
 
   it.effect("drives Button tabs, Popover, Switch, Checkbox, and Input via HtmlPlay", () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(App, {});
+      const play = yield* HtmlPlay.make(ControlsHarness, {});
 
       const allTab = HtmlLocator.role("button", { name: "All posts" });
       const scheduledTab = HtmlLocator.role("button", { name: "Scheduled" });
@@ -232,12 +333,12 @@ describe("peal-web UI primitives", () => {
     }).pipe(Effect.provide(TestHost.layer())),
   );
 
-  it.effect("toggles theme and dispatches PersistTheme via Story", () =>
+  it.effect("toggles ThemeProvider and dispatches PersistTheme via Story", () =>
     Effect.gen(function* () {
-      const story = yield* Story.make(App, {});
+      const story = yield* Story.make(ThemeProvider, {});
       const next = story.model.theme === "dark" ? "light" : "dark";
       story
-        .send(AppMessage.ToggledTheme())
+        .send(ThemeMessage.Toggled())
         .expectExact(PersistTheme.make({ theme: next }).pipe(Command.asNoop))
         .resolve(PersistTheme, undefined);
       expect(story.model.theme).toBe(next);

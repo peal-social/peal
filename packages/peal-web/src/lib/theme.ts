@@ -26,8 +26,16 @@ export const applyThemeEffect = (mode: ThemeMode): Effect.Effect<void> =>
       return;
     }
     const root = document.documentElement;
-    root.classList.toggle("dark", mode === "dark");
-    root.dataset["theme"] = mode;
+    root.dataset["themeSwitching"] = "true";
+    try {
+      root.classList.toggle("dark", mode === "dark");
+      root.dataset["theme"] = mode;
+      // Force full document style/layout recalc while transitions are suppressed
+      // so every descendant control flips in lockstep with the canvas on the same frame.
+      root.getBoundingClientRect();
+    } finally {
+      delete root.dataset["themeSwitching"];
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta !== null) {
       meta.setAttribute("content", mode === "dark" ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
