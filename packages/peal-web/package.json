@@ -14,6 +14,8 @@
     "#ui/*": "./src/ui/*.ts",
     "#lib/*": "./src/lib/*.ts",
     "#shell/*": "./src/shell/*.ts",
+    "#collection/*": "./src/collection/*.ts",
+    "#screens/*": "./src/screens/*.ts",
     "#styles/*": "./src/styles/*",
     "#routes": "./src/routes.ts"
   },
