@@ -1718,30 +1718,47 @@ const parsePostUrlFilters = (raw: string | undefined): ReadonlyArray<FilterRule>
   if (raw === undefined || raw.trim() === "") {
     return [];
   }
-  const baseRules = [...parseFilters(raw, [statusUrlFacet])];
-  const channelSegments = raw.split(";").filter((seg) => seg.startsWith("channel:"));
-  for (const segment of channelSegments) {
-    const pieces = segment.split(":");
-    if (pieces.length !== 3) {
+  const rules: Array<FilterRule> = [];
+  const seenFacets = new Set<string>();
+  for (const rawSegment of raw.split(";")) {
+    const segment = rawSegment.trim();
+    if (segment === "") {
       continue;
     }
-    const [facet, op, rawValues] = pieces;
-    if (facet !== "channel" || (op !== "is" && op !== "is_not") || rawValues === undefined) {
+    if (segment.startsWith("channel:")) {
+      if (seenFacets.has("channel")) {
+        continue;
+      }
+      const pieces = segment.split(":");
+      if (pieces.length !== 3) {
+        continue;
+      }
+      const [facet, op, rawValues] = pieces;
+      if (facet !== "channel" || (op !== "is" && op !== "is_not") || rawValues === undefined) {
+        continue;
+      }
+      const values = [
+        ...new Set(
+          rawValues
+            .split(",")
+            .map((value) => safeDecodeSegment(value.trim()))
+            .filter((value) => value !== ""),
+        ),
+      ];
+      if (values.length > 0) {
+        seenFacets.add("channel");
+        rules.push({ facet: "channel", operator: op, values });
+      }
       continue;
     }
-    const values = [
-      ...new Set(
-        rawValues
-          .split(",")
-          .map((value) => safeDecodeSegment(value.trim()))
-          .filter((value) => value !== ""),
-      ),
-    ];
-    if (values.length > 0 && !baseRules.some((rule) => rule.facet === "channel")) {
-      baseRules.push({ facet: "channel", operator: op, values });
+    for (const rule of parseFilters(segment, [statusUrlFacet])) {
+      if (!seenFacets.has(rule.facet)) {
+        seenFacets.add(rule.facet);
+        rules.push(rule);
+      }
     }
   }
-  return baseRules;
+  return rules;
 };
 
 const matchPostMutation = <R, A, E>(cmd: Command.Unmatched<A, E, R, "Effect">) =>
@@ -2577,7 +2594,9 @@ export const PostsScreen = Html.component({
                                 .attr("aria-hidden", "true")
                                 .class("size-2 shrink-0 rounded-full")
                                 .style({ backgroundColor: status.color }),
-                              rowH.span.class("sr-only").children(status.label),
+                              showStatusPill
+                                ? undefined
+                                : rowH.span.class("sr-only").children(status.label),
                               visibleProps.has("code")
                                 ? rowH.span
                                     .class(

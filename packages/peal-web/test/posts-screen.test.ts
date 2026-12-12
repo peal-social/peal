@@ -1005,7 +1005,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           socialAccountIds: [accLi],
           tagIds: [],
           queueId: null,
-          firstLine: "Failed delivery item",
+          firstLine: "Bounced delivery item",
         };
         const page2Row: PostRow = {
           postId: postPage2Id,
@@ -1095,10 +1095,30 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: /Instagram draft item/u }));
           yield* play.expect(Locator.text("This post is no longer available.")).toHaveCount(1);
 
-          // 4b. Failed finished post exposes explicit non-color "Failed" badge in list row (WCAG 1.4.1)
+          // 4b. Failed finished post exposes exactly one non-color "Failed" status badge (no duplicate sr-only text)
           yield* play
-            .expect(HtmlLocator.role("button", { name: /Failed delivery item/u }))
-            .toHaveText(/Failed/u);
+            .expect(
+              Locator.inside(
+                HtmlLocator.role("button", { name: /Bounced delivery item/u }),
+                Locator.text("Failed"),
+              ),
+            )
+            .toHaveCount(1);
+
+          // 4c. Adding a status filter after a channel filter preserves still-visible selection (order-preserving URL sync)
+          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: "Select Instagram draft item" }));
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Channel" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: /Instagram Main/u }));
+          yield* play.click(HtmlLocator.role("button", { name: "Back to filters" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Status" }));
+          yield* play.click(HtmlLocator.role("checkbox", { name: /Draft/u }));
+          yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+          yield* play.expect(Locator.text("1 selected")).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Clear selection" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Clear" }));
 
           // 5. Inspecting a post whose Details is Draft never shows stale preview Scheduled timestamp inside the inspector
           yield* play.click(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }));
