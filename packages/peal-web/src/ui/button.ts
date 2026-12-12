@@ -79,4 +79,5 @@ export const Button = <Msg, R = never>(
         : options.props,
   })
     .class(buttonVariants(options))
-    .attr("data-loading", options.loading === true ? "" : undefined);
+    .attr("data-loading", options.loading === true ? "" : undefined)
+    .attr("aria-busy", options.loading === true ? "true" : undefined);

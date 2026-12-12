@@ -3,7 +3,8 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
 import fuzzysort from "fuzzysort";
-import { Moon, Search, Sun } from "lucide";
+import { LogOut, Moon, Search, Sun } from "lucide";
+import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
@@ -22,7 +23,8 @@ interface PaletteAction {
   readonly iconNode: typeof Search;
   readonly kind:
     | { readonly _tag: "Navigate"; readonly section: WorkspaceSection }
-    | { readonly _tag: "ToggleTheme" };
+    | { readonly _tag: "ToggleTheme" }
+    | { readonly _tag: "SignOut" };
 }
 
 interface PreparedEntry {
@@ -48,7 +50,7 @@ const prepareActions = (actions: ReadonlyArray<PaletteAction>): ReadonlyArray<Pr
   return entries;
 };
 
-const buildActions = (isDark: boolean): ReadonlyArray<PaletteAction> => [
+const buildActions = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<PaletteAction> => [
   ...workspaceSections.map((spec): PaletteAction => ({
     id: `nav:${spec.section}`,
     label: t("palette.goTo", { section: t(spec.labelKey) }),
@@ -66,11 +68,36 @@ const buildActions = (isDark: boolean): ReadonlyArray<PaletteAction> => [
     iconNode: isDark ? Sun : Moon,
     kind: { _tag: "ToggleTheme" },
   },
+  ...(isSignedIn
+    ? [
+        {
+          id: "action:sign-out",
+          label: t("auth.signOut"),
+          keywords: "sign out logout leave account session",
+          group: t("palette.group.actions"),
+          iconNode: LogOut,
+          kind: { _tag: "SignOut" as const },
+        },
+      ]
+    : []),
 ];
 
-// Stable per-theme action catalogs so WeakMap prepared targets stay hot.
-const darkActions = buildActions(true);
-const lightActions = buildActions(false);
+// Stable per-(theme, signedIn) catalogs so WeakMap prepared targets stay hot.
+const catalogs = {
+  darkSignedOut: buildActions(true, false),
+  darkSignedIn: buildActions(true, true),
+  lightSignedOut: buildActions(false, false),
+  lightSignedIn: buildActions(false, true),
+};
+
+const catalogFor = (isDark: boolean, isSignedIn: boolean): ReadonlyArray<PaletteAction> =>
+  isDark
+    ? isSignedIn
+      ? catalogs.darkSignedIn
+      : catalogs.darkSignedOut
+    : isSignedIn
+      ? catalogs.lightSignedIn
+      : catalogs.lightSignedOut;
 
 const rankActions = (
   actions: ReadonlyArray<PaletteAction>,
@@ -91,12 +118,14 @@ const rankActions = (
 const PaletteBodyProps = Schema.Struct({
   workspace: Schema.String,
   isDark: Schema.Boolean,
+  isSignedIn: Schema.Boolean,
 });
 
 const PaletteBodyEvents = UiSchema.TaggedEnum({
   Closed: {},
   RequestedNavigate: { section: WorkspaceSectionSchema },
   RequestedToggleTheme: {},
+  RequestedSignOut: {},
 });
 
 const PaletteBodyMessage = UiSchema.TaggedEnum({
@@ -117,7 +146,7 @@ const PaletteBody = Html.component({
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
     Closed: ($) => $.emit(PaletteBodyEvents.Closed()),
     PickedAction: ($, { id }) => {
-      const actions = $.props.isDark ? darkActions : lightActions;
+      const actions = catalogFor($.props.isDark, $.props.isSignedIn);
       const found = actions.find((item) => item.id === id);
       if (found === undefined) {
         return $.emit(PaletteBodyEvents.Closed());
@@ -125,11 +154,14 @@ const PaletteBody = Html.component({
       if (found.kind._tag === "ToggleTheme") {
         return $.emit(PaletteBodyEvents.RequestedToggleTheme());
       }
+      if (found.kind._tag === "SignOut") {
+        return $.emit(PaletteBodyEvents.RequestedSignOut());
+      }
       return $.emit(PaletteBodyEvents.RequestedNavigate({ section: found.kind.section }));
     },
   },
   view: (h, model) => {
-    const actions = h.props.isDark ? darkActions : lightActions;
+    const actions = catalogFor(h.props.isDark, h.props.isSignedIn);
     const isSearching = model.query.trim() !== "";
     const ranked = rankActions(actions, model.query);
     const byId = new Map(ranked.map((item) => [item.id, item]));
@@ -284,6 +316,7 @@ const IslandMessage = UiSchema.TaggedEnum({
   ToggledPalette: {},
   ClosedPalette: {},
   ToggledThemeFromPalette: {},
+  SignedOutFromPalette: {},
   JumpedSection: { section: WorkspaceSectionSchema },
 });
 
@@ -311,6 +344,7 @@ export const CommandPaletteIsland = Html.component({
         }),
     },
     theme: ThemeProvider,
+    auth: { owner: AuthProvider, optional: true },
   },
 }).make({
   init: () => ({ shellModalOpen: false }),
@@ -324,6 +358,11 @@ export const CommandPaletteIsland = Html.component({
       $.send(ThemeProvider, ThemeMessage.Toggled()).send(
         ShellUiProvider,
         ShellUiMessage.ClosePalette(),
+      ),
+    SignedOutFromPalette: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
+        AuthProvider,
+        AuthMessage.SignOutRequested(),
       ),
     JumpedSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
@@ -350,6 +389,7 @@ export const CommandPaletteIsland = Html.component({
   view: (h) => {
     const { paletteOpen, paletteOpenSeq } = h.reads.shell;
     const isDark = h.reads.theme === "dark";
+    const isSignedIn = h.reads.auth?.status === "signed-in";
 
     return Dialog(h, {
       key: "command-palette-dialog",
@@ -368,11 +408,12 @@ export const CommandPaletteIsland = Html.component({
                 DialogTitle(h, dialog, { class: "sr-only" }).children(t("palette.label")),
                 PaletteBody(h, {
                   key: `palette-body-${paletteOpenSeq}`,
-                  props: { workspace: h.props.workspace, isDark },
+                  props: { workspace: h.props.workspace, isDark, isSignedIn },
                   onEmit: {
                     Closed: () => IslandMessage.ClosedPalette(),
                     RequestedNavigate: ({ section }) => IslandMessage.JumpedSection({ section }),
                     RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
+                    RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),
                   },
                 }),
               ),
