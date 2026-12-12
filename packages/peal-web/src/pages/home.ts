@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Plus } from "lucide";
 import { countedPlatforms } from "peal-domain-analytics/Platform";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -10,11 +10,13 @@ import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import {
   uiBadge,
+  uiButton,
   uiEmptyState,
   uiLinkButton,
   uiSearchField,
   uiSkeleton,
 } from "peal-ui/effect/primitives";
+import { uiStatusDot } from "peal-ui/effect/primitives/display";
 import { dataColumnsClass, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import {
   uiViewBar,
@@ -180,8 +182,11 @@ export const WorkspaceHomePage = Html.component({
 
 const countedPlatformSet: ReadonlySet<string> = new Set(countedPlatforms);
 
+const PlatformsSearchRef = Html.ref("Platforms/Search", "input");
+
 const PlatformsMsg = UiSchema.TaggedEnum({
   ChangedSearch: { query: Schema.String },
+  ClearedSearch: {},
   ClickedRetry: {},
 });
 
@@ -205,6 +210,10 @@ export const PlatformsPage = Html.component({
   init: () => ({ search: "" }),
   update: {
     ChangedSearch: ($, { query }) => $.evolve({ search: query }),
+    ClearedSearch: ($) =>
+      $.evolve({ search: "" }).run(
+        HtmlCommand.focus(PlatformsSearchRef, (found) => found).pipe(Command.asNoop),
+      ),
     ClickedRetry: ($) =>
       $.run(retryHomeRosterCmd.make({ workspaceId: $.props.workspaceId }).pipe(Command.asNoop)),
   },
@@ -225,6 +234,7 @@ export const PlatformsPage = Html.component({
             name: "search",
             onUpdate: (query) => PlatformsMsg.ChangedSearch({ query }),
             placeholder: tr.t("Platforms.searchPlaceholder"),
+            ref: PlatformsSearchRef,
             value: model.search,
           }),
         ],
@@ -305,6 +315,14 @@ export const PlatformsPage = Html.component({
               ),
             filtered.length === 0
               ? uiEmptyState(h, {
+                  ...(model.search.trim() !== ""
+                    ? {
+                        action: uiButton(h, {
+                          onPress: PlatformsMsg.ClearedSearch(),
+                          variant: "ghost",
+                        }).children(tr.t("Lists.clear")),
+                      }
+                    : {}),
                   title: tr.t("Platforms.noMatch", { query: model.search }),
                   variant: "list",
                 })
@@ -335,16 +353,6 @@ export const PlatformsPage = Html.component({
                           leading: platformMark(h, row.platform, "size-4 shrink-0"),
                           rowKey: row.platform,
                           semantics: "list",
-                          ...(row.channels > 0
-                            ? {
-                                status: {
-                                  label: tr.t("ChannelsPage.catalogue.connected", {
-                                    count: row.channels,
-                                  }),
-                                  tone: "success" as const,
-                                },
-                              }
-                            : {}),
                           subtitle: `${tr.t("Platforms.columns.text")}: ${textLimitLabel} · ${tr.t("Platforms.columns.media")}: ${mediaLabel}`,
                           subtitleNumeric: true,
                           title: platformLabel,
@@ -368,6 +376,20 @@ export const PlatformsPage = Html.component({
                               h.span
                                 .class("hidden columns-wide:inline-flex")
                                 .children(uiBadge(h, tr.t("Platforms.analytics"), "outline")),
+                            row.channels > 0 &&
+                              h.span
+                                .attr("data-slot", "data-row-status")
+                                .class(
+                                  "inline-flex shrink-0 items-center gap-1.5 text-ui-xs font-normal whitespace-nowrap text-ink-muted",
+                                )
+                                .children(
+                                  uiStatusDot(h, "success", { className: "size-1.5" }),
+                                  h.span.children(
+                                    tr.t("ChannelsPage.catalogue.connected", {
+                                      count: row.channels,
+                                    }),
+                                  ),
+                                ),
                             uiLinkButton(h, {
                               ariaLabel: tr.t("ChannelsPage.catalogue.connect", {
                                 platform: platformLabel,
@@ -375,7 +397,9 @@ export const PlatformsPage = Html.component({
                               href: href(`/channels/new/${row.platform}`),
                               size: "2xs",
                               variant: "outline",
-                            }).children(tr.t("Platforms.connect")),
+                            })
+                              .attr("data-slot-platform-connect", row.platform)
+                              .children(tr.t("Platforms.connect")),
                           ],
                         }),
                       );

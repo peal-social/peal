@@ -12,3 +12,10 @@ export const formatPostTime = (at: DateTime.Utc, locale: "en" | "fr"): string =>
     minute: "2-digit",
     month: "short",
   }).format(DateTime.toDateUtc(at));
+
+/** Compact day and short month shown on narrow viewports (`< 640px`) so post titles keep room. */
+export const formatPostDateShort = (at: DateTime.Utc, locale: "en" | "fr"): string =>
+  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    day: "numeric",
+    month: "short",
+  }).format(DateTime.toDateUtc(at));

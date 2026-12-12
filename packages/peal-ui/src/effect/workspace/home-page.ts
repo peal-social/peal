@@ -125,12 +125,12 @@ export const uiSetupBlock = <Msg, RI = never, RA = never>(
     );
 
 /**
- * One quick action: a link drawn as a `28px` ghost row (padding `0 8px`,
- * `8px` corners), its `16px` icon in `--ink-tertiary`, `8px` before its label
- * (`small` at weight `500`) and, `8px` after it, a `mini` line in
- * `--ink-muted` that truncates. The `--control-hover` tint under the pointer,
- * fading over `150ms`; a `1px` `--brand-focus` focus outline; `44px` tall on
- * coarse pointers.
+ * One quick action: a ghost link row (at least `44px` tall, padding `8px`,
+ * `8px` corners), its `16px` icon in `--ink-tertiary`, `10px` before its label
+ * (`small` at weight `500`) stacked cleanly over its optional description
+ * (`mini` in `--ink-muted`, `leading-copy`, wrapping cleanly without mid-word
+ * ellipsis across both English and French). The `--control-hover` tint under
+ * the pointer, fading over `150ms`; a `1px` `--brand-focus` focus outline.
  */
 export const uiQuickAction = <Msg>(
   h: Html.H<Msg>,
@@ -145,22 +145,26 @@ export const uiQuickAction = <Msg>(
     h.a
       .attrs({ "data-slot": "quick-action", href: options.href })
       .class(
-        "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 outline-none transition-[background-color] duration-(--speed-control-fade) ease-control hover:bg-control-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus",
+        "flex min-h-11 min-w-0 flex-1 items-start gap-2.5 rounded-lg px-2 py-2 outline-none transition-[background-color] duration-(--speed-control-fade) ease-control hover:bg-control-hover focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus",
       )
       .children(
-        icon(h, options.icon, "size-4 shrink-0 text-ink-tertiary"),
+        icon(h, options.icon, "mt-0.5 size-4 shrink-0 text-ink-tertiary"),
         h.span
-          .class("shrink-0 text-ui font-medium whitespace-nowrap text-foreground")
-          .children(options.label),
-        options.detail !== undefined &&
-          h.span.class("min-w-0 truncate text-ui-xs text-ink-muted").children(options.detail),
+          .class("flex min-w-0 flex-1 flex-col gap-0.5")
+          .children(
+            h.span.class("text-ui font-medium text-foreground").children(options.label),
+            options.detail !== undefined &&
+              h.span
+                .attr("data-slot", "quick-action-detail")
+                .class("text-ui-xs leading-copy text-ink-muted")
+                .children(options.detail),
+          ),
       ),
   );
 
 /**
  * The quick actions: one row of three wider than `800px`, one under the
- * other narrower, `4px` apart, set `8px` out so their icons line up with the
- * column's edge.
+ * other narrower, set `8px` out so their icons line up with the column's edge.
  */
 export const uiQuickActions = <Msg, R = never>(
   h: Html.H<Msg>,
@@ -169,5 +173,5 @@ export const uiQuickActions = <Msg, R = never>(
 ) =>
   h.ul
     .attrs({ "aria-label": options.label, "data-slot": "quick-actions" })
-    .class("-mx-2 grid min-w-0 gap-1 home-wide:grid-cols-3")
+    .class("-mx-2 grid min-w-0 gap-1 home-wide:grid-cols-3 home-wide:gap-2")
     .children(...actions);

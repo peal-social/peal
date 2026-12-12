@@ -151,6 +151,7 @@ import {
 } from "#posts/live-post.ts";
 import { isWebAddress } from "#posts/permalink.ts";
 import { shortPostCode } from "#posts/post-code.ts";
+import { postChannelsTitleOf, postMatchesSearch, postPrimaryTitleOf } from "#posts/post-display.ts";
 import {
   filtersOf as postListFiltersOf,
   listInputOf as postListInputOf,
@@ -158,7 +159,7 @@ import {
   postViews,
 } from "#posts/post-list-filter.ts";
 import type { PostView } from "#posts/post-list-filter.ts";
-import { formatPostTime } from "#posts/post-time.ts";
+import { formatPostDateShort, formatPostTime } from "#posts/post-time.ts";
 import { isDue } from "#posts/publish-now.ts";
 import { queuedSlotFormat } from "#posts/queued-slot.ts";
 import { scheduleBoundsOf, scheduledWhenOf } from "#posts/scheduled-at.ts";
@@ -926,17 +927,7 @@ const filterVisiblePosts = <
   const searched =
     normalizedSearch === ""
       ? byQueue
-      : byQueue.filter((post) => {
-          const label = displayTitleOf(post).toLowerCase();
-          const firstLine = (post.firstLine ?? "").toLowerCase();
-
-          return (
-            firstLine.includes(normalizedSearch) ||
-            label.includes(normalizedSearch) ||
-            post.postId.toLowerCase().includes(normalizedSearch) ||
-            post.status.toLowerCase().includes(normalizedSearch)
-          );
-        });
+      : byQueue.filter((post) => postMatchesSearch(post, normalizedSearch, displayTitleOf(post)));
 
   return sortPostsForList(searched, filter.sort);
 };
@@ -1300,28 +1291,16 @@ export const PostsPage = Html.component({
         }),
     });
     const tr = createTranslator(props.locale);
-    const postDisplayTitle = (post: {
+    const postChannelsTitle = (post: {
       readonly postId: string;
       readonly socialAccountIds: readonly string[];
-    }): string => {
-      const names = post.socialAccountIds
-        .map((id) => {
-          const acc = accountsById.get(id);
-
-          return acc !== undefined ? channelTitle(acc) : null;
-        })
-        .filter((name): name is string => name !== null);
-
-      return names.length > 0
-        ? names.join(" · ")
-        : `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`;
-    };
+    }): string => postChannelsTitleOf(post, accountsById, tr.t("WorkspaceShell.pages.post"));
 
     const keys = Option.match(AsyncResult.value(queries.posts), {
       onNone: () => [],
       onSome: (value) =>
         orderedListKeysOf(
-          filterVisiblePosts(value.items, model, postDisplayTitle),
+          filterVisiblePosts(value.items, model, postChannelsTitle),
           model.groupBy,
           model.collapsedGroups,
         ),
@@ -2085,25 +2064,15 @@ export const PostsPage = Html.component({
         }),
     });
 
-    const postDisplayTitle = (post: {
+    const postChannelsTitle = (post: {
       readonly postId: string;
       readonly socialAccountIds: readonly string[];
-      readonly status: string;
-    }): string => {
-      const names = post.socialAccountIds
-        .map((id) => {
-          const acc = accountsById.get(id);
-
-          return acc !== undefined ? channelTitle(acc) : null;
-        })
-        .filter((name): name is string => name !== null);
-
-      if (names.length > 0) {
-        return names.join(" · ");
-      }
-
-      return `${tr.t("WorkspaceShell.pages.post")} ${post.postId.slice(-6)}`;
-    };
+    }): string => postChannelsTitleOf(post, accountsById, tr.t("WorkspaceShell.pages.post"));
+    const postDisplayTitle = (post: {
+      readonly firstLine?: string | null;
+      readonly postId: string;
+      readonly socialAccountIds: readonly string[];
+    }): string => postPrimaryTitleOf(post, accountsById, tr.t("WorkspaceShell.pages.post"));
 
     // A row's action whose answer was lost (`PostActions` keeps it for the
     // list only then), shown with a retry that sends the same command id.
@@ -2848,7 +2817,7 @@ export const PostsPage = Html.component({
                   uiSkeleton(h, "h-10 w-full"),
                 ),
         onSome: (value) => {
-          const items = filterVisiblePosts(value.items, model, postDisplayTitle);
+          const items = filterVisiblePosts(value.items, model, postChannelsTitle);
           const grouped = groupPostsForList(items);
           const visibleKeys = orderedListKeysOf(items, model.groupBy, model.collapsedGroups);
           // The list's one tab stop: the row focus is in, so the pointer
@@ -2898,7 +2867,7 @@ export const PostsPage = Html.component({
               onShiftDate: (delta) => PostsListMsg.ShiftedCalendarDays({ delta }),
               onShiftMonth: (delta) => PostsListMsg.ChangedCalendarMonth({ delta }),
               onToday: PostsListMsg.ClickedCalendarToday(),
-              postDisplayTitle,
+              postDisplayTitle: postChannelsTitle,
               postStatusTone,
               posts: value.items,
               search: model.search,
@@ -3038,7 +3007,9 @@ export const PostsPage = Html.component({
                   .filter((p): p is string => p !== undefined),
               ),
             ];
-            const timeLabel = formatPostTime(post.scheduledAt ?? post.createdAt, h.props.locale);
+            const displayAt = post.scheduledAt ?? post.createdAt;
+            const timeLabel = formatPostTime(displayAt, h.props.locale);
+            const compactTimeLabel = formatPostDateShort(displayAt, h.props.locale);
             const bulkStatus = toBulkPostStatus(post.status);
             const active = model.selection.activeKey === post.postId;
             // The list's one tab stop: the active row, or the first row
@@ -3105,6 +3076,7 @@ export const PostsPage = Html.component({
                   rowKey: post.postId,
                   selectable: true,
                   selected: model.selection.selectedKeys.includes(post.postId),
+                  compactTimestamp: compactTimeLabel,
                   tabStop,
                   timestamp: timeLabel,
                   title: postDisplayTitle(post),
@@ -3123,16 +3095,19 @@ export const PostsPage = Html.component({
                             ? "unconfirmed"
                             : "warning",
                       ),
-                    h.a
-                      .attr("href", localizePath(`/${ws}/posts/${post.postId}`, h.props.locale))
-                      .attr("aria-label", tr.t("WorkspaceShell.pages.post"))
-                      // Only the tab stop row's link is a tab stop, as its
-                      // checkbox: the others are reached through their row.
-                      .attr("tabindex", tabStop ? undefined : "-1")
-                      .class(
-                        "inline-grid size-6 place-items-center rounded-full text-ink-tertiary opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-surface-3 hover:text-foreground",
-                      )
-                      .children(icon(h, ExternalLink, "size-3")),
+                    h.span.class("hidden sm:inline-flex").children(
+                      uiLinkButton(h, {
+                        ariaLabel: tr.t("Posts.Import.openPost"),
+                        href: localizePath(`/${ws}/posts/${post.postId}`, h.props.locale),
+                        size: "icon-xs",
+                        variant: "ghost",
+                      })
+                        .attr("data-row-open", "")
+                        // Only the tab stop row's link is a tab stop, as its
+                        // checkbox: the others are reached through their row.
+                        .attr("tabindex", tabStop ? undefined : "-1")
+                        .children(icon(h, ExternalLink, "size-3.5")),
+                    ),
                   ],
                 }),
             });
@@ -3314,7 +3289,7 @@ export const PostsPage = Html.component({
                         .class("truncate text-xs")
                         .children(
                           inspected.socialAccountIds.length > 0
-                            ? postDisplayTitle(inspected)
+                            ? postChannelsTitle(inspected)
                             : tr.t("Posts.List.noChannel"),
                         ),
                       label: tr.t("Posts.List.channels"),

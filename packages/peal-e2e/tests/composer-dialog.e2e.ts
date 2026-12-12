@@ -25,6 +25,7 @@ const address = () =>
 
 const password = "synthetic composer dialog journey password";
 const channelHandle = `@composer-${run.slice(0, 8)}@example.test`;
+const secondChannelHandle = `@composer-b-${run.slice(0, 8)}.bsky.test`;
 
 let workspaceId = "";
 
@@ -93,7 +94,20 @@ describe(
       ({ id: workspaceId } = await openedWorkspace(browser));
       expect(workspaceId).not.toBe("");
 
-      await seedChannel(browser, app.baseUrl, workspaceId, channelHandle);
+      await seedChannel(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        channelHandle,
+        "mastodon"
+      );
+      await seedChannel(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        secondChannelHandle,
+        "bluesky"
+      );
     });
 
     test("c opens the 750px r21 composer modal over /posts in light and dark mode, focuses #post-text, Shift+Tab reaches #post-title, and clean Escape restores focus", async ({
@@ -142,6 +156,55 @@ describe(
         width: 750,
         y: 117,
       });
+
+      // Verify horizontal wrapping channel pills, flush-right single-row desktop
+      // footer, unclipped `Type when` input, and `outline` `xs` upload trigger.
+      const composerLayout = Schema.decodeUnknownSync(
+        Schema.Struct({
+          footerAlignedRight: Schema.Boolean,
+          footerSingleRow: Schema.Boolean,
+          pillsSideBySide: Schema.Boolean,
+          typeWhenWidth: Schema.Number,
+          uploadSize: Schema.NullOr(Schema.String),
+          uploadVariant: Schema.NullOr(Schema.String),
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const dialog = document.querySelector('[data-slot="composer-dialog"]');
+          const pills = [...dialog.querySelectorAll('[data-slot="composer-channel-pill"]')];
+          const pillRects = pills.map((el) => el.getBoundingClientRect());
+          const footer = dialog.querySelector('[data-slot="composer-footer"]');
+          const footerRect = footer.getBoundingClientRect();
+          const footerBtns = [...footer.querySelectorAll('[data-slot="button"]')].map((el) =>
+            el.getBoundingClientRect()
+          );
+          const typeWhen = dialog.querySelector('#composer-date-phrase');
+          const uploadLabel = dialog.querySelector('label[data-slot="button"]');
+          return {
+            footerAlignedRight:
+              footerBtns.length === 3 &&
+              footerBtns[0].left > footerRect.left + footerRect.width / 3 &&
+              Math.abs(footerRect.right - 24 - footerBtns[2].right) <= 4,
+            footerSingleRow:
+              footerBtns.length === 3 &&
+              Math.abs(footerBtns[0].top - footerBtns[2].top) <= 2,
+            pillsSideBySide:
+              pillRects.length >= 2 &&
+              Math.abs(pillRects[0].top - pillRects[1].top) <= 2 &&
+              pillRects[1].left > pillRects[0].right - 1,
+            typeWhenWidth: typeWhen ? Math.round(typeWhen.getBoundingClientRect().width) : 0,
+            uploadSize: uploadLabel ? uploadLabel.getAttribute("data-size") : null,
+            uploadVariant: uploadLabel ? uploadLabel.getAttribute("data-variant") : null,
+          };
+        })()`)
+      );
+
+      expect(composerLayout.pillsSideBySide).toBe(true);
+      expect(composerLayout.footerSingleRow).toBe(true);
+      expect(composerLayout.footerAlignedRight).toBe(true);
+      expect(composerLayout.typeWhenWidth).toBeGreaterThanOrEqual(320);
+      expect(composerLayout.uploadSize).toBe("xs");
+      expect(composerLayout.uploadVariant).toBe("outline");
 
       // Dark mode keeps identical geometry with no backdrop blur.
       await browser.evaluate(`document.documentElement.classList.add("dark")`);
@@ -409,6 +472,7 @@ describe(
       const sheet = Schema.decodeUnknownSync(
         Schema.Struct({
           height: Schema.Number,
+          noOverflow: Schema.Boolean,
           radius: Schema.String,
           width: Schema.Number,
         })
@@ -418,13 +482,19 @@ describe(
         const rect = el.getBoundingClientRect();
         return {
           height: Math.round(rect.height),
+          noOverflow: el.scrollWidth <= el.clientWidth + 1,
           radius: getComputedStyle(el).borderTopLeftRadius,
           width: Math.round(rect.width),
         };
       })()`)
       );
 
-      expect(sheet).toEqual({ height: 844, radius: "0px", width: 390 });
+      expect(sheet).toEqual({
+        height: 844,
+        noOverflow: true,
+        radius: "0px",
+        width: 390,
+      });
 
       await browser.locator("#post-text").fill("Brouillon synthétique.");
       await dialog.getByRole("button", "Fermer").tap();
@@ -440,6 +510,42 @@ describe(
       ).toBeFocused();
       await confirm.getByRole("button", "Abandonner le brouillon").tap();
       await expect(dialog).toBeHidden();
+
+      // French Home quick-action descriptions wrap cleanly without mid-word
+      // ellipsis at both 1280×800 desktop and 390×844 mobile.
+      await app.open(`/fr/${workspaceId}`);
+      await untilSettled(browser);
+
+      const measureFrQuickActions = async (width: number, height: number) => {
+        await browser.setViewport({ height, width });
+
+        return Schema.decodeUnknownSync(
+          Schema.Struct({
+            count: Schema.Number,
+            unclipped: Schema.Boolean,
+          })
+        )(
+          await browser.evaluate(`(() => {
+            const details = [...document.querySelectorAll('[data-slot="quick-action-detail"]')];
+            const unclipped = details.every((el) => {
+              const style = getComputedStyle(el);
+              return (
+                style.textOverflow !== "ellipsis" &&
+                el.scrollWidth <= el.clientWidth + 1
+              );
+            });
+            return { count: details.length, unclipped };
+          })()`)
+        );
+      };
+
+      const frDesktop = await measureFrQuickActions(1280, 800);
+      const frMobile = await measureFrQuickActions(390, 844);
+
+      expect(frDesktop.count).toBeGreaterThan(0);
+      expect(frDesktop.unclipped).toBe(true);
+      expect(frMobile.count).toBeGreaterThan(0);
+      expect(frMobile.unclipped).toBe(true);
     });
   }
 );

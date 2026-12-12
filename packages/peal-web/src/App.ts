@@ -3,12 +3,21 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui";
 import type { View } from "effect/ui";
 import { Html, HtmlCommand, HtmlHead } from "effect/ui/html";
+import { Upload } from "lucide";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { icon } from "peal-ui/effect/icon";
 import { KeymapProvider } from "peal-ui/effect/keyboard/keymap-provider";
 import { uiShortcutSheet } from "peal-ui/effect/keyboard/shortcut-sheet";
 import { uiAlertDialog, uiCommand, withTooltips } from "peal-ui/effect/overlays";
-import { uiAlert, uiButton, uiLinkButton, uiSettingsTitle } from "peal-ui/effect/primitives";
+import { TooltipTrigger } from "peal-ui/effect/overlays/tooltip-trigger";
+import {
+  buttonClasses,
+  uiAlert,
+  uiButton,
+  uiLinkButton,
+  uiSettingsTitle,
+} from "peal-ui/effect/primitives";
 import { withToasts } from "peal-ui/effect/toast";
 import { uiComposerDialog } from "peal-ui/effect/workspace/composer-dialog";
 import { sidebarWideQuery } from "peal-ui/lib/design-tokens";
@@ -129,6 +138,7 @@ import type { ContextListSurface } from "#pages/shell.ts";
 import { notFoundPage, signedOutFrame, signedOutSignIn } from "#pages/signed-out.ts";
 import { renderStaffConsole } from "#pages/staff.ts";
 import { shortPostCode } from "#posts/post-code.ts";
+import { showsPostsImportHeaderAction } from "#posts/post-display.ts";
 import { AppRoute, localizedRouteOf, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import type { AppRouteValue, Locale } from "#routes.ts";
 import { AgentNewChat, InboxListPrefs } from "#shell/context-lists.ts";
@@ -2268,6 +2278,9 @@ export const WorkspaceArea = Html.component({
         const defaultLayout =
           route._tag === "WorkspaceCalendar" ? ("calendar" as const) : ("list" as const);
 
+        const importHref = localizePath(`/${wsId}/posts/import`, locale);
+        const showImportAction = showsPostsImportHeaderAction(route);
+
         // Keep one PostsPage instance per workspace so Router.replace on tab,
         // filter, sort, grouping, or layout changes updates in place without
         // remounting open popovers or losing focus (PostsPage's
@@ -2294,14 +2307,33 @@ export const WorkspaceArea = Html.component({
               workspaceId: wsId,
             },
           }),
-          {
-            actions: uiLinkButton(h, {
-              className: "h-7 rounded-full px-3 text-xs",
-              href: localizePath(`/${wsId}/posts/import`, locale),
-              size: "xs",
-              variant: "outline",
-            }).children(tr.t("Posts.List.importPosts")),
-          },
+          showImportAction
+            ? {
+                actions: h.div.class("flex items-center gap-1.5").children(
+                  h.span.class("hidden sm:inline-flex").children(
+                    uiLinkButton(h, {
+                      href: importHref,
+                      size: "xs",
+                      variant: "outline",
+                    }).children(icon(h, Upload, "size-3.5"), tr.t("Posts.List.importPosts")),
+                  ),
+                  TooltipTrigger(h, {
+                    key: `posts-import-mobile-${wsId}`,
+                    props: {
+                      className: buttonClasses("outline", "icon-xs"),
+                      href: importHref,
+                      label: tr.t("Posts.List.importPosts"),
+                      side: "bottom",
+                      slot: "header-icon-action",
+                      wrapperClassName: "inline-flex sm:hidden",
+                    },
+                    slots: {
+                      content: icon(h, Upload, "size-3.5"),
+                    },
+                  }),
+                ),
+              }
+            : undefined,
         );
       }
 

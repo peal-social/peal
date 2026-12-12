@@ -161,6 +161,8 @@ export const uiDataRow = <Msg, R = never>(
     readonly title: string;
     readonly identifier?: string;
     readonly timestamp?: string;
+    /** Shorter date shown below `sm` (`< 640px`) so the title keeps horizontal room on mobile. */
+    readonly compactTimestamp?: string;
     readonly tone?: StatusTone;
     readonly active?: boolean;
     /** Open in the inspector or the detail pane (`aria-current`). */
@@ -340,7 +342,7 @@ export const uiDataRow = <Msg, R = never>(
           .attr("data-slot", "data-row-id")
           .class(
             cx(
-              "w-(--workspace-row-id-width) shrink-0 truncate text-ui-id",
+              "hidden w-(--workspace-row-id-width) shrink-0 truncate text-ui-id sm:inline",
               isSelected ? "text-ink-subtle" : "text-ink-tertiary",
             ),
           )
@@ -353,9 +355,15 @@ export const uiDataRow = <Msg, R = never>(
               .children(options.leading)
           : options.leading),
       options.subtitle === undefined
-        ? h.span.class("min-w-0 truncate font-medium").children(options.title)
+        ? h.span
+            .attrs({ "data-slot": "data-row-title", dir: "auto" })
+            .class("min-w-0 truncate font-medium")
+            .children(options.title)
         : h.span.class("flex min-w-0 flex-col").children(
-            h.span.class("truncate font-medium").children(options.title),
+            h.span
+              .attrs({ "data-slot": "data-row-title", dir: "auto" })
+              .class("truncate font-medium")
+              .children(options.title),
             h.span
               .attr("data-slot", "data-row-subtitle")
               .class(
@@ -387,6 +395,30 @@ export const uiDataRow = <Msg, R = never>(
         )
         .children(String(count)),
     options.timestamp !== undefined &&
+      options.compactTimestamp !== undefined &&
+      (() => {
+        const compactDate = (
+          options.timestampDateTime === undefined
+            ? h.span
+            : h.time.attr("datetime", options.timestampDateTime)
+        )
+          .attr("data-slot", "data-row-date-compact")
+          .class(
+            cx(
+              "flex h-full shrink-0 items-center justify-end text-ui-xs font-normal whitespace-nowrap tabular-nums text-ink-muted sm:hidden",
+              onOpen !== undefined && "cursor-pointer",
+            ),
+          );
+
+        return (
+          onOpen === undefined ? compactDate : compactDate.on("click", () => onOpen)
+        ).children(
+          options.timestampLabel !== undefined &&
+            h.span.class("sr-only").children(`${options.timestampLabel} `),
+          options.compactTimestamp,
+        );
+      })(),
+    options.timestamp !== undefined &&
       (() => {
         const baseDate = (
           options.timestampDateTime === undefined
@@ -407,7 +439,9 @@ export const uiDataRow = <Msg, R = never>(
                 ? "hidden w-(--workspace-row-date-width) columns-wide:flex"
                 : fitDate
                   ? "flex"
-                  : "flex min-w-15",
+                  : options.compactTimestamp !== undefined
+                    ? "hidden sm:flex sm:min-w-15"
+                    : "flex min-w-15",
               onOpen !== undefined && "cursor-pointer",
             ),
           );

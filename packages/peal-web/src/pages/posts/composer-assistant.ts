@@ -168,7 +168,7 @@ export const renderAssistantPanel = <Msg>(
     (options.mode === "shorten" ? (shortenChoices[0] ?? anyPlatformValue) : anyPlatformValue);
 
   return h.div
-    .class("hairline-t flex flex-col gap-2.5 bg-surface-1/60 px-6 py-3 text-ui-xs")
+    .class("hairline-t flex flex-col gap-2.5 bg-surface-1/60 px-4 py-3 text-ui-xs sm:px-6")
     .children(
       h.div
         .class("flex flex-wrap items-center justify-between gap-2")
