@@ -1785,13 +1785,9 @@ export const WorkspaceArea = Html.component({
             .class("flex flex-col")
             .children(
               h.div
-                .class("w-full px-4 pt-6 pb-3 sm:px-6 sm:pt-10")
+                .class("w-full px-4 pt-6 pb-3 sm:px-5 sm:pt-8")
                 .children(
-                  h.div
-                    .class("mx-auto w-full max-w-160")
-                    .children(
-                      uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.notifications") }),
-                    ),
+                  uiSettingsTitle(h, { title: tr.t("WorkspaceShell.pages.notifications") }),
                 ),
               NotificationsPage(h, {
                 key: `notifications-${wsId}`,
