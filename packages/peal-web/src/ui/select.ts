@@ -52,20 +52,26 @@ export const SelectPositioner = <Msg>(
     ),
   );
 
-export const SelectPopup = <Msg>(h: Html.H<Msg>, select: SelectParts, options: ClassOption = {}) =>
+export const SelectPopup = <Msg>(
+  h: Html.H<Msg>,
+  select: SelectParts,
+  options: ClassOption & { readonly label?: string | undefined } = {},
+) =>
   select.popup(
-    h.div.class(
-      cn(
-        "min-w-[max(140px,var(--anchor-width))] origin-[var(--transform-origin)] overflow-y-auto " +
-          "rounded-canvas border-[0.5px] border-overlay bg-surface-overlay p-1 " +
-          "text-ink-primary shadow-popover outline-none " +
-          "transition-[opacity,transform] duration-120 ease-out " +
-          "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
-          "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 " +
-          "data-[instant]:duration-0",
-        options.class,
+    h.div
+      .attr("aria-label", options.label)
+      .class(
+        cn(
+          "max-h-[var(--available-height)] min-w-[max(140px,var(--anchor-width))] origin-[var(--transform-origin)] " +
+            "overflow-y-auto rounded-canvas border-[0.5px] border-overlay bg-surface-overlay p-1 " +
+            "text-ink-primary shadow-popover outline-none " +
+            "transition-[opacity,transform] duration-120 ease-out " +
+            "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 " +
+            "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 " +
+            "data-[instant]:duration-0",
+          options.class,
+        ),
       ),
-    ),
   );
 
 export const SelectItem = <Msg>(

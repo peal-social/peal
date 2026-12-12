@@ -159,7 +159,7 @@ export const RowContextMenu = Html.component({
       },
       view: (menu) =>
         h.div.class("contents").children(
-          menu.trigger(h.div.class("contents")).children(h.slots.trigger),
+          menu.trigger(h.div.attr("tabindex", "-1").class("w-full")).children(h.slots.trigger),
           menu.mounted
             ? MenuPositioner(h, menu).children(
                 MenuPopup(h, menu).children(
@@ -227,6 +227,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
       keys: [...flattened.keys],
       sizes: [...flattened.sizes],
       itemSize: ITEM_ROW_HEIGHT,
+      initialCount: 25,
       measure: false,
       overscan: 6,
       ...(scrollTo === undefined ? {} : { scrollTo }),
@@ -335,7 +336,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                         "flex shrink-0 items-center transition-opacity duration-120",
                         selected || anySelected
                           ? "opacity-100"
-                          : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 mobile:opacity-100",
+                          : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 mobile:opacity-100 [@media(hover:none)]:opacity-100",
                       ),
                     )
                     .children(
@@ -358,7 +359,7 @@ export const CollectionList = <T, Msg>(h: Html.H<Msg>, options: CollectionListOp
                     })
                     .class(
                       "flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 " +
-                        "border-0 bg-transparent p-0 text-left text-[13px] text-ink-primary outline-none",
+                        "rounded-control border-0 bg-transparent p-0 text-left text-[13px] text-ink-primary",
                     )
                     .on("click", options.onActivateRow(id))
                     .children(options.renderRow(h, item, { id, active, selected })),
@@ -420,7 +421,8 @@ export const SelectionBar = <Msg>(
       "aria-label": t("collection.selection.count", { count: options.count }),
     })
     .class(
-      "pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-3 mobile:bottom-20",
+      "pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-3 " +
+        "mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))]",
     )
     .children(
       h.div

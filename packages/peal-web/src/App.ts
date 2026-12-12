@@ -269,7 +269,7 @@ export const App = Html.component({
                 main:
                   activeSection === "posts"
                     ? PostsPreviewScreen(h, {
-                        key: `screen-${workspace}-posts-${postsSearch?.view ?? ""}-${postsSearch?.filter ?? ""}`,
+                        key: `screen-${workspace}-posts`,
                         props: {
                           workspace,
                           ...(postsSearch?.view === undefined

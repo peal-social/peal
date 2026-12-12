@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { UiSchema } from "effect/ui";
+import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { CollectionHeader } from "#collection/CollectionHeader";
 import {
@@ -25,16 +25,20 @@ import {
   parseFilters,
   pruneSelection,
   removeFilterFacet,
+  serializeFilters,
   toggleArrayValue,
   toggleFilterOperator,
   toggleFilterValue,
   type FacetSpec,
+  type FilterRule,
   type GroupSpec,
   type SortSpec,
 } from "#collection/model";
 import { SplitInspector } from "#collection/SplitInspector";
+import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { formatShortDate } from "#lib/intl-cache";
+import { AppRoute } from "#routes";
 import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
 import { Avatar } from "#ui/avatar";
 import { Badge, BadgeDot } from "#ui/badge";
@@ -42,26 +46,28 @@ import { Empty } from "#ui/empty";
 import { EmptyPostsIllustration } from "#ui/empty-illustrations";
 import { Separator } from "#ui/separator";
 
+const PostStatusSchema = Schema.Literals(["draft", "scheduled", "approval", "published"]);
+type PostStatus = typeof PostStatusSchema.Type;
+
 export interface PreviewPost {
   readonly id: string;
   readonly code: string;
   readonly title: string;
   readonly body: string;
-  readonly status: "draft" | "scheduled" | "approval" | "published";
+  readonly status: PostStatus;
   readonly channel: "instagram" | "linkedin" | "x" | "youtube" | "bluesky";
   readonly tags: ReadonlyArray<string>;
   readonly author: string;
   readonly scheduledAt: string;
 }
 
-const statusMeta: Readonly<
-  Record<PreviewPost["status"], { readonly label: string; readonly color: string }>
-> = {
-  approval: { label: t("posts.status.approval"), color: "#e5a93c" },
-  scheduled: { label: t("posts.status.scheduled"), color: "#5874ff" },
-  draft: { label: t("posts.status.draft"), color: "#9699a3" },
-  published: { label: t("posts.status.published"), color: "#36b37e" },
-};
+const statusMeta: Readonly<Record<PostStatus, { readonly label: string; readonly color: string }>> =
+  {
+    approval: { label: t("posts.status.approval"), color: "#e5a93c" },
+    scheduled: { label: t("posts.status.scheduled"), color: "#5874ff" },
+    draft: { label: t("posts.status.draft"), color: "#9699a3" },
+    published: { label: t("posts.status.published"), color: "#36b37e" },
+  };
 
 const channelMeta: Readonly<
   Record<PreviewPost["channel"], { readonly label: string; readonly color: string }>
@@ -174,7 +180,7 @@ export const demoPosts: ReadonlyArray<PreviewPost> = [
 const postFacets: ReadonlyArray<FacetSpec<PreviewPost> & { readonly icon: CollectionIcon }> = [
   {
     id: "status",
-    label: "Status",
+    label: t("posts.facet.status"),
     icon: "status",
     options: (["approval", "scheduled", "draft", "published"] as const).map((key) => ({
       value: key,
@@ -185,7 +191,7 @@ const postFacets: ReadonlyArray<FacetSpec<PreviewPost> & { readonly icon: Collec
   },
   {
     id: "channel",
-    label: "Channel",
+    label: t("posts.facet.channel"),
     icon: "channel",
     options: (["instagram", "linkedin", "x", "youtube", "bluesky"] as const).map((key) => ({
       value: key,
@@ -196,7 +202,7 @@ const postFacets: ReadonlyArray<FacetSpec<PreviewPost> & { readonly icon: Collec
   },
   {
     id: "tag",
-    label: "Label",
+    label: t("posts.facet.label"),
     icon: "tag",
     options: [...tagOptions],
     extract: (post) => post.tags,
@@ -206,7 +212,7 @@ const postFacets: ReadonlyArray<FacetSpec<PreviewPost> & { readonly icon: Collec
 const postGroups: ReadonlyArray<GroupSpec<PreviewPost>> = [
   {
     id: "status",
-    label: "Status",
+    label: t("posts.facet.status"),
     buckets: (["approval", "scheduled", "draft", "published"] as const).map((key) => ({
       id: key,
       label: statusMeta[key].label,
@@ -216,7 +222,7 @@ const postGroups: ReadonlyArray<GroupSpec<PreviewPost>> = [
   },
   {
     id: "channel",
-    label: "Channel",
+    label: t("posts.facet.channel"),
     buckets: (["instagram", "linkedin", "x", "youtube", "bluesky"] as const).map((key) => ({
       id: key,
       label: channelMeta[key].label,
@@ -229,53 +235,51 @@ const postGroups: ReadonlyArray<GroupSpec<PreviewPost>> = [
 const postSorts: ReadonlyArray<SortSpec<PreviewPost>> = [
   {
     id: "scheduledAt",
-    label: "Schedule date",
+    label: t("posts.sort.scheduledAt"),
     compare: (a, b) => a.scheduledAt.localeCompare(b.scheduledAt),
   },
   {
     id: "title",
-    label: "Title",
+    label: t("posts.sort.title"),
     compare: (a, b) => a.title.localeCompare(b.title),
   },
   {
     id: "code",
-    label: "ID",
+    label: t("posts.sort.code"),
     compare: (a, b) => a.code.localeCompare(b.code),
   },
 ];
 
 const viewTabs = [
-  { id: "all", label: "All posts" },
+  { id: "all", label: t("posts.tab.all") },
   { id: "approval", label: t("posts.status.approval") },
   { id: "scheduled", label: t("posts.status.scheduled") },
-  { id: "drafts", label: "Drafts" },
+  { id: "drafts", label: t("nav.drafts") },
 ] as const;
 
 const layoutOptions = [
-  { id: "list", label: "List", icon: "list" as const },
-  { id: "calendar", label: "Calendar", icon: "calendar" as const },
+  { id: "list", label: t("posts.layout.list"), icon: "list" as const },
+  { id: "board", label: t("posts.layout.board"), icon: "board" as const },
 ];
 
 const propertyOptions = [
-  { id: "code", label: "ID" },
-  { id: "channel", label: "Channel" },
-  { id: "tags", label: "Labels" },
-  { id: "author", label: "Author" },
-  { id: "date", label: "Date" },
+  { id: "code", label: t("posts.prop.code") },
+  { id: "channel", label: t("posts.prop.channel") },
+  { id: "tags", label: t("posts.prop.tags") },
+  { id: "author", label: t("posts.prop.author") },
+  { id: "date", label: t("posts.prop.date") },
 ];
 
 const rowContextActions: ReadonlyArray<ContextAction> = [
-  { value: "inspect", label: "Inspect details" },
-  { value: "approve", label: "Mark scheduled" },
-  { value: "delete", label: "Delete post", destructive: true, separatorBefore: true },
+  { value: "inspect", label: t("posts.action.inspect") },
+  { value: "approve", label: t("posts.action.markScheduled") },
+  { value: "delete", label: t("posts.action.delete"), destructive: true, separatorBefore: true },
 ];
 
 const PostsPreviewProps = Schema.Struct({
   workspace: Schema.String,
   initialView: Schema.optionalKey(Schema.String),
   initialFilter: Schema.optionalKey(Schema.String),
-  /** Optional test override propagated to `SplitInspector`. */
-  desktopInspectorOverride: Schema.optionalKey(Schema.Boolean),
 });
 
 const PostsPreviewModel = Schema.Struct({
@@ -292,7 +296,10 @@ const PostsPreviewModel = Schema.Struct({
   scrollSeq: Schema.Finite,
   selectedIds: Schema.Array(Schema.String),
   deletedIds: Schema.Array(Schema.String),
+  statusOverrides: Schema.Record(Schema.String, PostStatusSchema),
 });
+
+type PostsPreviewState = typeof PostsPreviewModel.Type;
 
 const PostsPreviewMsg = UiSchema.TaggedEnum({
   ToggledFavorite: {},
@@ -340,8 +347,13 @@ const filterByTab = (
   }
 };
 
-const computeFlattened = (model: typeof PostsPreviewModel.Type) => {
-  const livePosts = demoPosts.filter((post) => !model.deletedIds.includes(post.id));
+const computeView = (model: PostsPreviewState) => {
+  const livePosts = demoPosts
+    .filter((post) => !model.deletedIds.includes(post.id))
+    .map((post) => {
+      const override = model.statusOverrides[post.id];
+      return override === undefined ? post : { ...post, status: override };
+    });
   const tabPosts = filterByTab(livePosts, model.activeTab);
   const filteredPosts = applyFilters(tabPosts, model.rules, postFacets);
   const groups = groupAndSortItems(filteredPosts, {
@@ -350,7 +362,36 @@ const computeFlattened = (model: typeof PostsPreviewModel.Type) => {
     sorts: postSorts,
   });
   const flattened = flattenGroupedRows(groups, model.collapsedGroups, (post) => post.id);
-  return { livePosts, tabPosts, filteredPosts, flattened };
+  return { livePosts, tabPosts, filteredPosts, groups, flattened };
+};
+
+/**
+ * Reconciles `selectedIds` and `activeId` strictly against currently visible
+ * rows whenever filters, tabs, collapsed groups, or deletions change.
+ */
+const reconcileVisibility = (next: PostsPreviewState): PostsPreviewState => {
+  const { flattened } = computeView(next);
+  const visibleIds = flattened.visibleItemIds;
+  const prunedSelected = [...pruneSelection(next.selectedIds, visibleIds)];
+  const nextActive =
+    next.activeId !== null && visibleIds.includes(next.activeId)
+      ? next.activeId
+      : (visibleIds[0] ?? null);
+  return { ...next, selectedIds: prunedSelected, activeId: nextActive };
+};
+
+const syncSearchUrl = (workspace: string, activeTab: string, rules: ReadonlyArray<FilterRule>) => {
+  const filter = serializeFilters(rules);
+  return Router.replace(
+    AppRoute,
+    AppRoute.WorkspacePosts({
+      params: { workspace },
+      search: {
+        ...(activeTab === "all" ? {} : { view: activeTab }),
+        ...(filter === undefined ? {} : { filter }),
+      },
+    }),
+  ).pipe(Command.asNoop);
 };
 
 /**
@@ -363,34 +404,41 @@ export const PostsPreviewScreen = Html.component({
   model: PostsPreviewModel,
   message: PostsPreviewMsg,
 }).make({
-  init: ({ props }) => ({
-    favorite: false,
-    activeTab:
-      props.initialView !== undefined && viewTabs.some((tab) => tab.id === props.initialView)
-        ? props.initialView
-        : "all",
-    filterOpen: false,
-    displayOpen: false,
-    inspectorOpen: false,
-    inspectorTab: "details",
-    rules: [...parseFilters(props.initialFilter, postFacets)],
-    display: {
-      layout: "list",
-      groupBy: "status",
-      orderBy: "scheduledAt",
-      orderDirection: "asc",
-      showEmptyGroups: false,
-      properties: ["code", "channel", "tags", "author", "date"],
-    },
-    collapsedGroups: [],
-    activeId: demoPosts[0]?.id ?? null,
-    scrollSeq: 0,
-    selectedIds: [],
-    deletedIds: [],
-  }),
+  init: ({ props }) => {
+    const base: PostsPreviewState = {
+      favorite: false,
+      activeTab:
+        props.initialView !== undefined && viewTabs.some((tab) => tab.id === props.initialView)
+          ? props.initialView
+          : "all",
+      filterOpen: false,
+      displayOpen: false,
+      inspectorOpen: false,
+      inspectorTab: "details",
+      rules: [...parseFilters(props.initialFilter, postFacets)],
+      display: {
+        layout: "list",
+        groupBy: "status",
+        orderBy: "scheduledAt",
+        orderDirection: "asc",
+        showEmptyGroups: false,
+        properties: ["code", "channel", "tags", "author", "date"],
+      },
+      collapsedGroups: [],
+      activeId: demoPosts[0]?.id ?? null,
+      scrollSeq: 0,
+      selectedIds: [],
+      deletedIds: [],
+      statusOverrides: {},
+    };
+    return reconcileVisibility(base);
+  },
   update: {
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
-    SelectedTab: ($, { id }) => $.evolve({ activeTab: id, selectedIds: [] }),
+    SelectedTab: ($, { id }) => {
+      const next = reconcileVisibility({ ...$.model, activeTab: id, selectedIds: [] });
+      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+    },
     SetFilterOpen: ($, { open }) =>
       $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
     SetDisplayOpen: ($, { open }) =>
@@ -398,16 +446,34 @@ export const PostsPreviewScreen = Html.component({
     ToggledInspector: ($) => $.evolve({ inspectorOpen: (open) => !open }),
     ClosedInspector: ($) => $.evolve({ inspectorOpen: false }),
     SelectedInspectorTab: ($, { id }) => $.evolve({ inspectorTab: id }),
-    ToggledFilterValue: ($, { facet, value }) =>
-      $.evolve({ rules: (rules) => [...toggleFilterValue(rules, facet, value)] }),
-    ToggledFilterOperator: ($, { facet }) =>
-      $.evolve({ rules: (rules) => [...toggleFilterOperator(rules, facet)] }),
-    RemovedFilterFacet: ($, { facet }) =>
-      $.evolve({ rules: (rules) => [...removeFilterFacet(rules, facet)] }),
-    ClearedFilters: ($) => $.evolve({ rules: [] }),
+    ToggledFilterValue: ($, { facet, value }) => {
+      const rules = [...toggleFilterValue($.model.rules, facet, value)];
+      const next = reconcileVisibility({ ...$.model, rules });
+      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+    },
+    ToggledFilterOperator: ($, { facet }) => {
+      const rules = [...toggleFilterOperator($.model.rules, facet)];
+      const next = reconcileVisibility({ ...$.model, rules });
+      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+    },
+    RemovedFilterFacet: ($, { facet }) => {
+      const rules = [...removeFilterFacet($.model.rules, facet)];
+      const next = reconcileVisibility({ ...$.model, rules });
+      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+    },
+    ClearedFilters: ($) => {
+      const next = reconcileVisibility({ ...$.model, rules: [] });
+      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+    },
     ChangedLayout: ($, { layout }) => $.evolve({ display: (d) => ({ ...d, layout }) }),
     ChangedGroupBy: ($, { groupBy }) =>
-      $.evolve({ display: (d) => ({ ...d, groupBy }), collapsedGroups: [] }),
+      $.set(
+        reconcileVisibility({
+          ...$.model,
+          display: { ...$.model.display, groupBy },
+          collapsedGroups: [],
+        }),
+      ),
     ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: (d) => ({ ...d, orderBy }) }),
     ToggledOrderDirection: ($) =>
       $.evolve({
@@ -423,9 +489,12 @@ export const PostsPreviewScreen = Html.component({
         display: (d) => ({ ...d, properties: [...toggleArrayValue(d.properties, property)] }),
       }),
     ToggledGroup: ($, { groupId }) =>
-      $.evolve({
-        collapsedGroups: (groups) => [...toggleArrayValue(groups, groupId)],
-      }),
+      $.set(
+        reconcileVisibility({
+          ...$.model,
+          collapsedGroups: [...toggleArrayValue($.model.collapsedGroups, groupId)],
+        }),
+      ),
     ActivatedRow: ($, { id }) => $.evolve({ activeId: id, inspectorOpen: true }),
     ToggledSelectRow: ($, { id }) =>
       $.evolve({
@@ -433,7 +502,7 @@ export const PostsPreviewScreen = Html.component({
       }),
     ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
     SteppedRow: ($, { delta }) => {
-      const { flattened } = computeFlattened($.model);
+      const { flattened } = computeView($.model);
       const next = stepActiveItemId(flattened.visibleItemIds, $.model.activeId, delta);
       if (next === null || next === $.model.activeId) {
         return $.model;
@@ -441,7 +510,7 @@ export const PostsPreviewScreen = Html.component({
       return $.evolve({ activeId: next, scrollSeq: (seq) => seq + 1 });
     },
     ToggledActiveRowSelection: ($) => {
-      const { flattened } = computeFlattened($.model);
+      const { flattened } = computeView($.model);
       const target =
         $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
           ? $.model.activeId
@@ -455,7 +524,7 @@ export const PostsPreviewScreen = Html.component({
       });
     },
     OpenedActiveRowInspector: ($) => {
-      const { flattened } = computeFlattened($.model);
+      const { flattened } = computeView($.model);
       const target =
         $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
           ? $.model.activeId
@@ -466,67 +535,80 @@ export const PostsPreviewScreen = Html.component({
       if (action === "inspect") {
         return $.evolve({ activeId: id, inspectorOpen: true });
       }
-      if (action === "delete") {
-        return $.evolve({
-          deletedIds: (ids) => (ids.includes(id) ? ids : [...ids, id]),
-          selectedIds: (ids) => ids.filter((item) => item !== id),
-          activeId: (current) => (current === id ? null : current),
-        });
+      if (action === "approve") {
+        return $.set(
+          reconcileVisibility({
+            ...$.model,
+            statusOverrides: { ...$.model.statusOverrides, [id]: "scheduled" },
+          }),
+        );
       }
-      return $.evolve({ activeId: id });
+      if (action === "delete") {
+        return $.set(
+          reconcileVisibility({
+            ...$.model,
+            deletedIds: $.model.deletedIds.includes(id)
+              ? $.model.deletedIds
+              : [...$.model.deletedIds, id],
+            selectedIds: $.model.selectedIds.filter((item) => item !== id),
+          }),
+        );
+      }
+      return $.model;
     },
     DeletedSelected: ($) => {
-      const { flattened } = computeFlattened($.model);
-      const visibleSelected = pruneSelection($.model.selectedIds, flattened.visibleItemIds);
-      if (visibleSelected.length === 0) {
+      if ($.model.selectedIds.length === 0) {
         return $.model;
       }
-      const removeSet = new Set(visibleSelected);
-      return $.evolve({
-        deletedIds: (ids) => [...ids, ...visibleSelected.filter((id) => !ids.includes(id))],
-        selectedIds: (ids) => ids.filter((id) => !removeSet.has(id)),
-        activeId: (current) => (current !== null && removeSet.has(current) ? null : current),
-      });
+      const removed = new Set($.model.selectedIds);
+      return $.set(
+        reconcileVisibility({
+          ...$.model,
+          deletedIds: [
+            ...$.model.deletedIds,
+            ...$.model.selectedIds.filter((id) => !$.model.deletedIds.includes(id)),
+          ],
+          selectedIds: [],
+          activeId:
+            $.model.activeId !== null && removed.has($.model.activeId) ? null : $.model.activeId,
+        }),
+      );
     },
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
-  subscriptions: ({ model }) => {
-    const { flattened } = computeFlattened(model);
-    const hasVisibleSelection =
-      pruneSelection(model.selectedIds, flattened.visibleItemIds).length > 0;
-    return [
-      HtmlSubscription.keySequences(
-        [
-          { key: "j", message: PostsPreviewMsg.SteppedRow({ delta: 1 }) },
-          { key: "k", message: PostsPreviewMsg.SteppedRow({ delta: -1 }) },
-          { key: "x", message: PostsPreviewMsg.ToggledActiveRowSelection() },
-          { key: "o", message: PostsPreviewMsg.OpenedActiveRowInspector() },
-          {
-            key: "f",
-            message: PostsPreviewMsg.SetFilterOpen({ open: !model.filterOpen }),
-          },
-          {
-            key: "i",
-            mod: true,
-            message: PostsPreviewMsg.ToggledInspector(),
-          },
-          ...(hasVisibleSelection
-            ? [{ key: "Escape", message: PostsPreviewMsg.ClearedSelection() }]
-            : []),
-        ],
-        { preventDefault: true },
-      ),
-    ];
-  },
+  subscriptions: ({ model }) => [
+    HtmlSubscription.keySequences(
+      [
+        { key: "j", message: PostsPreviewMsg.SteppedRow({ delta: 1 }) },
+        { key: "k", message: PostsPreviewMsg.SteppedRow({ delta: -1 }) },
+        { key: "x", message: PostsPreviewMsg.ToggledActiveRowSelection() },
+        { key: "o", message: PostsPreviewMsg.OpenedActiveRowInspector() },
+        { key: "f", message: PostsPreviewMsg.SetFilterOpen({ open: true }) },
+        {
+          key: "i",
+          mod: true,
+          whileModal: model.inspectorOpen,
+          whileTyping: true,
+          message: PostsPreviewMsg.ToggledInspector(),
+        },
+        ...(model.selectedIds.length > 0 && !model.filterOpen && !model.displayOpen
+          ? [{ key: "Escape", message: PostsPreviewMsg.ClearedSelection() }]
+          : []),
+      ],
+      { preventDefault: true },
+    ),
+  ],
   view: (h, model) => {
-    const { tabPosts, filteredPosts, flattened } = computeFlattened(model);
+    const { tabPosts, filteredPosts, groups, flattened } = computeView(model);
     const hiddenByFilters = tabPosts.length - filteredPosts.length;
-    const visibleSelected = pruneSelection(model.selectedIds, flattened.visibleItemIds);
+    const visibleSelected = model.selectedIds;
     const facetViews = buildFacetViews(tabPosts, model.rules, postFacets);
     const visibleProps = new Set(model.display.properties);
+    const visibleIdSet = new Set(flattened.visibleItemIds);
     const inspectedPost =
-      (model.activeId === null ? undefined : filteredPosts.find((p) => p.id === model.activeId)) ??
-      filteredPosts[0];
+      model.activeId !== null && visibleIdSet.has(model.activeId)
+        ? filteredPosts.find((p) => p.id === model.activeId)
+        : undefined;
 
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       CollectionHeader(h, {
@@ -582,7 +664,7 @@ export const PostsPreviewScreen = Html.component({
         onToggleInspector: PostsPreviewMsg.ToggledInspector(),
         onOpenAgent: PostsPreviewMsg.OpenedPalette(),
       }),
-      // Body below header: List pane + collapsible Desktop Inset SplitInspector
+      // Body below header: List / Board pane + collapsible Desktop Inset SplitInspector
       h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
         h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
           ActiveFilterCard(h, {
@@ -603,91 +685,167 @@ export const PostsPreviewScreen = Html.component({
             ? h.div.class("flex flex-1 flex-col overflow-y-auto").children(
                 Empty(h, {
                   illustration: EmptyPostsIllustration(h),
-                  title: hiddenByFilters > 0 ? t("collection.filterEmpty") : t("posts.empty.title"),
-                  description: t("posts.empty.description"),
+                  title:
+                    hiddenByFilters > 0 ? t("posts.filteredEmpty.title") : t("posts.empty.title"),
+                  description:
+                    hiddenByFilters > 0
+                      ? t("posts.filteredEmpty.description")
+                      : t("posts.empty.description"),
                 }),
                 FilteredFooter(h, {
                   hiddenCount: hiddenByFilters,
                   onClear: PostsPreviewMsg.ClearedFilters(),
                 }),
               )
-            : CollectionList(h, {
-                key: "posts-virtual-list",
-                flattened,
-                activeId: model.activeId,
-                selectedIds: visibleSelected,
-                scrollSeq: model.scrollSeq,
-                listLabel: t("posts.title"),
-                getRowLabel: (post) => post.title,
-                onToggleGroup: (groupId) => PostsPreviewMsg.ToggledGroup({ groupId }),
-                onQuickAddInGroup: () => PostsPreviewMsg.OpenedPalette(),
-                onActivateRow: (id) => PostsPreviewMsg.ActivatedRow({ id }),
-                onToggleSelectRow: (id) => PostsPreviewMsg.ToggledSelectRow({ id }),
-                contextActions: rowContextActions,
-                onContextAction: (id, action) =>
-                  PostsPreviewMsg.PickedContextAction({ id, action }),
-                footer: FilteredFooter(h, {
-                  hiddenCount: hiddenByFilters,
-                  onClear: PostsPreviewMsg.ClearedFilters(),
-                }),
-                renderRow: (rh, post) => {
-                  const status = statusMeta[post.status];
-                  const channel = channelMeta[post.channel];
-                  return rh.div
-                    .class("flex min-w-0 flex-1 items-center justify-between gap-3")
-                    .children(
-                      rh.div
-                        .class("flex min-w-0 flex-1 items-center gap-2.5")
+            : model.display.layout === "board"
+              ? h.div
+                  .attrs({ role: "region", "aria-label": t("posts.layout.board") })
+                  .class("flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-20 tablet:pb-6")
+                  .children(
+                    ...groups.map((group) =>
+                      h.section
+                        .key(`board-col-${group.id}`)
+                        .attr("aria-label", group.label || t("posts.title"))
+                        .class(
+                          "flex w-[280px] shrink-0 flex-col rounded-control border-[0.5px] " +
+                            "border-hairline bg-surface-subtle p-2",
+                        )
                         .children(
-                          visibleProps.has("code")
+                          h.div
+                            .class("mb-2 flex items-center gap-2 px-1 py-0.5")
+                            .children(
+                              group.color === undefined
+                                ? undefined
+                                : h.span
+                                    .attr("aria-hidden", "true")
+                                    .class("size-2 shrink-0 rounded-full")
+                                    .style({ backgroundColor: group.color }),
+                              h.h2
+                                .class("m-0 truncate text-xs font-medium text-ink-primary")
+                                .children(group.label || t("posts.title")),
+                              h.span
+                                .class("text-xs text-ink-tertiary tabular-nums")
+                                .children(String(group.items.length)),
+                            ),
+                          h.div.class("flex flex-1 flex-col gap-1.5 overflow-y-auto").children(
+                            ...group.items.map((post) => {
+                              const channel = channelMeta[post.channel];
+                              const active = model.activeId === post.id;
+                              return h.button
+                                .key(`board-card-${post.id}`)
+                                .attrs({ type: "button" })
+                                .class(
+                                  cn(
+                                    "flex w-full cursor-pointer flex-col gap-2 rounded-control " +
+                                      "border-[0.5px] border-hairline bg-canvas p-2.5 text-left " +
+                                      "transition-[background-color,border-color] duration-120 hover:bg-surface-active/60",
+                                    active && "border-brand",
+                                  ),
+                                )
+                                .on("click", PostsPreviewMsg.ActivatedRow({ id: post.id }))
+                                .children(
+                                  visibleProps.has("code")
+                                    ? h.span
+                                        .class("text-[11px] text-ink-tertiary tabular-nums")
+                                        .children(post.code)
+                                    : undefined,
+                                  h.span
+                                    .class("line-clamp-2 text-[13px] font-medium text-ink-primary")
+                                    .children(post.title),
+                                  h.div.class("flex items-center justify-between gap-2").children(
+                                    visibleProps.has("channel")
+                                      ? Badge(h).children(BadgeDot(h, channel.color), channel.label)
+                                      : undefined,
+                                    visibleProps.has("author")
+                                      ? Avatar(h, {
+                                          key: `board-author-${post.id}`,
+                                          name: post.author,
+                                        })
+                                      : undefined,
+                                  ),
+                                );
+                            }),
+                          ),
+                        ),
+                    ),
+                  )
+              : CollectionList(h, {
+                  key: "posts-virtual-list",
+                  flattened,
+                  activeId: model.activeId,
+                  selectedIds: visibleSelected,
+                  scrollSeq: model.scrollSeq,
+                  listLabel: t("posts.title"),
+                  getRowLabel: (post) => post.title,
+                  onToggleGroup: (groupId) => PostsPreviewMsg.ToggledGroup({ groupId }),
+                  onQuickAddInGroup: () => PostsPreviewMsg.OpenedPalette(),
+                  onActivateRow: (id) => PostsPreviewMsg.ActivatedRow({ id }),
+                  onToggleSelectRow: (id) => PostsPreviewMsg.ToggledSelectRow({ id }),
+                  contextActions: rowContextActions,
+                  onContextAction: (id, action) =>
+                    PostsPreviewMsg.PickedContextAction({ id, action }),
+                  footer: FilteredFooter(h, {
+                    hiddenCount: hiddenByFilters,
+                    onClear: PostsPreviewMsg.ClearedFilters(),
+                  }),
+                  renderRow: (rh, post) => {
+                    const status = statusMeta[post.status];
+                    const channel = channelMeta[post.channel];
+                    return rh.div
+                      .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+                      .children(
+                        rh.div
+                          .class("flex min-w-0 flex-1 items-center gap-2.5")
+                          .children(
+                            visibleProps.has("code")
+                              ? rh.span
+                                  .class(
+                                    "hidden shrink-0 text-[13px] font-[450] tracking-[-0.02em] " +
+                                      "text-ink-tertiary tabular-nums tablet:inline",
+                                  )
+                                  .children(post.code)
+                              : undefined,
+                            rh.span
+                              .attr("aria-hidden", "true")
+                              .class("size-2 shrink-0 rounded-full")
+                              .style({ backgroundColor: status.color }),
+                            rh.span
+                              .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
+                              .children(post.title),
+                          ),
+                        rh.div.class("flex shrink-0 items-center gap-2").children(
+                          visibleProps.has("channel")
+                            ? Badge(rh, { class: "hidden tablet:inline-flex" }).children(
+                                BadgeDot(rh, channel.color),
+                                channel.label,
+                              )
+                            : undefined,
+                          visibleProps.has("tags")
+                            ? rh.div.class("hidden items-center gap-1 desktop:flex").children(
+                                ...post.tags.slice(0, 2).map((tag) => {
+                                  const meta = tagOptions.find((opt) => opt.value === tag);
+                                  return Badge(rh).children(
+                                    meta === undefined ? undefined : BadgeDot(rh, meta.color),
+                                    meta?.label ?? tag,
+                                  );
+                                }),
+                              )
+                            : undefined,
+                          visibleProps.has("author")
+                            ? Avatar(rh, { key: `author-${post.id}`, name: post.author })
+                            : undefined,
+                          visibleProps.has("date")
                             ? rh.span
                                 .class(
-                                  "hidden shrink-0 text-[13px] font-[450] tracking-[-0.02em] " +
-                                    "text-ink-tertiary tabular-nums tablet:inline",
+                                  "hidden w-14 shrink-0 text-right text-xs text-ink-tertiary " +
+                                    "tabular-nums tablet:inline",
                                 )
-                                .children(post.code)
+                                .children(formatShortDate(Date.parse(post.scheduledAt)))
                             : undefined,
-                          rh.span
-                            .attr("aria-hidden", "true")
-                            .class("size-2 shrink-0 rounded-full")
-                            .style({ backgroundColor: status.color }),
-                          rh.span
-                            .class("min-w-0 truncate text-[13px] font-medium text-ink-primary")
-                            .children(post.title),
                         ),
-                      rh.div.class("flex shrink-0 items-center gap-2").children(
-                        visibleProps.has("channel")
-                          ? Badge(rh, { class: "hidden tablet:inline-flex" }).children(
-                              BadgeDot(rh, channel.color),
-                              channel.label,
-                            )
-                          : undefined,
-                        visibleProps.has("tags")
-                          ? rh.div.class("hidden items-center gap-1 desktop:flex").children(
-                              ...post.tags.slice(0, 2).map((tag) => {
-                                const meta = tagOptions.find((opt) => opt.value === tag);
-                                return Badge(rh).children(
-                                  meta === undefined ? undefined : BadgeDot(rh, meta.color),
-                                  meta?.label ?? tag,
-                                );
-                              }),
-                            )
-                          : undefined,
-                        visibleProps.has("author")
-                          ? Avatar(rh, { key: `author-${post.id}`, name: post.author })
-                          : undefined,
-                        visibleProps.has("date")
-                          ? rh.span
-                              .class(
-                                "hidden w-14 shrink-0 text-right text-xs text-ink-tertiary " +
-                                  "tabular-nums tablet:inline",
-                              )
-                              .children(formatShortDate(Date.parse(post.scheduledAt)))
-                          : undefined,
-                      ),
-                    );
-                },
-              }),
+                      );
+                  },
+                }),
           SelectionBar(h, {
             count: visibleSelected.length,
             actions: [
@@ -708,13 +866,10 @@ export const PostsPreviewScreen = Html.component({
             title: inspectedPost?.title ?? t("collection.inspector.title"),
             ...(inspectedPost === undefined ? {} : { subtitle: inspectedPost.code }),
             tabs: [
-              { id: "details", label: "Details" },
-              { id: "preview", label: "Preview" },
+              { id: "details", label: t("common.inspector") },
+              { id: "preview", label: t("posts.inspector.preview") },
             ],
             activeTab: model.inspectorTab,
-            ...(h.props.desktopInspectorOverride === undefined
-              ? {}
-              : { desktopOverride: h.props.desktopInspectorOverride }),
           },
           onEmit: {
             RequestedClose: () => PostsPreviewMsg.ClosedInspector(),
@@ -780,7 +935,7 @@ export const PostsPreviewScreen = Html.component({
                         .children(inspectedPost.body),
                       Separator(h),
                       h.dl.class("m-0 grid grid-cols-[92px_1fr] gap-y-2 text-xs").children(
-                        h.dt.class("text-ink-tertiary").children("Author"),
+                        h.dt.class("text-ink-tertiary").children(t("posts.inspector.author")),
                         h.dd.class("m-0 flex items-center gap-1.5 text-ink-primary").children(
                           Avatar(h, {
                             key: `insp-author-${inspectedPost.id}`,
@@ -788,11 +943,11 @@ export const PostsPreviewScreen = Html.component({
                           }),
                           inspectedPost.author,
                         ),
-                        h.dt.class("text-ink-tertiary").children("Scheduled"),
+                        h.dt.class("text-ink-tertiary").children(t("posts.inspector.scheduled")),
                         h.dd
                           .class("m-0 text-ink-primary tabular-nums")
                           .children(formatShortDate(Date.parse(inspectedPost.scheduledAt))),
-                        h.dt.class("text-ink-tertiary").children("Labels"),
+                        h.dt.class("text-ink-tertiary").children(t("posts.inspector.labels")),
                         h.dd.class("m-0 flex flex-wrap gap-1").children(
                           ...inspectedPost.tags.map((tag) => {
                             const meta = tagOptions.find((opt) => opt.value === tag);

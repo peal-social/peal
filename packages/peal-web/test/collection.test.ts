@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Router } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { flattenGroupedRows, stepActiveItemId } from "../src/collection/CollectionList.ts";
 import {
@@ -19,6 +19,7 @@ import {
   type GroupSpec,
   type SortSpec,
 } from "../src/collection/model.ts";
+import { DESKTOP_SPLIT_QUERY } from "../src/collection/SplitInspector.ts";
 import { AppRoute } from "../src/routes.ts";
 import { demoPosts, PostsPreviewScreen, type PreviewPost } from "../src/screens/PostsPreview.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
@@ -82,7 +83,6 @@ const sampleSorts: ReadonlyArray<SortSpec<PreviewPost>> = [
 const makePostsHarness = (props: {
   readonly initialView?: string | undefined;
   readonly initialFilter?: string | undefined;
-  readonly desktopInspectorOverride?: boolean | undefined;
 }) =>
   Html.component({
     name: "PostsCollectionHarness",
@@ -106,9 +106,6 @@ const makePostsHarness = (props: {
                   ...(props.initialFilter === undefined
                     ? {}
                     : { initialFilter: props.initialFilter }),
-                  ...(props.desktopInspectorOverride === undefined
-                    ? {}
-                    : { desktopInspectorOverride: props.desktopInspectorOverride }),
                 },
               }),
           }),
@@ -213,18 +210,33 @@ describe("peal-web collection engine model", () => {
 
 describe("peal-web collection UI interactions", () => {
   it.effect(
-    "drills down in FilterMenuPopover, edits compound chips inline, and clears filters from the footer",
+    "drills down in FilterMenuPopover, resets on external close, edits compound chips, and never pops inline-add back open after removing last filter",
     () =>
       Effect.gen(function* () {
+        yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
         const play = yield* HtmlPlay.make(makePostsHarness({}), {});
 
-        // Initially all 8 posts are visible and no ActiveFilterCard region is mounted
+        // All 12 virtual rows (4 groups + 8 posts) render upfront thanks to initialCount
+        expect(play.root.text()).toContain("PEAL-101");
         yield* play.expect(HtmlLocator.role("region", { name: "Filter" })).toHaveCount(0);
 
-        // Open Filter popover via header button -> drill into Status -> select Draft
-        yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+        // Open Filter popover via `f`, drill into Status, search, then close externally via Display button
+        yield* play.press("f");
         yield* play.click(HtmlLocator.role("button", { name: "Status" }));
-        yield* play.click(HtmlLocator.role("menuitemcheckbox", { name: /Draft/u }));
+        const statusSearch = HtmlLocator.role("textbox", { name: "Status" });
+        yield* play.expect(statusSearch).toBeFocused();
+        yield* play.type(statusSearch, "dra");
+        yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+
+        // Reopening Filter via `f` resets back to Level 1 with empty query
+        yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+        const rootSearch = HtmlLocator.role("textbox", { name: "Add filter…" });
+        yield* play.expect(rootSearch).toHaveValue("");
+
+        // Drill into Status -> select Draft using valid role="checkbox", then close header filter menu
+        yield* play.click(HtmlLocator.role("button", { name: "Status" }));
+        yield* play.click(HtmlLocator.role("checkbox", { name: /Draft/u }));
+        yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
 
         // ActiveFilterCard mounts with compound chip and hidden count footer
         yield* play.expect(HtmlLocator.role("region", { name: "Filter" })).toHaveCount(1);
@@ -242,21 +254,32 @@ describe("peal-web collection UI interactions", () => {
           .expect(HtmlLocator.role("button", { name: "Toggle operator for Status" }))
           .toHaveText("is not");
 
-        // Clear all filters from the list footer
-        yield* play.click(HtmlLocator.role("button", { name: "Clear filters" }));
+        // Open inline `+` filter menu inside ActiveFilterCard, then remove the last filter chip
+        yield* play.click(HtmlLocator.role("button", { name: "Add filter…" }));
+        yield* play.expect(HtmlLocator.role("textbox", { name: "Add filter…" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Remove Status filter" }));
         yield* play.expect(HtmlLocator.role("region", { name: "Filter" })).toHaveCount(0);
+
+        // Adding a new filter from the header must NOT auto-pop the inline `+` menu open
+        yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Status" }));
+        yield* play.click(HtmlLocator.role("checkbox", { name: /Draft/u }));
+        yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+        yield* play.expect(HtmlLocator.role("textbox", { name: "Add filter…" })).toHaveCount(0);
       }).pipe(
         Effect.provide([
           TestHost.layer(),
+          TestMediaQueries.layer,
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
         ]),
       ),
   );
 
   it.effect(
-    "configures grouping, ordering, empty groups, and display property pills via DisplayPopover",
+    "configures non-modal Selects, Board layout, empty groups, and display properties via DisplayPopover and resets Selects on external close",
     () =>
       Effect.gen(function* () {
+        yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
         const play = yield* HtmlPlay.make(
           makePostsHarness({ initialFilter: "status:is:draft" }),
           {},
@@ -270,51 +293,73 @@ describe("peal-web collection UI interactions", () => {
           .expect(HtmlLocator.role("button", { name: "Toggle Scheduled group" }))
           .toHaveCount(0);
 
-        // Open Display popover and enable "Show empty groups"
+        // Open Display popover, open Grouping Select (modal: false), and directly click Show empty groups sibling
         yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+        yield* play.click(HtmlLocator.role("combobox", { name: "Grouping" }));
+        yield* play.expect(HtmlLocator.role("listbox", { name: "Grouping" })).toHaveCount(1);
         yield* play.click(HtmlLocator.role("switch", { name: "Show empty groups" }));
         yield* play
           .expect(HtmlLocator.role("button", { name: "Toggle Scheduled group" }))
           .toHaveCount(1);
 
-        // Toggle sort direction
-        const orderBtn = HtmlLocator.role("button", { name: "Sort ascending" });
-        yield* play.click(orderBtn);
-        yield* play.expect(HtmlLocator.role("button", { name: "Sort descending" })).toHaveCount(1);
+        // Close Display externally by opening Filter, then reopen Display -> Grouping Select is cleanly reset
+        yield* play.click(HtmlLocator.role("button", { name: "Filter" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+        yield* play.expect(HtmlLocator.role("listbox", { name: "Grouping" })).toHaveCount(0);
 
-        // Toggle "ID" display property off -> PEAL-108 disappears from list rows
+        // Toggle sort direction and switch to Board layout
+        yield* play.click(HtmlLocator.role("button", { name: "Sort ascending" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Sort descending" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("tab", { name: "Board" }));
+        yield* play.expect(HtmlLocator.role("region", { name: "Board" })).toHaveCount(1);
+
+        // Toggle "ID" display property off -> PEAL-108 disappears
         yield* play.click(HtmlLocator.role("button", { name: "ID" }));
         expect(play.root.text()).not.toContain("PEAL-108");
       }).pipe(
         Effect.provide([
           TestHost.layer(),
+          TestMediaQueries.layer,
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
         ]),
       ),
   );
 
   it.effect(
-    "navigates with j/k, selects with x, prunes selection when collapsing a group, and never hijacks Enter on toolbar buttons",
+    "navigates with j/k, never resurrects collapsed selection, and preserves selection when Escape closes an open popover",
     () =>
       Effect.gen(function* () {
+        yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
         const play = yield* HtmlPlay.make(makePostsHarness({}), {});
 
         // Press `x` to select active first row (post-1 inside Needs approval)
         yield* play.press("x");
         yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(1);
 
-        // Collapse "Needs approval" group -> hidden selected row is pruned from SelectionBar
+        // Open Display popover while selection is active: Escape closes popover and keeps selection intact
+        yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+        yield* play
+          .expect(HtmlLocator.role("switch", { name: "Show empty groups" }))
+          .toHaveCount(1);
+        yield* play.press("Escape", { modal: true });
+        yield* play.expectIgnored();
+        yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(1);
+        yield* play.click(HtmlLocator.role("button", { name: "Display" }));
+
+        // Collapse then re-expand "Needs approval": pruned selection does NOT resurrect as ghost selection
+        yield* play.click(HtmlLocator.role("button", { name: "Toggle Needs approval group" }));
+        yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(0);
         yield* play.click(HtmlLocator.role("button", { name: "Toggle Needs approval group" }));
         yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(0);
 
-        // Step down (`j`) moves into first visible row in Scheduled, `x` selects it, `Escape` clears
+        // Step down (`j`), select (`x`), then clear with `Escape` when no popover is open
         yield* play.press("j");
         yield* play.press("x");
         yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(1);
         yield* play.press("Escape");
         yield* play.expect(HtmlLocator.role("region", { name: "1 selected" })).toHaveCount(0);
 
-        // Verify focusing a toolbar button and clicking it works with zero Enter hijacking
+        // Toolbar button focus & click works cleanly with zero Enter hijacking
         const favBtn = HtmlLocator.role("button", { name: "Toggle favorite" });
         yield* play.focus(favBtn);
         yield* play.expect(favBtn).toBeFocused();
@@ -323,52 +368,40 @@ describe("peal-web collection UI interactions", () => {
       }).pipe(
         Effect.provide([
           TestHost.layer(),
+          TestMediaQueries.layer,
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
         ]),
       ),
   );
 
   it.effect(
-    "toggles SplitInspector as inline desktop aside (>1024px) and accessible right Drawer (<=1024px)",
+    "drives SplitInspector across Desktop (>1024px) and Compact/Mobile (<=1024px) via TestMediaQueries and toggles closed with Cmd+I while modal",
     () =>
       Effect.gen(function* () {
-        // Desktop (>1024px): Cmd+I opens non-modal complementary aside, zero dialog
-        yield* Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(
-            makePostsHarness({ desktopInspectorOverride: true }),
-            {},
-          );
-          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
-          yield* play.press("i", { meta: true });
-          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
-          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
-          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
-        }).pipe(
-          Effect.provide([
-            TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
-          ]),
-        );
+        // Start on Desktop (>1024px): Cmd+I opens inline complementary aside, zero dialog
+        yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, true);
+        const play = yield* HtmlPlay.make(makePostsHarness({}), {});
 
-        // Compact / Mobile (<=1024px): Cmd+I opens Drawer dialog, zero inline aside
-        yield* Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(
-            makePostsHarness({ desktopInspectorOverride: false }),
-            {},
-          );
-          yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
-          yield* play.press("i", { meta: true });
-          yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(1);
-          yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
-          yield* play.click(HtmlLocator.role("button", { name: "Close details" }));
-          yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
-        }).pipe(
-          Effect.provide([
-            TestHost.layer(),
-            Router.memory({ routes: AppRoute, url: "/studio/posts" }),
-          ]),
-        );
-      }),
+        yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
+        yield* play.press("i", { meta: true });
+        yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
+
+        // Switch viewport media query below 1024px -> transitions live to accessible Drawer dialog
+        yield* TestMediaQueries.set(DESKTOP_SPLIT_QUERY, false);
+        yield* TestHost.settle;
+        yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("complementary")).toHaveCount(0);
+
+        // Pressing Cmd+I while the modal Drawer is open closes it cleanly
+        yield* play.press("i", { meta: true, modal: true });
+        yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0);
+      }).pipe(
+        Effect.provide([
+          TestHost.layer(),
+          TestMediaQueries.layer,
+          Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+        ]),
+      ),
   );
 });

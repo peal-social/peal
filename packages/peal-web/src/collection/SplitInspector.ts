@@ -1,14 +1,15 @@
 import * as Schema from "effect/Schema";
 import { UiSchema, type View } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { Drawer, Tabs } from "effect/ui/kit";
 import { X } from "lucide";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
-import { DESKTOP_SPLIT_QUERY, matchMediaSubscription, readMediaQuery } from "#lib/media";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { TabsList, TabsTab } from "#ui/tabs";
+
+export const DESKTOP_SPLIT_QUERY = "(width > 1024px)";
 
 const InspectorTabSchema = Schema.Struct({
   id: Schema.String,
@@ -21,8 +22,6 @@ const SplitInspectorProps = Schema.Struct({
   subtitle: Schema.optionalKey(Schema.String),
   tabs: Schema.optionalKey(Schema.Array(InspectorTabSchema)),
   activeTab: Schema.optionalKey(Schema.String),
-  /** Optional test override to deterministically verify desktop inset card vs compact/mobile drawer. */
-  desktopOverride: Schema.optionalKey(Schema.Boolean),
 });
 
 const SplitInspectorMsg = UiSchema.TaggedEnum({
@@ -53,25 +52,19 @@ export const SplitInspector = Html.component({
   events: SplitInspectorEvents,
   slots: ["body"],
 }).make({
-  init: ({ props }) => ({
-    isDesktop: props.desktopOverride ?? readMediaQuery(DESKTOP_SPLIT_QUERY, true),
-  }),
+  init: () => ({ isDesktop: true }),
   update: {
     MediaChanged: ($, { isDesktop }) =>
       $.model.isDesktop === isDesktop ? $.model : $.evolve({ isDesktop }),
     Closed: ($) => $.emit(SplitInspectorEvents.RequestedClose()),
     SelectedTab: ($, { id }) => $.emit(SplitInspectorEvents.SelectedTab({ id })),
   },
-  subscriptions: ({ props }) =>
-    props.desktopOverride !== undefined
-      ? []
-      : [
-          matchMediaSubscription(DESKTOP_SPLIT_QUERY, (isDesktop) =>
-            SplitInspectorMsg.MediaChanged({ isDesktop }),
-          ),
-        ],
+  subscriptions: () => [
+    HtmlSubscription.onMediaQuery(DESKTOP_SPLIT_QUERY, (isDesktop) =>
+      SplitInspectorMsg.MediaChanged({ isDesktop }),
+    ),
+  ],
   view: (h, model) => {
-    const isDesktop = h.props.desktopOverride ?? model.isDesktop;
     const tabs = h.props.tabs ?? [];
 
     const renderHeader = (titleNode: View.Content<typeof SplitInspectorMsg.Type>) =>
@@ -126,7 +119,7 @@ export const SplitInspector = Html.component({
     const renderBody = () =>
       h.div.class("flex-1 overflow-y-auto px-3.5 py-3").children(h.slots.body);
 
-    if (isDesktop) {
+    if (model.isDesktop) {
       if (!h.props.open) {
         return h.span.class("hidden");
       }

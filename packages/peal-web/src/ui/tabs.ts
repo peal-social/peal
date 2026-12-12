@@ -32,7 +32,7 @@ export const TabsTab = <Msg>(
     element: h.button.class(
       cn(
         "inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full " +
-          "px-2.5 text-xs font-medium whitespace-nowrap text-ink-tertiary outline-none select-none " +
+          "px-2.5 text-xs font-medium whitespace-nowrap text-ink-tertiary select-none " +
           "transition-[background-color,color] duration-120 hover:text-ink-primary " +
           "data-[active]:bg-surface-overlay-active data-[active]:text-ink-primary " +
           "data-[disabled]:pointer-events-none data-[disabled]:opacity-45",

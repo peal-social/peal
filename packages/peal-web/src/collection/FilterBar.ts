@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { UiSchema, type View } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Command, UiSchema, type View } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { Popover } from "effect/ui/kit";
 import { ArrowLeft, Check, ChevronRight, ListFilter, Plus, Search, X } from "lucide";
 import {
@@ -39,26 +39,6 @@ export const FilterFacetViewSchema = Schema.Struct({
 
 export type FilterFacetView = typeof FilterFacetViewSchema.Type;
 
-const FilterMenuProps = Schema.Struct({
-  open: Schema.Boolean,
-  facets: Schema.Array(FilterFacetViewSchema),
-  rules: Schema.Array(FilterRuleSchema),
-  triggerMode: Schema.Literals(["header", "inline-add"]),
-});
-
-const FilterMenuMsg = UiSchema.TaggedEnum({
-  SetOpen: { open: Schema.Boolean },
-  UpdatedQuery: { query: Schema.String },
-  DrilledFacet: { facetId: Schema.NullOr(Schema.String) },
-  ToggledOption: { facet: Schema.String, value: Schema.String },
-});
-
-const FilterMenuEvents = UiSchema.TaggedEnum({
-  RequestedOpen: {},
-  RequestedClose: {},
-  ToggledValue: { facet: Schema.String, value: Schema.String },
-});
-
 const renderOptionBadge = <Msg>(h: Html.H<Msg>, color: string | undefined) =>
   color === undefined
     ? undefined
@@ -68,32 +48,100 @@ const renderOptionBadge = <Msg>(h: Html.H<Msg>, color: string | undefined) =>
         .style({ backgroundColor: color });
 
 /**
- * Drill-down Filter Menu popover (`w-[220px]`, `rounded-canvas`, `0.5px` border).
- * - Level 1: Searchable facet picker + instant direct matches across option values
- * - Level 2: Multi-select value checklist with live per-option item counts
+ * Shared accessible option row (`role="checkbox"` inside `role="group"`) reused
+ * by both `FilterMenuPopover` and inline `FilterChip` editors.
  */
-export const FilterMenuPopover = Html.component({
-  name: "FilterMenuPopover",
-  props: FilterMenuProps,
+const renderFilterOptionRow = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly key: string;
+    readonly checked: boolean;
+    readonly label: string;
+    readonly prefix?: string | undefined;
+    readonly color?: string | undefined;
+    readonly count: number;
+    readonly onClick: Msg;
+  },
+) =>
+  h.button
+    .key(options.key)
+    .attrs({
+      type: "button",
+      role: "checkbox",
+      "aria-checked": options.checked ? "true" : "false",
+    })
+    .class(
+      "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2 " +
+        "text-left text-xs text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
+    )
+    .on("click", options.onClick)
+    .children(
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          cn(
+            "inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border",
+            options.checked
+              ? "border-brand bg-brand text-brand-foreground"
+              : "border-control bg-transparent",
+          ),
+        )
+        .children(
+          options.checked ? icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 }) : undefined,
+        ),
+      renderOptionBadge(h, options.color),
+      options.prefix === undefined
+        ? undefined
+        : h.span.class("shrink-0 text-[11px] text-ink-tertiary").children(`${options.prefix}:`),
+      h.span.class("min-w-0 flex-1 truncate").children(options.label),
+      h.span
+        .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
+        .children(String(options.count)),
+    );
+
+const FilterSearchRef = Html.ref("FilterSearchInput", "input");
+
+const FilterMenuBodyProps = Schema.Struct({
+  facets: Schema.Array(FilterFacetViewSchema),
+  rules: Schema.Array(FilterRuleSchema),
+});
+
+const FilterMenuBodyMsg = UiSchema.TaggedEnum({
+  UpdatedQuery: { query: Schema.String },
+  DrilledFacet: { facetId: Schema.NullOr(Schema.String) },
+  ToggledOption: { facet: Schema.String, value: Schema.String },
+});
+
+const FilterMenuBodyEvents = UiSchema.TaggedEnum({
+  ToggledValue: { facet: Schema.String, value: Schema.String },
+});
+
+/**
+ * Mounted inside `FilterMenuPopover`'s portal so closing the popover — whether
+ * via outside click, Escape, or parent prop change (`f` / opening Display) —
+ * unmounts and resets `query` and `activeFacet` cleanly.
+ */
+const FilterMenuBody = Html.component({
+  name: "FilterMenuBody",
+  props: FilterMenuBodyProps,
   model: Schema.Struct({
     query: Schema.String,
     activeFacet: Schema.NullOr(Schema.String),
   }),
-  message: FilterMenuMsg,
-  events: FilterMenuEvents,
+  message: FilterMenuBodyMsg,
+  events: FilterMenuBodyEvents,
 }).make({
   init: () => ({ query: "", activeFacet: null }),
   update: {
-    SetOpen: ($, { open }) =>
-      open
-        ? $.evolve({ query: "", activeFacet: null }).emit(FilterMenuEvents.RequestedOpen())
-        : $.evolve({ query: "", activeFacet: null }).emit(FilterMenuEvents.RequestedClose()),
     UpdatedQuery: ($, { query }) => $.evolve({ query }),
-    DrilledFacet: ($, { facetId }) => $.evolve({ activeFacet: facetId, query: "" }),
-    ToggledOption: ($, { facet, value }) => $.emit(FilterMenuEvents.ToggledValue({ facet, value })),
+    DrilledFacet: ($, { facetId }) =>
+      $.evolve({ activeFacet: facetId, query: "" }).run(
+        HtmlCommand.Focus.make({ ref: FilterSearchRef }).pipe(Command.asNoop),
+      ),
+    ToggledOption: ($, { facet, value }) =>
+      $.emit(FilterMenuBodyEvents.ToggledValue({ facet, value })),
   },
   view: (h, model) => {
-    const activeRuleCount = h.props.rules.length;
     const trimmed = model.query.trim().toLowerCase();
     const drilledFacet =
       model.activeFacet === null
@@ -103,10 +151,209 @@ export const FilterMenuPopover = Html.component({
     const selectedValuesFor = (facetId: string): ReadonlyArray<string> =>
       h.props.rules.find((r) => r.facet === facetId)?.values ?? [];
 
+    return h.div.class("flex flex-col").children(
+      // Header search input
+      drilledFacet !== undefined
+        ? h.div
+            .class("flex h-9 items-center gap-1.5 border-b-[0.5px] border-hairline px-2")
+            .children(
+              h.button
+                .attrs({
+                  type: "button",
+                  "aria-label": t("collection.filterBack"),
+                })
+                .class(
+                  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center " +
+                    "rounded-control text-ink-tertiary hover:bg-surface-overlay-control hover:text-ink-primary",
+                )
+                .on("click", FilterMenuBodyMsg.DrilledFacet({ facetId: null }))
+                .children(icon(h, ArrowLeft, { class: "size-3.5" })),
+              h.input
+                .ref(FilterSearchRef)
+                .attrs({
+                  type: "text",
+                  "aria-label": drilledFacet.label,
+                  placeholder: drilledFacet.label,
+                })
+                .prop("value", model.query)
+                .class(
+                  "h-full w-full min-w-0 border-0 bg-transparent text-xs text-ink-primary " +
+                    "placeholder:text-ink-tertiary focus:outline-none",
+                )
+                .on("input", (event) => FilterMenuBodyMsg.UpdatedQuery({ query: event.value })),
+            )
+        : h.div
+            .class("flex h-9 items-center gap-1.5 border-b-[0.5px] border-hairline px-2.5")
+            .children(
+              icon(h, Search, { class: "size-3.5 shrink-0 text-ink-tertiary" }),
+              h.input
+                .ref(FilterSearchRef)
+                .attrs({
+                  type: "text",
+                  "aria-label": t("collection.addFilter"),
+                  placeholder: t("collection.addFilter"),
+                  autofocus: "",
+                })
+                .prop("value", model.query)
+                .class(
+                  "h-full w-full min-w-0 border-0 bg-transparent text-xs text-ink-primary " +
+                    "placeholder:text-ink-tertiary focus:outline-none",
+                )
+                .on("input", (event) => FilterMenuBodyMsg.UpdatedQuery({ query: event.value })),
+              Kbd(h, { class: "shrink-0" }).children("F"),
+            ),
+      // Level 2 value checklist OR Level 1 facet picker + direct option matches
+      drilledFacet !== undefined
+        ? (() => {
+            const selected = selectedValuesFor(drilledFacet.id);
+            const visibleOptions =
+              trimmed === ""
+                ? drilledFacet.options
+                : drilledFacet.options.filter((opt) => opt.label.toLowerCase().includes(trimmed));
+            return h.div
+              .attrs({ role: "group", "aria-label": drilledFacet.label })
+              .class("max-h-64 overflow-y-auto p-1")
+              .children(
+                visibleOptions.length === 0
+                  ? h.div
+                      .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
+                      .children(t("collection.filterEmpty"))
+                  : undefined,
+                ...visibleOptions.map((opt) =>
+                  renderFilterOptionRow(h, {
+                    key: `opt-${drilledFacet.id}-${opt.value}`,
+                    checked: selected.includes(opt.value),
+                    label: opt.label,
+                    color: opt.color,
+                    count: opt.count,
+                    onClick: FilterMenuBodyMsg.ToggledOption({
+                      facet: drilledFacet.id,
+                      value: opt.value,
+                    }),
+                  }),
+                ),
+              );
+          })()
+        : (() => {
+            const matchingFacets =
+              trimmed === ""
+                ? h.props.facets
+                : h.props.facets.filter((f) => f.label.toLowerCase().includes(trimmed));
+
+            const directOptionHits =
+              trimmed === ""
+                ? []
+                : h.props.facets.flatMap((facet) =>
+                    facet.options
+                      .filter((opt) => opt.label.toLowerCase().includes(trimmed))
+                      .map((opt) => ({ facet, opt })),
+                  );
+
+            return h.div.class("max-h-64 overflow-y-auto p-1").children(
+              matchingFacets.length === 0 && directOptionHits.length === 0
+                ? h.div
+                    .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
+                    .children(t("collection.filterEmpty"))
+                : undefined,
+              ...matchingFacets.map((facet) => {
+                const selectedCount = selectedValuesFor(facet.id).length;
+                return h.button
+                  .key(`facet-${facet.id}`)
+                  .attrs({ type: "button" })
+                  .class(
+                    "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2 " +
+                      "text-left text-xs text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
+                  )
+                  .on("click", FilterMenuBodyMsg.DrilledFacet({ facetId: facet.id }))
+                  .children(
+                    icon(h, resolveCollectionIcon(facet.icon), {
+                      class: "size-3.5 text-ink-tertiary",
+                    }),
+                    h.span.class("min-w-0 flex-1 truncate").children(facet.label),
+                    selectedCount > 0
+                      ? h.span
+                          .class("text-[11px] font-medium text-brand tabular-nums")
+                          .children(String(selectedCount))
+                      : undefined,
+                    icon(h, ChevronRight, {
+                      class: "size-3 shrink-0 text-ink-tertiary",
+                    }),
+                  );
+              }),
+              directOptionHits.length > 0
+                ? h.div
+                    .attrs({
+                      role: "group",
+                      "aria-label": t("collection.filterDirectResults"),
+                    })
+                    .class("flex flex-col")
+                    .children(
+                      ...directOptionHits.map(({ facet, opt }) =>
+                        renderFilterOptionRow(h, {
+                          key: `hit-${facet.id}-${opt.value}`,
+                          checked: selectedValuesFor(facet.id).includes(opt.value),
+                          prefix: facet.label,
+                          label: opt.label,
+                          color: opt.color,
+                          count: opt.count,
+                          onClick: FilterMenuBodyMsg.ToggledOption({
+                            facet: facet.id,
+                            value: opt.value,
+                          }),
+                        }),
+                      ),
+                    )
+                : undefined,
+            );
+          })(),
+    );
+  },
+});
+
+const FilterMenuProps = Schema.Struct({
+  open: Schema.Boolean,
+  facets: Schema.Array(FilterFacetViewSchema),
+  rules: Schema.Array(FilterRuleSchema),
+  triggerMode: Schema.Literals(["header", "inline-add"]),
+});
+
+const FilterMenuMsg = UiSchema.TaggedEnum({
+  SetOpen: { open: Schema.Boolean },
+  ToggledOption: { facet: Schema.String, value: Schema.String },
+});
+
+const FilterMenuEvents = UiSchema.TaggedEnum({
+  RequestedOpen: {},
+  RequestedClose: {},
+  ToggledValue: { facet: Schema.String, value: Schema.String },
+});
+
+/**
+ * Drill-down Filter Menu popover (`w-[220px]`, `rounded-canvas`, `0.5px` border,
+ * `modal: "trap-focus"` so background document shortcuts never steal Escape/keys
+ * while scrolling and outside-click dismissal keep working).
+ */
+export const FilterMenuPopover = Html.component({
+  name: "FilterMenuPopover",
+  props: FilterMenuProps,
+  model: Schema.Null,
+  message: FilterMenuMsg,
+  events: FilterMenuEvents,
+}).make({
+  init: () => null,
+  update: {
+    SetOpen: ($, { open }) =>
+      open ? $.emit(FilterMenuEvents.RequestedOpen()) : $.emit(FilterMenuEvents.RequestedClose()),
+    ToggledOption: ($, { facet, value }) => $.emit(FilterMenuEvents.ToggledValue({ facet, value })),
+  },
+  view: (h) => {
+    const activeRuleCount = h.props.rules.length;
+
     return Popover(h, {
       key: `filter-menu-${h.props.triggerMode}`,
       props: {
         open: h.props.open,
+        modal: "trap-focus",
         side: "bottom",
         align: h.props.triggerMode === "header" ? "end" : "start",
         sideOffset: 6,
@@ -167,204 +414,17 @@ export const FilterMenuPopover = Html.component({
           popover.portal(h.div)?.children(
             PopoverPositioner(h, popover).children(
               PopoverPopup(h, popover, { size: "filter" }).children(
-                // Top header / search input
-                drilledFacet !== undefined
-                  ? h.div
-                      .class("flex h-9 items-center gap-1.5 border-b-[0.5px] border-hairline px-2")
-                      .children(
-                        h.button
-                          .attrs({
-                            type: "button",
-                            "aria-label": t("collection.filterBack"),
-                          })
-                          .class(
-                            "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center " +
-                              "rounded-control text-ink-tertiary hover:bg-surface-overlay-control hover:text-ink-primary",
-                          )
-                          .on("click", FilterMenuMsg.DrilledFacet({ facetId: null }))
-                          .children(icon(h, ArrowLeft, { class: "size-3.5" })),
-                        h.input
-                          .attrs({
-                            type: "text",
-                            "aria-label": drilledFacet.label,
-                            placeholder: drilledFacet.label,
-                            autofocus: "",
-                          })
-                          .prop("value", model.query)
-                          .class(
-                            "h-full w-full min-w-0 border-0 bg-transparent text-xs text-ink-primary " +
-                              "placeholder:text-ink-tertiary focus:outline-none",
-                          )
-                          .on("input", (event) =>
-                            FilterMenuMsg.UpdatedQuery({ query: event.value }),
-                          ),
-                      )
-                  : h.div
-                      .class(
-                        "flex h-9 items-center gap-1.5 border-b-[0.5px] border-hairline px-2.5",
-                      )
-                      .children(
-                        icon(h, Search, { class: "size-3.5 shrink-0 text-ink-tertiary" }),
-                        h.input
-                          .attrs({
-                            type: "text",
-                            "aria-label": t("collection.addFilter"),
-                            placeholder: t("collection.addFilter"),
-                            autofocus: "",
-                          })
-                          .prop("value", model.query)
-                          .class(
-                            "h-full w-full min-w-0 border-0 bg-transparent text-xs text-ink-primary " +
-                              "placeholder:text-ink-tertiary focus:outline-none",
-                          )
-                          .on("input", (event) =>
-                            FilterMenuMsg.UpdatedQuery({ query: event.value }),
-                          ),
-                        Kbd(h, { class: "shrink-0" }).children("F"),
-                      ),
-                // Body: Level 2 checklist OR Level 1 facet list (+ direct value hits when searching)
-                drilledFacet !== undefined
-                  ? (() => {
-                      const selected = selectedValuesFor(drilledFacet.id);
-                      const visibleOptions =
-                        trimmed === ""
-                          ? drilledFacet.options
-                          : drilledFacet.options.filter((opt) =>
-                              opt.label.toLowerCase().includes(trimmed),
-                            );
-                      return h.div
-                        .attrs({ role: "group", "aria-label": drilledFacet.label })
-                        .class("max-h-64 overflow-y-auto p-1")
-                        .children(
-                          visibleOptions.length === 0
-                            ? h.div
-                                .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
-                                .children(t("collection.filterEmpty"))
-                            : undefined,
-                          ...visibleOptions.map((opt) => {
-                            const checked = selected.includes(opt.value);
-                            return h.button
-                              .key(`opt-${drilledFacet.id}-${opt.value}`)
-                              .attrs({
-                                type: "button",
-                                role: "menuitemcheckbox",
-                                "aria-checked": checked ? "true" : "false",
-                              })
-                              .class(
-                                "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2 " +
-                                  "text-left text-xs text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
-                              )
-                              .on(
-                                "click",
-                                FilterMenuMsg.ToggledOption({
-                                  facet: drilledFacet.id,
-                                  value: opt.value,
-                                }),
-                              )
-                              .children(
-                                h.span
-                                  .attr("aria-hidden", "true")
-                                  .class(
-                                    cn(
-                                      "inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border",
-                                      checked
-                                        ? "border-brand bg-brand text-brand-foreground"
-                                        : "border-control bg-transparent",
-                                    ),
-                                  )
-                                  .children(
-                                    checked
-                                      ? icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 })
-                                      : undefined,
-                                  ),
-                                renderOptionBadge(h, opt.color),
-                                h.span.class("min-w-0 flex-1 truncate").children(opt.label),
-                                h.span
-                                  .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
-                                  .children(String(opt.count)),
-                              );
-                          }),
-                        );
-                    })()
-                  : (() => {
-                      const matchingFacets =
-                        trimmed === ""
-                          ? h.props.facets
-                          : h.props.facets.filter((f) => f.label.toLowerCase().includes(trimmed));
-
-                      const directOptionHits =
-                        trimmed === ""
-                          ? []
-                          : h.props.facets.flatMap((facet) =>
-                              facet.options
-                                .filter((opt) => opt.label.toLowerCase().includes(trimmed))
-                                .map((opt) => ({ facet, opt })),
-                            );
-
-                      return h.div.class("max-h-64 overflow-y-auto p-1").children(
-                        matchingFacets.length === 0 && directOptionHits.length === 0
-                          ? h.div
-                              .class("px-2.5 py-4 text-center text-xs text-ink-tertiary")
-                              .children(t("collection.filterEmpty"))
-                          : undefined,
-                        ...matchingFacets.map((facet) => {
-                          const selectedCount = selectedValuesFor(facet.id).length;
-                          return h.button
-                            .key(`facet-${facet.id}`)
-                            .attrs({ type: "button" })
-                            .class(
-                              "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2 " +
-                                "text-left text-xs text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
-                            )
-                            .on("click", FilterMenuMsg.DrilledFacet({ facetId: facet.id }))
-                            .children(
-                              icon(h, resolveCollectionIcon(facet.icon), {
-                                class: "size-3.5 text-ink-tertiary",
-                              }),
-                              h.span.class("min-w-0 flex-1 truncate").children(facet.label),
-                              selectedCount > 0
-                                ? h.span
-                                    .class("text-[11px] font-medium text-brand tabular-nums")
-                                    .children(String(selectedCount))
-                                : undefined,
-                              icon(h, ChevronRight, {
-                                class: "size-3 shrink-0 text-ink-tertiary",
-                              }),
-                            );
-                        }),
-                        ...directOptionHits.map(({ facet, opt }) => {
-                          const checked = selectedValuesFor(facet.id).includes(opt.value);
-                          return h.button
-                            .key(`hit-${facet.id}-${opt.value}`)
-                            .attrs({
-                              type: "button",
-                              role: "menuitemcheckbox",
-                              "aria-checked": checked ? "true" : "false",
-                            })
-                            .class(
-                              "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2 " +
-                                "text-left text-xs text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
-                            )
-                            .on(
-                              "click",
-                              FilterMenuMsg.ToggledOption({
-                                facet: facet.id,
-                                value: opt.value,
-                              }),
-                            )
-                            .children(
-                              renderOptionBadge(h, opt.color),
-                              h.span
-                                .class("shrink-0 text-[11px] text-ink-tertiary")
-                                .children(`${facet.label}:`),
-                              h.span.class("min-w-0 flex-1 truncate").children(opt.label),
-                              h.span
-                                .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
-                                .children(String(opt.count)),
-                            );
-                        }),
-                      );
-                    })(),
+                FilterMenuBody(h, {
+                  key: "filter-menu-body",
+                  props: {
+                    facets: [...h.props.facets],
+                    rules: [...h.props.rules],
+                  },
+                  onEmit: {
+                    ToggledValue: ({ facet, value }) =>
+                      FilterMenuMsg.ToggledOption({ facet, value }),
+                  },
+                }),
               ),
             ),
           ),
@@ -462,6 +522,7 @@ const FilterChip = Html.component({
           key: `chip-popover-${facet.id}`,
           props: {
             open: model.open,
+            modal: "trap-focus",
             side: "bottom",
             align: "start",
             sideOffset: 6,
@@ -502,43 +563,16 @@ const FilterChip = Html.component({
                       .attrs({ role: "group", "aria-label": facet.label })
                       .class("max-h-64 overflow-y-auto p-1")
                       .children(
-                        ...facet.options.map((opt) => {
-                          const checked = rule.values.includes(opt.value);
-                          return h.button
-                            .key(`chip-opt-${facet.id}-${opt.value}`)
-                            .attrs({
-                              type: "button",
-                              role: "menuitemcheckbox",
-                              "aria-checked": checked ? "true" : "false",
-                            })
-                            .class(
-                              "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2 " +
-                                "text-left text-xs text-ink-secondary hover:bg-surface-overlay-control hover:text-ink-primary",
-                            )
-                            .on("click", ChipEditorMsg.ToggledValue({ value: opt.value }))
-                            .children(
-                              h.span
-                                .attr("aria-hidden", "true")
-                                .class(
-                                  cn(
-                                    "inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border",
-                                    checked
-                                      ? "border-brand bg-brand text-brand-foreground"
-                                      : "border-control bg-transparent",
-                                  ),
-                                )
-                                .children(
-                                  checked
-                                    ? icon(h, Check, { class: "size-2.5", strokeWidth: 2.5 })
-                                    : undefined,
-                                ),
-                              renderOptionBadge(h, opt.color),
-                              h.span.class("min-w-0 flex-1 truncate").children(opt.label),
-                              h.span
-                                .class("shrink-0 text-[11px] text-ink-tertiary tabular-nums")
-                                .children(String(opt.count)),
-                            );
-                        }),
+                        ...facet.options.map((opt) =>
+                          renderFilterOptionRow(h, {
+                            key: `chip-opt-${facet.id}-${opt.value}`,
+                            checked: rule.values.includes(opt.value),
+                            label: opt.label,
+                            color: opt.color,
+                            count: opt.count,
+                            onClick: ChipEditorMsg.ToggledValue({ value: opt.value }),
+                          }),
+                        ),
                       ),
                   ),
                 ),
@@ -597,9 +631,23 @@ export const ActiveFilterCard = Html.component({
   update: {
     SetAddOpen: ($, { open }) => $.evolve({ addOpen: open }),
     ToggledOperator: ($, { facet }) => $.emit(ActiveFilterBarEvents.ToggledOperator({ facet })),
-    ToggledValue: ($, { facet, value }) =>
-      $.emit(ActiveFilterBarEvents.ToggledValue({ facet, value })),
-    RemovedFacet: ($, { facet }) => $.emit(ActiveFilterBarEvents.RemovedFacet({ facet })),
+    ToggledValue: ($, { facet, value }) => {
+      const targetRule = $.props.rules.find((r) => r.facet === facet);
+      const removesLastRule =
+        $.props.rules.length === 1 &&
+        targetRule !== undefined &&
+        targetRule.values.length === 1 &&
+        targetRule.values[0] === value;
+      return (removesLastRule ? $.evolve({ addOpen: false }) : $).emit(
+        ActiveFilterBarEvents.ToggledValue({ facet, value }),
+      );
+    },
+    RemovedFacet: ($, { facet }) => {
+      const removesLastRule = $.props.rules.every((r) => r.facet === facet);
+      return (removesLastRule ? $.evolve({ addOpen: false }) : $).emit(
+        ActiveFilterBarEvents.RemovedFacet({ facet }),
+      );
+    },
     ClearedAll: ($) => $.evolve({ addOpen: false }).emit(ActiveFilterBarEvents.ClearedAll()),
   },
   view: (h, model) => {
@@ -636,7 +684,7 @@ export const ActiveFilterCard = Html.component({
         FilterMenuPopover(h, {
           key: "inline-add-filter",
           props: {
-            open: model.addOpen,
+            open: model.addOpen && h.props.rules.length > 0,
             facets: h.props.facets,
             rules: h.props.rules,
             triggerMode: "inline-add",

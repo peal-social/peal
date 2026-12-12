@@ -73,13 +73,13 @@ const MobileViewSelect = Html.component({
         }
       },
       view: (menu) =>
-        h.div.class("inline-flex tablet:hidden").children(
+        h.div.class("inline-flex min-w-0 max-w-full tablet:hidden").children(
           menu
             .trigger({
               element: h.button
                 .attr("aria-label", t("collection.views.select"))
                 .class(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full " +
+                  "inline-flex h-8 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full " +
                     "bg-surface-tab-active px-3 text-xs font-medium text-ink-primary " +
                     "shadow-pill-ring-active",
                 ),
