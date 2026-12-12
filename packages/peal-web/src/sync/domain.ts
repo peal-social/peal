@@ -1,0 +1,545 @@
+import * as EffectUI from "@alchemy.run/domain/EffectUI";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { Component, UiSchema } from "effect/ui";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { hasChangeCallInFlight } from "peal-domain-publishing/Change/Change";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { PostRow } from "peal-domain-publishing/Post/PostIndex";
+import type { Written } from "peal-domain-publishing/Post/PostState";
+import {
+  hasCallInFlight,
+  isDropped,
+  isSettled,
+  resultOf,
+} from "peal-domain-publishing/Post/Target";
+import { grace, isPast } from "peal-domain-publishing/Schedule/Schedule";
+import { workspaceHeader } from "peal-domain-shared/Session.middleware";
+import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+
+/**
+ * Explicit PII-safe IndexedDB persistence allowlist audited by tests.
+ * Never persists secrets, API keys (`Keys`, `PartnerKeys`), billing, legal,
+ * audit logs, staff data, or third-party inbox personal messages.
+ */
+export const PERSISTED_DOMAIN_ALLOWLIST = {
+  access: {
+    queries: ["Workspaces", "BySlug"] as const,
+    views: [] as const,
+  },
+  publishing: {
+    queries: ["List", "Abilities"] as const,
+    views: ["Details", "TagCard", "Approvals"] as const,
+  },
+  "social-accounts": {
+    queries: [] as const,
+    views: ["Roster", "Details"] as const,
+  },
+} as const;
+
+/**
+ * Person-scoped `AccessApi` operations that must NOT send `peal-workspace`,
+ * so users can always list/switch workspaces even when the active workspace is
+ * revoked (`WorkspaceNotFound`) or requires 2FA (`SecondStepRequired`).
+ */
+export const PERSON_SCOPED_ACCESS_OPERATIONS: ReadonlySet<string> = new Set([
+  "Workspaces",
+  "BySlug",
+  "CreateWorkspace",
+  "CloseAccount",
+  "Closure",
+]);
+
+export const headersForAccessOperation = (
+  operationName: string,
+  workspaceId: string | undefined,
+): Readonly<Record<string, string>> =>
+  workspaceId === undefined || PERSON_SCOPED_ACCESS_OPERATIONS.has(operationName)
+    ? {}
+    : { [workspaceHeader]: workspaceId };
+
+export const AccessUI = EffectUI.make(AccessApi, {
+  staleTime: "30 seconds",
+  queries: {
+    Workspaces: { persist: true },
+    BySlug: { persist: true },
+  },
+});
+
+const matchesListInput = (
+  row: PostRow,
+  input: {
+    readonly status?: PostRow["status"] | undefined;
+    readonly statuses?: ReadonlyArray<PostRow["status"]> | undefined;
+    readonly result?: PostRow["result"] | undefined;
+  },
+): boolean => {
+  if (input.status !== undefined && row.status !== input.status) {
+    return false;
+  }
+  if (input.statuses !== undefined && !input.statuses.includes(row.status)) {
+    return false;
+  }
+  if (input.result !== undefined && row.result !== input.result) {
+    return false;
+  }
+  return true;
+};
+
+const patchPostRow = (
+  rows: ReadonlyArray<PostRow>,
+  postId: string,
+  listInput: {
+    readonly status?: PostRow["status"] | undefined;
+    readonly statuses?: ReadonlyArray<PostRow["status"]> | undefined;
+    readonly result?: PostRow["result"] | undefined;
+  },
+  update: (row: PostRow) => PostRow | null,
+): ReadonlyArray<PostRow> => {
+  let changed = false;
+  const next: Array<PostRow> = [];
+  for (const row of rows) {
+    if (row.postId !== postId) {
+      next.push(row);
+      continue;
+    }
+    const updated = update(row);
+    if (updated === row) {
+      next.push(row);
+      continue;
+    }
+    changed = true;
+    if (updated !== null && matchesListInput(updated, listInput)) {
+      next.push(updated);
+    }
+  }
+  return changed ? next : rows;
+};
+
+const unscheduledWritten = ({ scheduledBy: _by, scheduledVia: _via, ...post }: Written): Written =>
+  post;
+
+const isInstantPastGrace = (at: DateTime.Utc, now: DateTime.Utc): boolean =>
+  DateTime.isLessThan(at, DateTime.subtractDuration(now, grace));
+
+export const PublishingUI = EffectUI.make(PublishingApi, {
+  staleTime: "30 seconds",
+  queries: {
+    List: {
+      key: (row) => row.postId,
+      take: 50,
+      persist: true,
+    },
+    Abilities: { persist: true },
+  },
+  views: {
+    Details: { persist: true },
+    TagCard: { persist: true },
+    Approvals: { persist: true },
+  },
+  commands: {
+    DeletePost: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page, args) => ({
+          ...page,
+          entries: patchPostRow(page.entries, input.postId, args.input, (row) =>
+            row.status === "scheduled" || row.status === "pendingApproval" ? row : null,
+          ),
+        })),
+        queries.Details.patch({ key: input.postId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) => {
+            if (state._tag !== "Created") {
+              return state;
+            }
+            switch (state.status._tag) {
+              case "Draft":
+              case "Cancelled":
+                return { _tag: "Deleted" as const, workspaceId: state.workspaceId };
+              case "Publishing":
+                return state.targets.some(hasCallInFlight)
+                  ? state
+                  : { _tag: "Deleted" as const, workspaceId: state.workspaceId };
+              case "Finished":
+                return state.targets.some((target) => hasChangeCallInFlight(target.change))
+                  ? state
+                  : { _tag: "Deleted" as const, workspaceId: state.workspaceId };
+              case "Scheduled":
+              case "PendingApproval":
+                return state;
+            }
+          }),
+        })),
+      ],
+    },
+    CancelPost: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page, args) => ({
+          ...page,
+          entries: patchPostRow(page.entries, input.postId, args.input, (row) =>
+            row.status === "draft" || row.status === "scheduled" || row.status === "pendingApproval"
+              ? { ...row, status: "cancelled", result: null }
+              : row,
+          ),
+        })),
+        queries.Details.patch({ key: input.postId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) => {
+            if (state._tag !== "Created") {
+              return state;
+            }
+            const cancelledAt = DateTime.nowUnsafe();
+            if (state.status._tag === "Publishing") {
+              const hadPending = state.targets.some((target) => target.status._tag === "Pending");
+              const targets = state.targets.map((target) => {
+                if (target.status._tag === "Publishing") {
+                  return { ...target, status: { ...target.status, cancelRequested: true } };
+                }
+                if (target.status._tag === "Pending") {
+                  return { ...target, status: { _tag: "Cancelled" as const, cancelledAt } };
+                }
+                return target;
+              });
+              if (hadPending && targets.every(isSettled)) {
+                return {
+                  ...state,
+                  targets,
+                  status: {
+                    _tag: "Finished" as const,
+                    schedule: state.status.schedule,
+                    month: state.status.month,
+                    startedAt: state.status.startedAt,
+                    finishedAt: cancelledAt,
+                    result: resultOf(targets),
+                  },
+                };
+              }
+              return { ...state, targets };
+            }
+            if (
+              state.status._tag !== "Draft" &&
+              state.status._tag !== "Scheduled" &&
+              state.status._tag !== "PendingApproval"
+            ) {
+              return state;
+            }
+            return {
+              ...state,
+              targets: state.targets.map((target) => ({
+                ...target,
+                status: { _tag: "Cancelled" as const, cancelledAt },
+              })),
+              status: {
+                _tag: "Cancelled" as const,
+                cancelledAt,
+                schedule: state.status._tag === "Draft" ? null : state.status.schedule,
+              },
+            };
+          }),
+        })),
+      ],
+    },
+    UnschedulePost: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page, args) => ({
+          ...page,
+          entries: patchPostRow(page.entries, input.postId, args.input, (row) =>
+            row.status === "scheduled" || row.status === "pendingApproval"
+              ? { ...row, status: "draft" }
+              : row,
+          ),
+        })),
+        queries.Details.patch({ key: input.postId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) =>
+            state._tag === "Created" &&
+            (state.status._tag === "Scheduled" || state.status._tag === "PendingApproval")
+              ? {
+                  ...unscheduledWritten(state),
+                  revision: state.revision + 1,
+                  status: { _tag: "Draft" as const },
+                }
+              : state,
+          ),
+        })),
+      ],
+    },
+    ApprovePost: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page, args) => {
+          const now = DateTime.nowUnsafe();
+          return {
+            ...page,
+            entries: patchPostRow(page.entries, input.postId, args.input, (row) => {
+              if (row.status !== "pendingApproval") {
+                return row;
+              }
+              const late = row.scheduledAt !== null && isInstantPastGrace(row.scheduledAt, now);
+              return { ...row, status: late ? "draft" : "scheduled" };
+            }),
+          };
+        }),
+        queries.Details.patch({ key: input.postId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) => {
+            if (
+              state._tag !== "Created" ||
+              state.status._tag !== "PendingApproval" ||
+              state.status.requestId !== input.requestId ||
+              state.status.subjectHash !== input.subjectHash
+            ) {
+              return state;
+            }
+            const now = DateTime.nowUnsafe();
+            const late =
+              isPast(state.status.schedule, now) ||
+              state.targets.some(
+                (target) =>
+                  !isDropped(target) &&
+                  target.schedule !== undefined &&
+                  isPast(target.schedule, now),
+              );
+            return {
+              ...state,
+              revision: state.revision + 1,
+              approvedSubject: state.status.subjectHash,
+              status: late
+                ? { _tag: "Draft" as const }
+                : {
+                    _tag: "Scheduled" as const,
+                    schedule: state.status.schedule,
+                    slot: state.status.slot,
+                    month: state.status.month,
+                  },
+            };
+          }),
+        })),
+      ],
+    },
+    RejectPost: {
+      optimistic: ({ input }, queries) => [
+        queries.List.patchAll((page, args) => ({
+          ...page,
+          entries: patchPostRow(page.entries, input.postId, args.input, (row) =>
+            row.status === "pendingApproval" ? { ...row, status: "draft" } : row,
+          ),
+        })),
+        queries.Details.patch({ key: input.postId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) =>
+            state._tag === "Created" &&
+            state.status._tag === "PendingApproval" &&
+            state.status.requestId === input.requestId &&
+            state.status.subjectHash === input.subjectHash
+              ? {
+                  ...unscheduledWritten(state),
+                  revision: state.revision + 1,
+                  status: { _tag: "Draft" as const },
+                }
+              : state,
+          ),
+        })),
+      ],
+    },
+  },
+});
+
+const enabledStatusOf = (
+  status: RosterEntry["status"],
+  reconnectNeeded: boolean,
+): RosterEntry["status"] =>
+  status === "pending" ? "pending" : reconnectNeeded ? "reconnectNeeded" : "active";
+
+const patchRosterEntry = (
+  accounts: Readonly<Record<string, RosterEntry>>,
+  accountId: string,
+  update: (entry: RosterEntry) => RosterEntry | null,
+): Readonly<Record<string, RosterEntry>> => {
+  const current = accounts[accountId];
+  if (current === undefined || current.status === "pending") {
+    return accounts;
+  }
+  const updated = update(current);
+  if (updated === current) {
+    return accounts;
+  }
+  if (updated === null) {
+    const { [accountId]: _removed, ...rest } = accounts;
+    return rest;
+  }
+  return { ...accounts, [accountId]: updated };
+};
+
+export const SocialAccountsUI = EffectUI.make(SocialAccountsApi, {
+  staleTime: "30 seconds",
+  views: {
+    Roster: { persist: true },
+    Details: { persist: true },
+  },
+  commands: {
+    DisableAccount: {
+      optimistic: ({ input }, queries) => [
+        queries.Roster.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => ({
+            ...roster,
+            accounts: patchRosterEntry(roster.accounts, input.accountId, (current) => ({
+              ...current,
+              status: "disabled" as const,
+            })),
+          })),
+        })),
+        queries.Details.patch({ key: input.accountId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) =>
+            state._tag === "Present" && state.status !== "pending"
+              ? { ...state, status: "disabled" as const }
+              : state,
+          ),
+        })),
+      ],
+    },
+    EnableAccount: {
+      optimistic: ({ input }, queries) => [
+        queries.Roster.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => ({
+            ...roster,
+            accounts: patchRosterEntry(roster.accounts, input.accountId, (current) => ({
+              ...current,
+              status: enabledStatusOf(current.status, current.reconnectNeeded),
+            })),
+          })),
+        })),
+        queries.Details.patch({ key: input.accountId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) =>
+            state._tag === "Present" && state.status !== "pending"
+              ? { ...state, status: enabledStatusOf(state.status, state.reconnectNeeded) }
+              : state,
+          ),
+        })),
+      ],
+    },
+    DisconnectAccount: {
+      optimistic: ({ input }, queries) => [
+        queries.Roster.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => ({
+            ...roster,
+            accounts: patchRosterEntry(roster.accounts, input.accountId, () => null),
+          })),
+        })),
+        queries.Details.patch({ key: input.accountId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) =>
+            state._tag === "Present" && state.status !== "pending"
+              ? { _tag: "Gone" as const, workspaceId: state.workspaceId }
+              : state,
+          ),
+        })),
+      ],
+    },
+    RenameAccount: {
+      optimistic: ({ input }, queries) => [
+        queries.Roster.patchAll((snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (roster) => ({
+            ...roster,
+            accounts: patchRosterEntry(roster.accounts, input.accountId, (current) => ({
+              ...current,
+              label: input.label,
+            })),
+          })),
+        })),
+        queries.Details.patch({ key: input.accountId }, (snap) => ({
+          ...snap,
+          state: Option.map(snap.state, (state) =>
+            state._tag === "Present" && state.status !== "pending"
+              ? { ...state, label: input.label }
+              : state,
+          ),
+        })),
+      ],
+    },
+  },
+});
+
+export const PostPreviewMessage = UiSchema.TaggedEnum({
+  SetPreview: { post: Schema.NullOr(PostRow) },
+  Cleared: {},
+});
+
+/**
+ * Shared ephemeral preview state seeded from the Posts list row so clicking a
+ * post renders instant metadata in `SplitInspector` on frame 0 while
+ * `PublishingUI.Details` resolves full content and targets from cache/network.
+ */
+export const PostPreviewProvider = Component.define({
+  name: "PostPreviewProvider",
+  restore: false,
+  model: Schema.Struct({ preview: Schema.NullOr(PostRow) }),
+  message: PostPreviewMessage,
+  shares: {
+    value: ({ model }) => model.preview,
+    receives: ["SetPreview", "Cleared"],
+  },
+}).make({
+  init: () => ({ preview: null }),
+  update: {
+    SetPreview: ($, { post }) => $.evolve({ preview: post }),
+    Cleared: ($) => $.evolve({ preview: null }),
+  },
+});
+
+const browserHttpLayer = FetchHttpClient.layer.pipe(
+  Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
+);
+
+const workspaceHeadersLayer = (workspaceId: string | undefined) =>
+  Layer.succeed(EffectUI.CommandHeaders, {
+    get: () => Effect.succeed(workspaceId === undefined ? {} : { [workspaceHeader]: workspaceId }),
+  });
+
+const accessHeadersLayer = (workspaceId: string | undefined) =>
+  Layer.succeed(EffectUI.CommandHeaders, {
+    get: (name) => Effect.succeed(headersForAccessOperation(name, workspaceId)),
+  });
+
+/**
+ * Builds browser RPC layers for Access (omitting `peal-workspace` on
+ * person-scoped operations) and workspace domains (`Publishing`,
+ * `SocialAccounts`) over `/api/rpc/<api>`.
+ */
+export const makeBrowserDomainLayers = (options?: {
+  readonly baseUrl?: string | undefined;
+  readonly workspaceId?: string | undefined;
+}) => {
+  const baseUrl = (options?.baseUrl ?? "").replace(/\/$/u, "");
+  const wsHeaders = workspaceHeadersLayer(options?.workspaceId);
+
+  const accessLayer = AccessUI.layer.pipe(
+    Layer.provide(accessHeadersLayer(options?.workspaceId)),
+    Layer.provide(AccessApi.layerClientHttp(`${baseUrl}/api/rpc/access`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const publishingLayer = PublishingUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(PublishingApi.layerClientHttp(`${baseUrl}/api/rpc/publishing`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  const socialAccountsLayer = SocialAccountsUI.layer.pipe(
+    Layer.provide(wsHeaders),
+    Layer.provide(SocialAccountsApi.layerClientHttp(`${baseUrl}/api/rpc/social-accounts`)),
+    Layer.provide(browserHttpLayer),
+  );
+
+  return Layer.mergeAll(accessLayer, publishingLayer, socialAccountsLayer);
+};

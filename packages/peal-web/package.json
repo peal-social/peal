@@ -15,6 +15,8 @@
     "#lib/*": "./src/lib/*.ts",
     "#shell/*": "./src/shell/*.ts",
     "#collection/*": "./src/collection/*.ts",
+    "#sync/*": "./src/sync/*.ts",
+    "#auth/*": "./src/auth/*.ts",
     "#screens/*": "./src/screens/*.ts",
     "#styles/*": "./src/styles/*",
     "#routes": "./src/routes.ts"
@@ -27,11 +29,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@alchemy.run/domain": "2.0.0-beta.88",
     "@effect/platform-node": "4.2.0",
     "@fontsource-variable/inter": "5.3.2",
     "effect": "4.2.0",
     "fuzzysort": "4.0.2",
     "lucide": "1.87.0",
+    "peal-domain-access": "workspace:*",
+    "peal-domain-publishing": "workspace:*",
+    "peal-domain-shared": "workspace:*",
+    "peal-domain-social-accounts": "workspace:*",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {

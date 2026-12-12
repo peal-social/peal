@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Bell, ListFilter, PanelRight, Plus, SlidersHorizontal, Sparkles } from "lucide";
+import { AuthProvider } from "#auth/AuthProvider";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import {
@@ -13,6 +14,7 @@ import {
   WorkspaceSectionSchema,
   type AppRouteValue,
 } from "#routes";
+import { LoginScreen } from "#screens/LoginScreen";
 import { PostsPreviewScreen } from "#screens/PostsPreview";
 import { AppShell } from "#shell/AppShell";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
@@ -195,97 +197,100 @@ export const App = Html.component({
       description: string,
       action?: { readonly href: string; readonly label: string },
     ) =>
-      ThemeProvider(h, {
-        key: "theme-provider",
-        view: () =>
-          h.main
-            .id("main-content")
-            .attrs({ tabindex: "-1" })
-            .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
+      h.main
+        .id("main-content")
+        .attrs({ tabindex: "-1" })
+        .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
+        .children(
+          h.div
+            .class(
+              "w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
+            )
             .children(
-              h.div
-                .class(
-                  "w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
-                )
-                .children(
-                  h.h1.class("m-0 text-base font-medium text-ink-primary").children(title),
-                  h.p.class("mt-1.5 text-[13px] text-ink-tertiary").children(description),
-                  action === undefined
-                    ? undefined
-                    : h.a
-                        .attrs({ href: action.href })
-                        .class(
-                          "mt-4 inline-flex h-7 items-center rounded-full bg-surface-control px-3 " +
-                            "text-xs font-medium text-ink-primary no-underline shadow-pill-ring " +
-                            "hover:bg-surface-active",
-                        )
-                        .children(action.label),
-                ),
+              h.h1.class("m-0 text-base font-medium text-ink-primary").children(title),
+              h.p.class("mt-1.5 text-[13px] text-ink-tertiary").children(description),
+              action === undefined
+                ? undefined
+                : h.a
+                    .attrs({ href: action.href })
+                    .class(
+                      "mt-4 inline-flex h-7 items-center rounded-full bg-surface-control px-3 " +
+                        "text-xs font-medium text-ink-primary no-underline shadow-pill-ring " +
+                        "hover:bg-surface-active",
+                    )
+                    .children(action.label),
             ),
+        );
+
+    const renderRoute = () => {
+      switch (route._tag) {
+        case "Login":
+          return LoginScreen(h, { key: "login-screen" });
+        case "ConnectCallback":
+          return standaloneCard(
+            t("route.callbackTitle"),
+            t("route.callbackDescription", { platform: route.params.platform }),
+          );
+        case "Review":
+          return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
+        case "DataDeletion":
+          return standaloneCard(
+            t("route.dataDeletionTitle"),
+            t("route.dataDeletionDescription", { code: route.params.code }),
+          );
+        case "NotFound":
+          return standaloneCard(t("notFound.title"), t("notFound.description"), {
+            href: sectionHref(DEFAULT_WORKSPACE, "posts"),
+            label: t("notFound.backHome"),
+          });
+        default:
+          break;
+      }
+
+      const workspace = workspaceSlugOf(route);
+      const activeSection = activeSectionOf(route) ?? "posts";
+      const postsSearch = route._tag === "WorkspacePosts" ? route.search : undefined;
+
+      return ShellUiProvider(h, {
+        key: "shell-ui-provider",
+        view: () =>
+          AppShell(h, {
+            key: "app-shell",
+            props: {
+              workspace,
+              activeSection,
+              unreadInbox: true,
+            },
+            slots: {
+              main:
+                activeSection === "posts"
+                  ? PostsPreviewScreen(h, {
+                      key: `screen-${workspace}-posts`,
+                      props: {
+                        workspace,
+                        ...(postsSearch?.view === undefined
+                          ? {}
+                          : { initialView: postsSearch.view }),
+                        ...(postsSearch?.filter === undefined
+                          ? {}
+                          : { initialFilter: postsSearch.filter }),
+                      },
+                    })
+                  : WorkspacePlaceholderScreen(h, {
+                      key: `screen-${workspace}-${activeSection}`,
+                      props: { workspace, section: activeSection },
+                    }),
+            },
+          }),
       });
-
-    switch (route._tag) {
-      case "Login":
-        return standaloneCard(t("auth.signInTitle"), t("auth.signInDescription"));
-      case "ConnectCallback":
-        return standaloneCard(
-          t("route.callbackTitle"),
-          t("route.callbackDescription", { platform: route.params.platform }),
-        );
-      case "Review":
-        return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
-      case "DataDeletion":
-        return standaloneCard(
-          t("route.dataDeletionTitle"),
-          t("route.dataDeletionDescription", { code: route.params.code }),
-        );
-      case "NotFound":
-        return standaloneCard(t("notFound.title"), t("notFound.description"), {
-          href: sectionHref(DEFAULT_WORKSPACE, "posts"),
-          label: t("notFound.backHome"),
-        });
-      default:
-        break;
-    }
-
-    const workspace = workspaceSlugOf(route);
-    const activeSection = activeSectionOf(route) ?? "posts";
-    const postsSearch = route._tag === "WorkspacePosts" ? route.search : undefined;
+    };
 
     return ThemeProvider(h, {
       key: "theme-provider",
       view: () =>
-        ShellUiProvider(h, {
-          key: "shell-ui-provider",
-          view: () =>
-            AppShell(h, {
-              key: "app-shell",
-              props: {
-                workspace,
-                activeSection,
-                unreadInbox: true,
-              },
-              slots: {
-                main:
-                  activeSection === "posts"
-                    ? PostsPreviewScreen(h, {
-                        key: `screen-${workspace}-posts`,
-                        props: {
-                          workspace,
-                          ...(postsSearch?.view === undefined
-                            ? {}
-                            : { initialView: postsSearch.view }),
-                          ...(postsSearch?.filter === undefined
-                            ? {}
-                            : { initialFilter: postsSearch.filter }),
-                        },
-                      })
-                    : WorkspacePlaceholderScreen(h, {
-                        key: `screen-${workspace}-${activeSection}`,
-                        props: { workspace, section: activeSection },
-                      }),
-              },
-            }),
+        AuthProvider(h, {
+          key: "auth-provider",
+          view: () => h.div.class("contents").children(renderRoute()),
         }),
     });
   },

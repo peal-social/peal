@@ -10,6 +10,7 @@ import {
   Home,
   Inbox,
   LayoutList,
+  LogOut,
   Menu as MenuIcon,
   Moon,
   PanelLeft,
@@ -19,6 +20,7 @@ import {
   SquarePen,
   Sun,
 } from "lucide";
+import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
@@ -62,7 +64,10 @@ export const DesktopRail = Html.component({
   props: NavProps,
   model: Schema.Struct({ menuOpen: Schema.Boolean }),
   message: RailMessage,
-  reads: { theme: ThemeProvider },
+  reads: {
+    theme: ThemeProvider,
+    auth: { owner: AuthProvider, optional: true },
+  },
 }).make({
   init: () => ({ menuOpen: false }),
   update: {
@@ -77,6 +82,8 @@ export const DesktopRail = Html.component({
           return $.evolve({ menuOpen: false }).run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
           );
+        case "sign-out":
+          return $.evolve({ menuOpen: false }).send(AuthProvider, AuthMessage.SignOutRequested());
         default:
           return $.evolve({ menuOpen: false });
       }
@@ -87,6 +94,7 @@ export const DesktopRail = Html.component({
   view: (h, model) => {
     const { workspace, activeSection, unreadInbox } = h.props;
     const isDark = h.reads.theme === "dark";
+    const isSignedIn = h.reads.auth?.status === "signed-in";
     const railLinkClass = (active: boolean) =>
       cn(
         "relative flex size-8 items-center justify-center rounded-control no-underline " +
@@ -117,6 +125,7 @@ export const DesktopRail = Html.component({
                 label: isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
               },
               { value: "palette", label: t("palette.label") },
+              ...(isSignedIn ? [{ value: "sign-out", label: t("auth.signOut") }] : []),
             ],
           },
           onEmit: (event) => {
@@ -159,6 +168,13 @@ export const DesktopRail = Html.component({
                         icon(h, Search),
                         t("palette.label"),
                       ),
+                      isSignedIn ? MenuSeparator(h, menu) : undefined,
+                      isSignedIn
+                        ? MenuItem(h, menu, { value: "sign-out", variant: "destructive" }).children(
+                            icon(h, LogOut),
+                            t("auth.signOut"),
+                          )
+                        : undefined,
                     ),
                   )
                 : undefined,
@@ -365,6 +381,7 @@ const DrawerMessage = UiSchema.TaggedEnum({
   SetOpen: { open: Schema.Boolean },
   ToggledSection: { section: Schema.String },
   OpenedPalette: {},
+  SignedOut: {},
 });
 
 /**
@@ -376,7 +393,10 @@ export const TabletSidebarDrawer = Html.component({
   props: NavProps,
   model: Schema.Null,
   message: DrawerMessage,
-  reads: { shell: ShellUiProvider },
+  reads: {
+    shell: ShellUiProvider,
+    auth: { owner: AuthProvider, optional: true },
+  },
 }).make({
   init: () => null,
   update: {
@@ -384,9 +404,15 @@ export const TabletSidebarDrawer = Html.component({
     ToggledSection: ($, { section }) =>
       $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    SignedOut: ($) =>
+      $.send(ShellUiProvider, ShellUiMessage.SetMobileDrawerOpen({ open: false })).send(
+        AuthProvider,
+        AuthMessage.SignOutRequested(),
+      ),
   },
   view: (h) => {
     const { mobileDrawerOpen, collapsedSections } = h.reads.shell;
+    const isSignedIn = h.reads.auth?.status === "signed-in";
     return Drawer(h, {
       key: "tablet-sidebar-drawer",
       props: { open: mobileDrawerOpen, swipeDirection: "left" },
@@ -414,6 +440,19 @@ export const TabletSidebarDrawer = Html.component({
                   onOpenPalette: DrawerMessage.OpenedPalette(),
                   onNavigateLink: DrawerMessage.SetOpen({ open: false }),
                 }),
+                isSignedIn
+                  ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2.5").children(
+                      h.button
+                        .attrs({ type: "button" })
+                        .class(
+                          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 " +
+                            "text-[13px] font-medium text-danger-text transition-[background-color] duration-120 " +
+                            "hover:bg-danger-soft",
+                        )
+                        .on("click", DrawerMessage.SignedOut())
+                        .children(icon(h, LogOut, { class: "size-3.5" }), t("auth.signOut")),
+                    )
+                  : undefined,
               ),
             ),
           ),
