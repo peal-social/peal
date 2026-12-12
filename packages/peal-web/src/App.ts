@@ -13,6 +13,7 @@ import {
   WorkspaceSectionSchema,
   type AppRouteValue,
 } from "#routes";
+import { PostsPreviewScreen } from "#screens/PostsPreview";
 import { AppShell } from "#shell/AppShell";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
 import { ShellUiMessage, ShellUiProvider, ThemeProvider } from "#shell/providers";
@@ -249,6 +250,7 @@ export const App = Html.component({
 
     const workspace = workspaceSlugOf(route);
     const activeSection = activeSectionOf(route) ?? "posts";
+    const postsSearch = route._tag === "WorkspacePosts" ? route.search : undefined;
 
     return ThemeProvider(h, {
       key: "theme-provider",
@@ -264,10 +266,24 @@ export const App = Html.component({
                 unreadInbox: true,
               },
               slots: {
-                main: WorkspacePlaceholderScreen(h, {
-                  key: `screen-${workspace}-${activeSection}`,
-                  props: { workspace, section: activeSection },
-                }),
+                main:
+                  activeSection === "posts"
+                    ? PostsPreviewScreen(h, {
+                        key: `screen-${workspace}-posts-${postsSearch?.view ?? ""}-${postsSearch?.filter ?? ""}`,
+                        props: {
+                          workspace,
+                          ...(postsSearch?.view === undefined
+                            ? {}
+                            : { initialView: postsSearch.view }),
+                          ...(postsSearch?.filter === undefined
+                            ? {}
+                            : { initialFilter: postsSearch.filter }),
+                        },
+                      })
+                    : WorkspacePlaceholderScreen(h, {
+                        key: `screen-${workspace}-${activeSection}`,
+                        props: { workspace, section: activeSection },
+                      }),
               },
             }),
         }),

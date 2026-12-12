@@ -1,0 +1,244 @@
+import * as Schema from "effect/Schema";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Menu } from "effect/ui/kit";
+import { Bell, ChevronDown, PanelRight, Plus, Sparkles, Star } from "lucide";
+import { cn } from "#lib/cn";
+import { t } from "#lib/i18n";
+import { icon } from "#lib/icons";
+import { SidebarDrawerTrigger } from "#shell/Navigation";
+import { Button } from "#ui/button";
+import { MenuItem, MenuPopup, MenuPositioner } from "#ui/menu";
+
+const ViewTabItemSchema = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+});
+
+const MobileViewSelectProps = Schema.Struct({
+  tabs: Schema.Array(ViewTabItemSchema),
+  activeTab: Schema.String,
+});
+
+const MobileViewSelectMsg = UiSchema.TaggedEnum({
+  SetOpen: { open: Schema.Boolean },
+  Picked: { id: Schema.String },
+});
+
+const MobileViewSelectEvents = UiSchema.TaggedEnum({
+  Selected: { id: Schema.String },
+});
+
+/**
+ * Compact dropdown pill rendered on mobile (`<= 640px`) when a collection has
+ * more than 2 saved views so Row 2 never overflows horizontally.
+ */
+const MobileViewSelect = Html.component({
+  name: "MobileViewSelect",
+  props: MobileViewSelectProps,
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: MobileViewSelectMsg,
+  events: MobileViewSelectEvents,
+}).make({
+  init: () => ({ open: false }),
+  update: {
+    SetOpen: ($, { open }) => $.evolve({ open }),
+    Picked: ($, { id }) => $.evolve({ open: false }).emit(MobileViewSelectEvents.Selected({ id })),
+  },
+  view: (h, model) => {
+    const active = h.props.tabs.find((tab) => tab.id === h.props.activeTab) ?? h.props.tabs[0];
+    if (active === undefined) {
+      return h.span.class("hidden");
+    }
+
+    return Menu(h, {
+      key: "mobile-view-menu",
+      props: {
+        open: model.open,
+        side: "bottom",
+        align: "start",
+        sideOffset: 6,
+        items: h.props.tabs.map((tab) => ({ value: tab.id, label: tab.label })),
+      },
+      onEmit: (event) => {
+        switch (event._tag) {
+          case "RequestedOpen":
+            return MobileViewSelectMsg.SetOpen({ open: true });
+          case "RequestedClose":
+            return MobileViewSelectMsg.SetOpen({ open: false });
+          case "Picked":
+            return MobileViewSelectMsg.Picked({ id: event.value });
+          default:
+            return undefined;
+        }
+      },
+      view: (menu) =>
+        h.div.class("inline-flex tablet:hidden").children(
+          menu
+            .trigger({
+              element: h.button
+                .attr("aria-label", t("collection.views.select"))
+                .class(
+                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full " +
+                    "bg-surface-tab-active px-3 text-xs font-medium text-ink-primary " +
+                    "shadow-pill-ring-active",
+                ),
+            })
+            .children(
+              h.span.class("truncate").children(active.label),
+              icon(h, ChevronDown, { class: "size-3 text-ink-tertiary" }),
+            ),
+          menu.mounted
+            ? MenuPositioner(h, menu).children(
+                MenuPopup(h, menu).children(
+                  ...h.props.tabs.map((tab) =>
+                    MenuItem(h, menu, { value: tab.id }).children(tab.label),
+                  ),
+                ),
+              )
+            : undefined,
+        ),
+    });
+  },
+});
+
+export interface CollectionHeaderOptions<Msg> {
+  readonly title: string;
+  readonly count?: number | undefined;
+  readonly favorite?: boolean | undefined;
+  readonly onToggleFavorite?: Msg | undefined;
+  readonly onNotifications?: Msg | undefined;
+  readonly primaryAction?: { readonly label: string; readonly onPress: Msg } | undefined;
+  readonly tabs?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined;
+  readonly activeTab?: string | undefined;
+  readonly onSelectTab?: ((id: string) => Msg) | undefined;
+  readonly filterControl?: View.Content<Msg> | undefined;
+  readonly displayControl?: View.Content<Msg> | undefined;
+  readonly inspectorOpen?: boolean | undefined;
+  readonly onToggleInspector?: Msg | undefined;
+  readonly onOpenAgent?: Msg | undefined;
+}
+
+/**
+ * Standardized two-tier `87.5px` (`44px` Row 1 + `43.5px` Row 2) collection
+ * header shared across Posts, Inbox, Channels, Drafts, and Media screens.
+ */
+export const CollectionHeader = <Msg>(h: Html.H<Msg>, options: CollectionHeaderOptions<Msg>) => {
+  const tabs = options.tabs ?? [];
+  const collapseTabsOnMobile = tabs.length > 2 && options.onSelectTab !== undefined;
+
+  return h.header.class("flex shrink-0 flex-col bg-canvas select-none").children(
+    // Row 1: 44px with 0.5px hairline divider
+    h.div
+      .class(
+        "flex h-[44px] items-center justify-between gap-2 border-b-[0.5px] border-hairline px-2",
+      )
+      .children(
+        h.div.class("flex min-w-0 items-center gap-1.5").children(
+          SidebarDrawerTrigger(h, { key: "sidebar-trigger" }),
+          h.h1
+            .class("m-0 truncate pl-1 text-[13px] font-medium text-ink-primary")
+            .children(options.title),
+          options.count === undefined
+            ? undefined
+            : h.span
+                .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
+                .children(String(options.count)),
+          options.onToggleFavorite === undefined
+            ? undefined
+            : Button(h, {
+                variant: "pill-ghost",
+                size: "icon-xs",
+                onPress: options.onToggleFavorite,
+              })
+                .attrs({
+                  "aria-label": t("collection.favorite"),
+                  "aria-pressed": options.favorite === true ? "true" : "false",
+                })
+                .children(
+                  icon(h, Star, {
+                    class: cn(
+                      "size-3.5",
+                      options.favorite === true ? "fill-warning text-warning" : "text-ink-tertiary",
+                    ),
+                  }),
+                ),
+        ),
+        h.div.class("flex shrink-0 items-center gap-1").children(
+          options.onNotifications === undefined
+            ? undefined
+            : Button(h, {
+                variant: "pill-ghost",
+                size: "icon-pill",
+                onPress: options.onNotifications,
+              })
+                .attr("aria-label", t("nav.notifications"))
+                .children(icon(h, Bell)),
+          options.primaryAction === undefined
+            ? undefined
+            : Button(h, {
+                variant: "pill-ghost",
+                size: "pill",
+                onPress: options.primaryAction.onPress,
+              }).children(
+                icon(h, Plus),
+                h.span.class("sr-only desktop:not-sr-only").children(options.primaryAction.label),
+              ),
+        ),
+      ),
+    // Row 2: 43.5px view tabs (left) + circular Filter / Display / Inspector + Agent pills (right)
+    h.div.class("flex h-[43.5px] items-center justify-between gap-2 px-2").children(
+      h.div.class("flex min-w-0 items-center gap-1").children(
+        collapseTabsOnMobile && options.activeTab !== undefined && options.onSelectTab !== undefined
+          ? MobileViewSelect(h, {
+              key: "mobile-view-select",
+              props: { tabs, activeTab: options.activeTab },
+              onEmit: {
+                Selected: ({ id }) => options.onSelectTab!(id),
+              },
+            })
+          : undefined,
+        h.div
+          .class(cn("items-center gap-1", collapseTabsOnMobile ? "hidden tablet:flex" : "flex"))
+          .children(
+            ...tabs.map((tab) => {
+              const active = options.activeTab === tab.id;
+              return Button(h, {
+                variant: active ? "pill-active" : "pill",
+                size: "pill",
+                onPress: options.onSelectTab?.(tab.id),
+              })
+                .attr("aria-pressed", active ? "true" : "false")
+                .children(tab.label);
+            }),
+          ),
+      ),
+      h.div.class("flex shrink-0 items-center gap-1.5").children(
+        options.filterControl,
+        options.displayControl,
+        options.onToggleInspector === undefined
+          ? undefined
+          : Button(h, {
+              variant: options.inspectorOpen === true ? "pill-active" : "pill",
+              size: "icon-pill",
+              onPress: options.onToggleInspector,
+            })
+              .attrs({
+                "aria-label": t("common.inspector"),
+                "aria-pressed": options.inspectorOpen === true ? "true" : "false",
+              })
+              .children(icon(h, PanelRight)),
+        options.onOpenAgent === undefined
+          ? undefined
+          : Button(h, {
+              variant: "pill",
+              size: "pill",
+              onPress: options.onOpenAgent,
+            }).children(
+              icon(h, Sparkles),
+              h.span.class("sr-only tablet:not-sr-only").children(t("nav.agent")),
+            ),
+      ),
+    ),
+  );
+};
