@@ -457,7 +457,7 @@ export const homePagePx = {
   headerGap: 32,
   paddingX: 56,
   quickActionIcon: 16,
-  quickActionRow: 28,
+  quickActionRow: 44,
   sectionGap: 44,
   /** The "Get started" block: a dashed `--hairline-strong` border. */
   setup: { actionGap: 8, paddingY: 48, radius: 12, textMaxWidth: 480 },

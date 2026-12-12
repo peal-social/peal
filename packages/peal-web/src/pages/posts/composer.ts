@@ -25,6 +25,7 @@ import { platformMark } from "peal-ui/effect/brand-mark";
 import { icon } from "peal-ui/effect/icon";
 import { uiSelect } from "peal-ui/effect/overlays";
 import {
+  buttonClasses,
   uiAlert,
   uiBadge,
   uiButton,
@@ -636,6 +637,12 @@ const mediaStubOf = (assetId: string, altText = "") => ({
 });
 
 const PostTextRef = Html.ref("PostComposer/Text", "textarea");
+
+const composerUploadButtonClass = buttonClasses(
+  "outline",
+  "xs",
+  "w-fit has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-brand-focus has-[:focus-visible]:ring-offset-1 has-[:focus-visible]:ring-offset-canvas",
+);
 
 /**
  * Whether the composer holds unsaved user content (text, title, media, uploads,
@@ -2148,48 +2155,50 @@ export const PostComposerPage = Html.component({
           : "mx-auto flex w-full max-w-(--composer-dialog-width) flex-col gap-4",
       )
       .children(
-        h.div.class(isModal ? "flex flex-col gap-2 px-6 pt-2 empty:hidden" : "contents").children(
-          model.failure !== null &&
-            commandFailureAlert(h, model.failure, {
-              locale: h.props.locale,
-              onRetry: (commandId) => ComposerMsg.ClickedRetry({ commandId }),
-              tr,
-              workspaceId: h.props.workspaceId,
-            }),
-          badLinks.length > 0 &&
-            h.div.class("flex flex-col gap-1.5").children(
-              ...badLinks.map((link) =>
-                uiAlert(h, {
-                  description: tr.t("Posts.Links.suspicious", { link }),
-                  variant: "default",
-                }),
-              ),
-            ),
-          waitingForTextChannels.length > 0 &&
-            uiAlert(h, {
-              description: tr.t("Posts.Composer.ownMediaBlocks", {
-                handles: waitingForTextChannels.map(labelOfChannel).join(", "),
+        h.div
+          .class(isModal ? "flex flex-col gap-2 px-4 pt-2 sm:px-6 empty:hidden" : "contents")
+          .children(
+            model.failure !== null &&
+              commandFailureAlert(h, model.failure, {
+                locale: h.props.locale,
+                onRetry: (commandId) => ComposerMsg.ClickedRetry({ commandId }),
+                tr,
+                workspaceId: h.props.workspaceId,
               }),
-              variant: "destructive",
+            badLinks.length > 0 &&
+              h.div.class("flex flex-col gap-1.5").children(
+                ...badLinks.map((link) =>
+                  uiAlert(h, {
+                    description: tr.t("Posts.Links.suspicious", { link }),
+                    variant: "default",
+                  }),
+                ),
+              ),
+            waitingForTextChannels.length > 0 &&
+              uiAlert(h, {
+                description: tr.t("Posts.Composer.ownMediaBlocks", {
+                  handles: waitingForTextChannels.map(labelOfChannel).join(", "),
+                }),
+                variant: "destructive",
+              }),
+            hasOptionProblems &&
+              uiAlert(h, {
+                description: tr.t("Posts.Composer.fixOptionsFirst"),
+                variant: "destructive",
+              }),
+            showsScheduleProblem &&
+              uiAlert(h, {
+                description: tr.t("Posts.Composer.invalidTime"),
+                variant: "destructive",
+              }),
+            renderAiLabelsBanner(h, {
+              channels: platformChannels,
+              madeByAi: false,
+              presetBy: new Set(model.aiLabelPresetBy),
+              tr,
+              values: effectiveOptionValues,
             }),
-          hasOptionProblems &&
-            uiAlert(h, {
-              description: tr.t("Posts.Composer.fixOptionsFirst"),
-              variant: "destructive",
-            }),
-          showsScheduleProblem &&
-            uiAlert(h, {
-              description: tr.t("Posts.Composer.invalidTime"),
-              variant: "destructive",
-            }),
-          renderAiLabelsBanner(h, {
-            channels: platformChannels,
-            madeByAi: false,
-            presetBy: new Set(model.aiLabelPresetBy),
-            tr,
-            values: effectiveOptionValues,
-          }),
-        ),
+          ),
         h.div
           .attr("data-slot", "post-composer-card")
           .class(
@@ -2199,7 +2208,7 @@ export const PostComposerPage = Html.component({
           )
           .children(
             // Borderless editorial title & body surface (DESIGN.md, Dialogs: Composer dialog)
-            h.div.class("flex flex-col gap-2 px-6 pt-4 pb-3").children(
+            h.div.class("flex flex-col gap-2 px-4 pt-4 pb-3 sm:px-6").children(
               h.label
                 .attr("for", "post-title")
                 .class("sr-only")
@@ -2248,7 +2257,7 @@ export const PostComposerPage = Html.component({
                 ),
             ),
             // Channel selector pill bar (grouped by platform with search & select-all/clear)
-            h.div.class("flex flex-col gap-2 px-6 pb-4").children(
+            h.div.class("flex flex-col gap-2 px-4 pb-4 sm:px-6").children(
               h.div.class("flex flex-wrap items-center justify-between gap-2").children(
                 h.p
                   .class("text-ui-xs font-medium text-ink-tertiary")
@@ -2289,18 +2298,52 @@ export const PostComposerPage = Html.component({
                       .children(
                         tr.t("Posts.Composer.noChannelFound", { query: model.channelSearch }),
                       )
-                  : h.div.class("flex flex-col gap-2").children(
-                      ...channelGroups.map((group) => {
-                        const choice = groupChoiceOf(group.channels, model.selectedChannels);
-                        const chosenInGroup = group.channels.filter((ch) =>
-                          model.selectedChannels.includes(ch.id),
-                        ).length;
+                  : h.div
+                      .attr("data-slot", "composer-channels")
+                      .class("flex flex-wrap items-center gap-1.5")
+                      .children(
+                        ...channelGroups.map((group) => {
+                          const renderChannelPill = (ch: (typeof group.channels)[number]) => {
+                            const checked = model.selectedChannels.includes(ch.id);
 
-                        return h.div
-                          .key(`group-${group.platform}`)
-                          .class("flex flex-col gap-1.5")
-                          .children(
-                            group.channels.length > 1 &&
+                            return h.label
+                              .key(ch.id)
+                              .attr("data-slot", "composer-channel-pill")
+                              .class(
+                                checked
+                                  ? "inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-ui-xs font-medium text-brand-text shadow-control-ring-pressed transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control"
+                                  : "inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-ui-xs font-medium text-ink-muted shadow-control-ring transition-[background-color,color,box-shadow] duration-(--speed-control-fade) ease-control hover:bg-control-hover hover:text-foreground",
+                              )
+                              .children(
+                                uiCheckbox(h, {
+                                  checked,
+                                  id: `composer-channel-${ch.id}`,
+                                  onToggle: (next) =>
+                                    ComposerMsg.ToggledChannel({
+                                      accountId: ch.id,
+                                      checked: next,
+                                    }),
+                                }),
+                                platformMark(h, ch.platform, "size-3.5 shrink-0"),
+                                h.span.class("min-w-0 truncate").children(ch.handle),
+                              );
+                          };
+
+                          if (group.channels.length === 1) {
+                            const only = group.channels[0];
+
+                            return only !== undefined ? renderChannelPill(only) : false;
+                          }
+
+                          const choice = groupChoiceOf(group.channels, model.selectedChannels);
+                          const chosenInGroup = group.channels.filter((ch) =>
+                            model.selectedChannels.includes(ch.id),
+                          ).length;
+
+                          return h.div
+                            .key(`group-${group.platform}`)
+                            .class("flex min-w-0 basis-full flex-col gap-1.5")
+                            .children(
                               h.label
                                 .class(
                                   "inline-flex cursor-pointer items-center gap-1.5 text-ui-xs text-ink-tertiary",
@@ -2309,6 +2352,7 @@ export const PostComposerPage = Html.component({
                                   uiCheckbox(h, {
                                     checked: choice === "all",
                                     id: `composer-group-${group.platform}`,
+                                    indeterminate: choice === "some",
                                     onToggle: (checked) =>
                                       ComposerMsg.ToggledPlatformGroup({
                                         ids: [
@@ -2330,35 +2374,12 @@ export const PostComposerPage = Html.component({
                                     }),
                                   ),
                                 ),
-                            h.div.class("flex flex-wrap gap-1.5").children(
-                              ...group.channels.map((ch) => {
-                                const checked = model.selectedChannels.includes(ch.id);
-
-                                return h.label
-                                  .key(ch.id)
-                                  .class(
-                                    checked
-                                      ? "hairline inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-ui-xs font-medium text-brand-text transition-colors duration-150"
-                                      : "hairline inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 py-1 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
-                                  )
-                                  .children(
-                                    uiCheckbox(h, {
-                                      checked,
-                                      id: `composer-channel-${ch.id}`,
-                                      onToggle: (next) =>
-                                        ComposerMsg.ToggledChannel({
-                                          accountId: ch.id,
-                                          checked: next,
-                                        }),
-                                    }),
-                                    platformMark(h, ch.platform, "size-3.5 shrink-0"),
-                                    h.span(ch.handle),
-                                  );
-                              }),
-                            ),
-                          );
-                      }),
-                    ),
+                              h.div
+                                .class("flex flex-wrap gap-1.5")
+                                .children(...group.channels.map(renderChannelPill)),
+                            );
+                        }),
+                      ),
               // Per-channel character counters & fit summary
               model.selectedChannels.length === 0
                 ? h.p
@@ -2391,7 +2412,7 @@ export const PostComposerPage = Html.component({
             ),
             // Per-channel text & media overrides (when channels selected)
             selectedChannelRows.length > 0 &&
-              h.div.class("hairline-t flex flex-col gap-3 px-6 py-3").children(
+              h.div.class("hairline-t flex flex-col gap-3 px-4 py-3 sm:px-6").children(
                 h.p
                   .class("text-ui-xs font-medium text-ink-tertiary")
                   .children(tr.t("Posts.Composer.eachChannelTitle")),
@@ -2462,9 +2483,12 @@ export const PostComposerPage = Html.component({
                           ),
                           roomLeft(ownMedia) > 0 &&
                             h.label
-                              .class(
-                                "hairline inline-flex h-7 w-fit cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
-                              )
+                              .attrs({
+                                "data-size": "xs",
+                                "data-slot": "button",
+                                "data-variant": "outline",
+                              })
+                              .class(composerUploadButtonClass)
                               .children(
                                 icon(h, ImagePlus, "size-3.5"),
                                 tr.t("Media.library.upload"),
@@ -2527,7 +2551,7 @@ export const PostComposerPage = Html.component({
               ),
             // Main post media list & pending/failed uploads
             (model.mainMedia.length > 0 || pendingOrFailedUploads.length > 0) &&
-              h.div.class("hairline-t flex flex-col gap-2 px-6 py-3").children(
+              h.div.class("hairline-t flex flex-col gap-2 px-4 py-3 sm:px-6").children(
                 ...model.mainMedia.map((att, index) =>
                   renderAttachmentRow(att, index, model.mainMedia.length, {
                     channelId: null,
@@ -2571,7 +2595,7 @@ export const PostComposerPage = Html.component({
               ),
             // Multi-part thread / first-comment section
             model.parts.length > 0 &&
-              h.div.class("hairline-t flex flex-col gap-3 px-6 py-3").children(
+              h.div.class("hairline-t flex flex-col gap-3 px-4 py-3 sm:px-6").children(
                 h.div.class("flex items-center justify-between gap-2").children(
                   h.p
                     .class("text-ui-xs font-medium text-foreground")
@@ -2695,9 +2719,12 @@ export const PostComposerPage = Html.component({
                         ),
                         roomLeft(part.media) > 0 &&
                           h.label
-                            .class(
-                              "hairline inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-foreground",
-                            )
+                            .attrs({
+                              "data-size": "xs",
+                              "data-slot": "button",
+                              "data-variant": "outline",
+                            })
+                            .class(composerUploadButtonClass)
                             .children(
                               icon(h, ImagePlus, "size-3.5"),
                               tr.t("Media.library.upload"),
@@ -2778,127 +2805,133 @@ export const PostComposerPage = Html.component({
                 return false;
               }
 
-              return h.div.class("hairline-t flex flex-col gap-2.5 px-6 py-3 text-ui-xs").children(
-                h.div.class("flex items-center justify-between gap-2").children(
-                  h.span.class("font-medium text-foreground").children(tr.t("Posts.Poll.legend")),
-                  uiButton(h, {
-                    onPress: ComposerMsg.RemovedPoll(),
-                    size: "xs",
-                    variant: "ghost",
-                  }).children(tr.t("Posts.Poll.remove")),
-                ),
-                h.p.class("text-ink-tertiary").children(tr.t("Posts.Poll.question")),
-                ...activePoll.choices.map((choice, index) =>
-                  h.div
-                    .key(`poll-choice-${String(index)}`)
-                    .class("flex items-center gap-2")
-                    .children(
-                      uiInput(h, {
-                        ariaLabel: tr.t("Posts.Poll.choiceLabel", { position: index + 1 }),
-                        onUpdate: (value) => ComposerMsg.ChangedPollChoice({ index, value }),
-                        placeholder: tr.t("Posts.Poll.choicePlaceholder", { position: index + 1 }),
-                        type: "text",
-                        value: choice,
-                      }),
-                      activePoll.choices.length > 2 &&
-                        uiButton(h, {
-                          ariaLabel: tr.t("Posts.Poll.removeChoice", { position: index + 1 }),
-                          onPress: ComposerMsg.RemovedPollChoice({ index }),
-                          size: "icon-xs",
-                          variant: "ghost",
-                        }).children(icon(h, X, "size-3")),
-                    ),
-                ),
-                h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                  activePoll.choices.length < 4 &&
+              return h.div
+                .class("hairline-t flex flex-col gap-2.5 px-4 py-3 text-ui-xs sm:px-6")
+                .children(
+                  h.div.class("flex items-center justify-between gap-2").children(
+                    h.span.class("font-medium text-foreground").children(tr.t("Posts.Poll.legend")),
                     uiButton(h, {
-                      onPress: ComposerMsg.AddedPollChoice(),
+                      onPress: ComposerMsg.RemovedPoll(),
                       size: "xs",
-                      variant: "outline",
-                    }).children(icon(h, Plus, "size-3"), tr.t("Posts.Poll.addChoice")),
-                  h.div.class("flex items-center gap-2").children(
-                    h.span.class("text-ink-tertiary").children(tr.t("Posts.Poll.durationLabel")),
-                    uiSelect(h, {
-                      ariaLabel: tr.t("Posts.Poll.durationLabel"),
-                      items: durationChoices(activePoll.durationMinutes).map((minutes) => ({
-                        label: tr.t("Posts.Poll.durationValue", { minutes: String(minutes) }),
-                        value: String(minutes),
-                      })),
-                      key: "composer-poll-duration",
-                      onChange: (value) =>
-                        ComposerMsg.ChangedPollDuration({
-                          durationMinutes: Number(value) || 1440,
+                      variant: "ghost",
+                    }).children(tr.t("Posts.Poll.remove")),
+                  ),
+                  h.p.class("text-ink-tertiary").children(tr.t("Posts.Poll.question")),
+                  ...activePoll.choices.map((choice, index) =>
+                    h.div
+                      .key(`poll-choice-${String(index)}`)
+                      .class("flex items-center gap-2")
+                      .children(
+                        uiInput(h, {
+                          ariaLabel: tr.t("Posts.Poll.choiceLabel", { position: index + 1 }),
+                          onUpdate: (value) => ComposerMsg.ChangedPollChoice({ index, value }),
+                          placeholder: tr.t("Posts.Poll.choicePlaceholder", {
+                            position: index + 1,
+                          }),
+                          type: "text",
+                          value: choice,
                         }),
-                      onClose: () => ComposerMsg.ClosedSelect({ id: "poll-duration" }),
-                      onOpen: () => ComposerMsg.OpenedSelect({ id: "poll-duration" }),
-                      open: model.openSelect === "poll-duration",
-                      size: "xs",
-                      value: String(activePoll.durationMinutes),
-                      width: "fit",
-                    }),
+                        activePoll.choices.length > 2 &&
+                          uiButton(h, {
+                            ariaLabel: tr.t("Posts.Poll.removeChoice", { position: index + 1 }),
+                            onPress: ComposerMsg.RemovedPollChoice({ index }),
+                            size: "icon-xs",
+                            variant: "ghost",
+                          }).children(icon(h, X, "size-3")),
+                      ),
                   ),
-                ),
-                h.label
-                  .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
-                  .children(
-                    uiCheckbox(h, {
-                      checked: activePoll.multipleChoice,
-                      id: "composer-poll-multiple",
-                      onToggle: (multipleChoice) =>
-                        ComposerMsg.ToggledPollMultiple({ multipleChoice }),
-                    }),
-                    h.span(tr.t("Posts.Poll.multipleLabel")),
+                  h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                    activePoll.choices.length < 4 &&
+                      uiButton(h, {
+                        onPress: ComposerMsg.AddedPollChoice(),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(icon(h, Plus, "size-3"), tr.t("Posts.Poll.addChoice")),
+                    h.div.class("flex items-center gap-2").children(
+                      h.span.class("text-ink-tertiary").children(tr.t("Posts.Poll.durationLabel")),
+                      uiSelect(h, {
+                        ariaLabel: tr.t("Posts.Poll.durationLabel"),
+                        items: durationChoices(activePoll.durationMinutes).map((minutes) => ({
+                          label: tr.t("Posts.Poll.durationValue", { minutes: String(minutes) }),
+                          value: String(minutes),
+                        })),
+                        key: "composer-poll-duration",
+                        onChange: (value) =>
+                          ComposerMsg.ChangedPollDuration({
+                            durationMinutes: Number(value) || 1440,
+                          }),
+                        onClose: () => ComposerMsg.ClosedSelect({ id: "poll-duration" }),
+                        onOpen: () => ComposerMsg.OpenedSelect({ id: "poll-duration" }),
+                        open: model.openSelect === "poll-duration",
+                        size: "xs",
+                        value: String(activePoll.durationMinutes),
+                        width: "fit",
+                      }),
+                    ),
                   ),
-                !pollOk &&
-                  h.div.class("flex flex-col gap-1").children(
-                    ...platformChannels.flatMap((ch) =>
-                      pollProblemsOn(ch.platform, activePoll, mediaCountOn(ch.id)).map(
-                        (problem, pIdx) => {
-                          const description =
-                            problem._tag === "notSupported"
-                              ? tr.t("Posts.Poll.notSupported", { channel: ch.handle })
-                              : problem._tag === "choiceCount"
-                                ? tr.t("Posts.Poll.choiceCount", {
-                                    channel: ch.handle,
-                                    maximum: problem.maximum,
-                                    minimum: problem.minimum,
-                                  })
-                                : problem._tag === "choiceLength"
-                                  ? problem.length === 0
-                                    ? tr.t("Posts.Poll.choiceEmpty", {
-                                        channel: ch.handle,
-                                        choice: problem.choice,
-                                      })
-                                    : tr.t("Posts.Poll.choiceTooLong", {
-                                        channel: ch.handle,
-                                        choice: problem.choice,
-                                        length: problem.length,
-                                        maximum: problem.maximum,
-                                      })
-                                  : problem._tag === "choiceRepeated"
-                                    ? tr.t("Posts.Poll.choiceRepeated", {
-                                        channel: ch.handle,
-                                        choice: problem.choice,
-                                      })
-                                    : problem._tag === "duration"
-                                      ? tr.t("Posts.Poll.duration", {
+                  h.label
+                    .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
+                    .children(
+                      uiCheckbox(h, {
+                        checked: activePoll.multipleChoice,
+                        id: "composer-poll-multiple",
+                        onToggle: (multipleChoice) =>
+                          ComposerMsg.ToggledPollMultiple({ multipleChoice }),
+                      }),
+                      h.span(tr.t("Posts.Poll.multipleLabel")),
+                    ),
+                  !pollOk &&
+                    h.div.class("flex flex-col gap-1").children(
+                      ...platformChannels.flatMap((ch) =>
+                        pollProblemsOn(ch.platform, activePoll, mediaCountOn(ch.id)).map(
+                          (problem, pIdx) => {
+                            const description =
+                              problem._tag === "notSupported"
+                                ? tr.t("Posts.Poll.notSupported", { channel: ch.handle })
+                                : problem._tag === "choiceCount"
+                                  ? tr.t("Posts.Poll.choiceCount", {
+                                      channel: ch.handle,
+                                      maximum: problem.maximum,
+                                      minimum: problem.minimum,
+                                    })
+                                  : problem._tag === "choiceLength"
+                                    ? problem.length === 0
+                                      ? tr.t("Posts.Poll.choiceEmpty", {
                                           channel: ch.handle,
-                                          maximum: problem.maximum,
-                                          minimum: problem.minimum,
+                                          choice: problem.choice,
                                         })
-                                      : problem._tag === "multipleChoice"
-                                        ? tr.t("Posts.Poll.multipleChoice", { channel: ch.handle })
-                                        : tr.t("Posts.Poll.withMedia", { channel: ch.handle });
+                                      : tr.t("Posts.Poll.choiceTooLong", {
+                                          channel: ch.handle,
+                                          choice: problem.choice,
+                                          length: problem.length,
+                                          maximum: problem.maximum,
+                                        })
+                                    : problem._tag === "choiceRepeated"
+                                      ? tr.t("Posts.Poll.choiceRepeated", {
+                                          channel: ch.handle,
+                                          choice: problem.choice,
+                                        })
+                                      : problem._tag === "duration"
+                                        ? tr.t("Posts.Poll.duration", {
+                                            channel: ch.handle,
+                                            maximum: problem.maximum,
+                                            minimum: problem.minimum,
+                                          })
+                                        : problem._tag === "multipleChoice"
+                                          ? tr.t("Posts.Poll.multipleChoice", {
+                                              channel: ch.handle,
+                                            })
+                                          : tr.t("Posts.Poll.withMedia", { channel: ch.handle });
 
-                          return h.p
-                            .key(`poll-prob-${ch.id}-${String(pIdx)}`)
-                            .class("text-ui-xs text-destructive")
-                            .children(description);
-                        },
+                            return h.p
+                              .key(`poll-prob-${ch.id}-${String(pIdx)}`)
+                              .class("text-ui-xs text-destructive")
+                              .children(description);
+                          },
+                        ),
                       ),
                     ),
-                  ),
-              );
+                );
             })(),
             // Writing assistant panel (explicit accept required — never auto-applies)
             model.assistantOpen &&
@@ -2928,7 +2961,7 @@ export const PostComposerPage = Html.component({
                 tr,
               }),
             // Short links & default signatures + natural-language date phrase bar
-            h.div.class("hairline-t flex flex-col gap-2 px-6 py-2.5 text-ui-xs").children(
+            h.div.class("hairline-t flex flex-col gap-2 px-4 py-2.5 text-ui-xs sm:px-6").children(
               h.div.class("flex flex-wrap items-center gap-4").children(
                 h.label
                   .class("inline-flex cursor-pointer items-center gap-2 text-ink-muted")
@@ -3017,9 +3050,9 @@ export const PostComposerPage = Html.component({
                   h.div.class("flex flex-wrap items-center gap-2").children(
                     h.label
                       .attr("for", "composer-date-phrase")
-                      .class("text-ink-tertiary")
+                      .class("shrink-0 text-ink-tertiary")
                       .children(tr.t("Posts.Composer.phraseLabel")),
-                    h.div.class("w-60").children(
+                    h.div.class("w-full max-w-full sm:w-96").children(
                       uiInput(h, {
                         ariaLabel: tr.t("Posts.Composer.phraseLabel"),
                         id: "composer-date-phrase",
@@ -3072,96 +3105,101 @@ export const PostComposerPage = Html.component({
                 );
               })(),
             ),
-            // Sculpted footer toolbar: wraps cleanly on narrow mobile viewports so primary CTAs stay reachable
+            // Composer toolbar row: media upload, parts/poll/assistant/preview toggles & schedule time
             h.div
+              .attr("data-slot", "composer-toolbar")
+              .class("hairline-t flex flex-wrap items-center gap-2 bg-card px-4 py-2.5 sm:px-6")
+              .children(
+                roomLeft(model.mainMedia) > 0 &&
+                  h.label
+                    .attrs({
+                      "data-size": "xs",
+                      "data-slot": "button",
+                      "data-variant": "outline",
+                    })
+                    .class(composerUploadButtonClass)
+                    .children(
+                      icon(h, ImagePlus, "size-3.5"),
+                      tr.t("Media.library.upload"),
+                      uiFileInput(h, {
+                        accept: "image/*,video/*",
+                        multiple: true,
+                      }).on("change", ({ files }) =>
+                        ComposerMsg.ChoseMediaFiles({
+                          channelId: null,
+                          files: [...files],
+                          partKey: null,
+                        }),
+                      ),
+                    ),
+                model.parts.length === 0 &&
+                  uiButton(h, {
+                    onPress: ComposerMsg.AddedPart(),
+                    size: "xs",
+                    variant: "ghost",
+                  }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.Parts.add")),
+                model.poll === null &&
+                  uiButton(h, {
+                    onPress: ComposerMsg.AddedPoll(),
+                    size: "xs",
+                    variant: "ghost",
+                  }).children(icon(h, ListChecks, "size-3.5"), tr.t("Posts.Poll.add")),
+                uiButton(h, {
+                  onPress: ComposerMsg.ToggledAssistant(),
+                  pressed: model.assistantOpen,
+                  size: "xs",
+                  variant: "ghost",
+                }).children(icon(h, Sparkles, "size-3.5"), tr.t("Assistant.trigger")),
+                uiButton(h, {
+                  onPress: ComposerMsg.ToggledPreviews(),
+                  size: "xs",
+                  variant: "ghost",
+                }).children(
+                  icon(h, Eye, "size-3.5"),
+                  model.showPreviews ? tr.t("Posts.Preview.close") : tr.t("Posts.Preview.open"),
+                ),
+                h.div
+                  .class("w-40 shrink-0")
+                  .children(
+                    showsScheduleProblem
+                      ? whenInput.attr("aria-describedby", scheduleProblemId)
+                      : whenInput,
+                  ),
+                showsScheduleProblem &&
+                  h.span
+                    .attr("id", scheduleProblemId)
+                    .class("shrink-0 text-ui-xs text-destructive-text")
+                    .children(tr.t("Posts.Composer.invalidTime")),
+              ),
+            // Primary submit footer: flush-right single row on desktop, clean vertical stack on mobile
+            h.div
+              .attr("data-slot", "composer-footer")
               .class(
-                "hairline-t flex flex-wrap items-center justify-between gap-2 bg-card px-4 py-2.5 sm:px-6",
+                "hairline-t flex flex-col gap-2 bg-card px-4 py-2.5 sm:flex-row sm:items-center sm:justify-end sm:gap-1.5 sm:px-6",
               )
               .children(
-                h.div.class("flex min-w-0 flex-wrap items-center gap-2").children(
-                  roomLeft(model.mainMedia) > 0 &&
-                    h.label
-                      .attr("data-slot", "button")
-                      .class(
-                        "hairline inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2/75 px-2.5 text-ui-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-3 hover:text-foreground",
-                      )
-                      .children(
-                        icon(h, ImagePlus, "size-3.5"),
-                        tr.t("Media.library.upload"),
-                        uiFileInput(h, {
-                          accept: "image/*,video/*",
-                          multiple: true,
-                        }).on("change", ({ files }) =>
-                          ComposerMsg.ChoseMediaFiles({
-                            channelId: null,
-                            files: [...files],
-                            partKey: null,
-                          }),
-                        ),
-                      ),
-                  model.parts.length === 0 &&
-                    uiButton(h, {
-                      onPress: ComposerMsg.AddedPart(),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(icon(h, Plus, "size-3.5"), tr.t("Posts.Parts.add")),
-                  model.poll === null &&
-                    uiButton(h, {
-                      onPress: ComposerMsg.AddedPoll(),
-                      size: "xs",
-                      variant: "ghost",
-                    }).children(icon(h, ListChecks, "size-3.5"), tr.t("Posts.Poll.add")),
-                  uiButton(h, {
-                    onPress: ComposerMsg.ToggledAssistant(),
-                    pressed: model.assistantOpen,
-                    size: "xs",
-                    variant: "ghost",
-                  }).children(icon(h, Sparkles, "size-3.5"), tr.t("Assistant.trigger")),
-                  uiButton(h, {
-                    onPress: ComposerMsg.ToggledPreviews(),
-                    size: "xs",
-                    variant: "ghost",
-                  }).children(
-                    icon(h, Eye, "size-3.5"),
-                    model.showPreviews ? tr.t("Posts.Preview.close") : tr.t("Posts.Preview.open"),
-                  ),
-                  h.div
-                    .class("w-40 shrink-0")
-                    .children(
-                      showsScheduleProblem
-                        ? whenInput.attr("aria-describedby", scheduleProblemId)
-                        : whenInput,
-                    ),
-                  showsScheduleProblem &&
-                    h.span
-                      .attr("id", scheduleProblemId)
-                      .class("shrink-0 text-ui-xs text-destructive-text")
-                      .children(tr.t("Posts.Composer.invalidTime")),
-                ),
-                h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(
-                  uiButton(h, {
-                    disabled: model.submitting || hasUploading,
-                    onPress: ComposerMsg.ClickedSaveDraft(),
-                    size: "xs",
-                    variant: "secondary",
-                  }).children(tr.t("Posts.Composer.saveDraft")),
-                  uiButton(h, {
-                    disabled: model.submitting || hasUploading || !hasScheduleTime,
-                    onPress: ComposerMsg.ClickedSchedule(),
-                    size: "xs",
-                    variant: "secondary",
-                  }).children(tr.t("Posts.Composer.schedule")),
-                  uiButton(h, {
-                    disabled: model.submitting || hasUploading,
-                    onPress: ComposerMsg.ClickedPublishNow(),
-                    size: "xs",
-                    variant: "brand",
-                  }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
-                ),
+                uiButton(h, {
+                  disabled: model.submitting || hasUploading,
+                  onPress: ComposerMsg.ClickedSaveDraft(),
+                  size: "xs",
+                  variant: "secondary",
+                }).children(tr.t("Posts.Composer.saveDraft")),
+                uiButton(h, {
+                  disabled: model.submitting || hasUploading || !hasScheduleTime,
+                  onPress: ComposerMsg.ClickedSchedule(),
+                  size: "xs",
+                  variant: "secondary",
+                }).children(tr.t("Posts.Composer.schedule")),
+                uiButton(h, {
+                  disabled: model.submitting || hasUploading,
+                  onPress: ComposerMsg.ClickedPublishNow(),
+                  size: "xs",
+                  variant: "brand",
+                }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
               ),
             // Live per-channel plain-text previews
             model.showPreviews &&
-              h.div.class("hairline-t flex flex-col gap-2 px-6 py-3").children(
+              h.div.class("hairline-t flex flex-col gap-2 px-4 py-3 sm:px-6").children(
                 h.p
                   .class("text-ui-xs font-medium text-foreground")
                   .children(tr.t("Posts.Preview.title")),

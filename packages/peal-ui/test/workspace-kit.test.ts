@@ -4,7 +4,10 @@ import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
+import { PenSquare } from "lucide";
 import { uiButton } from "../src/effect/primitives";
+import { uiDataList, uiDataRow } from "../src/effect/workspace/data-list";
+import { uiQuickAction, uiQuickActions } from "../src/effect/workspace/home-page";
 import { uiSidebarItem } from "../src/effect/workspace/sidebar";
 import { uiInspectorPane } from "../src/effect/workspace/split-pane";
 import { WorkspaceKitCases, WorkspaceKitShowcase } from "./workspace-kit.cases";
@@ -335,4 +338,80 @@ describe("peal-ui workspace kit (Case, HtmlPlay, flush fuzzing, pure replay, SSR
         yield* play.expect(dialog).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
   );
+
+  it.effect(
+    "uiDataRow renders dir=auto title, compactTimestamp beside full timestamp, and triggers onOpen cleanly",
+    () =>
+      Effect.gen(function* () {
+        const RowMsg = UiSchema.TaggedEnum({ Opened: {} });
+        const RowHost = Html.component({
+          message: RowMsg,
+          model: Schema.Finite,
+          name: "CompactRowHost",
+        }).make({
+          init: () => 0,
+          update: {
+            Opened: ($) => $.set($.model + 1),
+          },
+          view: (h, count) =>
+            h.div.children(
+              h.span.attr("data-slot", "open-count").children(String(count)),
+              uiDataList(h, {
+                ariaLabel: "Posts",
+                children: uiDataRow(h, {
+                  compactTimestamp: "Dec 11",
+                  identifier: "POST-A1B2",
+                  onOpen: RowMsg.Opened(),
+                  rowKey: "row-1",
+                  timestamp: "Dec 11, 09:41 AM",
+                  title: "Fresh sourdough from 7am",
+                }),
+              }),
+            ),
+        });
+
+        const play = yield* HtmlPlay.make(RowHost, {});
+        const title = Locator.attr("data-slot", "data-row-title");
+        const compactDate = Locator.attr("data-slot", "data-row-date-compact");
+        const date = Locator.attr("data-slot", "data-row-date");
+
+        yield* play.expect(title).toHaveAttribute("dir", "auto");
+        yield* play.expect(title).toHaveText("Fresh sourdough from 7am");
+        yield* play.expect(compactDate).toHaveText("Dec 11");
+        yield* play.expect(date).toHaveText("Dec 11, 09:41 AM");
+        yield* play.click(title);
+        yield* play.expect(Locator.attr("data-slot", "open-count")).toHaveText("1");
+      }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),
+  );
+
+  it("uiQuickAction stacks its description in data-slot=quick-action-detail", () =>
+    Effect.gen(function* () {
+      const QuickHost = Html.component({
+        message: UiSchema.TaggedEnum({}),
+        model: Schema.Null,
+        name: "QuickHost",
+      }).make({
+        init: () => null,
+        update: {},
+        view: (h) =>
+          uiQuickActions(
+            h,
+            { label: "Quick actions" },
+            uiQuickAction(h, {
+              detail: "Draft it, schedule it or post it now.",
+              href: "/ws/posts/new",
+              icon: PenSquare,
+              label: "New post",
+            }),
+          ),
+      });
+
+      const { html } = yield* HtmlServer.renderToHtml(QuickHost, {}).pipe(
+        Effect.provide(Layer.empty),
+      );
+
+      expect(html).toContain('data-slot="quick-action"');
+      expect(html).toContain('data-slot="quick-action-detail"');
+      expect(html).toContain("Draft it, schedule it or post it now.");
+    }).pipe(Effect.runPromise));
 });

@@ -674,5 +674,124 @@ describe("the workspace shell", () => {
         ).toBe(false);
       }
     );
+
+    // Platforms: seed one channel so connected and unconnected rows appear
+    // together, verify Connect buttons line up vertically down the right edge,
+    // and verify zero-match search exposes a Clear button that resets cleanly.
+    await seedChannels(browser, app.baseUrl, workspaceId, [
+      `@platforms-${run.slice(0, 8)}@social.example`,
+    ]);
+    await browser.setViewport({ height: 800, width: 1280 });
+    await browser.goto(`${app.baseUrl}/${workspaceId}/platforms`);
+    await expect
+      .poll(async () => await browser.evaluate<boolean>(settled), {
+        timeout: 20_000,
+      })
+      .toBe(true);
+
+    const measurePlatformsAlignment = async (width: number, height: number) => {
+      await browser.setViewport({ height, width });
+
+      return Schema.decodeUnknownSync(
+        Schema.Struct({
+          connectCount: Schema.Number,
+          connectedStatusCount: Schema.Number,
+          maxLeftDelta: Schema.Number,
+          noOverflow: Schema.Boolean,
+          statusPrecedesConnect: Schema.Boolean,
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const buttons = [...document.querySelectorAll('[data-slot-platform-connect]')];
+          const lefts = buttons.map((el) => Math.round(el.getBoundingClientRect().left));
+          const minLeft = Math.min(...lefts);
+          const maxLeft = Math.max(...lefts);
+          const main = document.querySelector('[data-slot="workspace-main"]');
+          const statusEls = [...document.querySelectorAll('[data-slot="data-row-status"]')];
+          const statusPrecedesConnect = statusEls.every((statusEl) => {
+            const row = statusEl.closest('[data-slot="data-row"]');
+            const connectBtn = row?.querySelector('[data-slot-platform-connect]');
+            return (
+              connectBtn !== null &&
+              connectBtn !== undefined &&
+              statusEl.getBoundingClientRect().right <= connectBtn.getBoundingClientRect().left + 1
+            );
+          });
+          return {
+            connectCount: buttons.length,
+            connectedStatusCount: statusEls.length,
+            maxLeftDelta: lefts.length > 0 ? maxLeft - minLeft : 999,
+            noOverflow: main ? main.scrollWidth <= main.clientWidth + 1 : false,
+            statusPrecedesConnect,
+          };
+        })()`)
+      );
+    };
+
+    const platformsDesktop = await measurePlatformsAlignment(1280, 800);
+    expect(platformsDesktop.connectCount).toBeGreaterThan(2);
+    expect(platformsDesktop.connectedStatusCount).toBeGreaterThan(0);
+    expect(platformsDesktop.maxLeftDelta).toBeLessThanOrEqual(1);
+    expect(platformsDesktop.noOverflow).toBe(true);
+    expect(platformsDesktop.statusPrecedesConnect).toBe(true);
+
+    const platformsMobile = await measurePlatformsAlignment(390, 844);
+    expect(platformsMobile.connectCount).toBeGreaterThan(2);
+    expect(platformsMobile.connectedStatusCount).toBeGreaterThan(0);
+    expect(platformsMobile.maxLeftDelta).toBeLessThanOrEqual(1);
+    expect(platformsMobile.noOverflow).toBe(true);
+    expect(platformsMobile.statusPrecedesConnect).toBe(true);
+
+    await browser.setViewport({ height: 800, width: 1280 });
+
+    const platformsSearch = browser.locator("#platforms-search");
+    await platformsSearch.fill("zzznomatchplatform");
+    await expect(screen.getByRole("button", "Clear")).toBeVisible();
+    await screen.getByRole("button", "Clear").tap();
+    await expect(platformsSearch).toHaveValue("");
+    await expect(platformsSearch).toBeFocused();
+    await expect(
+      browser.locator("[data-slot-platform-connect]").first()
+    ).toBeVisible();
+
+    // Home: quick-action descriptions wrap cleanly without mid-word ellipsis
+    // at 1280×800 and 390×844.
+    await browser.goto(`${app.baseUrl}/${workspaceId}`);
+    await expect
+      .poll(async () => await browser.evaluate<boolean>(settled), {
+        timeout: 20_000,
+      })
+      .toBe(true);
+
+    const checkQuickActions = async (width: number, height: number) => {
+      await browser.setViewport({ height, width });
+
+      return Schema.decodeUnknownSync(
+        Schema.Struct({
+          count: Schema.Number,
+          unclipped: Schema.Boolean,
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const details = [...document.querySelectorAll('[data-slot="quick-action-detail"]')];
+          const unclipped = details.every((el) => {
+            const style = getComputedStyle(el);
+            return (
+              style.textOverflow !== "ellipsis" &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          });
+          return { count: details.length, unclipped };
+        })()`)
+      );
+    };
+
+    const homeDesktop = await checkQuickActions(1280, 800);
+    const homeMobile = await checkQuickActions(390, 844);
+
+    expect(homeDesktop.count).toBeGreaterThan(0);
+    expect(homeDesktop.unclipped).toBe(true);
+    expect(homeMobile.count).toBeGreaterThan(0);
+    expect(homeMobile.unclipped).toBe(true);
   });
 });

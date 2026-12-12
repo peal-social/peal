@@ -25,6 +25,8 @@ const address = () =>
 
 const password = "synthetic composer dialog journey password";
 const channelHandle = `@composer-${run.slice(0, 8)}@example.test`;
+const secondChannelHandle = `@composer-b-${run.slice(0, 8)}.bsky.test`;
+const thirdChannelHandle = `@composer-long-${run.slice(0, 8)}-extra-long-handle-for-mobile-truncation@example.test`;
 
 let workspaceId = "";
 
@@ -93,7 +95,20 @@ describe(
       ({ id: workspaceId } = await openedWorkspace(browser));
       expect(workspaceId).not.toBe("");
 
-      await seedChannel(browser, app.baseUrl, workspaceId, channelHandle);
+      await seedChannel(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        channelHandle,
+        "mastodon"
+      );
+      await seedChannel(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        secondChannelHandle,
+        "bluesky"
+      );
     });
 
     test("c opens the 750px r21 composer modal over /posts in light and dark mode, focuses #post-text, Shift+Tab reaches #post-title, and clean Escape restores focus", async ({
@@ -143,6 +158,55 @@ describe(
         y: 117,
       });
 
+      // Verify horizontal wrapping channel pills, flush-right single-row desktop
+      // footer, unclipped `Type when` input, and `outline` `xs` upload trigger.
+      const composerLayout = Schema.decodeUnknownSync(
+        Schema.Struct({
+          footerAlignedRight: Schema.Boolean,
+          footerSingleRow: Schema.Boolean,
+          pillsSideBySide: Schema.Boolean,
+          typeWhenWidth: Schema.Number,
+          uploadSize: Schema.NullOr(Schema.String),
+          uploadVariant: Schema.NullOr(Schema.String),
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const dialog = document.querySelector('[data-slot="composer-dialog"]');
+          const pills = [...dialog.querySelectorAll('[data-slot="composer-channel-pill"]')];
+          const pillRects = pills.map((el) => el.getBoundingClientRect());
+          const footer = dialog.querySelector('[data-slot="composer-footer"]');
+          const footerRect = footer.getBoundingClientRect();
+          const footerBtns = [...footer.querySelectorAll('[data-slot="button"]')].map((el) =>
+            el.getBoundingClientRect()
+          );
+          const typeWhen = dialog.querySelector('#composer-date-phrase');
+          const uploadLabel = dialog.querySelector('label[data-slot="button"]');
+          return {
+            footerAlignedRight:
+              footerBtns.length === 3 &&
+              footerBtns[0].left > footerRect.left + footerRect.width / 3 &&
+              Math.abs(footerRect.right - 24 - footerBtns[2].right) <= 4,
+            footerSingleRow:
+              footerBtns.length === 3 &&
+              Math.abs(footerBtns[0].top - footerBtns[2].top) <= 2,
+            pillsSideBySide:
+              pillRects.length >= 2 &&
+              Math.abs(pillRects[0].top - pillRects[1].top) <= 2 &&
+              pillRects[1].left > pillRects[0].right - 1,
+            typeWhenWidth: typeWhen ? Math.round(typeWhen.getBoundingClientRect().width) : 0,
+            uploadSize: uploadLabel ? uploadLabel.getAttribute("data-size") : null,
+            uploadVariant: uploadLabel ? uploadLabel.getAttribute("data-variant") : null,
+          };
+        })()`)
+      );
+
+      expect(composerLayout.pillsSideBySide).toBe(true);
+      expect(composerLayout.footerSingleRow).toBe(true);
+      expect(composerLayout.footerAlignedRight).toBe(true);
+      expect(composerLayout.typeWhenWidth).toBeGreaterThanOrEqual(380);
+      expect(composerLayout.uploadSize).toBe("xs");
+      expect(composerLayout.uploadVariant).toBe("outline");
+
       // Dark mode keeps identical geometry with no backdrop blur.
       await browser.evaluate(`document.documentElement.classList.add("dark")`);
 
@@ -169,6 +233,38 @@ describe(
       await expect(dialog).toBeHidden();
       await expect(newPostButton).toBeFocused();
       expect(await pathOf(browser)).toBe(`/${workspaceId}/posts`);
+
+      // Seed a second Mastodon channel to cover multi-channel platform groups
+      // (`group.channels.length > 1`): verify group checkbox indeterminate
+      // (`aria-checked="mixed"`) when 1 of 2 channels is chosen, toggling all on
+      // and off cleanly, and pills wrapping side by side inside the group.
+      await seedChannel(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        thirdChannelHandle,
+        "mastodon"
+      );
+      await app.open(`/${workspaceId}/posts`);
+      await untilSettled(browser);
+      await browser.keyboard.press("c");
+      await expect(dialog).toBeVisible();
+
+      const groupCheckbox = browser.locator("#composer-group-mastodon");
+      await expect(groupCheckbox).toBeVisible();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "false");
+
+      await dialog.getByLabel(channelHandle).tap();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "mixed");
+
+      await groupCheckbox.tap();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "true");
+
+      await groupCheckbox.tap();
+      await expect(groupCheckbox).toHaveAttribute("aria-checked", "false");
+
+      await browser.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
     });
 
     test("dirty Escape opens discard confirmation; Keep editing preserves draft, Discard draft closes both; uiSelect works inside the modal with zero native selects", async ({
@@ -395,6 +491,50 @@ describe(
           .getByRole("combobox", "Langue")
       ).toBeVisible({ timeout: 20_000 });
 
+      // Verify `Type when` fits its French placeholder unclipped at desktop width.
+      await browser.setViewport({ height: 800, width: 1280 });
+      await app.open(`/fr/${workspaceId}/posts`);
+      await untilSettled(browser);
+      await browser.keyboard.press("c");
+
+      const frDesktopDialog = screen.getByRole(
+        "dialog",
+        "Nouvelle publication"
+      );
+
+      await expect(frDesktopDialog).toBeVisible();
+
+      const frTypeWhen = Schema.decodeUnknownSync(
+        Schema.Struct({
+          placeholderFits: Schema.Boolean,
+          placeholderLength: Schema.Number,
+          width: Schema.Number,
+        })
+      )(
+        await browser.evaluate(`(() => {
+          const input = document.querySelector('#composer-date-phrase');
+          if (!input) return { placeholderFits: false, placeholderLength: 0, width: 0 };
+          const style = getComputedStyle(input);
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          ctx.font = style.font;
+          const textWidth = ctx.measureText(input.placeholder).width;
+          const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return {
+            placeholderFits: textWidth <= available + 2,
+            placeholderLength: input.placeholder.length,
+            width: Math.round(input.getBoundingClientRect().width),
+          };
+        })()`)
+      );
+
+      expect(frTypeWhen.placeholderLength).toBeGreaterThan(35);
+      expect(frTypeWhen.width).toBeGreaterThanOrEqual(380);
+      expect(frTypeWhen.placeholderFits).toBe(true);
+
+      await browser.keyboard.press("Escape");
+      await expect(frDesktopDialog).toBeHidden();
+
       await browser.setViewport({ height: 844, width: 390 });
       await app.open(`/fr/${workspaceId}/posts`);
       await untilSettled(browser);
@@ -409,6 +549,8 @@ describe(
       const sheet = Schema.decodeUnknownSync(
         Schema.Struct({
           height: Schema.Number,
+          noOverflow: Schema.Boolean,
+          pillsFitViewport: Schema.Boolean,
           radius: Schema.String,
           width: Schema.Number,
         })
@@ -416,15 +558,28 @@ describe(
         await browser.evaluate(`(() => {
         const el = document.querySelector('[data-slot="composer-dialog"]');
         const rect = el.getBoundingClientRect();
+        const pills = [...el.querySelectorAll('[data-slot="composer-channel-pill"]')];
+        const pillsFitViewport = pills.length > 0 && pills.every((pill) => {
+          const p = pill.getBoundingClientRect();
+          return p.right <= rect.right + 1;
+        });
         return {
           height: Math.round(rect.height),
+          noOverflow: el.scrollWidth <= el.clientWidth + 1,
+          pillsFitViewport,
           radius: getComputedStyle(el).borderTopLeftRadius,
           width: Math.round(rect.width),
         };
       })()`)
       );
 
-      expect(sheet).toEqual({ height: 844, radius: "0px", width: 390 });
+      expect(sheet).toEqual({
+        height: 844,
+        noOverflow: true,
+        pillsFitViewport: true,
+        radius: "0px",
+        width: 390,
+      });
 
       await browser.locator("#post-text").fill("Brouillon synthétique.");
       await dialog.getByRole("button", "Fermer").tap();
@@ -440,6 +595,42 @@ describe(
       ).toBeFocused();
       await confirm.getByRole("button", "Abandonner le brouillon").tap();
       await expect(dialog).toBeHidden();
+
+      // French Home quick-action descriptions wrap cleanly without mid-word
+      // ellipsis at both 1280×800 desktop and 390×844 mobile.
+      await app.open(`/fr/${workspaceId}`);
+      await untilSettled(browser);
+
+      const measureFrQuickActions = async (width: number, height: number) => {
+        await browser.setViewport({ height, width });
+
+        return Schema.decodeUnknownSync(
+          Schema.Struct({
+            count: Schema.Number,
+            unclipped: Schema.Boolean,
+          })
+        )(
+          await browser.evaluate(`(() => {
+            const details = [...document.querySelectorAll('[data-slot="quick-action-detail"]')];
+            const unclipped = details.every((el) => {
+              const style = getComputedStyle(el);
+              return (
+                style.textOverflow !== "ellipsis" &&
+                el.scrollWidth <= el.clientWidth + 1
+              );
+            });
+            return { count: details.length, unclipped };
+          })()`)
+        );
+      };
+
+      const frDesktop = await measureFrQuickActions(1280, 800);
+      const frMobile = await measureFrQuickActions(390, 844);
+
+      expect(frDesktop.count).toBeGreaterThan(0);
+      expect(frDesktop.unclipped).toBe(true);
+      expect(frMobile.count).toBeGreaterThan(0);
+      expect(frMobile.unclipped).toBe(true);
     });
   }
 );

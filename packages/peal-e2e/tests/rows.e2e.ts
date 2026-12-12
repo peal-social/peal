@@ -203,6 +203,117 @@ describe("the posts list's rows", { serial: true }, () => {
     expect(first?.highlightRight).toBe("8px");
     expect(first?.ring).toBe("none");
 
+    // Posts list rows show `firstLine` as primary title (matching Calendar) and
+    // expose an accessible `uiLinkButton` row-open link (`Open the post`).
+    await expect(
+      browser.locator('[data-slot="data-row-title"]').nth(0)
+    ).toContainText("synthetic draft for the rows journey.");
+    await expect(
+      browser
+        .locator('[data-slot="data-row"] [data-slot="button"][data-row-open]')
+        .nth(0)
+    ).toHaveAttribute("aria-label", "Open the post");
+
+    // Search matches BOTH `firstLine` text and channel handle.
+    const search = browser.locator('input[name="posts-search"]');
+    await search.fill("first synthetic draft");
+    await expect(rows).toHaveCount(1);
+    await search.fill(handle);
+    await expect(rows).toHaveCount(2);
+    await search.fill("");
+    await expect(rows).toHaveCount(2);
+
+    // Header "Import from a file" is visible on Posts list and Drafts (text pill
+    // on desktop, compact icon-only at 390px mobile) and hidden on Calendar and
+    // Approvals — both via direct routes and via in-place view switches.
+    const importLink = browser
+      .locator('[data-slot="workspace-header-actions"]')
+      .getByRole("link", "Import from a file");
+
+    await expect(importLink).toBeVisible();
+
+    await app.open(`/${workspaceId}/drafts`);
+    await expect(importLink).toBeVisible();
+
+    await app.open(`/${workspaceId}/calendar`);
+    await expect(importLink).toHaveCount(0);
+
+    await app.open(`/${workspaceId}/approvals`);
+    await expect(importLink).toHaveCount(0);
+
+    await app.open(`/${workspaceId}/posts`);
+    await expect(rows).toHaveCount(2);
+    await expect(importLink).toBeVisible();
+
+    // Clicking the Approvals tab (`status=awaitingApproval`) hides Import.
+    const viewTabs = screen.getByRole("navigation", "Views");
+    await viewTabs.getByRole("link", "Needs approval").tap();
+    await expect
+      .poll(async () => await browser.evaluate<string>("location.search"))
+      .toContain("status=awaitingApproval");
+    await expect(importLink).toHaveCount(0);
+
+    await viewTabs.getByRole("link", "All posts").tap();
+    await expect(importLink).toBeVisible();
+
+    // Switching to Calendar via the Display popover (`layout=calendar`) hides Import.
+    await screen.getByRole("button", "Display").tap();
+    await screen.getByRole("button", "Calendar").tap();
+    await expect
+      .poll(async () => await browser.evaluate<string>("location.search"))
+      .toContain("layout=calendar");
+    await expect(importLink).toHaveCount(0);
+
+    await screen.getByRole("button", "Display").tap();
+    await screen.getByRole("button", "List").tap();
+    await expect(importLink).toBeVisible();
+    await expect(rows).toHaveCount(2);
+
+    // On 390×844 mobile: POST-XXXX and row-open link hide, compact date renders,
+    // titles stay genuinely readable (>= 120px wide), header Import is compact
+    // icon-only (28×28 fine), and zero horizontal overflow occurs.
+    await browser.setViewport({ height: 844, width: 390 });
+
+    const mobileRows = Schema.decodeUnknownSync(
+      Schema.Struct({
+        idHidden: Schema.Boolean,
+        importHeight: Schema.Number,
+        importLabel: Schema.NullOr(Schema.String),
+        importWidth: Schema.Number,
+        noOverflow: Schema.Boolean,
+        openHidden: Schema.Boolean,
+        titleWidth: Schema.Number,
+      })
+    )(
+      await browser.evaluate(`(() => {
+        const row = document.querySelector('[data-slot="data-row"]');
+        const idEl = row.querySelector('[data-slot="data-row-id"]');
+        const openEl = row.querySelector('[data-row-open]');
+        const titleEl = row.querySelector('[data-slot="data-row-title"]');
+        const main = document.querySelector('[data-slot="workspace-main"]');
+        const importBtn = document.querySelector('[data-slot="header-icon-action"]');
+        const importBox = importBtn ? importBtn.getBoundingClientRect() : null;
+        return {
+          idHidden: getComputedStyle(idEl).display === "none",
+          importHeight: importBox ? Math.round(importBox.height) : 0,
+          importLabel: importBtn ? importBtn.getAttribute("aria-label") : null,
+          importWidth: importBox ? Math.round(importBox.width) : 0,
+          noOverflow: main.scrollWidth <= main.clientWidth + 1,
+          openHidden: getComputedStyle(openEl.parentElement).display === "none",
+          titleWidth: Math.round(titleEl.getBoundingClientRect().width),
+        };
+      })()`)
+    );
+
+    expect(mobileRows.idHidden).toBe(true);
+    expect(mobileRows.openHidden).toBe(true);
+    expect(mobileRows.noOverflow).toBe(true);
+    expect(mobileRows.titleWidth).toBeGreaterThanOrEqual(120);
+    expect(mobileRows.importLabel).toBe("Import from a file");
+    expect(mobileRows.importWidth).toBe(28);
+    expect(mobileRows.importHeight).toBe(28);
+    await browser.setViewport({ height: 900, width: 1440 });
+
     // Dates stay on one line at both widths, and the identifier column holds
     // the widest real identifier.
     const measuredAt = async (width: number) => {
