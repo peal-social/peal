@@ -42,6 +42,11 @@ registries:
   pkg-distilled-cloud:
     type: npm-registry
     url: https://pkg.distilled.cloud
+  # Preview tarball host for open/unreleased alchemy-run/alchemy PRs
+  # (e.g. PR #4352 adding `persist: true` on `@alchemy.run/domain/EffectUI`).
+  pkg-alchemy-run:
+    type: npm-registry
+    url: https://pkg.alchemy.run
 
 updates:
   # The Bun workspace: the root package.json and every workspace it lists,
@@ -52,8 +57,7 @@ updates:
     registries:
       - npmjs
       - pkg-distilled-cloud
-    exclude-paths:
-      - ".repos/**"
+      - pkg-alchemy-run
     schedule:
       interval: weekly
       day: monday
@@ -122,8 +126,6 @@ updates:
       # SDKs run on the same Effect, and CI says whether the set holds. Each
       # upstream's packages are released at one version. @effect/tsgo is in
       # the typescript group above, which comes first.
-      # `.github/workflows/subtrees.yml` runs `bun run subtrees` on Dependabot
-      # branches to pull the matching tags into `.repos/vendor/`.
       alchemy-effect:
         patterns:
           - alchemy
@@ -291,103 +293,3 @@ updates:
         patterns:
           - "*"
         update-types: [minor, patch]
-
-  # Vendored upstream reference repositories under `.repos/vendor/` (git
-  # subtrees synced by `.github/workflows/subtrees.yml`). The `vendor/` path
-  # segment causes GitHub's dependency graph to skip these manifests so no
-  # Dependabot security alerts are generated for them. As defense in depth,
-  # also disable both version updates (`open-pull-requests-limit: 0`) and
-  # security update pull requests (`ignore` with `dependency-name: "*"`) for
-  # every ecosystem whose manifests appear inside `.repos/`.
-  #
-  # Use `/.repos/**/*` (not `/.repos/**`): Dependabot matches `directories`
-  # globs with `File::FNM_PATHNAME`, where a trailing `/**` only matches one
-  # level deep (`/.repos/<dir>`) and misses nested manifests like
-  # `/.repos/vendor/distilled/benches/schema-lab`.
-  - package-ecosystem: npm
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: bun
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: cargo
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: gomod
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: pip
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: uv
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: gradle
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: deno
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"

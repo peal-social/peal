@@ -60,11 +60,7 @@ const matchesGlob = (file: string, pattern: string): boolean => {
 };
 
 const isIgnored = (file: string): boolean => {
-  if (
-    file.startsWith("../") ||
-    file.startsWith(".repos/") ||
-    file === ".repos"
-  ) {
+  if (file.startsWith("../")) {
     return true;
   }
 

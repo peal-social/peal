@@ -402,7 +402,7 @@ The Media library (`/:ws/media`, `packages/peal-web/src/pages/media.ts`), Blogs 
 
 ### Workspace Geometry, Density & Motion
 
-The workspace shell uses dense, keyboard-first proportions backed by `workspaceGeometryPx`, `menuPx`, `commandPalettePx`, `motionMs`, and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts) and verified by [geometry.test.ts](packages/peal-ui/test/geometry.test.ts):
+The workspace shell uses dense, keyboard-first proportions backed by `workspaceGeometryPx`, `menuPx`, `commandPalettePx`, `motionMs`, and `motionEasing` in [design-tokens.ts](packages/peal-ui/src/lib/design-tokens.ts):
 
 - **Shell frame:** from the start, the `48px` icon rail (see "Rail") from `640px` up, then wider than `880px` (see "Breakpoints") the `244px` contextual sidebar (`--workspace-rail-width`, `contextSidebarPx`, see "Contextual sidebar") and an `8px` outer `--canvas` gutter (`--workspace-gutter`) above and after the panel, with the `36px` bottom tray below it (`8px` of canvas when there is no tray), and an inset `rounded-xl` (`12px`) `--surface-1` workspace panel with `1px` `--hairline` border and subtle `--shadow-panel` elevation: at `1440px` the panel starts at `292px` (`48px` + `244px`). `⌘\` or `[` hides the contextual sidebar (the rail stays); the panel then keeps the `8px` gutter from the rail too. At `880px` and narrower the contextual sidebar hides and the panel is full-bleed beside the rail: no gutter, radius, border or shadow. Below `640px` the bottom tab bar takes the rail's place.
 - **Rail** (`uiRail`, `railPx`; `workspaceFrame` in peal-web): a `nav` landmark ("Main navigation"), `48px` wide, full height on the canvas with no fill of its own and a `1px` `--hairline` on its end edge. From the top:
@@ -497,7 +497,6 @@ The workspace shell uses dense, keyboard-first proportions backed by `workspaceG
 - **Page with a drop target** (Media with no file, `uiFileDropArea`): the whole area under the view bar, alerts and uploads takes dropped files, and the page empty state's primary action is the drop target's own "Choose files to upload" button, its keyboard and screen-reader alternative; the accepted formats and limits are its second paragraph. While files are dragged over it the area draws a `1px` dashed `--hairline-strong` outline inset `8px` (`emptyStatePx.page.dropOutlineInset`), a box of its own so its corners stay `12px` (`rounded-xl`), and nothing else moves.
 - In each, the line is a heading (`h2` by default, `headingLevel` `3` or `4` under a section's heading), so heading navigation finds it.
 - Panel and list text is centred and wraps within `320px`, so French strings, about `30%` longer, stay centred; page text wraps within its `340px` block.
-- The illustrations keep their own drawing and motion ([create-illustration](.agents/skills/create-illustration/SKILL.md)).
 
 ### Overlay placement
 

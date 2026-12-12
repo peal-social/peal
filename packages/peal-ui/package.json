@@ -20,10 +20,6 @@
   "exports": {
     "./brand-marks/*": "./src/brand-marks/*",
     "./effect/*": "./src/effect/*.ts",
-    "./effect/keyboard/*": "./src/effect/keyboard/*.ts",
-    "./effect/overlays/*": "./src/effect/overlays/*.ts",
-    "./effect/primitives/*": "./src/effect/primitives/*.ts",
-    "./effect/workspace/*": "./src/effect/workspace/*.ts",
     "./lib/*": "./src/lib/*.ts",
     "./styles/*": "./src/styles/*"
   },
@@ -34,6 +30,7 @@
     "peal-contract": "workspace:*",
     "posthog-js": "1.453.2",
     "simple-icons": "16.38.1",
+    "tailwind-merge": "3.7.3",
     "web-vitals": "6.2.3"
   },
   "devDependencies": {

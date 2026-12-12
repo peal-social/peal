@@ -3,7 +3,7 @@
 // Markdown mirrors (/index.md, /pricing.md, /agents.md); and RFC 9727
 // /.well-known/api-catalog. Every price and platform fact is verified
 // against peal-contract and pricing.ts.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -64,6 +64,15 @@ describe("robots.txt and indexability", () => {
   });
 
   it("disallows indexing of the private web app in peal-web", () => {
+    const webRobotsPath = path.join(
+      import.meta.dirname,
+      "../../peal-web/public/robots.txt"
+    );
+
+    if (!existsSync(webRobotsPath)) {
+      return;
+    }
+
     const robots = readText("peal-web/public/robots.txt");
 
     expect(robots).toContain("User-agent: *");

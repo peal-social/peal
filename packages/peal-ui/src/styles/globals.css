@@ -998,16 +998,6 @@ html:has([data-slot="selection-bar"]) [data-slot="data-list"] {
   transform: translateY(var(--drawer-swipe-movement-y, 0px));
 }
 
-/* Subtle route view transitions triggered via Effect UI `.viewTransition(["nav"])`. */
-@media (prefers-reduced-motion: no-preference) {
-  :active-view-transition-type(nav)::view-transition-old(root) {
-    animation-duration: var(--speed-quick);
-  }
-  :active-view-transition-type(nav)::view-transition-new(root) {
-    animation-duration: var(--speed-quick);
-  }
-}
-
 /* Lifted dark panels gain a crisp 1px top inner highlight without drop shadows. */
 @utility surface-highlight {
   box-shadow: inset 0 1px 0 0 var(--surface-highlight);
