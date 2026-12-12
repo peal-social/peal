@@ -1,0 +1,575 @@
+import * as Schema from "effect/Schema";
+import { Command, Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Drawer, Menu } from "effect/ui/kit";
+import {
+  BarChart3,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  Ellipsis,
+  FileEdit,
+  HelpCircle,
+  Home,
+  Image,
+  Inbox,
+  LayoutList,
+  Menu as MenuIcon,
+  Moon,
+  PanelLeft,
+  Radio,
+  Search,
+  Settings,
+  Sparkles,
+  SquarePen,
+  Sun,
+} from "lucide";
+import { cn } from "#lib/cn";
+import { t, type MessageKey } from "#lib/i18n";
+import { icon, PealMark } from "#lib/icons";
+import {
+  AppRoute,
+  sectionHref,
+  sectionRoute,
+  WorkspaceSectionSchema,
+  type WorkspaceSection,
+} from "#routes";
+import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
+import { Button } from "#ui/button";
+import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
+import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
+
+interface NavItemSpec {
+  readonly section: WorkspaceSection;
+  readonly labelKey: MessageKey;
+  readonly iconNode: typeof Home;
+}
+
+const primaryItems: ReadonlyArray<NavItemSpec> = [
+  { section: "posts", labelKey: "nav.posts", iconNode: LayoutList },
+  { section: "inbox", labelKey: "nav.inbox", iconNode: Inbox },
+  { section: "calendar", labelKey: "nav.calendar", iconNode: Calendar },
+  { section: "drafts", labelKey: "nav.drafts", iconNode: FileEdit },
+];
+
+const workspaceItems: ReadonlyArray<NavItemSpec> = [
+  { section: "channels", labelKey: "nav.channels", iconNode: Radio },
+  { section: "media", labelKey: "nav.media", iconNode: Image },
+  { section: "analytics", labelKey: "nav.analytics", iconNode: BarChart3 },
+  { section: "agent", labelKey: "nav.agent", iconNode: Sparkles },
+  { section: "settings", labelKey: "nav.settings", iconNode: Settings },
+];
+
+const NavProps = Schema.Struct({
+  workspace: Schema.String,
+  activeSection: Schema.NullOr(WorkspaceSectionSchema),
+  unreadInbox: Schema.Boolean,
+});
+
+const RailMessage = UiSchema.TaggedEnum({
+  SetWorkspaceMenuOpen: { open: Schema.Boolean },
+  PickedWorkspaceMenu: { value: Schema.String },
+  OpenedPalette: {},
+  ToggledTheme: {},
+});
+
+/**
+ * Far-left `48px` primary icon rail visible at `> 640px` (`tablet:` & desktop).
+ * Houses workspace switcher, core destination shortcuts, search (`⌘K`), theme,
+ * and help utility icons.
+ */
+export const DesktopRail = Html.component({
+  name: "DesktopRail",
+  props: NavProps,
+  model: Schema.Struct({ menuOpen: Schema.Boolean }),
+  message: RailMessage,
+  reads: { theme: ThemeProvider },
+}).make({
+  init: () => ({ menuOpen: false }),
+  update: {
+    SetWorkspaceMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
+    PickedWorkspaceMenu: ($, { value }) => {
+      switch (value) {
+        case "theme":
+          return $.evolve({ menuOpen: false }).send(ThemeProvider, ThemeMessage.Toggled());
+        case "palette":
+          return $.evolve({ menuOpen: false }).send(ShellUiProvider, ShellUiMessage.OpenPalette());
+        case "settings":
+          return $.evolve({ menuOpen: false }).run(
+            Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
+          );
+        default:
+          return $.evolve({ menuOpen: false });
+      }
+    },
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    ToggledTheme: ($) => $.send(ThemeProvider, ThemeMessage.Toggled()),
+  },
+  view: (h, model) => {
+    const { workspace, activeSection, unreadInbox } = h.props;
+    const isDark = h.reads.theme === "dark";
+    const railLinkClass = (active: boolean) =>
+      cn(
+        "relative flex size-8 items-center justify-center rounded-control no-underline " +
+          "transition-[background-color,color] duration-120",
+        active
+          ? "bg-surface-active text-ink-primary"
+          : "text-ink-tertiary hover:bg-surface-active/60 hover:text-ink-secondary",
+      );
+
+    return h.nav
+      .attr("aria-label", t("nav.main"))
+      .class(
+        "hidden w-[48px] shrink-0 flex-col items-center bg-chrome pt-3.5 pb-3 select-none tablet:flex",
+      )
+      .children(
+        // Top workspace switcher badge
+        Menu(h, {
+          key: "workspace-menu",
+          props: {
+            open: model.menuOpen,
+            side: "right",
+            align: "start",
+            sideOffset: 8,
+            items: [
+              { value: "settings", label: t("nav.settings") },
+              {
+                value: "theme",
+                label: isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
+              },
+              { value: "palette", label: t("palette.label") },
+            ],
+          },
+          onEmit: (event) => {
+            switch (event._tag) {
+              case "RequestedOpen":
+                return RailMessage.SetWorkspaceMenuOpen({ open: true });
+              case "RequestedClose":
+                return RailMessage.SetWorkspaceMenuOpen({ open: false });
+              case "Picked":
+                return RailMessage.PickedWorkspaceMenu({ value: event.value });
+              default:
+                return undefined;
+            }
+          },
+          view: (menu) =>
+            h.div.class("mb-3").children(
+              menu
+                .trigger({
+                  element: h.button
+                    .attr("aria-label", t("nav.workspaceMenu"))
+                    .class(
+                      "flex size-8 items-center justify-center rounded-control cursor-pointer " +
+                        "transition-[background-color] duration-120 hover:bg-surface-active",
+                    ),
+                })
+                .children(PealMark(h, { class: "size-6" })),
+              menu.mounted
+                ? MenuPositioner(h, menu).children(
+                    MenuPopup(h, menu).children(
+                      MenuItem(h, menu, { value: "settings" }).children(
+                        icon(h, Settings),
+                        t("nav.settings"),
+                      ),
+                      MenuItem(h, menu, { value: "theme" }).children(
+                        icon(h, isDark ? Sun : Moon),
+                        isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
+                      ),
+                      MenuSeparator(h, menu),
+                      MenuItem(h, menu, { value: "palette" }).children(
+                        icon(h, Search),
+                        t("palette.label"),
+                      ),
+                    ),
+                  )
+                : undefined,
+            ),
+        }),
+        // Core vertical icon stack
+        h.div.class("flex flex-col items-center gap-1.5").children(
+          h.a
+            .attrs({
+              href: sectionHref(workspace, "posts"),
+              "aria-label": t("nav.home"),
+              "aria-current":
+                activeSection !== "inbox" && activeSection !== "agent" ? "page" : undefined,
+            })
+            .class(railLinkClass(activeSection !== "inbox" && activeSection !== "agent"))
+            .children(icon(h, Home)),
+          h.a
+            .attrs({
+              href: sectionHref(workspace, "inbox"),
+              "aria-label": t("nav.inbox"),
+              "aria-current": activeSection === "inbox" ? "page" : undefined,
+            })
+            .class(railLinkClass(activeSection === "inbox"))
+            .children(
+              icon(h, Inbox),
+              unreadInbox
+                ? h.span
+                    .attr("aria-hidden", "true")
+                    .class("absolute top-1.5 right-1.5 size-1.5 rounded-full bg-brand")
+                : undefined,
+            ),
+          h.a
+            .attrs({
+              href: sectionHref(workspace, "agent"),
+              "aria-label": t("nav.agent"),
+              "aria-current": activeSection === "agent" ? "page" : undefined,
+            })
+            .class(railLinkClass(activeSection === "agent"))
+            .children(icon(h, Sparkles)),
+          h.button
+            .attrs({
+              type: "button",
+              "aria-label": t("common.search"),
+            })
+            .class(cn(railLinkClass(false), "cursor-pointer"))
+            .on("click", RailMessage.OpenedPalette())
+            .children(icon(h, Search)),
+        ),
+        // Bottom utility icons
+        h.div.class("mt-auto flex flex-col items-center gap-1.5").children(
+          Button(h, {
+            variant: "pill-ghost",
+            size: "icon-sm",
+            onPress: RailMessage.ToggledTheme(),
+          })
+            .attr("aria-label", t("theme.toggle"))
+            .children(icon(h, isDark ? Sun : Moon, { class: "size-4" })),
+          Button(h, {
+            variant: "pill-ghost",
+            size: "icon-sm",
+            onPress: RailMessage.OpenedPalette(),
+          })
+            .attr("aria-label", t("nav.help"))
+            .children(icon(h, HelpCircle, { class: "size-4" })),
+        ),
+      );
+  },
+});
+
+const renderSidebarList = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly workspace: string;
+    readonly activeSection: WorkspaceSection | null;
+    readonly unreadInbox: boolean;
+    readonly workspaceCollapsed: boolean;
+    readonly onToggleWorkspaceSection: Msg;
+    readonly onOpenPalette: Msg;
+    readonly onNavigateLink?: Msg | undefined;
+  },
+) => {
+  const navRow = (spec: NavItemSpec) => {
+    const active = options.activeSection === spec.section;
+    const link = h.a
+      .attrs({
+        href: sectionHref(options.workspace, spec.section),
+        "aria-current": active ? "page" : undefined,
+      })
+      .class(
+        cn(
+          "flex h-7 items-center gap-2 rounded-control px-2.5 text-[13px] no-underline " +
+            "transition-[background-color,color] duration-120",
+          active
+            ? "bg-surface-active font-medium text-ink-primary"
+            : "font-normal text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
+        ),
+      )
+      .children(
+        icon(h, spec.iconNode, {
+          class: cn("size-3.5", active ? "text-ink-primary" : "text-ink-tertiary"),
+        }),
+        h.span.class("min-w-0 flex-1 truncate").children(t(spec.labelKey)),
+        spec.section === "inbox" && options.unreadInbox
+          ? h.span.attr("aria-hidden", "true").class("size-1.5 shrink-0 rounded-full bg-brand")
+          : undefined,
+      );
+
+    return options.onNavigateLink === undefined ? link : link.on("click", options.onNavigateLink);
+  };
+
+  return h.div.class("flex flex-1 flex-col overflow-y-auto px-3 pb-3").children(
+    // Header row aligned with `<main>` header Row 1
+    h.div.class("flex h-[52px] shrink-0 items-center justify-between pt-2 pb-1").children(
+      h.h2.class("m-0 pl-1 text-[13px] font-medium text-ink-primary").children(t("nav.home")),
+      h.div.class("flex items-center gap-1").children(
+        Button(h, {
+          variant: "pill-ghost",
+          size: "icon-sm",
+          onPress: options.onOpenPalette,
+        })
+          .attr("aria-label", t("nav.sidebarOptions"))
+          .children(icon(h, Ellipsis)),
+        Button(h, {
+          variant: "pill",
+          size: "icon-sm",
+          onPress: options.onOpenPalette,
+        })
+          .attr("aria-label", t("posts.new"))
+          .children(icon(h, SquarePen)),
+      ),
+    ),
+    // Quick top-level destinations
+    h.div.class("flex flex-col gap-0.5").children(...primaryItems.map(navRow)),
+    // Collapsible Workspace group
+    h.div.class("mt-4 flex flex-col gap-0.5").children(
+      h.button
+        .attrs({
+          type: "button",
+          "aria-expanded": options.workspaceCollapsed ? "false" : "true",
+        })
+        .class(
+          "flex h-7 items-center gap-1 rounded-control px-1.5 text-xs font-medium " +
+            "text-ink-tertiary cursor-pointer hover:text-ink-secondary",
+        )
+        .on("click", options.onToggleWorkspaceSection)
+        .children(
+          h.span.children(t("nav.workspace")),
+          icon(h, options.workspaceCollapsed ? ChevronRight : ChevronDown, {
+            class: "size-3 text-ink-tertiary",
+          }),
+        ),
+      options.workspaceCollapsed
+        ? undefined
+        : h.div.class("flex flex-col gap-0.5").children(...workspaceItems.map(navRow)),
+    ),
+  );
+};
+
+const SidebarMessage = UiSchema.TaggedEnum({
+  ToggledSection: { section: Schema.String },
+  OpenedPalette: {},
+});
+
+/**
+ * Desktop `244px` contextual sidebar visible at `> 880px` (`sidebar:`).
+ */
+export const DesktopSidebar = Html.component({
+  name: "DesktopSidebar",
+  props: NavProps,
+  model: Schema.Null,
+  message: SidebarMessage,
+  reads: { shell: ShellUiProvider },
+}).make({
+  init: () => null,
+  update: {
+    ToggledSection: ($, { section }) =>
+      $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+  },
+  view: (h) => {
+    const collapsed = h.reads.shell.collapsedSections.includes("workspace");
+    return h.nav
+      .attr("aria-label", t("nav.sidebar"))
+      .class("hidden w-[244px] shrink-0 flex-col bg-chrome select-none sidebar:flex")
+      .children(
+        renderSidebarList(h, {
+          workspace: h.props.workspace,
+          activeSection: h.props.activeSection,
+          unreadInbox: h.props.unreadInbox,
+          workspaceCollapsed: collapsed,
+          onToggleWorkspaceSection: SidebarMessage.ToggledSection({
+            section: "workspace",
+          }),
+          onOpenPalette: SidebarMessage.OpenedPalette(),
+        }),
+      );
+  },
+});
+
+const DrawerMessage = UiSchema.TaggedEnum({
+  SetOpen: { open: Schema.Boolean },
+  ToggledSection: { section: Schema.String },
+  OpenedPalette: {},
+});
+
+/**
+ * Slide-out `330px` sidebar drawer used on tablet (`641px–880px`) and mobile
+ * (`<= 640px`, triggered from "More" in the bottom dock).
+ */
+export const TabletSidebarDrawer = Html.component({
+  name: "TabletSidebarDrawer",
+  props: NavProps,
+  model: Schema.Null,
+  message: DrawerMessage,
+  reads: { shell: ShellUiProvider },
+}).make({
+  init: () => null,
+  update: {
+    SetOpen: ($, { open }) => $.send(ShellUiProvider, ShellUiMessage.SetMobileDrawerOpen({ open })),
+    ToggledSection: ($, { section }) =>
+      $.send(ShellUiProvider, ShellUiMessage.ToggleSection({ section })),
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+  },
+  view: (h) => {
+    const { mobileDrawerOpen, collapsedSections } = h.reads.shell;
+    return Drawer(h, {
+      key: "tablet-sidebar-drawer",
+      props: { open: mobileDrawerOpen, swipeDirection: "left" },
+      onEmit: {
+        RequestedOpen: () => DrawerMessage.SetOpen({ open: true }),
+        RequestedClose: () => DrawerMessage.SetOpen({ open: false }),
+        Snapped: () => undefined,
+        Settled: () => undefined,
+      },
+      view: (drawer) =>
+        h.div.class("contents").children(
+          drawer.portal(h.div)?.children(
+            DrawerBackdrop(h, drawer),
+            DrawerViewport(h, drawer, { side: "left" }).children(
+              DrawerPopup(h, drawer, { side: "left" }).children(
+                DrawerTitle(h, drawer, { class: "sr-only" }).children(t("nav.sidebar")),
+                renderSidebarList(h, {
+                  workspace: h.props.workspace,
+                  activeSection: h.props.activeSection,
+                  unreadInbox: h.props.unreadInbox,
+                  workspaceCollapsed: collapsedSections.includes("workspace"),
+                  onToggleWorkspaceSection: DrawerMessage.ToggledSection({
+                    section: "workspace",
+                  }),
+                  onOpenPalette: DrawerMessage.OpenedPalette(),
+                  onNavigateLink: DrawerMessage.SetOpen({ open: false }),
+                }),
+              ),
+            ),
+          ),
+        ),
+    });
+  },
+});
+
+const TriggerMessage = UiSchema.TaggedEnum({ Toggled: {} });
+
+/**
+ * `28×28` sidebar toggle button rendered top-left in `<main>` Header Row 1
+ * when viewport is `<= 880px` (`sidebar:hidden`).
+ */
+export const SidebarDrawerTrigger = Html.component({
+  name: "SidebarDrawerTrigger",
+  model: Schema.Null,
+  message: TriggerMessage,
+  reads: { shell: ShellUiProvider },
+}).make({
+  init: () => null,
+  update: {
+    Toggled: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleMobileDrawer()),
+  },
+  view: (h) =>
+    Button(h, {
+      variant: "pill-ghost",
+      size: "icon-pill",
+      class: "hidden tablet:inline-flex sidebar:hidden",
+      onPress: TriggerMessage.Toggled(),
+    })
+      .attrs({
+        "aria-label": t("nav.openMenu"),
+        "aria-expanded": h.reads.shell.mobileDrawerOpen ? "true" : "false",
+      })
+      .children(icon(h, PanelLeft)),
+});
+
+const MobileDockMessage = UiSchema.TaggedEnum({
+  OpenedPalette: {},
+  ToggledDrawer: {},
+});
+
+/**
+ * Floating frosted-glass bottom navigation dock (`h: 56px`, `radius: 28px`)
+ * plus circular `56×56` floating Compose FAB, visible exclusively at `<= 640px`.
+ */
+export const MobileBottomDock = Html.component({
+  name: "MobileBottomDock",
+  props: NavProps,
+  model: Schema.Null,
+  message: MobileDockMessage,
+}).make({
+  init: () => null,
+  update: {
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+    ToggledDrawer: ($) => $.send(ShellUiProvider, ShellUiMessage.ToggleMobileDrawer()),
+  },
+  view: (h) => {
+    const { workspace, activeSection, unreadInbox } = h.props;
+    const dockBtn = (active: boolean) =>
+      cn(
+        "relative flex h-12 flex-1 items-center justify-center rounded-full no-underline " +
+          "transition-[background-color,color] duration-120",
+        active
+          ? "bg-surface-tab-active text-ink-primary"
+          : "text-ink-tertiary active:bg-surface-active/60",
+      );
+
+    return h.div.class("hidden mobile:block").children(
+      h.nav
+        .attr("aria-label", t("nav.mobile"))
+        .class(
+          "peal-glass fixed right-[76px] bottom-3 left-3 z-40 flex h-[56px] items-center " +
+            "gap-0.5 rounded-dock border-[0.5px] border-overlay px-1 shadow-glass",
+        )
+        .children(
+          h.a
+            .attrs({
+              href: sectionHref(workspace, "posts"),
+              "aria-label": t("nav.posts"),
+              "aria-current": activeSection === "posts" ? "page" : undefined,
+            })
+            .class(dockBtn(activeSection === "posts"))
+            .children(icon(h, LayoutList, { class: "size-5" })),
+          h.a
+            .attrs({
+              href: sectionHref(workspace, "inbox"),
+              "aria-label": t("nav.inbox"),
+              "aria-current": activeSection === "inbox" ? "page" : undefined,
+            })
+            .class(dockBtn(activeSection === "inbox"))
+            .children(
+              icon(h, Inbox, { class: "size-5" }),
+              unreadInbox
+                ? h.span
+                    .attr("aria-hidden", "true")
+                    .class("absolute top-2.5 right-4 size-1.5 rounded-full bg-brand")
+                : undefined,
+            ),
+          h.a
+            .attrs({
+              href: sectionHref(workspace, "agent"),
+              "aria-label": t("nav.agent"),
+              "aria-current": activeSection === "agent" ? "page" : undefined,
+            })
+            .class(dockBtn(activeSection === "agent"))
+            .children(icon(h, Sparkles, { class: "size-5" })),
+          h.button
+            .attrs({
+              type: "button",
+              "aria-label": t("common.search"),
+            })
+            .class(cn(dockBtn(false), "cursor-pointer"))
+            .on("click", MobileDockMessage.OpenedPalette())
+            .children(icon(h, Search, { class: "size-5" })),
+          h.button
+            .attrs({
+              type: "button",
+              "aria-label": t("common.more"),
+            })
+            .class(cn(dockBtn(false), "cursor-pointer"))
+            .on("click", MobileDockMessage.ToggledDrawer())
+            .children(icon(h, MenuIcon, { class: "size-5" })),
+        ),
+      // Floating circular 56×56 Compose FAB
+      h.button
+        .attrs({
+          type: "button",
+          "aria-label": t("posts.new"),
+        })
+        .class(
+          "peal-glass fixed right-3 bottom-3 z-40 flex size-[56px] cursor-pointer " +
+            "items-center justify-center rounded-full border-[0.5px] border-overlay " +
+            "text-ink-primary shadow-glass transition-transform duration-120 active:scale-95",
+        )
+        .on("click", MobileDockMessage.OpenedPalette())
+        .children(icon(h, SquarePen, { class: "size-5" })),
+    );
+  },
+});

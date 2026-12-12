@@ -141,6 +141,13 @@
   }
 }
 
+/* Disable transitions during programmatic Light <-> Dark switch for zero lag */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
 /* Frosted glass surface used by mobile bottom dock & compose FAB */
 .peal-glass {
   background-color: var(--peal-glass-bg);

@@ -26,8 +26,13 @@ export const applyThemeEffect = (mode: ThemeMode): Effect.Effect<void> =>
       return;
     }
     const root = document.documentElement;
+    root.dataset["themeSwitching"] = "true";
     root.classList.toggle("dark", mode === "dark");
     root.dataset["theme"] = mode;
+    // Flush computed styles while transitions are suppressed so all controls
+    // flip in lockstep with the canvas on the very same frame.
+    window.getComputedStyle(root).getPropertyValue("--peal-canvas");
+    delete root.dataset["themeSwitching"];
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta !== null) {
       meta.setAttribute("content", mode === "dark" ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
