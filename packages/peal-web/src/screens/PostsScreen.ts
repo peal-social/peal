@@ -1,0 +1,2174 @@
+import * as Cause from "effect/Cause";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { Command, Router, UiSchema } from "effect/ui";
+import { Html, HtmlSubscription } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
+import { AlertCircle, Check, Clock, Trash2, X } from "lucide";
+import type { RequestId } from "peal-domain-publishing/Approval/Request.id";
+import { type Listed, type PostRow } from "peal-domain-publishing/Post/PostIndex";
+import type { PostState, Written } from "peal-domain-publishing/Post/PostState";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { TimeZone, zoneOf } from "peal-domain-shared/TimeZone";
+import { LocalDate, LocalTime } from "peal-domain-shared/WallClock";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { Entry as RosterEntry } from "peal-domain-social-accounts/Account/Roster.view";
+import type { Platform } from "peal-domain-social-accounts/Platform";
+import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
+import { PurgeWorkspaceCacheCommand } from "#auth/commands";
+import { CollectionHeader } from "#collection/CollectionHeader";
+import {
+  CollectionList,
+  flattenGroupedRows,
+  SelectionBar,
+  stepActiveItemId,
+  type ContextAction,
+} from "#collection/CollectionList";
+import { DisplayPopover } from "#collection/DisplayPopover";
+import {
+  ActiveFilterCard,
+  buildFacetViews,
+  FilteredFooter,
+  FilterMenuPopover,
+} from "#collection/FilterBar";
+import type { CollectionIcon } from "#collection/icons";
+import {
+  applyFilters,
+  CollectionDisplaySchema,
+  FilterRuleSchema,
+  groupAndSortItems,
+  parseFilters,
+  pruneSelection,
+  removeFilterFacet,
+  serializeFilters,
+  toggleArrayValue,
+  toggleFilterOperator,
+  toggleFilterValue,
+  type FacetSpec,
+  type FilterRule,
+  type GroupSpec,
+  type SortSpec,
+} from "#collection/model";
+import { SplitInspector } from "#collection/SplitInspector";
+import { cn } from "#lib/cn";
+import { t } from "#lib/i18n";
+import { icon } from "#lib/icons";
+import { formatShortDate } from "#lib/intl-cache";
+import { AppRoute } from "#routes";
+import { ShellUiMessage, ShellUiProvider } from "#shell/providers";
+import {
+  PostPreviewMessage,
+  PostPreviewProvider,
+  PublishingUI,
+  SocialAccountsUI,
+} from "#sync/domain";
+import { Badge, BadgeDot } from "#ui/badge";
+import { Button } from "#ui/button";
+import {
+  DialogBackdrop,
+  DialogDescription,
+  DialogFooter,
+  DialogPopup,
+  DialogTitle,
+  DialogViewport,
+} from "#ui/dialog";
+import { Empty } from "#ui/empty";
+import { EmptyPostsIllustration } from "#ui/empty-illustrations";
+import { Separator } from "#ui/separator";
+
+const DenialTagSchema = Schema.Literals([
+  "Unauthorized",
+  "WorkspaceNotFound",
+  "SecondStepRequired",
+]);
+type DenialTag = typeof DenialTagSchema.Type;
+
+const platformMeta: Readonly<Record<Platform, { readonly label: string; readonly color: string }>> =
+  {
+    instagram: { label: "Instagram", color: "#e1306c" },
+    linkedin: { label: "LinkedIn", color: "#0a66c2" },
+    x: { label: "X", color: "#71767b" },
+    youtube: { label: "YouTube", color: "#ff3b30" },
+    bluesky: { label: "Bluesky", color: "#1185fe" },
+    mastodon: { label: "Mastodon", color: "#6364ff" },
+    threads: { label: "Threads", color: "#6b7280" },
+    facebook: { label: "Facebook", color: "#1877f2" },
+    tiktok: { label: "TikTok", color: "#ff2d55" },
+    pinterest: { label: "Pinterest", color: "#e60023" },
+    googleBusiness: { label: "Google Business", color: "#4285f4" },
+    discord: { label: "Discord", color: "#5865f2" },
+    telegram: { label: "Telegram", color: "#26a5e4" },
+    slack: { label: "Slack", color: "#4a154b" },
+    snapchat: { label: "Snapchat", color: "#d4b300" },
+    whatsapp: { label: "WhatsApp", color: "#25d366" },
+    wordpress: { label: "WordPress", color: "#21759b" },
+    devto: { label: "Dev.to", color: "#6b7280" },
+    hashnode: { label: "Hashnode", color: "#2962ff" },
+    wordpressCom: { label: "WordPress.com", color: "#21759b" },
+  };
+
+const statusOrder: ReadonlyArray<Listed> = [
+  "pendingApproval",
+  "scheduled",
+  "draft",
+  "publishing",
+  "finished",
+  "cancelled",
+];
+
+const statusMeta: Readonly<Record<Listed, { readonly label: string; readonly color: string }>> = {
+  pendingApproval: { label: t("posts.status.approval"), color: "#e5a93c" },
+  scheduled: { label: t("posts.status.scheduled"), color: "#5874ff" },
+  draft: { label: t("posts.status.draft"), color: "#9699a3" },
+  publishing: { label: t("posts.status.publishing"), color: "#5874ff" },
+  finished: { label: t("posts.status.published"), color: "#36b37e" },
+  cancelled: { label: t("posts.status.cancelled"), color: "#9699a3" },
+};
+
+const displayStatusOf = (row: PostRow): { readonly label: string; readonly color: string } => {
+  if (row.status === "finished") {
+    if (row.result === "failed" || row.result === "unconfirmed") {
+      return { label: t("posts.status.failed"), color: "#e5484d" };
+    }
+    if (row.result === "published") {
+      return { label: t("posts.status.published"), color: "#36b37e" };
+    }
+    return { label: t("posts.status.finished"), color: "#36b37e" };
+  }
+  return statusMeta[row.status];
+};
+
+const displayStatusOfWritten = (
+  status: Written["status"],
+): { readonly label: string; readonly color: string } => {
+  switch (status._tag) {
+    case "PendingApproval":
+      return statusMeta.pendingApproval;
+    case "Scheduled":
+      return statusMeta.scheduled;
+    case "Draft":
+      return statusMeta.draft;
+    case "Publishing":
+      return statusMeta.publishing;
+    case "Finished":
+      return status.result === "failed" || status.result === "unconfirmed"
+        ? { label: t("posts.status.failed"), color: "#e5484d" }
+        : status.result === "published"
+          ? { label: t("posts.status.published"), color: "#36b37e" }
+          : { label: t("posts.status.finished"), color: "#36b37e" };
+    case "Cancelled":
+      return statusMeta.cancelled;
+  }
+};
+
+const shortPostCode = (postId: string): string =>
+  (postId.length > 8 ? postId.slice(0, 8) : postId).toUpperCase();
+
+const titleOfRow = (row: PostRow): string => {
+  const first = (row.firstLine ?? "").trim();
+  return first === "" ? t("posts.untitled") : first;
+};
+
+const channelSummaryOf = (
+  accountId: string,
+  roster: Readonly<Record<string, RosterEntry>>,
+): { readonly label: string; readonly color: string; readonly platformLabel: string } => {
+  const entry = roster[accountId];
+  if (entry === undefined) {
+    return {
+      label: shortPostCode(accountId),
+      color: "#9699a3",
+      platformLabel: t("posts.prop.channel"),
+    };
+  }
+  const platform = platformMeta[entry.platform];
+  const label =
+    (entry.label ?? "").trim() ||
+    (entry.displayName ?? "").trim() ||
+    (entry.handle.trim() !== "" ? `@${entry.handle.replace(/^@/u, "")}` : platform.label);
+  return {
+    label,
+    color: platform.color,
+    platformLabel: platform.label,
+  };
+};
+
+const extractDenialTagFromFailure = (failure: unknown): DenialTag | null => {
+  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+    return null;
+  }
+  const tagged = failure as { readonly _tag: unknown; readonly error?: unknown };
+  if (
+    tagged._tag !== "Denied" ||
+    typeof tagged.error !== "object" ||
+    tagged.error === null ||
+    !("_tag" in tagged.error)
+  ) {
+    return null;
+  }
+  const errTag = (tagged.error as { readonly _tag: unknown })._tag;
+  return errTag === "Unauthorized" ||
+    errTag === "WorkspaceNotFound" ||
+    errTag === "SecondStepRequired"
+    ? errTag
+    : null;
+};
+
+const formatDomainError = (failure: unknown): string => {
+  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) {
+    return t("posts.error.action");
+  }
+  const tagged = failure as {
+    readonly _tag: unknown;
+    readonly rejection?: { readonly _tag?: unknown } | undefined;
+    readonly error?: { readonly _tag?: unknown } | undefined;
+  };
+  if (tagged._tag === "Denied") {
+    return t("posts.error.permission");
+  }
+  if (tagged._tag === "Rejected") {
+    switch (tagged.rejection?._tag) {
+      case "MissingPermission":
+        return t("posts.error.permission");
+      case "InvalidTransition":
+      case "ApprovalChanged":
+        return t("posts.error.invalidTransition");
+      case "NoSocialAccounts":
+        return t("posts.composer.missingChannels");
+      case "ScheduleInPast":
+        return t("posts.composer.invalidSchedule");
+      case "EmptyPart":
+        return t("posts.composer.emptyBody");
+      default:
+        return t("posts.error.action");
+    }
+  }
+  return t("posts.error.action");
+};
+
+const extractQueryDenialTag = <E>(cause: Cause.Cause<E>): DenialTag | null => {
+  const err = Cause.findErrorOption(cause);
+  return Option.isSome(err) ? extractDenialTagFromFailure(err.value) : null;
+};
+
+const viewTabs = [
+  { id: "all", label: t("posts.tab.all") },
+  { id: "approval", label: t("posts.status.approval") },
+  { id: "scheduled", label: t("posts.status.scheduled") },
+  { id: "drafts", label: t("nav.drafts") },
+] as const;
+
+const layoutOptions = [
+  { id: "list", label: t("posts.layout.list"), icon: "list" as const },
+  { id: "board", label: t("posts.layout.board"), icon: "board" as const },
+];
+
+const propertyOptions = [
+  { id: "code", label: t("posts.prop.code") },
+  { id: "channel", label: t("posts.prop.channel") },
+  { id: "date", label: t("posts.prop.date") },
+];
+
+const rowContextActions: ReadonlyArray<ContextAction> = [
+  { value: "inspect", label: t("posts.action.inspect") },
+  { value: "unschedule", label: t("posts.action.unschedule") },
+  { value: "cancel", label: t("posts.action.cancel") },
+  { value: "delete", label: t("posts.action.delete"), destructive: true, separatorBefore: true },
+];
+
+const pad2 = (value: number): string => String(value).padStart(2, "0");
+
+const detectBrowserTimeZone = (): TimeZone => {
+  try {
+    const resolved = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const decoded = Schema.decodeOption(TimeZone)(resolved);
+    if (Option.isSome(decoded)) {
+      return decoded.value;
+    }
+  } catch {
+    // Fall back to UTC below.
+  }
+  return Schema.decodeSync(TimeZone)("UTC");
+};
+
+const parseWallClockInput = (
+  raw: string,
+): { readonly date: LocalDate; readonly time: LocalTime } | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u.exec(raw.trim());
+  if (match === null) {
+    return null;
+  }
+  const date = Schema.decodeOption(LocalDate)({
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+  });
+  const time = Schema.decodeOption(LocalTime)({
+    hour: Number(match[4]),
+    minute: Number(match[5]),
+  });
+  return Option.isSome(date) && Option.isSome(time) ? { date: date.value, time: time.value } : null;
+};
+
+const DefaultScheduleSlotCommand = Command.make("peal/posts/DefaultScheduleSlot", {}, () =>
+  Effect.sync(() => {
+    const timeZone = detectBrowserTimeZone();
+    const oneHourLater = DateTime.add(DateTime.nowUnsafe(), { hours: 1 });
+    const zoned = DateTime.setZone(oneHourLater, zoneOf(timeZone));
+    const parts = DateTime.toParts(zoned);
+    return {
+      dateTimeLocal: `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}T${pad2(parts.hour)}:${pad2(parts.minute)}`,
+      timeZone,
+    };
+  }),
+);
+
+const NewDraftIdentifiersCommand = Command.make(
+  "peal/posts/NewDraftIdentifiers",
+  { args: { targetCount: Schema.Int } },
+  ({ targetCount }) =>
+    Effect.sync(() => ({
+      postId: PostId.make(SecureRandom.uuidV4Unsafe()),
+      targetIds: Array.from({ length: targetCount }, () =>
+        PostTargetId.make(SecureRandom.uuidV4Unsafe()),
+      ),
+      timeZone: detectBrowserTimeZone(),
+    })),
+);
+
+const ChannelChoiceSchema = Schema.Struct({
+  id: SocialAccountId,
+  label: Schema.String,
+  platformLabel: Schema.String,
+  color: Schema.String,
+});
+
+const QuickPostDialogProps = Schema.Struct({
+  open: Schema.Boolean,
+  workspaceId: WorkspaceId,
+  channels: Schema.Array(ChannelChoiceSchema),
+  openSeq: Schema.Finite,
+});
+
+const QuickPostDialogModel = Schema.Struct({
+  lastOpenSeq: Schema.Finite,
+  body: Schema.String,
+  selectedChannelIds: Schema.Array(SocialAccountId),
+  scheduleEnabled: Schema.Boolean,
+  scheduleAt: Schema.String,
+  timeZone: TimeZone,
+  submitting: Schema.Boolean,
+  createdPostId: Schema.NullOr(PostId),
+  error: Schema.NullOr(Schema.String),
+});
+
+const QuickPostDialogMsg = UiSchema.TaggedEnum({
+  Closed: {},
+  BodyChanged: { value: Schema.String },
+  ToggledChannel: { id: SocialAccountId },
+  ToggledSchedule: {},
+  DefaultScheduleLoaded: { dateTimeLocal: Schema.String, timeZone: TimeZone },
+  ScheduleAtChanged: { value: Schema.String },
+  Submitted: {},
+  PreparedDraft: {
+    postId: PostId,
+    targetIds: Schema.Array(PostTargetId),
+    timeZone: TimeZone,
+  },
+  CreatedDraftSucceeded: { postId: PostId, timeZone: TimeZone },
+  ScheduledSucceeded: { postId: PostId },
+  Failed: { message: Schema.String, denial: Schema.NullOr(DenialTagSchema) },
+});
+
+const QuickPostDialogEvents = UiSchema.TaggedEnum({
+  RequestedClose: {},
+  CreatedPost: { postId: PostId },
+  DomainDenied: { tag: DenialTagSchema },
+});
+
+const QuickPostDialog = Html.component({
+  name: "QuickPostDialog",
+  restore: false,
+  props: QuickPostDialogProps,
+  model: QuickPostDialogModel,
+  message: QuickPostDialogMsg,
+  events: QuickPostDialogEvents,
+}).make({
+  init: ({ props }) => ({
+    lastOpenSeq: props.openSeq,
+    body: "",
+    selectedChannelIds: [],
+    scheduleEnabled: false,
+    scheduleAt: "",
+    timeZone: Schema.decodeSync(TimeZone)("UTC"),
+    submitting: false,
+    createdPostId: null,
+    error: null,
+  }),
+  update: {
+    Closed: ($) =>
+      $.evolve({
+        body: "",
+        selectedChannelIds: [],
+        scheduleEnabled: false,
+        scheduleAt: "",
+        submitting: false,
+        createdPostId: null,
+        error: null,
+      }).emit(QuickPostDialogEvents.RequestedClose()),
+    BodyChanged: ($, { value }) => $.evolve({ body: value, error: null }),
+    ToggledChannel: ($, { id }) =>
+      $.evolve({
+        selectedChannelIds: (current) =>
+          current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+        error: null,
+      }),
+    ToggledSchedule: ($) => {
+      const nextEnabled = !$.model.scheduleEnabled;
+      const base = $.evolve({ scheduleEnabled: nextEnabled, error: null });
+      if (!nextEnabled || $.model.scheduleAt !== "") {
+        return base;
+      }
+      return base.run(
+        DefaultScheduleSlotCommand.make({}).pipe(
+          Command.map(({ dateTimeLocal, timeZone }) =>
+            QuickPostDialogMsg.DefaultScheduleLoaded({ dateTimeLocal, timeZone }),
+          ),
+        ),
+      );
+    },
+    DefaultScheduleLoaded: ($, { dateTimeLocal, timeZone }) =>
+      $.evolve({
+        scheduleAt: $.model.scheduleAt === "" ? dateTimeLocal : $.model.scheduleAt,
+        timeZone,
+      }),
+    ScheduleAtChanged: ($, { value }) => $.evolve({ scheduleAt: value, error: null }),
+    Submitted: ($) => {
+      if ($.model.submitting) {
+        return $.model;
+      }
+      const trimmed = $.model.body.trim();
+      if (trimmed === "") {
+        return $.evolve({ error: t("posts.composer.emptyBody") });
+      }
+      if ($.model.scheduleEnabled) {
+        if ($.model.selectedChannelIds.length === 0) {
+          return $.evolve({ error: t("posts.composer.missingChannels") });
+        }
+        const parsed = parseWallClockInput($.model.scheduleAt);
+        if (parsed === null) {
+          return $.evolve({ error: t("posts.composer.invalidSchedule") });
+        }
+        // If CreatePost already succeeded in an earlier attempt, schedule the existing draft.
+        if ($.model.createdPostId !== null) {
+          const postId = $.model.createdPostId;
+          return $.evolve({ submitting: true, error: null }).run(
+            PublishingUI.SchedulePost.make({
+              input: {
+                postId,
+                workspaceId: $.props.workspaceId,
+                when: {
+                  _tag: "WallClock",
+                  date: parsed.date,
+                  time: parsed.time,
+                  timeZone: $.model.timeZone,
+                },
+                queueId: null,
+              },
+            }).pipe(
+              Command.match({
+                onSuccess: () => QuickPostDialogMsg.ScheduledSucceeded({ postId }),
+                onFailure: (failure) =>
+                  QuickPostDialogMsg.Failed({
+                    message: formatDomainError(failure),
+                    denial: extractDenialTagFromFailure(failure),
+                  }),
+              }),
+            ),
+          );
+        }
+      }
+      return $.evolve({ submitting: true, error: null }).run(
+        NewDraftIdentifiersCommand.make({
+          targetCount: $.model.selectedChannelIds.length,
+        }).pipe(
+          Command.map(({ postId, targetIds, timeZone }) =>
+            QuickPostDialogMsg.PreparedDraft({ postId, targetIds, timeZone }),
+          ),
+        ),
+      );
+    },
+    PreparedDraft: ($, { postId, targetIds, timeZone }) => {
+      const targets = $.model.selectedChannelIds.map((socialAccountId, index) => ({
+        targetId: targetIds[index]!,
+        socialAccountId,
+      }));
+      return $.evolve({ timeZone }).run(
+        PublishingUI.CreatePost.make({
+          input: {
+            postId,
+            workspaceId: $.props.workspaceId,
+            content: {
+              parts: [{ text: $.model.body.trim(), media: [], delaySeconds: 0 }],
+            },
+            targets,
+          },
+        }).pipe(
+          Command.match({
+            onSuccess: () => QuickPostDialogMsg.CreatedDraftSucceeded({ postId, timeZone }),
+            onFailure: (failure) =>
+              QuickPostDialogMsg.Failed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      );
+    },
+    CreatedDraftSucceeded: ($, { postId, timeZone }) => {
+      if (!$.model.scheduleEnabled) {
+        return $.evolve({
+          body: "",
+          selectedChannelIds: [],
+          scheduleEnabled: false,
+          scheduleAt: "",
+          submitting: false,
+          createdPostId: null,
+          error: null,
+        })
+          .emit(QuickPostDialogEvents.CreatedPost({ postId }))
+          .emit(QuickPostDialogEvents.RequestedClose());
+      }
+      const parsed = parseWallClockInput($.model.scheduleAt);
+      if (parsed === null) {
+        return $.evolve({
+          submitting: false,
+          createdPostId: postId,
+          error: t("posts.composer.invalidSchedule"),
+        });
+      }
+      return $.evolve({ createdPostId: postId }).run(
+        PublishingUI.SchedulePost.make({
+          input: {
+            postId,
+            workspaceId: $.props.workspaceId,
+            when: {
+              _tag: "WallClock",
+              date: parsed.date,
+              time: parsed.time,
+              timeZone,
+            },
+            queueId: null,
+          },
+        }).pipe(
+          Command.match({
+            onSuccess: () => QuickPostDialogMsg.ScheduledSucceeded({ postId }),
+            onFailure: (failure) =>
+              QuickPostDialogMsg.Failed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      );
+    },
+    ScheduledSucceeded: ($, { postId }) =>
+      $.evolve({
+        body: "",
+        selectedChannelIds: [],
+        scheduleEnabled: false,
+        scheduleAt: "",
+        submitting: false,
+        createdPostId: null,
+        error: null,
+      })
+        .emit(QuickPostDialogEvents.CreatedPost({ postId }))
+        .emit(QuickPostDialogEvents.RequestedClose()),
+    Failed: ($, { message, denial }) => {
+      const next = $.evolve({ submitting: false, error: message });
+      return denial === null
+        ? next
+        : next.emit(QuickPostDialogEvents.DomainDenied({ tag: denial }));
+    },
+  },
+  view: (h, model) =>
+    Dialog(h, {
+      key: `quick-post-dialog-${h.props.openSeq}`,
+      props: { open: h.props.open },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: () => (model.submitting ? undefined : QuickPostDialogMsg.Closed()),
+        Settled: () => undefined,
+      },
+      view: (dialog) =>
+        dialog.portal(h.div)?.children(
+          DialogBackdrop(h, dialog),
+          DialogViewport(h, dialog).children(
+            DialogPopup(h, dialog).children(
+              h.div.class("flex items-start justify-between gap-2").children(
+                h.div.children(
+                  DialogTitle(h, dialog).children(t("posts.composer.title")),
+                  DialogDescription(h, dialog).children(t("posts.composer.description")),
+                ),
+                Button(h, {
+                  variant: "pill-ghost",
+                  size: "icon-xs",
+                  props: { disabled: model.submitting },
+                  onPress: QuickPostDialogMsg.Closed(),
+                })
+                  .attr("aria-label", t("common.close"))
+                  .children(icon(h, X, { class: "size-3.5" })),
+              ),
+              h.form
+                .attrs({ novalidate: "" })
+                .class("mt-4 flex flex-col gap-3.5")
+                .on("submit", QuickPostDialogMsg.Submitted(), { preventDefault: true })
+                .children(
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.label
+                      .attrs({ for: "quick-post-body" })
+                      .class("text-xs font-medium text-ink-secondary")
+                      .children(t("posts.composer.bodyLabel")),
+                    h.textarea
+                      .attrs({
+                        id: "quick-post-body",
+                        rows: "4",
+                        placeholder: t("posts.composer.bodyPlaceholder"),
+                        disabled: model.submitting ? "" : undefined,
+                        "aria-invalid": model.error !== null ? "true" : undefined,
+                      })
+                      .props({ value: model.body })
+                      .class(
+                        "w-full resize-y rounded-control border border-control bg-canvas px-2.5 py-2 " +
+                          "text-[13px] leading-relaxed text-ink-primary placeholder:text-ink-tertiary " +
+                          "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                          "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)] " +
+                          "disabled:cursor-not-allowed disabled:opacity-50",
+                      )
+                      .on("input", (event) =>
+                        QuickPostDialogMsg.BodyChanged({ value: event.value }),
+                      ),
+                  ),
+                  h.div.class("flex flex-col gap-1.5").children(
+                    h.span
+                      .class("text-xs font-medium text-ink-secondary")
+                      .children(t("posts.composer.channelsLabel")),
+                    h.props.channels.length === 0
+                      ? h.p
+                          .class("m-0 text-xs text-ink-tertiary")
+                          .children(t("posts.composer.noChannels"))
+                      : h.div.class("flex flex-wrap gap-1.5").children(
+                          ...h.props.channels.map((channel) => {
+                            const selected = model.selectedChannelIds.includes(channel.id);
+                            return h.button
+                              .key(`composer-channel-${channel.id}`)
+                              .attrs({
+                                type: "button",
+                                "aria-pressed": selected ? "true" : "false",
+                                disabled: model.submitting ? "" : undefined,
+                              })
+                              .class(
+                                cn(
+                                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 " +
+                                    "text-xs font-medium transition-[background-color,box-shadow,color] duration-120 " +
+                                    "disabled:cursor-not-allowed disabled:opacity-50",
+                                  selected
+                                    ? "bg-surface-tab-active text-ink-primary shadow-pill-ring-active"
+                                    : "bg-surface-control text-ink-secondary shadow-pill-ring hover:bg-surface-active hover:text-ink-primary",
+                                ),
+                              )
+                              .on("click", QuickPostDialogMsg.ToggledChannel({ id: channel.id }))
+                              .children(
+                                BadgeDot(h, channel.color),
+                                h.span.class("max-w-[160px] truncate").children(channel.label),
+                                selected
+                                  ? icon(h, Check, { class: "size-3 text-brand" })
+                                  : undefined,
+                              );
+                          }),
+                        ),
+                  ),
+                  h.div.class("flex flex-col gap-2").children(
+                    h.button
+                      .attrs({
+                        type: "button",
+                        role: "switch",
+                        "aria-checked": model.scheduleEnabled ? "true" : "false",
+                        disabled: model.submitting ? "" : undefined,
+                      })
+                      .class(
+                        "inline-flex w-fit cursor-pointer items-center gap-2 rounded-control " +
+                          "py-1 text-xs font-medium text-ink-secondary hover:text-ink-primary " +
+                          "disabled:cursor-not-allowed disabled:opacity-50",
+                      )
+                      .on("click", QuickPostDialogMsg.ToggledSchedule())
+                      .children(
+                        h.span
+                          .attr("aria-hidden", "true")
+                          .class(
+                            cn(
+                              "inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-120",
+                              model.scheduleEnabled ? "bg-brand" : "bg-surface-active",
+                            ),
+                          )
+                          .children(
+                            h.span.class(
+                              cn(
+                                "size-3 rounded-full bg-white shadow-xs transition-transform duration-120",
+                                model.scheduleEnabled ? "translate-x-3" : "translate-x-0",
+                              ),
+                            ),
+                          ),
+                        icon(h, Clock, { class: "size-3.5 text-ink-tertiary" }),
+                        t("posts.composer.scheduleToggle"),
+                      ),
+                    model.scheduleEnabled
+                      ? h.div.class("flex flex-col gap-1").children(
+                          h.label
+                            .attrs({ for: "quick-post-schedule-at" })
+                            .class("text-xs font-medium text-ink-secondary")
+                            .children(t("posts.composer.scheduleAtLabel")),
+                          h.input
+                            .attrs({
+                              id: "quick-post-schedule-at",
+                              type: "datetime-local",
+                              disabled: model.submitting ? "" : undefined,
+                            })
+                            .props({ value: model.scheduleAt })
+                            .class(
+                              "h-8 w-full rounded-control border border-control bg-canvas px-2.5 " +
+                                "text-[13px] text-ink-primary tabular-nums " +
+                                "focus-visible:border-brand focus-visible:outline-[1.5px] " +
+                                "focus-visible:outline-offset-0 focus-visible:outline-[var(--peal-focus-ring)]",
+                            )
+                            .on("input", (event) =>
+                              QuickPostDialogMsg.ScheduleAtChanged({ value: event.value }),
+                            ),
+                        )
+                      : undefined,
+                  ),
+                  h.div
+                    .attrs({ role: "alert", "aria-live": "assertive" })
+                    .class(
+                      model.error === null
+                        ? "sr-only"
+                        : "rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+                    )
+                    .children(model.error ?? ""),
+                  DialogFooter(h).children(
+                    Button(h, {
+                      variant: "secondary",
+                      size: "sm",
+                      props: { disabled: model.submitting },
+                      onPress: QuickPostDialogMsg.Closed(),
+                    }).children(t("common.cancel")),
+                    Button(h, {
+                      variant: "default",
+                      size: "sm",
+                      loading: model.submitting,
+                      props: { type: "submit" },
+                    }).children(
+                      model.scheduleEnabled
+                        ? t("posts.composer.scheduleButton")
+                        : t("posts.composer.saveDraft"),
+                    ),
+                  ),
+                ),
+            ),
+          ),
+        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
+    }),
+});
+
+const InspectorPanelProps = Schema.Struct({
+  postId: PostId,
+  workspaceId: WorkspaceId,
+  roster: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      label: Schema.String,
+      color: Schema.String,
+      platformLabel: Schema.String,
+    }),
+  ),
+});
+
+const InspectorPanelMsg = UiSchema.TaggedEnum({
+  ClickedApprove: { requestId: Schema.String, subjectHash: Schema.String },
+  ClickedReject: { requestId: Schema.String, subjectHash: Schema.String },
+  ClickedUnschedule: {},
+  ClickedCancel: {},
+  ClickedDelete: {},
+  ActionSucceeded: { deleted: Schema.Boolean },
+  ActionFailed: { message: Schema.String, denial: Schema.NullOr(DenialTagSchema) },
+});
+
+const InspectorPanelEvents = UiSchema.TaggedEnum({
+  DeletedPost: { postId: PostId },
+  ActionError: { message: Schema.String },
+  DomainDenied: { tag: DenialTagSchema },
+});
+
+/**
+ * Live post inspector body combining instant frame-0 metadata from
+ * `PostPreviewProvider` with live streaming `PublishingUI.Details` content,
+ * per-target delivery statuses, and domain-valid mutation controls.
+ */
+const PostInspectorPanel = Html.component({
+  name: "PostInspectorPanel",
+  restore: false,
+  props: InspectorPanelProps,
+  model: Schema.Struct({ pending: Schema.Boolean }),
+  message: InspectorPanelMsg,
+  events: InspectorPanelEvents,
+  reads: {
+    preview: { owner: PostPreviewProvider, optional: true },
+  },
+  queries: {
+    details: {
+      query: PublishingUI.Details,
+      args: ({ props }) => ({ key: props.postId }),
+      restore: false,
+    },
+  },
+}).make({
+  init: () => ({ pending: false }),
+  update: {
+    ClickedApprove: ($, { requestId, subjectHash }) =>
+      $.evolve({ pending: true }).run(
+        PublishingUI.ApprovePost.make({
+          input: {
+            postId: $.props.postId,
+            requestId: requestId as RequestId,
+            subjectHash,
+          },
+        }).pipe(
+          Command.match({
+            onSuccess: () => InspectorPanelMsg.ActionSucceeded({ deleted: false }),
+            onFailure: (failure) =>
+              InspectorPanelMsg.ActionFailed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      ),
+    ClickedReject: ($, { requestId, subjectHash }) =>
+      $.evolve({ pending: true }).run(
+        PublishingUI.RejectPost.make({
+          input: {
+            postId: $.props.postId,
+            requestId: requestId as RequestId,
+            subjectHash,
+          },
+        }).pipe(
+          Command.match({
+            onSuccess: () => InspectorPanelMsg.ActionSucceeded({ deleted: false }),
+            onFailure: (failure) =>
+              InspectorPanelMsg.ActionFailed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      ),
+    ClickedUnschedule: ($) =>
+      $.evolve({ pending: true }).run(
+        PublishingUI.UnschedulePost.make({ input: { postId: $.props.postId } }).pipe(
+          Command.match({
+            onSuccess: () => InspectorPanelMsg.ActionSucceeded({ deleted: false }),
+            onFailure: (failure) =>
+              InspectorPanelMsg.ActionFailed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      ),
+    ClickedCancel: ($) =>
+      $.evolve({ pending: true }).run(
+        PublishingUI.CancelPost.make({ input: { postId: $.props.postId } }).pipe(
+          Command.match({
+            onSuccess: () => InspectorPanelMsg.ActionSucceeded({ deleted: false }),
+            onFailure: (failure) =>
+              InspectorPanelMsg.ActionFailed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      ),
+    ClickedDelete: ($) =>
+      $.evolve({ pending: true }).run(
+        PublishingUI.DeletePost.make({ input: { postId: $.props.postId } }).pipe(
+          Command.match({
+            onSuccess: () => InspectorPanelMsg.ActionSucceeded({ deleted: true }),
+            onFailure: (failure) =>
+              InspectorPanelMsg.ActionFailed({
+                message: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      ),
+    ActionSucceeded: ($, { deleted }) => {
+      const next = $.evolve({ pending: false });
+      return deleted
+        ? next.emit(InspectorPanelEvents.DeletedPost({ postId: $.props.postId }))
+        : next;
+    },
+    ActionFailed: ($, { message, denial }) => {
+      const base = $.evolve({ pending: false }).emit(InspectorPanelEvents.ActionError({ message }));
+      return denial === null ? base : base.emit(InspectorPanelEvents.DomainDenied({ tag: denial }));
+    },
+  },
+  view: (h, model) => {
+    const preview =
+      h.reads.preview !== undefined && h.reads.preview?.postId === h.props.postId
+        ? h.reads.preview
+        : null;
+    const detailsRes = h.queries.details;
+    const detailsSnapshot = Option.getOrUndefined(AsyncResult.value(detailsRes));
+    const detailState: PostState | undefined =
+      detailsSnapshot === undefined ? undefined : Option.getOrUndefined(detailsSnapshot.state);
+    const written =
+      detailState !== undefined && detailState._tag === "Created" ? detailState : null;
+
+    const statusBadge =
+      written !== null
+        ? displayStatusOfWritten(written.status)
+        : preview !== null
+          ? displayStatusOf(preview)
+          : null;
+
+    const scheduledAt =
+      written !== null && written.status._tag !== "Draft" && written.status._tag !== "Cancelled"
+        ? written.status.schedule.at
+        : (preview?.scheduledAt ?? null);
+
+    const canApprove = written !== null && written.status._tag === "PendingApproval";
+    const canUnschedule =
+      written !== null &&
+      (written.status._tag === "Scheduled" || written.status._tag === "PendingApproval");
+    const canCancel =
+      written !== null &&
+      (written.status._tag === "Draft" ||
+        written.status._tag === "Scheduled" ||
+        written.status._tag === "PendingApproval" ||
+        written.status._tag === "Publishing");
+    const canDelete =
+      written !== null &&
+      (written.status._tag === "Draft" ||
+        written.status._tag === "Cancelled" ||
+        written.status._tag === "Finished");
+
+    const partTexts =
+      written !== null
+        ? written.content.parts.map((part) => part.text.trim()).filter((text) => text !== "")
+        : preview !== null && (preview.firstLine ?? "").trim() !== ""
+          ? [preview.firstLine!.trim()]
+          : [];
+
+    const targetIds =
+      written !== null
+        ? written.targets.map((target) => ({
+            id: target.targetId,
+            accountId: target.socialAccountId,
+            statusLabel: target.status._tag,
+          }))
+        : (preview?.socialAccountIds ?? []).map((accountId) => ({
+            id: accountId,
+            accountId,
+            statusLabel: null,
+          }));
+
+    return h.div.class("flex flex-col gap-4 text-[13px]").children(
+      // Status + actions strip
+      h.div
+        .class("flex flex-wrap items-center gap-1.5")
+        .children(
+          statusBadge === null
+            ? undefined
+            : Badge(h).children(BadgeDot(h, statusBadge.color), statusBadge.label),
+          detailsRes.waiting
+            ? h.span.class("text-[11px] text-ink-tertiary").children(t("common.loading"))
+            : undefined,
+        ),
+      // Full body preview
+      h.div
+        .class("flex flex-col gap-1.5")
+        .children(
+          h.h3
+            .class("m-0 text-xs font-medium text-ink-tertiary")
+            .children(t("posts.inspector.preview")),
+          partTexts.length > 0
+            ? h.div
+                .class("flex flex-col gap-2")
+                .children(
+                  ...partTexts.map((text, index) =>
+                    h.p
+                      .key(`part-${index}`)
+                      .class(
+                        "m-0 whitespace-pre-wrap text-[13px] leading-relaxed text-ink-secondary",
+                      )
+                      .children(text),
+                  ),
+                )
+            : h.p
+                .class("m-0 text-xs text-ink-tertiary")
+                .children(
+                  detailsRes._tag === "Initial"
+                    ? t("posts.inspector.loading")
+                    : t("posts.inspector.noContent"),
+                ),
+        ),
+      Separator(h),
+      // Key-value metadata
+      h.dl.class("m-0 grid grid-cols-[88px_1fr] gap-y-2.5 text-xs").children(
+        scheduledAt === null
+          ? undefined
+          : h.dt.class("text-ink-tertiary").children(t("posts.inspector.scheduled")),
+        scheduledAt === null
+          ? undefined
+          : h.dd
+              .class("m-0 text-ink-primary tabular-nums")
+              .children(formatShortDate(DateTime.toEpochMillis(scheduledAt))),
+        preview === null
+          ? undefined
+          : h.dt.class("text-ink-tertiary").children(t("posts.inspector.created")),
+        preview === null
+          ? undefined
+          : h.dd
+              .class("m-0 text-ink-primary tabular-nums")
+              .children(formatShortDate(DateTime.toEpochMillis(preview.createdAt))),
+        h.dt.class("text-ink-tertiary").children(t("posts.inspector.targets")),
+        h.dd.class("m-0 flex flex-wrap gap-1").children(
+          ...(targetIds.length === 0
+            ? [h.span.class("text-ink-tertiary").children("—")]
+            : targetIds.map((target) => {
+                const info = h.props.roster[target.accountId] ?? {
+                  label: shortPostCode(target.accountId),
+                  color: "#9699a3",
+                  platformLabel: t("posts.prop.channel"),
+                };
+                return Badge(h)
+                  .key(`target-${target.id}`)
+                  .children(
+                    BadgeDot(h, info.color),
+                    info.label,
+                    target.statusLabel !== null && target.statusLabel !== "Pending"
+                      ? h.span
+                          .class("ml-1 text-[10px] text-ink-tertiary")
+                          .children(`· ${target.statusLabel}`)
+                      : undefined,
+                  );
+              })),
+        ),
+      ),
+      // Live mutation actions
+      canApprove || canUnschedule || canCancel || canDelete ? Separator(h) : undefined,
+      canApprove || canUnschedule || canCancel || canDelete
+        ? h.div.class("flex flex-wrap items-center gap-1.5").children(
+            canApprove && written.status._tag === "PendingApproval"
+              ? Button(h, {
+                  variant: "default",
+                  size: "sm",
+                  loading: model.pending,
+                  onPress: InspectorPanelMsg.ClickedApprove({
+                    requestId: written.status.requestId,
+                    subjectHash: written.status.subjectHash,
+                  }),
+                }).children(t("posts.action.approve"))
+              : undefined,
+            canApprove && written.status._tag === "PendingApproval"
+              ? Button(h, {
+                  variant: "secondary",
+                  size: "sm",
+                  props: { disabled: model.pending },
+                  onPress: InspectorPanelMsg.ClickedReject({
+                    requestId: written.status.requestId,
+                    subjectHash: written.status.subjectHash,
+                  }),
+                }).children(t("posts.action.reject"))
+              : undefined,
+            canUnschedule
+              ? Button(h, {
+                  variant: "secondary",
+                  size: "sm",
+                  props: { disabled: model.pending },
+                  onPress: InspectorPanelMsg.ClickedUnschedule(),
+                }).children(t("posts.action.unschedule"))
+              : undefined,
+            canCancel
+              ? Button(h, {
+                  variant: "outline",
+                  size: "sm",
+                  props: { disabled: model.pending },
+                  onPress: InspectorPanelMsg.ClickedCancel(),
+                }).children(t("posts.action.cancel"))
+              : undefined,
+            canDelete
+              ? Button(h, {
+                  variant: "destructive",
+                  size: "sm",
+                  props: { disabled: model.pending },
+                  onPress: InspectorPanelMsg.ClickedDelete(),
+                }).children(icon(h, Trash2, { class: "size-3" }), t("posts.action.delete"))
+              : undefined,
+          )
+        : undefined,
+    );
+  },
+});
+
+const PostsScreenProps = Schema.Struct({
+  workspace: Schema.String,
+  workspaceId: WorkspaceId,
+  userId: Schema.String,
+  initialView: Schema.optionalKey(Schema.String),
+  initialFilter: Schema.optionalKey(Schema.String),
+});
+
+const PostsScreenModel = Schema.Struct({
+  favorite: Schema.Boolean,
+  activeTab: Schema.String,
+  filterOpen: Schema.Boolean,
+  displayOpen: Schema.Boolean,
+  inspectorOpen: Schema.Boolean,
+  composerOpen: Schema.Boolean,
+  composerSeq: Schema.Finite,
+  rules: Schema.Array(FilterRuleSchema),
+  display: CollectionDisplaySchema,
+  collapsedGroups: Schema.Array(Schema.String),
+  activeId: Schema.NullOr(Schema.String),
+  scrollSeq: Schema.Finite,
+  selectedIds: Schema.Array(Schema.String),
+  errorBanner: Schema.NullOr(Schema.String),
+  handledDenial: Schema.NullOr(DenialTagSchema),
+});
+
+type PostsScreenState = typeof PostsScreenModel.Type;
+
+const PostsScreenMsg = UiSchema.TaggedEnum({
+  ToggledFavorite: {},
+  SelectedTab: { id: Schema.String },
+  SetFilterOpen: { open: Schema.Boolean },
+  SetDisplayOpen: { open: Schema.Boolean },
+  ToggledInspector: {},
+  ClosedInspector: {},
+  OpenedComposer: {},
+  ClosedComposer: {},
+  CreatedPost: { postId: PostId },
+  ToggledFilterValue: { facet: Schema.String, value: Schema.String },
+  ToggledFilterOperator: { facet: Schema.String },
+  RemovedFilterFacet: { facet: Schema.String },
+  ClearedFilters: {},
+  ChangedLayout: { layout: Schema.String },
+  ChangedGroupBy: { groupBy: Schema.String },
+  ChangedOrderBy: { orderBy: Schema.String },
+  ToggledOrderDirection: {},
+  SetShowEmptyGroups: { show: Schema.Boolean },
+  ToggledProperty: { property: Schema.String },
+  ToggledGroup: { groupId: Schema.String },
+  ActivatedRow: { id: Schema.String },
+  ToggledSelectRow: { id: Schema.String },
+  ClearedSelection: {},
+  SteppedRow: { delta: Schema.Literals([1, -1]) },
+  ToggledActiveRowSelection: {},
+  OpenedActiveRowInspector: {},
+  PickedContextAction: { id: Schema.String, action: Schema.String },
+  DeletedSelected: {},
+  LoadedMore: {},
+  MutationSettled: {
+    ok: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    denial: Schema.NullOr(DenialTagSchema),
+  },
+  InspectorDeletedPost: { postId: PostId },
+  InspectorError: { message: Schema.String },
+  DismissedError: {},
+  DetectedDenial: { tag: DenialTagSchema },
+  OpenedPalette: {},
+});
+
+const PostsScreenEvents = UiSchema.TaggedEnum({
+  WorkspaceRevoked: {},
+});
+
+const filterByTab = (items: ReadonlyArray<PostRow>, tab: string): ReadonlyArray<PostRow> => {
+  switch (tab) {
+    case "approval":
+      return items.filter((row) => row.status === "pendingApproval");
+    case "scheduled":
+      return items.filter((row) => row.status === "scheduled" || row.status === "publishing");
+    case "drafts":
+      return items.filter((row) => row.status === "draft");
+    default:
+      return items;
+  }
+};
+
+const buildDynamicFacets = (
+  rows: ReadonlyArray<PostRow>,
+  roster: Readonly<Record<string, RosterEntry>>,
+): ReadonlyArray<FacetSpec<PostRow> & { readonly icon: CollectionIcon }> => {
+  const channelOptionIds = new Set<string>(Object.keys(roster));
+  for (const row of rows) {
+    for (const id of row.socialAccountIds) {
+      channelOptionIds.add(id);
+    }
+  }
+  const channelOptions = [...channelOptionIds]
+    .map((id) => {
+      const summary = channelSummaryOf(id, roster);
+      return { value: id, label: summary.label, color: summary.color };
+    })
+    .toSorted((a, b) => a.label.localeCompare(b.label));
+
+  return [
+    {
+      id: "status",
+      label: t("posts.facet.status"),
+      icon: "status",
+      options: statusOrder.map((key) => ({
+        value: key,
+        label: statusMeta[key].label,
+        color: statusMeta[key].color,
+      })),
+      extract: (row) => [row.status],
+    },
+    ...(channelOptions.length > 0
+      ? [
+          {
+            id: "channel",
+            label: t("posts.facet.channel"),
+            icon: "channel" as const,
+            options: channelOptions,
+            extract: (row: PostRow) => row.socialAccountIds,
+          },
+        ]
+      : []),
+  ];
+};
+
+const buildDynamicGroups = (
+  rows: ReadonlyArray<PostRow>,
+  roster: Readonly<Record<string, RosterEntry>>,
+): ReadonlyArray<GroupSpec<PostRow>> => {
+  const channelOptionIds = new Set<string>(Object.keys(roster));
+  for (const row of rows) {
+    for (const id of row.socialAccountIds) {
+      channelOptionIds.add(id);
+    }
+  }
+  const channelBuckets = [
+    ...[...channelOptionIds]
+      .map((id) => {
+        const summary = channelSummaryOf(id, roster);
+        return { id, label: summary.label, color: summary.color };
+      })
+      .toSorted((a, b) => a.label.localeCompare(b.label)),
+    { id: "__unassigned__", label: t("posts.composer.channelsLabel"), color: "#9699a3" },
+  ];
+
+  return [
+    {
+      id: "status",
+      label: t("posts.facet.status"),
+      buckets: statusOrder.map((key) => ({
+        id: key,
+        label: statusMeta[key].label,
+        color: statusMeta[key].color,
+      })),
+      bucketOf: (row) => row.status,
+    },
+    {
+      id: "channel",
+      label: t("posts.facet.channel"),
+      buckets: channelBuckets,
+      bucketOf: (row) => row.socialAccountIds[0] ?? "__unassigned__",
+    },
+  ];
+};
+
+const postSorts: ReadonlyArray<SortSpec<PostRow>> = [
+  {
+    id: "scheduledAt",
+    label: t("posts.sort.scheduledAt"),
+    compare: (a, b) =>
+      DateTime.toEpochMillis(a.scheduledAt ?? a.createdAt) -
+      DateTime.toEpochMillis(b.scheduledAt ?? b.createdAt),
+  },
+  {
+    id: "createdAt",
+    label: t("posts.sort.createdAt"),
+    compare: (a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt),
+  },
+  {
+    id: "title",
+    label: t("posts.sort.title"),
+    compare: (a, b) => titleOfRow(a).localeCompare(titleOfRow(b)),
+  },
+  {
+    id: "code",
+    label: t("posts.sort.code"),
+    compare: (a, b) => a.postId.localeCompare(b.postId),
+  },
+];
+
+const computePostsView = (
+  model: PostsScreenState,
+  rows: ReadonlyArray<PostRow>,
+  roster: Readonly<Record<string, RosterEntry>>,
+) => {
+  const facets = buildDynamicFacets(rows, roster);
+  const groupsSpec = buildDynamicGroups(rows, roster);
+  const tabPosts = filterByTab(rows, model.activeTab);
+  const filteredPosts = applyFilters(tabPosts, model.rules, facets);
+  const groups = groupAndSortItems(filteredPosts, {
+    display: model.display,
+    groups: groupsSpec,
+    sorts: postSorts,
+  });
+  const flattened = flattenGroupedRows(
+    groups,
+    model.display.layout === "board" ? [] : model.collapsedGroups,
+    (row) => row.postId,
+  );
+  return { facets, groupsSpec, tabPosts, filteredPosts, groups, flattened };
+};
+
+const syncSearchUrl = (workspace: string, activeTab: string, rules: ReadonlyArray<FilterRule>) => {
+  const filter = serializeFilters(rules);
+  return Router.replace(
+    AppRoute,
+    AppRoute.WorkspacePosts({
+      params: { workspace },
+      search: {
+        ...(activeTab === "all" ? {} : { view: activeTab }),
+        ...(filter === undefined ? {} : { filter }),
+      },
+    }),
+  ).pipe(Command.asNoop);
+};
+
+const initialFacetsForUrlParse: ReadonlyArray<FacetSpec<PostRow>> = [
+  {
+    id: "status",
+    label: t("posts.facet.status"),
+    options: statusOrder.map((key) => ({
+      value: key,
+      label: statusMeta[key].label,
+      color: statusMeta[key].color,
+    })),
+    extract: (row) => [row.status],
+  },
+];
+
+/**
+ * Flagship live Posts workspace backed by `@alchemy.run/domain`
+ * (`PublishingUI.List`, `PublishingUI.Details`, `SocialAccountsUI.Roster`),
+ * IndexedDB offline persistence, optimistic updates, and the reusable
+ * `#collection/*` engine.
+ */
+export const PostsScreen = Html.component({
+  name: "PostsScreen",
+  props: PostsScreenProps,
+  model: PostsScreenModel,
+  message: PostsScreenMsg,
+  events: PostsScreenEvents,
+  queries: {
+    list: {
+      query: PublishingUI.List,
+      args: () => ({ input: {} }),
+      restore: false,
+      onChange: (result) => {
+        if (!AsyncResult.isFailure(result)) {
+          return undefined;
+        }
+        const denial = extractQueryDenialTag(result.cause);
+        return denial === null ? undefined : PostsScreenMsg.DetectedDenial({ tag: denial });
+      },
+    },
+    roster: {
+      query: SocialAccountsUI.Roster,
+      args: ({ props }) => ({ key: props.workspaceId }),
+      restore: false,
+    },
+  },
+}).make({
+  init: ({ props }) => ({
+    favorite: false,
+    activeTab:
+      props.initialView !== undefined && viewTabs.some((tab) => tab.id === props.initialView)
+        ? props.initialView
+        : "all",
+    filterOpen: false,
+    displayOpen: false,
+    inspectorOpen: false,
+    composerOpen: false,
+    composerSeq: 0,
+    rules: [...parseFilters(props.initialFilter, initialFacetsForUrlParse)],
+    display: {
+      layout: "list",
+      groupBy: "status",
+      orderBy: "createdAt",
+      orderDirection: "desc",
+      showEmptyGroups: false,
+      properties: ["code", "channel", "date"],
+    },
+    collapsedGroups: [],
+    activeId: null,
+    scrollSeq: 0,
+    selectedIds: [],
+    errorBanner: null,
+    handledDenial: null,
+  }),
+  update: {
+    ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
+    SelectedTab: ($, { id }) => {
+      const next = { ...$.model, activeTab: id, selectedIds: [] };
+      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+    },
+    SetFilterOpen: ($, { open }) =>
+      $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
+    SetDisplayOpen: ($, { open }) =>
+      $.evolve({ displayOpen: open, filterOpen: open ? false : $.model.filterOpen }),
+    ToggledInspector: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const rosterSnap = Option.getOrUndefined(AsyncResult.value($.queries.roster));
+      const roster =
+        rosterSnap === undefined
+          ? {}
+          : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+      const { flattened } = computePostsView($.model, rows, roster);
+      const nextOpen = !$.model.inspectorOpen;
+      const targetId =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      const targetRow = rows.find((row) => row.postId === targetId) ?? null;
+      const base = $.evolve({ inspectorOpen: nextOpen, activeId: targetId });
+      return nextOpen && targetRow !== null
+        ? base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: targetRow }))
+        : base;
+    },
+    ClosedInspector: ($) => $.evolve({ inspectorOpen: false }),
+    OpenedComposer: ($) =>
+      $.evolve({
+        composerOpen: true,
+        composerSeq: (seq) => seq + 1,
+        filterOpen: false,
+        displayOpen: false,
+      }),
+    ClosedComposer: ($) => $.evolve({ composerOpen: false }),
+    CreatedPost: ($, { postId }) => $.evolve({ activeId: postId, errorBanner: null }),
+    ToggledFilterValue: ($, { facet, value }) => {
+      const rules = [...toggleFilterValue($.model.rules, facet, value)];
+      return $.evolve({ rules }).run(syncSearchUrl($.props.workspace, $.model.activeTab, rules));
+    },
+    ToggledFilterOperator: ($, { facet }) => {
+      const rules = [...toggleFilterOperator($.model.rules, facet)];
+      return $.evolve({ rules }).run(syncSearchUrl($.props.workspace, $.model.activeTab, rules));
+    },
+    RemovedFilterFacet: ($, { facet }) => {
+      const rules = [...removeFilterFacet($.model.rules, facet)];
+      return $.evolve({ rules }).run(syncSearchUrl($.props.workspace, $.model.activeTab, rules));
+    },
+    ClearedFilters: ($) =>
+      $.evolve({ rules: [] }).run(syncSearchUrl($.props.workspace, $.model.activeTab, [])),
+    ChangedLayout: ($, { layout }) => $.evolve({ display: (d) => ({ ...d, layout }) }),
+    ChangedGroupBy: ($, { groupBy }) =>
+      $.evolve({ display: (d) => ({ ...d, groupBy }), collapsedGroups: [] }),
+    ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: (d) => ({ ...d, orderBy }) }),
+    ToggledOrderDirection: ($) =>
+      $.evolve({
+        display: (d) => ({
+          ...d,
+          orderDirection: d.orderDirection === "asc" ? "desc" : "asc",
+        }),
+      }),
+    SetShowEmptyGroups: ($, { show }) =>
+      $.evolve({ display: (d) => ({ ...d, showEmptyGroups: show }) }),
+    ToggledProperty: ($, { property }) =>
+      $.evolve({
+        display: (d) => ({ ...d, properties: [...toggleArrayValue(d.properties, property)] }),
+      }),
+    ToggledGroup: ($, { groupId }) =>
+      $.evolve({ collapsedGroups: (groups) => [...toggleArrayValue(groups, groupId)] }),
+    ActivatedRow: ($, { id }) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const row = listVal?.items.find((item) => item.postId === id) ?? null;
+      const base = $.evolve({ activeId: id, inspectorOpen: true });
+      return row === null
+        ? base
+        : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
+    },
+    ToggledSelectRow: ($, { id }) =>
+      $.evolve({
+        selectedIds: (selected) => [...toggleArrayValue(selected, id)],
+      }),
+    ClearedSelection: ($) => $.evolve({ selectedIds: [] }),
+    SteppedRow: ($, { delta }) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const rosterSnap = Option.getOrUndefined(AsyncResult.value($.queries.roster));
+      const roster =
+        rosterSnap === undefined
+          ? {}
+          : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+      const { flattened } = computePostsView($.model, rows, roster);
+      const next = stepActiveItemId(flattened.visibleItemIds, $.model.activeId, delta);
+      if (next === null || next === $.model.activeId) {
+        return $.model;
+      }
+      const nextRow = rows.find((item) => item.postId === next) ?? null;
+      const stepped = $.evolve({ activeId: next, scrollSeq: (seq) => seq + 1 });
+      return $.model.inspectorOpen && nextRow !== null
+        ? stepped.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: nextRow }))
+        : stepped;
+    },
+    ToggledActiveRowSelection: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const rosterSnap = Option.getOrUndefined(AsyncResult.value($.queries.roster));
+      const roster =
+        rosterSnap === undefined
+          ? {}
+          : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+      const { flattened } = computePostsView($.model, rows, roster);
+      const target =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      if (target === null) {
+        return $.model;
+      }
+      return $.evolve({
+        activeId: target,
+        selectedIds: (selected) => [...toggleArrayValue(selected, target)],
+      });
+    },
+    OpenedActiveRowInspector: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const rosterSnap = Option.getOrUndefined(AsyncResult.value($.queries.roster));
+      const roster =
+        rosterSnap === undefined
+          ? {}
+          : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+      const { flattened } = computePostsView($.model, rows, roster);
+      const target =
+        $.model.activeId !== null && flattened.visibleItemIds.includes($.model.activeId)
+          ? $.model.activeId
+          : (flattened.visibleItemIds[0] ?? null);
+      if (target === null) {
+        return $.evolve({ inspectorOpen: true });
+      }
+      const row = rows.find((item) => item.postId === target) ?? null;
+      const base = $.evolve({ activeId: target, inspectorOpen: true });
+      return row === null
+        ? base
+        : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
+    },
+    PickedContextAction: ($, { id, action }) => {
+      const postId = Schema.decodeSync(PostId)(id);
+      if (action === "inspect") {
+        const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+        const row = listVal?.items.find((item) => item.postId === id) ?? null;
+        const base = $.evolve({ activeId: id, inspectorOpen: true });
+        return row === null
+          ? base
+          : base.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: row }));
+      }
+      if (action === "unschedule") {
+        return $.evolve({ errorBanner: null }).run(
+          PublishingUI.UnschedulePost.make({ input: { postId } }).pipe(
+            Command.match({
+              onSuccess: () =>
+                PostsScreenMsg.MutationSettled({ ok: true, error: null, denial: null }),
+              onFailure: (failure) =>
+                PostsScreenMsg.MutationSettled({
+                  ok: false,
+                  error: formatDomainError(failure),
+                  denial: extractDenialTagFromFailure(failure),
+                }),
+            }),
+          ),
+        );
+      }
+      if (action === "cancel") {
+        return $.evolve({ errorBanner: null }).run(
+          PublishingUI.CancelPost.make({ input: { postId } }).pipe(
+            Command.match({
+              onSuccess: () =>
+                PostsScreenMsg.MutationSettled({ ok: true, error: null, denial: null }),
+              onFailure: (failure) =>
+                PostsScreenMsg.MutationSettled({
+                  ok: false,
+                  error: formatDomainError(failure),
+                  denial: extractDenialTagFromFailure(failure),
+                }),
+            }),
+          ),
+        );
+      }
+      if (action === "delete") {
+        return $.evolve({
+          errorBanner: null,
+          selectedIds: (selected) => selected.filter((item) => item !== id),
+        }).run(
+          PublishingUI.DeletePost.make({ input: { postId } }).pipe(
+            Command.match({
+              onSuccess: () =>
+                PostsScreenMsg.MutationSettled({ ok: true, error: null, denial: null }),
+              onFailure: (failure) =>
+                PostsScreenMsg.MutationSettled({
+                  ok: false,
+                  error: formatDomainError(failure),
+                  denial: extractDenialTagFromFailure(failure),
+                }),
+            }),
+          ),
+        );
+      }
+      return $.model;
+    },
+    DeletedSelected: ($) => {
+      const listVal = Option.getOrUndefined(AsyncResult.value($.queries.list));
+      const rows = listVal?.items ?? [];
+      const rosterSnap = Option.getOrUndefined(AsyncResult.value($.queries.roster));
+      const roster =
+        rosterSnap === undefined
+          ? {}
+          : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+      const { flattened } = computePostsView($.model, rows, roster);
+      const targets = pruneSelection($.model.selectedIds, flattened.visibleItemIds);
+      if (targets.length === 0) {
+        return $.model;
+      }
+      const commands = targets.map((id) =>
+        PublishingUI.DeletePost.make({ input: { postId: Schema.decodeSync(PostId)(id) } }).pipe(
+          Command.match({
+            onSuccess: () =>
+              PostsScreenMsg.MutationSettled({ ok: true, error: null, denial: null }),
+            onFailure: (failure) =>
+              PostsScreenMsg.MutationSettled({
+                ok: false,
+                error: formatDomainError(failure),
+                denial: extractDenialTagFromFailure(failure),
+              }),
+          }),
+        ),
+      );
+      return $.evolve({ selectedIds: [], errorBanner: null }).run(...commands);
+    },
+    LoadedMore: ($) => $.loadMore("list"),
+    MutationSettled: ($, { ok, error, denial }) => {
+      if (denial !== null) {
+        if ($.model.handledDenial === denial) {
+          return $.evolve({ errorBanner: error });
+        }
+        const marked = $.evolve({ errorBanner: error, handledDenial: denial });
+        if (denial === "Unauthorized") {
+          return marked.send(AuthProvider, AuthMessage.SignOutRequested());
+        }
+        if (denial === "WorkspaceNotFound") {
+          return marked
+            .run(
+              PurgeWorkspaceCacheCommand.make({
+                userId: $.props.userId,
+                workspaceId: $.props.workspaceId,
+              }).pipe(Command.asNoop),
+            )
+            .emit(PostsScreenEvents.WorkspaceRevoked());
+        }
+        return marked;
+      }
+      return ok ? $.model : $.evolve({ errorBanner: error });
+    },
+    InspectorDeletedPost: ($, { postId }) =>
+      $.evolve({
+        inspectorOpen: false,
+        activeId: $.model.activeId === postId ? null : $.model.activeId,
+        selectedIds: (selected) => selected.filter((id) => id !== postId),
+      }),
+    InspectorError: ($, { message }) => $.evolve({ errorBanner: message }),
+    DismissedError: ($) => $.evolve({ errorBanner: null }),
+    DetectedDenial: ($, { tag }) => {
+      if ($.model.handledDenial === tag) {
+        return $.model;
+      }
+      const next = $.evolve({ handledDenial: tag });
+      if (tag === "Unauthorized") {
+        return next.send(AuthProvider, AuthMessage.SignOutRequested());
+      }
+      if (tag === "WorkspaceNotFound") {
+        return next
+          .run(
+            PurgeWorkspaceCacheCommand.make({
+              userId: $.props.userId,
+              workspaceId: $.props.workspaceId,
+            }).pipe(Command.asNoop),
+          )
+          .emit(PostsScreenEvents.WorkspaceRevoked());
+      }
+      return next.evolve({ errorBanner: t("posts.error.permission") });
+    },
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
+  },
+  subscriptions: ({ model }) =>
+    model.composerOpen
+      ? []
+      : [
+          HtmlSubscription.keySequences(
+            [
+              { key: "j", message: PostsScreenMsg.SteppedRow({ delta: 1 }) },
+              { key: "k", message: PostsScreenMsg.SteppedRow({ delta: -1 }) },
+              { key: "x", message: PostsScreenMsg.ToggledActiveRowSelection() },
+              { key: "o", message: PostsScreenMsg.OpenedActiveRowInspector() },
+              { key: "f", message: PostsScreenMsg.SetFilterOpen({ open: true }) },
+              { key: "c", message: PostsScreenMsg.OpenedComposer() },
+              {
+                key: "i",
+                mod: true,
+                whileModal: model.inspectorOpen,
+                whileTyping: true,
+                message: PostsScreenMsg.ToggledInspector(),
+              },
+              ...(model.selectedIds.length > 0 && !model.filterOpen && !model.displayOpen
+                ? [{ key: "Escape", message: PostsScreenMsg.ClearedSelection() }]
+                : []),
+            ],
+            { preventDefault: true },
+          ),
+        ],
+  view: (h, model) => {
+    const listRes = h.queries.list;
+    const listData = Option.getOrUndefined(AsyncResult.value(listRes));
+    const rows = listData?.items ?? [];
+
+    const rosterRes = h.queries.roster;
+    const rosterSnap = Option.getOrUndefined(AsyncResult.value(rosterRes));
+    const roster: Readonly<Record<string, RosterEntry>> =
+      rosterSnap === undefined
+        ? {}
+        : Option.getOrElse(rosterSnap.state, () => ({ accounts: {} })).accounts;
+
+    const rosterSummaries: Record<
+      string,
+      { readonly label: string; readonly color: string; readonly platformLabel: string }
+    > = {};
+    for (const id of Object.keys(roster)) {
+      rosterSummaries[id] = channelSummaryOf(id, roster);
+    }
+
+    const activeChannels = Object.entries(roster)
+      .filter(([, entry]) => entry.status !== "disabled" && entry.status !== "pending")
+      .map(([id]) => {
+        const summary = channelSummaryOf(id, roster);
+        return {
+          id: Schema.decodeSync(SocialAccountId)(id),
+          label: summary.label,
+          platformLabel: summary.platformLabel,
+          color: summary.color,
+        };
+      })
+      .toSorted((a, b) => a.label.localeCompare(b.label));
+
+    const { facets, groupsSpec, tabPosts, filteredPosts, groups, flattened } = computePostsView(
+      model,
+      rows,
+      roster,
+    );
+    const hiddenByFilters = tabPosts.length - filteredPosts.length;
+    const visibleSelected = pruneSelection(model.selectedIds, flattened.visibleItemIds);
+    const facetViews = buildFacetViews(tabPosts, model.rules, facets);
+    const visibleProps = new Set(model.display.properties);
+    const visibleIdSet = new Set(flattened.visibleItemIds);
+    const activePostId =
+      model.activeId !== null && visibleIdSet.has(model.activeId)
+        ? model.activeId
+        : (flattened.visibleItemIds[0] ?? null);
+    const inspectedPost =
+      activePostId !== null ? filteredPosts.find((row) => row.postId === activePostId) : undefined;
+
+    const listFailedWithoutCache = AsyncResult.isFailure(listRes) && listData === undefined;
+    const listLoadingInitial = listRes._tag === "Initial" && listRes.waiting;
+    const loadMoreState = listData?.more;
+
+    const listFooter = h.div.class("flex flex-col").children(
+      loadMoreState !== undefined && loadMoreState._tag !== "End"
+        ? h.div.class("flex justify-center py-3").children(
+            Button(h, {
+              variant: "pill",
+              size: "pill",
+              loading: loadMoreState._tag === "Loading",
+              onPress: PostsScreenMsg.LoadedMore(),
+            }).children(t("posts.loadMore")),
+          )
+        : undefined,
+      FilteredFooter(h, {
+        hiddenCount: hiddenByFilters,
+        onClear: PostsScreenMsg.ClearedFilters(),
+      }),
+    );
+
+    return h.div.class("flex min-h-0 flex-1 flex-col").children(
+      CollectionHeader(h, {
+        title: t("posts.title"),
+        count: filteredPosts.length,
+        favorite: model.favorite,
+        onToggleFavorite: PostsScreenMsg.ToggledFavorite(),
+        onNotifications: PostsScreenMsg.OpenedPalette(),
+        primaryAction: {
+          label: t("posts.new"),
+          onPress: PostsScreenMsg.OpenedComposer(),
+        },
+        tabs: [...viewTabs],
+        activeTab: model.activeTab,
+        onSelectTab: (id) => PostsScreenMsg.SelectedTab({ id }),
+        filterControl: FilterMenuPopover(h, {
+          key: "posts-filter-menu",
+          props: {
+            open: model.filterOpen,
+            facets: [...facetViews],
+            rules: [...model.rules],
+            triggerMode: "header",
+          },
+          onEmit: {
+            RequestedOpen: () => PostsScreenMsg.SetFilterOpen({ open: true }),
+            RequestedClose: () => PostsScreenMsg.SetFilterOpen({ open: false }),
+            ToggledValue: ({ facet, value }) => PostsScreenMsg.ToggledFilterValue({ facet, value }),
+          },
+        }),
+        displayControl: DisplayPopover(h, {
+          key: "posts-display-popover",
+          props: {
+            open: model.displayOpen,
+            display: model.display,
+            layouts: layoutOptions,
+            groupOptions: groupsSpec.map((g) => ({ id: g.id, label: g.label })),
+            sortOptions: postSorts.map((s) => ({ id: s.id, label: s.label })),
+            propertyOptions,
+          },
+          onEmit: {
+            RequestedOpen: () => PostsScreenMsg.SetDisplayOpen({ open: true }),
+            RequestedClose: () => PostsScreenMsg.SetDisplayOpen({ open: false }),
+            ChangedLayout: ({ layout }) => PostsScreenMsg.ChangedLayout({ layout }),
+            ChangedGroupBy: ({ groupBy }) => PostsScreenMsg.ChangedGroupBy({ groupBy }),
+            ChangedOrderBy: ({ orderBy }) => PostsScreenMsg.ChangedOrderBy({ orderBy }),
+            ToggledOrderDirection: () => PostsScreenMsg.ToggledOrderDirection(),
+            SetShowEmptyGroups: ({ show }) => PostsScreenMsg.SetShowEmptyGroups({ show }),
+            ToggledProperty: ({ property }) => PostsScreenMsg.ToggledProperty({ property }),
+          },
+        }),
+        inspectorOpen: model.inspectorOpen,
+        onToggleInspector: PostsScreenMsg.ToggledInspector(),
+        onOpenAgent: PostsScreenMsg.OpenedPalette(),
+      }),
+      // Dismissible mutation or refresh error banner
+      model.errorBanner === null && !listFailedWithoutCache
+        ? undefined
+        : h.div
+            .attrs({ role: "alert", "aria-live": "assertive" })
+            .class(
+              "mx-2 mt-1.5 flex items-center justify-between gap-2 rounded-control " +
+                "bg-danger-soft px-3 py-1.5 text-xs text-danger-text",
+            )
+            .children(
+              h.div
+                .class("flex min-w-0 items-center gap-2")
+                .children(
+                  icon(h, AlertCircle, { class: "size-3.5 shrink-0" }),
+                  h.span.class("truncate").children(model.errorBanner ?? t("posts.error.load")),
+                ),
+              model.errorBanner !== null
+                ? Button(h, {
+                    variant: "pill-ghost",
+                    size: "icon-xs",
+                    onPress: PostsScreenMsg.DismissedError(),
+                  })
+                    .attr("aria-label", t("posts.error.dismiss"))
+                    .children(icon(h, X, { class: "size-3" }))
+                : undefined,
+            ),
+      // Main list/board body + collapsible split inspector
+      h.div.class("flex min-h-0 flex-1 overflow-hidden").children(
+        h.div.class("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden").children(
+          ActiveFilterCard(h, {
+            key: "posts-active-filters",
+            props: {
+              facets: [...facetViews],
+              rules: [...model.rules],
+            },
+            onEmit: {
+              ToggledOperator: ({ facet }) => PostsScreenMsg.ToggledFilterOperator({ facet }),
+              ToggledValue: ({ facet, value }) =>
+                PostsScreenMsg.ToggledFilterValue({ facet, value }),
+              RemovedFacet: ({ facet }) => PostsScreenMsg.RemovedFilterFacet({ facet }),
+              ClearedAll: () => PostsScreenMsg.ClearedFilters(),
+            },
+          }),
+          listLoadingInitial
+            ? h.div
+                .attrs({ role: "status", "aria-live": "polite" })
+                .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
+                .children(t("posts.loading"))
+            : flattened.rows.length === 0
+              ? h.div.class("flex flex-1 flex-col overflow-y-auto").children(
+                  Empty(h, {
+                    illustration: EmptyPostsIllustration(h),
+                    title:
+                      hiddenByFilters > 0 ? t("posts.filteredEmpty.title") : t("posts.empty.title"),
+                    description:
+                      hiddenByFilters > 0
+                        ? t("posts.filteredEmpty.description")
+                        : t("posts.empty.description"),
+                    action:
+                      hiddenByFilters > 0
+                        ? undefined
+                        : Button(h, {
+                            variant: "pill",
+                            size: "pill",
+                            onPress: PostsScreenMsg.OpenedComposer(),
+                          }).children(t("posts.new")),
+                  }),
+                  FilteredFooter(h, {
+                    hiddenCount: hiddenByFilters,
+                    onClear: PostsScreenMsg.ClearedFilters(),
+                  }),
+                )
+              : model.display.layout === "board"
+                ? h.div
+                    .attrs({ role: "region", "aria-label": t("posts.layout.board") })
+                    .class("flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-20 tablet:pb-6")
+                    .children(
+                      ...groups.map((group) =>
+                        h.section
+                          .key(`board-col-${group.id}`)
+                          .attr("aria-label", group.label || t("posts.title"))
+                          .class(
+                            "flex w-[280px] shrink-0 flex-col rounded-control border-[0.5px] " +
+                              "border-hairline bg-surface-subtle p-2",
+                          )
+                          .children(
+                            h.div
+                              .class("mb-2 flex items-center gap-2 px-1 py-0.5")
+                              .children(
+                                group.color === undefined
+                                  ? undefined
+                                  : h.span
+                                      .attr("aria-hidden", "true")
+                                      .class("size-2 shrink-0 rounded-full")
+                                      .style({ backgroundColor: group.color }),
+                                h.h2
+                                  .class("m-0 truncate text-xs font-medium text-ink-primary")
+                                  .children(group.label || t("posts.title")),
+                                h.span
+                                  .class("text-xs text-ink-tertiary tabular-nums")
+                                  .children(String(group.items.length)),
+                              ),
+                            h.div.class("flex flex-1 flex-col gap-1.5 overflow-y-auto").children(
+                              ...group.items.map((post) => {
+                                const firstAccountId = post.socialAccountIds[0];
+                                const channel =
+                                  firstAccountId === undefined
+                                    ? null
+                                    : channelSummaryOf(firstAccountId, roster);
+                                const active = activePostId === post.postId;
+                                const dateMs = DateTime.toEpochMillis(
+                                  post.scheduledAt ?? post.createdAt,
+                                );
+                                return h.button
+                                  .key(`board-card-${post.postId}`)
+                                  .attrs({ type: "button" })
+                                  .class(
+                                    cn(
+                                      "flex w-full cursor-pointer flex-col gap-2 rounded-control " +
+                                        "border-[0.5px] border-hairline bg-canvas p-2.5 text-left " +
+                                        "transition-[background-color,border-color] duration-120 hover:bg-surface-active/60",
+                                      active && "border-brand",
+                                    ),
+                                  )
+                                  .on("click", PostsScreenMsg.ActivatedRow({ id: post.postId }))
+                                  .children(
+                                    visibleProps.has("code")
+                                      ? h.span
+                                          .class("text-[11px] text-ink-tertiary tabular-nums")
+                                          .children(shortPostCode(post.postId))
+                                      : undefined,
+                                    h.span
+                                      .class(
+                                        "line-clamp-2 text-[13px] font-medium text-ink-primary",
+                                      )
+                                      .children(titleOfRow(post)),
+                                    h.div
+                                      .class("flex items-center justify-between gap-2")
+                                      .children(
+                                        visibleProps.has("channel") && channel !== null
+                                          ? Badge(h).children(
+                                              BadgeDot(h, channel.color),
+                                              channel.label,
+                                            )
+                                          : undefined,
+                                        visibleProps.has("date")
+                                          ? h.span
+                                              .class("text-[11px] text-ink-tertiary tabular-nums")
+                                              .children(formatShortDate(dateMs))
+                                          : undefined,
+                                      ),
+                                  );
+                              }),
+                            ),
+                          ),
+                      ),
+                    )
+                : CollectionList(h, {
+                    key: "posts-virtual-list",
+                    flattened,
+                    activeId: activePostId,
+                    selectedIds: visibleSelected,
+                    scrollSeq: model.scrollSeq,
+                    listLabel: t("posts.title"),
+                    getRowLabel: titleOfRow,
+                    onToggleGroup: (groupId) => PostsScreenMsg.ToggledGroup({ groupId }),
+                    onQuickAddInGroup: () => PostsScreenMsg.OpenedComposer(),
+                    onActivateRow: (id) => PostsScreenMsg.ActivatedRow({ id }),
+                    onToggleSelectRow: (id) => PostsScreenMsg.ToggledSelectRow({ id }),
+                    contextActions: rowContextActions,
+                    onContextAction: (id, action) =>
+                      PostsScreenMsg.PickedContextAction({ id, action }),
+                    footer: listFooter,
+                    renderRow: (rowH, post) => {
+                      const status = displayStatusOf(post);
+                      const firstAccountId = post.socialAccountIds[0];
+                      const channel =
+                        firstAccountId === undefined
+                          ? null
+                          : channelSummaryOf(firstAccountId, roster);
+                      const extraChannels = Math.max(0, post.socialAccountIds.length - 1);
+                      const dateMs = DateTime.toEpochMillis(post.scheduledAt ?? post.createdAt);
+                      return rowH.div
+                        .class("flex min-w-0 flex-1 items-center justify-between gap-3")
+                        .children(
+                          rowH.div
+                            .class("flex min-w-0 flex-1 items-center gap-2.5")
+                            .children(
+                              rowH.span
+                                .attr("aria-hidden", "true")
+                                .class("size-2 shrink-0 rounded-full")
+                                .style({ backgroundColor: status.color }),
+                              visibleProps.has("code")
+                                ? rowH.span
+                                    .class(
+                                      "hidden w-[72px] shrink-0 text-[13px] font-[450] tracking-[-0.02em] " +
+                                        "text-ink-tertiary tabular-nums tablet:inline",
+                                    )
+                                    .children(shortPostCode(post.postId))
+                                : undefined,
+                              rowH.span
+                                .class(
+                                  "min-w-0 flex-1 truncate text-[13px] font-medium text-ink-primary",
+                                )
+                                .children(titleOfRow(post)),
+                            ),
+                          rowH.div
+                            .class("flex shrink-0 items-center gap-2")
+                            .children(
+                              visibleProps.has("channel") && channel !== null
+                                ? rowH.span
+                                    .class("hidden tablet:inline-flex")
+                                    .children(
+                                      Badge(rowH).children(
+                                        BadgeDot(rowH, channel.color),
+                                        extraChannels > 0
+                                          ? `${channel.label} +${extraChannels}`
+                                          : channel.label,
+                                      ),
+                                    )
+                                : undefined,
+                              visibleProps.has("date")
+                                ? rowH.span
+                                    .class("text-xs text-ink-tertiary tabular-nums")
+                                    .children(formatShortDate(dateMs))
+                                : undefined,
+                            ),
+                        );
+                    },
+                  }),
+          SelectionBar(h, {
+            count: visibleSelected.length,
+            onClear: PostsScreenMsg.ClearedSelection(),
+            actions: [
+              {
+                id: "delete",
+                label: t("common.delete"),
+                destructive: true,
+                onPress: PostsScreenMsg.DeletedSelected(),
+              },
+            ],
+          }),
+        ),
+        SplitInspector(h, {
+          key: "posts-split-inspector",
+          props: {
+            open: model.inspectorOpen,
+            title:
+              inspectedPost === undefined
+                ? t("collection.inspector.title")
+                : titleOfRow(inspectedPost),
+            ...(inspectedPost === undefined
+              ? {}
+              : { subtitle: shortPostCode(inspectedPost.postId) }),
+          },
+          onEmit: {
+            RequestedClose: () => PostsScreenMsg.ClosedInspector(),
+            SelectedTab: () => undefined,
+          },
+          slots: {
+            body:
+              !model.inspectorOpen || inspectedPost === undefined
+                ? h.p
+                    .class("m-0 py-8 text-center text-xs text-ink-tertiary")
+                    .children(t("collection.inspector.empty"))
+                : PostInspectorPanel(h, {
+                    key: `post-inspector-${inspectedPost.postId}`,
+                    props: {
+                      postId: inspectedPost.postId,
+                      workspaceId: h.props.workspaceId,
+                      roster: rosterSummaries,
+                    },
+                    onEmit: {
+                      DeletedPost: ({ postId }) => PostsScreenMsg.InspectorDeletedPost({ postId }),
+                      ActionError: ({ message }) => PostsScreenMsg.InspectorError({ message }),
+                      DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
+                    },
+                  }),
+          },
+        }),
+      ),
+      QuickPostDialog(h, {
+        key: "posts-quick-composer",
+        props: {
+          open: model.composerOpen,
+          workspaceId: h.props.workspaceId,
+          channels: activeChannels,
+          openSeq: model.composerSeq,
+        },
+        onEmit: {
+          RequestedClose: () => PostsScreenMsg.ClosedComposer(),
+          CreatedPost: ({ postId }) => PostsScreenMsg.CreatedPost({ postId }),
+          DomainDenied: ({ tag }) => PostsScreenMsg.DetectedDenial({ tag }),
+        },
+      }),
+    );
+  },
+});

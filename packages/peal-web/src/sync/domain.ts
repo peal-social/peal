@@ -69,6 +69,20 @@ export const AccessUI = EffectUI.make(AccessApi, {
     Workspaces: { persist: true },
     BySlug: { persist: true },
   },
+  commands: {
+    CreateWorkspace: {
+      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+    },
+    RenameWorkspace: {
+      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+    },
+    ChangeSlug: {
+      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+    },
+    DeleteWorkspace: {
+      invalidates: (_args, queries) => [queries.Workspaces, queries.BySlug],
+    },
+  },
 });
 
 const matchesListInput = (
@@ -511,23 +525,24 @@ const accessHeadersLayer = (workspaceId: string | undefined) =>
     get: (name) => Effect.succeed(headersForAccessOperation(name, workspaceId)),
   });
 
-/**
- * Builds browser RPC layers for Access (omitting `peal-workspace` on
- * person-scoped operations) and workspace domains (`Publishing`,
- * `SocialAccounts`) over `/api/rpc/<api>`.
- */
-export const makeBrowserDomainLayers = (options?: {
+export const makeBrowserAccessLayer = (options?: {
+  readonly baseUrl?: string | undefined;
+  readonly workspaceId?: string | undefined;
+}) => {
+  const baseUrl = (options?.baseUrl ?? "").replace(/\/$/u, "");
+  return AccessUI.layer.pipe(
+    Layer.provide(accessHeadersLayer(options?.workspaceId)),
+    Layer.provide(AccessApi.layerClientHttp(`${baseUrl}/api/rpc/access`)),
+    Layer.provide(browserHttpLayer),
+  );
+};
+
+export const makeBrowserWorkspaceDomainLayers = (options?: {
   readonly baseUrl?: string | undefined;
   readonly workspaceId?: string | undefined;
 }) => {
   const baseUrl = (options?.baseUrl ?? "").replace(/\/$/u, "");
   const wsHeaders = workspaceHeadersLayer(options?.workspaceId);
-
-  const accessLayer = AccessUI.layer.pipe(
-    Layer.provide(accessHeadersLayer(options?.workspaceId)),
-    Layer.provide(AccessApi.layerClientHttp(`${baseUrl}/api/rpc/access`)),
-    Layer.provide(browserHttpLayer),
-  );
 
   const publishingLayer = PublishingUI.layer.pipe(
     Layer.provide(wsHeaders),
@@ -541,5 +556,15 @@ export const makeBrowserDomainLayers = (options?: {
     Layer.provide(browserHttpLayer),
   );
 
-  return Layer.mergeAll(accessLayer, publishingLayer, socialAccountsLayer);
+  return Layer.mergeAll(publishingLayer, socialAccountsLayer);
 };
+
+/**
+ * Builds browser RPC layers for Access (omitting `peal-workspace` on
+ * person-scoped operations) and workspace domains (`Publishing`,
+ * `SocialAccounts`) over `/api/rpc/<api>`.
+ */
+export const makeBrowserDomainLayers = (options?: {
+  readonly baseUrl?: string | undefined;
+  readonly workspaceId?: string | undefined;
+}) => Layer.mergeAll(makeBrowserAccessLayer(options), makeBrowserWorkspaceDomainLayers(options));

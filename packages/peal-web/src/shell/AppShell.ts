@@ -13,10 +13,16 @@ import {
 
 const MainContentRef = Html.ref("MainContent", "main");
 
+const WorkspaceSummarySchema = Schema.Struct({
+  slug: Schema.String,
+  name: Schema.String,
+});
+
 const AppShellProps = Schema.Struct({
   workspace: Schema.String,
   activeSection: Schema.NullOr(WorkspaceSectionSchema),
   unreadInbox: Schema.Boolean,
+  workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
 const AppShellMessage = UiSchema.TaggedEnum({
@@ -50,6 +56,7 @@ export const AppShell = Html.component({
       workspace: h.props.workspace,
       activeSection: h.props.activeSection,
       unreadInbox: h.props.unreadInbox,
+      ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
     };
 
     return h.div.class("flex h-dvh w-full overflow-hidden bg-chrome text-ink-primary").children(

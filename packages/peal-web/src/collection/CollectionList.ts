@@ -158,7 +158,7 @@ export const RowContextMenu = Html.component({
         }
       },
       view: (menu) =>
-        h.div.class("contents").children(
+        h.div.class("w-full").children(
           menu.trigger(h.div.attr("tabindex", "-1").class("w-full")).children(h.slots.trigger),
           menu.mounted
             ? MenuPositioner(h, menu).children(

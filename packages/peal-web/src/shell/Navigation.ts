@@ -3,6 +3,7 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Drawer, Menu } from "effect/ui/kit";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Ellipsis,
@@ -41,10 +42,16 @@ import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
 
+const WorkspaceSummarySchema = Schema.Struct({
+  slug: Schema.String,
+  name: Schema.String,
+});
+
 const NavProps = Schema.Struct({
   workspace: Schema.String,
   activeSection: Schema.NullOr(WorkspaceSectionSchema),
   unreadInbox: Schema.Boolean,
+  workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
 const RailMessage = UiSchema.TaggedEnum({
@@ -73,6 +80,14 @@ export const DesktopRail = Html.component({
   update: {
     SetWorkspaceMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
     PickedWorkspaceMenu: ($, { value }) => {
+      if (value.startsWith("ws:")) {
+        const slug = value.slice(3);
+        return $.evolve({ menuOpen: false }).run(
+          Router.push(AppRoute, sectionRoute(slug, $.props.activeSection ?? "posts")).pipe(
+            Command.asNoop,
+          ),
+        );
+      }
       switch (value) {
         case "theme":
           return $.evolve({ menuOpen: false }).send(ThemeProvider, ThemeMessage.Toggled());
@@ -92,9 +107,11 @@ export const DesktopRail = Html.component({
     ToggledTheme: ($) => $.send(ThemeProvider, ThemeMessage.Toggled()),
   },
   view: (h, model) => {
-    const { workspace, activeSection, unreadInbox } = h.props;
+    const { workspace, activeSection, unreadInbox, workspaces } = h.props;
     const isDark = h.reads.theme === "dark";
     const isSignedIn = h.reads.auth?.status === "signed-in";
+    const switchableWorkspaces =
+      workspaces !== undefined && workspaces.length > 1 ? workspaces : [];
     const railLinkClass = (active: boolean) =>
       cn(
         "relative flex size-8 items-center justify-center rounded-control no-underline " +
@@ -119,6 +136,10 @@ export const DesktopRail = Html.component({
             align: "start",
             sideOffset: 8,
             items: [
+              ...switchableWorkspaces.map((ws) => ({
+                value: `ws:${ws.slug}`,
+                label: ws.name,
+              })),
               { value: "settings", label: t("nav.settings") },
               {
                 value: "theme",
@@ -155,6 +176,19 @@ export const DesktopRail = Html.component({
               menu.mounted
                 ? MenuPositioner(h, menu).children(
                     MenuPopup(h, menu).children(
+                      ...switchableWorkspaces.map((ws) =>
+                        MenuItem(h, menu, { value: `ws:${ws.slug}` }).children(
+                          h.span
+                            .class("flex size-3.5 items-center justify-center")
+                            .children(
+                              ws.slug === workspace
+                                ? icon(h, Check, { class: "size-3 text-brand" })
+                                : undefined,
+                            ),
+                          h.span.class("min-w-0 flex-1 truncate").children(ws.name),
+                        ),
+                      ),
+                      switchableWorkspaces.length > 0 ? MenuSeparator(h, menu) : undefined,
                       MenuItem(h, menu, { value: "settings" }).children(
                         icon(h, Settings),
                         t("nav.settings"),
@@ -423,40 +457,38 @@ export const TabletSidebarDrawer = Html.component({
         Settled: () => undefined,
       },
       view: (drawer) =>
-        h.div.class("contents").children(
-          drawer.portal(h.div)?.children(
-            DrawerBackdrop(h, drawer),
-            DrawerViewport(h, drawer, { side: "left" }).children(
-              DrawerPopup(h, drawer, { side: "left" }).children(
-                DrawerTitle(h, drawer, { class: "sr-only" }).children(t("nav.sidebar")),
-                renderSidebarList(h, {
-                  workspace: h.props.workspace,
-                  activeSection: h.props.activeSection,
-                  unreadInbox: h.props.unreadInbox,
-                  workspaceCollapsed: collapsedSections.includes("workspace"),
-                  onToggleWorkspaceSection: DrawerMessage.ToggledSection({
-                    section: "workspace",
-                  }),
-                  onOpenPalette: DrawerMessage.OpenedPalette(),
-                  onNavigateLink: DrawerMessage.SetOpen({ open: false }),
+        drawer.portal(h.div)?.children(
+          DrawerBackdrop(h, drawer),
+          DrawerViewport(h, drawer, { side: "left" }).children(
+            DrawerPopup(h, drawer, { side: "left" }).children(
+              DrawerTitle(h, drawer, { class: "sr-only" }).children(t("nav.sidebar")),
+              renderSidebarList(h, {
+                workspace: h.props.workspace,
+                activeSection: h.props.activeSection,
+                unreadInbox: h.props.unreadInbox,
+                workspaceCollapsed: collapsedSections.includes("workspace"),
+                onToggleWorkspaceSection: DrawerMessage.ToggledSection({
+                  section: "workspace",
                 }),
-                isSignedIn
-                  ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2.5").children(
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 " +
-                            "text-[13px] font-medium text-danger-text transition-[background-color] duration-120 " +
-                            "hover:bg-danger-soft",
-                        )
-                        .on("click", DrawerMessage.SignedOut())
-                        .children(icon(h, LogOut, { class: "size-3.5" }), t("auth.signOut")),
-                    )
-                  : undefined,
-              ),
+                onOpenPalette: DrawerMessage.OpenedPalette(),
+                onNavigateLink: DrawerMessage.SetOpen({ open: false }),
+              }),
+              isSignedIn
+                ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2.5").children(
+                    h.button
+                      .attrs({ type: "button" })
+                      .class(
+                        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 " +
+                          "text-[13px] font-medium text-danger-text transition-[background-color] duration-120 " +
+                          "hover:bg-danger-soft",
+                      )
+                      .on("click", DrawerMessage.SignedOut())
+                      .children(icon(h, LogOut, { class: "size-3.5" }), t("auth.signOut")),
+                  )
+                : undefined,
             ),
           ),
-        ),
+        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
     });
   },
 });

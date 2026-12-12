@@ -45,6 +45,7 @@ export const AuthMessage = UiSchema.TaggedEnum({
   NavigateToWorkspaceCompleted: { workspaceSlug: Schema.String, generation: Schema.Finite },
   RefreshRequested: {},
   SignOutRequested: {},
+  RememberWorkspaceSlug: { workspaceSlug: Schema.String },
   SignedOutCompleted: { generation: Schema.Finite },
   ReceivedOtherTabEvent: { event: AuthBroadcastEventSchema },
 });
@@ -92,7 +93,7 @@ export const AuthProvider = Component.define({
       user: model.user,
       offline: model.offline,
     }),
-    receives: ["SignedIn", "RefreshRequested", "SignOutRequested"],
+    receives: ["SignedIn", "RefreshRequested", "SignOutRequested", "RememberWorkspaceSlug"],
   },
 }).make({
   init: ($) => {
@@ -231,6 +232,15 @@ export const AuthProvider = Component.define({
         ),
       );
     },
+    RememberWorkspaceSlug: ($, { workspaceSlug }) =>
+      $.model.user === null || $.model.user.impersonatedBy !== null
+        ? $.model
+        : $.run(
+            WriteSessionHintCommand.make({
+              user: $.model.user,
+              workspaceSlug,
+            }).pipe(Command.asNoop),
+          ),
     SignOutRequested: ($) => {
       const nextGeneration = $.model.generation + 1;
       return $.evolve({

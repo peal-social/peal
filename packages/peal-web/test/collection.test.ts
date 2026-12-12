@@ -21,8 +21,8 @@ import {
 } from "../src/collection/model.ts";
 import { DESKTOP_SPLIT_QUERY } from "../src/collection/SplitInspector.ts";
 import { AppRoute } from "../src/routes.ts";
-import { demoPosts, PostsPreviewScreen, type PreviewPost } from "../src/screens/PostsPreview.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
+import { demoPosts, PostsPreviewScreen, type PreviewPost } from "./fixtures/PostsPreviewHarness.ts";
 
 const sampleFacets: ReadonlyArray<FacetSpec<PreviewPost>> = [
   {

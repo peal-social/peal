@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
@@ -9,12 +10,29 @@ import { Dialog } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
 import { AuthProvider } from "../src/auth/AuthProvider.ts";
-import { OfflineAuthCommandsLayer } from "../src/auth/commands.ts";
+import { OfflineAuthCommandsLayer, VerifySessionCommand } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
 import { AppShell } from "../src/shell/AppShell.ts";
 import { SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
 import { ShellUiProvider, ThemeProvider } from "../src/shell/providers.ts";
+import { DefaultTestWorkspaceDomainsLayer } from "../src/sync/workspace-layers.ts";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "../src/ui/dialog.ts";
+
+const SignedInTestAuthLayer = Layer.merge(
+  OfflineAuthCommandsLayer,
+  VerifySessionCommand.toLayer(() =>
+    Effect.succeed({
+      _tag: "Authenticated" as const,
+      user: {
+        id: "user-shell-test",
+        email: "shell@example.com",
+        name: "Shell Tester",
+        image: null,
+        impersonatedBy: null,
+      },
+    }),
+  ),
+);
 
 describe("peal-web AppShell, routing, and Command Palette", () => {
   it("redirects / to /studio/posts and resolves unknown paths to NotFound", () => {
@@ -49,6 +67,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/unknown/extra" }),
             OfflineAuthCommandsLayer,
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
 
@@ -65,6 +84,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/connect/instagram/callback" }),
             OfflineAuthCommandsLayer,
+            DefaultTestWorkspaceDomainsLayer,
           ]),
         );
       }),
@@ -119,7 +139,8 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
-          OfflineAuthCommandsLayer,
+          SignedInTestAuthLayer,
+          DefaultTestWorkspaceDomainsLayer,
         ]),
       ),
   );
@@ -160,7 +181,8 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
-          OfflineAuthCommandsLayer,
+          SignedInTestAuthLayer,
+          DefaultTestWorkspaceDomainsLayer,
         ]),
       ),
   );
@@ -177,7 +199,8 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
       Effect.provide([
         TestHost.layer(),
         Router.memory({ routes: AppRoute, url: "/studio/posts" }),
-        OfflineAuthCommandsLayer,
+        SignedInTestAuthLayer,
+        DefaultTestWorkspaceDomainsLayer,
       ]),
     ),
   );

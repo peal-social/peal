@@ -400,26 +400,24 @@ export const CommandPaletteIsland = Html.component({
         Settled: () => undefined,
       },
       view: (dialog) =>
-        h.div.class("contents").children(
-          dialog.portal(h.div)?.children(
-            DialogBackdrop(h, dialog, { subtle: true }),
-            DialogViewport(h, dialog, { align: "top" }).children(
-              DialogPopup(h, dialog, { variant: "palette" }).children(
-                DialogTitle(h, dialog, { class: "sr-only" }).children(t("palette.label")),
-                PaletteBody(h, {
-                  key: `palette-body-${paletteOpenSeq}`,
-                  props: { workspace: h.props.workspace, isDark, isSignedIn },
-                  onEmit: {
-                    Closed: () => IslandMessage.ClosedPalette(),
-                    RequestedNavigate: ({ section }) => IslandMessage.JumpedSection({ section }),
-                    RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
-                    RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),
-                  },
-                }),
-              ),
+        dialog.portal(h.div)?.children(
+          DialogBackdrop(h, dialog, { subtle: true }),
+          DialogViewport(h, dialog, { align: "top" }).children(
+            DialogPopup(h, dialog, { variant: "palette" }).children(
+              DialogTitle(h, dialog, { class: "sr-only" }).children(t("palette.label")),
+              PaletteBody(h, {
+                key: `palette-body-${paletteOpenSeq}`,
+                props: { workspace: h.props.workspace, isDark, isSignedIn },
+                onEmit: {
+                  Closed: () => IslandMessage.ClosedPalette(),
+                  RequestedNavigate: ({ section }) => IslandMessage.JumpedSection({ section }),
+                  RequestedToggleTheme: () => IslandMessage.ToggledThemeFromPalette(),
+                  RequestedSignOut: () => IslandMessage.SignedOutFromPalette(),
+                },
+              }),
             ),
           ),
-        ),
+        ) ?? h.span.attr("aria-hidden", "true").class("hidden"),
     });
   },
 });
