@@ -2,38 +2,27 @@ import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Bell, ListFilter, PanelRight, Plus, SlidersHorizontal, Sparkles } from "lucide";
-import { t, type MessageKey } from "#lib/i18n";
+import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import {
   activeSectionOf,
   AppRoute,
   DEFAULT_WORKSPACE,
+  sectionHref,
   workspaceSlugOf,
   WorkspaceSectionSchema,
   type AppRouteValue,
-  type WorkspaceSection,
 } from "#routes";
 import { AppShell } from "#shell/AppShell";
 import { SidebarDrawerTrigger } from "#shell/Navigation";
 import { ShellUiMessage, ShellUiProvider, ThemeProvider } from "#shell/providers";
+import { sectionSpecById } from "#shell/sections";
 import { Avatar } from "#ui/avatar";
 import { Badge, BadgeDot } from "#ui/badge";
 import { Button } from "#ui/button";
 import { Empty } from "#ui/empty";
 import { EmptyPostsIllustration } from "#ui/empty-illustrations";
 import { Kbd } from "#ui/kbd";
-
-const sectionTitles: Readonly<Record<WorkspaceSection, MessageKey>> = {
-  posts: "nav.posts",
-  inbox: "nav.inbox",
-  calendar: "nav.calendar",
-  drafts: "nav.drafts",
-  channels: "nav.channels",
-  media: "nav.media",
-  analytics: "nav.analytics",
-  agent: "nav.agent",
-  settings: "nav.settings",
-};
 
 const PlaceholderProps = Schema.Struct({
   section: WorkspaceSectionSchema,
@@ -68,7 +57,7 @@ const WorkspacePlaceholderScreen = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
   },
   view: (h, model) => {
-    const title = t(sectionTitles[h.props.section]);
+    const title = t(sectionSpecById[h.props.section].labelKey);
     return h.div.class("flex min-h-0 flex-1 flex-col").children(
       // 2-tier 87.5px collection header (44px Row 1 + 43.5px Row 2)
       h.header.class("flex shrink-0 flex-col bg-canvas").children(
@@ -83,7 +72,7 @@ const WorkspacePlaceholderScreen = Html.component({
               ),
             h.div.class("flex items-center gap-1").children(
               Button(h, { variant: "pill-ghost", size: "icon-pill" })
-                .attr("aria-label", "Notifications")
+                .attr("aria-label", t("nav.notifications"))
                 .children(icon(h, Bell)),
               Button(h, {
                 variant: "pill-ghost",
@@ -91,7 +80,7 @@ const WorkspacePlaceholderScreen = Html.component({
                 onPress: PlaceholderMessage.OpenedPalette(),
               }).children(
                 icon(h, Plus),
-                h.span.class("hidden desktop:inline").children(t("posts.new")),
+                h.span.class("sr-only desktop:not-sr-only").children(t("posts.new")),
               ),
             ),
           ),
@@ -200,28 +189,62 @@ export const App = Html.component({
   view: (h, model) => {
     const route: AppRouteValue = model.route;
 
-    if (route._tag === "Login") {
-      return ThemeProvider(h, {
+    const standaloneCard = (
+      title: string,
+      description: string,
+      action?: { readonly href: string; readonly label: string },
+    ) =>
+      ThemeProvider(h, {
         key: "theme-provider",
         view: () =>
           h.main
             .id("main-content")
-            .class("flex h-dvh w-full items-center justify-center bg-chrome p-6")
+            .attrs({ tabindex: "-1" })
+            .class("flex h-dvh w-full items-center justify-center bg-chrome p-6 outline-none")
             .children(
               h.div
                 .class(
                   "w-full max-w-sm rounded-canvas border-[0.5px] border-hairline bg-canvas p-6 shadow-canvas",
                 )
                 .children(
-                  h.h1
-                    .class("m-0 text-base font-medium text-ink-primary")
-                    .children("Sign in to Peal"),
-                  h.p
-                    .class("mt-1.5 text-[13px] text-ink-tertiary")
-                    .children("Authentication wiring arrives in Milestone 5."),
+                  h.h1.class("m-0 text-base font-medium text-ink-primary").children(title),
+                  h.p.class("mt-1.5 text-[13px] text-ink-tertiary").children(description),
+                  action === undefined
+                    ? undefined
+                    : h.a
+                        .attrs({ href: action.href })
+                        .class(
+                          "mt-4 inline-flex h-7 items-center rounded-full bg-surface-control px-3 " +
+                            "text-xs font-medium text-ink-primary no-underline shadow-pill-ring " +
+                            "hover:bg-surface-active",
+                        )
+                        .children(action.label),
                 ),
             ),
       });
+
+    switch (route._tag) {
+      case "Login":
+        return standaloneCard(t("auth.signInTitle"), t("auth.signInDescription"));
+      case "ConnectCallback":
+        return standaloneCard(
+          t("route.callbackTitle"),
+          t("route.callbackDescription", { platform: route.params.platform }),
+        );
+      case "Review":
+        return standaloneCard(t("route.reviewTitle"), t("route.reviewDescription"));
+      case "DataDeletion":
+        return standaloneCard(
+          t("route.dataDeletionTitle"),
+          t("route.dataDeletionDescription", { code: route.params.code }),
+        );
+      case "NotFound":
+        return standaloneCard(t("notFound.title"), t("notFound.description"), {
+          href: sectionHref(DEFAULT_WORKSPACE, "posts"),
+          label: t("notFound.backHome"),
+        });
+      default:
+        break;
     }
 
     const workspace = workspaceSlugOf(route);

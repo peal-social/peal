@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
-import { Html } from "effect/ui/html";
+import { Command, UiSchema } from "effect/ui";
+import { Html, HtmlCommand } from "effect/ui/html";
 import { t } from "#lib/i18n";
 import { WorkspaceSectionSchema } from "#routes";
 import { CommandPaletteIsland } from "#shell/CommandPalette";
@@ -10,10 +11,16 @@ import {
   TabletSidebarDrawer,
 } from "#shell/Navigation";
 
+const MainContentRef = Html.ref("MainContent", "main");
+
 const AppShellProps = Schema.Struct({
   workspace: Schema.String,
   activeSection: Schema.NullOr(WorkspaceSectionSchema),
   unreadInbox: Schema.Boolean,
+});
+
+const AppShellMessage = UiSchema.TaggedEnum({
+  SkippedToMain: {},
 });
 
 /**
@@ -24,17 +31,20 @@ const AppShellProps = Schema.Struct({
  *
  * Notice `AppShell` does NOT read `ShellUiProvider` or `ThemeProvider`: opening
  * `⌘K`, typing in the Command Palette, toggling theme, or opening drawers never
- * re-renders `<main>` screen content passed via the default slot.
+ * re-renders `<main>` screen content passed via the `main` slot.
  */
 export const AppShell = Html.component({
   name: "AppShell",
   props: AppShellProps,
   model: Schema.Null,
-  message: Schema.Never,
+  message: AppShellMessage,
   slots: ["main"],
 }).make({
   init: () => null,
-  update: ($) => $.model,
+  update: {
+    SkippedToMain: ($) =>
+      $.run(HtmlCommand.Focus.make({ ref: MainContentRef }).pipe(Command.asNoop)),
+  },
   view: (h) => {
     const navProps = {
       workspace: h.props.workspace,
@@ -49,11 +59,13 @@ export const AppShell = Html.component({
           "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 " +
             "focus:rounded-control focus:bg-brand focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-brand-foreground",
         )
+        .on("click", AppShellMessage.SkippedToMain(), { preventDefault: true })
         .children(t("app.skipToContent")),
       DesktopRail(h, { key: "desktop-rail", props: navProps }),
       DesktopSidebar(h, { key: "desktop-sidebar", props: navProps }),
       TabletSidebarDrawer(h, { key: "tablet-drawer", props: navProps }),
       h.main
+        .ref(MainContentRef)
         .id("main-content")
         .attrs({ tabindex: "-1" })
         .class(

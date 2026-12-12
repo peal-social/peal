@@ -3,10 +3,10 @@
 @import "./tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant desktop (@media (width > 1024px));
-@custom-variant sidebar (@media (width > 880px));
-@custom-variant tablet (@media (width > 640px));
 @custom-variant mobile (@media (width <= 640px));
+@custom-variant tablet (@media (width > 640px));
+@custom-variant sidebar (@media (width > 880px));
+@custom-variant desktop (@media (width > 1024px));
 
 @theme inline {
   --font-sans: var(--peal-font-sans);

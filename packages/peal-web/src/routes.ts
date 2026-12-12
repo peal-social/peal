@@ -21,7 +21,6 @@ const workspaceParam = { workspace: Schema.String } as const;
 
 export const AppRoute = Route.union(
   {
-    Home: Route.make("/"),
     Login: Route.make("/login"),
     ConnectCallback: Route.make("/connect/:platform/callback", {
       params: { platform: Schema.String },
@@ -59,6 +58,7 @@ export const AppRoute = Route.union(
     WorkspaceSettings: Route.make("/:workspace/settings", {
       params: workspaceParam,
     }),
+    NotFound: Route.make("/*"),
   },
   Route.redirect("/", () => ({
     _tag: "WorkspacePosts",

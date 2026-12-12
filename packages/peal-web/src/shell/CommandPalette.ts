@@ -3,25 +3,13 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
 import fuzzysort from "fuzzysort";
-import {
-  BarChart3,
-  Calendar,
-  FileEdit,
-  Image,
-  Inbox,
-  LayoutList,
-  Moon,
-  Radio,
-  Search,
-  Settings,
-  Sparkles,
-  Sun,
-} from "lucide";
+import { Moon, Search, Sun } from "lucide";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon } from "#lib/icons";
 import { AppRoute, sectionRoute, WorkspaceSectionSchema, type WorkspaceSection } from "#routes";
 import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
+import { workspaceSections } from "#shell/sections";
 import { DialogBackdrop, DialogPopup, DialogTitle, DialogViewport } from "#ui/dialog";
 import { Kbd } from "#ui/kbd";
 
@@ -61,87 +49,15 @@ const prepareActions = (actions: ReadonlyArray<PaletteAction>): ReadonlyArray<Pr
 };
 
 const buildActions = (isDark: boolean): ReadonlyArray<PaletteAction> => [
-  {
-    id: "nav:posts",
-    label: t("palette.goTo", { section: t("nav.posts") }),
-    keywords: "posts publishing schedule queue",
+  ...workspaceSections.map((spec): PaletteAction => ({
+    id: `nav:${spec.section}`,
+    label: t("palette.goTo", { section: t(spec.labelKey) }),
+    keywords: spec.keywords,
     group: t("palette.group.navigation"),
-    shortcut: ["G", "P"],
-    iconNode: LayoutList,
-    kind: { _tag: "Navigate", section: "posts" },
-  },
-  {
-    id: "nav:inbox",
-    label: t("palette.goTo", { section: t("nav.inbox") }),
-    keywords: "inbox comments messages mentions",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "I"],
-    iconNode: Inbox,
-    kind: { _tag: "Navigate", section: "inbox" },
-  },
-  {
-    id: "nav:calendar",
-    label: t("palette.goTo", { section: t("nav.calendar") }),
-    keywords: "calendar schedule timeline week month",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "L"],
-    iconNode: Calendar,
-    kind: { _tag: "Navigate", section: "calendar" },
-  },
-  {
-    id: "nav:drafts",
-    label: t("palette.goTo", { section: t("nav.drafts") }),
-    keywords: "drafts composing writing",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "D"],
-    iconNode: FileEdit,
-    kind: { _tag: "Navigate", section: "drafts" },
-  },
-  {
-    id: "nav:channels",
-    label: t("palette.goTo", { section: t("nav.channels") }),
-    keywords: "channels social accounts connect platforms",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "C"],
-    iconNode: Radio,
-    kind: { _tag: "Navigate", section: "channels" },
-  },
-  {
-    id: "nav:media",
-    label: t("palette.goTo", { section: t("nav.media") }),
-    keywords: "media library images videos assets",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "M"],
-    iconNode: Image,
-    kind: { _tag: "Navigate", section: "media" },
-  },
-  {
-    id: "nav:analytics",
-    label: t("palette.goTo", { section: t("nav.analytics") }),
-    keywords: "analytics metrics reach engagement",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "N"],
-    iconNode: BarChart3,
-    kind: { _tag: "Navigate", section: "analytics" },
-  },
-  {
-    id: "nav:agent",
-    label: t("palette.goTo", { section: t("nav.agent") }),
-    keywords: "agent ai assistant automation",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "A"],
-    iconNode: Sparkles,
-    kind: { _tag: "Navigate", section: "agent" },
-  },
-  {
-    id: "nav:settings",
-    label: t("palette.goTo", { section: t("nav.settings") }),
-    keywords: "settings workspace preferences billing members",
-    group: t("palette.group.navigation"),
-    shortcut: ["G", "S"],
-    iconNode: Settings,
-    kind: { _tag: "Navigate", section: "settings" },
-  },
+    shortcut: ["G", spec.shortcutKey.toUpperCase()],
+    iconNode: spec.iconNode,
+    kind: { _tag: "Navigate", section: spec.section },
+  })),
   {
     id: "action:theme",
     label: isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
@@ -234,18 +150,20 @@ const PaletteBody = Html.component({
         filter: "none",
         inputValue: model.query,
         items: comboboxItems,
-        filteredItems: comboboxItems,
         autoHighlight: true,
         highlightItemOnHover: true,
         loopFocus: true,
-        placeholder: t("palette.placeholder"),
       },
       onEmit: (event) => {
         switch (event._tag) {
           case "RequestedInputValue":
-            return PaletteBodyMessage.UpdatedQuery({
-              query: event.inputValue,
-            });
+            // Keep the current query stable during the 150ms exit transition
+            // instead of flashing the picked action's label into the input.
+            return event.reason === "item-press"
+              ? undefined
+              : PaletteBodyMessage.UpdatedQuery({
+                  query: event.inputValue,
+                });
           case "Picked":
             return typeof event.value === "string"
               ? PaletteBodyMessage.PickedAction({ id: event.value })
@@ -284,7 +202,10 @@ const PaletteBody = Html.component({
                       ...action.shortcut.flatMap((key, index) =>
                         index === 0
                           ? [Kbd(h).children(key)]
-                          : [h.span.class("text-[10px]").children("then"), Kbd(h).children(key)],
+                          : [
+                              h.span.class("text-[10px]").children(t("palette.then")),
+                              Kbd(h).children(key),
+                            ],
                       ),
                     ),
             );
@@ -299,8 +220,6 @@ const PaletteBody = Html.component({
                   "aria-label": t("palette.label"),
                   placeholder: t("palette.placeholder"),
                   autofocus: "",
-                  autocomplete: "off",
-                  spellcheck: "false",
                 })
                 .class(
                   "h-10 w-full min-w-0 border-0 bg-transparent text-[13px] text-ink-primary " +
@@ -309,35 +228,44 @@ const PaletteBody = Html.component({
             ),
             Kbd(h, { class: "ml-2 shrink-0" }).children("Esc"),
           ),
-          cb.list(h.div.class("flex-1 overflow-y-auto py-1.5 outline-none")).children(
-            ...cb.groups.map((group) => {
-              if (group.key === undefined) {
-                return h.div
-                  .class("contents")
-                  .children(...group.items.map((item) => renderItem(item.value)));
-              }
-              return cb
-                .group({
-                  group: group.key,
-                  element: h.div.class("mb-1"),
-                })
-                .children(
+          cb
+            .list(
+              h.div
+                .attr("aria-label", t("palette.label"))
+                .class("flex-1 overflow-y-auto py-1.5 outline-none"),
+            )
+            .children(
+              ...cb.groups.flatMap((group) => {
+                if (group.key === undefined) {
+                  return group.items.map((item) => renderItem(item.value));
+                }
+                return [
                   cb
-                    .groupLabel({
+                    .group({
                       group: group.key,
-                      element: h.div.class(
-                        "px-4 pt-2 pb-1 text-[11px] font-medium text-ink-tertiary select-none",
-                      ),
+                      element: h.div.class("mb-1"),
                     })
-                    .children(group.key),
-                  ...group.items.map((item) => renderItem(item.value)),
-                );
-            }),
-          ),
-          // Keep empty status region unconditionally mounted for assistive tech.
+                    .children(
+                      cb
+                        .groupLabel({
+                          group: group.key,
+                          element: h.div.class(
+                            "px-4 pt-2 pb-1 text-[11px] font-medium text-ink-tertiary select-none",
+                          ),
+                        })
+                        .children(group.key),
+                      ...group.items.map((item) => renderItem(item.value)),
+                    ),
+                ];
+              }),
+            ),
+          // Keep the `aria-live="polite"` status node rendered without toggling
+          // `display: none` so screen readers reliably announce empty results.
           cb
             .empty(
-              h.div.class(cn("px-4 py-8 text-center text-xs text-ink-tertiary", "empty:hidden")),
+              h.div.class(
+                cn("text-center text-xs text-ink-tertiary", cb.listEmpty ? "px-4 py-8" : "sr-only"),
+              ),
             )
             .children(cb.listEmpty ? t("palette.empty") : undefined),
         );
@@ -351,11 +279,18 @@ const IslandProps = Schema.Struct({
 });
 
 const IslandMessage = UiSchema.TaggedEnum({
+  SyncedShellModal: { open: Schema.Boolean },
+  OpenedPalette: {},
   ToggledPalette: {},
   ClosedPalette: {},
   ToggledThemeFromPalette: {},
   JumpedSection: { section: WorkspaceSectionSchema },
 });
+
+const sectionKeyBindings = workspaceSections.map((spec) => ({
+  keys: ["g", spec.shortcutKey] as const,
+  message: IslandMessage.JumpedSection({ section: spec.section }),
+}));
 
 /**
  * Isolated sibling island owning global keyboard shortcuts (`⌘K`, `G then *`)
@@ -365,12 +300,24 @@ const IslandMessage = UiSchema.TaggedEnum({
 export const CommandPaletteIsland = Html.component({
   name: "CommandPaletteIsland",
   props: IslandProps,
-  model: Schema.Null,
+  model: Schema.Struct({ shellModalOpen: Schema.Boolean }),
   message: IslandMessage,
-  reads: { shell: ShellUiProvider, theme: ThemeProvider },
+  reads: {
+    shell: {
+      owner: ShellUiProvider,
+      onChange: (shell) =>
+        IslandMessage.SyncedShellModal({
+          open: shell.paletteOpen || shell.mobileDrawerOpen,
+        }),
+    },
+    theme: ThemeProvider,
+  },
 }).make({
-  init: () => null,
+  init: () => ({ shellModalOpen: false }),
   update: {
+    SyncedShellModal: ($, { open }) =>
+      $.model.shellModalOpen === open ? $.model : $.evolve({ shellModalOpen: open }),
+    OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     ToggledPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.TogglePalette()),
     ClosedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.ClosePalette()),
     ToggledThemeFromPalette: ($) =>
@@ -383,52 +330,19 @@ export const CommandPaletteIsland = Html.component({
         Router.push(AppRoute, sectionRoute($.props.workspace, section)).pipe(Command.asNoop),
       ),
   },
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
     HtmlSubscription.keySequences(
       [
         {
           key: "k",
           mod: true,
-          whileModal: true,
+          // Allow ⌘K to close itself or replace the shell sidebar drawer,
+          // without stacking over unrelated modal dialogs inside `<main>`.
+          whileModal: model.shellModalOpen,
           whileTyping: true,
           message: IslandMessage.ToggledPalette(),
         },
-        {
-          keys: ["g", "p"],
-          message: IslandMessage.JumpedSection({ section: "posts" }),
-        },
-        {
-          keys: ["g", "i"],
-          message: IslandMessage.JumpedSection({ section: "inbox" }),
-        },
-        {
-          keys: ["g", "l"],
-          message: IslandMessage.JumpedSection({ section: "calendar" }),
-        },
-        {
-          keys: ["g", "d"],
-          message: IslandMessage.JumpedSection({ section: "drafts" }),
-        },
-        {
-          keys: ["g", "c"],
-          message: IslandMessage.JumpedSection({ section: "channels" }),
-        },
-        {
-          keys: ["g", "m"],
-          message: IslandMessage.JumpedSection({ section: "media" }),
-        },
-        {
-          keys: ["g", "n"],
-          message: IslandMessage.JumpedSection({ section: "analytics" }),
-        },
-        {
-          keys: ["g", "a"],
-          message: IslandMessage.JumpedSection({ section: "agent" }),
-        },
-        {
-          keys: ["g", "s"],
-          message: IslandMessage.JumpedSection({ section: "settings" }),
-        },
+        ...sectionKeyBindings,
       ],
       { preventDefault: true },
     ),
@@ -441,7 +355,7 @@ export const CommandPaletteIsland = Html.component({
       key: "command-palette-dialog",
       props: { open: paletteOpen },
       onEmit: {
-        RequestedOpen: () => IslandMessage.ToggledPalette(),
+        RequestedOpen: () => IslandMessage.OpenedPalette(),
         RequestedClose: () => IslandMessage.ClosedPalette(),
         Settled: () => undefined,
       },

@@ -3,21 +3,16 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Drawer, Menu } from "effect/ui/kit";
 import {
-  BarChart3,
-  Calendar,
   ChevronDown,
   ChevronRight,
   Ellipsis,
-  FileEdit,
   HelpCircle,
   Home,
-  Image,
   Inbox,
   LayoutList,
   Menu as MenuIcon,
   Moon,
   PanelLeft,
-  Radio,
   Search,
   Settings,
   Sparkles,
@@ -25,7 +20,7 @@ import {
   Sun,
 } from "lucide";
 import { cn } from "#lib/cn";
-import { t, type MessageKey } from "#lib/i18n";
+import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
 import {
   AppRoute,
@@ -35,30 +30,14 @@ import {
   type WorkspaceSection,
 } from "#routes";
 import { ShellUiMessage, ShellUiProvider, ThemeMessage, ThemeProvider } from "#shell/providers";
+import {
+  primarySections,
+  workspaceGroupSections,
+  type WorkspaceSectionSpec,
+} from "#shell/sections";
 import { Button } from "#ui/button";
 import { DrawerBackdrop, DrawerPopup, DrawerTitle, DrawerViewport } from "#ui/drawer";
 import { MenuItem, MenuPopup, MenuPositioner, MenuSeparator } from "#ui/menu";
-
-interface NavItemSpec {
-  readonly section: WorkspaceSection;
-  readonly labelKey: MessageKey;
-  readonly iconNode: typeof Home;
-}
-
-const primaryItems: ReadonlyArray<NavItemSpec> = [
-  { section: "posts", labelKey: "nav.posts", iconNode: LayoutList },
-  { section: "inbox", labelKey: "nav.inbox", iconNode: Inbox },
-  { section: "calendar", labelKey: "nav.calendar", iconNode: Calendar },
-  { section: "drafts", labelKey: "nav.drafts", iconNode: FileEdit },
-];
-
-const workspaceItems: ReadonlyArray<NavItemSpec> = [
-  { section: "channels", labelKey: "nav.channels", iconNode: Radio },
-  { section: "media", labelKey: "nav.media", iconNode: Image },
-  { section: "analytics", labelKey: "nav.analytics", iconNode: BarChart3 },
-  { section: "agent", labelKey: "nav.agent", iconNode: Sparkles },
-  { section: "settings", labelKey: "nav.settings", iconNode: Settings },
-];
 
 const NavProps = Schema.Struct({
   workspace: Schema.String,
@@ -191,10 +170,13 @@ export const DesktopRail = Html.component({
             .attrs({
               href: sectionHref(workspace, "posts"),
               "aria-label": t("nav.home"),
-              "aria-current":
-                activeSection !== "inbox" && activeSection !== "agent" ? "page" : undefined,
+              "aria-current": activeSection === "posts" ? "page" : undefined,
             })
-            .class(railLinkClass(activeSection !== "inbox" && activeSection !== "agent"))
+            .class(
+              railLinkClass(
+                activeSection !== null && activeSection !== "inbox" && activeSection !== "agent",
+              ),
+            )
             .children(icon(h, Home)),
           h.a
             .attrs({
@@ -261,7 +243,7 @@ const renderSidebarList = <Msg>(
     readonly onNavigateLink?: Msg | undefined;
   },
 ) => {
-  const navRow = (spec: NavItemSpec) => {
+  const navRow = (spec: WorkspaceSectionSpec) => {
     const active = options.activeSection === spec.section;
     const link = h.a
       .attrs({
@@ -312,7 +294,7 @@ const renderSidebarList = <Msg>(
       ),
     ),
     // Quick top-level destinations
-    h.div.class("flex flex-col gap-0.5").children(...primaryItems.map(navRow)),
+    h.div.class("flex flex-col gap-0.5").children(...primarySections.map(navRow)),
     // Collapsible Workspace group
     h.div.class("mt-4 flex flex-col gap-0.5").children(
       h.button
@@ -333,7 +315,7 @@ const renderSidebarList = <Msg>(
         ),
       options.workspaceCollapsed
         ? undefined
-        : h.div.class("flex flex-col gap-0.5").children(...workspaceItems.map(navRow)),
+        : h.div.class("flex flex-col gap-0.5").children(...workspaceGroupSections.map(navRow)),
     ),
   );
 };
@@ -444,7 +426,7 @@ const TriggerMessage = UiSchema.TaggedEnum({ Toggled: {} });
 
 /**
  * `28×28` sidebar toggle button rendered top-left in `<main>` Header Row 1
- * when viewport is `<= 880px` (`sidebar:hidden`).
+ * on tablet viewports (`641px–880px`: `hidden tablet:inline-flex sidebar:hidden`).
  */
 export const SidebarDrawerTrigger = Html.component({
   name: "SidebarDrawerTrigger",
@@ -505,8 +487,8 @@ export const MobileBottomDock = Html.component({
       h.nav
         .attr("aria-label", t("nav.mobile"))
         .class(
-          "peal-glass fixed right-[76px] bottom-3 left-3 z-40 flex h-[56px] items-center " +
-            "gap-0.5 rounded-dock border-[0.5px] border-overlay px-1 shadow-glass",
+          "peal-glass fixed right-[76px] bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 z-40 " +
+            "flex h-[56px] items-center gap-0.5 rounded-dock border-[0.5px] border-overlay px-1 shadow-glass",
         )
         .children(
           h.a
@@ -525,12 +507,16 @@ export const MobileBottomDock = Html.component({
             })
             .class(dockBtn(activeSection === "inbox"))
             .children(
-              icon(h, Inbox, { class: "size-5" }),
-              unreadInbox
-                ? h.span
-                    .attr("aria-hidden", "true")
-                    .class("absolute top-2.5 right-4 size-1.5 rounded-full bg-brand")
-                : undefined,
+              h.span
+                .class("relative inline-flex")
+                .children(
+                  icon(h, Inbox, { class: "size-5" }),
+                  unreadInbox
+                    ? h.span
+                        .attr("aria-hidden", "true")
+                        .class("absolute -top-0.5 -right-1 size-1.5 rounded-full bg-brand")
+                    : undefined,
+                ),
             ),
           h.a
             .attrs({
@@ -552,6 +538,7 @@ export const MobileBottomDock = Html.component({
             .attrs({
               type: "button",
               "aria-label": t("common.more"),
+              "aria-haspopup": "dialog",
             })
             .class(cn(dockBtn(false), "cursor-pointer"))
             .on("click", MobileDockMessage.ToggledDrawer())
@@ -564,9 +551,9 @@ export const MobileBottomDock = Html.component({
           "aria-label": t("posts.new"),
         })
         .class(
-          "peal-glass fixed right-3 bottom-3 z-40 flex size-[56px] cursor-pointer " +
-            "items-center justify-center rounded-full border-[0.5px] border-overlay " +
-            "text-ink-primary shadow-glass transition-transform duration-120 active:scale-95",
+          "peal-glass fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 " +
+            "flex size-[56px] cursor-pointer items-center justify-center rounded-full border-[0.5px] " +
+            "border-overlay text-ink-primary shadow-glass transition-transform duration-120 active:scale-95",
         )
         .on("click", MobileDockMessage.OpenedPalette())
         .children(icon(h, SquarePen, { class: "size-5" })),
