@@ -4329,6 +4329,7 @@
   "Staff": {
     "title": "Staff console",
     "signedInAs": "Staff: {email}",
+    "refresh": "Refresh",
     "nav": {
       "label": "Staff console",
       "workspaces": "Workspaces",

@@ -21,7 +21,6 @@ import {
   uiEmptyState,
   uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -347,62 +346,58 @@ export const AccountProfilePage = Html.component({
           h,
           uiSettingsCardBody(
             h,
-            h.div.class("flex flex-col gap-3").children(
-              h.p.class("text-ui-xs text-ink-tertiary").children(
-                tr.t("AccountSettings.legalHold.identification", {
-                  accountYears: retentionPeriods.legalAccount.years,
-                  identityYears: retentionPeriods.legalIdentity.years,
-                }),
-              ),
-              h.div.class("flex flex-col gap-2").children(
-                h.h3
-                  .class("text-ui font-medium text-foreground")
-                  .children(tr.t("AccountSettings.privacy.rightsTitle")),
-                uiListFrame(
-                  h,
-                  ...dataRights.map((item) =>
-                    h.div
-                      .key(item.id)
-                      .class("flex flex-col gap-1 px-4 py-3 text-ui-xs")
-                      .children(
-                        h.div
-                          .class("flex flex-wrap items-center gap-2")
-                          .children(
-                            uiBadge(
-                              h,
-                              tr.t("AccountSettings.privacy.article", { article: item.article }),
-                              "outline",
-                            ),
-                            h.span
-                              .class("font-medium text-foreground")
-                              .children(item.right[locale]),
-                          ),
-                        h.p.class("text-ink-tertiary").children(item.how[locale]),
-                      ),
-                  ),
-                ),
-              ),
-              h.div.class("flex flex-col gap-2").children(
-                h.h3
-                  .class("text-ui font-medium text-foreground")
-                  .children(tr.t("AccountSettings.privacy.recipientsTitle")),
-                uiListFrame(
-                  h,
-                  ...recipientCategories.map((item, idx) =>
-                    h.div
-                      .key(`recipient-${String(idx)}`)
-                      .class("px-4 py-2.5 text-ui-xs text-ink-muted")
-                      .children(item.recipient[locale]),
-                  ),
-                ),
-              ),
-              uiAlert(h, {
-                description: complaintRight[locale],
-                title: tr.t("AccountSettings.privacy.complaintTitle"),
+            h.p.class("text-ui-xs leading-copy text-ink-tertiary").children(
+              tr.t("AccountSettings.legalHold.identification", {
+                accountYears: retentionPeriods.legalAccount.years,
+                identityYears: retentionPeriods.legalIdentity.years,
               }),
             ),
           ),
         ),
+        h.div.class("flex flex-col gap-2").children(
+          h.h4
+            .class("px-4 text-ui font-medium text-foreground")
+            .children(tr.t("AccountSettings.privacy.rightsTitle")),
+          uiSettingsCard(
+            h,
+            ...dataRights.map((item) =>
+              h.div
+                .key(item.id)
+                .class("flex flex-col gap-1 px-4 py-3 text-ui-xs")
+                .children(
+                  h.div
+                    .class("flex flex-wrap items-center gap-2")
+                    .children(
+                      uiBadge(
+                        h,
+                        tr.t("AccountSettings.privacy.article", { article: item.article }),
+                        "outline",
+                      ),
+                      h.span.class("font-medium text-foreground").children(item.right[locale]),
+                    ),
+                  h.p.class("text-ink-tertiary").children(item.how[locale]),
+                ),
+            ),
+          ),
+        ),
+        h.div.class("flex flex-col gap-2").children(
+          h.h4
+            .class("px-4 text-ui font-medium text-foreground")
+            .children(tr.t("AccountSettings.privacy.recipientsTitle")),
+          uiSettingsCard(
+            h,
+            ...recipientCategories.map((item, idx) =>
+              h.div
+                .key(`recipient-${String(idx)}`)
+                .class("px-4 py-2.5 text-ui-xs text-ink-muted")
+                .children(item.recipient[locale]),
+            ),
+          ),
+        ),
+        uiAlert(h, {
+          description: complaintRight[locale],
+          title: tr.t("AccountSettings.privacy.complaintTitle"),
+        }),
       ),
       uiSettingsGroup(
         h,
@@ -433,10 +428,11 @@ export const AccountProfilePage = Html.component({
                 }),
               page.items.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 4,
                     illustration: emptyChannelsIllustration(h),
                     title: tr.t("Staff.legal.answer.noConnections"),
                   })
-                : uiListFrame(
+                : uiSettingsCard(
                     h,
                     ...page.items.map((conn) =>
                       h.div
@@ -481,6 +477,7 @@ export const AccountProfilePage = Html.component({
       uiSettingsGroup(
         h,
         {
+          danger: true,
           description: tr.t("AccountSettings.delete.description"),
           title: tr.t("AccountSettings.delete.title"),
         },
@@ -496,29 +493,24 @@ export const AccountProfilePage = Html.component({
             h,
             uiSettingsCardBody(
               h,
-              h.div.class("flex flex-col gap-2.5").children(
-                uiAlert(h, {
-                  description: tr.t("AccountSettings.delete.lastOwnerDescription"),
-                  title: tr.t("AccountSettings.delete.lastOwnerTitle"),
-                  variant: "destructive",
-                }),
-                uiListFrame(
-                  h,
-                  ...heldWorkspaces.map((ws) =>
-                    h.div
-                      .key(ws.workspaceId)
-                      .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui")
-                      .children(
-                        h.span.class("font-medium text-foreground").children(ws.name),
-                        uiLinkButton(h, {
-                          href: localizePath(`/${ws.workspaceId}/settings/members`, locale),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(tr.t("WorkspaceShell.pages.members")),
-                      ),
-                  ),
+              uiAlert(h, {
+                description: tr.t("AccountSettings.delete.lastOwnerDescription"),
+                title: tr.t("AccountSettings.delete.lastOwnerTitle"),
+                variant: "destructive",
+              }),
+            ),
+            ...heldWorkspaces.map((ws) =>
+              h.div
+                .key(ws.workspaceId)
+                .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui")
+                .children(
+                  h.span.class("font-medium text-foreground").children(ws.name),
+                  uiLinkButton(h, {
+                    href: localizePath(`/${ws.workspaceId}/settings/members`, locale),
+                    size: "xs",
+                    variant: "outline",
+                  }).children(tr.t("WorkspaceShell.pages.members")),
                 ),
-              ),
             ),
           ),
         uiSettingsCard(
@@ -911,7 +903,6 @@ const AccountTwoFactorCard = Html.component({
           uiSettingsRow(
             h,
             {
-              description: twoFactorOn ? tr.t("TwoStep.on") : tr.t("TwoStep.off"),
               label: tr.t("TwoStep.title"),
             },
             h.div.class("flex items-center gap-2").children(
@@ -1208,12 +1199,12 @@ const AccountSessionsCard = Html.component({
     return h.div.class("flex flex-col gap-3").children(
       model.error !== null &&
         uiAlert(h, { description: tr.t(`Settings.errors.${model.error}`), variant: "destructive" }),
-      uiSettingsCard(
-        h,
-        !model.loaded
-          ? uiSettingsCardBody(h, uiSkeleton(h, "h-16 w-full"))
-          : !model.fresh
-            ? uiSettingsCardBody(
+      !model.loaded
+        ? uiSettingsCard(h, uiSettingsCardBody(h, uiSkeleton(h, "h-16 w-full")))
+        : !model.fresh
+          ? uiSettingsCard(
+              h,
+              uiSettingsCardBody(
                 h,
                 h.div.class("flex flex-col gap-3").children(
                   h.p
@@ -1231,41 +1222,42 @@ const AccountSessionsCard = Html.component({
                     }).children(tr.t("AccountSettings.sessions.revokeOthers")),
                   ),
                 ),
-              )
-            : h.div.class("flex flex-col").children(
-                uiSettingsRow(
-                  h,
-                  { label: tr.t("AccountSettings.sessions.current") },
-                  uiButton(h, {
-                    disabled: model.revoking,
-                    onPress: AccountSessionsMsg.ClickedRevokeOthers(),
-                    variant: "outline",
-                  }).children(tr.t("AccountSettings.sessions.revokeOthers")),
-                ),
-                ...model.sessions.map((s) => {
-                  const deviceLabel = s.userAgent ?? tr.t("AccountSettings.sessions.unknownDevice");
-
-                  return uiSettingsRow(
-                    h,
-                    { label: deviceLabel },
-                    s.token !== null
-                      ? uiButton(h, {
-                          ariaLabel: tr.t("AccountSettings.sessions.revokeSession", {
-                            device: deviceLabel,
-                          }),
-                          disabled: model.revoking,
-                          onPress: AccountSessionsMsg.ClickedRevokeOne({
-                            id: s.id,
-                            token: s.token,
-                          }),
-                          size: "xs",
-                          variant: "outline",
-                        }).children(tr.t("AccountSettings.sessions.revoke"))
-                      : uiBadge(h, tr.t("AccountSettings.sessions.current"), "secondary"),
-                  ).key(s.id);
-                }),
               ),
-      ),
+            )
+          : uiSettingsCard(
+              h,
+              uiSettingsRow(
+                h,
+                { label: tr.t("AccountSettings.sessions.current") },
+                uiButton(h, {
+                  disabled: model.revoking,
+                  onPress: AccountSessionsMsg.ClickedRevokeOthers(),
+                  variant: "outline",
+                }).children(tr.t("AccountSettings.sessions.revokeOthers")),
+              ),
+              ...model.sessions.map((s) => {
+                const deviceLabel = s.userAgent ?? tr.t("AccountSettings.sessions.unknownDevice");
+
+                return uiSettingsRow(
+                  h,
+                  { label: deviceLabel },
+                  s.token !== null
+                    ? uiButton(h, {
+                        ariaLabel: tr.t("AccountSettings.sessions.revokeSession", {
+                          device: deviceLabel,
+                        }),
+                        disabled: model.revoking,
+                        onPress: AccountSessionsMsg.ClickedRevokeOne({
+                          id: s.id,
+                          token: s.token,
+                        }),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(tr.t("AccountSettings.sessions.revoke"))
+                    : uiBadge(h, tr.t("AccountSettings.sessions.current"), "secondary"),
+                ).key(s.id);
+              }),
+            ),
     );
   },
 });

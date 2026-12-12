@@ -199,6 +199,14 @@ describe("AgentSettingsPage", () => {
       yield* play.type(HtmlLocator.label("Name"), "a".repeat(maxSkillName + 1));
       yield* play.expect(HtmlLocator.role("button", { name: "Save" })).toBeDisabled();
 
+      yield* play.expect(Locator.attr("data-slot", "list-frame")).toBeAbsent();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Edit" }))
+        .toHaveAttribute("data-size", "icon-sm");
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Delete" }))
+        .toHaveAttribute("data-size", "icon-sm");
+
       // Valid edit dispatches AgentUI.EditSkill
       yield* play.type(HtmlLocator.label("Name"), "launch-notes");
       yield* play.click(HtmlLocator.role("button", { name: "Save" }));

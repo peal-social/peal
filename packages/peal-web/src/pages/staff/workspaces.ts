@@ -349,7 +349,7 @@ const StaffWorkspaceDetail = Html.component({
                       }),
                       uiButton(h, {
                         disabled: model.granting,
-                        size: "sm",
+                        size: "default",
                         type: "submit",
                       }).children("Grant partner"),
                     ),
@@ -625,13 +625,13 @@ const StaffShortLinkDetail = Html.component({
                         ? uiButton(h, {
                             disabled: model.submitting,
                             onPress: StaffShortLinkMsg.ClickedDisable(),
-                            size: "sm",
+                            size: "default",
                             variant: "destructive",
                           }).children("Disable link")
                         : uiButton(h, {
                             disabled: model.submitting,
                             onPress: StaffShortLinkMsg.ClickedEnable(),
-                            size: "sm",
+                            size: "default",
                           }).children("Re-enable link"),
                     ),
                     staffHint(h, tr.t("Staff.actionReason.hint")),

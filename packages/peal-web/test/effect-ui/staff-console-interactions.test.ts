@@ -411,6 +411,14 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
 
         yield* play.expect(Locator.text(tr.t("Staff.errors.notStaff"))).toExist();
         yield* play.expect(HtmlLocator.role("link", { name: tr.t("UserMenu.signIn") })).toExist();
+        yield* play.expect(HtmlLocator.role("button", { name: tr.t("Staff.refresh") })).toExist();
+
+        const fr = createTranslator("fr");
+        const frPlay = yield* HtmlPlay.make(StaffSystemPage, { locale: "fr" }).pipe(
+          Effect.provide([TestHost.layer(), Query.layer(), mockHealth, mockDue]),
+        );
+
+        yield* frPlay.expect(HtmlLocator.role("button", { name: fr.t("Staff.refresh") })).toExist();
       }),
   );
 
@@ -925,6 +933,12 @@ describe("Staff Console wiring — errors, paging, refusals, and staff routes", 
           yield* play.expect(Locator.text(wsId)).toExist();
           yield* play.click(HtmlLocator.role("button", { name: "Inspect" }));
           yield* play.expect(Locator.text("Limit override on")).toExist();
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Require payment method" }))
+            .toHaveAttribute("data-size", "default");
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Revoke limit override" }))
+            .toHaveAttribute("data-size", "default");
 
           yield* play.type(HtmlLocator.label("Reason"), "Override ended");
           yield* play.click(HtmlLocator.role("button", { name: "Revoke limit override" }));

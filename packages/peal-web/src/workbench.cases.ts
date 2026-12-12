@@ -7358,7 +7358,7 @@ export const StaffConsoleWorkbench = Html.component({
                     onPress: StaffWbMsg.ClickedRetry(),
                     size: "sm",
                     variant: "ghost",
-                  }).children(tr.t("ChannelsPage.retry")),
+                  }).children(tr.t("Staff.refresh")),
                 },
                 ...system,
               )

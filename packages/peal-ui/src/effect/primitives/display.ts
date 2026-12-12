@@ -136,7 +136,13 @@ export const uiFilterChip = <Msg>(
     .children(
       options.tone !== undefined && uiStatusDot(h, options.tone, { className: "size-1.5" }),
       options.icon !== undefined && icon(h, options.icon, "size-3 text-ink-tertiary"),
-      h.span.class("shrink-0 text-ink-tertiary").children(options.label),
+      h.span
+        .class(
+          options.value === undefined
+            ? "max-w-48 truncate text-foreground"
+            : "shrink-0 text-ink-tertiary",
+        )
+        .children(options.label),
       options.value !== undefined &&
         h.span.class("max-w-48 truncate text-foreground").children(options.value),
       options.onRemove !== undefined &&

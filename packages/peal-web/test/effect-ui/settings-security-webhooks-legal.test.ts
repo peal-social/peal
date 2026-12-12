@@ -39,6 +39,27 @@ const atIndex = (locator: Locator.Locator, index: number): Locator.Locator =>
     return match === undefined ? [] : [match];
   });
 
+const directChild = (parent: Locator.Locator, child: Locator.Locator): Locator.Locator =>
+  Locator.make(`${parent.description} > ${child.description}`, (root) => {
+    const matched = new Set<Locator.Node>(child.all(root));
+    const found = new Set<Locator.Node>();
+    const collect = (node: Locator.Node): void => {
+      for (const entry of node.children ?? []) {
+        if (entry.tag === undefined) {
+          collect(entry);
+        } else if (matched.has(entry)) {
+          found.add(entry);
+        }
+      }
+    };
+
+    for (const outer of parent.all(root)) {
+      collect(outer);
+    }
+
+    return Locator.elements(root).filter((node) => found.has(node));
+  });
+
 const wsId = WorkspaceId.make("ws_0000000000000000000000000000007c");
 const ownerId = UserId.make("usr_00000000000000000000000000000001");
 const adminId = UserId.make("usr_00000000000000000000000000000002");
@@ -329,6 +350,19 @@ describe("AccountSecurityPage 2FA QR code and revoke-other-sessions wiring", () 
           pathname: `/${wsId}/settings/account/security`,
         }).pipe(Effect.provide(TestHost.layer()));
 
+        // Deduplicated TwoStep.off (badge only, never duplicated in row description)
+        yield* play.expect(Locator.text(tr.t("TwoStep.off"), { exact: true })).toHaveCount(1);
+
+        // Session rows are direct children of settings-card so divide-row-inset draws dividers
+        const sessionsCard = Locator.attr("data-slot", "settings-card");
+        const directSessionRows = directChild(
+          sessionsCard,
+          Locator.attr("data-slot", "settings-row"),
+        );
+
+        yield* play.expect(sessionsCard).toHaveCount(2);
+        yield* play.expect(directSessionRows).toHaveCount(4);
+
         // Start 2FA enrollment -> submit password -> enroll returns redacted totpUri
         yield* play.click(HtmlLocator.role("button", { name: tr.t("TwoStep.turnOn") }));
         yield* play.type(HtmlLocator.label(tr.t("TwoStep.password")), "correct-horse-battery");
@@ -458,13 +492,32 @@ describe("WebhooksSettingsPage draft headers, host-move warning, and bulk resend
           workspaceId: wsId,
         }).pipe(Effect.provide(TestHost.layer()));
 
+        // Edit sits inline inside the endpoint row action group alongside the icon-sm Delete button
+        const endpointActions = Locator.attr("data-slot", "webhook-endpoint-actions");
+        const editBtn = Locator.inside(
+          endpointActions,
+          HtmlLocator.role("button", { name: tr.t("Webhooks.edit") }),
+        );
+        const deleteBtn = Locator.inside(
+          endpointActions,
+          HtmlLocator.role("button", { name: tr.t("Webhooks.delete") }),
+        );
+
+        yield* play.expect(editBtn).toExist();
+        yield* play.expect(editBtn).toHaveAttribute("aria-pressed", "false");
+        yield* play.expect(deleteBtn).toHaveAttribute("data-size", "icon-sm");
+        yield* play.expect(Locator.attr("data-slot", "list-frame")).toBeAbsent();
+
         // Open Edit form -> move URL to another host -> headersNeedValues warning renders
-        yield* play.click(HtmlLocator.role("button", { name: tr.t("Webhooks.edit") }));
+        yield* play.click(editBtn);
+        yield* play.expect(editBtn).toHaveAttribute("aria-pressed", "true");
         yield* play.type(
           atIndex(HtmlLocator.label(tr.t("Webhooks.url")), 1),
           "https://other-host.example.org/peal",
         );
         yield* play.expect(Locator.text(tr.t("Webhooks.headersMoved"))).toExist();
+        yield* play.click(HtmlLocator.role("button", { name: tr.t("Settings.cancel") }));
+        yield* play.expect(editBtn).toHaveAttribute("aria-pressed", "false");
 
         // Click "Send all failed again" -> dispatches ResendDeliveries oldest-first
         yield* play.click(HtmlLocator.role("button", { name: tr.t("Webhooks.sendAllFailed") }));
@@ -555,6 +608,42 @@ describe("AccountProfilePage closure blockers and GDPR/Legal disclosures", () =>
           user: sampleUser,
           workspaceId: wsId,
         }).pipe(Effect.provide(TestHost.layer()));
+
+        // Heading hierarchy: h2 page title -> h3 section titles -> h4 privacy sub-headings,
+        // Account deletion group carries danger: true, and zero uiListFrame / nested settings-cards.
+        yield* play
+          .expect(
+            HtmlLocator.role("heading", {
+              level: 4,
+              name: tr.t("AccountSettings.privacy.rightsTitle"),
+            }),
+          )
+          .toExist();
+        yield* play
+          .expect(
+            HtmlLocator.role("heading", {
+              level: 4,
+              name: tr.t("AccountSettings.privacy.recipientsTitle"),
+            }),
+          )
+          .toExist();
+        yield* play
+          .expect(
+            Locator.and(
+              Locator.attr("data-slot", "settings-section"),
+              Locator.attr("data-danger", "true"),
+            ),
+          )
+          .toHaveCount(1);
+        yield* play.expect(Locator.attr("data-slot", "list-frame")).toBeAbsent();
+        yield* play
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "settings-card"),
+              Locator.attr("data-slot", "settings-card"),
+            ),
+          )
+          .toBeAbsent();
 
         // Held workspace resolved by closingOf() with its display name
         yield* play.expect(Locator.text(tr.t("AccountSettings.delete.lastOwnerTitle"))).toExist();

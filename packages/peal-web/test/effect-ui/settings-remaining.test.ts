@@ -154,6 +154,10 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
           });
 
           yield* play.expect(Locator.text("app_existing_01")).toExist();
+          yield* play.expect(Locator.attr("data-slot", "list-frame")).toBeAbsent();
+          yield* play
+            .expect(Locator.inside(Locator.attr("data-slot", "settings-card"), Locator.tag("form")))
+            .toExist();
 
           yield* play.click(
             HtmlLocator.role("button", { name: tr.t("InboxMessages.settings.revoke") }),
@@ -707,6 +711,23 @@ describe("Remaining Settings & Account Pages (Effect UI)", () => {
             workspaceId: wsId,
           });
 
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", {
+                level: 2,
+                name: tr.t("WorkspaceShell.pages.partner"),
+              }),
+            )
+            .toExist();
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", {
+                level: 3,
+                name: tr.t("WorkspaceSettings.partner.accountTitle"),
+              }),
+            )
+            .toExist();
+          yield* play.expect(Locator.attr("data-slot", "list-frame")).toBeAbsent();
           yield* play.expect(Locator.text("Maple Agency")).toExist();
           yield* play.expect(Locator.text("Partner Deploy Key (peal_pk_syn…)")).toExist();
 

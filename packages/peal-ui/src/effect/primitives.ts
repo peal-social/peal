@@ -2064,7 +2064,11 @@ const uiSettingsGroup = <Msg, R = never>(
   const isPage = options.heading === "page";
 
   return h.section
-    .attrs({ "data-heading": isPage ? "page" : "section", "data-slot": "settings-section" })
+    .attrs({
+      ...(options.danger === true ? { "data-danger": "true" } : {}),
+      "data-heading": isPage ? "page" : "section",
+      "data-slot": "settings-section",
+    })
     .class("flex flex-col gap-3")
     .children(
       isPage

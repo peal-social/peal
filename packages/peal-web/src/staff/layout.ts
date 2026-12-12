@@ -8,7 +8,7 @@ import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
 
 /**
  * A staff page: when given `viewBarEnd`, a view bar at the top of the panel
- * (sticky, so "Try again" stays at hand) holding it at its end; then the
+ * (sticky, so "Refresh" stays at hand) holding it at its end; then the
  * settings column, `640px` wide and centred, `24px` below the bar or the
  * header (`40px` from `sm`), its blocks `16px` apart.
  */

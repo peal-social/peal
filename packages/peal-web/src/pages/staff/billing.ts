@@ -295,25 +295,25 @@ const StaffBillingCustomerPanel = Html.component({
                     ? uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffBillingCustomerMsg.ClickedRequirePayment(),
-                        size: "sm",
+                        size: "default",
                         variant: "destructive",
                       }).children("Require payment method")
                     : uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffBillingCustomerMsg.ClickedRestoreFreeTier(),
-                        size: "sm",
+                        size: "default",
                       }).children("Restore free tier"),
                   s.limitOverride
                     ? uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffBillingCustomerMsg.ClickedRevokeLimitOverride(),
-                        size: "sm",
+                        size: "default",
                         variant: "outline",
                       }).children("Revoke limit override")
                     : uiButton(h, {
                         disabled: model.submitting,
                         onPress: StaffBillingCustomerMsg.ClickedGrantLimitOverride(),
-                        size: "sm",
+                        size: "default",
                         variant: "outline",
                       }).children("Grant limit override"),
                 ),

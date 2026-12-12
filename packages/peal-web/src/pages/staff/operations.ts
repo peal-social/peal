@@ -167,7 +167,7 @@ export const StaffSystemPage = Html.component({
           onPress: StaffSystemMsg.ClickedRefresh(),
           size: "sm",
           variant: "ghost",
-        }).children(tr.t("ChannelsPage.retry")),
+        }).children(tr.t("Staff.refresh")),
       },
       Option.match(AsyncResult.value(h.queries.health), {
         onNone: () =>
@@ -530,14 +530,14 @@ export const StaffRateLimitsPage = Html.component({
                 value: model.reason,
               }),
             ),
-            h.div
-              .class("flex flex-wrap items-center justify-between gap-2")
-              .children(
-                staffHint(h, tr.t("Staff.actionReason.hint")),
-                uiButton(h, { disabled: model.submitting, size: "sm", type: "submit" }).children(
-                  "Save override",
-                ),
-              ),
+            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+              staffHint(h, tr.t("Staff.actionReason.hint")),
+              uiButton(h, {
+                disabled: model.submitting,
+                size: "default",
+                type: "submit",
+              }).children("Save override"),
+            ),
           ),
       ),
       Option.match(AsyncResult.value(h.queries.limits), {

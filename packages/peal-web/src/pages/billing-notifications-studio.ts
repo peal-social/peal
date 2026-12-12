@@ -25,8 +25,6 @@ import {
   uiEmptyState,
   uiInput,
   uiLinkButton,
-  uiListFrame,
-  uiMetricTile,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -44,6 +42,7 @@ import {
 } from "peal-ui/effect/primitives";
 import { uiDataGroup, uiDataList, uiDataRow } from "peal-ui/effect/workspace/data-list";
 import { uiViewBar } from "peal-ui/effect/workspace/view-bar";
+import { uiWidgetCard, uiWidgetMetric } from "peal-ui/effect/workspace/widget-card";
 import {
   AccessUI,
   AssistantUI,
@@ -485,7 +484,7 @@ export const BillingCustomerPanel = Html.component({
             rate: rateCard.displayVatRate,
           });
 
-    return h.div.class("flex flex-col gap-6").children(
+    return h.div.class("flex flex-col gap-11 [&>[data-slot=alert]]:-mb-8").children(
       model.redirectError !== null &&
         uiAlert(h, { description: model.redirectError, variant: "destructive" }),
       model.capFailure !== null &&
@@ -503,27 +502,27 @@ export const BillingCustomerPanel = Html.component({
           tr,
           workspaceId: h.props.workspaceId,
         }),
-      h.div.class("grid gap-3 sm:grid-cols-3").children(
-        uiMetricTile(h, {
-          label: tr.t("Billing.current.title"),
-          tone:
-            standing === "pastDue"
-              ? "destructive"
-              : standing === "payAsYouGo"
-                ? "brand"
-                : "success",
-          value: tr.t("Billing.plan", { plan }),
-        }),
-        uiMetricTile(h, {
-          label: tr.t("Billing.usage.limit", { limit: "channels" }),
-          tone: "brand",
-          value: `${String(connected)} / ${String(freeAccounts)}`,
-        }),
-        uiMetricTile(h, {
-          label: `${tr.t("Billing.usage.title")} (${h.props.month})`,
-          tone: "neutral",
-          value: formatUsdCents(h.props.locale, currentChargePrice.excluded),
-        }),
+      uiWidgetCard(
+        h,
+        {
+          headingLevel: 3,
+          range: [{ text: h.props.month }],
+          title: tr.t("Billing.usage.title"),
+        },
+        h.div.class("grid grid-cols-1 gap-4 widget-wide:grid-cols-3").children(
+          uiWidgetMetric(h, {
+            label: tr.t("Billing.current.title"),
+            value: tr.t("Billing.plan", { plan }),
+          }),
+          uiWidgetMetric(h, {
+            label: tr.t("Billing.usage.limit", { limit: "channels" }),
+            value: `${String(connected)} / ${String(freeAccounts)}`,
+          }),
+          uiWidgetMetric(h, {
+            label: `${tr.t("Billing.usage.title")} (${h.props.month})`,
+            value: formatUsdCents(h.props.locale, currentChargePrice.excluded),
+          }),
+        ),
       ),
       uiSettingsGroup(
         h,
@@ -676,7 +675,7 @@ export const BillingCustomerPanel = Html.component({
         uiSettingsGroup(
           h,
           { title: tr.t("Contract.linksLabel") },
-          uiListFrame(
+          uiSettingsCard(
             h,
             ...requestEntries.map(([id, line]) =>
               h.div
@@ -777,7 +776,7 @@ export const BillingPage = Html.component({
               })
             : uiSkeleton(h, "h-32 w-full"),
         onSome: (value) =>
-          h.div.class("flex flex-col gap-6").children(
+          h.div.class("flex flex-col gap-11 [&>[data-slot=alert]]:-mb-8").children(
             AsyncResult.isFailure(h.queries.prices) &&
               readFailureAlert(h, failure, {
                 fallbackKey: "Billing.loadFailed",
@@ -1217,12 +1216,14 @@ export const NotificationsPage = Html.component({
               ),
             page.items.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 3,
                   illustration: emptyNotificationsIllustration(h),
                   title: tr.t("Notices.page.empty"),
                   variant: "page",
                 })
               : items.length === 0
                 ? uiEmptyState(h, {
+                    headingLevel: 3,
                     title: tr.t("Notices.page.empty"),
                     variant: "list",
                   })

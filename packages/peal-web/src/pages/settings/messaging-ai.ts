@@ -27,7 +27,6 @@ import {
   uiEmptyState,
   uiInput,
   uiLinkButton,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -407,7 +406,7 @@ export const MessagesSettingsPage = Html.component({
                   illustration: emptyMessagesIllustration(h),
                   title: tr.t("InboxMessages.settings.none"),
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...list.map((ch) =>
                     MessagingChannelRow(h, {
@@ -439,17 +438,23 @@ export const MessagesSettingsPage = Html.component({
             workspaceId: h.props.workspaceId,
           }),
         apps.length === 0
-          ? h.p
-              .class("text-xs text-muted-foreground")
-              .children(tr.t("InboxMessages.settings.noApplications"))
-          : uiListFrame(
+          ? uiSettingsCard(
+              h,
+              uiSettingsCardBody(
+                h,
+                h.p
+                  .class("text-ui-xs text-muted-foreground")
+                  .children(tr.t("InboxMessages.settings.noApplications")),
+              ),
+            )
+          : uiSettingsCard(
               h,
               ...apps.map((clientId) =>
                 h.div
                   .key(clientId)
-                  .class("flex items-center justify-between gap-2 px-4 py-2.5 text-sm")
+                  .class("flex items-center justify-between gap-2 px-4 py-2.5 text-ui")
                   .children(
-                    h.span.class("font-mono text-xs text-foreground").children(clientId),
+                    h.span.class("font-mono text-ui-xs text-foreground").children(clientId),
                     uiButton(h, {
                       disabled: model.appPending,
                       onPress: MessagesSettingsMsg.ClickedDisallowApp({ clientId }),
@@ -459,27 +464,33 @@ export const MessagesSettingsPage = Html.component({
                   ),
               ),
             ),
-        h.form
-          .on("submit", () => MessagesSettingsMsg.SubmittedAllowApp(), { preventDefault: true })
-          .class("mt-3 flex flex-wrap items-end gap-2")
-          .children(
-            h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
-              h.label
-                .attr("for", "messages-app-client-id")
-                .class(labelClasses)
-                .children(tr.t("InboxMessages.settings.clientId")),
-              uiInput(h, {
-                id: "messages-app-client-id",
-                onUpdate: (value) => MessagesSettingsMsg.ChangedClientId({ value }),
-                type: "text",
-                value: model.clientId,
-              }),
-            ),
-            uiButton(h, {
-              disabled: model.appPending || model.clientId.trim() === "",
-              type: "submit",
-            }).children(tr.t("InboxMessages.settings.allow")),
+        uiSettingsCard(
+          h,
+          uiSettingsCardBody(
+            h,
+            h.form
+              .on("submit", () => MessagesSettingsMsg.SubmittedAllowApp(), { preventDefault: true })
+              .class("flex flex-wrap items-end gap-2")
+              .children(
+                h.div.class("flex min-w-48 flex-1 flex-col gap-1").children(
+                  h.label
+                    .attr("for", "messages-app-client-id")
+                    .class(labelClasses)
+                    .children(tr.t("InboxMessages.settings.clientId")),
+                  uiInput(h, {
+                    id: "messages-app-client-id",
+                    onUpdate: (value) => MessagesSettingsMsg.ChangedClientId({ value }),
+                    type: "text",
+                    value: model.clientId,
+                  }),
+                ),
+                uiButton(h, {
+                  disabled: model.appPending || model.clientId.trim() === "",
+                  type: "submit",
+                }).children(tr.t("InboxMessages.settings.allow")),
+              ),
           ),
+        ),
       ),
     );
   },
@@ -1355,7 +1366,7 @@ export const AssistantSettingsPage = Html.component({
                   illustration: emptyAssistantIllustration(h),
                   title: tr.t("Assistant.connections.none"),
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...savedConnections.map((connection) => {
                     const addressNote = isSandboxAddress(connection.provider, connection.baseUrl)
@@ -1548,7 +1559,7 @@ export const AssistantSettingsPage = Html.component({
                 ),
               ),
             choices.length > 0 &&
-              uiListFrame(
+              uiSettingsCard(
                 h,
                 ...choices.map(([useKey, choice]) => {
                   const parsedUse = decodeUse(useKey);
@@ -2099,10 +2110,11 @@ export const AgentSettingsPage = Html.component({
         skills.length === 0
           ? uiEmptyState(h, {
               description: tr.t("AgentSkills.empty"),
+              headingLevel: 3,
               illustration: emptyAssistantIllustration(h),
               title: tr.t("AgentSkills.emptyTitle"),
             })
-          : uiListFrame(
+          : uiSettingsCard(
               h,
               ...skills.map((skill) =>
                 h.div
@@ -2120,14 +2132,14 @@ export const AgentSettingsPage = Html.component({
                         ariaLabel: tr.t("Assistant.providers.edit"),
                         disabled: model.submitting,
                         onPress: AgentSettingsMsg.ClickedEdit({ skillId: skill.skillId }),
-                        size: "xs",
+                        size: "icon-sm",
                         variant: "ghost",
                       }).children(icon(h, Pencil, "size-3.5")),
                       uiButton(h, {
                         ariaLabel: tr.t("AgentSkills.menu.delete"),
                         disabled: model.submitting,
                         onPress: AgentSettingsMsg.ClickedDelete({ skillId: skill.skillId }),
-                        size: "xs",
+                        size: "icon-sm",
                         variant: "ghost",
                       }).children(icon(h, Trash2, "size-3.5")),
                     ),

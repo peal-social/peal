@@ -907,27 +907,17 @@ export const AgentPage = Html.component({
 
     const pickedSkillChips =
       model.pickedSkills.length > 0 &&
-      h.div
+      h.span
         .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
-        .class("flex flex-wrap items-center gap-1")
+        .class("flex min-w-0 flex-wrap items-center gap-1")
         .children(
           ...model.pickedSkills.map((skill) =>
-            h.span
-              .key(skill.skillId)
-              .class(
-                "hairline inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-xs text-foreground",
-              )
-              .children(
-                icon(h, Sparkles, "size-3 text-brand"),
-                skill.name,
-                uiButton(h, {
-                  ariaLabel: tr.t("Agent.add.remove", { name: skill.name }),
-                  className: "size-4 p-0",
-                  onPress: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
-                  size: "icon-xs",
-                  variant: "ghost",
-                }).children(icon(h, X, "size-2.5")),
-              ),
+            uiAgentComposerPill(h, {
+              icon: Sparkles,
+              label: skill.name,
+              onRemove: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
+              removeLabel: tr.t("Agent.add.removeSkill", { name: skill.name }),
+            }).key(skill.skillId),
           ),
         );
 
@@ -1006,24 +996,7 @@ export const AgentPage = Html.component({
             onUpdate: (value) => AgentMsg.ChangedPrompt({ value }),
             placeholder: tr.t("Agent.placeholder"),
             sendLabel: tr.t("Agent.send"),
-            tools:
-              model.pickedSkills.length > 0
-                ? [
-                    h.span
-                      .attrs({ "aria-label": tr.t("Agent.add.skills"), role: "group" })
-                      .class("flex min-w-0 flex-wrap items-center gap-1")
-                      .children(
-                        ...model.pickedSkills.map((skill) =>
-                          uiAgentComposerPill(h, {
-                            icon: Sparkles,
-                            label: skill.name,
-                            onRemove: AgentMsg.ClickedRemoveSkill({ skillId: skill.skillId }),
-                            removeLabel: tr.t("Agent.add.removeSkill", { name: skill.name }),
-                          }).key(skill.skillId),
-                        ),
-                      ),
-                  ]
-                : [],
+            tools: pickedSkillChips === false ? [] : [pickedSkillChips],
             value: model.prompt,
           }),
         );

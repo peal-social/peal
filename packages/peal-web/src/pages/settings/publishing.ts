@@ -31,7 +31,6 @@ import {
   uiCheckbox,
   uiEmptyState,
   uiInput,
-  uiListFrame,
   uiSettingsCard,
   uiSettingsCardBody,
   uiSettingsGroup,
@@ -634,14 +633,14 @@ const SignatureCardRow = Html.component({
                             text: draft.text,
                           });
                         })(),
-                        size: "xs",
+                        size: "icon-sm",
                         variant: "ghost",
                       }).children(icon(h, Pencil, "size-3.5")),
                       uiButton(h, {
                         ariaLabel: tr.t("Signatures.deleteTitle", { name: signature.name }),
                         disabled: model.submitting,
                         onPress: SignatureRowMsg.ClickedRemove(),
-                        size: "xs",
+                        size: "icon-sm",
                         variant: "ghost",
                       }).children(icon(h, Trash2, "size-3.5")),
                     ),
@@ -1020,10 +1019,11 @@ export const SignaturesSettingsPage = Html.component({
 
             return ids.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 4,
                   illustration: emptyBlogsIllustration(h),
                   title: tr.t("Signatures.empty"),
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...ids.map((signatureId) =>
                     SignatureCardRow(h, {
@@ -1386,14 +1386,14 @@ const SetCardRow = Html.component({
                               () => "[]",
                             ),
                           }),
-                          size: "xs",
+                          size: "icon-sm",
                           variant: "ghost",
                         }).children(icon(h, Pencil, "size-3.5")),
                         uiButton(h, {
                           ariaLabel: tr.t("ChannelSets.deleteTitle", { name: channelSet.name }),
                           disabled: model.submitting,
                           onPress: SetRowMsg.ClickedRemove(),
-                          size: "xs",
+                          size: "icon-sm",
                           variant: "ghost",
                         }).children(icon(h, Trash2, "size-3.5")),
                       ),
@@ -1679,10 +1679,11 @@ export const ChannelSetsSettingsPage = Html.component({
 
             return ids.length === 0
               ? uiEmptyState(h, {
+                  headingLevel: 4,
                   illustration: emptyChannelsIllustration(h),
                   title: tr.t("ChannelSets.empty"),
                 })
-              : uiListFrame(
+              : uiSettingsCard(
                   h,
                   ...ids.map((setId) =>
                     SetCardRow(h, {
