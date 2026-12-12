@@ -3,10 +3,10 @@
 @import "./tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant desktop (@media (width > 1024px));
-@custom-variant sidebar (@media (width > 880px));
-@custom-variant tablet (@media (width > 640px));
 @custom-variant mobile (@media (width <= 640px));
+@custom-variant tablet (@media (width > 640px));
+@custom-variant sidebar (@media (width > 880px));
+@custom-variant desktop (@media (width > 1024px));
 
 @theme inline {
   --font-sans: var(--peal-font-sans);
@@ -139,6 +139,13 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/* Disable transitions during programmatic Light <-> Dark switch for zero lag */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
 }
 
 /* Frosted glass surface used by mobile bottom dock & compose FAB */

@@ -1,0 +1,141 @@
+import * as Schema from "effect/Schema";
+import { Route } from "effect/ui";
+
+export const DEFAULT_WORKSPACE = "studio";
+
+export const WorkspaceSectionSchema = Schema.Literals([
+  "posts",
+  "inbox",
+  "calendar",
+  "drafts",
+  "channels",
+  "media",
+  "analytics",
+  "agent",
+  "settings",
+]);
+
+export type WorkspaceSection = typeof WorkspaceSectionSchema.Type;
+
+const workspaceParam = { workspace: Schema.String } as const;
+
+export const AppRoute = Route.union(
+  {
+    Login: Route.make("/login"),
+    ConnectCallback: Route.make("/connect/:platform/callback", {
+      params: { platform: Schema.String },
+    }),
+    Review: Route.make("/review/:token", {
+      params: { token: Schema.String },
+    }),
+    DataDeletion: Route.make("/data-deletion/:code", {
+      params: { code: Schema.String },
+    }),
+    WorkspaceHome: Route.make("/:workspace", { params: workspaceParam }),
+    WorkspacePosts: Route.make("/:workspace/posts", {
+      params: workspaceParam,
+      search: {
+        view: Schema.optionalKey(Schema.String),
+        q: Schema.optionalKey(Schema.String),
+        filter: Schema.optionalKey(Schema.String),
+      },
+    }),
+    WorkspaceInbox: Route.make("/:workspace/inbox", { params: workspaceParam }),
+    WorkspaceCalendar: Route.make("/:workspace/calendar", {
+      params: workspaceParam,
+    }),
+    WorkspaceDrafts: Route.make("/:workspace/drafts", {
+      params: workspaceParam,
+    }),
+    WorkspaceChannels: Route.make("/:workspace/channels", {
+      params: workspaceParam,
+    }),
+    WorkspaceMedia: Route.make("/:workspace/media", { params: workspaceParam }),
+    WorkspaceAnalytics: Route.make("/:workspace/analytics", {
+      params: workspaceParam,
+    }),
+    WorkspaceAgent: Route.make("/:workspace/agent", { params: workspaceParam }),
+    WorkspaceSettings: Route.make("/:workspace/settings", {
+      params: workspaceParam,
+    }),
+    NotFound: Route.make("/*"),
+  },
+  Route.redirect("/", () => ({
+    _tag: "WorkspacePosts",
+    params: { workspace: DEFAULT_WORKSPACE },
+    search: {},
+  })),
+);
+
+export type AppRouteValue = typeof AppRoute.Type;
+
+export const workspaceSlugOf = (route: AppRouteValue): string => {
+  switch (route._tag) {
+    case "WorkspaceHome":
+    case "WorkspacePosts":
+    case "WorkspaceInbox":
+    case "WorkspaceCalendar":
+    case "WorkspaceDrafts":
+    case "WorkspaceChannels":
+    case "WorkspaceMedia":
+    case "WorkspaceAnalytics":
+    case "WorkspaceAgent":
+    case "WorkspaceSettings":
+      return route.params.workspace;
+    default:
+      return DEFAULT_WORKSPACE;
+  }
+};
+
+export const activeSectionOf = (route: AppRouteValue): WorkspaceSection | null => {
+  switch (route._tag) {
+    case "WorkspaceHome":
+    case "WorkspacePosts":
+      return "posts";
+    case "WorkspaceInbox":
+      return "inbox";
+    case "WorkspaceCalendar":
+      return "calendar";
+    case "WorkspaceDrafts":
+      return "drafts";
+    case "WorkspaceChannels":
+      return "channels";
+    case "WorkspaceMedia":
+      return "media";
+    case "WorkspaceAnalytics":
+      return "analytics";
+    case "WorkspaceAgent":
+      return "agent";
+    case "WorkspaceSettings":
+      return "settings";
+    default:
+      return null;
+  }
+};
+
+export const sectionRoute = (workspace: string, section: WorkspaceSection): AppRouteValue => {
+  const params = { workspace };
+  switch (section) {
+    case "posts":
+      return AppRoute.WorkspacePosts({ params, search: {} });
+    case "inbox":
+      return AppRoute.WorkspaceInbox({ params });
+    case "calendar":
+      return AppRoute.WorkspaceCalendar({ params });
+    case "drafts":
+      return AppRoute.WorkspaceDrafts({ params });
+    case "channels":
+      return AppRoute.WorkspaceChannels({ params });
+    case "media":
+      return AppRoute.WorkspaceMedia({ params });
+    case "analytics":
+      return AppRoute.WorkspaceAnalytics({ params });
+    case "agent":
+      return AppRoute.WorkspaceAgent({ params });
+    case "settings":
+      return AppRoute.WorkspaceSettings({ params });
+  }
+};
+
+export const sectionHref = (workspace: string, section: WorkspaceSection): string =>
+  AppRoute.print(sectionRoute(workspace, section));
