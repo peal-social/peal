@@ -366,6 +366,7 @@ const PaletteBody = Html.component({
 
 const IslandProps = Schema.Struct({
   workspace: Schema.String,
+  activeSection: Schema.optionalKey(Schema.NullOr(WorkspaceSectionSchema)),
   workspaces: Schema.optionalKey(Schema.Array(WorkspaceSummarySchema)),
 });
 
@@ -416,10 +417,17 @@ export const CommandPaletteIsland = Html.component({
     OpenedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.OpenPalette()),
     ToggledPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.TogglePalette()),
     ClosedPalette: ($) => $.send(ShellUiProvider, ShellUiMessage.ClosePalette()),
-    ComposedFromPalette: ($) =>
-      $.send(ShellUiProvider, ShellUiMessage.ClosePalette())
-        .send(ComposeUiProvider, ComposeUiMessage.RequestCompose())
-        .run(Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop)),
+    ComposedFromPalette: ($) => {
+      const step = $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).send(
+        ComposeUiProvider,
+        ComposeUiMessage.RequestCompose(),
+      );
+      return $.props.activeSection === "posts"
+        ? step
+        : step.run(
+            Router.push(AppRoute, sectionRoute($.props.workspace, "posts")).pipe(Command.asNoop),
+          );
+    },
     SwitchedWorkspaceFromPalette: ($, { slug }) =>
       $.send(ShellUiProvider, ShellUiMessage.ClosePalette()).run(
         Router.push(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop),

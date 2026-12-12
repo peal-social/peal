@@ -518,52 +518,63 @@ export const TabletSidebarDrawer = Html.component({
               switchableWorkspaces.length > 0
                 ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2").children(
                     h.p
+                      .id("drawer-workspace-switch-heading")
                       .class("m-0 mb-1 px-2 text-[11px] font-medium text-ink-tertiary")
                       .children(t("workspace.switchHeading")),
-                    h.div.class("flex flex-col gap-0.5").children(
-                      ...switchableWorkspaces.map((ws) =>
-                        h.button
-                          .key(`drawer-ws-${ws.slug}`)
-                          .attrs({
-                            type: "button",
-                            "aria-current": ws.slug === h.props.workspace ? "true" : undefined,
-                          })
-                          .class(
-                            cn(
-                              "flex h-7 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 text-left text-[13px] " +
-                                "transition-[background-color,color] duration-120",
-                              ws.slug === h.props.workspace
-                                ? "bg-surface-active font-medium text-ink-primary"
-                                : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
-                            ),
-                          )
-                          .on("click", DrawerMessage.SwitchedWorkspace({ slug: ws.slug }))
-                          .children(
-                            h.span
-                              .class("flex size-3.5 shrink-0 items-center justify-center")
-                              .children(
+                    h.div
+                      .attrs({
+                        role: "group",
+                        "aria-labelledby": "drawer-workspace-switch-heading",
+                      })
+                      .class("flex max-h-[30dvh] flex-col gap-0.5 overflow-y-auto")
+                      .children(
+                        ...switchableWorkspaces.map((ws) =>
+                          h.button
+                            .key(`drawer-ws-${ws.slug}`)
+                            .attrs({
+                              type: "button",
+                              "aria-current": ws.slug === h.props.workspace ? "true" : undefined,
+                            })
+                            .class(
+                              cn(
+                                "flex h-7 w-full shrink-0 cursor-pointer items-center gap-2 rounded-control px-2.5 text-left text-[13px] " +
+                                  "transition-[background-color,color] duration-120",
                                 ws.slug === h.props.workspace
-                                  ? icon(h, Check, { class: "size-3 text-brand" })
-                                  : undefined,
+                                  ? "bg-surface-active font-medium text-ink-primary"
+                                  : "text-ink-secondary hover:bg-surface-active/60 hover:text-ink-primary",
                               ),
-                            h.span.class("min-w-0 flex-1 truncate").children(ws.name),
-                          ),
+                            )
+                            .on("click", DrawerMessage.SwitchedWorkspace({ slug: ws.slug }))
+                            .children(
+                              h.span
+                                .class("flex size-3.5 shrink-0 items-center justify-center")
+                                .children(
+                                  ws.slug === h.props.workspace
+                                    ? icon(h, Check, { class: "size-3 text-brand" })
+                                    : undefined,
+                                ),
+                              h.span.class("min-w-0 flex-1 truncate").children(ws.name),
+                            ),
+                        ),
                       ),
-                    ),
                   )
                 : undefined,
               isSignedIn
-                ? h.div.class("shrink-0 border-t-[0.5px] border-hairline px-3 py-2.5").children(
-                    h.button
-                      .attrs({ type: "button" })
-                      .class(
-                        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 " +
-                          "text-[13px] font-medium text-danger-text transition-[background-color] duration-120 " +
-                          "hover:bg-danger-soft",
-                      )
-                      .on("click", DrawerMessage.SignedOut())
-                      .children(icon(h, LogOut, { class: "size-3.5" }), t("auth.signOut")),
-                  )
+                ? h.div
+                    .class(
+                      "shrink-0 border-t-[0.5px] border-hairline px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]",
+                    )
+                    .children(
+                      h.button
+                        .attrs({ type: "button" })
+                        .class(
+                          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 " +
+                            "text-[13px] font-medium text-danger-text transition-[background-color] duration-120 " +
+                            "hover:bg-danger-soft",
+                        )
+                        .on("click", DrawerMessage.SignedOut())
+                        .children(icon(h, LogOut, { class: "size-3.5" }), t("auth.signOut")),
+                    )
                 : undefined,
             ),
           ),

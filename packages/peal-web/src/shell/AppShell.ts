@@ -73,6 +73,7 @@ export const AppShell = Html.component({
         key: "command-palette",
         props: {
           workspace: h.props.workspace,
+          activeSection: h.props.activeSection,
           ...(h.props.workspaces === undefined ? {} : { workspaces: h.props.workspaces }),
         },
       }),

@@ -14,6 +14,7 @@ import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { ApprovalChanged } from "peal-domain-publishing/Approval/ApprovalChanged.rejection";
 import { InvalidTransition } from "peal-domain-publishing/Post/InvalidTransition.rejection";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
+import { PostNotFound } from "peal-domain-publishing/Post/PostNotFound.rejection";
 import type { PostState } from "peal-domain-publishing/Post/PostState";
 import { ScheduleInPast } from "peal-domain-publishing/Post/SchedulePost.command";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -172,8 +173,10 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Create your workspace" }))
             .toHaveText("Create your workspace");
+          // No empty ghost alert before submit
+          yield* play.expect(HtmlLocator.role("alert")).toHaveCount(0);
 
-          // Typing name auto-derives slug; overriding slug to a taken slug shows alert
+          // Typing name auto-derives slug; overriding slug to a taken slug scopes aria-invalid to slug only
           yield* play.type(HtmlLocator.label("Workspace name"), "North Studio");
           yield* play.expect(HtmlLocator.label("Workspace URL slug")).toHaveValue("north-studio");
 
@@ -182,6 +185,13 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play
             .expect(HtmlLocator.role("alert"))
             .toHaveText("That URL slug is already taken. Try another.");
+          yield* play.expect(HtmlLocator.label("Workspace URL slug")).toHaveAttributes({
+            "aria-invalid": "true",
+            "aria-describedby": "workspace-form-error",
+          });
+          yield* play
+            .expect(HtmlLocator.label("Workspace name"))
+            .toHaveAttributes({ "aria-invalid": false, "aria-describedby": false });
 
           // Choosing an available slug creates workspace and enters live Posts screen
           yield* play.type(HtmlLocator.label("Workspace URL slug"), "north-studio");
@@ -616,10 +626,35 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
   );
 
   it.effect(
-    "preserves g->c shell navigation precedence over single-key c, wires sidebar and Command Palette New post + workspace switching, and gates SignOut before /login",
+    "preserves g->c shell navigation precedence over single-key c, wires DesktopSidebar, Command Palette, and TabletSidebarDrawer actions, gates SignOut safely, and keeps public routes off /login",
     () =>
       Effect.gen(function* () {
         const signOutGate = yield* Deferred.make<void>();
+        let signOutCalls = 0;
+        const draftRow: PostRow = {
+          postId: Schema.decodeSync(PostId)("post-draft-1"),
+          workspaceId: wsId,
+          status: "draft",
+          result: null,
+          scheduledAt: null,
+          createdAt: DateTime.makeUnsafe("2026-12-10T10:00:00Z"),
+          socialAccountIds: [accIg],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Draft preserved across palette compose",
+        };
+        const schedRow: PostRow = {
+          postId: Schema.decodeSync(PostId)("post-sched-1"),
+          workspaceId: wsId,
+          status: "scheduled",
+          result: null,
+          scheduledAt: DateTime.makeUnsafe("2099-07-01T14:00:00Z"),
+          createdAt: DateTime.makeUnsafe("2026-12-09T10:00:00Z"),
+          socialAccountIds: [accLi],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Scheduled hidden on drafts tab",
+        };
         const domainsLayer = makeTestWorkspaceDomainsLayer({
           accessClient: {
             Workspaces: () => Effect.succeed({ workspaces: [northWorkspace, southWorkspace] }),
@@ -633,7 +668,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             },
           },
           publishingClient: {
-            List: () => Effect.succeed({ entries: [], cursor: null }),
+            List: () => Effect.succeed({ entries: [draftRow, schedRow], cursor: null }),
           },
         });
 
@@ -642,7 +677,11 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           VerifySessionCommand.toLayer(() =>
             Effect.succeed({ _tag: "Authenticated" as const, user: testUser }),
           ),
-          SignOutCommand.toLayer(() => Deferred.await(signOutGate)),
+          SignOutCommand.toLayer(() =>
+            Effect.sync(() => {
+              signOutCalls += 1;
+            }).pipe(Effect.andThen(Deferred.await(signOutGate))),
+          ),
         );
 
         yield* Effect.gen(function* () {
@@ -657,10 +696,10 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
             .toHaveText("Channels");
           yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
 
-          // 2. Clicking "New post" from another section navigates to Posts and opens QuickPostDialog
+          // 2. Clicking DesktopSidebar "New post" from Channels navigates to Posts and opens QuickPostDialog
           yield* play.click(
             Locator.inside(
-              HtmlLocator.role("main"),
+              HtmlLocator.role("navigation", { name: "Workspace navigation" }),
               HtmlLocator.role("button", { name: "New post" }),
             ),
           );
@@ -675,34 +714,77 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(0);
 
-          // 4. Command Palette exposes both "New post" and "Switch to South Brand"
+          // 4. Command Palette "New post" on Posts preserves active Drafts tab instead of wiping URL search
+          yield* play.click(
+            Locator.inside(
+              HtmlLocator.role("main"),
+              HtmlLocator.role("button", { name: "Drafts" }),
+            ),
+          );
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Scheduled hidden on drafts tab/u }))
+            .toHaveCount(0);
+          yield* play.press("k", { meta: true });
+          yield* play.type(HtmlLocator.role("combobox", { name: "Command palette" }), "New post");
+          yield* play.click(HtmlLocator.role("option", { name: /New post/u }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "New post" })).toHaveCount(1);
+          yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Scheduled hidden on drafts tab/u }))
+            .toHaveCount(0);
+
+          // 5. Command Palette switches to South Brand and TabletSidebarDrawer switches back to North Studio
           yield* play.press("k", { meta: true });
           yield* play.type(
             HtmlLocator.role("combobox", { name: "Command palette" }),
             "Switch to South",
           );
-          yield* play
-            .expect(HtmlLocator.role("option", { name: "Switch to South Brand" }))
-            .toHaveCount(1);
           yield* play.click(HtmlLocator.role("option", { name: "Switch to South Brand" }));
           yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
 
-          // 5. Gated SignOut holds WorkspaceGate in loading state until SignOutCommand completes
+          yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "South Brand" }))
+            .toHaveAttribute("aria-current", "true");
+          yield* play.click(HtmlLocator.role("button", { name: "North Studio" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: "Posts" })).toHaveText("Posts");
+
+          // 6. Gated SignOut holds WorkspaceGate off /login until SignOutCommand resolves (deduping concurrent sign-out)
           yield* play.click(HtmlLocator.role("button", { name: "Workspace menu" }));
           yield* play.click(HtmlLocator.role("menuitem", { name: "Sign out" }));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
             .toHaveCount(0);
+          expect(signOutCalls).toBe(1);
 
           yield* Deferred.succeed(signOutGate, undefined);
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
             .toHaveText("Sign in to Peal");
+          expect(signOutCalls).toBe(1);
         }).pipe(
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/north-studio/posts" }),
             gatedAuthLayer,
+            domainsLayer,
+          ]),
+        );
+
+        // 7. Public standalone route (/review/:token) never gets kicked to /login when session verifies Unauthenticated
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Post review" }))
+            .toHaveText("Post review");
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Sign in to Peal" }))
+            .toHaveCount(0);
+        }).pipe(
+          Effect.provide([
+            TestHost.layer(),
+            Router.memory({ routes: AppRoute, url: "/review/demo-token" }),
+            makeSignedOutAuthLayer(),
             domainsLayer,
           ]),
         );
@@ -833,6 +915,14 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play
             .expect(HtmlLocator.role("alert"))
             .toHaveText("Choose a valid future date and time.");
+          yield* play.expect(HtmlLocator.label("Publish time")).toHaveAttributes({
+            "aria-invalid": "true",
+            "aria-describedby": "quick-post-error",
+          });
+          yield* play.expect(HtmlLocator.label("Post copy")).toHaveAttributes({
+            "aria-invalid": false,
+            "aria-describedby": false,
+          });
           expect(createCalls).toBe(1);
           expect(editCalls).toBe(0);
 
@@ -878,6 +968,7 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
       Effect.gen(function* () {
         const postIgId = Schema.decodeSync(PostId)("post-ig");
         const postLiId = Schema.decodeSync(PostId)("post-li");
+        const postFailedId = Schema.decodeSync(PostId)("post-failed");
         const postPage2Id = Schema.decodeSync(PostId)("post-p2");
 
         const igRow: PostRow = {
@@ -904,13 +995,25 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           queueId: null,
           firstLine: "LinkedIn scheduled item",
         };
+        const failedRow: PostRow = {
+          postId: postFailedId,
+          workspaceId: wsId,
+          status: "finished",
+          result: "failed",
+          scheduledAt: DateTime.makeUnsafe("2026-12-08T14:00:00Z"),
+          createdAt: DateTime.makeUnsafe("2026-12-08T10:00:00Z"),
+          socialAccountIds: [accLi],
+          tagIds: [],
+          queueId: null,
+          firstLine: "Failed delivery item",
+        };
         const page2Row: PostRow = {
           postId: postPage2Id,
           workspaceId: wsId,
           status: "draft",
           result: null,
           scheduledAt: null,
-          createdAt: DateTime.makeUnsafe("2026-12-08T10:00:00Z"),
+          createdAt: DateTime.makeUnsafe("2026-12-07T10:00:00Z"),
           socialAccountIds: [accIg],
           tagIds: [],
           queueId: null,
@@ -933,31 +1036,28 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
               Effect.succeed(
                 opts?.after === "p2"
                   ? { entries: [page2Row], cursor: null }
-                  : { entries: [igRow, liRow], cursor: "p2" },
+                  : { entries: [igRow, liRow, failedRow], cursor: "p2" },
               ),
             Details: {
               snapshot: (key: string) =>
-                Effect.succeed({
-                  state:
-                    key === postIgId
-                      ? ({ _tag: "Deleted" } as const)
-                      : ({
-                          _tag: "Created",
-                          workspaceId: wsId,
-                          authorId: Schema.decodeSync(UserId)("user-posts-test"),
-                          content: {
-                            parts: [
-                              { text: "LinkedIn scheduled item", media: [], delaySeconds: 0 },
-                            ],
-                          },
-                          targets: [],
-                          revision: 1,
-                          requests: 0,
-                          approvedSubject: null,
-                          status: { _tag: "Draft" },
-                        } as const),
-                  cursor: 1,
-                }),
+                key === postIgId
+                  ? Effect.fail(PostNotFound.make({ postId: postIgId }))
+                  : Effect.succeed({
+                      state: {
+                        _tag: "Created",
+                        workspaceId: wsId,
+                        authorId: Schema.decodeSync(UserId)("user-posts-test"),
+                        content: {
+                          parts: [{ text: "LinkedIn scheduled item", media: [], delaySeconds: 0 }],
+                        },
+                        targets: [],
+                        revision: 1,
+                        requests: 0,
+                        approvedSubject: null,
+                        status: { _tag: "Draft" },
+                      } as const,
+                      cursor: 1,
+                    }),
               watch: () => Stream.never,
             },
           },
@@ -991,9 +1091,14 @@ describe("peal-web WorkspaceGate and live PostsScreen", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Toggle Draft group" }));
           yield* play.expect(Locator.text("1 selected")).toHaveCount(0);
 
-          // 4. Inspecting a post whose Details resolves Deleted renders deleted state cleanly
+          // 4. Inspecting a post whose Details rejects with real PostNotFound renders deleted state cleanly
           yield* play.click(HtmlLocator.role("button", { name: /Instagram draft item/u }));
           yield* play.expect(Locator.text("This post is no longer available.")).toHaveCount(1);
+
+          // 4b. Failed finished post exposes explicit non-color "Failed" badge in list row (WCAG 1.4.1)
+          yield* play
+            .expect(HtmlLocator.role("button", { name: /Failed delivery item/u }))
+            .toHaveText(/Failed/u);
 
           // 5. Inspecting a post whose Details is Draft never shows stale preview Scheduled timestamp inside the inspector
           yield* play.click(HtmlLocator.role("button", { name: /LinkedIn scheduled item/u }));

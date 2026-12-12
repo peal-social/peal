@@ -272,6 +272,9 @@ export const AuthProvider = Component.define({
             }).pipe(Command.asNoop),
           ),
     SignOutRequested: ($) => {
+      if ($.model.signingOut) {
+        return $.model;
+      }
       const nextGeneration = $.model.generation + 1;
       return $.evolve({
         status: "signed-out",
@@ -286,15 +289,25 @@ export const AuthProvider = Component.define({
       );
     },
     SignedOutCompleted: ($, { generation }) =>
-      generation !== $.model.generation
-        ? $.model
-        : $.evolve({ signingOut: false }).run(
-            Router.replace(AppRoute, AppRoute.Login({})).pipe(Command.asNoop),
-          ),
+      generation !== $.model.generation ? $.model : $.evolve({ signingOut: false }),
     ReceivedOtherTabEvent: ($, { event }: { readonly event: AuthBroadcastEvent }) => {
-      const nextGeneration = $.model.generation + 1;
       if (event._tag === "SignedOut") {
-        const wasSignedOut = $.model.status === "signed-out" && $.model.user === null;
+        // If a sign-out/purge is already in flight in this tab, preserve its
+        // generation and `signingOut` barrier; purge any distinct sibling userId silently.
+        if ($.model.signingOut) {
+          return event.userId === null
+            ? $.model
+            : $.run(
+                PurgeAuthCacheCommand.make({
+                  userId: event.userId,
+                  clearHint: true,
+                  broadcastSwitchTo: null,
+                }).pipe(Command.asNoop),
+              );
+        }
+        const nextGeneration = $.model.generation + 1;
+        const alreadySettledSignedOut =
+          $.model.status === "signed-out" && $.model.user === null && !$.model.signingOut;
         const purge = PurgeAuthCacheCommand.make({
           userId: event.userId ?? $.model.user?.id ?? null,
           clearHint: true,
@@ -304,16 +317,17 @@ export const AuthProvider = Component.define({
           status: "signed-out",
           user: null,
           offline: false,
-          signingOut: !wasSignedOut,
+          signingOut: !alreadySettledSignedOut,
           generation: nextGeneration,
         }).run(
-          wasSignedOut
+          alreadySettledSignedOut
             ? purge.pipe(Command.asNoop)
             : purge.pipe(
                 Command.map(() => AuthMessage.SignedOutCompleted({ generation: nextGeneration })),
               ),
         );
       }
+      const nextGeneration = $.model.generation + 1;
       // Immediately drop the previous user from state so sibling tabs never
       // keep rendering the old user if verification fails or goes offline.
       return $.evolve({

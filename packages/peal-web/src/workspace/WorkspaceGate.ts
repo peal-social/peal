@@ -129,12 +129,15 @@ const renderOfflineCard = <Msg>(
         ),
     );
 
+const CreateWorkspaceErrorFieldSchema = Schema.Literals(["name", "slug", "general"]);
+
 const CreateWorkspaceCardModel = Schema.Struct({
   name: Schema.String,
   slug: Schema.String,
   slugEdited: Schema.Boolean,
   submitting: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
+  errorField: Schema.NullOr(CreateWorkspaceErrorFieldSchema),
 });
 
 const CreateWorkspaceCardMsg = UiSchema.TaggedEnum({
@@ -143,7 +146,11 @@ const CreateWorkspaceCardMsg = UiSchema.TaggedEnum({
   Submitted: {},
   PreparedId: { workspaceId: WorkspaceId, name: Schema.String, slug: Slug },
   Succeeded: { slug: Slug },
-  Failed: { message: Schema.String, unauthorized: Schema.Boolean },
+  Failed: {
+    message: Schema.String,
+    field: CreateWorkspaceErrorFieldSchema,
+    unauthorized: Schema.Boolean,
+  },
   SignedOut: {},
 });
 
@@ -159,6 +166,7 @@ const CreateWorkspaceCard = Html.component({
     slugEdited: false,
     submitting: false,
     error: null,
+    errorField: null,
   }),
   update: {
     NameChanged: ($, { value }) =>
@@ -166,12 +174,14 @@ const CreateWorkspaceCard = Html.component({
         name: value,
         slug: $.model.slugEdited ? $.model.slug : slugifyWorkspaceName(value),
         error: null,
+        errorField: null,
       }),
     SlugChanged: ($, { value }) =>
       $.evolve({
         slug: value.toLowerCase(),
         slugEdited: true,
         error: null,
+        errorField: null,
       }),
     Submitted: ($) => {
       if ($.model.submitting) {
@@ -179,12 +189,15 @@ const CreateWorkspaceCard = Html.component({
       }
       const nameDecoded = Schema.decodeOption(WorkspaceName)($.model.name);
       const slugDecoded = Schema.decodeOption(Slug)($.model.slug.trim());
-      if (Option.isNone(nameDecoded) || Option.isNone(slugDecoded)) {
-        return $.evolve({ error: t("workspace.invalidInput") });
+      if (Option.isNone(nameDecoded)) {
+        return $.evolve({ error: t("workspace.invalidInput"), errorField: "name" });
+      }
+      if (Option.isNone(slugDecoded)) {
+        return $.evolve({ error: t("workspace.invalidInput"), errorField: "slug" });
       }
       const name = nameDecoded.value;
       const slug = slugDecoded.value;
-      return $.evolve({ submitting: true, error: null }).run(
+      return $.evolve({ submitting: true, error: null, errorField: null }).run(
         NewWorkspaceIdCommand.make({}).pipe(
           Command.map((workspaceId) =>
             CreateWorkspaceCardMsg.PreparedId({ workspaceId, name, slug }),
@@ -203,23 +216,27 @@ const CreateWorkspaceCard = Html.component({
               if (failure._tag === "Denied" && failure.error._tag === "Unauthorized") {
                 return CreateWorkspaceCardMsg.Failed({
                   message: t("workspace.createFailed"),
+                  field: "general",
                   unauthorized: true,
                 });
               }
               if (failure._tag === "Rejected" && failure.rejection._tag === "SlugTaken") {
                 return CreateWorkspaceCardMsg.Failed({
                   message: t("workspace.slugTaken"),
+                  field: "slug",
                   unauthorized: false,
                 });
               }
               if (failure._tag === "Rejected" && failure.rejection._tag === "NotSignedIn") {
                 return CreateWorkspaceCardMsg.Failed({
                   message: t("workspace.createFailed"),
+                  field: "general",
                   unauthorized: true,
                 });
               }
               return CreateWorkspaceCardMsg.Failed({
                 message: t("workspace.createFailed"),
+                field: "general",
                 unauthorized: false,
               });
             },
@@ -228,17 +245,21 @@ const CreateWorkspaceCard = Html.component({
       ),
     // Keep `submitting: true` while `AccessUI.Workspaces` refetches and unmounts this card.
     Succeeded: ($, { slug }) =>
-      $.evolve({ error: null })
+      $.evolve({ error: null, errorField: null })
         .send(AuthProvider, AuthMessage.RememberWorkspaceSlug({ workspaceSlug: slug }))
         .run(Router.replace(AppRoute, sectionRoute(slug, "posts")).pipe(Command.asNoop)),
-    Failed: ($, { message, unauthorized }) => {
-      const base = $.evolve({ submitting: false, error: message });
+    Failed: ($, { message, field, unauthorized }) => {
+      const base = $.evolve({ submitting: false, error: message, errorField: field });
       return unauthorized ? base.send(AuthProvider, AuthMessage.SignOutRequested()) : base;
     },
     SignedOut: ($) => $.send(AuthProvider, AuthMessage.SignOutRequested()),
   },
-  view: (h, model) =>
-    h.main
+  view: (h, model) => {
+    const nameInvalid =
+      model.error !== null && (model.errorField === "name" || model.errorField === "general");
+    const slugInvalid =
+      model.error !== null && (model.errorField === "slug" || model.errorField === "general");
+    return h.main
       .id("main-content")
       .attrs({ tabindex: "-1" })
       .class("flex h-dvh w-full overflow-y-auto bg-chrome px-4 py-8 text-ink-primary outline-none")
@@ -281,9 +302,8 @@ const CreateWorkspaceCard = Html.component({
                         autofocus: "",
                         "aria-required": "true",
                         placeholder: t("workspace.namePlaceholder"),
-                        "aria-invalid": model.error !== null ? "true" : undefined,
-                        "aria-describedby":
-                          model.error !== null ? "workspace-form-error" : undefined,
+                        "aria-invalid": nameInvalid ? "true" : undefined,
+                        "aria-describedby": nameInvalid ? "workspace-form-error" : undefined,
                       }),
                       props: {
                         value: model.name,
@@ -307,9 +327,8 @@ const CreateWorkspaceCard = Html.component({
                         required: "",
                         "aria-required": "true",
                         placeholder: t("workspace.slugPlaceholder"),
-                        "aria-invalid": model.error !== null ? "true" : undefined,
-                        "aria-describedby":
-                          model.error !== null ? "workspace-form-error" : undefined,
+                        "aria-invalid": slugInvalid ? "true" : undefined,
+                        "aria-describedby": slugInvalid ? "workspace-form-error" : undefined,
                       }),
                       props: {
                         value: model.slug,
@@ -319,14 +338,19 @@ const CreateWorkspaceCard = Html.component({
                     }),
                   ),
                 h.div
-                  .id("workspace-form-error")
-                  .attrs({ role: "alert", "aria-live": "assertive" })
-                  .class(
+                  .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+                  .class(model.error === null ? "sr-only" : undefined)
+                  .children(
                     model.error === null
-                      ? "sr-only"
-                      : "rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
-                  )
-                  .children(model.error ?? ""),
+                      ? undefined
+                      : h.div
+                          .id("workspace-form-error")
+                          .attrs({ role: "alert" })
+                          .class(
+                            "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
+                          )
+                          .children(model.error),
+                  ),
                 Button(h, {
                   variant: "default",
                   size: "lg",
@@ -344,7 +368,8 @@ const CreateWorkspaceCard = Html.component({
               }).children(t("auth.signOut")),
             ),
           ),
-      ),
+      );
+  },
 });
 
 const PlaceholderProps = Schema.Struct({
@@ -431,23 +456,27 @@ const WorkspacePlaceholderScreen = Html.component({
           ),
         ),
       ),
-      h.div.class("flex flex-1 flex-col overflow-y-auto pb-24 tablet:pb-8").children(
-        h.div
-          .class(
-            "mx-2 flex h-9 items-center justify-between rounded-control bg-surface-subtle px-3",
-          )
-          .children(
-            h.span.class("text-[13px] font-medium text-ink-primary").children(title),
-            h.div
-              .class("flex items-center gap-1")
-              .children(Kbd(h).children("⌘"), Kbd(h).children("K")),
-          ),
-        Empty(h, {
-          illustration: EmptyPostsIllustration(h),
-          title: t("workspace.placeholderTitle", { section: title }),
-          description: `/${h.props.workspace}/${h.props.section}`,
-        }),
-      ),
+      h.div
+        .class(
+          "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-8",
+        )
+        .children(
+          h.div
+            .class(
+              "mx-2 flex h-9 items-center justify-between rounded-control bg-surface-subtle px-3",
+            )
+            .children(
+              h.span.class("text-[13px] font-medium text-ink-primary").children(title),
+              h.div
+                .class("flex items-center gap-1")
+                .children(Kbd(h).children("⌘"), Kbd(h).children("K")),
+            ),
+          Empty(h, {
+            illustration: EmptyPostsIllustration(h),
+            title: t("workspace.placeholderTitle", { section: title }),
+            description: `/${h.props.workspace}/${h.props.section}`,
+          }),
+        ),
     );
   },
 });
@@ -492,7 +521,7 @@ const WorkspaceShellViewInner = Html.component({
           key: "compose-ui-provider",
           view: () =>
             PostPreviewProvider(h, {
-              key: "post-preview-provider",
+              key: `post-preview-provider-${h.props.workspaceId}`,
               view: () =>
                 AppShell(h, {
                   key: "app-shell",

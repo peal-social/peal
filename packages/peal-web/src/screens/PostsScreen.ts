@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Command, Router, UiSchema } from "effect/ui";
+import { Command, type Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { AlertCircle, Check, Clock, Trash2, X } from "lucide";
@@ -265,6 +265,25 @@ const extractQueryDenialTag = <E>(cause: Cause.Cause<E>): DenialTag | null => {
   return Option.isSome(err) ? extractDenialTagFromFailure(err.value) : null;
 };
 
+const isPostNotFoundQueryCause = <E>(cause: Cause.Cause<E>): boolean => {
+  const err = Cause.findErrorOption(cause);
+  if (Option.isNone(err)) {
+    return false;
+  }
+  const value: unknown = err.value;
+  if (typeof value !== "object" || value === null || !("_tag" in value)) {
+    return false;
+  }
+  const tagged = value as { readonly _tag: unknown; readonly rejection?: unknown };
+  return (
+    tagged._tag === "Rejected" &&
+    typeof tagged.rejection === "object" &&
+    tagged.rejection !== null &&
+    "_tag" in tagged.rejection &&
+    (tagged.rejection as { readonly _tag: unknown })._tag === "PostNotFound"
+  );
+};
+
 const viewTabs = [
   { id: "all", label: t("posts.tab.all") },
   { id: "approval", label: t("posts.status.approval") },
@@ -454,7 +473,7 @@ const QuickPostDialog = Html.component({
         errorField: null,
       }),
     ToggledSchedule: ($) => {
-      if ($.props.channels.length === 0) {
+      if (!$.model.scheduleEnabled && $.props.channels.length === 0) {
         return $.model;
       }
       const nextEnabled = !$.model.scheduleEnabled;
@@ -485,12 +504,24 @@ const QuickPostDialog = Html.component({
       if (trimmed === "") {
         return $.evolve({ error: t("posts.composer.emptyBody"), errorField: "body" });
       }
+      const activeChannelIds = new Set($.props.channels.map((channel) => channel.id));
+      const selectedChannelIds = $.model.selectedChannelIds.filter((id) =>
+        activeChannelIds.has(id),
+      );
       if ($.model.scheduleEnabled) {
-        if ($.model.selectedChannelIds.length === 0) {
-          return $.evolve({ error: t("posts.composer.missingChannels"), errorField: "channels" });
+        if (selectedChannelIds.length === 0) {
+          return $.evolve({
+            selectedChannelIds,
+            error: t("posts.composer.missingChannels"),
+            errorField: "channels",
+          });
         }
         if (parseWallClockInput($.model.scheduleAt) === null) {
-          return $.evolve({ error: t("posts.composer.invalidSchedule"), errorField: "schedule" });
+          return $.evolve({
+            selectedChannelIds,
+            error: t("posts.composer.invalidSchedule"),
+            errorField: "schedule",
+          });
         }
       }
 
@@ -502,12 +533,17 @@ const QuickPostDialog = Html.component({
         const dirty =
           snapshot === null ||
           snapshot.body !== trimmed ||
-          !sameStringSet(snapshot.channelIds, $.model.selectedChannelIds);
+          !sameStringSet(snapshot.channelIds, selectedChannelIds);
 
         if (dirty) {
-          return $.evolve({ submitting: true, error: null, errorField: null }).run(
+          return $.evolve({
+            selectedChannelIds,
+            submitting: true,
+            error: null,
+            errorField: null,
+          }).run(
             NewDraftIdentifiersCommand.make({
-              targetCount: $.model.selectedChannelIds.length,
+              targetCount: selectedChannelIds.length,
             }).pipe(
               Command.map(({ targetIds, timeZone }) =>
                 QuickPostDialogMsg.PreparedIdentifiers({
@@ -532,7 +568,12 @@ const QuickPostDialog = Html.component({
           return $.evolve({ error: t("posts.composer.invalidSchedule"), errorField: "schedule" });
         }
 
-        return $.evolve({ submitting: true, error: null, errorField: null }).run(
+        return $.evolve({
+          selectedChannelIds,
+          submitting: true,
+          error: null,
+          errorField: null,
+        }).run(
           PublishingUI.SchedulePost.make({
             input: {
               postId: existingId,
@@ -562,9 +603,14 @@ const QuickPostDialog = Html.component({
         );
       }
 
-      return $.evolve({ submitting: true, error: null, errorField: null }).run(
+      return $.evolve({
+        selectedChannelIds,
+        submitting: true,
+        error: null,
+        errorField: null,
+      }).run(
         NewDraftIdentifiersCommand.make({
-          targetCount: $.model.selectedChannelIds.length,
+          targetCount: selectedChannelIds.length,
         }).pipe(
           Command.map(({ postId, targetIds, timeZone }) =>
             QuickPostDialogMsg.PreparedIdentifiers({
@@ -579,7 +625,10 @@ const QuickPostDialog = Html.component({
     },
     PreparedIdentifiers: ($, { postId, targetIds, timeZone, editingExisting }) => {
       const trimmed = $.model.body.trim();
-      const channelIds = [...$.model.selectedChannelIds];
+      const activeChannelIds = new Set($.props.channels.map((channel) => channel.id));
+      const channelIds = $.model.selectedChannelIds
+        .filter((id) => activeChannelIds.has(id))
+        .slice(0, targetIds.length);
       const targets = channelIds.map((socialAccountId, index) => ({
         targetId: targetIds[index]!,
         socialAccountId,
@@ -690,6 +739,7 @@ const QuickPostDialog = Html.component({
   view: (h, model) => {
     const bodyInvalid =
       model.error !== null && (model.errorField === "body" || model.errorField === "general");
+    const channelsInvalid = model.error !== null && model.errorField === "channels";
     const scheduleInvalid = model.error !== null && model.errorField === "schedule";
     const hasChannels = h.props.channels.length > 0;
 
@@ -738,7 +788,7 @@ const QuickPostDialog = Html.component({
                           placeholder: t("posts.composer.bodyPlaceholder"),
                           disabled: model.submitting ? "" : undefined,
                           "aria-invalid": bodyInvalid ? "true" : undefined,
-                          "aria-describedby": model.error !== null ? "quick-post-error" : undefined,
+                          "aria-describedby": bodyInvalid ? "quick-post-error" : undefined,
                         })
                         .props({ value: model.body })
                         .class(
@@ -766,6 +816,7 @@ const QuickPostDialog = Html.component({
                           .attrs({
                             role: "group",
                             "aria-labelledby": "quick-post-channels-label",
+                            "aria-describedby": channelsInvalid ? "quick-post-error" : undefined,
                           })
                           .class("flex flex-wrap gap-1.5")
                           .children(
@@ -805,7 +856,10 @@ const QuickPostDialog = Html.component({
                         type: "button",
                         role: "switch",
                         "aria-checked": model.scheduleEnabled ? "true" : "false",
-                        disabled: model.submitting || !hasChannels ? "" : undefined,
+                        disabled:
+                          model.submitting || (!model.scheduleEnabled && !hasChannels)
+                            ? ""
+                            : undefined,
                       })
                       .class(
                         "inline-flex w-fit cursor-pointer items-center gap-2 rounded-control " +
@@ -819,7 +873,9 @@ const QuickPostDialog = Html.component({
                           .class(
                             cn(
                               "inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-120",
-                              model.scheduleEnabled ? "bg-brand" : "bg-surface-overlay-active",
+                              model.scheduleEnabled
+                                ? "bg-brand"
+                                : "bg-surface-overlay-active ring-1 ring-inset ring-control",
                             ),
                           )
                           .children(
@@ -845,8 +901,7 @@ const QuickPostDialog = Html.component({
                               type: "datetime-local",
                               disabled: model.submitting ? "" : undefined,
                               "aria-invalid": scheduleInvalid ? "true" : undefined,
-                              "aria-describedby":
-                                model.error !== null ? "quick-post-error" : undefined,
+                              "aria-describedby": scheduleInvalid ? "quick-post-error" : undefined,
                             })
                             .props({ value: model.scheduleAt })
                             .class(
@@ -864,6 +919,7 @@ const QuickPostDialog = Html.component({
                   ),
                   h.div
                     .attrs({ "aria-live": "assertive", "aria-atomic": "true" })
+                    .class(model.error === null ? "sr-only" : undefined)
                     .children(
                       model.error === null
                         ? undefined
@@ -871,7 +927,7 @@ const QuickPostDialog = Html.component({
                             .id("quick-post-error")
                             .attrs({ role: "alert" })
                             .class(
-                              "rounded-control bg-danger-soft px-3 py-2 text-xs text-danger-text",
+                              "rounded-control bg-danger-soft px-3 py-2 text-xs break-words text-danger-text",
                             )
                             .children(model.error),
                     ),
@@ -1051,7 +1107,13 @@ const PostInspectorPanel = Html.component({
     const detailState: PostState | undefined =
       detailsSnapshot === undefined ? undefined : Option.getOrUndefined(detailsSnapshot.state);
 
-    if (detailState !== undefined && detailState._tag !== "Created") {
+    // Check authoritative `PostNotFound` rejection FIRST so stale cached `Created`
+    // snapshots never mask a post that has been deleted on the server.
+    const detailsNotFound =
+      (AsyncResult.isFailure(detailsRes) && isPostNotFoundQueryCause(detailsRes.cause)) ||
+      (detailsSnapshot !== undefined &&
+        (Option.isNone(detailsSnapshot.state) || detailsSnapshot.state.value._tag !== "Created"));
+    if (detailsNotFound) {
       return h.p
         .class("m-0 py-8 text-center text-xs text-ink-tertiary")
         .children(t("posts.inspector.deleted"));
@@ -1444,6 +1506,18 @@ const channelOptionsOf = (
     .toSorted((a, b) => a.label.localeCompare(b.label));
 };
 
+const statusUrlFacet: FacetSpec<PostRow> & { readonly icon: CollectionIcon } = {
+  id: "status",
+  label: t("posts.facet.status"),
+  icon: "status",
+  options: statusOrder.map((key) => ({
+    value: key,
+    label: statusMeta[key].label,
+    color: statusMeta[key].color,
+  })),
+  extract: (row) => [row.status],
+};
+
 const buildDynamicFacets = (
   rows: ReadonlyArray<PostRow>,
   roster: Readonly<Record<string, RosterEntry>>,
@@ -1459,17 +1533,7 @@ const buildDynamicFacets = (
   }));
 
   return [
-    {
-      id: "status",
-      label: t("posts.facet.status"),
-      icon: "status",
-      options: statusOrder.map((key) => ({
-        value: key,
-        label: statusMeta[key].label,
-        color: statusMeta[key].color,
-      })),
-      extract: (row) => [row.status],
-    },
+    statusUrlFacet,
     ...(channelOptions.length > 0
       ? [
           {
@@ -1560,11 +1624,30 @@ const computePostsView = (
   return { facets, groupsSpec, tabPosts, filteredPosts, groups, flattened };
 };
 
+type PreviewSyncAction =
+  | { readonly _tag: "None" }
+  | { readonly _tag: "Clear" }
+  | { readonly _tag: "Set"; readonly post: PostRow };
+
+const withPreviewSync = <M, Msg, Ev, R, L>(
+  step: Component.Step<M, Msg, Ev, R, L>,
+  action: PreviewSyncAction,
+) =>
+  action._tag === "Clear"
+    ? step.send(PostPreviewProvider, PostPreviewMessage.Cleared())
+    : action._tag === "Set"
+      ? step.send(PostPreviewProvider, PostPreviewMessage.SetPreview({ post: action.post }))
+      : step;
+
 const reconcileVisibility = (
+  prevActiveId: string | null,
   next: PostsScreenState,
   rows: ReadonlyArray<PostRow>,
   roster: Readonly<Record<string, RosterEntry>>,
-): PostsScreenState => {
+): {
+  readonly state: PostsScreenState;
+  readonly previewAction: PreviewSyncAction;
+} => {
   const { flattened } = computePostsView(next, rows, roster);
   const visibleIds = flattened.visibleItemIds;
   const selectedIds = [...pruneSelection(next.selectedIds, visibleIds)];
@@ -1572,7 +1655,19 @@ const reconcileVisibility = (
     next.activeId !== null && visibleIds.includes(next.activeId)
       ? next.activeId
       : (visibleIds[0] ?? null);
-  return { ...next, selectedIds, activeId };
+  const state: PostsScreenState = { ...next, selectedIds, activeId };
+
+  if (activeId === null && prevActiveId !== null) {
+    return { state, previewAction: { _tag: "Clear" } };
+  }
+  if (state.inspectorOpen && activeId !== null && activeId !== prevActiveId) {
+    const row = rows.find((item) => item.postId === activeId);
+    return {
+      state,
+      previewAction: row === undefined ? { _tag: "Clear" } : { _tag: "Set", post: row },
+    };
+  }
+  return { state, previewAction: { _tag: "None" } };
 };
 
 const extractRowsAndRoster = (queries: {
@@ -1606,15 +1701,12 @@ const syncSearchUrl = (workspace: string, activeTab: string, rules: ReadonlyArra
   ).pipe(Command.asNoop);
 };
 
-const statusUrlFacet: FacetSpec<PostRow> = {
-  id: "status",
-  label: t("posts.facet.status"),
-  options: statusOrder.map((key) => ({
-    value: key,
-    label: statusMeta[key].label,
-    color: statusMeta[key].color,
-  })),
-  extract: (row) => [row.status],
+const safeDecodeSegment = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 };
 
 /**
@@ -1629,7 +1721,11 @@ const parsePostUrlFilters = (raw: string | undefined): ReadonlyArray<FilterRule>
   const baseRules = [...parseFilters(raw, [statusUrlFacet])];
   const channelSegments = raw.split(";").filter((seg) => seg.startsWith("channel:"));
   for (const segment of channelSegments) {
-    const [facet, op, rawValues] = segment.split(":");
+    const pieces = segment.split(":");
+    if (pieces.length !== 3) {
+      continue;
+    }
+    const [facet, op, rawValues] = pieces;
     if (facet !== "channel" || (op !== "is" && op !== "is_not") || rawValues === undefined) {
       continue;
     }
@@ -1637,7 +1733,7 @@ const parsePostUrlFilters = (raw: string | undefined): ReadonlyArray<FilterRule>
       ...new Set(
         rawValues
           .split(",")
-          .map((value) => value.trim())
+          .map((value) => safeDecodeSegment(value.trim()))
           .filter((value) => value !== ""),
       ),
     ];
@@ -1747,32 +1843,38 @@ export const PostsScreen = Html.component({
     ToggledFavorite: ($) => $.evolve({ favorite: (v) => !v }),
     SelectedTab: ($, { id }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
-      const next = reconcileVisibility(
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
         { ...$.model, activeTab: id, selectedIds: [] },
         rows,
         roster,
       );
-      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+      return withPreviewSync(
+        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        previewAction,
+      );
     },
     SyncedExternalSearch: ($, { view, filter }) => {
       const nextTab = normalizeTab(view);
+      const nextRules = [...parsePostUrlFilters(filter ?? undefined)];
+      const normalizedNextFilter = serializeFilters(nextRules) ?? null;
       const currentFilter = serializeFilters($.model.rules) ?? null;
-      if (nextTab === $.model.activeTab && (filter ?? null) === currentFilter) {
+      if (nextTab === $.model.activeTab && normalizedNextFilter === currentFilter) {
         return $.model;
       }
       const { rows, roster } = extractRowsAndRoster($.queries);
-      return $.set(
-        reconcileVisibility(
-          {
-            ...$.model,
-            activeTab: nextTab,
-            rules: [...parsePostUrlFilters(filter ?? undefined)],
-            selectedIds: [],
-          },
-          rows,
-          roster,
-        ),
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        {
+          ...$.model,
+          activeTab: nextTab,
+          rules: nextRules,
+          selectedIds: [],
+        },
+        rows,
+        roster,
       );
+      return withPreviewSync($.set(state), previewAction);
     },
     SetFilterOpen: ($, { open }) =>
       $.evolve({ filterOpen: open, displayOpen: open ? false : $.model.displayOpen }),
@@ -1813,41 +1915,77 @@ export const PostsScreen = Html.component({
     ToggledFilterValue: ($, { facet, value }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...toggleFilterValue($.model.rules, facet, value)];
-      const next = reconcileVisibility({ ...$.model, rules }, rows, roster);
-      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        { ...$.model, rules },
+        rows,
+        roster,
+      );
+      return withPreviewSync(
+        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        previewAction,
+      );
     },
     ToggledFilterOperator: ($, { facet }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...toggleFilterOperator($.model.rules, facet)];
-      const next = reconcileVisibility({ ...$.model, rules }, rows, roster);
-      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        { ...$.model, rules },
+        rows,
+        roster,
+      );
+      return withPreviewSync(
+        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        previewAction,
+      );
     },
     RemovedFilterFacet: ($, { facet }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
       const rules = [...removeFilterFacet($.model.rules, facet)];
-      const next = reconcileVisibility({ ...$.model, rules }, rows, roster);
-      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, next.rules));
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        { ...$.model, rules },
+        rows,
+        roster,
+      );
+      return withPreviewSync(
+        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, state.rules)),
+        previewAction,
+      );
     },
     ClearedFilters: ($) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
-      const next = reconcileVisibility({ ...$.model, rules: [] }, rows, roster);
-      return $.set(next).run(syncSearchUrl($.props.workspace, next.activeTab, []));
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        { ...$.model, rules: [] },
+        rows,
+        roster,
+      );
+      return withPreviewSync(
+        $.set(state).run(syncSearchUrl($.props.workspace, state.activeTab, [])),
+        previewAction,
+      );
     },
     ChangedLayout: ($, { layout }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
-      return $.set(
-        reconcileVisibility({ ...$.model, display: { ...$.model.display, layout } }, rows, roster),
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        { ...$.model, display: { ...$.model.display, layout } },
+        rows,
+        roster,
       );
+      return withPreviewSync($.set(state), previewAction);
     },
     ChangedGroupBy: ($, { groupBy }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
-      return $.set(
-        reconcileVisibility(
-          { ...$.model, display: { ...$.model.display, groupBy }, collapsedGroups: [] },
-          rows,
-          roster,
-        ),
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        { ...$.model, display: { ...$.model.display, groupBy }, collapsedGroups: [] },
+        rows,
+        roster,
       );
+      return withPreviewSync($.set(state), previewAction);
     },
     ChangedOrderBy: ($, { orderBy }) => $.evolve({ display: (d) => ({ ...d, orderBy }) }),
     ToggledOrderDirection: ($) =>
@@ -1865,16 +2003,16 @@ export const PostsScreen = Html.component({
       }),
     ToggledGroup: ($, { groupId }) => {
       const { rows, roster } = extractRowsAndRoster($.queries);
-      return $.set(
-        reconcileVisibility(
-          {
-            ...$.model,
-            collapsedGroups: [...toggleArrayValue($.model.collapsedGroups, groupId)],
-          },
-          rows,
-          roster,
-        ),
+      const { state, previewAction } = reconcileVisibility(
+        $.model.activeId,
+        {
+          ...$.model,
+          collapsedGroups: [...toggleArrayValue($.model.collapsedGroups, groupId)],
+        },
+        rows,
+        roster,
       );
+      return withPreviewSync($.set(state), previewAction);
     },
     ActivatedRow: ($, { id }) => {
       const { rows } = extractRowsAndRoster($.queries);
@@ -2255,26 +2393,32 @@ export const PostsScreen = Html.component({
                 .class("flex flex-1 items-center justify-center p-8 text-xs text-ink-tertiary")
                 .children(t("posts.loading"))
             : flattened.rows.length === 0
-              ? h.div.class("flex flex-1 flex-col overflow-y-auto").children(
-                  Empty(h, {
-                    illustration: EmptyPostsIllustration(h),
-                    title:
-                      hiddenByFilters > 0 ? t("posts.filteredEmpty.title") : t("posts.empty.title"),
-                    description:
-                      hiddenByFilters > 0
-                        ? t("posts.filteredEmpty.description")
-                        : t("posts.empty.description"),
-                    action:
-                      hiddenByFilters > 0
-                        ? undefined
-                        : Button(h, {
-                            variant: "pill",
-                            size: "pill",
-                            onPress: PostsScreenMsg.OpenedComposer(),
-                          }).children(t("posts.new")),
-                  }),
-                  renderListFooter(),
-                )
+              ? h.div
+                  .class(
+                    "flex flex-1 flex-col overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] tablet:pb-6",
+                  )
+                  .children(
+                    Empty(h, {
+                      illustration: EmptyPostsIllustration(h),
+                      title:
+                        hiddenByFilters > 0
+                          ? t("posts.filteredEmpty.title")
+                          : t("posts.empty.title"),
+                      description:
+                        hiddenByFilters > 0
+                          ? t("posts.filteredEmpty.description")
+                          : t("posts.empty.description"),
+                      action:
+                        hiddenByFilters > 0
+                          ? undefined
+                          : Button(h, {
+                              variant: "pill",
+                              size: "pill",
+                              onPress: PostsScreenMsg.OpenedComposer(),
+                            }).children(t("posts.new")),
+                    }),
+                    renderListFooter(),
+                  )
               : model.display.layout === "board"
                 ? h.div
                     .class(
@@ -2363,16 +2507,19 @@ export const PostsScreen = Html.component({
                                             .children(
                                               visibleProps.has("channel") && channel !== null
                                                 ? Badge(h, {
-                                                    class: "min-w-0 max-w-full",
+                                                    class: "min-w-0 shrink max-w-full",
                                                   }).children(
                                                     BadgeDot(h, channel.color),
                                                     h.span
                                                       .class("min-w-0 truncate")
-                                                      .children(
-                                                        extraChannels > 0
-                                                          ? `${channel.label} +${extraChannels}`
-                                                          : channel.label,
-                                                      ),
+                                                      .children(channel.label),
+                                                    extraChannels > 0
+                                                      ? h.span
+                                                          .class(
+                                                            "shrink-0 text-ink-tertiary tabular-nums",
+                                                          )
+                                                          .children(`+${extraChannels}`)
+                                                      : undefined,
                                                   )
                                                 : undefined,
                                               visibleProps.has("date")
@@ -2416,6 +2563,10 @@ export const PostsScreen = Html.component({
                           : channelSummaryOf(firstAccountId, roster);
                       const extraChannels = Math.max(0, post.socialAccountIds.length - 1);
                       const dateMs = DateTime.toEpochMillis(post.scheduledAt ?? post.createdAt);
+                      const isFailedOutcome =
+                        post.status === "finished" &&
+                        (post.result === "failed" || post.result === "unconfirmed");
+                      const showStatusPill = isFailedOutcome || model.display.groupBy !== "status";
                       return rowH.div
                         .class("flex min-w-0 flex-1 items-center justify-between gap-3")
                         .children(
@@ -2426,6 +2577,7 @@ export const PostsScreen = Html.component({
                                 .attr("aria-hidden", "true")
                                 .class("size-2 shrink-0 rounded-full")
                                 .style({ backgroundColor: status.color }),
+                              rowH.span.class("sr-only").children(status.label),
                               visibleProps.has("code")
                                 ? rowH.span
                                     .class(
@@ -2440,31 +2592,35 @@ export const PostsScreen = Html.component({
                                 )
                                 .children(titleOfRow(post)),
                             ),
-                          rowH.div
-                            .class("flex shrink-0 items-center gap-2")
-                            .children(
-                              visibleProps.has("channel") && channel !== null
-                                ? rowH.span
-                                    .class("hidden tablet:inline-flex")
-                                    .children(
-                                      Badge(rowH).children(
-                                        BadgeDot(rowH, channel.color),
-                                        rowH.span
-                                          .class("max-w-[160px] truncate")
-                                          .children(
-                                            extraChannels > 0
-                                              ? `${channel.label} +${extraChannels}`
-                                              : channel.label,
-                                          ),
-                                      ),
-                                    )
-                                : undefined,
-                              visibleProps.has("date")
-                                ? rowH.span
-                                    .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
-                                    .children(formatShortDate(dateMs))
-                                : undefined,
-                            ),
+                          rowH.div.class("flex shrink-0 items-center gap-2").children(
+                            showStatusPill
+                              ? Badge(rowH, {
+                                  variant: isFailedOutcome ? "danger" : "neutral",
+                                }).children(status.label)
+                              : undefined,
+                            visibleProps.has("channel") && channel !== null
+                              ? rowH.span
+                                  .class("hidden tablet:inline-flex")
+                                  .children(
+                                    Badge(rowH).children(
+                                      BadgeDot(rowH, channel.color),
+                                      rowH.span
+                                        .class("max-w-[160px] truncate")
+                                        .children(channel.label),
+                                      extraChannels > 0
+                                        ? rowH.span
+                                            .class("shrink-0 text-ink-tertiary tabular-nums")
+                                            .children(`+${extraChannels}`)
+                                        : undefined,
+                                    ),
+                                  )
+                              : undefined,
+                            visibleProps.has("date")
+                              ? rowH.span
+                                  .class("shrink-0 text-xs text-ink-tertiary tabular-nums")
+                                  .children(formatShortDate(dateMs))
+                              : undefined,
+                          ),
                         );
                     },
                   }),
