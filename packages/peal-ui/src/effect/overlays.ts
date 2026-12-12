@@ -1534,7 +1534,12 @@ const selectCheckClass = "absolute inset-y-0 right-3 inline-flex items-center te
 // 1px --brand-focus outline laid over its border; invalid, a --destructive
 // border, which the focus outline covers.
 const selectTriggerBaseClasses =
-  "relative inline-flex cursor-pointer items-center rounded-lg py-0.25 pr-7 pl-2.5 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+  "relative inline-flex cursor-pointer items-center rounded-lg py-0.25 text-left text-ui font-normal text-foreground transition-[background-color,border-color,color,box-shadow] duration-(--speed-control-fade) ease-control outline-none hover:bg-control-hover aria-expanded:bg-control-hover aria-expanded:shadow-control-ring-pressed focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brand-focus aria-invalid:border-destructive data-[size=default]:h-7.5 data-[size=sm]:h-7 data-[size=xs]:h-6 data-[size=xs]:text-ui-xs data-[text=mini]:text-ui-xs data-[text=mini]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+
+const selectTriggerDensityClasses: Readonly<Record<"compact" | "default", string>> = {
+  compact: "pr-5 pl-1.5",
+  default: "pr-7 pl-2.5",
+};
 
 const selectTriggerMaxWidthClasses: Readonly<Record<"compact" | "full", string>> = {
   compact: "max-w-40",
@@ -1548,12 +1553,18 @@ const selectTriggerSurfaceClasses: Readonly<Record<"ghost" | "outline", string>>
 
 const selectTriggerClasses = cx(
   selectTriggerBaseClasses,
+  selectTriggerDensityClasses.default,
   selectTriggerMaxWidthClasses.full,
   selectTriggerSurfaceClasses.ghost,
 );
 
-const selectChevronClass =
-  "pointer-events-none absolute top-1/2 right-2.75 inline-flex -translate-y-1/2 text-muted-foreground";
+const selectChevronBaseClass =
+  "pointer-events-none absolute top-1/2 inline-flex -translate-y-1/2 text-muted-foreground";
+
+const selectChevronClasses: Readonly<Record<"compact" | "default", string>> = {
+  compact: cx(selectChevronBaseClass, "right-1.5"),
+  default: cx(selectChevronBaseClass, "right-2.75"),
+};
 
 const uiSelect = <Msg>(
   h: Html.H<Msg>,
@@ -1566,6 +1577,8 @@ const uiSelect = <Msg>(
     readonly name?: string;
     readonly disabled?: boolean;
     readonly size?: "default" | "sm" | "xs";
+    /** `compact` tightens horizontal padding so paired selects stay on one line in narrow cards. */
+    readonly density?: "compact" | "default";
     /** `ghost` (default) is borderless; `outline` adds a hairline border for compact popover pickers. */
     readonly surface?: "ghost" | "outline";
     /**
@@ -1595,6 +1608,7 @@ const uiSelect = <Msg>(
   },
 ) => {
   const size = options.size ?? "default";
+  const density = options.density ?? "default";
   const surface = options.surface ?? "ghost";
   const maxWidth = options.maxWidth ?? "full";
 
@@ -1643,6 +1657,7 @@ const uiSelect = <Msg>(
         .class(
           cx(
             selectTriggerBaseClasses,
+            selectTriggerDensityClasses[density],
             selectTriggerMaxWidthClasses[maxWidth],
             selectTriggerSurfaceClasses[surface],
             fit ? "w-auto" : "w-full",
@@ -1665,7 +1680,7 @@ const uiSelect = <Msg>(
             .children(
               select.value(h.span.class("truncate")),
               select
-                .icon(h.span.class(selectChevronClass))
+                .icon(h.span.class(selectChevronClasses[density]))
                 .children(icon(h, ChevronDown, "size-2.5")),
             ),
           select

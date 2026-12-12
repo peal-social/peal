@@ -406,6 +406,8 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
           workspaceId: wsId,
         });
 
+        // BlogChannelPage does not render a redundant site title strip duplicating the page header.
+        yield* channelPlay.expect(Locator.text("Maple Blog")).toBeAbsent();
         yield* channelPlay.expect(Locator.attr("data-slot", "data-list")).toExist();
         yield* channelPlay.expect(Locator.attr("data-slot", "data-row")).toHaveCount(1);
         yield* channelPlay
@@ -442,6 +444,40 @@ describe("Workspace Home, Platforms, Blogs, Channels, Agent & Notifications (Eff
         yield* channelPlay.expect(Locator.attr("data-slot", "active-filters-bar")).toBeAbsent();
       }).pipe(Effect.provide(layers));
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "BlogsPage hides the view-bar Go to Channels CTA when no website is connected so the empty state holds the single CTA",
+    () =>
+      Effect.gen(function* () {
+        const tr = createTranslator("en");
+        const layers = Layer.mergeAll(
+          TestHost.layer(),
+          Query.layer(),
+          SocialAccountsUI.Roster.toLayer(
+            Effect.succeed(() => Stream.make({ cursor: 1, state: Option.some({ accounts: {} }) })),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(BlogsPage, {
+            locale: "en",
+            workspaceId: wsId,
+          });
+
+          yield* play
+            .expect(HtmlLocator.role("link", { name: tr.t("Articles.blogs.connect") }))
+            .toHaveCount(1);
+          yield* play
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "view-bar"),
+                HtmlLocator.role("link", { name: tr.t("Articles.blogs.connect") }),
+              ),
+            )
+            .toBeAbsent();
+        }).pipe(Effect.provide(layers));
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

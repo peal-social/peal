@@ -378,6 +378,8 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
     );
 
   const libraryFiles = options.library._tag === "Ready" ? options.library.files : ([] as const);
+  const libraryEmpty = options.library._tag === "Ready" && libraryFiles.length === 0;
+  const mediaHref = localizePath(`/${options.workspaceId}/media`, options.locale);
   const selectedFiles = libraryFiles.filter((file) => options.selectedMediaIds.includes(file.id));
 
   // The stage: the first picture or video, or else the first text, or else
@@ -473,9 +475,9 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
     .class("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto")
     .children(
       options.alerts.length > 0 &&
-        h.div.class("flex flex-col gap-3 px-6 pt-6").children(...options.alerts),
+        h.div.class("flex flex-col gap-3 px-4 pt-4 sm:px-6 sm:pt-6").children(...options.alerts),
       hasClips
-        ? h.div.class("flex flex-col gap-6 p-6").children(
+        ? h.div.class("flex flex-col gap-6 p-4 sm:p-6").children(
             stage,
             h.section.children(
               h.h2
@@ -493,25 +495,31 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
             ),
           )
         : uiEmptyState(h, {
-            action: [
-              // Wider than 800px the button moves focus to the pane beside
-              // the canvas; narrower it opens the library's sheet.
-              h.span
-                .class("hidden studio-wide:contents")
-                .children(
-                  uiButton(h, { onPress: on.focusLibrary, size: "sm", variant: "brand" }).children(
-                    tr.t("Studio.addFromLibrary"),
+            action: libraryEmpty
+              ? uiLinkButton(h, {
+                  href: mediaHref,
+                  size: "sm",
+                  variant: "brand",
+                }).children(tr.t("Studio.openMedia"))
+              : [
+                  // Wider than 800px the button moves focus to the pane beside
+                  // the canvas; narrower it opens the library's sheet.
+                  h.span.class("hidden studio-wide:contents").children(
+                    uiButton(h, {
+                      onPress: on.focusLibrary,
+                      size: "sm",
+                      variant: "brand",
+                    }).children(tr.t("Studio.addFromLibrary")),
                   ),
-                ),
-              h.span.class("contents studio-wide:hidden").children(
-                uiButton(h, { onPress: on.openedLibrary, size: "sm", variant: "brand" })
-                  .attrs({
-                    "aria-expanded": options.libraryOpen ? "true" : "false",
-                    "aria-haspopup": "dialog",
-                  })
-                  .children(tr.t("Studio.addFromLibrary")),
-              ),
-            ],
+                  h.span.class("contents studio-wide:hidden").children(
+                    uiButton(h, { onPress: on.openedLibrary, size: "sm", variant: "brand" })
+                      .attrs({
+                        "aria-expanded": options.libraryOpen ? "true" : "false",
+                        "aria-haspopup": "dialog",
+                      })
+                      .children(tr.t("Studio.addFromLibrary")),
+                  ),
+                ],
             description: tr.t("Studio.addFilesDescription"),
             illustration: emptyMediaIllustration(h),
             title: tr.t("Studio.addFiles"),
@@ -606,10 +614,16 @@ export const studioEditorView = <Msg, RA = never, RL = never, RM = never>(
         case "Ready":
           return options.library.files.length === 0
             ? uiEmptyState(h, {
-                action: uiLinkButton(h, {
-                  href: localizePath(`/${options.workspaceId}/media`, options.locale),
-                  variant: "ghost",
-                }).children(tr.t("Studio.openMedia")),
+                // When the stage is already showing the primary "Go to Media"
+                // CTA, keep the side pane calm without a redundant second link.
+                ...(hasClips || place === "sheet"
+                  ? {
+                      action: uiLinkButton(h, {
+                        href: mediaHref,
+                        variant: "ghost",
+                      }).children(tr.t("Studio.openMedia")),
+                    }
+                  : {}),
                 headingLevel: 3,
                 title: tr.t("Media.library.emptyTitle"),
                 variant: "list",

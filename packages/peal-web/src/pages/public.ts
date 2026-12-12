@@ -473,24 +473,24 @@ export const renderSetupChannelsPage = <Msg>(
 
             return h.p.children(
               match?.groups?.["before"] ?? raw,
-              h.a
-                .attr("href", localizePath(`/${options.workspaceId}/channels/new`, options.locale))
-                .class("font-medium text-brand-text underline underline-offset-4")
+              h.span
+                .class("font-medium text-foreground")
                 .children(match?.groups?.["label"] ?? tr.t("WorkspaceShell.pages.newChannel")),
               match?.groups?.["after"] ?? "",
             );
           })(),
         ),
-      h.div.class("flex items-center justify-between gap-2 pt-2").children(
-        h.a
-          .attr("href", localizePath(`/${options.workspaceId}`, options.locale))
-          .attrs({ "data-setup-skip": "true", role: "button" })
-          .class("text-ui text-ink-muted underline-offset-4 hover:text-foreground hover:underline")
+      h.div.class("flex flex-wrap items-center justify-between gap-2 pt-2").children(
+        uiLinkButton(h, {
+          href: localizePath(`/${options.workspaceId}`, options.locale),
+          variant: "ghost",
+        })
+          .attr("data-setup-skip", "true")
           .children(tr.t("SetupCard.notNow")),
-        uiButton(h, {
-          disabled: true,
+        uiLinkButton(h, {
+          href: localizePath(`/${options.workspaceId}/channels/new`, options.locale),
           variant: "brand",
-        }).children(tr.t("SetupCard.connect", { count: 0 })),
+        }).children(tr.t("WorkspaceShell.pages.newChannel")),
       ),
     ),
   );

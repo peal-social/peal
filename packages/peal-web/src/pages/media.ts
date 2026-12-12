@@ -36,11 +36,11 @@ import {
   uiBadge,
   uiButton,
   uiEmptyState,
-  uiFileDrop,
   uiFileDropArea,
   uiFileInput,
   uiFilterChip,
   uiKeyValueRow,
+  uiLinkButton,
   uiSearchField,
   uiSkeleton,
   uiStatusDot,
@@ -340,16 +340,13 @@ const MediaAssetPreview = Html.component({
             .class("hairline flex w-full flex-col items-center gap-2 rounded-card bg-surface-2 p-4")
             .children(
               icon(h, FileText, "size-6 text-ink-tertiary"),
-              h.a
-                .attrs({
-                  href: url,
-                  rel: "noopener noreferrer",
-                  target: "_blank",
-                })
-                .class(
-                  "inline-flex h-7 items-center gap-1.5 rounded-full border border-hairline bg-card px-3 text-ui-xs font-medium text-foreground transition-colors duration-(--speed-control-fade) ease-control hover:bg-control-hover",
-                )
-                .children(tr.t("Media.library.openDocument"), icon(h, ExternalLink, "size-3")),
+              uiLinkButton(h, {
+                href: url,
+                rel: "noopener noreferrer",
+                size: "xs",
+                target: "_blank",
+                variant: "outline",
+              }).children(tr.t("Media.library.openDocument"), icon(h, ExternalLink, "size-3")),
             );
         }
 
@@ -783,7 +780,6 @@ const MediaMsg = UiSchema.TaggedEnum({
   OpenedDisplayPopover: {},
   RejectedDrop: { reason: UploadFailureReasonSchema },
   RequestedDelete: { assetId: Schema.String },
-  ToggledDropzone: {},
   UploadCompleted: { localId: Schema.String },
   UploadFailed: {
     limit: Schema.NullOr(Schema.Int),
@@ -886,7 +882,6 @@ export const MediaPage = Html.component({
     confirmDeleteAssetId: Schema.NullOr(Schema.String),
     displayPopoverOpen: Schema.Boolean,
     dropRejectReason: Schema.NullOr(UploadFailureReasonSchema),
-    dropzoneOpen: Schema.Boolean,
     failedAssetId: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(MediaUI.DeleteAsset.error),
     inspectedAssetId: Schema.NullOr(Schema.String),
@@ -930,7 +925,6 @@ export const MediaPage = Html.component({
       confirmDeleteAssetId: null,
       displayPopoverOpen: false,
       dropRejectReason: null,
-      dropzoneOpen: false,
       failedAssetId: null,
       failure: null,
       inspectedAssetId: null,
@@ -1161,7 +1155,6 @@ export const MediaPage = Html.component({
     OpenedDisplayPopover: ($) => $.evolve({ displayPopoverOpen: true }),
     RejectedDrop: ($, { reason }) => $.evolve({ dropRejectReason: reason }),
     RequestedDelete: ($, { assetId }) => $.evolve({ confirmDeleteAssetId: assetId }),
-    ToggledDropzone: ($) => $.evolve({ dropzoneOpen: !$.model.dropzoneOpen }),
     UploadCompleted: ($, { localId }) =>
       $.evolve({
         uploads: (prev) =>
@@ -1221,13 +1214,8 @@ export const MediaPage = Html.component({
           reason: reason === "file-too-large" ? "tooLarge" : "unsupportedType",
         }),
     };
-    const dropzone = uiFileDrop(h, {
-      ...dropOptions,
-      description: tr.t("Media.uploader.accepted"),
-      key: "media-library-drop",
-    });
-    // With no file at all the page empty state is the drop target, so the
-    // toggled dropzone stays away (only a list with files opens it).
+    // With no file at all the centered page empty state holds the single
+    // upload CTA and drop target, so the view-bar upload CTA hides.
     const libraryEmpty =
       !hasFilter &&
       Option.match(AsyncResult.value(h.queries.assets), {
@@ -1355,23 +1343,24 @@ export const MediaPage = Html.component({
               icon: icon(h, SlidersHorizontal, "size-3.5"),
             },
           }),
-          h.label
-            .attrs({ "data-size": "xs", "data-slot": "button" })
-            .class(
-              buttonClasses(
-                "brand",
-                "xs",
-                `${viewBarActionClass} focus-within:ring-1 focus-within:ring-brand-focus`,
+          !libraryEmpty &&
+            h.label
+              .attrs({ "data-size": "xs", "data-slot": "button" })
+              .class(
+                buttonClasses(
+                  "brand",
+                  "xs",
+                  `${viewBarActionClass} focus-within:ring-1 focus-within:ring-brand-focus`,
+                ),
+              )
+              .children(
+                icon(h, Upload, "size-3.5"),
+                h.span.class(viewBarActionLabelClass).children(tr.t("Media.library.upload")),
+                uiFileInput(h, {
+                  accept: pickerAccept,
+                  multiple: true,
+                }).on("change", ({ files }) => MediaMsg.ChoseFiles({ files: [...files] })),
               ),
-            )
-            .children(
-              icon(h, Upload, "size-3.5"),
-              h.span.class(viewBarActionLabelClass).children(tr.t("Media.library.upload")),
-              uiFileInput(h, {
-                accept: pickerAccept,
-                multiple: true,
-              }).on("change", ({ files }) => MediaMsg.ChoseFiles({ files: [...files] })),
-            ),
         ],
       }),
       hasFilter &&
@@ -1420,7 +1409,6 @@ export const MediaPage = Html.component({
             variant: "ghost",
           }).children(tr.t("Media.library.previewClose")),
         ),
-      model.dropzoneOpen && !libraryEmpty && h.div.class("px-4 pt-3").children(dropzone),
       model.uploads.length > 0 &&
         h.div.class("flex flex-col gap-1.5 border-b border-hairline bg-card px-4 py-2").children(
           ...model.uploads.map((upload) => {
@@ -1555,115 +1543,125 @@ export const MediaPage = Html.component({
                   more: value.more._tag === "Available" ? "true" : "false",
                 }),
               ),
-              uiButton(h, {
-                className: "rounded-full",
-                onPress: MediaMsg.ToggledDropzone(),
-                size: "xs",
-                variant: "ghost",
-              }).children(icon(h, Upload, "size-3"), tr.t("Media.uploader.title")),
             );
 
           return h.div.class("flex min-h-0 flex-1 flex-col lg:flex-row").children(
-            h.div.class("flex min-w-0 flex-1 flex-col overflow-y-auto").children(
-              countLine,
-              model.layout === "grid"
-                ? h.div.class("grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3").children(
-                    ...items.map((item) => {
-                      const media = mediaOfRow(item);
-                      const isActive = model.inspectedAssetId === item.assetId;
-                      const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
+            uiFileDropArea(h, {
+              ...dropOptions,
+              className: "min-w-0",
+              content: () =>
+                h.div.class("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto").children(
+                  countLine,
+                  model.layout === "grid"
+                    ? h.div
+                        .class("grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3")
+                        .children(
+                          ...items.map((item) => {
+                            const media = mediaOfRow(item);
+                            const isActive = model.inspectedAssetId === item.assetId;
+                            const subtype =
+                              item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
 
-                      return uiSelectableCard(
-                        h,
-                        {
-                          key: item.assetId,
-                          onPress: MediaMsg.InspectedAsset({ assetId: item.assetId }),
-                          selected: isActive,
-                          slot: "media-card",
-                        },
-                        MediaAssetPreview(h, {
-                          key: `preview-card-${item.assetId}`,
-                          props: {
-                            locale: h.props.locale,
-                            mode: "card",
-                            row: item,
-                          },
-                        }),
-                        h.span
-                          .class("flex w-full items-center justify-between gap-2 px-0.5")
-                          .children(
-                            h.span
-                              .class(
-                                "inline-flex items-center gap-1.5 text-mini font-medium text-foreground",
-                              )
-                              .children(
-                                uiStatusDot(h, assetStatusTone(item.status)),
-                                `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
-                              ),
-                            h.span
-                              .class("text-mini tabular-nums text-ink-tertiary")
-                              .children(formatBytes(media.byteSize, tr)),
-                          ),
-                        h.span
-                          .class("flex w-full items-center justify-between gap-2 px-0.5")
-                          .children(
-                            h.span
-                              .class("text-mini tabular-nums text-ink-tertiary")
-                              .children(formatDate(item.createdAt)),
-                            item.aiGenerated &&
-                              uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
-                          ),
-                      );
-                    }),
-                  )
-                : uiDataList(h, {
-                    ariaLabel: tr.t("Media.library.title"),
-                    children: items.map((item) => {
-                      const media = mediaOfRow(item);
-                      const subtype = item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
+                            return uiSelectableCard(
+                              h,
+                              {
+                                key: item.assetId,
+                                onPress: MediaMsg.InspectedAsset({ assetId: item.assetId }),
+                                selected: isActive,
+                                slot: "media-card",
+                              },
+                              MediaAssetPreview(h, {
+                                key: `preview-card-${item.assetId}`,
+                                props: {
+                                  locale: h.props.locale,
+                                  mode: "card",
+                                  row: item,
+                                },
+                              }),
+                              h.span
+                                .class(
+                                  "flex w-full min-w-0 items-center justify-between gap-2 px-0.5",
+                                )
+                                .children(
+                                  h.span
+                                    .class(
+                                      "inline-flex min-w-0 items-center gap-1.5 text-mini font-medium text-foreground",
+                                    )
+                                    .children(
+                                      uiStatusDot(h, assetStatusTone(item.status)),
+                                      h.span
+                                        .class("min-w-0 truncate")
+                                        .children(
+                                          `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
+                                        ),
+                                    ),
+                                  h.span
+                                    .class("shrink-0 text-mini tabular-nums text-ink-tertiary")
+                                    .children(formatBytes(media.byteSize, tr)),
+                                ),
+                              h.span
+                                .class("flex w-full items-center justify-between gap-2 px-0.5")
+                                .children(
+                                  h.span
+                                    .class("text-mini tabular-nums text-ink-tertiary")
+                                    .children(formatDate(item.createdAt)),
+                                  item.aiGenerated &&
+                                    uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
+                                ),
+                            );
+                          }),
+                        )
+                    : uiDataList(h, {
+                        ariaLabel: tr.t("Media.library.title"),
+                        children: items.map((item) => {
+                          const media = mediaOfRow(item);
+                          const subtype =
+                            item.contentType.split("/")[1]?.toUpperCase() ?? media.kind;
 
-                      return uiDataRow(h, {
-                        active: model.inspectedAssetId === item.assetId,
-                        current: model.inspectedAssetId === item.assetId,
-                        identifier: formatBytes(media.byteSize, tr),
-                        leading: MediaAssetPreview(h, {
-                          key: `preview-row-${item.assetId}`,
-                          props: {
-                            locale: h.props.locale,
-                            mode: "row",
-                            row: item,
-                          },
+                          return uiDataRow(h, {
+                            active: model.inspectedAssetId === item.assetId,
+                            current: model.inspectedAssetId === item.assetId,
+                            identifier: formatBytes(media.byteSize, tr),
+                            leading: MediaAssetPreview(h, {
+                              key: `preview-row-${item.assetId}`,
+                              props: {
+                                locale: h.props.locale,
+                                mode: "row",
+                                row: item,
+                              },
+                            }),
+                            onOpen: MediaMsg.InspectedAsset({ assetId: item.assetId }),
+                            rowKey: item.assetId,
+                            timestamp: formatDate(item.createdAt),
+                            title: `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
+                            tone: assetStatusTone(item.status),
+                            trailing: [
+                              item.aiGenerated &&
+                                uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
+                              uiBadge(h, tr.t(`Media.status.${item.status}`), "secondary"),
+                              uiButton(h, {
+                                ariaLabel: tr.t("Media.library.deleteLabel", { kind: media.kind }),
+                                onPress: MediaMsg.RequestedDelete({ assetId: item.assetId }),
+                                size: "icon-xs",
+                                variant: "ghost",
+                              }).children(icon(h, Trash2, "size-3.5")),
+                            ],
+                          });
                         }),
-                        onOpen: MediaMsg.InspectedAsset({ assetId: item.assetId }),
-                        rowKey: item.assetId,
-                        timestamp: formatDate(item.createdAt),
-                        title: `${tr.t("Media.library.kind", { kind: media.kind })} · ${subtype}`,
-                        tone: assetStatusTone(item.status),
-                        trailing: [
-                          item.aiGenerated &&
-                            uiBadge(h, tr.t("Media.library.aiGenerated"), "outline"),
-                          uiBadge(h, tr.t(`Media.status.${item.status}`), "secondary"),
-                          uiButton(h, {
-                            ariaLabel: tr.t("Media.library.deleteLabel", { kind: media.kind }),
-                            onPress: MediaMsg.RequestedDelete({ assetId: item.assetId }),
-                            size: "icon-xs",
-                            variant: "ghost",
-                          }).children(icon(h, Trash2, "size-3.5")),
-                        ],
-                      });
-                    }),
-                  }),
-              value.more._tag === "Available" &&
-                h.div.class("flex justify-center p-3").children(
-                  uiButton(h, {
-                    className: "rounded-full",
-                    disabled: h.queries.assets.waiting,
-                    onPress: MediaMsg.ClickedMore(),
-                    size: "xs",
-                    variant: "outline",
-                  }).children(tr.t("Media.library.loadMore")),
+                      }),
+                  value.more._tag === "Available" &&
+                    h.div.class("flex justify-center p-3").children(
+                      uiButton(h, {
+                        className: "rounded-full",
+                        disabled: h.queries.assets.waiting,
+                        onPress: MediaMsg.ClickedMore(),
+                        size: "xs",
+                        variant: "outline",
+                      }).children(tr.t("Media.library.loadMore")),
+                    ),
                 ),
-            ),
+              key: "media-library-grid-drop-area",
+            }),
             inspected !== null &&
               uiInspectorPane(h, {
                 actions: uiButton(h, {

@@ -120,7 +120,7 @@ export const widgetMetric = <Msg>(
   options: {
     readonly caption?: string;
     readonly current: number | null;
-    readonly label: string;
+    readonly label?: string;
     readonly previous?: number | null;
     readonly previousKept?: boolean;
   },
@@ -133,7 +133,7 @@ export const widgetMetric = <Msg>(
   return uiWidgetMetric(h, {
     ...(options.caption !== undefined ? { caption: options.caption } : {}),
     ...(trend.text !== undefined ? { delta: trend.text } : {}),
-    label: options.label,
+    ...(options.label !== undefined ? { label: options.label } : {}),
     tone: trend.tone,
     value: options.current === null ? "—" : tr.number(options.current),
   });
@@ -298,10 +298,11 @@ export const analyticsWidgetCard = <Msg, R = never>(
   const select = (part: "channel" | "period", spec: WidgetSelect<Msg>, label: string) =>
     h.span
       .key(part)
-      .class("inline-flex max-w-40 min-w-0")
+      .class("inline-flex max-w-40 min-w-0 shrink")
       .children(
         uiSelect(h, {
           ariaLabel: `${options.title} — ${label}`,
+          density: "compact",
           items: spec.items,
           key: `widget-${part}-${options.id}`,
           onChange: spec.onChange,

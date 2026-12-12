@@ -132,7 +132,7 @@ describe("Analytics widgets persistence commands", () => {
 
 describe("AnalyticsPage wiring", () => {
   it.effect(
-    "renders widget board, adds Best Times & Export widgets, and downloads CSV + NDJSON",
+    "renders widget board, applies 7d/30d/90d quick range across widgets, omits duplicate Export widget, and downloads CSV + NDJSON from view bar",
     () => {
       const files = makeTestFilesLayer();
       const requestedUrls: string[] = [];
@@ -362,13 +362,36 @@ describe("AnalyticsPage wiring", () => {
           .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", thirty.from)))
           .toExist();
 
-        // Changing a widget's period redraws its range.
+        // Single-metric widget cards do not repeat their card title as an inner metric label.
+        yield* play
+          .expect(
+            Locator.inside(Locator.attr("data-slot", "widget-metric"), Locator.text("Followers")),
+          )
+          .toBeAbsent();
+        yield* play
+          .expect(
+            Locator.inside(Locator.attr("data-slot", "widget-metric"), Locator.text("Engagement")),
+          )
+          .toBeAbsent();
+
+        // Changing the view-bar 7d / 30d / 90d quick range updates every compatible dashboard widget.
         const seven = periodRange("7", todayDate, "UTC");
-        yield* play.click(followersPeriod);
-        yield* play.click(HtmlLocator.role("option", { name: "Last 7 days" }));
+        const engagementPeriod = HtmlLocator.role("combobox", { name: "Engagement — Period" });
+        yield* play.click(HtmlLocator.role("button", { name: "7d" }));
         yield* play.expect(followersPeriod).toHaveText("Last 7 days");
+        yield* play.expect(engagementPeriod).toHaveText("Last 7 days");
         yield* play
           .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", seven.from)))
+          .toExist();
+
+        // Changing a single widget's period still overrides that widget independently.
+        const ninety = periodRange("90", todayDate, "UTC");
+        yield* play.click(followersPeriod);
+        yield* play.click(HtmlLocator.role("option", { name: "Last 90 days" }));
+        yield* play.expect(followersPeriod).toHaveText("Last 90 days");
+        yield* play.expect(engagementPeriod).toHaveText("Last 7 days");
+        yield* play
+          .expect(Locator.and(Locator.tag("time"), Locator.attr("datetime", ninety.from)))
           .toExist();
 
         // Engagement over time switches between its chart and its table.
@@ -377,19 +400,22 @@ describe("AnalyticsPage wiring", () => {
         yield* play.click(HtmlLocator.role("button", { name: "Chart" }));
         yield* play.expect(HtmlLocator.role("columnheader", { name: "Day" })).toBeAbsent();
 
-        // Open Add Widgets drawer and add Best Times + Export widgets
+        // Open Add Widgets drawer: Best Times is available, duplicate Export widget is gone.
         yield* play.click(HtmlLocator.role("button", { name: "Add widgets" }));
+        yield* play.expect(HtmlLocator.role("button", { name: "Add Export" })).toBeAbsent();
         yield* play.click(HtmlLocator.role("button", { name: "Add Best times" }));
-        yield* play.click(HtmlLocator.role("button", { name: "Add Export" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Close" }));
 
         // Best Times widget renders ranked slot from AnalyticsUI.BestTimes
         yield* play.expect(Locator.text("Tuesday at 14:00 · 88")).toExist();
 
-        // Download Posts as CSV via Export widget
+        // Download Posts as CSV and NDJSON via the single view-bar Export popover
+        yield* play.click(HtmlLocator.role("button", { name: "Export" }));
         yield* play.click(HtmlLocator.role("button", { name: "Posts of the range (CSV)" }));
         expect(files.saved.map((f) => f.name)).toStrictEqual(["peal-posts.csv"]);
         expect(requestedUrls[0]).toContain("format=csv");
         expect(requestedUrls[0]).toContain("kind=posts");
+        expect(requestedUrls[0]).toContain(`from=${seven.from}`);
 
         // Switch format to NDJSON and download Posts as NDJSON
         yield* play.click(HtmlLocator.role("button", { name: "NDJSON" }));

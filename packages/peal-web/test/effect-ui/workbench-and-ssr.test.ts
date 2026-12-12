@@ -904,7 +904,18 @@ describe("peal-web workbench cases (HtmlPlay.fromCase + Story.fromLog) and TestQ
         const libraryEmpty = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryEmpty);
         yield* libraryEmpty
           .expect(HtmlLocator.role("link", { name: en.t("Studio.openMedia") }))
-          .toExist();
+          .toHaveCount(1);
+        yield* libraryEmpty
+          .expect(HtmlLocator.role("button", { name: en.t("Studio.addFromLibrary") }))
+          .toBeAbsent();
+        yield* libraryEmpty
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "studio-library"),
+              HtmlLocator.role("link", { name: en.t("Studio.openMedia") }),
+            ),
+          )
+          .toBeAbsent();
 
         const libraryFiles = yield* HtmlPlay.fromCase(StudioEditorWorkbenchCases.libraryFiles);
         yield* libraryFiles

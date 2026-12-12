@@ -270,8 +270,11 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
             network: tr.t("Ads.network", { network: "google" }),
             several: "true",
           });
-          // The view bar keeps its connect buttons; the page empty state
-          // offers the same ones as its actions.
+          // While pageEmpty, the view bar hides so the page empty state holds the sole Connect button.
+          yield* play.expect(Locator.attr("data-slot", "view-bar")).toBeAbsent();
+          yield* play
+            .expect(HtmlLocator.role("button", { name: connectGoogleLabel }))
+            .toHaveCount(1);
           const connectGoogle = Locator.inside(
             pageEmpty,
             HtmlLocator.role("button", { name: connectGoogleLabel }),
@@ -289,14 +292,8 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
           yield* play.expect(Locator.text(tr.t("Ads.google.title"))).toBeAbsent();
           expect(startedNetworks).toEqual([]);
 
-          // Continuing after disclosure starts Google OAuth once; the view
-          // bar's button opens the same disclosure.
-          yield* play.click(
-            Locator.inside(
-              Locator.attr("data-slot", "view-bar"),
-              HtmlLocator.role("button", { name: connectGoogleLabel }),
-            ),
-          );
+          // Re-opening from the empty state CTA and continuing starts Google OAuth once.
+          yield* play.click(connectGoogle);
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.google.continue") }));
           expect(startedNetworks).toEqual(["google"]);
         }).pipe(Effect.provide(layers));
@@ -337,6 +334,15 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
               .expect(Locator.inside(pageEmpty, Locator.text(tr.t("Ads.page.description"))))
               .toBeAbsent();
             yield* play.expect(Locator.text(tr.t("Ads.page.readOnlyServer"))).toExist();
+            // View bar shows Connect buttons without duplicating the "Ad accounts" section heading.
+            yield* play
+              .expect(
+                Locator.inside(
+                  Locator.attr("data-slot", "view-bar"),
+                  Locator.text(tr.t("Ads.accounts.title")),
+                ),
+              )
+              .toBeAbsent();
           }).pipe(Effect.provide(layers), Effect.scoped);
         }
       }),
@@ -684,6 +690,23 @@ describe("AdsPage & AdsConnectCallbackPage (disclosures, paid-only metrics, idem
             .toExist();
           yield* play.expect(Locator.text(tr.t("Ads.paid.note"))).toExist();
           yield* play.expect(Locator.tag("select")).toBeAbsent();
+          // View bar drops duplicate "Ad accounts" label, and only one brand CTA exists on the view.
+          yield* play
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "view-bar"),
+                Locator.text(tr.t("Ads.accounts.title")),
+              ),
+            )
+            .toBeAbsent();
+          yield* play
+            .expect(
+              Locator.inside(
+                Locator.attr("data-slot", "widget-card"),
+                HtmlLocator.role("button", { name: tr.t("Ads.boost.open") }),
+              ),
+            )
+            .toBeAbsent();
 
           // Open the Boost composer dialog and interact with all 3 uiSelect pickers.
           yield* play.click(HtmlLocator.role("button", { name: tr.t("Ads.boost.open") }));

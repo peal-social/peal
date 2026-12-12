@@ -92,7 +92,7 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
             h.div
               .attr("data-slot", "widget-controls")
               .class(
-                "col-span-2 col-start-1 row-start-3 mt-1.5 flex min-w-0 flex-wrap items-center gap-1 widget-wide:col-span-1 widget-wide:col-start-2 widget-wide:row-start-1 widget-wide:mt-0 widget-wide:flex-nowrap widget-wide:justify-end",
+                "col-span-2 col-start-1 row-start-3 mt-1.5 flex min-w-0 flex-nowrap items-center gap-1 widget-wide:col-span-1 widget-wide:col-start-2 widget-wide:row-start-1 widget-wide:mt-0 widget-wide:justify-end",
               )
               .children(...options.controls),
           options.menu !== undefined &&
@@ -116,7 +116,7 @@ export const uiWidgetCard = <Msg, RC = never, RM = never, RB = never>(
 export const uiWidgetMetric = <Msg>(
   h: Html.H<Msg>,
   options: {
-    readonly label: string;
+    readonly label?: string;
     readonly value: string;
     readonly delta?: string;
     readonly tone?: WidgetMetricTone;
@@ -128,20 +128,31 @@ export const uiWidgetMetric = <Msg>(
     .attr("data-slot", "widget-metric")
     .class(cx("flex min-w-0 flex-col", options.className))
     .children(
-      h.span.class("text-ui-xs font-medium text-ink-muted").children(options.label),
-      h.div.class("mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2").children(
-        h.span
-          .attr("data-slot", "widget-metric-value")
-          .class("text-title2 font-semibold text-foreground tabular-nums")
-          .children(options.value),
-        options.delta !== undefined &&
+      options.label !== undefined &&
+        h.span.class("text-ui-xs font-medium text-ink-muted").children(options.label),
+      h.div
+        .class(
+          cx(
+            options.label !== undefined && "mt-1",
+            "flex min-w-0 flex-wrap items-baseline gap-x-2",
+          ),
+        )
+        .children(
           h.span
-            .attr("data-slot", "widget-metric-delta")
-            .class(
-              cx("text-ui-xs font-normal tabular-nums", metricToneClass[options.tone ?? "neutral"]),
-            )
-            .children(options.delta),
-      ),
+            .attr("data-slot", "widget-metric-value")
+            .class("text-title2 font-semibold text-foreground tabular-nums")
+            .children(options.value),
+          options.delta !== undefined &&
+            h.span
+              .attr("data-slot", "widget-metric-delta")
+              .class(
+                cx(
+                  "text-ui-xs font-normal tabular-nums",
+                  metricToneClass[options.tone ?? "neutral"],
+                ),
+              )
+              .children(options.delta),
+        ),
       options.caption !== undefined &&
         h.span
           .class("mt-1 text-ui-xs font-normal text-ink-muted tabular-nums")

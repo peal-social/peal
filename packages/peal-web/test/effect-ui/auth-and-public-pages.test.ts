@@ -503,6 +503,18 @@ describe("Auth & Public Effect UI pages (Signup, Password Reset, Invitation, Dev
         yield* setupPlay
           .expect(Locator.attr("data-setup-skip", "true"))
           .toHaveAttribute("href", `/${wsId}`);
+        yield* setupPlay
+          .expect(HtmlLocator.role("link", { name: tr.t("SetupCard.notNow") }))
+          .toHaveAttribute("href", `/${wsId}`);
+        yield* setupPlay
+          .expect(HtmlLocator.role("link", { name: tr.t("WorkspaceShell.pages.newChannel") }))
+          .toHaveCount(1);
+        yield* setupPlay
+          .expect(HtmlLocator.role("link", { name: tr.t("WorkspaceShell.pages.newChannel") }))
+          .toHaveAttribute("href", `/${wsId}/channels/new`);
+        yield* setupPlay
+          .expect(HtmlLocator.role("button", { name: tr.t("SetupCard.connect", { count: 0 }) }))
+          .toBeAbsent();
         yield* setupPlay.click(HtmlLocator.role("button", { name: "Sign out" }));
         yield* setupPlay.expect(Locator.text("signed-out-flag")).toExist();
       }).pipe(Effect.provide(TestHost.layer()), Effect.scoped),

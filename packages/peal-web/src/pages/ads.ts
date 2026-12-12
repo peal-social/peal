@@ -970,7 +970,7 @@ const AdAccountCard = Html.component({
             uiButton(h, {
               onPress: AdAccountCardMsg.ClickedBoost(),
               size: "xs",
-              variant: "brand",
+              variant: "outline",
             }).children(icon(h, TrendingUp, "size-3.5"), tr.t("Ads.boost.open")),
           account.boosts &&
             uiButton(h, {
@@ -2769,9 +2769,12 @@ export const AdsPage = Html.component({
         onNone: () => AsyncResult.isFailure(h.queries.boosts),
         onSome: (value) => value.items.length === 0,
       });
-    // Meta's is the brand button, the other networks' outline: in the view
-    // bar at the toolbar size, in the page empty state at its size.
-    const connectButtons = (size: "sm" | "xs") =>
+    // Keep a single brand CTA per view: when the Boosts section renders its
+    // brand Boost button, Connect buttons in the view bar stay outline; when
+    // empty (or without a Boost section CTA), Meta Connect is the brand CTA.
+    const hasBoostSectionCta =
+      !pageEmpty && anySpend && accountList.length > 0 && Option.isSome(boostsRead);
+    const connectButtons = (size: "sm" | "xs", emphasizePrimary: boolean) =>
       enabledNetworks.map((offer) => {
         const networkLabel = tr.t("Ads.network", { network: offer.network });
         const label = tr.t("Ads.connections.connect", {
@@ -2787,7 +2790,7 @@ export const AdsPage = Html.component({
               ? AdsMsg.ClickedOpenGoogleDisclosure()
               : AdsMsg.ClickedConnectNetwork({ network: offer.network }),
           size,
-          variant: offer.network === "meta" ? "brand" : "outline",
+          variant: emphasizePrimary && offer.network === "meta" ? "brand" : "outline",
         })
           .key(`connect-${offer.network}`)
           .children(
@@ -2828,19 +2831,15 @@ export const AdsPage = Html.component({
       );
 
     return h.div.class("flex min-h-0 min-w-0 flex-1 flex-col").children(
-      uiViewBar(h, {
-        left: h.span
-          .class("whitespace-nowrap text-mini font-medium text-ink-muted")
-          .children(tr.t("Ads.accounts.title")),
-        right:
-          enabledNetworks.length > 0
-            ? h.div
-                .class(
-                  "no-scrollbar -m-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-1",
-                )
-                .children(connectButtons("xs"))
-            : undefined,
-      }),
+      !pageEmpty &&
+        enabledNetworks.length > 0 &&
+        uiViewBar(h, {
+          right: h.div
+            .class(
+              "no-scrollbar -m-1 flex max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto p-1",
+            )
+            .children(connectButtons("xs", !hasBoostSectionCta)),
+        }),
       pageEmpty &&
         (model.notice !== null ||
           model.error !== null ||
@@ -2863,7 +2862,7 @@ export const AdsPage = Html.component({
           ),
       pageEmpty &&
         uiEmptyState(h, {
-          ...(enabledNetworks.length > 0 ? { action: connectButtons("sm") } : {}),
+          ...(enabledNetworks.length > 0 ? { action: connectButtons("sm", true) } : {}),
           // The required disclosure: the ad network bills each ad account
           // directly and Peal never handles the money.
           description: tr.t("Ads.page.description"),
