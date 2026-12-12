@@ -10,6 +10,7 @@ import {
   Home,
   Inbox,
   LayoutList,
+  LogOut,
   Menu as MenuIcon,
   Moon,
   PanelLeft,
@@ -19,6 +20,7 @@ import {
   SquarePen,
   Sun,
 } from "lucide";
+import { AuthMessage, AuthProvider } from "#auth/AuthProvider";
 import { cn } from "#lib/cn";
 import { t } from "#lib/i18n";
 import { icon, PealMark } from "#lib/icons";
@@ -62,7 +64,10 @@ export const DesktopRail = Html.component({
   props: NavProps,
   model: Schema.Struct({ menuOpen: Schema.Boolean }),
   message: RailMessage,
-  reads: { theme: ThemeProvider },
+  reads: {
+    theme: ThemeProvider,
+    auth: { owner: AuthProvider, optional: true },
+  },
 }).make({
   init: () => ({ menuOpen: false }),
   update: {
@@ -77,6 +82,8 @@ export const DesktopRail = Html.component({
           return $.evolve({ menuOpen: false }).run(
             Router.push(AppRoute, sectionRoute($.props.workspace, "settings")).pipe(Command.asNoop),
           );
+        case "sign-out":
+          return $.evolve({ menuOpen: false }).send(AuthProvider, AuthMessage.SignOutRequested());
         default:
           return $.evolve({ menuOpen: false });
       }
@@ -87,6 +94,7 @@ export const DesktopRail = Html.component({
   view: (h, model) => {
     const { workspace, activeSection, unreadInbox } = h.props;
     const isDark = h.reads.theme === "dark";
+    const isSignedIn = h.reads.auth?.status === "signed-in";
     const railLinkClass = (active: boolean) =>
       cn(
         "relative flex size-8 items-center justify-center rounded-control no-underline " +
@@ -117,6 +125,7 @@ export const DesktopRail = Html.component({
                 label: isDark ? t("theme.switchToLight") : t("theme.switchToDark"),
               },
               { value: "palette", label: t("palette.label") },
+              ...(isSignedIn ? [{ value: "sign-out", label: t("auth.signOut") }] : []),
             ],
           },
           onEmit: (event) => {
@@ -159,6 +168,13 @@ export const DesktopRail = Html.component({
                         icon(h, Search),
                         t("palette.label"),
                       ),
+                      isSignedIn ? MenuSeparator(h, menu) : undefined,
+                      isSignedIn
+                        ? MenuItem(h, menu, { value: "sign-out", variant: "destructive" }).children(
+                            icon(h, LogOut),
+                            t("auth.signOut"),
+                          )
+                        : undefined,
                     ),
                   )
                 : undefined,

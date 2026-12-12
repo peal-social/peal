@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Dialog } from "effect/ui/kit";
 import { TestHost } from "effect/ui/testing";
 import { App, defaultRoute } from "../src/App.ts";
+import { OfflineAuthCommandsLayer } from "../src/auth/commands.ts";
 import { AppRoute } from "../src/routes.ts";
 import { AppShell } from "../src/shell/AppShell.ts";
 import { SidebarDrawerTrigger } from "../src/shell/Navigation.ts";
@@ -46,6 +47,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/studio/unknown/extra" }),
+            OfflineAuthCommandsLayer,
           ]),
         );
 
@@ -61,6 +63,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
           Effect.provide([
             TestHost.layer(),
             Router.memory({ routes: AppRoute, url: "/connect/instagram/callback" }),
+            OfflineAuthCommandsLayer,
           ]),
         );
       }),
@@ -115,6 +118,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+          OfflineAuthCommandsLayer,
         ]),
       ),
   );
@@ -155,6 +159,7 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
         Effect.provide([
           TestHost.layer(),
           Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+          OfflineAuthCommandsLayer,
         ]),
       ),
   );
@@ -168,7 +173,11 @@ describe("peal-web AppShell, routing, and Command Palette", () => {
 
       yield* play.expect(HtmlLocator.role("main")).toBeFocused();
     }).pipe(
-      Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute, url: "/studio/posts" })]),
+      Effect.provide([
+        TestHost.layer(),
+        Router.memory({ routes: AppRoute, url: "/studio/posts" }),
+        OfflineAuthCommandsLayer,
+      ]),
     ),
   );
 
