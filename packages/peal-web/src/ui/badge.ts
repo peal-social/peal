@@ -9,9 +9,9 @@ const variants = {
   neutral: "border-subtle bg-canvas text-ink-tertiary",
   subtle: "border-transparent bg-surface-subtle text-ink-secondary",
   brand: "border-transparent bg-brand-soft text-brand-soft-foreground",
-  success: "border-transparent bg-success-soft text-success",
-  warning: "border-transparent bg-warning-soft text-warning",
-  danger: "border-transparent bg-danger-soft text-danger",
+  success: "border-transparent bg-success-soft text-success-text",
+  warning: "border-transparent bg-warning-soft text-warning-text",
+  danger: "border-transparent bg-danger-soft text-danger-text",
 } as const;
 
 export type BadgeVariant = keyof typeof variants;

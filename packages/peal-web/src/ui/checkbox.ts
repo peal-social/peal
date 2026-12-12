@@ -13,22 +13,27 @@ export type CheckboxParts = Component.Headless.Parts<typeof KitCheckbox>;
 export const CheckboxRoot = <Msg>(
   h: Html.H<Msg>,
   checkbox: CheckboxParts,
-  options: { readonly class?: string | undefined } = {},
+  options: {
+    readonly label?: string | undefined;
+    readonly class?: string | undefined;
+  } = {},
 ) =>
   checkbox
     .root(
-      h.button.class(
-        cn(
-          "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] " +
-            "border border-subtle bg-transparent text-brand-foreground " +
-            "transition-[background-color,border-color] duration-120 " +
-            "hover:border-ink-tertiary " +
-            "data-[checked]:border-brand data-[checked]:bg-brand " +
-            "data-[indeterminate]:border-brand data-[indeterminate]:bg-brand " +
-            "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
-          options.class,
+      h.button
+        .attr("aria-label", options.label)
+        .class(
+          cn(
+            "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] " +
+              "border border-control bg-transparent text-brand-foreground " +
+              "transition-[background-color,border-color] duration-120 " +
+              "hover:border-ink-secondary " +
+              "data-[checked]:border-brand data-[checked]:bg-brand " +
+              "data-[indeterminate]:border-brand data-[indeterminate]:bg-brand " +
+              "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45",
+            options.class,
+          ),
         ),
-      ),
     )
     .children(
       checkbox

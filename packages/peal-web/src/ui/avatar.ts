@@ -60,7 +60,7 @@ export const Avatar = <Msg>(
           avatar
             .fallback(
               h.span
-                .attr("aria-label", options.name)
+                .attrs({ role: "img", "aria-label": options.name })
                 .class("flex size-full items-center justify-center leading-none"),
             )
             ?.children(initialsOf(options.name)),

@@ -2,10 +2,11 @@ import { Input as KitInput, type InputElement, type InputProps } from "effect/ui
 import { cn } from "#lib/cn";
 
 const base =
-  "flex h-8 w-full min-w-0 rounded-control border-[0.5px] border-subtle bg-canvas px-2.5 " +
-  "text-[13px] leading-none text-ink-primary placeholder:text-ink-quaternary " +
+  "flex h-8 w-full min-w-0 rounded-control border border-control bg-canvas px-2.5 " +
+  "text-[13px] leading-none text-ink-primary placeholder:text-ink-tertiary " +
   "transition-[border-color,background-color] duration-120 " +
-  "focus-visible:border-brand focus-visible:outline-none " +
+  "focus-visible:border-brand focus-visible:outline-[1.5px] focus-visible:outline-offset-0 " +
+  "focus-visible:outline-[var(--peal-focus-ring)] " +
   "disabled:cursor-not-allowed disabled:opacity-50";
 
 /**

@@ -6,6 +6,7 @@ import "./styles/tailwind.css";
 
 const mountPoint = document.getElementById("app");
 if (mountPoint !== null) {
+  document.getElementById("peal-boot-style")?.remove();
   mountPoint.replaceChildren();
   Layer.launch(BrowserHost.mount(App, {}, mountPoint)).pipe(Effect.runFork);
 }

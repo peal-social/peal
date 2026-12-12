@@ -3,7 +3,7 @@ import { Switch as KitSwitch, type SwitchProps } from "effect/ui/kit";
 import { cn } from "#lib/cn";
 
 /**
- * Compact 26×15px Peal switch built on `effect/ui/kit` `Switch` (matching
+ * Compact 28×16px Peal switch built on `effect/ui/kit` `Switch` (matching
  * popover display-option switches with Peal brand accent when checked).
  */
 export const Switch = <Msg>(

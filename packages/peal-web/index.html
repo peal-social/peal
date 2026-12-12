@@ -4,8 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#09090a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fcfcfd" />
     <title>Peal</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -20,23 +19,25 @@
           const root = document.documentElement;
           root.classList.toggle("dark", dark);
           root.dataset.theme = dark ? "dark" : "light";
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", dark ? "#12121a" : "#fcfcfd");
         } catch {}
       })();
     </script>
-    <style>
-      /* Critical boot shell — paints instantly at 0ms before JS executes */
+    <style id="peal-boot-style">
+      /* Critical boot shell — removed synchronously when App mounts */
       :root {
-        --boot-chrome: #fcfcfd;
-        --boot-canvas: #ffffff;
-        --boot-subtle: #f7f7f8;
-        --boot-border: #eeeeee;
+        --boot-chrome: lch(99.2% 0 282.863);
+        --boot-canvas: lch(100% 0 282.863);
+        --boot-subtle: lch(97.667% 0 282.863);
+        --boot-border: lch(94.6% 0 282.863);
         --boot-glass: rgb(255 255 255 / 0.8);
       }
       :root.dark {
-        --boot-chrome: #09090a;
-        --boot-canvas: #121213;
-        --boot-subtle: #191a1d;
-        --boot-border: #22242a;
+        --boot-chrome: lch(6.221% 6.568 282.863);
+        --boot-canvas: lch(9.471% 6.568 282.863);
+        --boot-subtle: lch(13.721% 7.068 282.863);
+        --boot-border: lch(17.871% 7.768 282.863);
         --boot-glass: rgb(26 26 27 / 0.8);
       }
       html,

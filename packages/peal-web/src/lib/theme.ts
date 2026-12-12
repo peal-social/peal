@@ -6,6 +6,8 @@ export const ThemeModeSchema = Schema.Literals(["light", "dark"]);
 export type ThemeMode = typeof ThemeModeSchema.Type;
 
 const THEME_STORAGE_KEY = "peal:theme";
+const THEME_COLOR_LIGHT = "#fcfcfd";
+const THEME_COLOR_DARK = "#12121a";
 
 export const readDocumentTheme = (): ThemeMode => {
   if (typeof document === "undefined") {
@@ -14,7 +16,10 @@ export const readDocumentTheme = (): ThemeMode => {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 };
 
-/** Applies the requested theme to `<html>` and persists it to `localStorage`. */
+/**
+ * Applies the requested theme to `<html>`, updates `<meta name="theme-color">`,
+ * and persists the preference to `localStorage`.
+ */
 export const applyThemeEffect = (mode: ThemeMode): Effect.Effect<void> =>
   Effect.sync(() => {
     if (typeof document === "undefined") {
@@ -23,6 +28,10 @@ export const applyThemeEffect = (mode: ThemeMode): Effect.Effect<void> =>
     const root = document.documentElement;
     root.classList.toggle("dark", mode === "dark");
     root.dataset["theme"] = mode;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta !== null) {
+      meta.setAttribute("content", mode === "dark" ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
+    }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, mode);
     } catch {

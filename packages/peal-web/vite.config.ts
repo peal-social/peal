@@ -1,4 +1,3 @@
-import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
@@ -34,16 +33,12 @@ const preloadInterLatin = (): Plugin => ({
   },
 });
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
   const apiTarget = env["PEAL_API_URL"] ?? "http://127.0.0.1:8787";
 
   return {
-    plugins: [
-      tailwindcss(),
-      preloadInterLatin(),
-      ...(command === "serve" && env["PEAL_UI_DEVTOOLS"] === "1" ? [DevToolsVite.plugin()] : []),
-    ],
+    plugins: [tailwindcss(), preloadInterLatin()],
     build: {
       outDir: "dist/client",
       emptyOutDir: true,

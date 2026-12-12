@@ -1,4 +1,4 @@
-/* Peal Web Design Tokens — Light & Dark LCH neutral ladder + Peal brand accent */
+/* Peal Web Design Tokens — Light & Dark LCH neutral ladder + WCAG AA brand & status tokens */
 
 :root {
   color-scheme: light;
@@ -22,9 +22,10 @@
   --peal-surface-overlay-active: lch(92.5% 0 282.863);
   --peal-glass-bg: rgb(255 255 255 / 0.8);
 
-  /* Borders (0.5px hairlines) */
+  /* Borders (0.5px layout hairlines + >= 3:1 SC 1.4.11 form control border) */
   --peal-border-hairline: lch(94.6% 0 282.863);
   --peal-border-subtle: lch(91% 0 282.863);
+  --peal-border-control: #8c8e96;
   --peal-border-overlay: lch(88.5% 0 282.863);
   --peal-border-kbd: lch(86% 0 282.863);
 
@@ -34,19 +35,23 @@
   --peal-ink-tertiary: lch(41.429% 1 282.863);
   --peal-ink-quaternary: lch(68.357% 1 282.863);
 
-  /* Peal brand accent & semantic status */
+  /* Peal brand accent & WCAG AA semantic status (Light) */
   --peal-accent: #415eee;
   --peal-accent-hover: #344fd9;
   --peal-accent-foreground: #ffffff;
   --peal-accent-soft: color-mix(in srgb, #415eee 12%, transparent);
-  --peal-focus-ring: color-mix(in srgb, #415eee 65%, transparent);
+  --peal-accent-text: #2e48c9;
+  --peal-focus-ring: color-mix(in srgb, #415eee 70%, transparent);
 
-  --peal-danger: #d9383a;
+  --peal-danger: #c93135;
   --peal-danger-soft: color-mix(in srgb, #d9383a 12%, transparent);
+  --peal-danger-text: #b42325;
   --peal-warning: #c77d0a;
   --peal-warning-soft: color-mix(in srgb, #c77d0a 14%, transparent);
+  --peal-warning-text: #854d0e;
   --peal-success: #1c8c54;
   --peal-success-soft: color-mix(in srgb, #1c8c54 12%, transparent);
+  --peal-success-text: #11663b;
 
   /* Signature 0.5px rings & elevation shadows (Light) */
   --peal-shadow-canvas:
@@ -92,7 +97,7 @@
   --popover: var(--peal-surface-overlay);
   --popover-foreground: var(--peal-ink-primary);
   --border: var(--peal-border-hairline);
-  --input: var(--peal-border-subtle);
+  --input: var(--peal-border-control);
   --primary: var(--peal-accent);
   --primary-foreground: var(--peal-accent-foreground);
   --secondary: var(--peal-surface-control);
@@ -103,7 +108,7 @@
   --destructive-foreground: #ffffff;
   --brand: var(--peal-accent);
   --brand-soft: var(--peal-accent-soft);
-  --brand-soft-foreground: var(--peal-accent);
+  --brand-soft-foreground: var(--peal-accent-text);
 }
 
 :root.dark {
@@ -121,9 +126,10 @@
   --peal-surface-overlay-active: lch(29.9% 7.71 282.863);
   --peal-glass-bg: rgb(26 26 27 / 0.8);
 
-  /* Borders (0.5px hairlines) */
+  /* Borders (0.5px layout hairlines + >= 3:1 SC 1.4.11 form control border) */
   --peal-border-hairline: lch(17.871% 7.768 282.863);
   --peal-border-subtle: lch(21.471% 7.768 282.863);
+  --peal-border-control: #666b7a;
   --peal-border-overlay: lch(31.871% 8.268 282.863);
   --peal-border-kbd: lch(25.871% 8.268 282.863);
 
@@ -133,19 +139,23 @@
   --peal-ink-tertiary: lch(63.788% 4.284 282.863);
   --peal-ink-quaternary: lch(40.251% 4.284 282.863);
 
-  /* Peal brand accent & semantic status (Dark) */
-  --peal-accent: #5874ff;
-  --peal-accent-hover: #6c86ff;
+  /* Peal brand accent & WCAG AA semantic status (Dark) */
+  --peal-accent: #415eee;
+  --peal-accent-hover: #4b66f5;
   --peal-accent-foreground: #ffffff;
   --peal-accent-soft: color-mix(in srgb, #5874ff 22%, transparent);
-  --peal-focus-ring: color-mix(in srgb, #5874ff 75%, transparent);
+  --peal-accent-text: #a5b6ff;
+  --peal-focus-ring: color-mix(in srgb, #7d95ff 80%, transparent);
 
-  --peal-danger: #ef5350;
+  --peal-danger: #c93135;
   --peal-danger-soft: color-mix(in srgb, #ef5350 18%, transparent);
+  --peal-danger-text: #ff8f8c;
   --peal-warning: #e5a93c;
   --peal-warning-soft: color-mix(in srgb, #e5a93c 18%, transparent);
+  --peal-warning-text: #f4c465;
   --peal-success: #36b37e;
   --peal-success-soft: color-mix(in srgb, #36b37e 18%, transparent);
+  --peal-success-text: #5ee1a8;
 
   /* Signature 0.5px rings & elevation shadows (Dark) */
   --peal-shadow-canvas: 0 0.5px 1px 1px rgb(0 0 0 / 0.3);
@@ -163,5 +173,5 @@
     0 3px 8px 0 rgb(0 0 0 / 0.16), 0 2px 5px 0 rgb(0 0 0 / 0.16),
     0 1px 1px 0 rgb(0 0 0 / 0.18);
 
-  --brand-soft-foreground: #9db0ff;
+  --brand-soft-foreground: var(--peal-accent-text);
 }

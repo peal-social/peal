@@ -228,7 +228,7 @@ export const App = Html.component({
                     onEmit: {
                       Toggled: ({ checked }) => AppMessage.ToggledItemCheck({ checked }),
                     },
-                    view: (cb) => CheckboxRoot(h, cb),
+                    view: (cb) => CheckboxRoot(h, cb, { label: "Select post PEAL-104" }),
                   }),
                   h.span
                     .class("shrink-0 text-[13px] font-[450] tracking-[-0.02em] text-ink-tertiary")
@@ -249,7 +249,10 @@ export const App = Html.component({
               Input(h, {
                 props: { value: model.filterQuery },
                 onUpdate: ({ value }) => AppMessage.UpdatedFilterQuery({ value }),
-              }).attr("placeholder", "Filter posts…"),
+              }).attrs({
+                "aria-label": "Filter posts",
+                placeholder: "Filter posts…",
+              }),
             ),
             Empty(h, {
               illustration: EmptyPostsIllustration(h),

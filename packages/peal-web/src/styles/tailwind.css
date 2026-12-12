@@ -27,6 +27,7 @@
   /* Borders */
   --color-hairline: var(--peal-border-hairline);
   --color-subtle: var(--peal-border-subtle);
+  --color-control: var(--peal-border-control);
   --color-overlay: var(--peal-border-overlay);
   --color-kbd: var(--peal-border-kbd);
 
@@ -44,10 +45,13 @@
   --color-brand-soft-foreground: var(--brand-soft-foreground);
   --color-danger: var(--peal-danger);
   --color-danger-soft: var(--peal-danger-soft);
+  --color-danger-text: var(--peal-danger-text);
   --color-warning: var(--peal-warning);
   --color-warning-soft: var(--peal-warning-soft);
+  --color-warning-text: var(--peal-warning-text);
   --color-success: var(--peal-success);
   --color-success-soft: var(--peal-success-soft);
+  --color-success-text: var(--peal-success-text);
 
   /* Semantic aliases for #ui/* primitives */
   --color-background: var(--background);
